@@ -218,6 +218,7 @@ final readonly class SingleSignOnSettings
         $provider->setTestedAt($this->clock->now());
         $provider->setTestedEmail($email);
         $provider->setTestedName($name);
+        $provider->setTestedBy($owner);
         $provider->setTestFailure(null);
         $provider->setTestFailureFromProvider(false);
         $this->record(self::TESTED, $provider->getOrganisation(), $owner, ['test' => [null, 'worked'], 'email' => [null, $email]]);

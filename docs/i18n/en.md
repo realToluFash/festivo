@@ -66,6 +66,95 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Tablet Run view** (sc-211374). “Done and skipped” uses the item statuses.
+  For an item that never started, use “Planned {{planned}} · {{lasts}}”. A
+  Start or Finish confirmation puts the full item title first, then “started”
+  or “finished” and the time saved for the action.
+
+- **Kitchen sheet recovery** (sc-209123). Use “This copy was not saved.” only
+  for a confirmed result, including when somebody gave the kitchen another copy.
+  The closed-attempt API message starts with the same sentence and explains how
+  to save a copy with a new attempt.
+
+- **Table-sharing recovery** (sc-209491). Use “Check status” and “Checking status…”
+  when the app needs to find out whether tables are shared with guests. Both uncertainty
+  notices leave the result open. The confirmed stop failure asks the host to check their
+  connection and try again.
+
+- **Invitation cards and cover controls** (sc-204385). Use “invitation card” for the full image
+  guests open and “Cover” for the host’s section. The cover switch uses “Guests can open the whole
+  picture” in the editor, the Cover row and the audit log. The disclosure refers to the image link
+  and explicitly mentions phone numbers.
+
+- **SMS destination refusals** (sc-203179). Use “SMS unavailable ({{country}})”
+  with the country’s display name. With a provider code, use “SMS unavailable
+  ({{country}}, {{code}})”. The app, web and API all say “SMS unavailable for this
+  destination” when there is no country or code.
+
+- **sc-202222.** The problem title gives the temporary delivery failure. The detail adds
+  “Use a different number.” If the number being replaced has just been verified, say that it
+  remains on the account. On the clients, keep “Use a different number” distinct from “Carry
+  on without it”.
+
+- **Refund policy** (sc-202262, `web:legal.refund`). Use “Refund policy” for the public document in footer links, the page heading and the browser title. Use “Contact” beside the support email address. The homepage footer navigation announces “Policies and service status”.
+
+- **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
+
+- **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
+
+- **Messages status on the event Overview** (sc-196717). Use “Loading the messages…” while the first counts load and “The messages did not load.” if that load fails. Use “The messages did not refresh.” when the last counts are still visible. Both errors appear with the shared **Try again** action.
+
+- **Pending staff link texts** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). Use “Staff link texts are pending.” for texts that are waiting, held or sending. The individual delivery line gives the reason and timing.
+
+- **19 Dec 2026. Country price lookup in Compare plans** (sc-184897,
+  `web:planAndBilling.compare.pricesLoading|pricesFailed`). Use “Loading prices ({{country}})…”
+  and “Prices did not load ({{country}}). Try again or choose another country.” Put the picker’s
+  country label in parentheses so names such as Netherlands can stand without an article.
+
+- **WhatsApp reminders to answer** (sc-187570 for sc-181859). The invitation check uses
+  “Also send Reminders to answer by WhatsApp”. The standalone credit estimate names WhatsApp
+  even when the checkbox is already on. In Automatic messages, “Also by WhatsApp” sits with the
+  shared “About … credits” estimate. Use `briefing.working` while calculating, the unavailable
+  line when no estimate is available, and omit the estimate at zero. The saved reminder notice
+  uses `savedAsk_*` with the event-local date and applies across channels.
+
+- **Individual answer in Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Use “On the guest’s page” under an answer in an individual conversation. Group receipts use “On their page”.
+
+- **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded
+  in person or through the WhatsApp action. The row puts the localised clock time or date and
+  time after a middle dot.
+
+- **17 Dec 2026. The plan that lifts a limit or unlocks a feature** (sc-184897). Keep the
+  allowance line identical on web and in the app. “Live events” includes paused events.
+  “People per event” includes companions. Use “Available on {{plan}}” on the lock card and
+  name the feature in the sidebar and the owner’s email.
+
+- **17 Dec 2026. Guest counts for individual changes** (sc-184419). Use “1 guest affected” or “{count} guests affected” under each change in Tell guests and in the opened receipt. “Audience count unavailable” means the count is unknown. Delivery outcomes appear in Who it reached.
+
+- **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The follow-up chip says “A guest no longer on the guest list” beside the separate “To” label on web and in the app (sc-198316).
+
+- **20 Dec 2026. Follow-ups to sent changes** (sc-198316, `web|mobile:tellGuests.chip*`).
+  Use the same original audience label in the follow-up row and the locked composer chip.
+  The separate “To” introduces the label. The count shows how many original recipients
+  are still on the guest list and is omitted at zero. Use the full name, including any
+  title, for a single guest who is still on the list.
+
+- **15 Dec 2026. Guest conversations in Messages** (sc-173030 for sc-3976). Use the existing Needs you label when a new reply brings a conversation back. Matching an email routes future emails to the guest’s conversation. Change guest moves existing and future messages in this event. The guest’s contact details stay the same in both cases. Say “receiving SMS” on the stop and restart lines. Keep the WhatsApp expiry explanation identical in the app, web and API.
+
+- **15 Dec 2026. Event change notices** (sc-152062 for sc-4330). The host chooses
+  **Tell guests?** before Soirely sends a notice. Use **Ended early** when the rest
+  of a multi-day event is cancelled. Use **The dates are now…** when the new
+  dates span more than one day and **The date is now…** when the new date is one
+  day. **Venue address added** means the venue name stayed the same. The separate
+  confirmation after sending a replacement link says the old link no longer works.
+
+- **14 Dec 2026. Clock-out reminders for staff** (sc-173978 for sc-12923, `messagesCounts:staff.clock_out_reminder.*` and `staff.shift_text.clock_out`). The lock-screen title leads with “You are still clocked in” before the event name, so the reason stays visible if the title is clipped. Both channels say “Clock out when you leave” so staff who are still working know when to act. In the text, the clock-out link follows that instruction.
+- **14 Dec 2026. Table counts and companion seats in assistant proposals** (sc-173976). A cost card shows the table change as “2 → 1 table”, with the unit agreeing with the new count. The seating card uses “2 guests of {{name}}” when their named guest is no longer in that row. A proposed chair for an unnamed companion reads “Proposed: held for a companion”, using the same wording as an accepted chair after the prefix.
+- **14 Dec 2026. Importing a pasted guest list** (sc-172642 for sc-171854). Use **pasted list** for the source and **guest list** for the event’s guests. The row limit counts lines in the paste. The event limit and ceiling count people, including companions.
+
+- **11 Dec 2026. What the guest's needs are for** (sc-150513 for sc-3778 and sc-5344, `web:guestKitchen.consent`). Settled: "This helps {{hosts}} plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event." pm proposed "{hosts} use this … help them run the event"; `{{hosts}}` can be one name or a couple, so no verb or pronoun agrees with it (the 14 Nov rule), and "This helps {{hosts}}" says the same. It names no closed list, no provider and no AI, because the needs also go to seating, access and Soirely's providers (legal's DPIA for sc-5344, risk A1); the privacy notice names those. `Invitation.test.tsx` and the demo's `guestKitchenWords.ts` pin the old sentence, so en.json waits on [dev]; es, fr and pt are written from the settled English.
+- **11 Dec 2026. Imports so far and reversing an import** (sc-149698 for sc-3783, `web:guestImport.runs.*`, `errors:import_not_reversible|import_reversed`, `messages:guest_import.not_reversible|reversed`, `audit.what.guests.import_reverse*`). An import is **reversed**; **Undo** is only the toast's, which takes the reverse back. The refusals say "cannot"; the status lines under a run ("Can’t be reversed: …") explain a state and keep the contraction. `line` says "whichever comes first", because the deadline is the earlier of the two.
+- **11 Dec 2026. Seating in the app, offline and Print** (sc-147466 for sc-5034, `mobile:seating.changesNeedConnection`, `mobile:seatingPrint.*`). Kept as built except `floorLine`, now "The room on one page, or in several parts" as on the web: the app prints the same file, which can run to several pages.
 - **10 Dec 2026. The assistant’s switch in Data and control, its refusals and its audit lines** (sc-145321 for sc-3991, `web:dataControl.assistant*|lockedLine`, `messages:assistant.off|owner_required`, `errors:assistant_off`, `audit.what.assistant.*`, `audit.field.assistant`). Kept as built. The feature is **the assistant**, and what it sends to is **an AI model**. The switch reads "On" or "Off", and an owner **turns** it on or off. A failed save says which way it still is: "Not saved, so the assistant is still on."
 - **10 Dec 2026. The assistant’s Drafting is off line** (sc-144532 for sc-3989, `messages:assistant.drafting_off`, `errors:drafting_off`). Kept as built: in the assistant panel, "Drafting" can only mean the assistant’s. `AssistantDraftMeteringTest.php` and the web demo test pin the English. `{date}` is the day the assistant drafts again, from `DayAndMonth`, with the year only in another year. The other languages name the assistant’s drafts outright, because their word for drafting reads as an event draft.
 - **10 Dec 2026. Why a part of the assistant’s proposal was left out** (sc-143048 for sc-3985, `messages:assistant.left_out.incomplete|out_of_reach`). The reasons follow "Left out: " in lower case, like the reasons after "Not delivered:". Both are kept as built for now. "it names something you can’t see here" should lose its contraction ("cannot"), but `AssistantProposalsTest.php` pins the English, so the change waits for [dev5] to move the test (sc-3985). Out of reach means the person cannot see it in this organisation or event, said plainly, never "no access".
@@ -82,6 +171,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **4 Dec 2026. The key on a crowded printed Floor plan** (sc-125439 for sc-111738, the API’s `seating_print.key_heading|key_on_plan|key_name|key_seated|no_section`). Kept as built. The key lists **Tables, rows and seats** (seats being single seats) under **On the plan** (the item's short reference), **Name** and **Seated** (taken of seats, "3/8"). The group of items in no section is **No section**, the Seating screen's words (`web:seating.noSection`).
 - **3 Dec 2026. Next, the waiter's tray** (sc-124902 for sc-1361, `mobile:service.next.*`, `messages:service.tray_paused|plates_per_trip_*`). Kept as built. The tab is **Next**; the tray being carried is the **tray in hand**; a tray stops and restarts with **Pause the tray** and **Carry on**; the limit is **plates per trip**. A thing still unmarked at the check is **still to settle**. Marks and stages are Floor's, so the two tabs change together.
 - **2 Dec 2026. What an audit entry was done to** (sc-118832 for sc-71986, `web:auditLog.on` and `mobile:auditLog.labels.on`). **On** labels a guest, a dish, an event or a section of an event. The API’s `audit.what.dish.added|edited|deleted` name both the dish and the organisation that owns it.
+- **11 Dec 2026. A Later message's credits are an estimate** (sc-149678 for sc-3963 and sc-148721, `web|mobile:eventMessages.laterWorkedOut|goesAt`). Wherever a message waits to go, its line says in so many words that the credits are an **estimate**; "worked out again" alone is not enough. The English keeps "Who gets it and the credits are worked out again when it goes." and adds "Until then, the credits are an estimate."
 - **2 Dec 2026. Sending with too few credits** (sc-116087, `eventMessages.*`, `creditAsk.*`). In New message, **Ask an owner** keeps the same wording as the limit sheet. The confirmation and the owner email link name **Plan and billing** exactly as it appears in Settings. The API uses “ticked” for a selected way to tell guests.
 
 - **1 Dec 2026. A failed payment: the past-due and read-only banners, Running normally, the read-only refusal and the billing emails** (sc-114804 for sc-3937, `web|mobile:readOnly.*`, the API's `errors:billing_read_only`, `billing.read_only` and `billing_status.*`). Kept as built in #4762. The state is **read-only**, hyphenated, and the condition is always "until the payment is made", never "until you pay" or "until billing is fixed", because the reader may not be the one who pays. The past-due banner is up to three sentences joined in code, each whole on its own: "Your last payment failed.", "We will try again on {{retryDate}}.", "After {{readOnlyDate}}, {{organisation}} becomes read-only."; each language writes each sentence so it stands alone, and the dates are `Intl`'s weekday and short date ("Monday 7 Dec"), so no language may put an article or preposition before a slot that would have to agree with the weekday. The refusal reuses `limitReached`'s safe and back lines word for word where they say the same thing (draft, form, invitation). The app's way past mirrors `mobile:plan.manages|asks`: "The payment cannot be made in the app." and "Ask someone who manages billing to make the payment.", naming no web, website, online or upgrade. "Running normally" sits beside the Live or Happening now tag, so it is a state, not a sentence: no full stop.
@@ -1162,3 +1252,41 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - **7 Dec 2026. Margin after payments on the web Budget** (sc-134412 for sc-31468, `web:budget.margin.after.*`). Kept as built; `BudgetArea.test.tsx` pins the words. A quote **took** an amount **out of the margin** or **added** one **to** it. Where the difference is not known, the quote's cost is **counted against the margin**: the whole cost comes off it.
 - **8 Dec 2026. The Budget in the app and Everything due** (sc-137318 for sc-93, `mobile:eventBudget.*`). Kept as built. The app says the web's words for the same thing; it differs where it has to: **Live** here marks figures that are updating, not a published event; a live line names no other tab ("{{name}} was added, {{change}}."); and without a connection the strip reads "No connection. Figures as of {{time}}, {{age}}.", `{{age}}` being Intl's relative time ("2 minutes ago"). Costs are added **on a computer**, never "on the web".
 - **10 Dec 2026. The readout beside a table being dragged or resized** (sc-147242 for sc-5033, `mobile:seating.dragWhere|dragWidth`). Kept as built. Position reads as value then direction, "{{across}} across · {{down}} down", as `web:seating.movedTo` does; a size reads as name then value, "Width {{size}}". No colon or full stop: it is a label that changes under the finger.
+
+- For menu pricing, use “cost per cover” for the event and “last price” for the dish library. A blank cost is unknown. Zero means the dish is free. (sc-173979)
+
+- **14 Dec 2026. Contract handover alerts and the audit log** (sc-173977). The alert names the card subscription, and its audit detail labels the reference **Paddle subscription**. The refund alert says Paddle did not issue the refund, which covers a refusal and a request Paddle never received. **Billing** is the page in the support console.
+
+- **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  “Cancelled” for the invoice in both Invoices and payments and Support Billing.
+
+- **16 Dec 2026. Guest-page messages and page opens** (sc-182260 for sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). Use "Seen {{time}}"
+  and "Not seen yet" on both host surfaces. The timestamp records when the guest opened a page
+  showing the message. Use "write from their page" for the writing controls so the scope is clear.
+
+- **Compare plans** (sc-183694). **Solo** and **Agency** keep these names in every locale. The checkout line gives the full displayed price and says the plan starts when payment is confirmed. The limit line gives current usage, the current plan’s cap and then the compared plan’s cap.
+
+- **Support Billing cancellations** (sc-204965). The buyer sends a cancellation request. Support
+  records its acknowledgement and handoff to Paddle. Paddle ends the plan and confirms refunds.
+  Use **notice evidence** for records about the cancellation notice and **cancellation deadline**
+  for the last day the buyer could cancel.
+
+- **25 Dec 2026. Starting from an earlier schedule** (sc-207077). An earlier schedule can
+  come from any eligible event the organiser chooses. Use **planned length** for the original
+  plan and **as it ran** for the recorded duration. The final sentence about the new preview
+  belongs in the conflict detail once a fresh preview is available.
+
+- **Staff details erased after an event** (sc-206833).
+  Use the same erased staff details card on web and in the app. The private Budget
+  names erased staff pay; the shared Budget labels what the figures exclude.
+
+- **Service reports after staff erasure** (sc-207793). Use the report title and
+  Download CSV button text in the retention settings and notice email. For an
+  event without a report, say that there is no report to download and that the
+  staff names will still be erased. When a paused tray has no waiter name, use
+  “The tray is paused”. Use “Someone” in service history where a name is unavailable.
+
+- **Pasting a crew list** (sc-210740). A roster conflict confirms that nobody was
+  added. When the connection drops, the outcome is unconfirmed. Tell the organiser
+  to retry the same list without edits and explain that nobody will be added twice.

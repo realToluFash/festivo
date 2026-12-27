@@ -8,9 +8,12 @@ import { dateLocale } from '../../../i18n/index.ts';
 export function FlagLine({ guest }: { guest: Pick<FloorGuest, 'flags'> }) {
   const { t } = useTranslation();
   const { allergens, allergenOther, diet, dietOther } = guest.flags;
+  const other = allergenOther == null || allergenOther === '' ? null : allergenOther;
   const words = [
-    ...allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(allergenOther == null ? [] : [allergenOther]),
+    ...allergens
+      .filter((code) => code !== 'other' || other == null)
+      .map((code) => t(`guestNeeds.allergyName.${code}`)),
+    ...(other == null ? [] : [t('guestNeeds.otherAllergyOf', { what: other })]),
     ...diet.map((code) => t(`guestNeeds.dietName.${code}`)),
     ...(dietOther == null ? [] : [dietOther]),
   ];

@@ -12,7 +12,7 @@ import { ASSIST_SOURCE, type AssistSource, assistStateOf } from './assistantDraf
 import { SIDEBAR_EVENTS, VIEWERS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 
-/** sc-31233's samples open as sc-31232 fills them: Ada's wedding in GBP, Lucía's with no lead, Bisi's anniversary. */
+/** sc-31233's samples open as sc-31232 fills them: Ada's wedding in EUR, Lucía's with no lead, Bisi's anniversary. */
 const FILLED_FOR: Record<AssistSource, FilledState> = {
   ada: 'currency-from-budget',
   lucia: 'lead-none',

@@ -21,10 +21,14 @@ use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -33,6 +37,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class GuestsTest extends ApiTestCase
 {
@@ -182,6 +187,117 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function mobileAddWarnsWithOnlyTheMatchingFieldsAndReplaysAConfirmedParty(): void
+    {
+        $existing = $this->add(['fullName' => 'Email Holder', 'email' => 'Family@example.com']);
+        $mobile = ['countryCode' => 'GB', 'number' => '+44 7400 123456'];
+        $this->add(['fullName' => 'Mobile Holder', 'mobile' => $mobile]);
+        $this->add(['fullName' => 'Shared Mobile', 'mobile' => $mobile]);
+        $draft = ['fullName' => 'New Host', 'checkContactMatches' => true, 'companions' => [['fullName' => 'Their Companion']]];
+        $email = ['email' => ' FAMILY@example.com '];
+        $national = ['mobile' => ['countryCode' => 'GB', 'number' => '07400 123456']];
+        $both = [...$draft, ...$email, ...$national];
+
+        foreach ([
+            [$draft + $email, ['email']],
+            [$draft + $national, ['mobile']],
+            [$both, ['email', 'mobile']],
+            [[...$both, 'fullName' => 'Email Holder'], ['fullName', 'email', 'mobile']],
+        ] as [$body, $fields]) {
+            $problem = $this->as($this->owner, 'POST', $this->guests(), $body);
+            self::assertSame(409, $this->statusCode(), Json\encode($problem));
+            self::assertSame('https://soirely.com/errors/guest_already_listed', $problem['type']);
+            self::assertSame($fields, $problem['matchedFields']);
+            self::assertSame('These details are already on the guest list', $problem['detail']);
+            self::assertArrayNotHasKey('guest', $problem);
+        }
+
+        $this->as($this->owner, 'POST', $this->guests(), [...$both, 'email' => 'not an email']);
+        self::assertSame(422, $this->statusCode());
+        self::assertArrayHasKey('email', $this->violations());
+        self::assertSame(3, $this->people());
+
+        $confirmed = $both + ['allowDuplicate' => true];
+        $saved = $this->as($this->owner, 'POST', $this->guests(), $confirmed, key: 'confirmed-add');
+        self::assertSame(201, $this->statusCode(), Json\encode($saved));
+        $again = $this->as($this->owner, 'POST', $this->guests(), $confirmed, key: 'confirmed-add');
+        self::assertSame(201, $this->statusCode());
+        self::assertSame($saved, $again);
+        self::assertSame(5, $this->people());
+        $companions = Type\vec(Type\shape(['fullName' => Type\string()], true))->coerce($this->details($saved)['companions']);
+        self::assertSame([['fullName' => 'Their Companion']], Vec\map($companions, static fn (array $companion): array => ['fullName' => $companion['fullName']]));
+        self::assertSame($existing['email'], $this->details($this->as($this->owner, 'GET', $this->guest($existing)))['email']);
+
+        $translator = self::service(TranslatorInterface::class);
+        $reused = $this->as($this->owner, 'POST', $this->guests(), [...$confirmed, 'fullName' => 'Another Host'], key: 'confirmed-add');
+        self::assertSame(422, $this->statusCode());
+        self::assertSame($translator->trans('guest.idempotency_key_reused', [], 'messages', 'en'), $reused['detail']);
+        foreach ([' ', Str\repeat('x', 101)] as $invalid) {
+            $refusal = $this->as($this->owner, 'POST', $this->guests(), $confirmed, key: $invalid);
+            self::assertSame(400, $this->statusCode());
+            self::assertSame($translator->trans('guest.idempotency_key_required', [], 'messages', 'en'), $refusal['detail']);
+        }
+        self::assertSame(5, $this->people());
+
+        $this->as($this->owner, 'DELETE', $this->guest($this->details($saved)));
+        self::assertSame(204, $this->statusCode());
+        $afterRemoval = $this->people();
+        $removed = $this->as($this->owner, 'POST', $this->guests(), $confirmed, key: 'confirmed-add');
+        self::assertSame(404, $this->statusCode());
+        self::assertSame('Not found.', $removed['detail']);
+        self::assertSame($afterRemoval, $this->people());
+    }
+
+    #[Test]
+    public function aConfirmedAddWithAnExpiredKeyCreatesAnotherGuestBeforePruning(): void
+    {
+        $draft = ['fullName' => self::ADAEZE, 'checkContactMatches' => true, 'allowDuplicate' => true];
+        $saved = $this->as($this->owner, 'POST', $this->guests(), $draft, key: 'expired-add');
+        self::assertSame(201, $this->statusCode(), Json\encode($saved));
+        $first = Type\string()->coerce($this->details($saved)['id']);
+        self::service(Connection::class)->executeStatement("UPDATE guests SET created_at = created_at - INTERVAL '25 hours' WHERE id = :id", ['id' => $first]);
+        self::em()->clear();
+
+        $again = $this->as($this->owner, 'POST', $this->guests(), $draft, key: 'expired-add');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($again));
+        self::assertNotSame($first, $this->details($again)['id']);
+        self::assertSame(2, $this->people());
+    }
+
+    #[Test]
+    public function contactsOnlyWarnWithinTheEventAndOnlyWhenRequested(): void
+    {
+        $email = ['email' => 'different-event@example.com'];
+        $other = $this->newEvent($this->owner, $this->organisation);
+        $this->as($this->owner, 'POST', "/api/events/{$other}/guests", ['fullName' => 'Other Event'] + $email);
+        self::assertSame(201, $this->statusCode());
+
+        $this->add(['fullName' => 'This Event', 'checkContactMatches' => true] + $email);
+        $this->add(['fullName' => 'Web Guest'] + $email);
+
+        $reader = $this->member('contact-reader@example.com', SeededRole::Member, EventRole::CanView);
+        $draft = ['fullName' => 'Refused Guest', 'checkContactMatches' => true] + $email;
+        $refused = $this->as($reader, 'POST', $this->guests(), $draft);
+        self::assertSame(403, $this->statusCode());
+        self::assertArrayNotHasKey('matchedFields', $refused);
+
+        $outsider = $this->account('contact-outsider@example.com');
+        $anotherOrganisation = self::service(OrganisationFounder::class)->found($outsider, 'Other Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $anotherEvent = $this->newEvent($outsider, $anotherOrganisation);
+        $otherEmail = ['email' => 'other-organisation@example.com'];
+        $this->as($outsider, 'POST', "/api/events/{$anotherEvent}/guests", ['fullName' => 'Other Organisation'] + $otherEmail);
+        self::assertSame(201, $this->statusCode());
+        $this->add(['fullName' => 'Local Guest', 'checkContactMatches' => true] + $otherEmail);
+
+        $hidden = $this->as($outsider, 'POST', $this->guests(), $draft);
+        self::assertSame(404, $this->statusCode());
+        self::assertArrayNotHasKey('matchedFields', $hidden);
+        self::assertSame(5, $this->people());
+    }
+
+    #[Test]
     public function everyAddIsAuditedWithWhoAndWhenAndNoNameOrContact(): void
     {
         $guest = $this->add(['fullName' => 'Bisi Adewale', 'email' => 'bisi@example.com', 'mobile' => ['countryCode' => 'NG', 'number' => '08031234567'], 'companions' => [['fullName' => 'Tunde Adewale']]]);
@@ -218,6 +334,32 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function pastedRowsAreValidatedTogetherAndAuditedWithoutTheCopiedText(): void
+    {
+        $path = $this->guests() . '/from-paste';
+        $rows = [
+            ['fullName' => 'Kofi Mensah', 'companions' => 1],
+            ['fullName' => '', 'mobile' => ['countryCode' => 'NG', 'number' => '0803 123 4567']],
+        ];
+        $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['guests[1].fullName'], Vec\keys($this->violations()));
+        self::assertSame(0, $this->people());
+
+        $rows[1]['fullName'] = self::ADAEZE;
+        $body = $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(['added' => 2], $body);
+        self::assertSame(3, $this->people());
+
+        $entries = self::em()->getRepository(AuditEntry::class)->findBy(['action' => GuestAdder::ADDED]);
+        self::assertCount(3, $entries);
+        foreach ($entries as $entry) {
+            self::assertSame(['source' => [null, 'pasted']], $entry->getChanges());
+        }
+    }
+
+    #[Test]
     public function aPickWithOneRowToFixAddsNobodyAndNamesTheRow(): void
     {
         $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => [
@@ -245,11 +387,33 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
-    public function addingFromContactsAndReadingTheRoomNeedGuestsManage(): void
+    public function fortyNineNigerianContactsStartNoCountAndFiftyMoreCountThemAfterTheAnswer(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 150) AS n",
+                ['event' => $this->eventId],
+            );
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(151, 49)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(200, 50)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function addingReviewedGuestsAndReadingTheRoomNeedGuestsManage(): void
     {
         $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
 
         $this->as($viewer, 'POST', $this->guests() . '/from-contacts', ['guests' => [['fullName' => 'Kofi Mensah']]]);
+        self::assertSame(403, $this->statusCode());
+        $this->as($viewer, 'POST', $this->guests() . '/from-paste', ['guests' => [['fullName' => 'Kofi Mensah']]]);
         self::assertSame(403, $this->statusCode());
         $this->as($viewer, 'GET', $this->guests() . '/room');
         self::assertSame(403, $this->statusCode());
@@ -580,6 +744,24 @@ final class GuestsTest extends ApiTestCase
         return Type\dict(Type\string(), Type\mixed())->coerce($body['guest'] ?? null);
     }
 
+    /** @return list<array<string, mixed>> */
+    private function nigerianContacts(int $from, int $count): array
+    {
+        return Vec\map(Vec\range($from, $from + $count - 1), static fn (int $n): array => [
+            'fullName' => 'Picked ' . $n,
+            'mobile' => ['countryCode' => 'NG', 'number' => Str\format('+234803%07d', $n)],
+        ]);
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
+    }
+
     private function people(): int
     {
         return Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM guests'));
@@ -670,7 +852,7 @@ final class GuestsTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null, ?string $ifMatch = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, ?string $ifMatch = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
@@ -678,6 +860,7 @@ final class GuestsTest extends ApiTestCase
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             'HTTP_ACCEPT_LANGUAGE' => 'en',
             ...null === $ifMatch ? [] : ['HTTP_IF_MATCH' => $ifMatch],
+            ...null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key],
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();

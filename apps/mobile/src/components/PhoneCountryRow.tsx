@@ -6,7 +6,12 @@ import { currentLocale } from '../i18n/index.ts';
 import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { MeasuredWords } from './Title.tsx';
-import { COUNTRY_BASIS, NUMBER_BASIS, countryOverNumber } from './phoneCountryFit.ts';
+import {
+  COUNTRY_BASIS,
+  NUMBER_BASIS,
+  countryBoxBeside,
+  countryOverNumber,
+} from './phoneCountryFit.ts';
 
 /** A phone number's row: the country picker beside the number while the chosen country's name, measured unseen at the picker's own size, fits there on one line, and over it otherwise, each the field's full width (sc-7579, #104845). */
 export function PhoneCountryRow({
@@ -28,6 +33,7 @@ export function PhoneCountryRow({
   const code = callingCode(country);
   const shown = code == null || name == null ? (name ?? country) : `${code} ${name}`;
   const over = countryOverNumber(atAccessibilitySizes, nameWidth, rowWidth);
+  const countryStyle = rowWidth == null ? styles.country : { width: countryBoxBeside(rowWidth) };
 
   return (
     <View
@@ -40,7 +46,7 @@ export function PhoneCountryRow({
         size={CONTROL_TEXT_SIZE}
         onWidth={(_, width) => setNameWidth(width)}
       />
-      <View style={over ? styles.whole : styles.country}>{picker}</View>
+      <View style={over ? styles.whole : countryStyle}>{picker}</View>
       <View style={over ? styles.whole : styles.number}>{field}</View>
     </View>
   );

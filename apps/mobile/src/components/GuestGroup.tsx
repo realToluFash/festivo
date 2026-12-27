@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { tokens } from '../theme/tokens.ts';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -26,12 +27,14 @@ export function GroupField({
   value,
   isNew,
   error,
+  errorAttempt,
   onOpen,
   fieldRef,
 }: {
   value: string | null;
   isNew: boolean;
   error: string | undefined;
+  errorAttempt?: unknown;
   onOpen: () => void;
   fieldRef: RefObject<ViewInstance | null>;
 }) {
@@ -43,6 +46,7 @@ export function GroupField({
       label={t('guestGroups.group')}
       pill={t('eventForm.optional')}
       error={error}
+      errorAttempt={errorAttempt}
       help={
         isNew && value != null && error == null
           ? t('guestGroups.madeOnSave', { name: value })
@@ -123,6 +127,7 @@ export function GroupPicker({
   pick,
   typed,
   problem,
+  errorAttempt,
   onTyped,
   onReturn,
   onPick,
@@ -133,6 +138,7 @@ export function GroupPicker({
   pick: GroupPick;
   typed: string;
   problem: PickProblem | null;
+  errorAttempt?: unknown;
   onTyped: (typed: string) => void;
   onReturn: (typed: string) => void;
   onPick: (pick: GroupPick) => void;
@@ -178,7 +184,7 @@ export function GroupPicker({
             aria-invalid={line != null}
             testID="guest.groupPicker.field"
           />
-          {line != null && <FieldError message={line} />}
+          {line != null && <FieldError message={line} attempt={errorAttempt} />}
         </View>
         <View>
           {typed.trim() === '' && (
@@ -238,6 +244,7 @@ function PickRow({
       accessibilityState={{ selected: on }}
       aria-current={on}
       accessibilityLabel={count == null ? word : `${word}, ${count}`}
+      nativeID={PICKER_CHOICE}
       testID={testID}
     >
       {create && <Glyph name="plus" size={17} ink={tokens.colorAccentText} weight={2.4} />}

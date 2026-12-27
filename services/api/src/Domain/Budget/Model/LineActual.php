@@ -15,6 +15,8 @@ final readonly class LineActual
 
     public const string STAFF_TIME = 'staff_time';
 
+    public const string FROM_MENU = 'from_menu';
+
     public const string NO_QUOTE = 'no_quote';
 
     public const string SHARED_QUOTE = 'shared_quote';

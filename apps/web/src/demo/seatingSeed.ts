@@ -26,6 +26,10 @@ import {
   reshaped,
   samplePlan,
   sampleTray,
+  CHIEF_HOUSEHOLD,
+  restOf,
+  firstOf,
+  splitFirst,
   say,
   tableSizeRefusal,
   seatAt,
@@ -38,6 +42,9 @@ import {
   AT_100,
   ORGANISATION_COUNTRY,
 } from './seating.ts';
+import { type History, type Step, NO_HISTORY } from './floorHistory.ts';
+import { type UndoLang, isUndoState } from './floorUndo.ts';
+import { undoSeedOf } from './floorUndoSeed.ts';
 import {
   type AutoSeat,
   type AutoState,
@@ -109,11 +116,28 @@ import {
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
+  cutHall,
   gridHall,
   middlePillarHall,
   partedHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
+import { type LayoutState, isLayoutState } from './seatingLayoutStates.ts';
+import {
+  type LayoutUi,
+  LONG_ROOM_NAME,
+  LW,
+  NO_LAYOUTS,
+  fiftyLayouts,
+  freshLayouts,
+  layoutOf,
+  nameDefault,
+  nameRefusal,
+  planFrom,
+  say as sayLayout,
+  sampleLayouts,
+} from './seatingLayouts.ts';
+import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
   type Fold,
@@ -182,13 +206,22 @@ export type Paper =
   | 'cardLongWord'
   | 'cardLongWordLetter'
   | 'cardLongWordName'
-  | 'cardLongWordNameLetter';
+  | 'cardLongWordNameLetter'
+  | 'cardTopLetter'
+  | 'cardWords'
+  | 'cardWordsLetter'
+  | 'cardCjk'
+  | 'cardCjkLetter'
+  | 'cardHangul'
+  | 'cardHangulLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
   words: string;
-  does?: 'placing' | 'pick' | 'undo';
+  does?: 'placing' | 'pick' | 'undo' | 'restore';
   at?: 'floor';
+  /** sc-5029: this Undo is the room history's latest step, not a seating's own one-step Undo. */
+  room?: true;
 }
 
 export interface FieldSeed {
@@ -202,7 +235,9 @@ export type PanelMode =
   | { kind: 'start' }
   | { kind: 'room' }
   | { kind: 'sectionAdd' }
-  | { kind: 'sectionEdit'; id: string };
+  | { kind: 'sectionEdit'; id: string }
+  | { kind: 'layouts' }
+  | { kind: 'fromLayout' };
 
 export type Pop =
   | { kind: 'short'; table: string; party: string }
@@ -212,7 +247,8 @@ export type Pop =
 export type Asking =
   | { kind: 'deletePlan' }
   | { kind: 'deleteItems'; ids: string[] }
-  | { kind: 'deleteSection'; id: string };
+  | { kind: 'deleteSection'; id: string }
+  | { kind: 'deleteLayout'; id: string };
 
 export interface Camera {
   s: number;
@@ -276,6 +312,7 @@ export interface Ui {
     chosen?: string[];
     stale?: boolean;
     auto?: AutoSeat;
+    assist?: SeatAssist | null | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -304,11 +341,23 @@ export interface Ui {
   share: Share;
   /** sc-4019: Auto-seat by group's one proposal for the event; its chairs are marked on the plan. */
   auto: AutoSeat;
+  /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
+  assist?: SeatAssist | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
   needs: Needs;
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows. The response leaves it out without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
   rf: RoomUi;
+  /** sc-4718: the organisation's layouts, saved from a plan's room and started from on an event with none. */
+  lay: LayoutUi;
+  /** sc-5029: Undo and Redo for where the room's items are and whether they exist, while the Seating page is open. */
+  hist: History;
+  /** sc-5029: steps not saved, kept in this browser; while set, the restore question holds the plan's items. */
+  kept: { steps: readonly Step[] } | null;
+  /** sc-5029's fr and pt states: the history's words in that language. */
+  undoLang: UndoLang;
 }
 
 const NO_DOCS: Record<Doc, DocState> = {
@@ -369,9 +418,13 @@ export function freshUi(): Ui {
     chairLabel: null,
     pop: null,
     undo: null,
+    hist: NO_HISTORY,
+    kept: null,
+    undoLang: 'en',
     tablesSection: null,
     listTab: null,
     listOpen: null,
+    requests: {},
     focus: null,
     spoken: '',
     colleague: null,
@@ -392,6 +445,7 @@ export function freshUi(): Ui {
     notes: NO_NOTES,
     needs: {},
     rf: NO_ROOM_UI,
+    lay: freshLayouts(),
   };
 }
 
@@ -512,16 +566,18 @@ function withChairs(plan: Plan, changes: readonly (readonly [At, Chair])[]): Pla
 export function seatedWords(party: Party, table: string, apart: boolean): string {
   const others = peopleIn(party) - 1;
 
-  if (others === 0) return say(SW.seatedOne, { name: party.name, table });
-  return many(apart ? 'seatedApart' : 'seatedParty', others, { name: party.name, table });
+  const name = firstOf(party);
+
+  if (others === 0) return say(SW.seatedOne, { name, table });
+  return many(apart ? 'seatedApart' : 'seatedParty', others, { name, table });
 }
 
 export function pickWords(party: Party): string {
   const others = peopleIn(party) - 1;
 
   return others === 0
-    ? say(SW.pickOne, { name: party.name })
-    : many('pickParty', others, { name: party.name });
+    ? say(SW.pickOne, { name: firstOf(party) })
+    : many('pickParty', others, { name: firstOf(party) });
 }
 
 const NEW_SPOT: Point = [1200, 1440];
@@ -535,6 +591,8 @@ export function seedOf(state: SeatingState | null): Ui {
   if (isAutoState(state)) return autoSeedOf(ui, state);
   if (isNoteState(state)) return notesSeedOf(ui, state);
   if (isFeatureState(state)) return featureSeedOf(ui, state);
+  if (isLayoutState(state)) return layoutSeedOf(ui, state);
+  if (isUndoState(state)) return undoSeedOf(ui, state);
   if (isShareState(state)) {
     const start = SHARE_STATES[state];
 
@@ -1190,6 +1248,33 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, chosen: ['t4'], colleague: { id: 't9', at: [1700, 1180] } };
     case 'seat':
       return { ...ui, tab: 'seat' };
+    case 'householdWithout':
+      return { ...ui, tab: 'seat', tray: [CHIEF_HOUSEHOLD, ...ui.tray] };
+    case 'householdPlaceLeft': {
+      const { unnamed: _unnamed, ...named } = CHIEF_HOUSEHOLD;
+      const both: Party = { ...named, companions: named.companions.slice(0, 1) };
+      const next = seated(plan, [both, ...ui.tray], both.id, 't9');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: [restOf(restOf(CHIEF_HOUSEHOLD)), ...next.tray],
+      };
+    }
+    case 'companionsLeft': {
+      const amaka = ui.tray.find((one) => one.id === 'amaka');
+      if (amaka == null) return { ...ui, tab: 'seat' };
+      const { first, rest } = splitFirst({ ...amaka, behind: false });
+      const next = seated(plan, [first, ...ui.tray.filter((one) => one !== amaka)], first.id, 't9');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: [...(rest == null ? [] : [rest]), ...next.tray],
+      };
+    }
     case 'picked':
       return {
         ...ui,
@@ -1531,6 +1616,57 @@ export function seedOf(state: SeatingState | null): Ui {
         },
       };
     }
+    case 'accessPicked':
+      return accessPicked(ui, ACCESS_REQUESTS);
+    case 'accessLong':
+      return accessPicked(ui, LONG_REQUESTS);
+    case 'accessPickedOne':
+      return accessPicked(ui, { [COMPANION]: ACCESS_REQUESTS[COMPANION] ?? '' });
+    case 'accessPickedNone':
+    case 'accessNoGuests':
+      return accessPicked(ui, {});
+    case 'accessNone':
+      return { ...picking(ui, 'lucia'), requests: ACCESS_REQUESTS };
+    case 'accessCompanion': {
+      const kwame = ui.tray.find((one) => one.id === 'kwame');
+      if (kwame == null) return { ...ui, tab: 'seat' };
+      const { first, rest } = splitFirst(kwame);
+      const next = seated(
+        plan,
+        [first, ...ui.tray.filter((one) => one !== kwame)],
+        first.id,
+        't10',
+      );
+      const left = {
+        ...ui,
+        plan: next.plan,
+        tray: [...(rest == null ? [] : [rest]), ...next.tray],
+      };
+
+      return { ...picking(left, 'kwame'), requests: ACCESS_REQUESTS };
+    }
+    case 'accessTable':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessRow':
+      return accessSeated(ui, ACCESS_REQUESTS, ['rowA', 5], ['rowA', 6]);
+    case 'accessSeat':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['door', 1]);
+    case 'accessFloor':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        view: 'plan',
+        listTab: null,
+        listOpen: null,
+        chosen: ['t10'],
+      };
+    case 'accessLongSeated':
+      return accessSeated(ui, LONG_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessReadOnly':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        readOnly: true,
+        people: [YOU, PRIYA],
+      };
     case 'list':
       return { ...ui, tab: 'seat', view: 'list' };
     case 'listOpen':
@@ -1612,7 +1748,7 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, print: { ...ui.print, open: true } };
     case 'printA4':
     case 'printLetter': {
-      const country = state === 'printA4' ? 'NG' : 'US';
+      const country = state === 'printA4' ? 'GB' : 'US';
 
       return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
     }
@@ -1738,6 +1874,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: partedHall(), paper: 'parts' };
     case 'partsMiddleFeature':
       return { ...ui, plan: middlePillarHall(), paper: 'parts' };
+    case 'partsOnCut':
+      return { ...ui, plan: cutHall(), paper: 'parts' };
     case 'partsRefused':
       return {
         ...ui,
@@ -1810,6 +1948,20 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'cardLongWordName' };
     case 'paperCardLongWordNameLetter':
       return { ...ui, paper: 'cardLongWordNameLetter' };
+    case 'paperCardTopLetter':
+      return { ...ui, paper: 'cardTopLetter' };
+    case 'paperCardWords':
+      return { ...ui, paper: 'cardWords' };
+    case 'paperCardWordsLetter':
+      return { ...ui, paper: 'cardWordsLetter' };
+    case 'paperCardCjk':
+      return { ...ui, paper: 'cardCjk' };
+    case 'paperCardCjkLetter':
+      return { ...ui, paper: 'cardCjkLetter' };
+    case 'paperCardHangul':
+      return { ...ui, paper: 'cardHangul' };
+    case 'paperCardHangulLetter':
+      return { ...ui, paper: 'cardHangulLetter' };
     default:
       return choosingSeed(state, ui);
   }
@@ -1832,6 +1984,68 @@ function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
       })),
     },
     tray: [...ui.tray, ...freed],
+  };
+}
+
+const COMPANION = say(SW.guestOf, { name: 'Kwame Mensah' });
+const ACCESS_REQUESTS = {
+  'Kwame Mensah': 'A chair with arms, and room beside it for crutches',
+  [COMPANION]: 'Lip-reads, so a seat facing the speeches',
+};
+/** 100 characters, the most Access, Other takes. */
+const LONG_REQUESTS = {
+  ...ACCESS_REQUESTS,
+  'Kwame Mensah':
+    'Walks with a frame: a clear path from the door and a firm chair with arms that does not fold, please',
+};
+
+function picking(ui: Ui, id: string): Ui {
+  const party = ui.tray.find((one) => one.id === id);
+
+  return party == null
+    ? ui
+    : {
+        ...ui,
+        tab: 'seat',
+        picked: id,
+        bar: { kind: 'tint', words: pickWords(party), does: 'pick' },
+      };
+}
+
+const accessPicked = (ui: Ui, requests: Ui['requests']): Ui => ({
+  ...picking(ui, 'kwame'),
+  requests,
+});
+
+/** sc-202198: Kwame Mensah and his unnamed companion seated, the List on All with the companion's own table, row or seat open. */
+function accessSeated(
+  ui: Ui,
+  requests: Ui['requests'],
+  lead: readonly [string, number],
+  companion: readonly [string, number],
+): Ui {
+  const takes = (item: Item, [id, at]: readonly [string, number], who: Chair): Item =>
+    item.id !== id
+      ? item
+      : { ...item, chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)) };
+  const items = ui.plan.items.map((item) =>
+    takes(takes(item, lead, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }), companion, {
+      state: 'taken',
+      who: COMPANION,
+      party: 'kwame',
+      unnamed: true,
+    }),
+  );
+
+  return {
+    ...ui,
+    tab: 'seat',
+    view: 'list',
+    listTab: 'all',
+    listOpen: companion[0],
+    plan: { ...ui.plan, items },
+    tray: ui.tray.filter((party) => party.id !== 'kwame'),
+    requests,
   };
 }
 
@@ -2503,4 +2717,149 @@ function smallRoom(ui: Ui, w: number, l: number): Ui {
       ],
     },
   };
+}
+
+/** sc-4718: each state opens on the sample event, its organisation holding three layouts unless it says otherwise. */
+function layoutSeedOf(start: Ui, state: LayoutState): Ui {
+  const noPlan: Ui = {
+    ...start,
+    plan: { room: null, items: [], sections: [] },
+    people: [],
+  };
+  const from = (lay: Partial<LayoutUi> = {}): Ui => ({
+    ...noPlan,
+    panel: { kind: 'fromLayout' },
+    lay: { ...start.lay, ...lay },
+  });
+  const list = (lay: Partial<LayoutUi> = {}, more: Partial<Ui> = {}): Ui => ({
+    ...start,
+    panel: { kind: 'layouts' },
+    lay: { ...start.lay, ...lay },
+    ...more,
+  });
+  const saving = (room: string, venue: string | null, more: Partial<LayoutUi> = {}): Ui => {
+    const ui = list({ venue, ...more });
+    const plan = {
+      ...ui.plan,
+      room: ui.plan.room == null ? null : { ...ui.plan.room, name: room },
+    };
+
+    return {
+      ...ui,
+      plan,
+      lay: {
+        ...ui.lay,
+        saving: { name: nameDefault(room, venue), error: null, limit: false },
+        ...more,
+      },
+    };
+  };
+  const hall = start.plan.room?.name ?? 'Main hall';
+
+  switch (state) {
+    case 'layCard':
+      return noPlan;
+    case 'layCardNone':
+      return { ...noPlan, lay: NO_LAYOUTS };
+    case 'layCardReadOnly':
+      return { ...noPlan, readOnly: true };
+    case 'layFrom':
+      return from();
+    case 'layFromChosen':
+      return from({ chosen: 'lay-garden' });
+    case 'layFromNothing':
+      return { ...from({ chooseError: true }), focus: 'layoutChoice' };
+    case 'layFromNone':
+      return { ...from(), lay: { ...NO_LAYOUTS } };
+    case 'layFromFeet':
+      return { ...from({ chosen: 'lay-garden' }), units: 'us' };
+    case 'layFromUsed': {
+      const garden = sampleLayouts()[0]!;
+
+      return {
+        ...noPlan,
+        plan: planFrom(garden),
+        notice: { tone: 'green', words: sayLayout(LW.used, { name: garden.name }) },
+      };
+    }
+    case 'layConflict':
+      return from({ chosen: 'lay-garden', planMeanwhile: true, conflict: true });
+    case 'layList':
+      return list();
+    case 'layListEmpty':
+      return list({ saved: [] });
+    case 'laySave':
+      return saving(hall, start.lay.venue);
+    case 'laySaveVenueOnly':
+      return saving('', start.lay.venue);
+    case 'laySaveRoomOnly':
+      return saving(hall, null);
+    case 'laySaveRoomLong':
+      return saving(LONG_ROOM_NAME, start.lay.venue);
+    case 'laySaveNeither':
+      return saving('', null);
+    case 'laySaveBlank': {
+      const ui = saving('', null);
+
+      return {
+        ...ui,
+        lay: { ...ui.lay, saving: { name: '', error: LW.nameBlank, limit: false } },
+        focus: 'layoutName',
+      };
+    }
+    case 'laySaveTaken': {
+      const ui = saving(hall, start.lay.venue);
+      const name = nameDefault(hall, start.lay.venue);
+
+      return {
+        ...ui,
+        lay: {
+          ...ui.lay,
+          saving: { name, error: nameRefusal(name, ui.lay.saved), limit: false },
+        },
+        focus: 'layoutName',
+      };
+    }
+    case 'laySaveLimit': {
+      const ui = saving('Long gallery', start.lay.venue, { saved: fiftyLayouts() });
+
+      return {
+        ...ui,
+        lay: {
+          ...ui.lay,
+          saving: { name: 'Long gallery, The Landmark', error: null, limit: true },
+        },
+      };
+    }
+    case 'laySaved': {
+      const plan = { ...start.plan, room: { name: 'Long gallery', w: 2400, l: 1800 } };
+      const fresh = layoutOf(plan, 'lay-gallery', 'Long gallery, The Landmark');
+
+      return list({ saved: [...start.lay.saved, fresh] }, { plan });
+    }
+    case 'layRename':
+      return {
+        ...list({ renaming: { id: 'lay-lawn', name: 'Ceremony lawn, Ashby Manor', error: null } }),
+        focus: 'layoutRename',
+      };
+    case 'layRenameTaken':
+      return {
+        ...list({
+          renaming: {
+            id: 'lay-lawn',
+            name: 'garden room,  hotel lumiere',
+            error: sayLayout(LW.nameTaken, { name: 'Garden room, Hotel Lumière' }),
+          },
+        }),
+        focus: 'layoutRename',
+      };
+    case 'layDeleteAsk':
+      return list({}, { asking: { kind: 'deleteLayout', id: 'lay-lawn' } });
+    case 'layReadOnly':
+      return { ...start, readOnly: true, people: [YOU, PRIYA] };
+    case 'layHeadEs':
+      return { ...start, lay: { ...start.lay, head: 'es' } };
+    case 'layHeadFr':
+      return { ...start, lay: { ...start.lay, head: 'fr' } };
+  }
 }

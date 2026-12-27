@@ -260,8 +260,17 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+# Docker holds a ghost container for your project? Name another, built from yours (soirely-qa3b), in the worktree's .claude/settings.local.json "env" so every call carries it: SOIRELY_QA_COMPOSE_PROJECT=soirely-qa3b. The next checkout prints the switch.
+node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
+node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)
 ```
+
+`paddle-stub` stands in for Paddle's checkout on the web, so a credit pack can be bought with no
+Paddle account: it points your stack's web at a stub `paddle.js`, and finishing the checkout posts
+the signed `transaction.completed` to your API, so the balance moves as it does for real. Packs
+only; a plan still goes through `paddle subscription.created …`. Ctrl-C stops it, and
+`docker compose up -d web` puts the web back as it was.
 
 The harness is `.qa/bin/qa-env.mjs`, not `scripts/`, on purpose: `checkout` moves the code
 to the commit under test, which may predate the harness. `checkout` starts the database from
@@ -352,6 +361,7 @@ node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the t
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
 node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
 node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
+node .qa/bin/qa-env.mjs press [--ipad | --se] tab shift+tab space up   # hardware key chords, one at a time, a screenshot after each (CONTRIBUTING.md, "Hardware keys")
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a
@@ -382,6 +392,7 @@ qa2's. On the Mac keep one device of your own booted: shut the simulator
 node .qa/bin/qa-env.mjs android [--tablet]               # the bundler, in Expo Go, on the phone (or tablet); stops the other
 node .qa/bin/qa-env.mjs maestro sign-in --android EMAIL=… PASSWORD=…  # one flow, on whichever is running
 node .qa/bin/qa-env.mjs link 'soirely://oauth/…'          # hand a provider redirect back to Expo Go
+node .qa/bin/qa-env.mjs sandbox-return owner-a            # Android: sign the open sandbox page in as owner-a and hand the redirect to Expo Go
 node .qa/bin/qa-env.mjs release [--offline] [--tablet]   # a release build of the commit, on its first launch; for offline-from-first-launch or splash bullets
 node .qa/bin/qa-env.mjs android --stop                   # the emulator, when the pass is done
 ```
@@ -415,13 +426,27 @@ check in a batch costs a reload and its own few seconds.
 node .qa/bin/qa-env.mjs account --ready                  # profile complete, owning one organisation
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
+node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [KEYTO=off] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
 node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
+node .qa/bin/qa-env.mjs mail-delivered [MESSAGE=…]   # report the sent emails delivered, as Postmark would
 ```
+
+**Real push on the Android emulator** (`checkout <target> --real-push`). Every QA stack sends push
+to Smocker's `/expo`, so a pass proves what the server sent, not what a phone shows. Use the flag
+only for a story whose AC or "Where it is tested" names the emulator's real push. The stack then
+sends through Expo for that checkout only: the next `checkout` without the flag is back on
+Smocker, and `status` prints `https://exp.host` on its Push line while it lasts. Build the
+emulator's release build after it (`release`), allow notifications when asked, and the push
+reaches the emulator's shade. The machine needs `~/.soirely/qa-lan-push.env` with `EAS_PROJECT_ID`
+in it, and the Firebase file at `~/.config/soirely/google-services.json` (tolu-linux today). With
+any of the three missing, the checkout stops before it changes anything and says which; it never
+falls back to Smocker, so a row is never passed on the mock. An iOS simulator has no real push.
 
 **Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
 contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
@@ -451,6 +476,8 @@ sign-ins inside one 30-second step wait for the next, as the API refuses a code 
 Pass `SSO=true` when the account's email is at a company domain signed in through its identity
 provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
 Leave it off for any other account.
+Pass `KEYTO=off` on Android to close a keyboard left up before each check starts; `KEYTO=on`
+or none leaves it alone, iOS ignores it, and any other value is refused.
 On the web, where no batch types for you, `code` prints the next code to type, waiting for
 a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 
@@ -474,6 +501,17 @@ own flow (`- runFlow: open-settings.yaml`), without relaunching Expo Go or signi
 for its outcome and never `_tmp-`, and posts it to `[ops]` on the story under test with the
 flow's whole contents in the comment, for ops to commit. That is the part of a QA pass that
 survives it: a flow left only in your worktree is lost at the next checkout.
+
+**Before you send a check under `checks/`**, list the other checks that shoot any of its
+`takeScreenshot` names, with `c` the check you are sending:
+
+```sh
+grep -hoE "takeScreenshot: *[^ ]+" "$c" | sort -u | grep -rnFf - apps/mobile/.maestro/checks/ | grep -v "^$c:"
+```
+
+Rename any name another check uses for a different view: two views under one name
+overwrite each other in a layout's shots folder. A name repeated for the same view is
+fine. Nothing printed means every name is the check's own.
 
 Maestro needs a Java runtime (`brew install --cask temurin@21`). Rotating a simulator is
 `xcrun simctl` — and **the three layouts are three arrangements**, so test the tablet in
@@ -525,6 +563,24 @@ for a simulator — never `booted`, which is whichever simulator answers first, 
   not exist. Never a pass, never a failure: a line under Outstanding items saying which
   criterion is unverifiable and why. A side-by-side row against a demo is the exception:
   unrun, it holds the story back from Passed QA (section 3).
+- **A bullet only a real device, a person or production can show is owed.** Soirely has
+  no manual tester for now (owner, 10 Dec 2026, sc-146500). Run every other bullet on the
+  stack, simulators, emulators and browser you have. A bullet that asks for a real phone,
+  a call, text or email to a real number or inbox, a real card, or production is owed; a
+  bullet that names a simulator, an emulator or a QA stack is run there. Each owed bullet
+  goes under **Outstanding items**, word for word, after `Owed (real device):` or
+  `Owed (production):`, with what it needs (a real iPhone, a real Android phone, a computer
+  with WhatsApp signed in, a real SIM or inbox, the owner's console, production). An owed
+  bullet is never a PASS and never a FAIL. Then:
+  - At least one bullet ran and every bullet that ran passed: **Passed QA**. With any
+    bullet `Owed (real device)`, add `sq qa label sc-N --add "device owed"`. With any
+    `Owed (production)`, tell the product manager, who moves it to Waiting On Owner:
+    `sq qa comment sc-N --to pm --text "Passed with bullets owed to production"`.
+  - A bullet that ran failed: **Failed QA**, as always, with the owed bullets listed too.
+  - No bullet could run: post no report. Leave it In QA and say why in
+    `sq qa comment sc-N --to pm`.
+  - An iPhone or iPad bullet is never owed for want of Xcode: `needs ios` still sends the
+    story to a tester who has it. A side-by-side row against a demo is never owed.
 - **Separate a broken criterion from a doubt.** A criterion that is not met is a FAIL.
   Something that works as specified and is still wrong — a confusing sentence, a state
   nobody designed — is an outstanding item, not a FAIL. Both go in the report.
@@ -638,6 +694,12 @@ anything.
 
 ## A plan for a person
 
+**Off for now.** Soirely has no manual tester (owner, 10 Dec 2026, sc-146500): sq makes no
+plan item, offers a story labelled `manual qa` or owned by a listed tester to you, and
+refuses to add `manual qa`. Bullets only a person can show are owed instead (section 6).
+What follows is how it works once manual testing is back on (`MANUAL_TESTING` in
+`tools/queue/soirely_queue/roles.py`).
+
 A person on the QA team tests whole stories too, on their own phone and laptop, and they are
 new to writing test plans. `manualTesters` in `agents.json` lists them by Shortcut mention
 name, such as `@tester-one`, with the machine their stack runs on. A story they own,
@@ -723,9 +785,9 @@ new story, and never by stopping a pass you are in.
 5. `sq qa done`. Their questions come back to you as inbox items: answer each in its
    thread, plainly, with the exact step and what they should see. Never take the pass over.
 
-**Handing a story you claimed to a person.** When only a person can test it (a real
-phone's camera, a payment card, a call to a real number), add `manual qa` with
-`sq qa label sc-N --add "manual qa"`, then give it back with
+**Handing a story you claimed to a person** is off for now. Never give a story back for a
+person: test what you can, and list the rest as owed (section 6). Once manual testing is
+back on, add `manual qa` with `sq qa label sc-N --add "manual qa"`, then give it back with
 `sq qa unclaim sc-N --text "<why a person has to test it>"`. It goes back to Ready For QA,
 and a plan item follows.
 

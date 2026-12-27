@@ -44,6 +44,13 @@ export const FIRST_PREVIEW: Previewing = {
   held: false,
 };
 
+/** No connection: the band is up, and the preview cannot be filled in either (sc-199878). */
+export const OFFLINE_PREVIEW: Previewing = {
+  ...FIRST_PREVIEW,
+  failed: true,
+  offline: { unanswered: 0, back: false },
+};
+
 /** How long a newly chosen guest's preview shows as shapes before it is filled in. */
 export const FILLING_MS = 1200;
 
@@ -197,7 +204,7 @@ export function dateFor(person: PreviewPerson): string {
 export function coverFor(person: PreviewPerson): string {
   const day = eventDay(person, { weekday: 'short', month: 'short', day: 'numeric' });
 
-  return `${day} · ${writtenTime('18:00', person.language)} · The Landmark`;
+  return `${day} · ${writtenTime('18:00', person.language)} · The Ashcombe Rooms`;
 }
 
 const FILL: Record<Token, (person: PreviewPerson) => string> = {

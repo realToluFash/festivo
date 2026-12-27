@@ -3,6 +3,7 @@ import { cleanCode, formatTimeOfDay } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
@@ -12,6 +13,7 @@ import { AuthFrame, AuthHeading } from './AuthFrame.tsx';
 import { Footnote, PrimaryButton, QuietButton } from './Buttons.tsx';
 import { CodeField, Field, focusChecked, keysStayDown, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { AnswerInView } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { signInOver } from '../steps/signInOver.ts';
 
@@ -33,7 +35,10 @@ export function SecondFactorStep({
   failedBody,
   onVerify,
   onExpired,
+  recoveryOnly = false,
 }: {
+  /** Passkeys and no app: the step takes a recovery code, with no app to switch to (sc-86888). */
+  recoveryOnly?: boolean;
   title?: string;
   intro: string;
   recoveryIntro: string;
@@ -45,9 +50,9 @@ export function SecondFactorStep({
   onExpired: () => void;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<CodeMode>('app');
+  const [mode, setMode] = useState<CodeMode>(recoveryOnly ? 'recovery' : 'app');
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
-  const [blank, setBlank] = useState<string | null>(null);
+  const [blank, setBlank, blankAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
   const input = useRef<TextInputInstance>(null);
 
@@ -148,17 +153,19 @@ export function SecondFactorStep({
       <>
         {status.kind === 'paused' && (
           <View style={styles.paused}>
-            <Notice
-              tone="attention"
-              mark="!"
-              title={t('twoFactor.pausedTitle')}
-              body={
-                pausedNote == null
-                  ? t('twoFactor.pausedBody', { time: status.time })
-                  : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
-              }
-              answer={status}
-            />
+            <AnswerInView answer={status}>
+              <Notice
+                tone="attention"
+                mark="!"
+                title={t('twoFactor.pausedTitle')}
+                body={
+                  pausedNote == null
+                    ? t('twoFactor.pausedBody', { time: status.time })
+                    : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
+                }
+                answer={status}
+              />
+            </AnswerInView>
             <Footnote
               question={t('twoFactor.notYou')}
               action={t('twoFactor.resetPassword')}
@@ -173,17 +180,25 @@ export function SecondFactorStep({
         )}
 
         {status.kind === 'failed' && (
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={failedTitle}
-            body={failedBody}
-            answer={status}
-          />
+          <AnswerInView answer={status}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={failedTitle}
+              body={failedBody}
+              answer={status}
+            />
+          </AnswerInView>
         )}
 
         {/* Keyed by mode, so switching never carries a typed code into the other field. */}
-        <Field key={mode} label={label} error={error}>
+        <Field
+          key={mode}
+          label={label}
+          error={error}
+          errorAttempt={blank == null ? status : blankAttempt}
+          refusal={status.kind === 'wrong' ? status : null}
+        >
           {mode === 'app' ? (
             <CodeField {...sharedInput} accessibilityLabel={label} />
           ) : (
@@ -211,11 +226,13 @@ export function SecondFactorStep({
           testID="twoFactor.verify"
         />
 
-        <QuietButton
-          label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
-          onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
-          testID="twoFactor.switch"
-        />
+        {!recoveryOnly && (
+          <QuietButton
+            label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
+            onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
+            testID="twoFactor.switch"
+          />
+        )}
 
         <QuietButton
           label={t('twoFactor.back')}

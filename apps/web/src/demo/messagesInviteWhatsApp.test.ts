@@ -146,10 +146,8 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
       .flatMap((group) => group.people)
       .find((one) => one.id === 'kenji-watanabe');
 
-    expect(texted.line).toBe('12 now Invited · 1 in progress · 1 failed');
-    expect(untexted.line).toBe(
-      '10 now Invited · 1 in progress · 1 bounced · 1 failed · 1 can’t be told',
-    );
+    expect(texted.line).toBe('1 in progress · 1 failed');
+    expect(untexted.line).toBe('1 in progress · 1 bounced · 1 failed · 1 can’t be told');
     expect(texted.groups.find((group) => group.key === 'failed')?.people[0]?.fixes).toContain(
       'trySms',
     );
@@ -164,6 +162,27 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
 
   it('links its fourteen states in their own group', () => {
     for (const { key } of WA_INVITE_STATES) expect(seedOf(key), key).toBeDefined();
-    expect(WA_INVITE_STATES).toHaveLength(14);
+    expect(WA_INVITE_STATES).toHaveLength(17);
+  });
+});
+
+describe('the invitation’s check says what Reminders to answer then take (sc-5937)', () => {
+  it('counts one text each before replies close for the guests it texts, 124 + 4 + 4 + 26 + 18, and nothing for those it invites by WhatsApp, reminded by email', () => {
+    expect(checked('marketing', ALL_THREE).tick?.cost).toBe(
+      'Up to about 176 credits if nobody answers.',
+    );
+  });
+
+  it('never shows the line for a send that texts nobody', () => {
+    expect(checked('utility', NO_SMS).reminders).toBeNull();
+    expect(checked('utility', NO_SMS, 0).reminders).toBeNull();
+    expect(checked('utility', NO_SMS).tick).toBeNull();
+    expect(checked('utility', NO_SMS, 0).tick).toBeNull();
+  });
+
+  it('keeps the line while invitations wait for credits', () => {
+    expect(checked('marketing', ALL_THREE, 0).tick?.cost).toBe(
+      'Up to about 176 credits if nobody answers.',
+    );
   });
 });

@@ -1,13 +1,27 @@
-import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import i18next from 'i18next';
+import {
+  type Dispatch,
+  type DragEvent,
+  Fragment,
+  type KeyboardEvent,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { RunAside } from './RunningOrder.tsx';
+import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
-import { EVENT_WORDS, type SampleEvent, sampleEvent } from './events.ts';
+import { EVENT_WORDS, type SampleEvent, sampleEvent, shownOf } from './events.ts';
 import { EventNotLoaded, KeptBox } from './KeptOffline.tsx';
 import { NW, nightAtUrl } from './night.ts';
 import { type Kept, clockWords, tabNow, tabStartOf, useKept } from './tabKept.ts';
@@ -16,6 +30,24 @@ import { clockOfKitchen } from './kitchen.ts';
 import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { MENU_EVENT, menuAt } from './menuServed.ts';
+import { MoveDialog, MoveSteps } from './RunMove.tsx';
+import {
+  type MoveMade,
+  type MoveStep,
+  type NotUndone,
+  type Place,
+  MW,
+  choose,
+  moveKey,
+  movedCount,
+  notUndoneWords,
+  placesFor,
+  reorder,
+  restoreOrder,
+  samePlace,
+  touchedBy,
+  undone,
+} from './runMove.ts';
 import {
   type Course,
   type Errors,
@@ -23,15 +55,18 @@ import {
   type Failure,
   type Form,
   type Item,
+  type Mark,
   type NotDismissed,
   type Panel,
   type Reader,
   type ScheduleStart,
   EARLIEST,
+  HOME_READER,
   LATEST,
   MAIN,
   MOST_ITEMS,
   RW,
+  demoClock,
   SCHEDULE_EVENT,
   TITLE_MAX,
   blankForm,
@@ -44,31 +79,48 @@ import {
   differences,
   firstWrong,
   formOf,
+  fitsOn,
   formPlaces,
+  goneOf,
   headingLine,
   holderOf,
   itemOf,
   itemsOn,
   lastsCell,
   lastsHelp,
+  minutesAt,
+  moveWindow,
   placeHelp,
+  placeHeadingId,
+  SCHEDULE_TITLE,
   placeOf,
   placesOn,
   readerOf,
+  restoredAt,
   scheduleStart,
+  ownerless,
   startsCell,
   tablesOn,
+  timeOf,
+  trackOf,
   underLine,
+  wallAt,
   windowLine,
   withCourseKept,
+  withChanges,
   withTypedStart,
   zoneNamed,
 } from './schedule.ts';
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
-import { CueLinks } from './CueLinks.tsx';
+import { langOf } from './cueLinks.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
+import { RefusedPanel } from './SaveRefused.tsx';
+import { ScheduleLinks } from './ScheduleLinks.tsx';
+import type { Copied } from './StartSchedule.tsx';
+import { sampleCopy, startScheduleAt } from './startSchedule.ts';
+import { startWords } from './startScheduleWords.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -84,17 +136,26 @@ export function SchedulePage() {
   const raw = params.get('state');
   const locale = params.get('locale');
   const zone = params.get('zone');
+  const assistant = params.get('assistant');
   useSwitcherStart();
 
   return (
     <ScheduleAt
-      key={`${id ?? ''}|${raw ?? ''}|${locale ?? ''}|${zone ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${locale ?? ''}|${zone ?? ''}|${assistant ?? ''}`}
       id={id}
       raw={raw}
       tab={params.get('tab')}
       reader={readerOf(locale, zone)}
+      assistant={assistant}
     />
   );
+}
+
+/** Opens on the first day that has a copied item, so the copy never lands on an empty day. */
+function withCopy(from: ScheduleStart, items: Item[]): ScheduleStart {
+  const day = from.days.find((one) => itemsOn(items, one).length > 0) ?? from.day;
+
+  return { ...from, items, day };
 }
 
 function ScheduleAt({
@@ -102,14 +163,30 @@ function ScheduleAt({
   raw,
   tab,
   reader,
+  assistant,
 }: {
   id: string | undefined;
   raw: string | null;
   tab: string | null;
   reader: Reader;
+  /** sc-3995: ?assistant=<state> opens sc-3982's panel beside Schedule with the running-order draft. */
+  assistant: string | null;
 }) {
   const [event] = useState(() => sampleEvent(id));
-  const [first] = useState(() => scheduleStart(raw));
+  const handed = (useLocation().state as Partial<Copied> | null)?.copied;
+  const [run] = useState(() => {
+    const one = runStateOf(assistant);
+
+    return one == null ? null : runStart(one);
+  });
+  const [first] = useState(() => {
+    const from = scheduleStart(raw);
+    const base = from.copy === 'added' ? withCopy(from, handed ?? sampleCopy()) : from;
+
+    return run == null ? base : { ...base, items: run.items, manage: run.manage };
+  });
+  const [items, setItems] = useState<Item[]>(first.items);
+  const [finished, setFinished] = useState(first.terminal === 'finished');
   const kept = useKept(
     id ?? '',
     'schedule',
@@ -117,35 +194,87 @@ function ScheduleAt({
     tabStartOf(raw, tab),
   );
 
+  useEffect(() => {
+    if (first.terminal !== 'finishing') return;
+    const finish = window.setTimeout(() => setFinished(true), FINISHES_AFTER_MS);
+
+    return () => window.clearTimeout(finish);
+  }, [first]);
+
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== SCHEDULE_EVENT)
     return <Navigate to={`/demo/events/${event.id}?area=schedule`} replace />;
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={event.id} onRetry={kept.retry} />;
 
-  return (
+  const shown = endedAs(event, first.terminal === 'calledOff' ? 'calledOff' : finished);
+  const now = first.ownersErased || first.staleErased ? ERASED_CLOCK : clockOfKitchen();
+  const closed = ['finished', 'calledOff'].includes(shownOf(shown, now));
+
+  const page = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar
-          event={event}
+          event={shown}
           area="schedule"
-          now={clockOfKitchen()}
+          now={now}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
         />
       )}
+      renderAside={
+        run == null
+          ? undefined
+          : (tell, covered) => (
+              <RunAside
+                start={run}
+                eventName={event.name}
+                reader={reader}
+                schedule={{ items, set: setItems }}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell) =>
         kept.offline && !kept.areaKept ? (
           <ScheduleNotKept event={event} kept={kept} tell={tell} />
         ) : (
-          <ScheduleView first={first} event={event} reader={reader} tell={tell} kept={kept} />
+          <ScheduleView
+            first={first}
+            items={items}
+            setItems={setItems}
+            event={shown}
+            closed={closed}
+            reader={reader}
+            tell={tell}
+            kept={kept}
+          />
         )
       }
     </EventsShell>
   );
+
+  return run == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
+  );
 }
+
+const FINISHES_AFTER_MS = 5000;
+
+function endedAs(event: SampleEvent, how: 'calledOff' | boolean): SampleEvent {
+  if (how === false) return event;
+  const concludedAt = how === 'calledOff' ? '2026-10-01T09:00:00Z' : event.endsAt;
+
+  return { ...event, status: 'ended', concludedAt };
+}
+
+/** The status is empty as the page opens, so what goes into it after is read out. */
+const SAY_AFTER_MS = 100;
 
 const FIELD_IDS: Record<Field, string> = {
   title: 'ro-title',
@@ -184,6 +313,7 @@ function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
           <Link to={nightAtUrl()}>{NW.title}</Link>
         </nav>
       )}
+      <AssistantButton />
       <DemoBell tell={tell} />
     </div>
   );
@@ -212,18 +342,25 @@ function ScheduleNotKept({ event, kept, tell }: { event: SampleEvent; kept: Kept
 
 function ScheduleView({
   first,
+  items,
+  setItems,
   event,
+  closed,
   reader,
   tell,
   kept,
 }: {
   first: ScheduleStart;
+  /** Held above the page, so sc-3995's panel beside it saves to the same list. */
+  items: Item[];
+  setItems: Dispatch<SetStateAction<Item[]>>;
   event: SampleEvent;
+  /** Finished or called off: every shared link has stopped, so Schedule links goes too (sc-212706). */
+  closed: boolean;
   reader: Reader;
   tell: Tell;
   kept: Kept;
 }) {
-  const [items, setItems] = useState<Item[]>(first.items);
   const [day, setDay] = useState(first.day);
   const [panel, setPanel] = useState<Panel>(first.panel);
   const [form, setForm] = useState<Form | null>(first.form);
@@ -233,6 +370,7 @@ function ScheduleView({
   const [stale, setStale] = useState(first.conflict != null);
   const [asking, setAsking] = useState(first.asking);
   const [deleted, setDeleted] = useState<Item | null>(first.deleted);
+  const [deletedAt, setDeletedAt] = useState(-1);
   const [unrestored, setUnrestored] = useState(first.unrestored);
   const [picking, setPicking] = useState(first.picking);
   const [failed, setFailed] = useState(first.failed);
@@ -247,11 +385,38 @@ function ScheduleView({
     first.notDismissed.map((one) => ({ ...one, press: 0 })),
   );
   const [failsNext, setFailsNext] = useState(first.failsNext);
+  const [moving, setMoving] = useState(first.moving);
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
+  const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [marksNext, setMarksNext] = useState(first.marksNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
+  const [moved, setMoved] = useState<MoveMade | null>(() =>
+    first.moved == null
+      ? null
+      : {
+          id: first.movedId ?? '',
+          title: first.items.find((one) => one.id === first.movedId)?.title ?? '',
+          changes: first.moved,
+          no: 0,
+        },
+  );
+  const [orderBefore, setOrderBefore] = useState<string[] | null>(null);
+  const [changedSince, setChangedSince] = useState(first.changedSince);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  const [marks, setMarks] = useState(first.marks);
+  const [ownersErased, setOwnersErased] = useState(first.ownersErased);
+  const [refused, setRefused] = useState(false);
+  const clock = first.clock;
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<string | null>(null);
   const presses = useRef(0);
   const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
   const manage = first.manage;
+  const acts = manage && !refused;
+  const copyWords = startWords(reader.locale);
   const days = first.days;
 
   useEffect(() => {
@@ -279,6 +444,22 @@ function ScheduleView({
   }, [first]);
 
   useEffect(() => {
+    if (closed && cues != null) document.getElementById(SCHEDULE_TITLE)?.focus();
+  }, [closed, cues]);
+
+  useEffect(() => {
+    if (first.copy == null) return;
+    document.getElementById(first.copy === 'added' ? SCHEDULE_TITLE : 'ro-copy-refused')?.focus();
+    if (first.copy === 'refused') return;
+    const say = window.setTimeout(
+      () => setSaid(startWords(reader.locale).added(first.items.length)),
+      SAY_AFTER_MS,
+    );
+
+    return () => window.clearTimeout(say);
+  }, [first, reader.locale]);
+
+  useEffect(() => {
     if (focusAfter.current == null) return;
     const at =
       focusAfter.current === AFTER_NOTICES
@@ -296,6 +477,135 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? MAIN);
   const line = headingLine(items, day, reader);
   const dayWord = dayName(day, reader);
+  const movingItem = moving == null ? null : (items.find((one) => one.id === moving.id) ?? null);
+  const movingTrack = movingItem == null ? [] : trackOf(items, movingItem, marks);
+  const moveStep: MoveStep | null =
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || movingItem == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.stale }
+          : withOffline(
+              choose(
+                movingTrack,
+                moving.id,
+                moving.place,
+                fitsOn(dayOf(movingItem.starts)),
+                moving.stale,
+                moving.read == null ? Number.NEGATIVE_INFINITY : minutesAt(moving.read),
+              ),
+              moving.offline === true,
+            );
+  const time = (minutes: number) => timeOf(wallAt(minutes), reader);
+
+  function placesOf(one: Item): Place[] {
+    return placesFor(trackOf(items, one, marks), one.id);
+  }
+
+  /** Where a dragged row lands: After the row it is over, To the end over the track's last row, or To the start over the table's head, when Move offers that place. */
+  function dropPlace(key: string): Place | null {
+    const held = dragging == null ? null : items.find((one) => one.id === dragging);
+    if (held == null) return null;
+    const over = key === 'start' ? null : items.find((one) => one.id === key);
+    const want: Place =
+      over == null
+        ? { kind: 'start' }
+        : over.id !== held.id && trackOf(items, held, marks).at(-1)?.id === over.id
+          ? { kind: 'end' }
+          : { kind: 'after', id: over.id, title: over.title };
+
+    return placesOf(held).find((place) => samePlace(place, want)) ?? null;
+  }
+
+  function openMove(one: Item, place: Place | null) {
+    setMoving({ id: one.id, place, stale: false, read: clock });
+    setNotUndone(null);
+    setDragging(null);
+    setDropAt(null);
+  }
+
+  function cancelMove() {
+    const was = moving;
+    setMoving(null);
+    if (was == null) return;
+    const grip = `ro-grip-${was.id}`;
+    focusAfter.current =
+      was.gone?.back ?? (document.getElementById(grip) == null ? `ro-open-${was.id}` : grip);
+  }
+
+  /** A 412, a 409 or a live update: the list again while its place is still offered, else the places, both under the amber line. */
+  function afterChange(nextItems: Item[], nextMarks: Readonly<Record<string, Mark>>) {
+    if (moving?.place == null || movingItem == null) return;
+    setItems(nextItems);
+    setMarks(nextMarks);
+    const place = moving.place;
+    const still = placesFor(trackOf(nextItems, movingItem, nextMarks), moving.id).some((one) =>
+      samePlace(one, place),
+    );
+    setMoving({ id: moving.id, place: still ? place : null, stale: true, read: clock });
+  }
+
+  function applyMove() {
+    if (moving == null || moving.place == null || movingItem == null) return;
+    if (moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
+      return;
+    }
+    if (deletedNext) {
+      setDeletedNext(false);
+      setItems(items.filter((one) => one.id !== moving.id));
+      setMoving({ ...moving, place: null, stale: true, gone: goneOf(items, movingItem, marks) });
+      return;
+    }
+    if (staleNext != null || marksNext != null) {
+      afterChange(staleNext ?? items, marksNext ?? marks);
+      setStaleNext(null);
+      setMarksNext(null);
+      return;
+    }
+    const place = moving.place;
+    setOrderBefore(items.map((one) => one.id));
+    setItems((was) => reorder(withChanges(was, moveStep.changes), moving.id, place, movingTrack));
+    setMoved({
+      id: moving.id,
+      title: movingItem.title,
+      changes: moveStep.changes,
+      no: (moved?.no ?? 0) + 1,
+    });
+    setChangedSince(null);
+    setSaid('');
+    setMoving(null);
+    focusAfter.current = `ro-grip-${moving.id}`;
+  }
+
+  function undoMove() {
+    if (moved == null) return;
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
+      focusAfter.current = 'ro-not-undone';
+      return;
+    }
+    if (changedSince != null) {
+      setNotUndone(changedSince);
+      setChangedSince(null);
+      setMoved(null);
+      focusAfter.current = 'ro-not-undone';
+      return;
+    }
+    setNotUndone(null);
+    setItems((was) => {
+      const back = withChanges(was, undone(moved.changes));
+
+      return orderBefore == null ? back : restoreOrder(back, orderBefore);
+    });
+    setSaid(MW.undone);
+    setMoved(null);
+    focusAfter.current = `ro-grip-${moved.id}`;
+  }
 
   function openAdd() {
     setPanel({ kind: 'add' });
@@ -349,7 +659,14 @@ function ScheduleView({
     focusAfter.current = back ?? (there ? `ro-open-${was.id}` : 'ro-add');
   }
 
+  /** A move's Undo restores nothing once one of its items has changed since (sc-3894). */
+  function touch(id: string, deleted = false) {
+    const title = touchedBy(moved, id);
+    if (title != null) setChangedSince((was) => was ?? { title, deleted });
+  }
+
   function keep(saved: Item, words: string) {
+    touch(saved.id);
     setItems((was) => withCourseKept(was, saved));
     setDay(dayOf(saved.starts));
     setPicked(placeOf(saved));
@@ -373,6 +690,13 @@ function ScheduleView({
       focusAfter.current = FIELD_IDS[wrong];
       return;
     }
+    if (first.staleErased && !ownersErased) {
+      if (form.owner.trim() !== '') {
+        setRefused(true);
+        return;
+      }
+      readErased();
+    }
     if (stale && first.conflict != null) {
       setConflict(first.conflict);
       focusAfter.current = 'ro-conflict';
@@ -389,8 +713,21 @@ function ScheduleView({
     );
   }
 
+  /** The schedule as the API has it once its owners' names are gone. */
+  function readErased() {
+    setOwnersErased(true);
+    setItems(ownerless);
+  }
+
+  function closeRefused() {
+    setRefused(false);
+    readErased();
+    close(SCHEDULE_TITLE);
+  }
+
   function useTheirs() {
     if (conflict == null) return;
+    touch(conflict.id);
     setForm(formOf(conflict));
     setItems((was) => was.map((one) => (one.id === conflict.id ? conflict : one)));
     setConflict(null);
@@ -411,6 +748,8 @@ function ScheduleView({
 
   function remove() {
     if (editing == null) return;
+    touch(editing.id, true);
+    setDeletedAt(items.findIndex((one) => one.id === editing.id));
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
@@ -442,7 +781,7 @@ function ScheduleView({
   function undo() {
     if (deleted == null) return;
     const back = deleted;
-    setItems((was) => [...was, back]);
+    setItems((was) => restoredAt(was, back, deletedAt));
     setDay(dayOf(back.starts));
     setDeleted(null);
     setSaid(RW.restored(back.title));
@@ -470,16 +809,22 @@ function ScheduleView({
         <ScheduleCrumbs event={event} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 className="gs-title">{`${RW.title} · ${dayWord}`}</h1>
+            <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
+              {`${RW.title} · ${dayWord}`}
+            </h1>
             {line != null && <p className="mn-sub">{line}</p>}
+            {clock != null && <p className="ro-demo-clock">{demoClock(timeOf(clock, reader))}</p>}
           </div>
           {items.length > 0 && (
-            <Link className="gs-pill is-secondary ro-run" to={runViewAt(undefined, !manage)}>
+            <Link
+              className="gs-pill is-secondary ro-run"
+              to={runViewAt(ownersErased ? 'ownersErased' : undefined, !manage)}
+            >
               <Glyph name="clock" size={17} weight={2.2} />
               {RUN_WORDS.openRun}
             </Link>
           )}
-          {manage && items.length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-screens"
               type="button"
@@ -490,7 +835,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {manage && ownersOf(items).length > 0 && (
+          {acts && !closed && items.length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -498,10 +843,10 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CUE_LINK_WORDS.open}
+              {i18next.getFixedT(langOf(reader.locale))('scheduleLinks.open')}
             </button>
           )}
-          {manage && (
+          {acts && (
             <button
               id="ro-add"
               type="button"
@@ -555,6 +900,23 @@ function ScheduleView({
             </>
           )}
         </p>
+        {first.copy === 'refused' && (
+          <div
+            id="ro-copy-refused"
+            className="sn-alert ro-gone ro-chrome"
+            role="alert"
+            tabIndex={-1}
+          >
+            <Glyph name="warn" size={18} weight={2.2} />
+            <p>{copyWords.filled}</p>
+          </div>
+        )}
+        {notUndone != null && (
+          <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
+            <Broken />
+            {notUndoneWords(notUndone)}
+          </p>
+        )}
         {unrestored != null && (
           <p id="ro-unsaid" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
@@ -602,7 +964,22 @@ function ScheduleView({
                   {RW.empty}
                 </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
-                {manage && <Pill label={RW.addItem} primary onClick={openAdd} />}
+                {acts && (
+                  <div className="ro-empty-acts">
+                    <Pill label={RW.addItem} primary onClick={openAdd} />
+                    {items.length === 0 && first.earlier && (
+                      <Link
+                        className="gs-pill is-secondary"
+                        to={startScheduleAt(
+                          undefined,
+                          reader.locale === HOME_READER.locale ? '' : `locale=${reader.locale}`,
+                        )}
+                      >
+                        {copyWords.title}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </section>
             ) : (
               <>
@@ -627,24 +1004,63 @@ function ScheduleView({
                     items={table.items}
                     day={day}
                     reader={reader}
-                    manage={manage}
+                    manage={acts}
+                    ownersErased={ownersErased}
                     courses={courses}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
                     single={tables.length === 1}
                     onOpen={openEdit}
+                    move={
+                      manage
+                        ? {
+                            mark: (one) => marks[one.id] ?? null,
+                            can: (one) => acts && placesOf(one).length > 0,
+                            dragging,
+                            dropAt,
+                            dropWord:
+                              dropAt == null
+                                ? null
+                                : dropAt === 'start'
+                                  ? MW.placeFirst
+                                  : dropPlace(dropAt)?.kind === 'end'
+                                    ? MW.toEnd
+                                    : MW.placeAfter,
+                            onMove: (one) => openMove(one, null),
+                            onDrag: (one) => setDragging(one?.id ?? null),
+                            onOver: (key) => {
+                              const place = dropPlace(key);
+                              setDropAt(place == null ? null : key);
+                              return place != null;
+                            },
+                            onDrop: (key) => {
+                              const held = items.find((one) => one.id === dragging);
+                              const place = dropPlace(key);
+                              if (held != null && place != null) openMove(held, place);
+                            },
+                          }
+                        : null
+                    }
                   />
                 ))}
               </>
             )}
           </div>
-          {manage && panel != null && form != null && (
+          {refused && (
+            <RefusedPanel
+              className="ro-refused"
+              title={editing == null ? RW.addItem : RW.editItem}
+              onClose={closeRefused}
+            />
+          )}
+          {manage && panel != null && form != null && !refused && (
             <ItemPanel
               items={items}
               form={form}
               editing={editing}
               errors={errors}
               reader={reader}
+              ownersErased={ownersErased}
               limit={limit}
               conflict={conflict}
               asking={asking}
@@ -701,14 +1117,40 @@ function ScheduleView({
           }}
         />
       )}
-      {cues != null && (
-        <CueLinks
+      {cues != null && !closed && (
+        <ScheduleLinks
           start={cues}
           items={items}
+          locale={reader.locale}
           onClose={() => {
             setCues(null);
             focusAfter.current = 'ro-cues';
           }}
+        />
+      )}
+      {moving != null && moveStep != null && (
+        <MoveDialog title={moving.gone?.title ?? movingItem?.title ?? ''} onCancel={cancelMove}>
+          <MoveSteps
+            title={moving.gone?.title ?? movingItem?.title ?? ''}
+            lead={false}
+            places={movingItem == null ? [] : placesOf(movingItem)}
+            step={moveStep}
+            time={time}
+            window={moveWindow(reader)}
+            leave={MW.cancel}
+            onPlace={(place) => setMoving({ id: moving.id, place, stale: false, read: clock })}
+            onMove={applyMove}
+            onCancel={cancelMove}
+          />
+        </MoveDialog>
+      )}
+      {moved != null && deleted == null && (
+        <Toast
+          key={moveKey(moved)}
+          words={MW.moved(movedCount(moved.changes, moved.id))}
+          counted={{ said: MW.undoOpen }}
+          onUndo={undoMove}
+          onClose={() => setMoved(null)}
         />
       )}
       {deleted != null && (
@@ -781,24 +1223,48 @@ function PlaceTable({
   day,
   reader,
   manage,
+  ownersErased,
   courses,
   lit,
   shown,
   single,
   onOpen,
+  move,
 }: {
   place: string;
   items: readonly Item[];
   day: string;
   reader: Reader;
   manage: boolean;
+  ownersErased: boolean;
   courses: readonly Course[];
   lit: string | null;
   shown: boolean;
   single: boolean;
   onOpen: (one: Item) => void;
+  move: RowMove | null;
 }) {
-  const id = `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+  const id = placeHeadingId(place);
+  const over = (key: string) =>
+    move == null
+      ? {}
+      : {
+          onDragOver: (event: DragEvent) => {
+            if (move.dragging == null || !move.onOver(key)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+          },
+          onDrop: (event: DragEvent) => {
+            event.preventDefault();
+            move.onDrop(key);
+          },
+        };
+  const dropWords = (key: string) =>
+    move?.dropAt === key && (
+      <span className="ro-drop" aria-hidden="true">
+        {move.dropWord}
+      </span>
+    );
 
   return (
     <section
@@ -816,16 +1282,22 @@ function PlaceTable({
       <div className="ro-fit">
         <table className="ro-table" aria-labelledby={id}>
           <thead>
-            <tr>
+            <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>
+              {move != null && (
+                <th scope="col" className="ro-handle">
+                  <span className="visually-hidden">{MW.move}</span>
+                </th>
+              )}
               <th scope="col" className="ro-starts">
                 {RW.starts}
+                {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
                 {RW.lasts}
               </th>
               <th scope="col">{RW.item}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {RW.owner}
+                {ownersErased ? RW.role : RW.owner}
               </th>
             </tr>
           </thead>
@@ -833,8 +1305,28 @@ function PlaceTable({
             {items.map((one) => {
               const course = courseOf(one.course, courses);
               return (
-                <tr key={one.id} className={lit === one.id ? 'is-lit' : undefined}>
-                  <td className="ro-starts">{startsCell(one, day, reader)}</td>
+                <tr
+                  key={one.id}
+                  className={
+                    [
+                      lit === one.id && 'is-lit',
+                      move?.dragging === one.id && 'is-dragged',
+                      move?.dropAt === one.id && 'is-drop',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  {...over(one.id)}
+                >
+                  {move != null && (
+                    <td className="ro-handle">
+                      <MoveCell one={one} move={move} />
+                    </td>
+                  )}
+                  <td className="ro-starts">
+                    {startsCell(one, day, reader)}
+                    {dropWords(one.id)}
+                  </td>
                   <td className="ro-wide ro-lasts">{lastsCell(one)}</td>
                   <td>
                     <div className="ro-item">
@@ -858,7 +1350,7 @@ function PlaceTable({
                         )}
                       </span>
                       <span className="ro-under">
-                        <Words text={underLine(one)} />
+                        <Words text={underLine(one, ownersErased)} />
                       </span>
                       {(one.fixed || one.guests) && (
                         <span className="ro-pills">
@@ -879,8 +1371,13 @@ function PlaceTable({
                     </div>
                   </td>
                   <td className="ro-wide ro-owner">
-                    {one.owner == null ? (
-                      <span className="ro-quiet">{RW.noOwner}</span>
+                    {ownersErased ? (
+                      one.role
+                    ) : one.owner == null ? (
+                      <>
+                        <span className="ro-quiet">{RW.noOwner}</span>
+                        {one.role != null && <span className="ro-quiet">{one.role}</span>}
+                      </>
                     ) : (
                       <>
                         <span className="ro-owner-name">
@@ -897,6 +1394,55 @@ function PlaceTable({
         </table>
       </div>
     </section>
+  );
+}
+
+/** sc-3894's row controls: the handle is the Move button, so a pointer drags it onto a row and a key or a tap opens the places (WCAG 2.2 §2.5.7). */
+interface RowMove {
+  mark: (one: Item) => Mark | null;
+  can: (one: Item) => boolean;
+  dragging: string | null;
+  dropAt: string | null;
+  /** The drop pill's words: Move after this, To the start over the head, To the end over the track's last row. */
+  dropWord: string | null;
+  onMove: (one: Item) => void;
+  onDrag: (one: Item | null) => void;
+  /** Whether a drop here is a place Move offers; it lights the row when it is. */
+  onOver: (key: string) => boolean;
+  onDrop: (key: string) => void;
+}
+
+const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const;
+
+function MoveCell({ one, move }: { one: Item; move: RowMove }) {
+  const mark = move.mark(one);
+  if (mark != null)
+    return (
+      <span className="ro-mark">
+        <Glyph name={MARK_GLYPH[mark]} size={14} weight={2.4} />
+        {MW.status[mark]}
+      </span>
+    );
+  if (!move.can(one)) return null;
+
+  return (
+    <button
+      id={`ro-grip-${one.id}`}
+      type="button"
+      className="ro-grip"
+      aria-label={MW.moveOf(one.title)}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', one.id);
+        move.onDrag(one);
+      }}
+      onDragEnd={() => move.onDrag(null)}
+      onClick={() => move.onMove(one)}
+    >
+      <Glyph name="updown" size={15} weight={2.4} />
+      <span className="ro-grip-word">{MW.move}</span>
+    </button>
   );
 }
 
@@ -920,6 +1466,7 @@ function ItemPanel({
   editing,
   errors,
   reader,
+  ownersErased,
   limit,
   conflict,
   asking,
@@ -939,6 +1486,7 @@ function ItemPanel({
   editing: Item | null;
   errors: Errors;
   reader: Reader;
+  ownersErased: boolean;
   limit: boolean;
   conflict: Item | null;
   asking: boolean;
@@ -1135,14 +1683,16 @@ function ItemPanel({
             </p>
           )}
         </div>
-        <TextField
-          id="ro-owner"
-          label={RW.ownerLabel}
-          value={form.owner}
-          error={errors.owner}
-          optional
-          onChange={(owner) => onChange({ owner })}
-        />
+        {!ownersErased && (
+          <TextField
+            id="ro-owner"
+            label={RW.ownerLabel}
+            value={form.owner}
+            error={errors.owner}
+            optional
+            onChange={(owner) => onChange({ owner })}
+          />
+        )}
         <TextField
           id="ro-role"
           label={RW.role}
@@ -1153,7 +1703,7 @@ function ItemPanel({
         />
         <div className="desk-field">
           <label htmlFor="ro-note" className="desk-label gs-label">
-            {RW.note}
+            {ownersErased ? RW.noteAlone : RW.note}
             <Optional />
           </label>
           <div className={errors.note == null ? 'desk-box ro-area' : 'desk-box ro-area is-wrong'}>
@@ -1167,7 +1717,7 @@ function ItemPanel({
             />
           </div>
           <p id="ro-note-help" className="desk-help">
-            {RW.noteHelp(form.note.length)}
+            {ownersErased ? RW.noteAloneHelp(form.note.length) : RW.noteHelp(form.note.length)}
           </p>
           {errors.note != null && <Wrong id="ro-note-error">{errors.note}</Wrong>}
         </div>
@@ -1511,4 +2061,8 @@ function Switch({
       </button>
     </div>
   );
+}
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
 }

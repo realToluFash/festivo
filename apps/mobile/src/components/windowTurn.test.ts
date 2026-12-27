@@ -104,7 +104,7 @@ describe('a focused screen whose title takes focus with each new step (sc-11032)
 
   it('gives every Android window it opens, an ask and a menu too, a name TalkBack speaks as nothing, above every other text in it (#41817)', () => {
     expect(screen).toMatch(
-      /onDismiss=\{gone\}\s*>\s*\{Platform\.OS === 'android' && <SilentWindowName \/>\}\s*<WindowArriving\.Provider value=\{windowArrival\(slidesIn, arriving\)\}>\s*<OwnWindowOrigin[^>]*>\s*\{children\}/,
+      /onDismiss=\{gone\}\s*>\s*\{Platform\.OS === 'android' && <SilentWindowName \/>\}\s*<WindowArriving\.Provider value=\{windowArrival\(slidesIn, arriving\)\}>\s*<OwnWindowOrigin[^>]*>\s*\{keysBack == null \? \(\s*children\s*\) : \(\s*<EscapeAsBack keysBack=\{keysBack\}>\{children\}<\/EscapeAsBack>\s*\)\}/,
     );
     expect(screen.match(/<SilentWindowName \/>/g)).toHaveLength(1);
   });
@@ -207,7 +207,9 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       expect(picker).toContain('const windowShown = useModalOpen(open || windowUp);');
       expect(picker).toContain('visible={windowShown}');
       expect(picker).toContain('SLIDES_INSIDE && { transform: [{ translateY: slide }] }');
-      expect(picker).toContain('const gone = setTimeout(() => setWindowUp(false), duration);');
+      expect(picker).toMatch(
+        /const gone = setTimeout\(\(\) => \{[\s\S]*?untilSwipeEnds\?\.\(\);\s*if \(swipe == null\) takeDown\(\);\s*else void swipe\.then\(takeDown, takeDown\);\s*\}, duration\);/,
+      );
     });
 
     it('moves TalkBack’s focus to its title once revealed, on Android only', () => {
@@ -219,19 +221,23 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
 
     it('hands TalkBack back to the picker however the menu closes, on Android only (sc-43908)', () => {
       expect(picker).toMatch(
-        /const close = \(\) => \{\s*focusBack\.closing\(\);\s*setOpen\(false\);\s*\};/,
+        /const closeWindow = \(\) => \{\s*focusBack\.closing\(\);[^}]*show\(null\);/,
       );
-      expect(picker.match(/setOpen\(false\)/g)).toHaveLength(1);
-      expect(picker).toMatch(
-        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(pickerTookBack\(timeStamp\)\) return;\s*if \(open\) close\(\);/,
-      );
+      expect(picker.match(/show\(null\)/g)).toHaveLength(1);
+      expect(picker).toContain('onRequestClose={backFromWindow}');
+      expect(picker).toContain("if (Platform.OS === 'android') back.onWindowBack?.(closeOnBack);");
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
-      expect(picker).toMatch(/onChange\(item\.code\);[^}]*\bclose\(\);/);
-      expect(picker).toContain('const takeBack = useEarlyBack(open, inPlace, close);');
+      expect(picker).toMatch(
+        /const close = \(\) => \{\s*pendingChoice\.cancel\(\);[^}]*closeWindow\(\);/,
+      );
+      expect(picker).toMatch(/onPress=\{\(\) => choose\(item\.code\)\}[^>]*testID=/);
+      expect(picker).toMatch(
+        /const choose = \(code: string\) => \{\s*const commit = \(\) => \{\s*onChange\(code\);[^{}]*if \(Platform\.OS === 'android' && onBackAfterPicker != null\) \{[^{}]*closeWindow\(\);\s*\} else \{\s*close\(\);/,
+      );
       expect(picker).toContain('const focusBack = usePickerFocusBack(!windowShown, false, true);');
       expect(picker).toMatch(
-        /onPress=\{\(\) => \{\s*controlTaken\(\);\s*focusBack\.opening\(field\);\s*takeBack\(\);\s*setOpen\(true\);/,
+        /onPress=\{\(\) => \{\s*controlTaken\(\);\s*focusBack\.opening\(field\);\s*show\(true\);/,
       );
     });
 

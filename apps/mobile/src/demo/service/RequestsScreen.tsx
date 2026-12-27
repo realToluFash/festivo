@@ -16,6 +16,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import { LEAD, plates } from './HowItsGoingModel.ts';
 import { Chip, PATHS, Strip, TabBar, type TabId, shared } from './HowItsGoingParts.tsx';
@@ -531,15 +532,15 @@ function NextView({ d, card }: { d: Demo; card: (r: GuestRequest) => ReactNode }
               {card(it.request)}
             </View>
           );
-        const chip =
+        const kicker =
           it.kind === 'inHand'
-            ? { word: 'In hand', paths: PATHS.tray, tone: 'accent' as const }
+            ? 'Tray in hand'
             : it.kind === 'given'
-              ? { word: 'Given to you', paths: PATHS.given, tone: 'accent' as const }
-              : { word: 'Next tray', paths: PATHS.given, tone: 'plain' as const };
+              ? 'Given to you'
+              : 'Next tray';
         return (
           <View key={it.kind} style={shared.card} testID={`next.${it.kind}`}>
-            <Chip {...chip} />
+            <Kicker>{kicker}</Kicker>
             <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
               {`${it.tray.table} · ${plates(it.tray.plates)}`}
             </Text>
@@ -602,6 +603,7 @@ function AlertsView({ d, onGo }: { d: Demo; onGo: () => void }) {
 const PENDING: readonly { word: string; pending: Refusal | null }[] = [
   { word: 'Done goes through', pending: null },
   { word: 'Someone closed it first', pending: 'closedFirst' },
+  { word: 'Closed first, the closer’s name erased', pending: 'closedFirstUnnamed' },
   { word: 'The order went Dishing', pending: 'stage' },
   { word: 'A flag was added', pending: 'flag' },
   { word: 'I’ll do it fails (a 500 or a timeout)', pending: 'takeFailed' },

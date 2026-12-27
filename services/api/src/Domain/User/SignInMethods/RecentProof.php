@@ -77,6 +77,37 @@ final readonly class RecentProof
         $provedAt = null === $pending ? $this->passFirstFactor($user, $password, $provider) : $pending[1]->provedAt();
         $vouched = null === $pending && null !== $provider && $provider[1]->emailVerified ? $provider[1]->email : null;
 
+        return $this->finish($user, $provedAt, $vouched, $pending, $code, $passkey);
+    }
+
+    /**
+     * After a first factor checked elsewhere, as a code to the account's own number: the two-factor code when it is on, then the proof.
+     *
+     * @param array<string, mixed>|null $passkey
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    public function proveWith(User $user, DateTimeImmutable $provedAt, #[SensitiveParameter] ?string $code = null, ?array $passkey = null): array
+    {
+        return $this->finish($user, $provedAt, null, null, $code, $passkey);
+    }
+
+    public function holderOf(#[SensitiveParameter] string $pendingProof): User
+    {
+        $held = $this->signInProofRepository->findOneByHash(TokenIssuer::hash($pendingProof)) ?? throw $this->proofRequired();
+        $this->awaitingCode($held->getUser(), $pendingProof);
+
+        return $held->getUser();
+    }
+
+    /**
+     * @param array{0: string, 1: SignInProof}|null $pending
+     * @param array<string, mixed>|null             $passkey
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    private function finish(User $user, DateTimeImmutable $provedAt, ?string $vouched, ?array $pending, #[SensitiveParameter] ?string $code, ?array $passkey): array
+    {
         if ($this->secondFactors->isOn($user)) {
             [$plain, $held] = $pending ?? $this->issue($user, $provedAt, awaitingCode: true);
 
@@ -90,8 +121,9 @@ final readonly class RecentProof
                 }
             } catch (ApiException $refusal) {
                 $members = [...$refusal->members, 'pendingProof' => $plain];
-                if (ErrorCode::TwoFactorRequired === $refusal->errorCode && null !== $vouched) {
-                    $members['providerEmail'] = $vouched;
+                if (ErrorCode::TwoFactorRequired === $refusal->errorCode) {
+                    $members['factors'] = $this->secondFactors->askable($user);
+                    $members += null === $vouched ? [] : ['providerEmail' => $vouched];
                 }
 
                 throw new ApiException(
@@ -160,15 +192,20 @@ final readonly class RecentProof
         );
     }
 
+    /** Only for an account with no password: one with a password confirms with it, as `confirmWith` asks. */
     private function passProvider(User $user, IdentityProvider $provider, ProviderClaims $claims): DateTimeImmutable
     {
+        if (null !== $user->getPassword()) {
+            throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
+        }
+
         $identity = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
 
         if (null === $identity || !$identity->getUser()->getId()->equals($user->getId())) {
             throw new ApiException(ErrorCode::InvalidCredentials, 'proof.provider_not_linked');
         }
 
-        $since = $claims->authenticatedAt;
+        $since = $claims->issuedAt;
         if (null === $since || $since < $this->clock->now()->modify('-' . SignInProof::MINUTES . ' minutes')) {
             throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
         }

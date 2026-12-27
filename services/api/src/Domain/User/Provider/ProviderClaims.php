@@ -19,8 +19,8 @@ final readonly class ProviderClaims
         ?string $email,
         public bool $emailVerified,
         public ?string $name,
-        /** When the person last signed in at the provider: `auth_time`, else the token's `iat`. */
-        public ?DateTimeImmutable $authenticatedAt = null,
+        /** The token's `iat`. Never `auth_time`: Google's is the last sign-in at Google, often days old. */
+        public ?DateTimeImmutable $issuedAt = null,
     ) {
         $this->email = null === $email || '' === Str\trim($email) ? null : $email;
     }

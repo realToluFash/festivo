@@ -1,8 +1,21 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
-import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/domain';
+import {
+  type Ref,
+  type RefObject,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -10,9 +23,8 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { currentLocale } from '../../i18n/index.ts';
 import { useLayout } from '../../layout/useLayout.ts';
-import { TO_CHOICES, TO_WORD, type ToChoice, type Written } from '../../kit/guestMessages.ts';
+import type { Written } from '../../kit/guestMessages.ts';
 import {
   type TokenNames,
   fieldOfWire,
@@ -24,33 +36,47 @@ import {
   tokenSpans,
 } from '../../kit/messageField.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { FieldError, TextField, type TextFieldProps } from '../Field.tsx';
-import { putKeysAway } from '../keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
-import { RadioMark } from '../RadioMark.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
-import { Pill, RoundButton } from '../SettingsParts.tsx';
-import { Sheet } from '../Sheet.tsx';
-import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
+import { Pill } from '../SettingsParts.tsx';
+import { TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
+import { MiniTo, ToChip } from './ComposerAudience.tsx';
+import { keptFollowUp } from './keptFollowUp.ts';
 import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
-export type Counts = Record<ToChoice, number | null>;
+export const LandscapeComposer = createContext<{
+  beside: boolean;
+  onFieldFocus: () => void;
+  onComposerLayout: (height: number, underMessage: number | null) => void;
+} | null>(null);
 
-export function useChip(): (to: ToChoice, counts: Counts) => string {
-  const { t } = useTranslation();
-
-  return (to, counts) => {
-    const count = counts[to];
-
-    return count == null
-      ? t(TO_WORD[to])
-      : `${t(TO_WORD[to])} · ${numberFormat(currentLocale()).format(count)}`;
-  };
+export function ComposerSend({
+  written,
+  busy,
+  sendRef,
+  onSend,
+}: {
+  written: Written;
+  busy: boolean;
+  sendRef: RefObject<ViewInstance | null>;
+  onSend: () => void;
+}) {
+  return (
+    <SendButton
+      ref={sendRef}
+      on={!busy && written.message.trim() !== ''}
+      onPress={onSend}
+      testID="messages.send"
+    />
+  );
 }
 
 export function SendButton({
@@ -91,84 +117,47 @@ export function SendButton({
   );
 }
 
-function ToChip({
-  text,
-  onPress,
-  ref,
-  open = false,
-  off = false,
-  locked = false,
-}: {
-  text: string;
-  onPress: () => void;
-  ref?: Ref<ViewInstance> | undefined;
-  open?: boolean;
-  off?: boolean;
-  /** A follow-up's To, the first message's audience: a chip that does not open. */
-  locked?: boolean;
-}) {
-  const { t } = useTranslation();
-
-  if (locked)
-    return (
-      <View
-        ref={ref}
-        style={styles.toChip}
-        accessible
-        accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
-        testID="messages.to"
-      >
-        <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
-          {text}
-        </Text>
-      </View>
-    );
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={off ? undefined : onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.toChip, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
-      accessibilityState={{ expanded: open, disabled: off }}
-      testID="messages.to"
-    >
-      <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
-        {text}
-      </Text>
-      <Glyph name="down" size={14} ink={tokens.colorAccentText} weight={2.6} />
-    </Pressable>
-  );
-}
-
 /** The To line, then Let them know by and what the ticks reach (sc-126757). Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
 export function ToHead({
-  to,
-  counts,
+  chip,
+  nobody,
+  refused = null,
   picking,
   chipRef,
   onPicking,
   channels,
   onChannels,
   reach,
+  showingCheck = false,
+  onLineFoot,
+  channelsOff = false,
   locked = null,
 }: {
-  to: ToChoice;
+  /** The chip's words: what To reaches, with its count once counted. */
+  chip: string;
+  /** Nobody matches To as last counted. */
+  nobody: boolean;
+  /** Choose at least one guest, said beside To (sc-31556). */
+  refused?: string | null;
   picking: boolean;
-  counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
   channels: readonly GuestMessageChannel[];
+  channelsOff?: boolean;
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
+  showingCheck?: boolean;
+  /** Where the line refusing To ends, from the row's top. */
+  onLineFoot?: (foot: number) => void;
   /** A follow-up's chip, which does not open: it goes to whom the first message went. */
   locked?: string | null;
 }) {
   const { t } = useTranslation();
-  const chip = useChip();
   const phone = useLayout().kind === 'phone';
+  const lineFoot = (event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+    onLineFoot?.(y + height);
+  };
 
   if (locked != null)
     return (
@@ -178,7 +167,7 @@ export function ToHead({
             {t('eventMessages.to')}
           </Text>
         </View>
-        <ToChip ref={chipRef} text={locked} locked onPress={() => undefined} />
+        <ToChip ref={chipRef} text={locked} toWord={t('eventMessages.to')} />
       </View>
     );
 
@@ -192,15 +181,17 @@ export function ToHead({
         </View>
         <ToChip
           ref={chipRef}
-          text={chip(to, counts)}
+          text={chip}
+          toWord={t('eventMessages.to')}
           open={picking}
+          off={channelsOff}
           onPress={() => {
             if (phone) putKeysAway();
             onPicking(true);
           }}
         />
-        {counts[to] === 0 && (
-          <View style={styles.nobody} testID="messages.nobody">
+        {nobody && (
+          <View style={styles.nobody} testID="messages.nobody" onLayout={lineFoot}>
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
             <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
               {t('eventMessages.nobodyMatches')}
@@ -208,109 +199,16 @@ export function ToHead({
           </View>
         )}
       </View>
-      <LetThemKnowBy channels={channels} onChange={onChannels} />
-      {reach != null && counts[to] !== 0 && <ReachLines check={reach} channels={channels} />}
+      {refused != null && (
+        <View onLayout={lineFoot}>
+          <ReadOutAlertLine text={refused} testID="messages.toRefused" />
+        </View>
+      )}
+      <LetThemKnowBy channels={channels} onChange={onChannels} off={channelsOff} />
+      {reach != null && !nobody && (
+        <ReachLines check={reach} channels={channels} names={showingCheck ? 'none' : 'all'} />
+      )}
     </View>
-  );
-}
-
-/** To as a radio group with each count, focus on the picked choice: a sheet on the phone, a menu under the chip on the iPad. */
-export function ToPicker({
-  open,
-  to,
-  counts,
-  opener,
-  onChoose,
-  onClose,
-}: {
-  open: boolean;
-  to: ToChoice;
-  counts: Counts;
-  opener: RefObject<ViewInstance | null>;
-  onChoose: (to: ToChoice) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const { kind } = useLayout();
-  const phone = kind === 'phone';
-  const picked = useRef<ViewInstance>(null);
-  const [at, setAt] = useState<Anchor | null>(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    // The chip may only just have mounted, so it is measured once it has laid out.
-    const measure = phone ? undefined : setTimeout(() => anchorUnder(opener, setAt), 300);
-    const later = setTimeout(() => moveScreenReaderFocus(picked.current), 600);
-
-    return () => {
-      clearTimeout(measure);
-      clearTimeout(later);
-    };
-  }, [open, phone, opener]);
-
-  const body = (
-    <View style={phone ? styles.sheetBody : styles.menuBody}>
-      <View style={styles.sheetHead}>
-        <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
-          {t('eventMessages.to')}
-        </Text>
-        <RoundButton
-          glyph="x"
-          label={t('eventMessages.closeTo')}
-          onPress={onClose}
-          testID="messages.to.close"
-        />
-      </View>
-      <View accessibilityRole="radiogroup">
-        {TO_CHOICES.map((choice) => {
-          const count = counts[choice];
-          const value = count == null ? '' : numberFormat(currentLocale()).format(count);
-
-          return (
-            <Row
-              key={choice}
-              ref={choice === to ? picked : undefined}
-              title={t(TO_WORD[choice])}
-              lead={<RadioMark on={choice === to} />}
-              value={value === '' ? undefined : value}
-              accent={choice === to}
-              pad={tokens.spaceSm}
-              onPress={() => onChoose(choice)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: choice === to }}
-              accessibilityLabel={[t(TO_WORD[choice]), value].filter(Boolean).join(', ')}
-              testID={`messages.to.${choice}`}
-            />
-          );
-        })}
-      </View>
-    </View>
-  );
-
-  if (phone)
-    return (
-      <Sheet
-        open={open}
-        onClose={onClose}
-        scrimLabel={t('eventMessages.closeTo')}
-        opener={opener}
-        testID="messages.toSheet"
-      >
-        {body}
-      </Sheet>
-    );
-
-  return (
-    <AnchoredMenu
-      at={open ? at : null}
-      onClose={onClose}
-      opener={opener}
-      width={360}
-      align="start"
-      testID="messages.toPopover"
-    >
-      {body}
-    </AnchoredMenu>
   );
 }
 
@@ -320,12 +218,14 @@ export type FieldWords = Partial<Record<'subject' | 'message', string>>;
 export function NewComposer({
   written,
   refused,
+  refusalAttempt,
   tight,
   busy,
   tools,
   autoFocus,
   subjectRef,
   bodyRef,
+  focusMessageRef,
   sendRef,
   insertRef,
   previewOff,
@@ -334,20 +234,28 @@ export function NewComposer({
   onInsert,
   onPreview,
   onSend,
+  onConfirm,
   editing,
   held = false,
+  shrinks = false,
+  messageKeysUp = false,
 }: {
   written: Written;
   refused: FieldWords;
+  refusalAttempt?: unknown;
   tight: boolean;
+  /** The box gives up height, down to a line, before the composer runs past what holds it (sc-172033). */
+  shrinks?: boolean;
   busy: boolean;
   /** Read in full ink, nothing typed taken, while Soirely answers the check's Send (sc-134695). */
   held?: boolean;
   /** Without Send while the check is up, which has its own. */
   tools: boolean;
   autoFocus: boolean;
+  messageKeysUp?: boolean;
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
+  focusMessageRef?: Ref<() => void>;
   sendRef: RefObject<ViewInstance | null>;
   insertRef: RefObject<ViewInstance | null>;
   /** Preview is off: `quiet` while To matches nobody, whose row already says so; otherwise the line said beside it. */
@@ -357,67 +265,143 @@ export function NewComposer({
   onInsert: () => void;
   onPreview: () => void;
   onSend: () => void;
+  onConfirm?: (() => void) | undefined;
   /** A Scheduled message open in the box: Change when and Save in place of Send (sc-3963). */
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const { t } = useTranslation();
   const names = useTokenNames();
   const braces = holdsBraces(fieldOfWire(written.message, names), names);
-  const [focused, setFocused] = useState(0);
+  const [focused, setFocused] = useState<'subject' | 'message' | 'messageWithKeys' | null>(null);
+  const [hadMessageKeys, setHadMessageKeys] = useState(messageKeysUp);
+  const requestedMessageFocus = useRef(false);
   const [room, setRoom] = useState<number | null>(null);
   const [needs, setNeeds] = useState<number | null>(null);
+  const landscape = useContext(LandscapeComposer);
+  const fieldLayout = useRef({ height: 0, messageBottom: 0 });
+  const reportComposerLayout = useCallback(() => {
+    const { height, messageBottom } = fieldLayout.current;
+    if (height > 0) {
+      const underMessage =
+        height >= messageBottom && messageBottom > 0 ? height - messageBottom : null;
+      landscape?.onComposerLayout(height, underMessage);
+    }
+  }, [landscape]);
+  useLayoutEffect(reportComposerLayout, [reportComposerLayout]);
   // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
   const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
-  const focus = {
-    onFocus: () => setFocused((count) => count + 1),
-    onBlur: () => setFocused((count) => Math.max(count - 1, 0)),
+  const recoverMessageFocus =
+    Platform.OS === 'android' && messageKeysUp && !held && focused !== 'message';
+
+  if (hadMessageKeys !== messageKeysUp) {
+    setHadMessageKeys(messageKeysUp);
+    if (!messageKeysUp && focused === 'messageWithKeys') setFocused(null);
+  }
+
+  const recoverMessage = useCallback(
+    (body: TextInputInstance, needsNativeFocus = true) => {
+      if (!recoverMessageFocus) return;
+      setFocused('messageWithKeys');
+      if (requestedMessageFocus.current) return;
+      requestedMessageFocus.current = true;
+      if (needsNativeFocus) raiseKeysOn(body);
+    },
+    [recoverMessageFocus],
+  );
+
+  const focusMessage = () => {
+    const body = bodyRef.current;
+    if (body == null) return;
+    if (!recoverMessageFocus) {
+      body.focus();
+      return;
+    }
+    const alreadyFocused = body.isFocused();
+    if (!alreadyFocused) body.focus();
+    if (body.isFocused()) recoverMessage(body, alreadyFocused);
   };
+  useImperativeHandle(focusMessageRef, () => focusMessage);
+
+  useEffect(() => {
+    if (!messageKeysUp) requestedMessageFocus.current = false;
+    const body = bodyRef.current;
+    // Gboard can open on Message without delivering a focus event (QA #176967).
+    if (body?.isFocused()) recoverMessage(body);
+  }, [bodyRef, messageKeysUp, recoverMessage]);
 
   return (
-    <View style={[styles.composer, focused > 0 && styles.composerOn]}>
+    <View
+      style={[styles.composer, focused != null && styles.composerOn, shrinks && styles.shrink]}
+      onLayout={(event) => {
+        fieldLayout.current.height = event.nativeEvent.layout.height;
+        reportComposerLayout();
+      }}
+    >
       <View style={styles.subjectRow}>
         <TextField
-          {...focus}
           ref={subjectRef}
+          onFocus={() => {
+            setFocused('subject');
+            landscape?.onFieldFocus();
+          }}
+          onBlur={() => setFocused((field) => (field === 'subject' ? null : field))}
           submitting={held}
           wrong={refused.subject != null}
           value={written.subject}
           onChangeText={(subject) => onWrite({ subject })}
           placeholder={t('eventMessages.subject')}
           autoCapitalize="sentences"
-          returnKeyType="next"
-          onSubmitEditing={() => bodyRef.current?.focus()}
+          returnKeyType={onConfirm == null ? 'next' : 'go'}
+          submitBehavior={onConfirm == null ? undefined : 'submit'}
+          onSubmitEditing={onConfirm ?? focusMessage}
           style={[styles.bare, styles.subject]}
           accessibilityLabel={t('eventMessages.subject')}
           testID="messages.subject"
         />
         {refused.subject != null && (
           <View style={styles.under}>
-            <FieldError message={refused.subject} />
+            <FieldError message={refused.subject} attempt={refusalAttempt} />
           </View>
         )}
       </View>
       <TokenField
-        {...focus}
         fieldRef={bodyRef}
+        onFocus={() => {
+          requestedMessageFocus.current = false;
+          setFocused('message');
+          landscape?.onFieldFocus();
+        }}
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout;
+          fieldLayout.current.messageBottom = y + height;
+          reportComposerLayout();
+        }}
+        onBlur={() => setFocused((field) => (field === 'subject' ? field : null))}
         submitting={held}
         wrong={refused.message != null}
         wire={written.message}
         braces={braces}
-        onWire={(message) => onWrite({ message })}
+        onWire={(message) => {
+          const body = bodyRef.current;
+          if (body != null) recoverMessage(body);
+          onWrite({ message });
+        }}
         onCaret={onCaret}
         placeholder={t('eventMessages.writeToGuests')}
         multiline
+        returnKeyType={onConfirm == null ? undefined : 'go'}
+        submitBehavior={onConfirm == null ? undefined : 'submit'}
+        onSubmitEditing={onConfirm}
         autoFocus={autoFocus}
         autoCapitalize="sentences"
-        style={[styles.bare, styles.body, tight && styles.bodyTight]}
+        style={[styles.bare, styles.body, tight && styles.bodyTight, shrinks && styles.shrink]}
         label={t('eventMessages.message')}
         testID="messages.body"
       />
       {refused.message != null && (
         <View style={styles.under}>
-          <FieldError message={refused.message} />
+          <FieldError message={refused.message} attempt={refusalAttempt} />
         </View>
       )}
       {braces && (
@@ -461,7 +445,9 @@ export function NewComposer({
                   </Text>
                 )}
               </View>
-              <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
+              {landscape?.beside !== true && (
+                <ComposerSend written={written} busy={busy} sendRef={sendRef} onSend={onSend} />
+              )}
             </>
           ) : (
             <>
@@ -631,6 +617,9 @@ export function MiniComposer({
   off: held = false,
   placeholder: words,
   locked = false,
+  followRecipients,
+  kept,
+  refusal,
   onOpen,
 }: {
   to: string;
@@ -639,21 +628,30 @@ export function MiniComposer({
   /** Write a follow-up under a sent message; Write to your guests otherwise. */
   placeholder?: string | undefined;
   locked?: boolean;
+  followRecipients?: number | undefined;
+  /** A returned follow-up's words, shown in the off field once nobody is left to send them to (ux, #180221). */
+  kept?: string | undefined;
+  refusal?: string | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const off = held || reason != null;
+  const shown = keptFollowUp(followRecipients, kept);
+  const unavailable = followRecipients === 0 ? t('eventMessages.noRecipientsLeft') : undefined;
+  const off = held || reason != null || unavailable != null;
   const placeholder = words ?? t('eventMessages.writeToGuests');
+  const toWord = t('eventMessages.to');
 
   return (
     <View style={styles.mini}>
       {reason != null && <WhyNot words={reason} />}
-      <View style={styles.miniTo}>
-        <Text size={13.5} weight="semibold" style={styles.secondary}>
-          {t('eventMessages.to')}
-        </Text>
-        <ToChip text={to} off={off} locked={locked} onPress={() => onOpen(true)} />
-      </View>
+      {refusal != null && <ReadOutAlertLine text={refusal} testID="messages.followRefused" />}
+      <MiniTo toWord={toWord}>
+        {locked ? (
+          <ToChip text={to} toWord={toWord} />
+        ) : (
+          <ToChip text={to} toWord={toWord} off={off} onPress={() => onOpen(true)} />
+        )}
+      </MiniTo>
       <View style={styles.miniRow}>
         <Pressable
           onPress={off ? undefined : () => onOpen(false)}
@@ -661,15 +659,37 @@ export function MiniComposer({
           style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={reason == null ? placeholder : `${placeholder}, ${reason}`}
+          accessibilityHint={unavailable}
+          accessibilityValue={shown == null ? undefined : { text: shown }}
           accessibilityState={{ disabled: off }}
           testID="messages.mini"
         >
-          <Text size={16} weight="medium" accessible={false} style={styles.placeholder}>
-            {placeholder}
-          </Text>
+          {refusal != null && shown != null ? (
+            <Text size={16} accessible={false} style={styles.kept} testID="messages.mini.kept">
+              {shown}
+            </Text>
+          ) : (
+            <Text
+              size={16}
+              weight="medium"
+              accessible={false}
+              numberOfLines={shown == null ? undefined : 1}
+              style={styles.placeholder}
+            >
+              {shown ?? placeholder}
+            </Text>
+          )}
         </Pressable>
         <SendButton on={false} why={reason} testID="messages.mini.send" />
       </View>
+      {followRecipients != null && (
+        <View style={styles.miniFollow} testID="messages.mini.follow">
+          <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.grow]}>
+            {unavailable ?? t('eventMessages.followLine', { count: followRecipients })}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -740,21 +760,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   sendOff: { backgroundColor: tokens.colorInsetBorder },
-  toChip: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexShrink: 1,
-    gap: tokens.spaceXs,
-    paddingLeft: 14,
-    paddingRight: tokens.spaceLg,
-    borderRadius: 22,
-    backgroundColor: tokens.colorAccentTint,
-  },
   head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  toWord: { minWidth: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  toWord: { minWidth: 24, flexShrink: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   nobody: {
     flexShrink: 1,
     minHeight: tokens.sizeHit,
@@ -762,9 +770,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceXxs,
   },
-  sheetBody: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
-  menuBody: { paddingHorizontal: tokens.spaceXl, paddingVertical: tokens.spaceSm },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   composer: {
     paddingTop: tokens.spaceLg,
     paddingHorizontal: 14,
@@ -809,9 +814,10 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.popover.ios,
     elevation: tokens.elevationNative.popover.android.elevation,
   },
-  miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  kept: { paddingVertical: 11, lineHeight: 16 * 1.4 },
+  miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   whyNot: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 2 },
   whyWords: { flex: 1, lineHeight: 14 * 1.4 },

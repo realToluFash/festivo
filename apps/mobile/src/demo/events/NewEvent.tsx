@@ -9,6 +9,8 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -20,16 +22,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrivalNoteField, CoverPhotoFields } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
-import { focusChecked } from '../../components/Field.tsx';
+import { focusChecked, focusRefused } from '../../components/Field.tsx';
+import { fieldChecked } from '../../components/focusedField.ts';
 import { DoneLine, Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { BoxField, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { type AskProps, FocusedScreen } from '../../components/Summary.tsx';
+import { type AskProps, FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -47,9 +51,12 @@ import {
   VenueFields,
   useEditGap,
 } from './EventEdits.tsx';
-import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows, currencyWords } from './EventsSample.ts';
+import { WholeCoverPreview } from './HostCardEdit.tsx';
+import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
+import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
+import { zonesAtStart } from './startOffsets.ts';
 import { W, say, t } from './EventsWords.ts';
 import {
   FILLED,
@@ -132,7 +139,15 @@ export function NewEventScreen({
   );
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(
-    start === 'newZone' || start === 'newZoneVenue' ? 'zone' : null,
+    start === 'newZone' ||
+      start === 'newZoneVenue' ||
+      start === 'newLagosZone' ||
+      start === 'newNewYorkZone' ||
+      start === 'newNoStartZone'
+      ? 'zone'
+      : start === 'newLagosCurrency'
+        ? 'currency'
+        : null,
   );
   const [leaving, setLeaving] = useState(start === 'newLeave');
   const [said, setSaid] = useState<string | null>(null);
@@ -167,17 +182,28 @@ export function NewEventScreen({
 
   useReadOut(said);
 
+  const readLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(readLater.current), []);
+  const bringProposed = (view: ViewInstance | null, input: TextInputInstance | null = null) => {
+    if (view == null) return;
+    clearTimeout(readLater.current);
+    if (input != null && Keyboard.isVisible()) return focusRefused({ current: input });
+    if (Platform.OS === 'android')
+      return fieldChecked(true, view, () => moveScreenReaderFocus(view));
+    fieldChecked(true, view);
+    readLater.current = setTimeout(() => moveScreenReaderFocus(view), SETTLED_MS);
+  };
+  const bringTyped = (input: TextInputInstance | null | undefined) =>
+    bringProposed(input ?? null, input ?? null);
   const focusField = (field: AssistField) => {
-    if (field === 'name') return focusChecked(nameRef);
-    if (field === 'venueName') return focusChecked(venueNameRef);
+    if (field === 'name') return bringTyped(nameRef.current);
+    if (field === 'venueName') return bringTyped(venueNameRef.current);
     if (field === 'host') {
       const first = typed.hosts[0];
-      const input = first == null ? undefined : hostRefs.current.get(first.key);
-      if (input != null) focusChecked({ current: input });
-      return;
+      return bringTyped(first == null ? null : hostRefs.current.get(first.key));
     }
     const picker = { type: typeRef, start: startRef, end: endRef, timeZone: zoneRef }[field];
-    moveScreenReaderFocus(picker.current);
+    bringProposed(picker.current);
   };
   const assistant = useAssistant({
     state: assist,
@@ -269,10 +295,11 @@ export function NewEventScreen({
     setStatus('creating');
   };
 
+  const city = zoneCityOf(typed.timeZone);
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(typed.timeZone),
+        title: city == null ? W.starts : say.timesIn(city),
         mode,
         field: typed.start.date === '' ? { date: '2027-03-13', time: '18:00' } : typed.start,
         take: (next) => {
@@ -297,7 +324,7 @@ export function NewEventScreen({
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(typed.timeZone),
+        title: city == null ? W.ends : say.timesIn(city),
         mode,
         field:
           typed.end.date === ''
@@ -314,6 +341,12 @@ export function NewEventScreen({
       },
       setPicking,
     );
+  const pickedFirst = useRef(false);
+  useEffect(() => {
+    if (start !== 'newAden' || pickedFirst.current) return;
+    pickedFirst.current = true;
+    pickStart('time');
+  });
 
   const cancel = () => {
     if (busy) return;
@@ -365,6 +398,7 @@ export function NewEventScreen({
                     <ZoneChoices
                       zones={ZONES}
                       value={typed.timeZone}
+                      list={zonesAtStart(ZONE_LISTS.en, typed.start)}
                       onPick={(timeZone) => {
                         assistant?.touch('timeZone');
                         change({ timeZone });
@@ -405,13 +439,7 @@ export function NewEventScreen({
       fills
       testID="events.new"
     >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.fill}
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+      <BodyScroll scrollRef={from?.leadInView === true ? scrollRef : null}>
         {enquiry.notice}
         {assistant?.panel}
         <Part head={W.aboutHeading}>
@@ -460,9 +488,9 @@ export function NewEventScreen({
             refs={hostRefs}
             off={busy}
             onSaid={setSaid}
+            afterFirstName={assistant?.strip('host')}
             testID="events.new.hosts"
           />
-          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -485,6 +513,7 @@ export function NewEventScreen({
             firstRef={startRef}
             onPick={(mode) => !busy && pickStart(mode)}
             testID="events.new.start"
+            proposal={assistant?.strip('start')}
           >
             {shown.startsAt != null && <AlertLine text={shown.startsAt} />}
             {skipped != null && (
@@ -492,7 +521,6 @@ export function NewEventScreen({
                 {skipped}
               </Text>
             )}
-            {assistant?.strip('start')}
           </DatePair>
           <DatePair
             label={W.ends}
@@ -502,6 +530,7 @@ export function NewEventScreen({
             firstRef={endRef}
             onPick={(mode) => !busy && pickEnd(mode)}
             testID="events.new.end"
+            proposal={assistant?.strip('end')}
           >
             {shown.endsAt != null ? (
               <AlertLine text={shown.endsAt} />
@@ -514,7 +543,6 @@ export function NewEventScreen({
                 {W.endsHint}
               </Text>
             )}
-            {assistant?.strip('end')}
           </DatePair>
         </Part>
 
@@ -532,7 +560,7 @@ export function NewEventScreen({
               assistant?.touch('timeZone');
               change({ timeZone });
               setServer({});
-              setSaid(say.zoneSet(timeZone));
+              setSaid(say.zoneSet(zoneCityOf(timeZone) ?? timeZone));
             }}
             down={false}
             nameError={shown.venueName ?? null}
@@ -540,9 +568,10 @@ export function NewEventScreen({
             nameRef={venueNameRef}
             addressRef={addressRef}
             off={busy}
+            listInSight
+            afterName={assistant?.strip('venueName')}
             testID="events.new.venue"
           />
-          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={typed.note}
             onNote={(note) => !busy && change({ note })}
@@ -557,12 +586,16 @@ export function NewEventScreen({
           <EventField
             label={W.timeZone}
             error={shown.timeZone ?? null}
-            help={say.timesIn(typed.timeZone)}
+            help={city == null ? undefined : say.timesIn(city)}
           >
             <SelectBox
               ref={zoneRef}
               label={W.timeZone}
-              value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
+              value={
+                city == null
+                  ? null
+                  : heldZoneName(typed.timeZone, zonesAtStart(ZONE_LISTS.en, typed.start))
+              }
               wrong={shown.timeZone != null}
               onPress={() => !busy && setList('zone')}
               testID="events.new.zone"
@@ -577,7 +610,7 @@ export function NewEventScreen({
             <SelectBox
               ref={currencyRef}
               label={W.currency}
-              value={typed.currency === '' ? null : currencyWords(typed.currency)}
+              value={currencyShown(typed.currency)}
               placeholder={W.currencyBlank}
               wrong={shown.currency != null}
               onPress={() => !busy && setList('currency')}
@@ -586,7 +619,7 @@ export function NewEventScreen({
           </EventField>
         </Part>
         {assistant?.tail}
-      </ScrollView>
+      </BodyScroll>
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         {status === 'failed' && (
           <EventNotice tone="broken" words={enquiry.notCreated ?? W.notCreated} interrupts />
@@ -621,6 +654,30 @@ function names(hosts: readonly Host[]): string[] {
   return hosts.map((host) => host.name);
 }
 
+/** The product's scroller, which brings Address's suggestions into view above the keys (sc-123666). FocusedBodyScroll takes no ref, so a form opened on its enquiry lead keeps a plain one to scroll to it. */
+function BodyScroll({
+  scrollRef,
+  children,
+}: {
+  scrollRef: RefObject<ScrollViewInstance | null> | null;
+  children: ReactNode;
+}) {
+  const props = {
+    style: styles.fill,
+    contentContainerStyle: styles.body,
+    keyboardShouldPersistTaps: 'handled',
+    showsVerticalScrollIndicator: false,
+  } as const;
+
+  return scrollRef == null ? (
+    <FocusedBodyScroll {...props}>{children}</FocusedBodyScroll>
+  ) : (
+    <ScrollView ref={scrollRef} {...props}>
+      {children}
+    </ScrollView>
+  );
+}
+
 function Part({ head, children }: { head: string; children: ReactNode }) {
   return (
     <View style={styles.part}>
@@ -630,10 +687,10 @@ function Part({ head, children }: { head: string; children: ReactNode }) {
   );
 }
 
-const NO_PHOTO = { photo: false, position: 'middle', described: '' } as const;
-const CHOSEN = { photo: true, position: 'middle', described: '' } as const;
+const NO_PHOTO = { photo: false, position: 'middle', described: '', guests: false } as const;
+const CHOSEN = { photo: true, position: 'middle', described: '', guests: false } as const;
 
-type Cover = Pick<NewTyped, 'photo' | 'position' | 'described'>;
+type Cover = Pick<NewTyped, 'photo' | 'position' | 'described' | 'guests'>;
 
 /** Cover: Soirely's cover in the type's colours until a photo is chosen, then the cover edit's own Position and Description; all of it goes up once the draft exists. */
 function CoverPart({
@@ -649,13 +706,24 @@ function CoverPart({
   describeRef: RefObject<TextInputInstance | null>;
   onCover: (cover: Partial<Cover>) => void;
 }) {
+  const whole = typed.whole === true;
+
   return (
     <>
-      <CoverPreview
-        photo={typed.photo}
-        meshKey={typed.type === '' ? 'new-event' : typed.type}
-        id="new-event-cover"
-      />
+      {whole && typed.photo ? (
+        <WholeCoverPreview
+          card={{ whole, earlier: false }}
+          position={typed.position}
+          meshKey="new-event"
+          id="new-event-cover"
+        />
+      ) : (
+        <CoverPreview
+          photo={typed.photo}
+          meshKey={typed.type === '' ? 'new-event' : typed.type}
+          id="new-event-cover"
+        />
+      )}
       {typed.photo ? (
         <CoverPhotoFields
           position={typed.position}
@@ -666,6 +734,9 @@ function CoverPart({
           most={COVER_DESCRIPTION_MAXIMUM}
           describeError={error}
           describeRef={describeRef}
+          whole={whole}
+          guestsCanOpen={typed.guests === true}
+          onGuestsCanOpen={(guests) => onCover({ guests })}
           onChange={() => onCover(CHOSEN)}
           onRemove={() => onCover(NO_PHOTO)}
           off={off}

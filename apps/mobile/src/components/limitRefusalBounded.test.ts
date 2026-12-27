@@ -20,7 +20,7 @@ describe('a long plan-limit refusal keeps its title and Not now in view (sc-1001
   });
 
   it('keeps the layer on a phone clear of the side insets, as the modal sheet is', () => {
-    expect(layers).toContain('[styles.layerPhone, { left: insets.left, right: insets.right }]');
+    expect(layers).toContain('[styles.layerPhone, { left: insets.left, right: insets.right,');
     expect(styleOf(layers, 'layerPhone')).not.toMatch(/\b(left|right): 0/u);
   });
 

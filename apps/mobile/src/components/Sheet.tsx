@@ -1,3 +1,4 @@
+import { DeviceType, deviceType } from 'expo-device';
 import {
   Fragment,
   type ReactNode,
@@ -14,7 +15,6 @@ import {
 } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Modal,
@@ -31,43 +31,54 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SheetTurnFocusView } from '../../modules/screen-reader-focus/index.ts';
+import { SheetDragGuardView, type SheetDragEvent } from '../../modules/sheet-drag-guard/index.ts';
 import {
   DIALOG_WIDTH,
+  DOCKED_SHEET_WIDTH,
   LAYER_WIDTH,
+  SHEET_DRAG_SLOP,
+  SHEET_DRAG_STRIP,
   sheetDragCloses,
   sheetDragSpeed,
+  sheetDragRises,
   sheetDragStarts,
   sheetTouchHolds,
-  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
   sheetWindows,
 } from '../kit/sheet.ts';
-import { useLayout } from '../layout/useLayout.ts';
+import { useLayout, useWindowFrame } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { sheetKeepsScroll } from './sheetKeepsScroll.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
-import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
+import { pickerTookBack } from './listPickerBack.ts';
+import { putKeysAway, useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack, moveKeysBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
-  /** System back and VoiceOver's escape; the sheet's own buttons close it themselves. */
   onClose: () => void;
+  onBack?: () => void;
   /** Given, a tap on the scrim closes the sheet, and a screen reader names it so. */
   scrimLabel?: string;
+  /** On Android, a scrim tap with the keys up puts away only the keys, as Back does (sc-194920). */
+  scrimKeysFirst?: boolean;
   /** While a request that closing would not stop runs, back, the escape and the scrim do nothing (sc-25667). */
   held?: boolean;
   /** Where screen reader focus goes back to once the sheet has gone. */
   opener: RefObject<ScreenReaderTarget | null>;
+  /** On a tablet, the opener takes the keyboard's focus back too: a closing card hands it to the window's last focused view, which a turn has moved (sc-157591). */
+  keysBack?: boolean;
   /** Its heading takes screen reader focus as it opens, so TalkBack is given nothing to name the window by. */
   headingTakesFocus?: boolean;
+  turnFocusHeadingId?: string | undefined;
   /** On a tablet on its side, a panel docked at the right edge rather than a centred card (sc-3785's overlays). */
   docked?: boolean;
   /** On a tablet, a card as wide as a focused screen's dialog, as the refusals are drawn (sc-3937). */
@@ -139,10 +150,14 @@ export function Sheet(props: SheetProps) {
 function SheetFrame({
   open,
   onClose,
+  onBack = onClose,
   scrimLabel,
+  scrimKeysFirst = false,
   held = false,
   opener,
+  keysBack = false,
   headingTakesFocus = false,
+  turnFocusHeadingId,
   docked = false,
   wide = false,
   testID,
@@ -151,20 +166,24 @@ function SheetFrame({
   const close = held ? () => undefined : onClose;
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
-  const back = ({ timeStamp }: { timeStamp: number }) => {
-    if (!pickerTookBack(timeStamp)) close();
+  const back = () => {
+    if (!held && !pickerTookBack()) onBack();
   };
   const { kind, height } = useLayout();
+  const frameSize = useWindowFrame();
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const avoids = sheetAvoidsKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
+  const scrimTap = () => {
+    if (scrimKeysFirst && Platform.OS === 'android' && keysUp) putKeysAway();
+    else close();
+  };
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
-  const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
+  const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
   const padding = sheetPadding({ phone, docks, keysCover, insets });
-  useFocusBack(open, opener);
+  useFocusBack(open, opener, keysBack);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
@@ -177,19 +196,53 @@ function SheetFrame({
   );
   const drags = phone && scrimLabel != null;
   const [stripHeld, setStripHeld] = useState(false);
+  const [scrolledAway, setScrolledAway] = useState(false);
   const drag = useSheetDrag({
     shift,
     fade,
     reduced,
     held,
     keysCover,
-    onClose,
+    onClose: () => {
+      if (Platform.OS === 'android' && keysUp) putKeysAway();
+      onClose();
+    },
     holdStrip: setStripHeld,
   });
+  const recordScroll = useCallback(
+    (away: boolean) => {
+      drag.scrolledAway(away);
+      setScrolledAway(away);
+    },
+    [drag],
+  );
+  const Guard = Platform.OS === 'android' && drags ? SheetDragGuardView : null;
+  const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
     onScreen,
+  );
+  const keepsTurnFocus =
+    Platform.OS === 'android' &&
+    (deviceType === DeviceType.TABLET || !phone) &&
+    turnFocusHeadingId != null;
+  const content = (
+    <Revealed.Provider value={!unnamed}>
+      {keepsTurnFocus && SheetTurnFocusView != null ? (
+        <SheetTurnFocusView
+          style={styles.flexibleContent}
+          importantForAccessibility="no"
+          headingId={turnFocusHeadingId}
+          landscape={frameSize.width > frameSize.height}
+          watching={open && !unnamed}
+        >
+          {children}
+        </SheetTurnFocusView>
+      ) : (
+        children
+      )}
+    </Revealed.Provider>
   );
   if (!shown && (onScreen || laidOut)) {
     setOnScreen(false);
@@ -212,15 +265,25 @@ function SheetFrame({
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
       <EscapeAsBack />
-      {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
-      <KeyboardAvoidingView
+      {/* A modal is its own window: neither iOS nor Android, with the props above, resizes it for the keyboard. */}
+      <View
         style={styles.fill}
-        behavior="padding"
-        enabled={avoids}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
         }}
+        onTouchStart={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchEnd={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchCancel={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        // The sheet is a child of the screen in the responder tree, so without these the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. The claim wins the first scroll event; once this view holds the finger it is never asked again, and the refusal keeps the screen from taking it on the next one. View passes the claim to its host, where the responder reads it, but its type leaves it out.
+        {...{ onScrollShouldSetResponder: () => sheetKeepsScroll(fingers.current) }}
+        onResponderTerminationRequest={() => false}
       >
         <View
           style={[
@@ -244,8 +307,10 @@ function SheetFrame({
           {scrimLabel != null && (
             <Pressable
               style={StyleSheet.absoluteFill}
-              onPress={close}
+              onPress={scrimTap}
               disabled={held}
+              accessible={!keepsTurnFocus}
+              importantForAccessibility={keepsTurnFocus ? 'no-hide-descendants' : 'auto'}
               accessibilityRole="button"
               accessibilityLabel={scrimLabel}
               accessibilityState={{ disabled: held }}
@@ -269,22 +334,33 @@ function SheetFrame({
             importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
             onAccessibilityEscape={close}
             onLayout={drag.onLayout}
-            {...(drags ? drag.handlers : {})}
+            {...(drags && Guard == null ? drag.handlers : {})}
             testID={testID}
           >
             <Drags.Provider value={drags}>
               <StripHeld.Provider value={drags && stripHeld}>
-                <ScrolledAway.Provider value={drag.scrolledAway}>
-                  <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>
+                <ScrolledAway.Provider value={recordScroll}>
+                  {Guard == null ? (
+                    content
+                  ) : (
+                    <Guard
+                      style={styles.flexibleContent}
+                      stripHeight={open && !scrolledAway ? SHEET_DRAG_STRIP : 0}
+                      touchSlop={SHEET_DRAG_SLOP}
+                      onSheetDrag={({ nativeEvent }) => {
+                        if (open) drag.nativeDrag(nativeEvent);
+                      }}
+                    >
+                      {content}
+                    </Guard>
+                  )}
                 </ScrolledAway.Provider>
               </StripHeld.Provider>
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
-            {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {avoids && <View style={[styles.skirt, { height }]} pointerEvents="none" />}
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -409,9 +485,30 @@ function sheetDrag(first: SheetDragNow) {
       glide(fade, 1, tokens.motionBase / 2).start();
     });
   };
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it.
+  const move = (dy: number) => now.shift.setValue(Math.max(0, dy));
+  const release = (dy: number, vy: number) => {
+    if (
+      sheetDragCloses({ dy, vy, height: frame.height, keysCover: now.keysCover, held: now.held })
+    ) {
+      now.onClose();
+    } else {
+      back();
+    }
+  };
+  let rose = false;
+  const rises = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    !touch.dragging &&
+    sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
+  const dragsDown = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    (touch.dragging ||
+      sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy: pageY - touch.y0 }));
+  // Responder capture runs before onTouchMove can mark the first downward move as a drag (sc-195433).
   const { panHandlers } = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: () => touch?.dragging === true,
+    onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
+      dragsDown(nativeEvent) || rose || rises(nativeEvent),
+    onShouldBlockNativeResponder: ({ nativeEvent }) => dragsDown(nativeEvent),
     onPanResponderTerminationRequest: () => false,
   });
 
@@ -421,6 +518,7 @@ function sheetDrag(first: SheetDragNow) {
       onTouchStart: ({ nativeEvent }: GestureResponderEvent) => {
         const { pageX, pageY, timestamp, touches } = nativeEvent;
         if (touch?.dragging) back();
+        rose = false;
         const from = pageY - frame.top;
         const holds = sheetTouchHolds({ from, touches: touches.length, scrolled: away });
         now.holdStrip(holds);
@@ -436,27 +534,29 @@ function sheetDrag(first: SheetDragNow) {
       },
       onTouchMove: ({ nativeEvent }: GestureResponderEvent) => {
         if (touch == null) return;
-        const { pageX, pageY, timestamp } = nativeEvent;
+        const { pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
-        touch.dragging ||= sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy });
+        if (rises(nativeEvent)) {
+          rose = true;
+          touch = null;
+          now.holdStrip(false);
+          return;
+        }
+        touch.dragging = dragsDown(nativeEvent);
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
-        now.shift.setValue(Math.max(0, dy));
+        move(dy);
       },
       onTouchEnd: ({ nativeEvent }: GestureResponderEvent) => {
         const ended = touch;
+        const dragged = dragsDown(nativeEvent);
         touch = null;
         now.holdStrip(false);
-        if (!ended?.dragging) return;
-        const closes = sheetDragCloses({
-          dy: nativeEvent.pageY - ended.y0,
-          vy: sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
-          height: frame.height,
-          keysCover: now.keysCover,
-          held: now.held,
-        });
-        if (closes) now.onClose();
-        else back();
+        if (ended == null || !dragged) return;
+        release(
+          nativeEvent.pageY - ended.y0,
+          sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
+        );
       },
       onTouchCancel: () => {
         const cancelled = touch;
@@ -464,6 +564,18 @@ function sheetDrag(first: SheetDragNow) {
         now.holdStrip(false);
         if (cancelled?.dragging) back();
       },
+    },
+    nativeDrag: (event: SheetDragEvent) => {
+      switch (event.phase) {
+        case 'move':
+          move(event.dy);
+          break;
+        case 'end':
+          release(event.dy, event.vy);
+          break;
+        case 'cancel':
+          back();
+      }
     },
     onLayout: (event: LayoutChangeEvent) => {
       const { y, height } = event.nativeEvent.layout;
@@ -571,11 +683,17 @@ const StripHeld = createContext(false);
 
 const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+/** The JS drag path pauses scrolling through StripHeld. Native Android uses SheetDragGuardView to intercept the strip gesture (sc-195433).
+ * With `holdsHeading`, the fixed grabber strip scrolls the content back to its top before it can drag the sheet (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
+  reveal = null,
   ...props
-}: ScrollViewProps & { holdsHeading?: boolean }) {
+}: ScrollViewProps & {
+  holdsHeading?: boolean;
+  /** An offset to scroll to, once per new object; `jump` goes there at once, for content that has just been replaced. */
+  reveal?: { y: number; jump?: boolean } | null;
+}) {
   const drags = useContext(Drags);
   const held = useContext(StripHeld);
   const scrolledAway = useContext(ScrolledAway);
@@ -588,6 +706,11 @@ export function SheetScrollView({
 
     return () => scrolledAway(false);
   }, [holdsHeading, scrolledAway]);
+
+  useEffect(() => {
+    if (reveal != null)
+      scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });
+  }, [reveal]);
 
   const scroll = (
     <ScrollView
@@ -643,7 +766,11 @@ export function useSheetRevealed(): boolean {
 }
 
 /** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
-export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
+export function useFocusBack(
+  open: boolean,
+  opener: RefObject<ScreenReaderTarget | null>,
+  keysBack = false,
+): void {
   const wasOpen = useRef(open);
 
   useEffect(() => {
@@ -651,10 +778,11 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
+    const back = keysBack ? moveKeysBack : moveFocusBack;
+    const focus = setTimeout(() => back(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
-  }, [open, opener]);
+  }, [open, opener, keysBack]);
 }
 
 const GRABBER_HEIGHT = 5;
@@ -664,6 +792,7 @@ export const SHEET_GRABBER_STRIP = tokens.spaceSm * 2 + GRABBER_HEIGHT;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  flexibleContent: { flexShrink: 1 },
   // Above everything else in the window, so Android, which orders a window's texts top to bottom, takes it first.
   windowName: { position: 'absolute', top: -1, left: 0, width: 1, height: 1, opacity: 0 },
   scrim: { flex: 1 },
@@ -684,7 +813,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: tokens.radiusSheet,
   },
   scrimDocked: { alignItems: 'flex-end' },
-  frameDocked: { flexGrow: 1, width: 420, borderWidth: 0, borderLeftWidth: 1 },
+  frameDocked: { flexGrow: 1, width: DOCKED_SHEET_WIDTH, borderWidth: 0, borderLeftWidth: 1 },
   frameTablet: {
     alignSelf: 'center',
     width: '100%',
@@ -717,11 +846,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
-  skirt: {
-    position: 'absolute',
-    top: '100%',
-    left: -1,
-    right: -1,
-    backgroundColor: tokens.colorCard,
-  },
 });

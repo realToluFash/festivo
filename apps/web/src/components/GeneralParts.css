@@ -134,7 +134,7 @@
 }
 
 .desk-dialog.general-picker {
-  height: calc(100vh - 2 * var(--space6xl));
+  height: calc(100dvh - 2 * var(--space6xl));
 }
 
 .general-picker .desk-nav.actions-pair {

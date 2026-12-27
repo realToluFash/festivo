@@ -19,7 +19,7 @@ use Psl\Vec;
 final class ErasedGuestListener
 {
     /** How the hosts arrange their list, not anything of the guest's: a group deleted, or an event's dates moved, still reaches an erased guest. */
-    private const array ARRANGEMENT = ['group', 'askAgain', 'askAgainOn', 'updatedAt'];
+    private const array ARRANGEMENT = ['group', 'position', 'askAgain', 'askAgainOn', 'updatedAt'];
 
     public function onFlush(OnFlushEventArgs $args): void
     {

@@ -1,6 +1,8 @@
+import type { ConversationCounts } from '@soirely/api-client';
 import { type EventState, type Milestone, isNeed } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { conversationBadge } from './conversationBadge.ts';
 import { dueWords } from './todayNeeds.ts';
 
 export interface EventNeed {
@@ -8,6 +10,8 @@ export interface EventNeed {
   title: string;
   due: string;
   late: boolean;
+  /** Share tables, the only date Seating gives a person, opens the event's Seating (sc-209020); final numbers, the only one Menu gives, its Kitchen sheet (sc-209019). */
+  opens?: 'seating' | 'kitchen';
 }
 
 type DayWords = (day: string, withYear: boolean) => string;
@@ -35,6 +39,41 @@ export function eventNeeds(
         title: milestone.title,
         due,
         late,
+        ...(milestone.area === 'seating' && { opens: 'seating' as const }),
+        ...(milestone.area === 'menu' && { opens: 'kitchen' as const }),
       };
     });
+}
+
+export type DatesLoad = 'loading' | 'failed' | 'loaded';
+
+export interface ConversationCountsRead {
+  counts: ConversationCounts | null;
+  failed: boolean;
+}
+
+export function needsSummary(
+  rows: number,
+  dates: DatesLoad,
+  messages: ConversationCountsRead | null,
+  t: TFunction,
+) {
+  const counts = messages?.counts ?? null;
+  const entry = counts == null ? null : conversationBadge(counts, t);
+  const total =
+    dates === 'loaded' && (messages == null || counts != null) ? rows + (entry?.count ?? 0) : null;
+
+  return {
+    entry,
+    total,
+    allClear: total === 0,
+    heading:
+      total != null && total > 0
+        ? t('todayScreen.needsHead', { count: total })
+        : t('todayScreen.needsYou'),
+    messagesLoading: messages != null && counts == null && !messages.failed,
+    messagesError: messages?.failed
+      ? t(counts == null ? 'eventMessages.overviewFailed' : 'eventMessages.overviewRefreshFailed')
+      : null,
+  };
 }

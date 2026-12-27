@@ -16,6 +16,7 @@ import { Text } from './Text.tsx';
 export function VenueFields({
   venue,
   errors,
+  errorAttempt,
   busy,
   timeZone,
   nameInput,
@@ -26,6 +27,7 @@ export function VenueFields({
 }: {
   venue: VenueDraft;
   errors: EventErrors;
+  errorAttempt?: unknown;
   busy: boolean;
   timeZone: string;
   nameInput: RefObject<TextInputInstance | null>;
@@ -68,6 +70,7 @@ export function VenueFields({
         label={t('eventForm.venueName')}
         pill={t('eventForm.optional')}
         error={errors.venueName}
+        errorAttempt={errorAttempt}
       >
         <TextField
           ref={nameInput}
@@ -86,6 +89,7 @@ export function VenueFields({
         label={t('eventForm.venueAddress')}
         pill={t('eventForm.optional')}
         error={errors.venueAddress}
+        errorAttempt={errorAttempt}
         help={t('eventForm.venueAddressHint')}
       >
         <TextField
@@ -138,6 +142,7 @@ export function VenueFields({
         label={t('eventForm.arrivalNote')}
         pill={t('eventForm.optional')}
         error={errors.arrivalNote}
+        errorAttempt={errorAttempt}
         help={t('eventForm.arrivalNoteHint')}
       >
         <TextField

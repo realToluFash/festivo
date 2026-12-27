@@ -26,3 +26,20 @@ class Entries(unittest.TestCase):
         first.clear()
         runlog.append(self.home, "qa", {"at": 2})
         self.assertEqual([e["at"] for e in runlog.entries(self.home, "qa")], [1, 2])
+
+
+class StoryRuns(unittest.TestCase):
+    def test_a_days_runs_per_story_with_each_roles_share(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home, now = pathlib.Path(folder), 100_000
+            for at in range(12):
+                runlog.append(home, "lead", {"at": now - at, "story": 5, "cost_usd": 0.5})
+            runlog.append(home, "ux", {"at": now - 10, "story": 5, "cost_usd": 1.0})
+            runlog.append(home, "ux", {"at": now - 2 * 86400, "story": 5, "cost_usd": 9.0})
+            runlog.append(home, "ux", {"at": now, "story": 5, "cost_usd": 0.1, "exit": 1,
+                                       "is_error": True})
+            for _ in range(9):
+                runlog.append(home, "dev", {"at": now, "story": 6, "cost_usd": 1.0})
+            self.assertEqual(runlog.story_runs(home, now), {
+                "5": {"runs": 13, "cost": 7.0, "roles": {"lead": 12, "ux": 1}, "recent": 13}})
+            self.assertEqual(runlog.story_runs(home, now + 4 * 3600)["5"]["recent"], 0)

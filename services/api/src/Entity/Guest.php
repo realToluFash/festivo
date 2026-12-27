@@ -21,8 +21,12 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'guests')]
+#[ORM\Index(name: 'idx_guest_mobile', columns: ['mobile'])]
 #[ORM\Index(name: 'idx_guests_removal', columns: ['removal_id'])]
+#[ORM\Index(name: 'idx_guest_reply_recorded_by', columns: ['reply_recorded_by_id'], options: ['where' => '(reply_recorded_by_id IS NOT NULL)'])]
+#[ORM\Index(name: 'idx_guest_replies_reopened_by', columns: ['replies_reopened_by_id'], options: ['where' => '(replies_reopened_by_id IS NOT NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_check_in_code', columns: ['check_in_code'])]
+#[ORM\UniqueConstraint(name: 'uniq_guest_add_key', columns: ['event_id', 'added_by_id', 'add_key'], options: ['where' => '(add_key IS NOT NULL)'])]
 class Guest
 {
     use Timestampable;
@@ -32,6 +36,8 @@ class Guest
     public const int COMPANIONS_MAXIMUM = 10;
 
     public const int GREET_AS_MAXIMUM = 60;
+
+    public const int ADD_KEY_MAXIMUM = 100;
 
     /** The guest's own page, followed by their link token (sc-1526). */
     public const string PAGE_PATH = '/i/';
@@ -43,6 +49,15 @@ class Guest
     #[ORM\ManyToOne(targetEntity: Event::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Event $event;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $pageWritingStoppedAt = null;
+
+    #[ORM\Column(type: Types::STRING, length: 720, nullable: true)]
+    private ?string $pageWritingStoppedBy = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $pageWritingStoppedById = null;
 
     #[ORM\ManyToOne(targetEntity: self::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
@@ -63,6 +78,9 @@ class Guest
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true)]
     private ?string $mobile;
 
+    #[ORM\Column(type: 'datetime_ms_immutable', nullable: true)]
+    private ?DateTimeImmutable $mobileAddedAt = null;
+
     /** A hard bounce on an email to this address (sc-3942): later messages skip it until the address is changed. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $emailBouncingAt = null;
@@ -74,12 +92,15 @@ class Guest
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $repliedAt = null;
 
-    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: GuestReplySource::class)]
+    #[ORM\Column(type: Types::STRING, length: 32, nullable: true, enumType: GuestReplySource::class)]
     private ?GuestReplySource $replySource = null;
 
     /** Who recorded a reply a host gave for the guest, and how the guest told them (sc-3787); null for the guest's own. */
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $replyRecordedBy = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $replyRecordedById = null;
 
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: GuestReplyHow::class)]
     private ?GuestReplyHow $replyRecordedHow = null;
@@ -100,6 +121,12 @@ class Guest
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $addedBy;
 
+    #[ORM\Column(type: Types::STRING, length: self::ADD_KEY_MAXIMUM, nullable: true)]
+    private ?string $addKey = null;
+
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $addFingerprint = null;
+
     /** A host's ETag (sc-3773): GuestEditor raises it on each saved change, their companions' included. */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     private int $version = 1;
@@ -118,6 +145,9 @@ class Guest
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $repliesReopenedBy = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $repliesReopenedById = null;
 
     /** Somebody holding the link said it reached the wrong person; replacing the link clears it. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
@@ -168,9 +198,13 @@ class Guest
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $needsChangedByGuest = false;
 
-    /** A companion the guest unticked (sc-3779): Not coming only while their host is Coming, and kept while Held so Coming again restores it. */
+    /** A companion the guest unticked (sc-3779): Not coming only while their host is Coming, and kept while Held so Coming again restores it. On a host, only a household's named guest (sc-5223). */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $notComingByGuest = false;
+
+    /** The host's switch (sc-5223): the household answers together and can be Coming without its named guest. Never on without a place for a companion. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $invitedAsHousehold = false;
 
     /** The guest typed this companion's name on their page; the host changing it clears it (sc-3779). */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
@@ -245,6 +279,35 @@ class Guest
         return new self($host->event, $host, $fullName, $nameKey, null, null, null, $position, $addedBy, null, null);
     }
 
+    public function getPageWritingStoppedAt(): ?DateTimeImmutable
+    {
+        return $this->pageWritingStoppedAt;
+    }
+
+    public function getPageWritingStoppedBy(): ?string
+    {
+        return $this->pageWritingStoppedBy;
+    }
+
+    public function getPageWritingStoppedById(): ?Uuid
+    {
+        return $this->pageWritingStoppedById;
+    }
+
+    public function stopPageWriting(User $user, DateTimeImmutable $at): void
+    {
+        $this->pageWritingStoppedAt = $at;
+        $this->pageWritingStoppedBy = $user->getName();
+        $this->pageWritingStoppedById = $user->getId();
+    }
+
+    public function allowPageWriting(): void
+    {
+        $this->pageWritingStoppedAt = null;
+        $this->pageWritingStoppedBy = null;
+        $this->pageWritingStoppedById = null;
+    }
+
     public function getId(): Uuid
     {
         return $this->id;
@@ -306,16 +369,17 @@ class Guest
     }
 
     /** Replaces the reply; the same answer from the same hand changes nothing and keeps its date, while the guest's own answer always replaces one a host recorded. False when nothing changed. */
-    public function reply(GuestReply $reply, DateTimeImmutable $at, GuestReplySource $source, ?string $recordedBy = null, ?GuestReplyHow $how = null): bool
+    public function reply(GuestReply $reply, DateTimeImmutable $at, GuestReplySource $source, ?User $recordedBy = null, ?GuestReplyHow $how = null): bool
     {
-        if ($reply === $this->reply && $recordedBy === $this->replyRecordedBy && $how === $this->replyRecordedHow) {
+        if ($reply === $this->reply && $recordedBy?->getName() === $this->replyRecordedBy && $how === $this->replyRecordedHow) {
             return false;
         }
 
         $this->reply = $reply;
         $this->repliedAt = $at;
         $this->replySource = $source;
-        $this->replyRecordedBy = $recordedBy;
+        $this->replyRecordedBy = $recordedBy?->getName();
+        $this->replyRecordedById = $recordedBy?->getId();
         $this->replyRecordedHow = $how;
         $this->forgetAskAgain();
 
@@ -364,10 +428,11 @@ class Guest
         return $this->repliesReopenedBy;
     }
 
-    public function setRepliesReopened(DateTimeImmutable $at, string $by): void
+    public function setRepliesReopened(DateTimeImmutable $at, User $by): void
     {
         $this->repliesReopenedAt = $at;
-        $this->repliesReopenedBy = $by;
+        $this->repliesReopenedBy = $by->getName();
+        $this->repliesReopenedById = $by->getId();
     }
 
     public function isInvited(): bool
@@ -464,6 +529,27 @@ class Guest
         $this->notComingByGuest = !$coming;
     }
 
+    public function isInvitedAsHousehold(): bool
+    {
+        return $this->invitedAsHousehold;
+    }
+
+    /** Off drops the named guest's own Not coming, so they answer as any guest again. */
+    public function inviteAsHousehold(bool $household): void
+    {
+        $this->invitedAsHousehold = $household;
+
+        if (!$household && null === $this->host) {
+            $this->notComingByGuest = false;
+        }
+    }
+
+    /** The case a host's change may not undo (sc-5223): the household is Coming and its named guest is not. */
+    public function isComingWithoutHolder(): bool
+    {
+        return $this->invitedAsHousehold && GuestReply::Coming === $this->reply && $this->notComingByGuest;
+    }
+
     public function setEmail(?string $email): void
     {
         if ($email !== $this->email) {
@@ -483,8 +569,12 @@ class Guest
         $this->emailBouncingAt = $at;
     }
 
-    public function setMobile(?string $mobile): void
+    public function setMobile(?string $mobile, ?DateTimeImmutable $at = null): void
     {
+        if (null === $mobile || null === $this->mobile) {
+            $this->mobileAddedAt = null === $mobile ? null : $at;
+        }
+
         $this->mobile = $mobile;
     }
 
@@ -637,6 +727,23 @@ class Guest
         return null !== $this->removedAt;
     }
 
+    public function recordAdd(string $key, string $fingerprint): void
+    {
+        $this->addKey = $key;
+        $this->addFingerprint = $fingerprint;
+    }
+
+    public function matchesAdd(string $fingerprint): bool
+    {
+        return $this->addFingerprint === $fingerprint;
+    }
+
+    public function clearAdd(): void
+    {
+        $this->addKey = null;
+        $this->addFingerprint = null;
+    }
+
     public function getRemovedAt(): ?DateTimeImmutable
     {
         return $this->removedAt;
@@ -710,5 +817,20 @@ class Guest
         $this->arrivedBy = null;
 
         return true;
+    }
+
+    public function hasDoorAttribution(): bool
+    {
+        return null !== $this->arrivedBy || ($this->walkIn && null !== $this->addedBy);
+    }
+
+    /** Names nobody at the door any more, and keeps the arrival, its time, and who added a guest to the list. */
+    public function clearDoorAttribution(): void
+    {
+        $this->arrivedBy = null;
+
+        if ($this->walkIn) {
+            $this->addedBy = null;
+        }
     }
 }

@@ -4,7 +4,7 @@ import { useInbox } from './messagesContext.ts';
 import { DayRule, HostBubble, LeadMark, Words } from './MessagesParts.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { Head, MiniComposer } from './MessagesThread.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 import {
   type SentToId,
   REPLY_BY_SEEN,
@@ -78,9 +78,7 @@ export function SentToThread({ id }: { id: SentToId }) {
         </HostBubble>
         {outsIn(inbox, id).length > 0 && <StreamItems thread={id} />}
       </ol>
-      {!nobody && (
-        <MiniComposer to={message.to} placeholder={MW.writeFollowUp} thread={id} follows={count} />
-      )}
+      {!nobody && <MiniComposer to={message.to} placeholder={MW.writeFollowUp} thread={id} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Enquiry\Http;
 
+use App\Domain\Enquiry\EnquiryEventMaker;
 use App\Domain\Enquiry\EnquiryRetention;
 use App\Domain\Enquiry\Model\EnquiryViewer;
 use App\Domain\User\TimeZone\TimeZoneList;
@@ -32,6 +33,7 @@ final readonly class EnquirySerialiser
         private ConsultationRepository $consultationRepository,
         private EnquiryRetention $enquiryRetention,
         private ClockInterface $clock,
+        private EnquiryEventMaker $enquiryEventMaker,
     ) {
     }
 
@@ -69,6 +71,9 @@ final readonly class EnquirySerialiser
         $next = Iter\search($consultations, static fn (Consultation $one): bool => $one->isAhead($now));
         $reads = $viewer->sees($enquiry);
         $edits = $reads && null === $erasedAt;
+        $status = $enquiry->getStatus();
+        $event = EnquiryStatus::Won === $status ? $enquiry->getEvent() : null;
+        $opensEvent = $viewer->manages && EnquiryStatus::Open === $status && null === $erasedAt;
 
         return [
             ...$this->listRow($enquiry, $viewer, $next),
@@ -84,13 +89,17 @@ final readonly class EnquirySerialiser
             'closedAt' => $enquiry->getClosedAt()?->format(DateTimeInterface::ATOM),
             'notes' => $reads ? Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)) : [],
             'consultations' => Vec\map($consultations, fn (Consultation $one): array => $this->consultation($one, $viewer, $edits, $one === $next, $now)),
+            'event' => null === $event ? null : ['id' => $event->getId()->toRfc4122(), 'name' => $event->getName()],
+            'eventDeleted' => EnquiryStatus::Open === $status && null !== $enquiry->getEventDeletedAt(),
+            'proposedLead' => $opensEvent ? $this->assigneeOf($this->enquiryEventMaker->proposedLead($enquiry), $viewer) : null,
             'readsAsLeader' => !$reads,
             'may' => [
                 'edit' => $edits,
                 'assign' => $viewer->manages && null === $erasedAt,
-                'delete' => $viewer->manages && EnquiryStatus::Won !== $enquiry->getStatus(),
-                'book' => $edits && EnquiryStatus::Open === $enquiry->getStatus(),
+                'delete' => $viewer->manages && EnquiryStatus::Won !== $status,
+                'book' => $edits && EnquiryStatus::Open === $status,
                 'chooseLeader' => $viewer->manages && null === $erasedAt,
+                'createEvent' => $opensEvent,
             ],
         ];
     }

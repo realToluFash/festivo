@@ -1,4 +1,4 @@
-# sc-52652: an event with a cover; Remove photo, then the role drops to Can view: Use this photo's refusal shows in the top notice, not beside Upload a photo.
+# sc-52652: an event with a cover; Remove photo, then the role drops to Can view: Save's refusal shows in the top notice, not beside Upload a photo.
 appId: host.exp.Exponent
 ---
 - runScript:

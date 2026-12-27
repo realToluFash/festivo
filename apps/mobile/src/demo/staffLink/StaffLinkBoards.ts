@@ -1,5 +1,5 @@
 import type { LinkStateName } from './StaffLinkModel.ts';
-import type { TextStateName } from './StaffTextModel.ts';
+import { MESSAGES_STOPPED, type TextStateName } from './StaffTextModel.ts';
 
 const LEAD: Record<LinkStateName, readonly [string, string]> = {
   none: ['No link yet', 'Share link first, then Copy link; nothing issued until one is pressed'],
@@ -31,6 +31,7 @@ const LEAD: Record<LinkStateName, readonly [string, string]> = {
 };
 
 export const STAFF_LINK_BOARDS = (Object.keys(LEAD) as LinkStateName[]).map((state) => ({
+  state,
   title: `Staff link · ${LEAD[state][0]}`,
   what: LEAD[state][1],
   href: `/demo/staff-link?state=${state}`,
@@ -40,7 +41,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
   smsOn: ['Text the link', 'Once SMS is in: Text the link first, then Share link and Copy link'],
   textCheck: [
     'Text the link, the check',
-    'This text uses 62 credits. Credits after sending: 1,438.',
+    'This text uses 9 credits. Credits after sending: 1,491.',
   ],
   textCheckShort: [
     'The check with no credits',
@@ -60,10 +61,19 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
 };
 
 export const STAFF_TEXT_BOARDS = (Object.keys(TEXT) as TextStateName[]).map((state) => ({
+  state,
   title: `Staff link · ${TEXT[state][0]}`,
   what: TEXT[state][1],
   href: `/demo/staff-link?state=${state}`,
 }));
+
+export const STAFF_STOP_BOARDS = [
+  {
+    title: 'Staff link · Messages stopped by Soirely',
+    what: 'Messages are stopped above Text the link; it refuses, and Share link and Copy link still work',
+    href: `/demo/staff-link?state=${MESSAGES_STOPPED}`,
+  },
+];
 
 const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Populated', 'Twelve people in shift order, every status a mark with its word', 'populated'],
@@ -81,7 +91,7 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Text links to 5', 'Once SMS is in: the button at the head of the list', 'smsOn'],
   [
     'Text links to 5, the check',
-    'Texts use 310 credits. Credits after sending: 1,190.',
+    'Texts use 45 credits. Credits after sending: 1,455.',
     'bulkCheck',
   ],
   ['The check, short of credits', '3 SMS messages will wait for credits', 'bulkCheckShort'],
@@ -92,8 +102,22 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Part held', 'Sending to 2 people. 1 has no mobile number. 3 held: no credits.', 'bulkHeld'],
   ['All waiting', '1 has no mobile number. 5 wait until 09:00, their time.', 'bulkQuiet'],
   ['Everyone sent one', 'Text links to {n} is hidden at 0 (AC)', 'bulkNone'],
+  ['One to text, one waiting', 'Text links to 1, and no summary under it', 'pendingMixed'],
+  [
+    'Stopped texts, and nobody else owed',
+    'Chinedu still owed a link: neither summary',
+    'stoppedOwed',
+  ],
+  ['Nobody has a mobile number', 'Neither the button nor a summary', 'noMobiles'],
+  ['Nobody on the staff, texting on', 'Neither the button nor a summary', 'smsEmpty'],
   ['Stopped texts', 'Chinedu reads Stopped texts; Text links to 4', 'stopped'],
   ['Texting, without staff.manage', 'No Text links to {n}', 'smsReadOnly'],
+  [
+    'The event’s staffing erased',
+    'No names or rows, and never Nobody on the staff yet; Hours worked opens the total',
+    'staffErased',
+  ],
+  ['Staffing erased, without staff.manage', 'The same words', 'staffErasedReadOnly'],
 ];
 
 export const STAFF_ROSTER_BOARDS = ROSTER.map(([title, what, state]) => ({

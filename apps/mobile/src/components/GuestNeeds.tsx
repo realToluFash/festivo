@@ -81,6 +81,7 @@ export function NeedsSection({
   open,
   onToggle,
   problems,
+  errorAttempt,
   fields,
   wide,
   submitting,
@@ -93,6 +94,7 @@ export function NeedsSection({
   open: boolean;
   onToggle: () => void;
   problems: NeedsProblems;
+  errorAttempt?: unknown;
   fields?: NeedsRefs;
   /** Two columns of boxes, on tablet landscape. */
   wide: boolean;
@@ -180,6 +182,7 @@ export function NeedsSection({
             ticked={needs.allergies}
             onTick={(code) => onChange({ ...needs, allergies: toggled(needs.allergies, code) })}
             otherRef={fields?.otherAllergy}
+            errorAttempt={errorAttempt}
             other={other('otherAllergy', t('guestNeeds.whichAllergy'))}
             wide={wide}
             submitting={submitting}
@@ -193,6 +196,7 @@ export function NeedsSection({
             ticked={needs.diet}
             onTick={(code) => onChange({ ...needs, diet: toggled(needs.diet, code) })}
             otherRef={fields?.otherDiet}
+            errorAttempt={errorAttempt}
             other={other('otherDiet', t('guestNeeds.whichDiet'))}
             wide={wide}
             submitting={submitting}
@@ -206,6 +210,7 @@ export function NeedsSection({
             ticked={needs.access}
             onTick={(code) => onChange({ ...needs, access: toggled(needs.access, code) })}
             otherRef={fields?.otherAccess}
+            errorAttempt={errorAttempt}
             other={other('otherAccess', t('guestNeeds.whatElse'))}
             wide={wide}
             submitting={submitting}
@@ -216,6 +221,7 @@ export function NeedsSection({
               label={t('guestNeeds.privateNote')}
               pill={t('eventForm.optional')}
               error={needsWords(t, problems.note)}
+              errorAttempt={errorAttempt}
               help={t('guestNeeds.noteHint')}
             >
               <TextField
@@ -253,6 +259,7 @@ function NeedsGroup<T extends string>({
   ticked,
   onTick,
   other,
+  errorAttempt,
   otherRef,
   wide,
   submitting,
@@ -265,6 +272,7 @@ function NeedsGroup<T extends string>({
   nameOf: (code: T) => string;
   ticked: readonly T[];
   onTick: (code: T) => void;
+  errorAttempt?: unknown;
   other: {
     label: string;
     value: string;
@@ -308,7 +316,7 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {ticked.includes('other' as T) && (
-        <Field label={other.label} error={other.error}>
+        <Field label={other.label} error={other.error} errorAttempt={errorAttempt}>
           <TextField
             ref={otherRef}
             accessibilityLabel={other.label}

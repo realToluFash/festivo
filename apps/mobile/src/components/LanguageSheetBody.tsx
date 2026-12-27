@@ -17,6 +17,8 @@ export interface LanguageSheetWords {
   nameOf: (code: string) => string;
 }
 
+export const LANGUAGE_HEADING_ID = 'language.heading';
+
 /** What the Language sheet holds, as sc-77159 draws it: the head, then the line and the four choices in a list, all capped at the size the title draws. */
 export function LanguageSheetBody({
   words,
@@ -34,7 +36,12 @@ export function LanguageSheetBody({
   const [drawn, setDrawn] = useState<number | null>(null);
   const listed = lineInList(useWindowDimensions().fontScale);
   const line = (
-    <Text size={tokens.typeBodyPhone.size} style={styles.secondary}>
+    <Text
+      nativeID="language.line"
+      importantForAccessibility={words.line ? 'auto' : 'no'}
+      size={tokens.typeBodyPhone.size}
+      style={styles.secondary}
+    >
       {words.line}
     </Text>
   );
@@ -67,6 +74,7 @@ export function LanguageSheetBody({
               accessibilityState={{ selected: chosen }}
               accessibilityLabel={locale.nativeName}
               accessibilityLanguage={locale.code}
+              nativeID={`language.${locale.code}`}
               testID={`language.${locale.code}`}
             >
               <View style={styles.optionWords}>
@@ -135,7 +143,13 @@ function Head({
         testID="language.head"
       >
         <View style={under ? null : styles.titles}>
-          <Title size={TITLE} accessibilityRole="header" room={titleRoom} onDrawn={onDrawn}>
+          <Title
+            nativeID={LANGUAGE_HEADING_ID}
+            size={TITLE}
+            accessibilityRole="header"
+            room={titleRoom}
+            onDrawn={onDrawn}
+          >
             {words.title}
           </Title>
           {!under && line}
@@ -145,6 +159,8 @@ function Head({
           onPress={onClose}
           onLayout={(event) => setDone(event.nativeEvent.layout.width)}
           accessibilityRole="button"
+          accessibilityLabel={words.done}
+          nativeID="language.done"
           testID="language.done"
         >
           <Text size={tokens.typeButton.size} weight="semibold" style={styles.accent}>

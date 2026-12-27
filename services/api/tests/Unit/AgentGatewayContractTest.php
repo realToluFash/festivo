@@ -10,6 +10,7 @@ use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
 use App\Enum\AssistantContext;
@@ -80,8 +81,8 @@ final class AgentGatewayContractTest extends TestCase
         self::assertSame($fromAnthropic->toolCall?->name, $fromGateway->toolCall?->name);
         self::assertSame($fromAnthropic->toolCall?->args, $fromGateway->toolCall?->args);
         self::assertSame(null === $fromAnthropic->text, null === $fromGateway->text);
-        self::assertGreaterThan(0, $fromGateway->inputTokens);
-        self::assertGreaterThan(0, $fromGateway->outputTokens);
+        self::assertGreaterThan(0, $fromGateway->tokens->input);
+        self::assertGreaterThan(0, $fromGateway->tokens->output);
     }
 
     #[Test]
@@ -102,11 +103,10 @@ final class AgentGatewayContractTest extends TestCase
             new SystemPrompt(new MockClock('2026-10-21 09:00:00')),
             new NullLogger(),
             'sk-synthetic',
-            'claude-opus-5-5',
         );
 
         try {
-            return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')]));
+            return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')]), Setting::primary(AssistantContext::cases()[0]));
         } catch (Throwable $e) {
             return $e;
         }

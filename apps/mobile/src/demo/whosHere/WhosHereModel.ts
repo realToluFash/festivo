@@ -2,7 +2,8 @@ import { listFormat, phoneLengthProblem } from '@soirely/domain';
 
 export type Role = 'floor' | 'station' | 'manage';
 export type Via = 'copy' | 'text';
-export type System = 'live' | 'loading' | 'empty' | 'stale' | 'unreachable' | 'notFound';
+export type System =
+  'live' | 'loading' | 'empty' | 'stale' | 'unreachable' | 'notFound' | 'staffErased';
 
 export interface Staffer {
   id: number;
@@ -21,6 +22,8 @@ export interface Staffer {
   movedFrom?: { station: string; at: number };
   /** Who Cover moved onto this person's station for them, in move order. */
   coveredBy?: number[];
+  /** The number of the move that put them where they are: an Undo reverses that move and no later one. */
+  placedBy?: number;
 }
 
 export interface DoorForm {
@@ -50,8 +53,19 @@ export type Sheet =
   | { kind: 'hasLink'; id: number; via: Via; again: boolean }
   | { kind: 'mobile'; id: number; form: MobileForm };
 
-export type Toast =
-  { kind: 'moved'; id: number; from: string; lead?: boolean } | { kind: 'in'; id: number };
+export interface Moved {
+  kind: 'moved';
+  id: number;
+  /** The row this move covered: an Undo takes them off that row and no other. */
+  covered: number;
+  from: string;
+  to: string;
+  move: number;
+  lead?: boolean;
+  before?: Staffer['movedFrom'];
+}
+
+export type Toast = Moved | { kind: 'in'; id: number } | { kind: 'refused'; words: string };
 
 export interface WhState {
   list: Staffer[];
@@ -82,8 +96,8 @@ export function time(minutes: number): string {
 }
 
 export const EVENT = 'Adébáyọ̀ at 60';
-export const COUNTRY = 'NG';
-export const LEAD = { id: 5, station: 'Section A · T1–T6' };
+export const COUNTRY = 'GB';
+export const LEAD = { id: 5, station: 'Section A' };
 export const FLOOR_LEAD = 1;
 export const DOOR_LEAD = 2;
 /** Joy Okoro, on Section A, whom the floor lead makes its lead in Stations once Grace stops leading it. */
@@ -95,7 +109,7 @@ export const SECOND_COVER = {
 };
 export const WALK_ON = 'Oluwafunmilayo Adébáyọ̀-Bankole';
 export const WALK_ON_ID = 90;
-export const WALK_ON_PHONE = '+234 803 555 0144';
+export const WALK_ON_PHONE = '+44 7700 900144';
 
 /** Every job on the event (sc-3908), those with no shift tonight too (pm, 31 Oct). On the sample, Door has none. */
 export const JOBS: readonly string[] = [
@@ -113,9 +127,9 @@ export const JOBS: readonly string[] = [
 
 export const STATIONS: readonly string[] = [
   'Door',
-  'Section A · T1–T6',
-  'Section B · T7–T12',
-  'Section C · T13–T18',
+  'Section A',
+  'Section B',
+  'Section C',
   'Pass',
   'Bar',
   'Kitchen',
@@ -146,30 +160,21 @@ const one = (
 
 function sample(): Staffer[] {
   return [
-    one(1, 'Dayo Okafor', '+234 803 555 0101', 'Floor lead', 'Floor lead', at(14), at(26), at(14)),
-    one(
-      2,
-      'Bisi Adeyemi',
-      '+234 803 555 0102',
-      'Front of house',
-      'Door',
-      at(16),
-      at(23),
-      at(15, 55),
-    ),
-    one(3, 'Chidi Okoro', '+234 802 555 0177', 'Kitchen', 'Kitchen', at(13), at(24), at(13, 5)),
-    one(4, 'Tope Bello', '+234 805 555 0190', 'Waiter', 'Section B · T7–T12', at(17), at(25)),
-    one(5, 'Grace Okon', '+234 806 555 0203', 'Waiter', LEAD.station, at(17), at(25), at(16, 50)),
-    one(6, 'Yusuf Bello', '+234 807 555 0204', 'Waiter', 'Section C · T13–T18', at(17), at(25)),
-    one(7, 'Amina Yusuf', '+234 808 555 0205', 'Runner', 'Pass', at(18), at(25)),
-    one(8, 'Kelechi Nnamdi', '+234 809 555 0206', 'Runner', 'Pass', at(18), at(25), at(17, 40)),
-    one(9, 'Funmi Alabi', '+234 810 555 0207', 'Bar', 'Bar', at(17), at(26), at(16, 58)),
-    one(10, 'Ibrahim Musa', '+234 811 555 0208', 'Bar', 'Bar', at(19), at(26)),
-    one(11, 'Joy Okoro', '+234 812 555 0209', 'Waiter', LEAD.station, at(17), at(25)),
-    one(12, 'Samuel Okafor', '+234 813 555 0210', 'Security', 'Door', at(16), at(26), at(15, 50)),
-    one(13, 'Tunde Adebayo', '+234 814 555 0211', 'MC', 'Stage', at(18), at(23), at(17, 30)),
-    one(14, 'Peter Eze', '+234 815 555 0212', 'Sound', 'Stage', at(15), at(24), at(14, 45)),
-    one(15, 'Ngozi Eze', '', 'Waiter', 'Section C · T13–T18', at(18), at(25)),
+    one(1, 'Dayo Okafor', '+44 7700 900101', 'Floor lead', 'Floor lead', at(14), at(26), at(14)),
+    one(2, 'Bisi Adeyemi', '+44 7700 900102', 'Front of house', 'Door', at(16), at(23), at(15, 55)),
+    one(3, 'Chidi Okoro', '+44 7700 900103', 'Kitchen', 'Kitchen', at(13), at(24), at(13, 5)),
+    one(4, 'Tope Bello', '+44 7700 900104', 'Waiter', 'Section B', at(17), at(25)),
+    one(5, 'Grace Okon', '+44 7700 900105', 'Waiter', LEAD.station, at(17), at(25), at(16, 50)),
+    one(6, 'Yusuf Bello', '+44 7700 900106', 'Waiter', 'Section C', at(17), at(25)),
+    one(7, 'Amina Yusuf', '+44 7700 900107', 'Runner', 'Pass', at(18), at(25)),
+    one(8, 'Kelechi Nnamdi', '+44 7700 900108', 'Runner', 'Pass', at(18), at(25), at(17, 40)),
+    one(9, 'Funmi Alabi', '+44 7700 900109', 'Bar', 'Bar', at(17), at(26), at(16, 58)),
+    one(10, 'Ibrahim Musa', '+44 7700 900110', 'Bar', 'Bar', at(19), at(26)),
+    one(11, 'Joy Okoro', '+44 7700 900111', 'Waiter', LEAD.station, at(17), at(25)),
+    one(12, 'Samuel Okafor', '+44 7700 900112', 'Security', 'Door', at(16), at(26), at(15, 50)),
+    one(13, 'Tunde Adebayo', '+44 7700 900113', 'MC', 'Stage', at(18), at(23), at(17, 30)),
+    one(14, 'Peter Eze', '+44 7700 900114', 'Sound', 'Stage', at(15), at(24), at(14, 45)),
+    one(15, 'Ngozi Eze', '', 'Waiter', 'Section C', at(18), at(25)),
   ];
 }
 
@@ -181,6 +186,8 @@ export const STATE_NAMES = [
   'cover_lead_moved',
   'covered_twice',
   'covered_dropped',
+  'cover_undo_moved',
+  'cover_undo_new_lead',
   'lost_lead_return',
   'lost_lead_sheet_open',
   'cover',
@@ -223,6 +230,7 @@ export const STATE_NAMES = [
   'stale',
   'unreachable',
   'not_found',
+  'staff_erased',
 ] as const;
 
 export type WhStateName = (typeof STATE_NAMES)[number];
@@ -257,6 +265,7 @@ const SYSTEM: Partial<Record<WhStateName, System>> = {
   stale: 'stale',
   unreachable: 'unreachable',
   not_found: 'notFound',
+  staff_erased: 'staffErased',
 };
 
 const ROLE: Partial<Record<WhStateName, Role>> = {
@@ -294,7 +303,7 @@ export function seed(k: WhStateName): WhState {
     name: WALK_ON,
     phone,
     job: 'Waiter',
-    station: role === 'station' ? LEAD.station : 'Section B · T7–T12',
+    station: role === 'station' ? LEAD.station : 'Section B',
     start: s.clock,
     end: at(25),
     here: false,
@@ -302,15 +311,18 @@ export function seed(k: WhStateName): WhState {
     addedBy: role === 'station' ? LEAD.id : FLOOR_LEAD,
   });
   const door = (o: Partial<DoorForm>): Sheet => ({ kind: 'door', form: { ...blankDoor(), ...o } });
-  const filled = { name: WALK_ON, job: 'Waiter', station: 'Section B · T7–T12' };
+  const filled = { name: WALK_ON, job: 'Waiter', station: 'Section B' };
 
   switch (k) {
     case 'covered':
-      person(12).station = 'Section B · T7–T12';
+    case 'cover_undo_moved':
+      person(12).station = 'Section B';
       person(12).movedFrom = { station: 'Door', at: at(18, 4) };
+      person(12).placedBy = 1;
       person(4).coveredBy = [12];
-      s.toast = { kind: 'moved', id: 12, from: 'Door' };
-      break;
+      s.toast = { kind: 'moved', id: 12, covered: 4, from: 'Door', to: 'Section B', move: 1 };
+      if (k === 'covered') break;
+      return { ...moveInStations(s, 12, 'Bar'), toast: s.toast };
     case 'cover_lead':
       s.sheet = { kind: 'cover', target: 4, chosen: null, tried: false, failed: false };
       s.opener = 'cover|4';
@@ -318,26 +330,45 @@ export function seed(k: WhStateName): WhState {
     case 'cover_lead_moved':
     case 'covered_twice':
     case 'covered_dropped':
-      person(5).station = 'Section B · T7–T12';
+    case 'cover_undo_new_lead':
+      person(5).station = 'Section B';
       person(5).movedFrom = { station: LEAD.station, at: at(18, 4) };
       person(4).coveredBy = [5];
+      person(5).placedBy = 1;
       delete s.leads[LEAD.station];
-      s.toast = { kind: 'moved', id: 5, from: LEAD.station, lead: true };
-      if (k === 'cover_lead_moved') break;
+      s.toast = {
+        kind: 'moved',
+        id: 5,
+        covered: 4,
+        from: LEAD.station,
+        to: 'Section B',
+        move: 1,
+        lead: true,
+      };
+      if (k === 'cover_undo_new_lead') s.leads[LEAD.station] = NEW_LEAD;
+      if (k === 'cover_lead_moved' || k === 'cover_undo_new_lead') break;
       list.push({
         id: SECOND_COVER.id,
         name: SECOND_COVER.name,
-        phone: '+234 816 555 0213',
+        phone: '+44 7700 900116',
         job: 'Runner',
-        station: 'Section B · T7–T12',
+        station: 'Section B',
         start: at(17, 30),
         end: at(25),
         here: true,
         inAt: at(17, 25),
         movedFrom: { station: SECOND_COVER.from, at: at(18, 5) },
+        placedBy: 2,
       });
       person(4).coveredBy = [5, SECOND_COVER.id];
-      s.toast = { kind: 'moved', id: SECOND_COVER.id, from: SECOND_COVER.from };
+      s.toast = {
+        kind: 'moved',
+        id: SECOND_COVER.id,
+        covered: 4,
+        from: SECOND_COVER.from,
+        to: 'Section B',
+        move: 2,
+      };
       if (k === 'covered_twice') break;
       person(5).station = 'Pass';
       s.toast = null;
@@ -402,7 +433,7 @@ export function seed(k: WhStateName): WhState {
       s.sheet = door({ tried: true });
       break;
     case 'door_number':
-      s.sheet = door({ ...filled, number: '803 555 0144' });
+      s.sheet = door({ ...filled, number: '7700 900144' });
       break;
     case 'door_job_shift_end':
       s.sheet = door(filled);
@@ -415,10 +446,10 @@ export function seed(k: WhStateName): WhState {
       s.sheet = door({ name: WALK_ON, job: 'Door', station: 'Door' });
       break;
     case 'door_mobile_too_short':
-      s.sheet = door({ ...filled, number: '803 555 01', tried: true });
+      s.sheet = door({ ...filled, number: '7700 9001', tried: true });
       break;
     case 'door_mobile_too_long':
-      s.sheet = door({ ...filled, number: '803 555 0144 99999', tried: true });
+      s.sheet = door({ ...filled, number: '7700 900144 99', tried: true });
       break;
     case 'door_failed':
       s.sheet = door({ ...filled, tried: true, failed: true });
@@ -456,9 +487,9 @@ export function seed(k: WhStateName): WhState {
           ...blankMobile(),
           number:
             k === 'add_mobile_too_short'
-              ? '803 555 01'
+              ? '7700 9001'
               : k === 'add_mobile_failed'
-                ? '803 555 0144'
+                ? '7700 900144'
                 : '',
           tried: k !== 'add_mobile',
           failed: k === 'add_mobile_failed',
@@ -488,7 +519,7 @@ export function seed(k: WhStateName): WhState {
       break;
     case 'door_refused_event_ended':
       s.ended = true;
-      s.sheet = door({ ...filled, number: '803 555 0144', tried: true, refused: true });
+      s.sheet = door({ ...filled, number: '7700 900144', tried: true, refused: true });
       break;
     default:
       break;
@@ -609,6 +640,7 @@ export const W = {
   door: 'Someone’s at the door',
   live: (t: string) => `Live · updated ${t}`,
   stale: (t: string) => `Not live · last updated ${t}. Reconnecting.`,
+  needsConnection: 'Needs a connection to move anyone.',
   notHere: (n: number) => `Not here yet (${n})`,
   notHereEmpty: (t: string) => `Everyone due by ${t} has clocked in.`,
   here: (n: number) => `Here (${n})`,
@@ -661,7 +693,7 @@ export const W = {
   forOnly: (n: string) => `For ${n} only. They sign in with one code sent to this number.`,
   mobileBlank: 'Enter their mobile number.',
   coverLine: (p: Staffer) => `${p.name} · ${p.job} · ${W.shift(p)}`,
-  onStation: (st: string) => `On ${st}`,
+  onStation: (st: string) => (st === '' ? 'On no station' : `On ${st}`),
   leads: (st: string) => `Leads ${st}. If they move, it has no lead.`,
   leaves: (st: string) => `Leaves ${st} with nobody here`,
   leftLead: (n: string, st: string) => `${n} left ${st}, so it has no lead now.`,
@@ -728,6 +760,7 @@ export function doorLabel(s: WhState, f: DoorForm): string {
 
 export function shown(dial: string, number: string): string {
   const d = number.replace(/\D/g, '').replace(/^0/, '');
+  if (dial === '+44') return `${dial} ${d.slice(0, 4)} ${d.slice(4)}`.trim();
   return `${dial} ${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`.trim();
 }
 
@@ -825,8 +858,13 @@ export function choose(s: WhState, id: number): WhState {
   return { ...s, sheet: { ...s.sheet, chosen: id, tried: false, failed: false } };
 }
 
+/** A move goes only over a live connection: without one nobody is moved and nothing is kept to send later. */
+export function movesNow(s: WhState): boolean {
+  return s.system === 'live';
+}
+
 export function moveChosen(s: WhState): WhState {
-  if (s.sheet?.kind !== 'cover') return s;
+  if (s.sheet?.kind !== 'cover' || !movesNow(s)) return s;
   const { target, chosen } = s.sheet;
   const t = byId(s, target);
   const mover = chosen == null ? undefined : byId(s, chosen);
@@ -835,6 +873,7 @@ export function moveChosen(s: WhState): WhState {
   if (s.failNext) return { ...s, sheet: { ...s.sheet, failed: true }, failNext: false };
   const from = mover.station;
   const led = s.leads[from] === mover.id;
+  const move = nextMove(s);
   const leads = { ...s.leads };
   if (led) delete leads[from];
   return {
@@ -842,19 +881,98 @@ export function moveChosen(s: WhState): WhState {
     leads,
     list: s.list.map((q) =>
       q.id === mover.id
-        ? { ...q, station: t.station, movedFrom: { station: from, at: s.clock } }
+        ? {
+            ...q,
+            station: t.station,
+            movedFrom: { station: from, at: s.clock },
+            placedBy: move,
+          }
         : q.id === t.id
           ? { ...q, coveredBy: [...(q.coveredBy ?? []).filter((x) => x !== mover.id), mover.id] }
           : q,
     ),
     sheet: null,
-    toast: { kind: 'moved', id: mover.id, from, lead: led },
+    toast: {
+      kind: 'moved',
+      id: mover.id,
+      covered: t.id,
+      from,
+      to: t.station,
+      move,
+      lead: led,
+      ...(mover.movedFrom == null ? {} : { before: mover.movedFrom }),
+    },
   };
+}
+
+function nextMove(s: WhState): number {
+  return 1 + Math.max(0, ...s.list.map((p) => p.placedBy ?? 0));
+}
+
+export type UndoRefusal = 'movedAgain' | 'newLead';
+
+export function undoneWords(name: string, station: string | null): string {
+  return station == null
+    ? `Undone. ${name} is not assigned to any station.`
+    : `Undone. ${name} is back on ${station}.`;
+}
+
+export function refusedWords(refusal: UndoRefusal, name: string): string {
+  return refusal === 'newLead'
+    ? 'Not undone. The previous station has a new lead, so the move stands.'
+    : `Not undone. ${name} was moved again, so the latest move stands.`;
+}
+
+export function undoable(s: WhState): Moved | null {
+  return s.toast?.kind === 'moved' && s.role !== 'station' && movesNow(s) ? s.toast : null;
+}
+
+/** `said` is for a screen reader alone: the page shows no message for an Undo that worked. */
+export function undoMove(s: WhState): { next: WhState; said: string | null } {
+  const moved = undoable(s);
+  const person = moved == null ? undefined : byId(s, moved.id);
+  if (moved == null || person == null) return { next: s, said: null };
+  const { covered, from, lead, move, before } = moved;
+  const refusal: UndoRefusal | null =
+    person.placedBy !== move
+      ? 'movedAgain'
+      : lead === true && s.leads[from] != null
+        ? 'newLead'
+        : null;
+  if (refusal != null)
+    return {
+      next: { ...s, toast: { kind: 'refused', words: refusedWords(refusal, person.name) } },
+      said: null,
+    };
+  const { movedFrom: _, ...rest } = person;
+  const back: Staffer = {
+    ...rest,
+    station: from,
+    placedBy: nextMove(s),
+    ...(before == null ? {} : { movedFrom: before }),
+  };
+
+  return {
+    next: {
+      ...s,
+      leads: lead === true ? { ...s.leads, [from]: person.id } : s.leads,
+      list: s.list.map((q) =>
+        q.id === person.id ? back : q.id === covered ? withoutCoverer(q, person.id) : q,
+      ),
+      toast: null,
+    },
+    said: undoneWords(person.name, from === '' ? null : from),
+  };
+}
+
+function withoutCoverer(q: Staffer, id: number): Staffer {
+  return q.coveredBy == null ? q : { ...q, coveredBy: q.coveredBy.filter((x) => x !== id) };
 }
 
 export function toastWords(s: WhState): string {
   const o = s.toast;
   if (o == null) return '';
+  if (o.kind === 'refused') return o.words;
   const p = byId(s, o.id);
   if (p == null) return '';
   if (o.kind === 'in') return `${p.name} clocked in at ${time(p.inAt ?? s.clock)}.`;
@@ -864,7 +982,7 @@ export function toastWords(s: WhState): string {
       ? `${W.nobodyOn(o.from)}.`
       : `${andList(left)} ${left.length > 1 ? 'are' : 'is'} on ${o.from}.`;
   const lead = o.lead === true ? ` ${W.leftLead(p.name, o.from)}` : '';
-  return `${p.name} is on ${p.station}. ${rest}${lead}`;
+  return `${p.name} is on ${o.to}. ${rest}${lead}`;
 }
 
 /** The screen-reader label of a Cover row: each warning its own sentence (WCAG 2.2 SC 1.3.1). */
@@ -874,7 +992,7 @@ export function choiceLabel(name: string, line: string, warns: readonly string[]
 
 export function coverWarnings(s: WhState, p: Staffer): string[] {
   const leads = leadsOf(s, p.id);
-  const alone = onStation(s, p.station).length === 1;
+  const alone = p.station !== '' && onStation(s, p.station).length === 1;
   return [
     ...(leads === p.station ? [W.leads(p.station)] : []),
     ...(alone ? [W.leaves(p.station)] : []),
@@ -890,11 +1008,7 @@ export function moveInStations(s: WhState, id: number, station: string): WhState
     ...s,
     leads,
     list: s.list.map((q) =>
-      q.id === id
-        ? { ...q, station }
-        : q.coveredBy == null
-          ? q
-          : { ...q, coveredBy: q.coveredBy.filter((x) => x !== id) },
+      q.id === id ? { ...q, station, placedBy: nextMove(s) } : withoutCoverer(q, id),
     ),
     toast: null,
   };
@@ -919,7 +1033,7 @@ export function loseLead(s: WhState, how: 'moved' | 'ended'): WhState {
           q.id === LEAD.id
             ? {
                 ...q,
-                station: 'Section B · T7–T12',
+                station: 'Section B',
                 movedFrom: { station: LEAD.station, at: s.clock },
               }
             : q,

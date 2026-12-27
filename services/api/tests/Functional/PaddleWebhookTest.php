@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Billing\Command\ReconcileCommand;
+use App\Domain\Billing\FirstUsSubscriptionAlert;
+use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -23,6 +27,7 @@ use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
+use App\Http\Access\SignupAvailability;
 use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
@@ -30,6 +35,7 @@ use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
+use App\Tests\Double\RecordingOwnerAlertSender;
 use App\Tests\Double\ScriptedPaymentProvider;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -38,6 +44,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Ref;
 use Psl\Regex;
@@ -79,6 +86,71 @@ final class PaddleWebhookTest extends ApiTestCase
         self::onboard($this->owner, withOrganisation: false);
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ire Events', 'GB', 'Europe/London');
         self::em()->flush();
+    }
+
+    #[Test]
+    public function theFirstUsPaymentRetriesWithItsCaptureDateAndNeverQueuesAgain(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        $sender->available = false;
+        $alert = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        $this->client->disableReboot();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, $alert);
+
+        $payer = $this->organisation;
+        $us = self::service(OrganisationFounder::class)->found($this->owner, 'US Events', 'US', 'America/New_York');
+        self::em()->flush();
+        self::connection()->executeStatement(
+            'UPDATE subscriptions SET billing_account_id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = :payer) WHERE organisation_id = :us',
+            ['payer' => $payer->getId()->toRfc4122(), 'us' => $us->getId()->toRfc4122()],
+        );
+        self::em()->clear();
+
+        $this->deliver($this->alertPayment('evt_non_us', $payer));
+        $this->deliver($this->alertPayment('evt_zero', $us, amount: '0'));
+        $this->deliver($this->alertPayment('evt_free', $us, plan: Plan::Free));
+        $this->deliver($this->alertPayment('evt_pending', $us, type: 'transaction.paid', status: 'ready'));
+        $this->deliver($this->alertPayment('evt_failed', $us, type: 'transaction.payment_failed', status: 'past_due'));
+        $this->deliver($this->alertPayment('evt_pack', $us, custom: ['credits' => 100]));
+        $this->deliver($this->alertPayment('evt_contract_entry', $us, custom: ['contract_id' => 'unknown']));
+        self::assertSame([], $sender->attempts);
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM first_us_subscription_alerts'));
+
+        $payment = $this->alertPayment('evt_paid', $us, type: 'transaction.paid', status: 'paid');
+        $this->deliver($payment);
+        self::assertCount(1, $sender->attempts);
+        $this->deliver($payment);
+        $completion = $this->alertPayment('evt_completed', $us, transactionId: 'txn_evt_paid');
+        $this->deliver($completion);
+        $this->deliver($this->alertPayment('evt_later', $us));
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM provider_events WHERE event_id = 'evt_paid'"));
+        self::assertCount(1, $sender->attempts);
+        self::assertSame('First paid subscription from a US organisation on 2027-01-30 (UTC). See sc-201497.', $sender->attempts[0]['message']);
+
+        $sender->available = true;
+        $restarted = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        self::assertTrue($restarted->deliver());
+        self::assertTrue($restarted->deliver());
+        $this->deliver($this->alertPayment('evt_after_delivery', $us));
+        self::assertSame([$sender->attempts[0], $sender->attempts[0]], $sender->attempts);
+    }
+
+    #[Test]
+    public function aPaymentAfterTheRolloutSuppressionSendsNothing(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        $alert = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        $this->client->disableReboot();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, $alert);
+
+        $this->organisation->setCountryCode('US');
+        self::em()->flush();
+        $alert->markHandled();
+        $this->deliver($this->alertPayment('evt_after_mark', $this->organisation));
+
+        self::assertTrue($alert->deliver());
+        self::assertSame([], $sender->attempts);
+        self::assertSame(['payment_date' => null, 'handled' => true], self::connection()->fetchAssociative('SELECT payment_date, handled FROM first_us_subscription_alerts'));
     }
 
     #[Test]
@@ -166,6 +238,18 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_cancelled', 'period_end', '2027-03-31T09:00:00+00:00', null, '2027-03-05 09:00:00'],
             ['evt_cancelled', 'status', 'active', 'cancelled', '2027-03-05 09:00:00'],
         ], $this->history());
+    }
+
+    #[Test]
+    public function aSignedEventIsAppliedWhilePublicSignUpIsClosed(): void
+    {
+        $this->client->getKernel()->shutdown();
+        $this->client->getKernel()->boot();
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
     }
 
     #[Test]
@@ -313,6 +397,191 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function aFreeOrganisationCanBuyAgencyYearlyAndOnlyTheWebhookChangesItsPlan(): void
+    {
+        $account = $this->subscription()->getBillingAccount();
+        $account->setCurrency('GBP');
+        self::em()->flush();
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering(
+            $sent,
+            ['data' => []],
+            ['data' => ['id' => 'ctm_new']],
+            ['data' => [['id' => 'add_gb', 'country_code' => 'GB']]],
+            ['data' => ['id' => 'txn_agency']],
+        ));
+        $path = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing';
+
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => 'agency', 'interval' => 'year']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(Plan::Free, $this->subscription()->getPlan());
+        $transaction = Type\shape([
+            'currency_code' => Type\string(),
+            'items' => Type\vec(Type\shape([
+                'price' => Type\shape([
+                    'unit_price' => Type\shape(['amount' => Type\string(), 'currency_code' => Type\string()]),
+                    'billing_cycle' => Type\shape(['interval' => Type\string(), 'frequency' => Type\int()]),
+                ], true),
+            ], true)),
+        ], true)->coerce($sent->value[3][1]);
+        self::assertSame('GBP', $transaction['currency_code']);
+        self::assertSame(['amount' => '99000', 'currency_code' => 'GBP'], $transaction['items'][0]['price']['unit_price']);
+        self::assertSame(['interval' => 'year', 'frequency' => 1], $transaction['items'][0]['price']['billing_cycle']);
+
+        $this->deliver($this->subscriptionEvent('evt_agency', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2028-01-31T09:00:00Z', 'year', Plan::Agency));
+        self::assertSame(Plan::Agency, $this->subscription()->getPlan());
+
+        foreach ([Plan::Solo, Plan::Agency] as $target) {
+            $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => $target->value, 'interval' => 'month']);
+            self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+        }
+        self::assertCount(4, $sent->value);
+    }
+
+    #[Test]
+    #[TestWith([false, '25000'], 'bought before the new catalogue')]
+    #[TestWith([true, '28000'], 'bought after the new catalogue')]
+    public function aNigerianSubscriptionSwitchesToYearlyAtItsPurchasedPrice(bool $boughtAfterPublication, string $yearly): void
+    {
+        $account = $this->subscription()->getBillingAccount();
+        $account->setCurrency('USD');
+        $account->setCountryCode('NG');
+        self::em()->flush();
+
+        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 country tier prices')
+            ?? self::fail('The catalogue with tier prices is missing.');
+        $terms = $version->getTerms();
+        $solo = Type\dict(Type\string(), Type\mixed())->coerce($terms['solo']);
+        $tierPrices = Type\dict(Type\string(), Type\mixed())->coerce($solo['tier_prices']);
+        $tierPrices['C'] = ['month' => 2800, 'year' => 28000];
+        $solo['tier_prices'] = $tierPrices;
+        $terms['solo'] = $solo;
+
+        if ($boughtAfterPublication) {
+            self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, 'Revised tier C prices', $terms, 'For this test', 'Ada at Soirely');
+        }
+
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering(
+            $sent,
+            ['data' => []],
+            ['data' => ['id' => 'ctm_new']],
+            ['data' => [['id' => 'add_ng', 'country_code' => 'NG']]],
+            ['data' => ['id' => 'txn_solo']],
+            ['data' => ['id' => 'sub_1']],
+        ));
+
+        $path = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing';
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => 'solo', 'interval' => 'month']);
+        self::assertResponseStatusCodeSame(201);
+
+        $transaction = Type\shape(['items' => Type\vec(Type\mixed())], true)->coerce($sent->value[3][1]);
+        $event = $this->subscriptionEvent('evt_solo', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month', Plan::Solo);
+        $event['data'] = Type\dict(Type\string(), Type\mixed())->coerce($event['data']);
+        $event['data']['items'] = $transaction['items'];
+        $this->deliver($event);
+
+        if (!$boughtAfterPublication) {
+            self::mockTime(new DateTimeImmutable('2027-02-01T09:00:00Z'));
+            self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, 'Revised tier C prices', $terms, 'For this test', 'Ada at Soirely');
+        }
+
+        $this->signIn($this->owner);
+        $this->client->request('POST', $path . '/yearly');
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame('PATCH /subscriptions/sub_1', $sent->value[4][0]);
+        $patch = Type\shape(['items' => Type\vec(Type\shape(['price' => Type\dict(Type\string(), Type\mixed())], true))], true)->coerce($sent->value[4][1]);
+        self::assertSame(['amount' => $yearly, 'currency_code' => 'USD'], $patch['items'][0]['price']['unit_price']);
+    }
+
+    #[Test]
+    public function aNigerianCheckoutKeepsItsPriceOnTheSubscriptionWhenTheBillingCountryChanges(): void
+    {
+        $account = $this->subscription()->getBillingAccount();
+        $account->setCurrency('USD');
+        $account->setCountryCode('NG');
+        self::em()->flush();
+
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering(
+            $sent,
+            ['data' => []],
+            ['data' => ['id' => 'ctm_new']],
+            ['data' => [['id' => 'add_ng', 'country_code' => 'NG']]],
+            ['data' => ['id' => 'txn_solo']],
+            ['data' => [['id' => 'add_br', 'country_code' => 'BR']]],
+            ['data' => ['id' => 'sub_1']],
+            ['data' => ['id' => 'sub_1']],
+        ));
+        $path = '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing';
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', $path . '/checkout', ['plan' => 'solo', 'interval' => 'month', 'country' => 'GB']);
+        self::assertResponseStatusCodeSame(201);
+
+        $transaction = Type\shape([
+            'address_id' => Type\string(),
+            'items' => Type\vec(Type\shape(['price' => Type\dict(Type\string(), Type\mixed())], true)),
+        ], true)->coerce($sent->value[3][1]);
+        self::assertSame('add_ng', $transaction['address_id']);
+        self::assertSame(['amount' => '2500', 'currency_code' => 'USD'], $transaction['items'][0]['price']['unit_price']);
+
+        $event = $this->subscriptionEvent('evt_solo', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month', Plan::Solo);
+        $event['data'] = Type\dict(Type\string(), Type\mixed())->coerce($event['data']);
+        $event['data']['items'] = $transaction['items'];
+        $this->deliver($event);
+        $subscription = $this->subscription();
+        self::assertSame(['country' => 'NG', 'currency' => 'USD', 'month' => 2500, 'year' => 25000], $subscription->getPurchasedPrice());
+
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('Owner missing.');
+        $brazil = self::service(OrganisationFounder::class)->found($owner, 'Brazil Events', 'BR', 'America/Sao_Paulo');
+        self::em()->flush();
+        $target = self::service(SubscriptionRepository::class)->findCurrentOf($brazil->getId())->getBillingAccount();
+        $target->setProviderCustomerRef('ctm_brazil');
+        $price = self::service(BillingAccountMoves::class)->priceOn($subscription, $target);
+        self::service(PaddleApi::class)->moveSubscription($subscription, $target, $price);
+        $move = Type\dict(Type\string(), Type\mixed())->coerce($sent->value[5][1]);
+        self::assertSame('add_br', $move['address_id']);
+        self::assertArrayNotHasKey('items', $move);
+        self::service(SubscriptionChanger::class)->moveToAccount($subscription, $target, ChangedBy::staff('Ada at Soirely', 'Move to Brazil'));
+        $this->signIn($owner);
+        $this->client->request('GET', $path . '/plan');
+        self::assertResponseIsSuccessful();
+        $card = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['price' => Type\mixed()], true));
+        self::assertSame(['amount' => 2500, 'currency' => 'USD'], $card['price']);
+
+        $this->client->request('POST', $path . '/yearly');
+        self::assertResponseStatusCodeSame(204);
+        $patch = Type\shape(['items' => Type\vec(Type\shape(['price' => Type\dict(Type\string(), Type\mixed())], true))], true)->coerce($sent->value[6][1]);
+        self::assertSame(['amount' => '34000', 'currency_code' => 'USD'], $patch['items'][0]['price']['unit_price']);
+    }
+
+    #[Test]
+    public function anOrganisationOnManualAgencyCannotStartASoloCheckout(): void
+    {
+        $this->subscription()->changePlan(Plan::Agency, SubscriptionSource::Manual);
+        self::em()->flush();
+
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        $this->client->disableReboot();
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering($sent));
+
+        $this->signIn($this->owner);
+        $this->client->jsonRequest('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/billing/checkout', ['plan' => 'solo', 'interval' => 'month']);
+
+        self::assertSame([], $sent->value);
+        self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], $this->refusal());
+    }
+
+    #[Test]
     public function aPaymentMethodPageIsTheProvidersOwnTransactionForTheSubscriptionAndWritesNothing(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
@@ -360,6 +629,24 @@ final class PaddleWebhookTest extends ApiTestCase
             $this->reconcile(new ScriptedPaymentProvider($held(Plan::Enterprise, SubscriptionStatus::Active, $periodEnd), ['ntf_1', 'ntf_2'])),
         );
         self::assertSame($before, [$this->history(), self::connection()->fetchAllAssociative('SELECT * FROM subscriptions')]);
+    }
+
+    #[Test]
+    public function aStaffTermOverASubscriptionPaddleCancelledIsNotReportedAndOneItStillBillsIs(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+        $this->subscription()->changePlan(Plan::Enterprise, SubscriptionSource::Invoice);
+        self::em()->flush();
+        $periodEnd = new DateTimeImmutable('2027-02-28T09:00:00Z');
+        $id = $this->subscription()->getId()->toRfc4122();
+
+        self::assertSame([
+            [],
+            [[LogLevel::CRITICAL, 'Billing reconciliation: subscription ' . $id . ' differs from the provider, plan enterprise here, free there.']],
+        ], Vec\map([
+            new SubscriptionState(SubscriptionSource::Paddle, 'sub_1', Plan::Free, SubscriptionStatus::Cancelled, $periodEnd),
+            new SubscriptionState(SubscriptionSource::Paddle, 'sub_1', Plan::Free, SubscriptionStatus::Active, $periodEnd),
+        ], fn (SubscriptionState $state): array => $this->reconcile(new ScriptedPaymentProvider($state))));
     }
 
     #[Test]
@@ -455,7 +742,7 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): array
+    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null, Plan $plan = Plan::Enterprise): array
     {
         return [
             'event_id' => $id,
@@ -466,7 +753,7 @@ final class PaddleWebhookTest extends ApiTestCase
                 'id' => 'sub_1',
                 'status' => $status,
                 'customer_id' => 'ctm_1',
-                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
+                'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => $plan->value],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
                 ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],
@@ -491,6 +778,27 @@ final class PaddleWebhookTest extends ApiTestCase
                 'subscription_id' => $subscriptionRef,
                 'custom_data' => ['organisation_id' => ($soldTo ?? $this->organisation)->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'payments' => [['status' => $paymentStatus, 'method_details' => $methodDetails]],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $custom
+     *
+     * @return array<string, mixed>
+     */
+    private function alertPayment(string $id, Organisation $organisation, string $amount = '1200', Plan $plan = Plan::Solo, string $type = 'transaction.completed', string $status = 'completed', array $custom = [], ?string $transactionId = null): array
+    {
+        return [
+            'event_id' => $id,
+            'event_type' => $type,
+            'occurred_at' => '2027-01-31T09:00:00Z',
+            'data' => [
+                'id' => $transactionId ?? 'txn_' . $id,
+                'status' => $status,
+                'subscription_id' => 'sub_alert',
+                'custom_data' => $custom + ['organisation_id' => $organisation->getId()->toRfc4122(), 'plan' => $plan->value],
+                'payments' => [['status' => 'captured', 'amount' => $amount, 'captured_at' => '2027-01-31T00:15:00+01:00']],
             ],
         ];
     }

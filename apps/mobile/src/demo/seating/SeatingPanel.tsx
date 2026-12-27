@@ -1,5 +1,12 @@
-import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useRef } from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -8,9 +15,11 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
-import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
+import { CHAIR_HIT, filled, free, overlapping, usable } from './SeatingGeometry.ts';
 import {
   type Seating,
   chairWord,
@@ -22,21 +31,35 @@ import {
   itemOf,
   length,
   namedOn,
-  noSectionLine,
   nobodyComing,
   partySize,
   partyWho,
+  requestOf,
   roomLine,
+  sectionContents,
   sectionName,
   sectionOf,
-  sectionRowLine,
-  shapeChoice,
   shapeWord,
   titleLine,
   trayCount,
   trayShown,
+  withoutCount,
 } from './SeatingModel.ts';
-import { FieldBox, Notice, SelectBox, StateMark, Swatch } from './SeatingParts.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
+import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
+import { SelectPair, SnapRow } from '../../components/seating/SeatingPanelFit.tsx';
+import { RefusalInSight, Revealed } from '../../components/seating/SeatingReveal.tsx';
+import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
+import { SeatingSectionRow } from '../../components/seating/SeatingSectionRow.tsx';
+import {
+  FieldBox,
+  Notice,
+  SelectBox,
+  StateMark,
+  Swatch,
+  markOf,
+  useSeatingFrameWords,
+} from './SeatingParts.tsx';
 import {
   COLOURS,
   type ChairState,
@@ -47,6 +70,8 @@ import {
   type Party,
   VENUE,
 } from './SeatingSample.ts';
+import { sectionIn } from './seatingFrameWords.ts';
+import { SECTION_INSET, SECTION_SWATCH } from '../../kit/seatingRowRoom.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -105,7 +130,7 @@ function FoldHead({
   );
 }
 
-function BackHead({
+export function BackHead({
   title,
   line,
   onClose,
@@ -184,67 +209,89 @@ export function Legend() {
 }
 
 function Sections({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
+  const edited = useRef<ViewInstance>(null);
   const rows = [
-    ...m.sections.map((s) => ({
-      key: s.key,
-      inset: 32,
-      row: (
-        <Row
-          title={s.name}
-          line={sectionRowLine(m, s.key)}
-          lead={<Swatch hex={hexOf(s.colour)} />}
-          trail={
-            write ? (
-              <TextAction
-                label={W.edit}
-                onPress={() => go({ type: 'arrange', shows: 'sectionEdit', key: s.key })}
-                accessibilityLabel={`${W.edit} ${s.name}`}
-                testID={`seating.section.${s.key}.edit`}
-              />
-            ) : undefined
+    ...m.sections.map((s) => {
+      const row = (
+        <SeatingSectionRow
+          name={s.name}
+          line={words.sectionLine(s.colour, sectionContents(m, s.key))}
+          swatch={<Swatch hex={hexOf(s.colour)} side={SECTION_SWATCH} />}
+          edit={
+            write
+              ? {
+                  label: words.edit,
+                  said: words.editNamed(s.name),
+                  onPress: () => go({ type: 'arrange', shows: 'sectionEdit', key: s.key }),
+                  testID: `seating.section.${s.key}.edit`,
+                }
+              : undefined
           }
         />
-      ),
-    })),
+      );
+
+      return {
+        key: s.key,
+        inset: SECTION_INSET,
+        row:
+          s.key === m.backToSection ? (
+            <View ref={edited}>
+              <Revealed line={edited}>{row}</Revealed>
+            </View>
+          ) : (
+            row
+          ),
+      };
+    }),
     {
       key: 'none',
-      inset: 32,
-      row: <Row title={W.noSection} line={noSectionLine(m)} lead={<Swatch hex={null} />} />,
+      inset: SECTION_INSET,
+      row: (
+        <SeatingSectionRow
+          name={words.noSection}
+          line={words.noSectionLine(sectionContents(m, null))}
+          swatch={<Swatch hex={null} side={SECTION_SWATCH} />}
+        />
+      ),
     },
   ];
   return (
     <View>
-      <Head
-        title={m.arrange === 'sectionLimit' ? say.sectionsCount(m.sections.length) : W.sections}
-        right={
+      <SeatingLinkHead
+        title={words.sections(m.sections.length)}
+        link={
           write ? (
             <TextAction
-              label={W.addSection}
+              label={words.addASection}
               glyph="plus"
+              wraps
               onPress={() => go({ type: 'arrange', shows: 'sectionAdd' })}
               testID="seating.section.add"
             />
           ) : undefined
         }
       />
-      {m.sections.length === 0 ? <Small text={W.noSections} /> : <RowList items={rows} />}
+      {m.sections.length === 0 ? <Small text={words.noSections} /> : <RowList items={rows} />}
     </View>
   );
 }
 
 function NothingChosen({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
   return (
     <>
       {m.arrange === 'sectionLimit' && <Notice words={W.sectionLimit} tone="red" />}
       <View>
-        <Head
-          title={W.room}
-          right={
+        <SeatingLinkHead
+          title={words.room}
+          link={
             write ? (
               <TextAction
-                label={W.roomSettings}
+                label={words.roomSettings}
+                wraps
                 onPress={() => go({ type: 'arrange', shows: 'roomSettings' })}
                 testID="seating.roomSettings"
               />
@@ -258,19 +305,12 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
       {m.readOnly ? (
         <Small text={W.readOnly} />
       ) : (
-        <View style={styles.switchRow}>
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {W.snap}
-          </Text>
-          <OnOffSwitch
-            on={m.snap}
-            words={{ on: W.on, off: W.off }}
-            label={W.snap}
-            disabled={!write}
-            onChange={() => go({ type: 'snap' })}
-            testID="seating.snap"
-          />
-        </View>
+        <SnapRow
+          words={words}
+          on={m.snap}
+          disabled={!write}
+          onChange={() => go({ type: 'snap' })}
+        />
       )}
       <Sections m={m} go={go} />
       <Legend />
@@ -280,6 +320,7 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
 
 function StartForm({ m, go }: { m: Seating; go: Go }) {
   const s = m.start;
+  const off = m.offline;
   return (
     <>
       <Title
@@ -293,6 +334,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
       <FieldBox
         label={W.roomName}
         optional
+        off={off}
         value={s.name}
         onText={(text) => go({ type: 'startDraft', key: 'name', text })}
         onDone={() => undefined}
@@ -304,6 +346,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
             label={W.width}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={s.width}
             error={s.errors.width || null}
             onText={(text) => go({ type: 'startDraft', key: 'width', text })}
@@ -316,6 +359,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
             label={W.length}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={s.length}
             error={s.errors.length || null}
             focus={s.errors.length != null && s.errors.length !== ''}
@@ -328,6 +372,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
       {m.units === 'us' && <Small text={W.usHint} />}
       <Pill
         label={W.startPlan}
+        kind={off ? 'off' : 'primary'}
         height={tokens.sizeHit}
         onPress={() => go({ type: 'startPlan' })}
         testID="seating.start.go"
@@ -339,6 +384,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
 function RoomSettings({ m, go }: { m: Seating; go: Go }) {
   const d = m.roomDraft;
   const apply = () => go({ type: 'roomApply' });
+  const off = m.offline;
   return (
     <>
       <BackHead
@@ -350,6 +396,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
       <FieldBox
         label={W.roomName}
         optional
+        off={off}
         value={d.name}
         onText={(text) => go({ type: 'roomDraft', key: 'name', text })}
         onDone={apply}
@@ -361,6 +408,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
             label={W.width}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={d.width}
             onText={(text) => go({ type: 'roomDraft', key: 'width', text })}
             onDone={apply}
@@ -372,6 +420,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
             label={W.length}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={d.length}
             onText={(text) => go({ type: 'roomDraft', key: 'length', text })}
             onDone={apply}
@@ -384,6 +433,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
       <TextAction
         label={W.deletePlan}
         removes
+        off={off}
         consequence={W.deletePlanLine}
         onPress={() => go({ type: 'ask', ask: { kind: 'deletePlan' } })}
         testID="seating.deletePlan"
@@ -394,27 +444,44 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
 
 function ColourGrid({
   on,
+  off,
   onPick,
 }: {
   on: string;
+  off: boolean;
   onPick: (colour: (typeof COLOURS)[number][0]) => void;
 }) {
+  const { colours } = useSeatingFrameWords();
+  const { fontScale } = useWindowDimensions();
+  const alone = fontScale > 1;
+
   return (
     <View style={styles.colours} accessibilityRole="radiogroup">
       {COLOURS.map(([name, hex]) => (
         <Pressable
           key={name}
-          onPress={() => onPick(name)}
-          style={styles.colour}
+          onPress={off ? undefined : () => onPick(name)}
+          disabled={off}
+          style={[styles.colour, alone && styles.colourAlone]}
           accessibilityRole="radio"
-          accessibilityState={{ checked: name === on }}
-          accessibilityLabel={name}
+          accessibilityState={{ checked: name === on, disabled: off }}
+          accessibilityLabel={colours[name]}
           testID={`seating.colour.${name}`}
         >
           <RadioMark on={name === on} />
           <Swatch hex={hex} side={16} />
-          <Text size={15} weight={name === on ? 'semibold' : 'medium'} accessible={false}>
-            {name}
+          <Text
+            size={15}
+            weight={name === on ? 'semibold' : 'medium'}
+            accessible={false}
+            {...(!alone && {
+              numberOfLines: linesFor(colours[name]),
+              adjustsFontSizeToFit: true,
+              minimumFontScale: 0.75,
+            })}
+            style={[styles.grow, off && styles.offInk]}
+          >
+            {breakableName(colours[name])}
           </Text>
         </Pressable>
       ))}
@@ -422,10 +489,44 @@ function ColourGrid({
   );
 }
 
-function SectionForm({ m, go }: { m: Seating; go: Go }) {
+export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
+
+  return (
+    <SeatingSectionActions
+      cancelLabel={words.cancel}
+      addLabel={words.addSection}
+      disabled={m.offline}
+      onCancel={() => go({ type: 'arrange', shows: 'room' })}
+      onAdd={() => go({ type: 'sectionAdd' })}
+      addTestID="seating.section.submit"
+    />
+  );
+}
+
+/** A section's Colour; on its side with the keys up it scrolls on its own under a pinned Name (#190126). */
+export function SectionColour({ m, go }: { m: Seating; go: Go }) {
+  return (
+    <>
+      <Text size={tokens.typeButton.size} weight="medium">
+        {W.colour}
+      </Text>
+      <ColourGrid
+        on={m.sectionForm.colour}
+        off={m.offline}
+        onPick={(colour) => go({ type: 'sectionColour', colour })}
+      />
+    </>
+  );
+}
+
+function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
   const section = sectionOf(m, m.sectionKey);
+  const off = m.offline;
+  // As the product: an Android tablet on its side opens the form with the keys down.
+  const waits = Platform.OS === 'android' && m.layout === 'landscape' && f.keysUp !== true;
   return (
     <>
       <BackHead
@@ -433,41 +534,27 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         line={adding ? undefined : W.appliesOnLeaveOrColour}
         onClose={() => go({ type: 'arrange', shows: 'room' })}
       />
-      <FieldBox
-        label={W.name}
-        value={f.name}
-        error={f.error}
-        focus={adding}
-        onText={(name) => go({ type: 'sectionName', name })}
-        onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
-        testID="seating.section.name"
-      />
-      <Text size={tokens.typeButton.size} weight="medium">
-        {W.colour}
-      </Text>
-      <ColourGrid on={f.colour} onPick={(colour) => go({ type: 'sectionColour', colour })} />
+      <RefusalInSight refusal={f.error}>
+        <FieldBox
+          label={W.name}
+          value={f.name}
+          error={f.error}
+          focus={adding && !off && !waits}
+          off={off}
+          onText={(name) => go({ type: 'sectionName', name })}
+          onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
+          onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
+          testID="seating.section.name"
+        />
+      </RefusalInSight>
+      {!docked && <SectionColour m={m} go={go} />}
       {adding ? (
-        <View style={styles.pair}>
-          <Pill
-            label={W.cancel}
-            kind="secondary"
-            full={false}
-            height={tokens.sizeHit}
-            onPress={() => go({ type: 'arrange', shows: 'room' })}
-            testID="seating.section.cancel"
-          />
-          <Pill
-            label={W.addSectionVerb}
-            full={false}
-            height={tokens.sizeHit}
-            onPress={() => go({ type: 'sectionAdd' })}
-            testID="seating.section.submit"
-          />
-        </View>
+        !docked && <SectionButtons m={m} go={go} />
       ) : (
         <TextAction
           label={W.deleteSectionOpener}
           removes
+          off={off}
           consequence={W.sectionStays}
           onPress={() =>
             go({ type: 'ask', ask: { kind: 'deleteSection', key: m.sectionKey ?? '' } })
@@ -550,35 +637,47 @@ function sizeOf(m: Seating, cm: number): string {
   return m.units === 'us' ? length(m, cm) : String(cm);
 }
 
+function SectionSelect({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
+
+  return (
+    <SelectBox
+      label={words.section}
+      value={sectionIn(m, it, words)}
+      off={!editable(m)}
+      onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
+      testID="seating.select.section"
+    />
+  );
+}
+
 function TableFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
+  const section = sectionIn(m, it, words);
   const field = fieldsOf(m, go, it);
   const off = !editable(m);
   const round = it.kind === 'round' || it.kind === 'cocktail';
   return (
     <>
-      <Title title={it.name} line={titleLine(m, it)} />
+      <Title
+        title={it.name}
+        line={say.titleLine(words.shape(it), section, words.of(filled(it), usable(it)))}
+      />
       <Notes m={m} it={it} />
       {field('Name', W.name, it.name)}
-      <Two>
-        <Half>
+      <SelectPair
+        values={[section, words.shapeValue(it.kind)]}
+        first={<SectionSelect m={m} go={go} it={it} />}
+        second={
           <SelectBox
-            label={W.section}
-            value={sectionName(m, it)}
-            off={off}
-            onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-            testID="seating.select.section"
-          />
-        </Half>
-        <Half>
-          <SelectBox
-            label={W.shape}
-            value={shapeChoice(it)}
+            label={words.shapeLabel}
+            value={words.shapeValue(it.kind)}
             off={off}
             onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Shape' } })}
             testID="seating.select.shape"
           />
-        </Half>
-      </Two>
+        }
+      />
       {round ? (
         <Two>
           <Half>
@@ -676,7 +775,7 @@ function SeatStrip({ m, go, it }: { m: Seating; go: Go; it: Item }) {
           accessibilityLabel={say.chairName(i + 1, chairWord(it, i))}
           testID={`seating.strip.${i}`}
         >
-          <StateMark state={chair.state} side={26} />
+          <StateMark state={markOf(chair)} side={26} />
           <Text
             size={12}
             weight="semibold"
@@ -697,6 +796,7 @@ function SeatStrip({ m, go, it }: { m: Seating; go: Go; it: Item }) {
 }
 
 function RowFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const words = useSeatingFrameWords();
   const field = fieldsOf(m, go, it);
   const off = !editable(m);
   const chair = m.chair == null ? null : it.chairs[m.chair];
@@ -727,18 +827,11 @@ function RowFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
           {m.fields.errors.chair != null && <Notice words={m.fields.errors.chair} tone="red" />}
         </View>
       )}
-      <Two>
-        <Half>{field('Label', W.label, it.label)}</Half>
-        <Half>
-          <SelectBox
-            label={W.section}
-            value={sectionName(m, it)}
-            off={off}
-            onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-            testID="seating.select.section"
-          />
-        </Half>
-      </Two>
+      <SelectPair
+        values={[sectionIn(m, it, words)]}
+        first={field('Label', W.label, it.label)}
+        second={<SectionSelect m={m} go={go} it={it} />}
+      />
       <Two>
         <Half>{field('Seats', W.seats, String(it.chairs.length))}</Half>
         <Half>{field('Spacing', W.spacing, sizeOf(m, it.spacing), 'cm')}</Half>
@@ -769,13 +862,7 @@ function SingleFields({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       <Title title={it.name} line={say.singleLine(sectionName(m, it))} />
       <Notes m={m} it={it} />
       {field('Name', W.name, it.name)}
-      <SelectBox
-        label={W.section}
-        value={sectionName(m, it)}
-        off={off}
-        onOpen={() => go({ type: 'pop', pop: { kind: 'select', field: 'Section' } })}
-        testID="seating.select.section"
-      />
+      <SectionSelect m={m} go={go} it={it} />
       <View style={styles.stateRow}>
         <StateMark state={state} />
         <Text size={15} weight="semibold" style={styles.grow}>
@@ -815,7 +902,7 @@ function ChairPanel({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair:
         line={`${shapeWord(it)} · ${sectionName(m, it)}`}
       />
       <View style={styles.stateRow}>
-        <StateMark state={state} />
+        <StateMark state={markOf(it.chairs[chair])} />
         <Text size={16} weight="semibold" style={styles.grow}>
           {chairWord(it, chair)}
         </Text>
@@ -833,12 +920,23 @@ function ChairPanel({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair:
   );
 }
 
+/** Which of its forms Arrange shows, or the chosen item; the tablet docks Add a section's buttons from this (sc-184323). */
+export function arrangeShows(
+  m: Seating,
+): 'start' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'item' {
+  if (m.load === 'start') return 'start';
+  if (m.arrange === 'roomSettings' || m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
+    return m.arrange;
+  return 'item';
+}
+
 /** Arrange: the chosen item's fields, each applying as it is entered; with nothing chosen, the room, Snap to grid, Sections and the legend. */
-export function ArrangePanel({ m, go }: { m: Seating; go: Go }) {
-  if (m.load === 'start') return <StartForm m={m} go={go} />;
-  if (m.arrange === 'roomSettings') return <RoomSettings m={m} go={go} />;
-  if (m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
-    return <SectionForm m={m} go={go} />;
+export function ArrangePanel({ m, go, docked = false }: { m: Seating; go: Go; docked?: boolean }) {
+  const shows = arrangeShows(m);
+  if (shows === 'start') return <StartForm m={m} go={go} />;
+  if (shows === 'roomSettings') return <RoomSettings m={m} go={go} />;
+  if (shows === 'sectionAdd' || shows === 'sectionEdit')
+    return <SectionForm m={m} go={go} docked={docked && shows === 'sectionAdd'} />;
   const it = itemOf(m, m.chosen);
   if (it == null) return <NothingChosen m={m} go={go} />;
   if (m.chair != null && isTable(it)) return <ChairPanel m={m} go={go} it={it} chair={m.chair} />;
@@ -877,7 +975,7 @@ export function ChairRow({
     <Row
       title={say.seatNumber(index + 1)}
       line={chairWord(it, index)}
-      lead={<StateMark state={chair?.state ?? 'empty'} />}
+      lead={<StateMark state={markOf(chair)} />}
       selected={selected}
       trail={trail}
       pad={6}
@@ -918,6 +1016,24 @@ function PartyRow({
   );
 }
 
+/** A party's row; picked, what each of them wrote in Access, Other opens under it, scrolled into view. On the phone the pinned bar carries it instead, as it covers the row (sc-202198). */
+function TrayRow({ phone, ...row }: Parameters<typeof PartyRow>[0] & { phone: boolean }) {
+  const line = useRef<ViewInstance>(null);
+  const { m, party } = row;
+  const people = membersOf(party);
+  const asked = !phone && m.picked === party.id && people.some((who) => requestOf(m, who) != null);
+  return (
+    <View ref={line}>
+      <PartyRow {...row} />
+      {asked && (
+        <Revealed line={line}>
+          <AccessRequests m={m} people={people} style={styles.asked} testID="seating.asked" />
+        </Revealed>
+      )}
+    </View>
+  );
+}
+
 function initialsOf(name: string): string {
   return name
     .split(/\s+/u)
@@ -927,7 +1043,7 @@ function initialsOf(name: string): string {
     .join('');
 }
 
-/** Without a seat (sc-4016): its count, a search by name, a chip per group, each party with its group; a pick lights it. */
+/** Without a seat (sc-4016): its switch while anyone undecided is without a seat (sc-5033, 12 Dec), its count, a search by name, a chip per group, each party with its group or reply; a pick lights it. With nobody coming left, the empty line shows only while the switch is off, as the web's demo does, and the phone's head does not fold, since there is nothing to fold to. */
 export function Tray({
   m,
   go,
@@ -941,10 +1057,29 @@ export function Tray({
 }) {
   const pickable = editable(m);
   const shown = trayShown(m);
-  const count = trayCount(m.tray);
-  if (m.tray.length === 0)
+  const count = withoutCount(m);
+  const undecided = NOT_SURE_OR_NO_REPLY - (trayCount(NOT_YET) - trayCount(m.notYet));
+  const notYet = m.notYet.length > 0 && (
+    <View style={styles.switchRow}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {W.showNotYet}
+      </Text>
+      <OnOffSwitch
+        on={m.showNotYet}
+        words={{ on: W.on, off: W.off }}
+        label={W.showNotYet}
+        onChange={() => go({ type: 'notYet' })}
+        testID="seating.notYet"
+      />
+    </View>
+  );
+  const moreNotYet = m.showNotYet && m.notYet.length > 0 && (
+    <Small text={say.moreNotYet(undecided)} />
+  );
+  if (m.tray.length === 0 && !moreNotYet)
     return (
       <View style={styles.trayGap}>
+        {notYet}
         <Head
           title={phone ? say.tab(W.withoutSeat, 0) : W.withoutSeat}
           right={phone ? undefined : <Count n={0} />}
@@ -954,28 +1089,20 @@ export function Tray({
     );
   return (
     <View style={styles.trayGap}>
-      <View style={styles.switchRow}>
-        <Text size={14.5} weight="semibold" style={styles.grow}>
-          {W.showNotYet}
-        </Text>
-        <OnOffSwitch
-          on={m.showNotYet}
-          words={{ on: W.on, off: W.off }}
-          label={W.showNotYet}
-          onChange={() => go({ type: 'notYet' })}
-          testID="seating.notYet"
-        />
-      </View>
-      {phone ? (
+      {notYet}
+      {phone && m.tray.length > 0 ? (
         <FoldHead
           title={say.tab(W.withoutSeat, count)}
           label={`${W.withoutSeat}, ${count}`}
           onPress={() => go({ type: 'trayOpen' })}
         />
       ) : (
-        <Head title={W.withoutSeat} right={<Count n={count} />} />
+        <Head
+          title={phone ? say.tab(W.withoutSeat, count) : W.withoutSeat}
+          right={phone ? undefined : <Count n={count} />}
+        />
       )}
-      {m.showNotYet && <Small text={say.moreNotYet(NOT_SURE_OR_NO_REPLY)} />}
+      {moreNotYet}
       <Field label={W.searchByName}>
         <TextField
           value={m.search}
@@ -1024,13 +1151,11 @@ export function Tray({
         </View>
       ) : (
         <RowList
-          items={[...shown, ...(m.showNotYet ? NOT_YET : [])].map((party) => ({
+          items={shown.map((party) => ({
             key: party.id,
             inset: 48,
             selected: m.picked === party.id,
-            row: (
-              <PartyRow m={m} go={go} party={party} pickable={pickable && party.reply == null} />
-            ),
+            row: <TrayRow m={m} go={go} party={party} pickable={pickable} phone={phone} />,
           }))}
         />
       )}
@@ -1060,6 +1185,7 @@ export { partySize };
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
@@ -1101,7 +1227,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
-  pair: { flexDirection: 'row', gap: tokens.spaceMd },
+  colourAlone: { width: '100%' },
   fact: {
     minHeight: 40,
     flexDirection: 'row',
@@ -1127,6 +1253,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   trayGap: { gap: tokens.spaceLg },
+  asked: { paddingLeft: 48, paddingTop: tokens.spaceXs, paddingBottom: tokens.spaceLg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXs },
   chip: {
     minHeight: tokens.sizeHit,

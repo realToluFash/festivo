@@ -13,26 +13,30 @@ export interface BudgetLineInput {
   currency: string;
   notPriced: boolean;
   quantity: { count: number; source: string; reason: string | null };
-  cost: { confirmed: string };
+  cost: { confirmed: string } | null;
+  erased?: boolean;
 }
 
 /** The shape `@soirely/api-client` reads as `EventBudget`; only what the live sentence reads. */
 export interface BudgetTotalsInput {
   currency: string;
-  confirmed: string;
-  potential: string;
+  confirmed: string | null;
+  potential: string | null;
+  staffPayExcluded?: boolean;
   notPriced: number;
   perHead: { confirmed: { heads: number } };
   lines: readonly BudgetLineInput[];
 }
 
-/** Never sharing a word or a mark (sc-85, 31 Oct): a line the API counts as waiting for a price is Not priced, a priced line counting 0 is Nothing yet. */
-export type LineState = 'priced' | 'notPriced' | 'nothingYet';
+/** Never sharing a word or a mark (sc-85, 31 Oct): a line the API counts as waiting for a price is Not priced, a priced line counting 0 is Nothing yet. Staff time whose pay was erased is neither, and has no figure (sc-206777). */
+export type LineState = 'priced' | 'notPriced' | 'nothingYet' | 'erased';
 
 export function lineState(
-  line: Pick<BudgetLineInput, 'basis' | 'notPriced' | 'quantity'>,
+  line: Pick<BudgetLineInput, 'basis' | 'notPriced' | 'quantity' | 'erased'>,
 ): LineState {
-  if (line.basis !== 'per_staff_hour' && line.notPriced) return 'notPriced';
+  if (line.erased === true) return 'erased';
+  if (line.basis !== 'per_staff_hour' && line.basis !== 'from_menu' && line.notPriced)
+    return 'notPriced';
 
   return line.quantity.count === 0 ? 'nothingYet' : 'priced';
 }
@@ -91,6 +95,7 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
   const state = lineState(line);
   const rate = rateWords(t, line, locale);
 
+  if (state === 'erased') return t('staffPayErased');
   if (state === 'notPriced') return t('noPriceYet');
   if (state === 'nothingYet')
     return [rate, t('nothingYet'), reasonWords(t, line.quantity.reason)]
@@ -99,6 +104,9 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
   if (line.basis === 'fixed') return t('source.fixed');
 
   const count = numberFormat(locale).format(line.quantity.count);
+
+  if (line.basis === 'from_menu')
+    return t('menuLine', { count: line.quantity.count, shown: count });
 
   return line.basis === 'per_staff_hour'
     ? t('staffLine', { count: line.quantity.count, hours: count })
@@ -109,7 +117,7 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
       });
 }
 
-/** One line saying what a change from elsewhere moved (sc-85, sc-93); null when nothing a reader sees moved. A line back with an id already shown here was put back by an Undo, not added. */
+/** One line saying what a change from elsewhere moved (sc-85, sc-93), naming the upper figure by its printed difference when only it moved (sc-160227); null when nothing a reader sees moved. A line back with an id already shown here was put back by an Undo, not added. */
 export function liveWords(
   t: Translate,
   was: BudgetTotalsInput,
@@ -117,6 +125,9 @@ export function liveWords(
   locale: string,
   known: ReadonlySet<string> = new Set(),
 ): string | null {
+  if ((was.staffPayExcluded === true) !== (now.staffPayExcluded === true)) return null;
+  const [settledWas, settledNow] = [was.confirmed ?? '0', now.confirmed ?? '0'];
+  const [upperWas, upperNow] = [was.potential ?? '0', now.potential ?? '0'];
   const before = new Map(was.lines.map((line) => [line.id, line]));
   const after = new Map(now.lines.map((line) => [line.id, line]));
   const added = now.lines.filter((line) => !before.has(line.id));
@@ -134,14 +145,20 @@ export function liveWords(
         old.notPriced !== line.notPriced)
     );
   });
-  const moved = minorOf(now.confirmed, now.currency) - minorOf(was.confirmed, was.currency);
+  const moved = minorOf(settledNow, now.currency) - minorOf(settledWas, was.currency);
   const by = wholeMoney(amountOfMinor(Math.abs(moved), now.currency), now.currency, locale);
+  const upper = Math.round(Number(upperNow)) - Math.round(Number(upperWas));
+  const upperBy = wholeMoney(String(Math.abs(upper)), now.currency, locale);
   const total =
-    moved === 0
-      ? t('live.same')
-      : moved > 0
-        ? t('live.up', { amount: by })
-        : t('live.down', { amount: by });
+    moved > 0
+      ? t('live.up', { amount: by })
+      : moved < 0
+        ? t('live.down', { amount: by })
+        : upper > 0
+          ? t('live.upperUp', { amount: upperBy })
+          : upper < 0
+            ? t('live.upperDown', { amount: upperBy })
+            : t('live.same');
   const count =
     now.notPriced !== was.notPriced && now.notPriced > 0
       ? ` ${t('notPricedCount', { count: now.notPriced })}.`
@@ -170,7 +187,7 @@ export function liveWords(
   const heads = now.perHead.confirmed.heads - was.perHead.confirmed.heads;
   if (heads > 0) return t('live.moreHeads', { count: heads, change: total });
   if (heads < 0) return t('live.fewerHeads', { count: -heads, change: total });
-  if (moved !== 0 || now.potential !== was.potential) return t('live.counts', { change: total });
+  if (moved !== 0 || upperNow !== upperWas) return t('live.counts', { change: total });
 
   return null;
 }

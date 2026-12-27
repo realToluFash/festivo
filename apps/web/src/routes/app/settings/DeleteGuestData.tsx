@@ -9,12 +9,11 @@ import {
 } from '@soirely/api-client';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
-import { PageLoading } from '../../../components/DataControlParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   Ask,
@@ -44,12 +43,16 @@ import {
   REASON_MOST,
   type RefusalWords,
   cardOf,
+  doorWords,
+  dueWords,
   holdRefusalWords,
+  isFixed,
   pageRefusalWords,
   periodWords,
   questionOf,
   reasonFault,
   releasedWords,
+  reportWords,
 } from './deleteGuestData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
 import { useGuestDataRetention } from './useGuestDataRetention.ts';
@@ -99,7 +102,7 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
           bell={desk.bell}
         />
         <TitleRow title={t('guestData.title')} titleRef={title} underBack />
-        {load.kind === 'loading' && <PageLoading words={t('guestData.loading')} />}
+        {load.kind === 'loading' && <Loading />}
         {load.kind === 'failed' && (
           <div className="desk-failed" role="alert">
             <h2>{t('guestData.failed')}</h2>
@@ -119,6 +122,27 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
       </div>
       <div ref={setHost} className="desk-layers" />
     </DeskPage>
+  );
+}
+
+function Loading() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="desk-loading" role="status" aria-label={t('guestData.loading')}>
+      <span className="desk-unseen">{t('guestData.loading')}</span>
+      <span className="desk-sunk is-card" aria-hidden="true" />
+      <ul className="desk-rows" aria-hidden="true">
+        {[1, 2].map((bar) => (
+          <li key={bar} className="desk-row is-bones">
+            <span className="desk-row-words">
+              <span className={`desk-sunk is-title b${bar}`} />
+              <span className={`desk-sunk is-line b${bar}`} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -147,9 +171,11 @@ function Loaded({
   const [holding, setHolding] = useState<RunEvent | null>(null);
   const period = useRef<HTMLButtonElement>(null);
   const saidLines = useRef<HTMLDivElement>(null);
-  const locked = page.plan !== 'enterprise';
+  const enterprise = page.plan === 'enterprise';
+  const fixed = isFixed(page);
+  const locked = !enterprise && !fixed;
   const kept = page.plan === 'left';
-  const changes = page.ownerChanges && !locked;
+  const changes = page.ownerChanges && enterprise;
   const card = cardOf(t, page, organisation.name, day, said);
   const toSaid = () => focusWhenFree(() => saidLines.current);
   const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt, true) });
@@ -302,21 +328,60 @@ function Loaded({
         </Head>
         <p className="desk-foot">{t('guestData.counted')}</p>
         {kept && <p className="desk-foot">{t('guestData.keptFoot')}</p>}
-        {!changes && !locked && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
+        {!changes && enterprise && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
+        {fixed && <p className="desk-foot">{t('guestData.fixedFoot')}</p>}
       </section>
       {!locked && page.nextRun != null && (
         <section className="desk-block">
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
           <NextRun
             run={page.nextRun.events}
-            ended={ended}
+            linesOf={(event) =>
+              fixed
+                ? [
+                    ended(event),
+                    dueWords(t, event),
+                    ...doorWords(t, event),
+                    ...reportWords(t, event),
+                  ]
+                : [ended(event)]
+            }
             busy={busy}
-            onHold={(event) => {
-              setRefused(null);
-              setHolding(event);
-            }}
+            onHold={
+              fixed
+                ? null
+                : (event) => {
+                    setRefused(null);
+                    setHolding(event);
+                  }
+            }
           />
-          {page.nextRun.events.length > 0 && <p className="desk-foot">{t('guestData.holdFoot')}</p>}
+          {!fixed && page.nextRun.events.length > 0 && (
+            <p className="desk-foot">{t('guestData.holdFoot')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.guests) && (
+            <p className="desk-foot">{t('guestData.exportFirst')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.staffing || event.service) && (
+            <p className="desk-foot">
+              {page.nextRun.events.some((event) => event.service)
+                ? t('guestData.staffServiceGone')
+                : t('guestData.staffGone')}
+            </p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.staffing) && (
+            <>
+              <p className="desk-foot">
+                {page.ownerChanges ? t('guestData.staffOwner') : t('guestData.staffAdmin')}
+              </p>
+              {page.ownerChanges && (
+                <Link className="desk-text" to={`${DATA_AND_CONTROL}/export`}>
+                  {t('exportAllData.title')}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              )}
+            </>
+          )}
         </section>
       )}
       {page.plan !== 'free' && page.held.length > 0 && (
@@ -485,14 +550,15 @@ function PeriodMenu({
 
 function NextRun({
   run,
-  ended,
+  linesOf,
   busy,
   onHold,
 }: {
   run: readonly RunEvent[];
-  ended: (event: RunEvent) => string;
+  linesOf: (event: RunEvent) => string[];
   busy: boolean;
-  onHold: (event: RunEvent) => void;
+  /** Null off Enterprise: nobody can hold an event back there. */
+  onHold: ((event: RunEvent) => void) | null;
 }) {
   const { t } = useTranslation();
 
@@ -508,17 +574,29 @@ function NextRun({
   return (
     <ul className="desk-rows">
       {run.map((event) => (
-        <li key={event.id} className="desk-row">
-          <RowWords title={event.name} lines={[ended(event)]} />
-          <button
-            type="button"
-            className="desk-text"
-            aria-label={t('guestData.holdBackLabel', { event: event.name })}
-            disabled={busy}
-            onClick={() => onHold(event)}
-          >
-            {t('guestData.holdBack')}
-          </button>
+        <li key={event.id} className="desk-row data-run">
+          <RowWords title={event.name} lines={linesOf(event)} />
+          {onHold == null && event.service && event.serviceReport && (
+            <Link
+              className="desk-text"
+              aria-label={t('guestData.openServiceReportLabel', { event: event.name })}
+              to={`/app/events/${encodeURIComponent(event.id)}/how-service-went`}
+            >
+              {t('guestData.openServiceReport')}
+              <Glyph name="chevron" size={16} weight={2.4} />
+            </Link>
+          )}
+          {onHold != null && (
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={t('guestData.holdBackLabel', { event: event.name })}
+              disabled={busy}
+              onClick={() => onHold(event)}
+            >
+              {t('guestData.holdBack')}
+            </button>
+          )}
         </li>
       ))}
     </ul>

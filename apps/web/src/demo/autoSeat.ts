@@ -1,6 +1,7 @@
 import { demoWords } from './demoWords.ts';
 import { writtenTime } from './clock.ts';
 import {
+  type Chair,
   type Item,
   type Party,
   type Plan,
@@ -307,7 +308,9 @@ export function tidied(
   auto: AutoSeat,
 ): { plan: Plan; auto: AutoSeat } {
   if (auto.by == null && !isProposed(plan)) return { plan, auto };
-  const waiting = new Set(tray.map((party) => party.id));
+  const waiting = new Map(tray.map((party) => [party.id, membersOf(party)]));
+  const stillWaits = (chair: Chair): boolean =>
+    waiting.get(chair.proposedParty ?? '')?.includes(chair.proposed ?? '') === true;
   let touched = false;
   const items = plan.items.map((item) => {
     const keep = auto.stamps[item.id] != null;
@@ -315,8 +318,7 @@ export function tidied(
     if (
       !item.chairs.some(
         (chair) =>
-          chair.proposed != null &&
-          (!keep || !waiting.has(chair.proposedParty ?? '') || chair.state !== 'empty'),
+          chair.proposed != null && (!keep || !stillWaits(chair) || chair.state !== 'empty'),
       )
     )
       return item;
@@ -325,7 +327,7 @@ export function tidied(
       ...item,
       chairs: item.chairs.map((chair) => {
         if (chair.proposed == null) return chair;
-        if (keep && waiting.has(chair.proposedParty ?? '') && chair.state === 'empty') return chair;
+        if (keep && stillWaits(chair) && chair.state === 'empty') return chair;
         const { proposed: _who, proposedParty: _party, ...rest } = chair;
 
         return rest;

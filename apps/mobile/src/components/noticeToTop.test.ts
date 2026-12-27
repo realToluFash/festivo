@@ -20,7 +20,7 @@ describe('a part’s screen goes to its top when Save is answered with a notice 
   it('counts each save the notices answer, the second with the same change included', () => {
     expect(save).toContain('if (answeredWithNotice(sent)) setNoticed((count) => count + 1);');
     expect(cover).toMatch(
-      /setFailed\(coverSaveRefusalOf\(error, t\)\);\s+setNoticed\(\(count\) => count \+ 1\);/u,
+      /setFailed\(coverSaveRefusalOf\(error, t, saved != null\)\);\s+setNoticed\(\(count\) => count \+ 1\);/u,
     );
   });
 

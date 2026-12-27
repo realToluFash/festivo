@@ -230,7 +230,7 @@ function Loaded({
             </Link>
           </li>
           <AssistantRow
-            key={`${assistant.on}-${assistant.ownerChanges}`}
+            key={`${assistant.on}-${assistant.ownerChanges}-${assistant.notOfferedIn}`}
             organisationId={organisation.id}
             page={assistant}
           />

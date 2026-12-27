@@ -39,6 +39,9 @@ describe('Data and control › Audit log (sc-611)', () => {
       'Sunday, Oct 18',
       'Saturday, Oct 17',
       'Friday, Oct 16',
+      'Thursday, Oct 15',
+      'Wednesday, Oct 14',
+      'Friday, Oct 9',
       'Tuesday, Oct 6',
     ]);
     expect(
@@ -124,7 +127,7 @@ describe('Data and control › Audit log (sc-611)', () => {
     expect(screen.getByRole('button', { name: 'Type: Sign-in and security' })).toBeDefined();
     expect(entries()).toEqual(['signIn', 'domainAdded', 'proved']);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(entries()).toHaveLength(25);
+    expect(entries()).toHaveLength(36);
   });
 
   it('lists the people with Marta as having left', async () => {
@@ -150,16 +153,16 @@ describe('Data and control › Audit log (sc-611)', () => {
 
     expect(screen.getByText('No entry matches these filters.')).toBeDefined();
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[1] as HTMLElement);
-    expect(entries()).toHaveLength(25);
+    expect(entries()).toHaveLength(36);
   });
 
   it('applies the dates as they change, and catches them the wrong way round', async () => {
     await log('?state=dates');
     const dialog = screen.getByRole('dialog', { name: 'Dates' });
 
-    expect(entries()).toHaveLength(25);
+    expect(entries()).toHaveLength(36);
     fireEvent.change(within(dialog).getByLabelText('To'), { target: { value: '2026-10-17' } });
-    expect(entries()).toHaveLength(12);
+    expect(entries()).toHaveLength(22);
     fireEvent.change(within(dialog).getByLabelText('From'), { target: { value: '2026-10-18' } });
 
     expect(
@@ -169,7 +172,7 @@ describe('Data and control › Audit log (sc-611)', () => {
       within(dialog).getByRole('button', { name: 'Apply' }).getAttribute('aria-disabled'),
     ).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(entries()).toHaveLength(25);
+    expect(entries()).toHaveLength(36);
     expect(screen.getByRole('button', { name: 'Dates: Last 365 days' })).toBeDefined();
   });
 
@@ -178,7 +181,7 @@ describe('Data and control › Audit log (sc-611)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^09:12 ?Made Ireti at 40 live/u }));
     const dialog = screen.getByRole('dialog', { name: 'Entry' });
 
-    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 GMT+1')).toBeDefined();
+    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 BST')).toBeDefined();
     expect(within(dialog).getByText('Folake Adeyemi · folake@ire.events')).toBeDefined();
     expect(within(dialog).getByRole('link', { name: 'Ireti at 40' })).toBeDefined();
     expect(within(dialog).getByText('Events · event.made_live')).toBeDefined();
@@ -222,6 +225,7 @@ describe('Data and control › Audit log (sc-611)', () => {
       'created',
       'createdLeft',
       'planChanged',
+      'overrideEnded',
     ]);
     expect(
       screen.getByRole('button', {
@@ -290,6 +294,30 @@ describe('Data and control › Audit log (sc-611)', () => {
     },
   );
 
+  it('reads a declined grant with its amount, its balance unchanged and both reasons (sc-169428)', async () => {
+    await log('?state=detail_credits_declined');
+    const dialog = screen.getByRole('dialog', { name: 'Entry' });
+    const value = (label: string) =>
+      within(dialog).getByText(label).closest('div')?.querySelector('dd')?.textContent;
+
+    expect(value('Who')).toBe('Soirely support');
+    expect(value('What')).toBe('Declined a grant of 15,000 credits');
+    expect(value('Changes')).toBe('Balance 96, unchanged');
+    expect(value('Reason')).toBe('Goodwill after the outage on Oct 13, ticket 4248');
+    expect(value('Declined because')).toBe('More than the outage cost. Grant 500 instead.');
+    expect(dialog.textContent).not.toContain('None');
+  });
+
+  it('lists support’s credits entries in French, in its number format', async () => {
+    await log('?state=list_credits_fr');
+
+    expect(entries()).toHaveLength(9);
+    expect(document.body.textContent).toContain(
+      'A demandé l’octroi de 15\u202f000 crédits, en attente d’approbation',
+    );
+    expect(screen.getAllByText('Assistance Soirely · Organisation')).toHaveLength(9);
+  });
+
   it('exports these entries as CSV or JSON Lines, downloading up to 10,000', async () => {
     await log();
     fireEvent.click(screen.getByRole('button', { name: 'Export these entries' }));
@@ -347,6 +375,6 @@ describe('Data and control › Audit log (sc-611)', () => {
     await log('?state=failed');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    await waitFor(() => expect(entries()).toHaveLength(25), { timeout: 3000 });
+    await waitFor(() => expect(entries()).toHaveLength(36), { timeout: 3000 });
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STATE_NAMES,
   type Staffer,
+  type WhState,
   NEW_LEAD,
   W,
   WALK_ON,
@@ -27,6 +28,7 @@ import {
   mobileAnswer,
   moveChosen,
   moveInStations,
+  movesNow,
   notHere,
   numberProblem,
   openCover,
@@ -39,6 +41,8 @@ import {
   showsDoor,
   stationsTonight,
   toastWords,
+  undoMove,
+  undoable,
   whStateOf,
 } from './WhosHereModel.ts';
 
@@ -78,7 +82,7 @@ describe('the lists', () => {
   it('shows a station lead only their station, with no Cover', () => {
     const s = seed('station_lead');
 
-    expect(notHere(s).every((r) => r.p.station === 'Section A · T1–T6' && !r.canCover)).toBe(true);
+    expect(notHere(s).every((r) => r.p.station === 'Section A' && !r.canCover)).toBe(true);
   });
 
   it('names who is on each station tonight', () => {
@@ -136,7 +140,7 @@ describe('Someone’s at the door', () => {
   it('names each missing required field, the first first', () => {
     const s = openDoor(seed('populated'));
     const f = s.sheet?.kind === 'door' ? s.sheet.form : null;
-    const p = f == null ? null : doorProblems(s, f, 'Nigeria');
+    const p = f == null ? null : doorProblems(s, f, 'United Kingdom');
 
     expect(p).toEqual({
       name: W.nameBlank,
@@ -151,18 +155,18 @@ describe('Someone’s at the door', () => {
     const s = openDoor(seed('station_lead'));
     const f = s.sheet?.kind === 'door' ? s.sheet.form : null;
 
-    expect(f && doorProblems(s, f, 'Nigeria').station).toBeNull();
+    expect(f && doorProblems(s, f, 'United Kingdom').station).toBeNull();
   });
 
   it('checks a typed number with sc-62’s rule and lets a blank one through', () => {
-    expect(numberProblem('', 'NG', 'Nigeria', false)).toBeNull();
-    expect(numberProblem('803 555 01', 'NG', 'Nigeria', false)).toBe(
-      'That number looks too short for Nigeria. Check it and try again.',
+    expect(numberProblem('', 'GB', 'United Kingdom', false)).toBeNull();
+    expect(numberProblem('7700 9001', 'GB', 'United Kingdom', false)).toBe(
+      'That number looks too short for United Kingdom. Check it and try again.',
     );
-    expect(numberProblem('803 555 0144 99999', 'NG', 'Nigeria', false)).toBe(
-      'That number looks too long for Nigeria. Check it and try again.',
+    expect(numberProblem('7700 900144 99', 'GB', 'United Kingdom', false)).toBe(
+      'That number looks too long for United Kingdom. Check it and try again.',
     );
-    expect(numberProblem('', 'NG', 'Nigeria', true)).toBe(W.mobileBlank);
+    expect(numberProblem('', 'GB', 'United Kingdom', true)).toBe(W.mobileBlank);
   });
 
   it('labels the button by the number as typed', () => {
@@ -180,20 +184,20 @@ describe('Someone’s at the door', () => {
       job: 'Door',
       station: 'Door',
     });
-    const next = doorAnswer(s, '+234');
+    const next = doorAnswer(s, '+44');
 
     expect(next.sheet).toMatchObject({ kind: 'noLink' });
     expect(names(notHere(next).map((r) => r.p))).toContain('Ada Obi');
   });
 
   it('copies the link for someone added with a number', () => {
-    const s = doorAnswer(seed('door_number'), '+234');
+    const s = doorAnswer(seed('door_number'), '+44');
 
     expect(s.sheet).toMatchObject({ kind: 'hasLink', via: 'copy' });
   });
 
   it('keeps what was typed and offers Close once the event has ended', () => {
-    const ended = doorAnswer({ ...seed('door_number'), ended: true }, '+234');
+    const ended = doorAnswer({ ...seed('door_number'), ended: true }, '+44');
 
     expect(ended.sheet).toMatchObject({ kind: 'door', form: { refused: true, name: WALK_ON } });
     expect(showsDoor(ended)).toBe(true);
@@ -207,32 +211,32 @@ describe('Someone’s at the door', () => {
 
   it('fails once with sc-3906’s line, then adds', () => {
     const s = { ...seed('door_number'), failNext: true };
-    const failed = doorAnswer(s, '+234');
+    const failed = doorAnswer(s, '+44');
 
     expect(failed.sheet).toMatchObject({ kind: 'door', form: { failed: true } });
-    expect(doorAnswer(failed, '+234').sheet).toMatchObject({ kind: 'hasLink' });
+    expect(doorAnswer(failed, '+44').sheet).toMatchObject({ kind: 'hasLink' });
   });
 });
 
 describe('Add a mobile number', () => {
   it('keeps the sheet and the number when saving fails, then saves', () => {
-    const s = { ...setMobile(seed('add_mobile'), { number: '803 555 0144' }), failNext: true };
-    const failed = mobileAnswer(s, '+234');
+    const s = { ...setMobile(seed('add_mobile'), { number: '7700 900144' }), failNext: true };
+    const failed = mobileAnswer(s, '+44');
 
     expect(failed.sheet).toMatchObject({
       kind: 'mobile',
-      form: { failed: true, number: '803 555 0144' },
+      form: { failed: true, number: '7700 900144' },
     });
     expect(failed.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('');
-    expect(mobileAnswer(failed, '+234').sheet).toMatchObject({ kind: 'hasLink' });
+    expect(mobileAnswer(failed, '+44').sheet).toMatchObject({ kind: 'hasLink' });
   });
 
   it('writes the number to that person only, and Call takes the pill’s place', () => {
     const start = seed('row_add_mobile_walk_on_lead');
-    const s = setMobile(openMobile(start, WALK_ON_ID, true), { number: '803 555 0144' });
-    const next = closeSheet(mobileAnswer(s, '+234'));
+    const s = setMobile(openMobile(start, WALK_ON_ID, true), { number: '7700 900144' });
+    const next = closeSheet(mobileAnswer(s, '+44'));
 
-    expect(next.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('+234 803 555 0144');
+    expect(next.list.find((p) => p.id === WALK_ON_ID)?.phone).toBe('+44 7700 900144');
     expect(next.opener).toBe(`call|${WALK_ON_ID}`);
   });
 });
@@ -241,7 +245,7 @@ describe('Cover', () => {
   it('lists people here who are not on that station, by name', () => {
     const s = seed('populated');
 
-    expect(names(coverCandidates(s, 'Section B · T7–T12'))[0]).toBe('Bisi Adeyemi');
+    expect(names(coverCandidates(s, 'Section B'))[0]).toBe('Bisi Adeyemi');
   });
 
   it('moves nobody until someone is chosen', () => {
@@ -255,7 +259,7 @@ describe('Cover', () => {
 
     expect(notHere(s).find((r) => r.p.id === 4)?.coveredBy).toEqual(['Grace Okon']);
     expect(toastWords(s)).toBe(
-      'Grace Okon is on Section B · T7–T12. Nobody on Section A · T1–T6. Grace Okon left Section A · T1–T6, so it has no lead now.',
+      'Grace Okon is on Section B. Nobody on Section A. Grace Okon left Section A, so it has no lead now.',
     );
   });
 
@@ -264,7 +268,7 @@ describe('Cover', () => {
 
     expect(notHere(s).find((r) => r.p.id === 4)?.coveredBy).toEqual(['Samuel Okafor']);
     expect(W.coveredBy(['Samuel Okafor'])).toBe('Covered by Samuel Okafor');
-    expect(toastWords(s)).toBe('Samuel Okafor is on Section B · T7–T12. Bisi Adeyemi is on Door.');
+    expect(toastWords(s)).toBe('Samuel Okafor is on Section B. Bisi Adeyemi is on Door.');
   });
 });
 
@@ -276,8 +280,8 @@ describe('Cover and a station’s lead (sc-102659)', () => {
 
   it('reads the lead line, then Leaves, on a lead who is alone on their station', () => {
     expect(warns(5)).toEqual([
-      'Leads Section A · T1–T6. If they move, it has no lead.',
-      'Leaves Section A · T1–T6 with nobody here',
+      'Leads Section A. If they move, it has no lead.',
+      'Leaves Section A with nobody here',
     ]);
   });
 
@@ -291,8 +295,8 @@ describe('Cover and a station’s lead (sc-102659)', () => {
   });
 
   it('reads the two warnings as two sentences, each with its own full stop', () => {
-    expect(choiceLabel('Grace Okon', 'On Section A · T1–T6', warns(5))).toBe(
-      'Grace Okon, On Section A · T1–T6. Leads Section A · T1–T6. If they move, it has no lead. Leaves Section A · T1–T6 with nobody here.',
+    expect(choiceLabel('Grace Okon', 'On Section A', warns(5))).toBe(
+      'Grace Okon, On Section A. Leads Section A. If they move, it has no lead. Leaves Section A with nobody here.',
     );
   });
 
@@ -300,7 +304,7 @@ describe('Cover and a station’s lead (sc-102659)', () => {
     const s = moveChosen(choose(openCover(seed('populated'), 4), 5));
 
     expect(leadsOf(s, 5)).toBeNull();
-    expect(s.leads['Section A · T1–T6']).toBeUndefined();
+    expect(s.leads['Section A']).toBeUndefined();
     expect(s.leads.Door).toBe(2);
   });
 });
@@ -318,7 +322,7 @@ describe('a row covered more than once (sc-102659)', () => {
       'Covered by Grace Okon, Samuel Okafor and Joy Okoro',
     );
     expect(toastWords(s)).toBe(
-      'Oluwaseun Adebayo-Williamson Okonkwo is on Section B · T7–T12. Kelechi Nnamdi is on Pass.',
+      'Oluwaseun Adebayo-Williamson Okonkwo is on Section B. Kelechi Nnamdi is on Pass.',
     );
   });
 
@@ -330,9 +334,7 @@ describe('a row covered more than once (sc-102659)', () => {
       'Grace Okon',
       'Samuel Okafor',
     ]);
-    expect(toastWords(twice)).toBe(
-      'Samuel Okafor is on Section B · T7–T12. Bisi Adeyemi is on Door.',
-    );
+    expect(toastWords(twice)).toBe('Samuel Okafor is on Section B. Bisi Adeyemi is on Door.');
   });
 
   it('drops a coverer moved off the station, and reads as before any cover with nobody left', () => {
@@ -359,15 +361,15 @@ describe('the lead who stops leading (sc-102659)', () => {
     const s = loseLead(seed('lost_lead_return'), 'ended');
 
     expect(s.lostRead).toBe('ended');
-    expect(s.leads['Section A · T1–T6']).toBe(NEW_LEAD);
-    expect(s.list.find((p) => p.id === 5)?.station).toBe('Section A · T1–T6');
+    expect(s.leads['Section A']).toBe(NEW_LEAD);
+    expect(s.list.find((p) => p.id === 5)?.station).toBe('Section A');
   });
 
   it('goes back at once when a press in the open sheet is refused', () => {
     const s = seed('lost_lead_sheet_open');
 
     expect(s.sheet?.kind).toBe('door');
-    expect(doorAnswer(s, '+234').away).toBe(true);
+    expect(doorAnswer(s, '+44').away).toBe(true);
   });
 });
 
@@ -377,11 +379,93 @@ describe('a Cover that fails', () => {
     const failed = moveChosen({ ...chosen, failNext: true });
 
     expect(failed.sheet).toMatchObject({ kind: 'cover', chosen: 5, failed: true });
-    expect(failed.list.find((p) => p.id === 5)?.station).toBe('Section A · T1–T6');
+    expect(failed.list.find((p) => p.id === 5)?.station).toBe('Section A');
     expect(W.coverFailed('Grace Okon')).toBe(
       'Nothing was changed. Grace Okon was not moved. Try again.',
     );
     expect(moveChosen(failed).sheet).toBeNull();
+  });
+});
+
+describe('Cover with the connection lost', () => {
+  it('moves nobody and keeps nothing to send, and moves once when the connection is back', () => {
+    const lost = choose(openCover(seed('stale'), 4), 5);
+    const back = moveChosen({ ...lost, system: 'live' });
+
+    expect([movesNow(lost), movesNow(seed('populated'))]).toEqual([false, true]);
+    expect(moveChosen(lost)).toBe(lost);
+    expect([lost.toast, lost.sheet?.kind]).toEqual([null, 'cover']);
+    expect([back.sheet, back.toast?.kind]).toEqual([null, 'moved']);
+  });
+});
+
+describe('Undo after Cover', () => {
+  const placed = (s: WhState) => s.list.map((p) => [p.id, p.station, p.movedFrom]);
+  const covers = (s: WhState) => notHere(s).map((r) => [r.p.id, r.coveredBy]);
+
+  it('puts the person and the lead back, drops the row’s cover and says so', () => {
+    const start = seed('populated');
+    const moved = moveChosen(choose(openCover(start, 4), 5));
+    const { next, said } = undoMove(moved);
+
+    expect(said).toBe('Undone. Grace Okon is back on Section A.');
+    expect(placed(next)).toEqual(placed(start));
+    expect(next.leads).toEqual(start.leads);
+    expect(notHere(next).find((r) => r.p.id === 4)).toMatchObject({ coveredBy: [], nobody: true });
+    expect([next.toast, toastWords(next)]).toEqual([null, '']);
+  });
+
+  it('puts somebody covered twice back on the station before, not the first', () => {
+    const once = moveChosen(choose(openCover(seed('populated'), 4), 12));
+    const twice = moveChosen(choose(openCover(once, 7), 12));
+
+    const { next } = undoMove(twice);
+
+    expect(covers(once)).toContainEqual([4, ['Samuel Okafor']]);
+    expect(covers(twice)).toContainEqual([7, ['Samuel Okafor']]);
+    expect(placed(next)).toEqual(placed(once));
+    expect(covers(next)).toEqual(covers(once));
+  });
+
+  it('says when they go back to no station', () => {
+    const start = seed('populated');
+    const list = start.list.map((p) => (p.id === 12 ? { ...p, station: '' } : p));
+    const moved = moveChosen(choose(openCover({ ...start, list }, 4), 12));
+
+    expect(undoMove(moved).said).toBe('Undone. Samuel Okafor is not assigned to any station.');
+  });
+
+  it('lets a newer move or a new lead stand', () => {
+    const cases = [
+      [
+        'cover_undo_moved',
+        'Not undone. Samuel Okafor was moved again, so the latest move stands.',
+        'Samuel Okafor is on Section B. Bisi Adeyemi is on Door.',
+      ],
+      [
+        'cover_undo_new_lead',
+        'Not undone. The previous station has a new lead, so the move stands.',
+        'Grace Okon is on Section B. Nobody on Section A. Grace Okon left Section A, so it has no lead now.',
+      ],
+    ] as const;
+
+    for (const [state, refused, before] of cases) {
+      const s = seed(state);
+      const { next, said } = undoMove(s);
+
+      expect([toastWords(s), toastWords(next), said]).toEqual([before, refused, null]);
+      expect([next.list, next.leads]).toEqual([s.list, s.leads]);
+      expect(undoable(next)).toBeNull();
+    }
+  });
+
+  it('is offered after a move alone, and only over a connection', () => {
+    const lost: WhState = { ...seed('covered'), system: 'stale' };
+
+    expect(undoable(seed('covered'))).toMatchObject({ id: 12, from: 'Door' });
+    expect(undoable(seed('clocked_in'))).toBeNull();
+    expect(undoable(lost)).toBeNull();
+    expect(undoMove(lost)).toEqual({ next: lost, said: null });
   });
 });
 
@@ -403,7 +487,7 @@ describe('the empty states', () => {
   it('has nobody to move when everyone here is on that station', () => {
     const s = seed('cover_nobody_to_move');
 
-    expect(coverCandidates(s, 'Section A · T1–T6')).toEqual([]);
+    expect(coverCandidates(s, 'Section A')).toEqual([]);
     expect(names(here(s))).toEqual(['Grace Okon']);
   });
 });

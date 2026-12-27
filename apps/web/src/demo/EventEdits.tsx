@@ -52,7 +52,6 @@ import {
   replyByAfterStart,
 } from './replyBy.ts';
 import { NotBuilt } from './EventParts.tsx';
-import { WithGoogleCredit } from './GoogleMapsCredit.tsx';
 import { DemoSaveNotice } from './DemoSaveNotice.tsx';
 import { saveAnswerOf, useDemoAnswer } from './saveAnswer.ts';
 import { useSaveAnswer } from '../components/saveAnswer.ts';
@@ -66,6 +65,7 @@ import {
 } from '../components/EventPageParts.tsx';
 import { type CoverStart, type CoverUploaded, CoverEdit } from '../components/CoverEdit.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { WholeCoverPart } from './HostCard.tsx';
 import { ZoneField } from './ZonePicker.tsx';
 import { zoneStateOpen } from './zoneRows.ts';
 import { Ask } from '../components/SettingsParts.tsx';
@@ -127,7 +127,7 @@ export function DatesPart({
   onLatest,
   replyBy = null,
 }: PartProps) {
-  const moved = state !== 'dates';
+  const moved = state !== 'dates' && state !== 'datesUtc';
   const startWall = wallOf(event.startsAt, event.timeZone);
   const endWall = wallOf(event.endsAt, event.timeZone);
   const [first] = useState(() => {
@@ -388,55 +388,53 @@ export function VenueFields({
   }, [focus, field]);
 
   const fields = (
-    <WithGoogleCredit>
-      <VenueFieldsView
-        venue={{ name, address, addressId: null, note }}
-        errors={{
-          ...(nameError == null ? {} : { venueName: nameError }),
-          ...(addressError == null ? {} : { venueAddress: addressError }),
-          ...(noteError == null ? {} : { arrivalNote: noteError }),
-        }}
-        off={off}
-        ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
-        {...(nameRef == null ? {} : { nameRef })}
-        addressRef={field}
-        suggestions={shown.map((one) => ({
-          id: one.name,
-          text: one.name,
-          secondaryText: one.line,
-        }))}
-        down={down}
-        offer={offer == null ? null : { zone: offer, keep: zone }}
-        zoneSet={zoneSet}
-        onVenue={(change) => {
-          if (change.name != null) onName(change.name);
-          if (change.address != null) onAddress(change.address);
-          if (change.note != null) onNote(change.note);
-        }}
-        onType={(typed) => {
-          onAddress(typed);
-          onPicked?.(null);
-          setListOpen(true);
-          setZoneSet(null);
-        }}
-        onDismiss={() => setListOpen(false)}
-        onPick={(chosen) => {
-          const one = shown.find((venue) => venue.name === chosen.id);
-          if (one == null) return;
-          onPicked?.(one);
-          onAddress(one.address);
-          if (name.trim() === '') onName(one.name);
-          setListOpen(false);
-          setOffer(one.timeZone === zone ? null : one.timeZone);
-        }}
-        onUseZone={(chosen) => {
-          onZone(chosen);
-          setOffer(null);
-          setZoneSet(chosen);
-        }}
-        onKeepZone={() => setOffer(null)}
-      />
-    </WithGoogleCredit>
+    <VenueFieldsView
+      venue={{ name, address, addressId: null, note }}
+      errors={{
+        ...(nameError == null ? {} : { venueName: nameError }),
+        ...(addressError == null ? {} : { venueAddress: addressError }),
+        ...(noteError == null ? {} : { arrivalNote: noteError }),
+      }}
+      off={off}
+      ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
+      {...(nameRef == null ? {} : { nameRef })}
+      addressRef={field}
+      suggestions={shown.map((one) => ({
+        id: one.name,
+        text: one.name,
+        secondaryText: one.line,
+      }))}
+      down={down}
+      offer={offer == null ? null : { zone: offer, keep: zone }}
+      zoneSet={zoneSet}
+      onVenue={(change) => {
+        if (change.name != null) onName(change.name);
+        if (change.address != null) onAddress(change.address);
+        if (change.note != null) onNote(change.note);
+      }}
+      onType={(typed) => {
+        onAddress(typed);
+        onPicked?.(null);
+        setListOpen(true);
+        setZoneSet(null);
+      }}
+      onDismiss={() => setListOpen(false)}
+      onPick={(chosen) => {
+        const one = shown.find((venue) => venue.name === chosen.id);
+        if (one == null) return;
+        onPicked?.(one);
+        onAddress(one.address);
+        if (name.trim() === '') onName(one.name);
+        setListOpen(false);
+        setOffer(one.timeZone === zone ? null : one.timeZone);
+      }}
+      onUseZone={(chosen) => {
+        onZone(chosen);
+        setOffer(null);
+        setZoneSet(chosen);
+      }}
+      onKeepZone={() => setOffer(null)}
+    />
   );
 
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
@@ -454,17 +452,17 @@ function useCreditLanguage(language: CreditLanguage) {
 export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps) {
   const typing = state === 'venueSuggestions' || state === 'venueDown' || isCreditState(state);
   const [name, setName] = useState(
-    typing ? '' : state === 'venueZone' ? 'Eko Hotel' : (event.venue?.name ?? ''),
+    typing ? '' : state === 'venueZone' ? 'Pavillon Ledoyen' : (event.venue?.name ?? ''),
   );
   const [address, setAddress] = useState(
     isCreditState(state)
       ? CREDIT_TYPED[state]
       : state === 'venueSuggestions'
-        ? 'Eko Hot'
+        ? 'Savoy Pl'
         : state === 'venueDown'
           ? '12 Rua'
           : state === 'venueZone'
-            ? 'Adetokunbo Ademola Street, Victoria Island, Lagos'
+            ? '8 Avenue Dutuit, 75008 Paris'
             : (event.venue?.address ?? ''),
   );
   const [picked, setPicked] = useState<SampleVenue | null>(null);
@@ -538,7 +536,7 @@ export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps)
         down={down}
         listing={state === 'venueSuggestions' || isCreditState(state)}
         credit={creditLanguageOf(state)}
-        offering={state === 'venueZone' ? 'Africa/Lagos' : null}
+        offering={state === 'venueZone' ? 'Europe/Paris' : null}
         focus={typing}
         note={note}
         onNote={(typed) => {
@@ -830,10 +828,22 @@ export function NamePart({ event, state, onDirty, onClose, onSave, onLatest }: P
 }
 
 const UPLOAD_MS = 1500;
-const STAND_IN: CoverUploaded = { key: 'demo', url: '' };
+const STAND_IN: CoverUploaded = {
+  key: 'demo',
+  url: '',
+  size: { width: 1920, height: 1080 },
+};
+
+export function CoverPart(props: PartProps) {
+  return props.event.card === undefined ? (
+    <ProductCoverPart {...props} />
+  ) : (
+    <WholeCoverPart {...props} />
+  );
+}
 
 /** Cover: the product's edit on the sample event; a pick uploads after a moment and nothing is sent. */
-export function CoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
+function ProductCoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
   const timer = useRef<number | undefined>(undefined);
   const [start] = useState<CoverStart>(() =>
     state === 'coverUploading' || state === 'coverPhotoUploading'

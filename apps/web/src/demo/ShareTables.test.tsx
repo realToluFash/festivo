@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
+import { keptInbox } from './messages.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -131,6 +132,25 @@ describe('Share tables with guests (sc-4022)', () => {
       await seating('shareReadOnlyShared');
       expect(within(card()).queryAllByRole('button')).toHaveLength(0);
       expect(card().textContent).toContain('Tables are shared with guests');
+    },
+  );
+
+  it(
+    'opens Tell guests once shared, and Not now puts focus on the shared line (sc-4330)',
+    SLOW,
+    async () => {
+      await seating('shareNotShared');
+      fireEvent.click(within(card()).getByRole('button', { name: 'Share tables with guests' }));
+      fireEvent.click(within(ask()).getByRole('button', { name: 'Share tables' }));
+
+      const tell = await screen.findByRole('dialog', { name: /^Tell \d+ guests\?$/u }, WAIT);
+      expect(tell.textContent).toContain('is ready to see.');
+      fireEvent.click(within(tell).getByRole('button', { name: 'Not now' }));
+
+      await waitFor(() => {
+        expect(document.activeElement?.textContent).toBe('Tables are shared with guests');
+      }, WAIT);
+      expect(keptInbox().untold.map((one) => one.item)).toContain('Tables shared');
     },
   );
 });

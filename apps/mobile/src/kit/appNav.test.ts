@@ -249,7 +249,7 @@ describe('A screen whose top scrolls places it, and the band is gone (sc-39471)'
 
   it('leaves the body its foot room while a paused or overdue screen stands in for the list', () => {
     expect(source(join(SRC, 'components', 'AppFrame.tsx'))).toMatch(
-      /const underTabs =\s*floatingTabs && listUnderTabs && standIn == null \?/u,
+      /const underTabs =\s*\(\(floatingTabs && listUnderTabs\) \|\| \(eventTabs && inEvent\?\.underTabs === true\)\) &&\s*standIn == null\s*\?/u,
     );
   });
 
@@ -385,7 +385,19 @@ describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)",
     expect(source(join(APP, '_layout.tsx'))).toMatch(/<Stack\.Screen\s+name="\(sign-in\)"/u);
     expect(readdirSync(APP)).not.toContain('sign-in.tsx');
     expect(source(join(APP, '(sign-in)', '_layout.tsx'))).toMatch(
-      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<Stack\b/u,
+      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
+  });
+
+  it('puts the demo steps sheet’s scroll view before its Stack, as sign-in does (sc-155979)', () => {
+    expect(source(join(APP, 'demo', '(steps)', '_layout.tsx'))).toMatch(
+      /<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
+  });
+
+  it('puts a step’s own offstage scroll view before its page, where the sheet reads a pushed screen’s content (sc-155979)', () => {
+    expect(source(join(SRC, 'steps', 'StepScreen.tsx'))).toMatch(
+      /return \(\s*<>\s*\{\/\*[^*]*\*\/\}\s*<SheetsScrollView on=\{inSheet\} \/>\s*<View\s+ref=\{page\}\s+testID="step\.page"/u,
     );
   });
 });
@@ -457,7 +469,7 @@ describe('An area that is not built opens with its top and its name as a plain l
   });
 
   it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
-    expect(screen).toMatch(/\.\.\.\(comingArea \? COMING_UNDER_TITLE\[kind\] : null\)/u);
+    expect(screen).toMatch(/\.\.\.\(underAreaTitle \? AREA_UNDER_TITLE\[kind\] : null\)/u);
     expect(screen).toMatch(
       /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'reports'\]/u,
     );
@@ -465,9 +477,15 @@ describe('An area that is not built opens with its top and its name as a plain l
     expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
   });
 
+  it('gives an area but Overview the same gap while its event loads or has failed (sc-133431, #146501)', () => {
+    expect(screen).toMatch(
+      /underAreaTitle = comingArea \|\| \(event == null && top\.inEvent && area !== 'overview'\)/u,
+    );
+  });
+
   it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
     expect(screen).toMatch(
-      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+      /AREA_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
     );
   });
 

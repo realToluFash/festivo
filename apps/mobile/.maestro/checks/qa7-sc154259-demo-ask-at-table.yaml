@@ -1,0 +1,32 @@
+# sc-154259: the app demo's ask-at-table, the Floor states the browser's Floor is built from, one screenshot each (tagged ${L}). Needs ${METRO_URL}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askFloor
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askFloor-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askChange
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askChange-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askDishing
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askDishing-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askLeadChose
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askLeadChose-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askHeld
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askHeld-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askOffline
+- extendedWaitUntil: { visible: { id: 'ask\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ask-at-table-${L}-askOffline-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutHeld
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutHeld-demo

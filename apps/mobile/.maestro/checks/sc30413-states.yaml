@@ -19,13 +19,13 @@ appId: host.exp.Exponent
 - takeScreenshot: events-past-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Plan Org'
 - waitForAnimationToEnd: { timeout: 6000 }
 - openLink: ${METRO_URL}/--/events
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: '.*QA Plan Party.*', timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: today-plan-product
@@ -48,13 +48,13 @@ appId: host.exp.Exponent
 - takeScreenshot: events-emptyPast-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Quiet Org'
 - waitForAnimationToEnd: { timeout: 6000 }
 - openLink: ${METRO_URL}/--/events
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: '.*QA Quiet Dinner.*', timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: today-quiet-product
@@ -63,7 +63,7 @@ appId: host.exp.Exponent
 - takeScreenshot: today-quiet-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Draft Org'
@@ -77,13 +77,13 @@ appId: host.exp.Exponent
 - takeScreenshot: events-emptyUpcoming-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Empty Org'
 - waitForAnimationToEnd: { timeout: 6000 }
 - openLink: ${METRO_URL}/--/events
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: 'Set up your first event', timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: today-first-product
@@ -99,7 +99,7 @@ appId: host.exp.Exponent
 - takeScreenshot: events-first-demo
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: 'Search events', timeout: 30000 }
-- tapOn: 'Today'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - runFlow: ../open-switcher.yaml
 - tapOn: 'QA Organisation'

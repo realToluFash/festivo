@@ -125,7 +125,7 @@ describe('Auto-seat by group (sc-4019)', () => {
     fireEvent.click(within(panel()).getByRole('button', { name: 'Accept Table 8' }));
     expect(said()).toContain('3 guests seated at 1 table.');
     expect(panel().textContent).toContain('Proposed · 8');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(panel().textContent).toContain('Proposed · 11');
   });
 
@@ -133,7 +133,7 @@ describe('Auto-seat by group (sc-4019)', () => {
     await seating('autoProposed');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Discard Table 10' }));
     expect(said()).toContain('Proposal for Table 10 discarded.');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo', description: '' })).toBeNull();
     fireEvent.click(within(block()).getByRole('button', { name: 'Discard all' }));
     expect(panel().textContent).not.toContain('Proposed ·');
     expect(block().textContent).not.toContain('Proposed by');
@@ -156,7 +156,7 @@ describe('Auto-seat by group (sc-4019)', () => {
     expect(said()).toContain(
       '8 guests seated at 1 table. Table 8 has changed since this was proposed. Run Auto-seat again.',
     );
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Undo', description: '' })).toBeDefined();
   });
 
   it('gives every reason a guest is left over', SLOW, async () => {

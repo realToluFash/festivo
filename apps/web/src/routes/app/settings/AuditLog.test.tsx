@@ -47,6 +47,7 @@ function entry(id: string, overrides: Partial<AuditEntry> = {}): AuditEntry {
     address: null,
     device: null,
     reference: `ref-${id}`,
+    assistantProposedIn: null,
     ...overrides,
   };
 }
@@ -622,6 +623,98 @@ describe('Data and control › Audit log (sc-611)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Made Ireti at 40 live')).toBeDefined();
+  });
+});
+
+describe('Audit log’s entries the assistant proposed (sc-142905)', () => {
+  const ASSISTED = entry('assisted', {
+    at: '2026-10-16T09:40:00+00:00',
+    day: '2026-10-16',
+    time: '10:40',
+    what: 'Created Tola & Seun’s wedding',
+    who: { kind: 'person', name: 'Priya Shah', email: 'priya@ire.events' },
+    action: 'event.created',
+    assistantProposedIn: '0b6f4a2e-9c1d-4e7a-8f35-2d9c6b1e7a40',
+  });
+  const LEFT = entry('left', {
+    at: '2026-10-16T08:05:00+00:00',
+    day: '2026-10-16',
+    time: '09:05',
+    what: 'Created Ada’s naming',
+    who: { kind: 'person', name: 'Marta Silva', email: 'marta@ire.events' },
+    action: 'event.created',
+    assistantProposedIn: '7d2e9b14-3a6c-4f80-b5e1-9c0a4d7f2b63',
+  });
+  const BY_HAND = entry('by-hand', {
+    what: 'Created Ireti at 40',
+    who: { kind: 'person', name: 'Priya Shah', email: 'priya@ire.events' },
+    action: 'event.created',
+  });
+  const SUPPORT = entry('support', {
+    at: '2026-10-16T07:00:00+00:00',
+    day: '2026-10-16',
+    time: '08:00',
+    what: 'Opened Ìrè Events for support',
+    who: { kind: 'support', name: null, email: null },
+    type: 'security',
+    action: 'support.opened',
+  });
+
+  function openLog() {
+    signedIn();
+    answering({
+      [LOG]: () => json(logPage([BY_HAND, ASSISTED, LEFT, SUPPORT, PROVED])),
+      [VIEWED]: viewed,
+    });
+    open();
+  }
+
+  it('says the assistant proposed it on its row, under who and the type, the mark hidden', async () => {
+    openLog();
+
+    const row = await screen.findByRole('button', { name: /Created Tola & Seun’s wedding/u });
+    expect(row.textContent).toBe(
+      '10:40Created Tola & Seun’s weddingPriya Shah · EventsProposed by the assistant',
+    );
+    expect(within(row).getByText('Priya Shah · Events')).toBeDefined();
+    expect(row.querySelector('.dc-assisted svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('button', { name: /Created Ada’s naming/u }).textContent).toContain(
+      'Marta Silva · EventsProposed by the assistant',
+    );
+  });
+
+  it('reads every other entry as today, with one line and no mark', async () => {
+    openLog();
+
+    for (const name of [/Created Ireti at 40/u, /Opened Ìrè Events/u, /Proved ire.events/u]) {
+      const row = await screen.findByRole('button', { name });
+      expect(row.textContent).not.toContain('Proposed by the assistant');
+      expect(row.querySelector('svg.dc-assisted, .dc-assisted')).toBeNull();
+    }
+    expect(screen.getByText('Soirely support · Sign-in and security')).toBeDefined();
+  });
+
+  it('adds the words under Who in Entry, and no id or link to the conversation', async () => {
+    openLog();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Created Tola & Seun’s wedding/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entry' });
+    expect(within(dialog).getByText('Priya Shah · priya@ire.events')).toBeDefined();
+    expect(within(dialog).getByText('Proposed by the assistant')).toBeDefined();
+    expect(dialog.textContent).not.toContain(ASSISTED.assistantProposedIn);
+    expect(within(dialog).queryByRole('link')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Created Ada’s naming/u }));
+    const left = await screen.findByRole('dialog', { name: 'Entry' });
+    expect(within(left).getByText('Marta Silva · marta@ire.events')).toBeDefined();
+    expect(within(left).getByText('Proposed by the assistant')).toBeDefined();
+    fireEvent.click(within(left).getByRole('button', { name: 'Done' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Created Ireti at 40/u }));
+    const byHand = await screen.findByRole('dialog', { name: 'Entry' });
+    expect(within(byHand).getByText('Priya Shah · priya@ire.events')).toBeDefined();
+    expect(within(byHand).queryByText('Proposed by the assistant')).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type Account,
+  type AccountDeletionReceipt,
   type InvitationPreview,
   type Membership,
   type PausedOrganisation,
@@ -18,11 +19,19 @@ import { router } from 'expo-router';
 import i18next from 'i18next';
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { holdDeletion } from './accountDeleted.ts';
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
+import { forgetEventsRead } from './eventsRead.ts';
+import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
+import { forgetConversations } from './kit/assistantStore.ts';
+import { forgetAttempts } from './kit/attemptStore.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
+import { forgetPresses } from './kit/kitchenPress.ts';
+import { forgetRefused } from './kit/messagesRefused.ts';
+import { forgetKeptPlans } from './kit/seatingKept.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
 import { tokens } from './tokens.ts';
@@ -59,6 +68,9 @@ let ended = false;
 const listeners = new Set<() => void>();
 
 function set(next: SignedIn): void {
+  if (state.account?.id !== next.account?.id || state.organisation?.id !== next.organisation?.id) {
+    forgetEventsRead();
+  }
   state = next;
   for (const listener of listeners) listener();
 }
@@ -108,6 +120,14 @@ export function forgetPermission(permission: string): void {
   });
 }
 
+/** A Send refused `messages_stopped` (sc-156159): the organisation in use is stopped from then on, so every screen shows the notice before the next read. */
+export function noteMessagesStopped(stoppedAt: string): void {
+  const organisation = state.organisation;
+  if (organisation == null || organisation.messagesStoppedAt != null) return;
+
+  replaceOrganisation({ ...organisation, messagesStoppedAt: stoppedAt });
+}
+
 /** The account alone, read again; a failed read rejects and leaves the screen where it is. */
 export async function rereadAccount(): Promise<void> {
   if (state.account == null) return;
@@ -155,6 +175,7 @@ export async function rereadOrganisations(): Promise<void> {
     const pausedIn = choosePaused(read.paused, lost, read.organisations.length);
 
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisations: read.organisations, organisation, pausedIn });
     void rememberWorkingIn(account.id, organisation, pausedIn, lost);
     if (pausedIn != null) return;
@@ -204,6 +225,8 @@ function load(): Promise<boolean> {
     .then(([account, read, stored, invitations]) => {
       // A door code's account reaches only its events and itself (sc-72), so it has no organisations to read.
       const device = heldByDevice(account);
+      // A door code's account is refused everything but its event, so a link held for whoever signed in is not its to take (sc-149971).
+      if (device) dropHeldScreen();
       if (!device && 'error' in read) throw read.error;
       const { organisations, paused } = 'value' in read ? read.value : NO_ORGANISATIONS;
       const id = rememberedFor(stored, account.id);
@@ -240,6 +263,7 @@ export function switchOrganisation(id: string, landed?: () => void): boolean {
 
   const go = (): void => {
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisation, pausedIn: null });
     void rememberOrganisation(account, id);
     landed?.();
@@ -282,6 +306,14 @@ export function onlyAPhoneCode(account: Account): boolean {
   return !account.hasPassword && account.providers.length === 0;
 }
 
+/** Held from outside with only a phone code: no organisation's Settings to start the deletion from, so it starts beside Sign out (sc-206806). */
+export function deletesOutsideSettings({
+  account,
+  organisations,
+}: Pick<SignedIn, 'account' | 'organisations'>): boolean {
+  return account != null && onlyAPhoneCode(account) && organisations.length === 0;
+}
+
 /** Every "Sign out": no confirmation of its own, though a form holding a change asks first (sc-82245). It lands where this account signs back in: welcome, or an empty door code for an account only a phone code signs in (sc-4235). */
 export function signOutHere(): void {
   leaveThen(() => {
@@ -305,6 +337,16 @@ export function signOutThen(then: () => void): void {
   });
 }
 
+/** The account is being deleted, and every session went with it (sc-206806). */
+export function deletedHere(receipt: AccountDeletionReceipt): void {
+  leaveWithoutAsking();
+  holdDeletion({ receipt });
+  void Promise.resolve(tokens.clear()).finally(() => {
+    forget();
+    router.replace('/account-deleted');
+  });
+}
+
 /** This device's session already ended elsewhere: only the tokens are left to clear, and a form holding a change does not ask. */
 export function endedHere(): void {
   leaveWithoutAsking();
@@ -315,9 +357,15 @@ export function endedHere(): void {
 }
 
 function forget(): void {
+  dropUncheckedScreen();
   void takeDownRunOfShowCards().catch(() => undefined);
   void forgetDoor();
   void forgetAllFigures();
+  void forgetConversations();
+  void forgetAttempts();
+  void forgetPresses();
+  forgetRefused();
+  forgetKeptPlans();
   ended = true;
   loading = null;
   set(SIGNED_OUT);

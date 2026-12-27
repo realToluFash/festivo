@@ -14,6 +14,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\StaffLinkStatus;
 use App\Enum\StaffLinkTextState;
 use Closure;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -52,7 +53,7 @@ final readonly class StaffLinkTextOutcomes implements NumberTextsInterface
         $this->staffRosterPublisher->publish($text->getStaffMember()->getEvent());
     }
 
-    public function stopped(string $number): void
+    public function stopped(string $number, ?DateTimeImmutable $at = null): void
     {
     }
 

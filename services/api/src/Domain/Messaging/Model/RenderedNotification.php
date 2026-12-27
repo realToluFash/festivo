@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Model;
 
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Enum\DeliveryNotSentReason;
+use App\Enum\WhatsAppCategory;
 
 /** What one channel sends one person, already in their language. Only the bell draws `lines` as rows, opens `place` and keeps a `thread`. */
 final readonly class RenderedNotification
@@ -26,6 +28,7 @@ final readonly class RenderedNotification
      * @param ?string                  $code         the one-time code an account email carries on a line of its own
      * @param bool                     $headed       an email's first line is the heading Soirely writes for it, worded apart from its subject (sc-125138)
      * @param bool                     $accountMail  an account or security email, which goes on the Account stream (sc-557)
+     * @param ?string                  $preview      an email's preview text when it is not its first body line (sc-163882)
      */
     public function __construct(
         public string $subject,
@@ -47,6 +50,17 @@ final readonly class RenderedNotification
         public ?string $code = null,
         public bool $headed = false,
         public bool $accountMail = false,
+        public ?string $preview = null,
+        public ?string $replyTo = null,
+        public bool $whatsAppSession = false,
+        public ?WhatsAppCategory $whatsAppRate = null,
+        public ?DeliveryNotSentReason $notSent = null,
     ) {
+    }
+
+    /** The same email answered to the event's reply address, where its guests' replies land (sc-3976). */
+    public function withReplyTo(?string $replyTo): self
+    {
+        return new self($this->subject, $this->body, $this->lines, $this->place, $this->thread, $this->threadFrom, $this->quiet, $this->silent, $this->unsubscribe, $this->reopens, $this->senderName, $this->notYetUrgent, $this->whatsApp, $this->actions, $this->attachment, $this->html, $this->code, $this->headed, $this->accountMail, $this->preview, $replyTo, $this->whatsAppSession, $this->whatsAppRate, $this->notSent);
     }
 }

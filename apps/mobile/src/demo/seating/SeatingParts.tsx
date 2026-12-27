@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, useRef } from 'react';
+import { type ReactNode, type Ref, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -9,19 +10,31 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { breakableName } from '../../kit/nameBreaks.ts';
+import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { FrameIn } from '../assistant/assistantModel.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import type { Bar, SaveLine } from './SeatingModel.ts';
-import type { ChairState, Kind, Person } from './SeatingSample.ts';
+import type { Chair, ChairState, Kind, Person } from './SeatingSample.ts';
 import { PROPOSED } from './SeatingTokens.ts';
 import { W, say } from './SeatingWords.ts';
+import { type SeatingFrameWords, seatingFrameWordsOf } from './seatingFrameWords.ts';
 
 export const TAKEN_FILL = PROPOSED.seatTaken;
 export const EMPTY_EDGE = PROPOSED.seatEdge;
 export const OFF_FILL = PROPOSED.seatUnusable;
 export const OFF_EDGE = PROPOSED.seatUnusableEdge;
 export const SUNK = tokens.colorNeutralFill;
+export function useSeatingFrameWords(): SeatingFrameWords {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return useMemo(() => seatingFrameWordsOf(frameIn, i18n.getFixedT(frameIn)), [frameIn, i18n]);
+}
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
@@ -128,13 +141,42 @@ export function SeatIcon({
   );
 }
 
+/** The mark a chair draws: the assistant's Proposed look on a chair still free (sc-147449, sc-4019). */
+export function markOf(chair: Chair | undefined): ChairState | 'proposed' {
+  if (chair == null) return 'empty';
+  return chair.state === 'empty' && chair.proposed != null ? 'proposed' : chair.state;
+}
+
 /** A seat's state as a shape (sc-4013): Taken filled, Held half, Empty an outline, Unusable crossed; always beside its word. */
-export function StateMark({ state, side = 22 }: { state: ChairState; side?: number }) {
+export function StateMark({ state, side = 22 }: { state: ChairState | 'proposed'; side?: number }) {
   const r = side / 2 - 1.5;
   const c = side / 2;
   const k = r * 0.45;
   return (
     <Svg width={side} height={side} {...hidden}>
+      {state === 'proposed' && (
+        <>
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill={tokens.colorAttentionWash}
+            stroke={tokens.colorAttention}
+            strokeWidth={2}
+            strokeDasharray="3 2"
+          />
+          <SvgText
+            x={c}
+            y={c + side * 0.2}
+            fontSize={Math.max(12, side * 0.6)}
+            fontWeight="700"
+            fill={tokens.colorAttentionText}
+            textAnchor="middle"
+          >
+            ?
+          </SvgText>
+        </>
+      )}
       {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={TAKEN_FILL} />}
       {state === 'held' && (
         <>
@@ -276,6 +318,7 @@ export function MessageBar({
   onCancel,
   onCentre,
   onStop,
+  under,
   testID,
 }: {
   bar: Bar;
@@ -283,12 +326,19 @@ export function MessageBar({
   onCancel: () => void;
   onCentre: () => void;
   onStop: () => void;
+  /** Under the words and across the bar: on the phone, what the picked people wrote in Access, Other (sc-202198). */
+  under?: ReactNode;
   testID: string;
 }) {
   const look = BAR_LOOK[bar.kind];
   return (
     <View
-      style={[styles.bar, { backgroundColor: look.fill }, bar.kind === 'white' && styles.raised]}
+      style={[
+        styles.bar,
+        { backgroundColor: look.fill },
+        bar.kind === 'white' && styles.raised,
+        under != null && under !== false && styles.barOver,
+      ]}
       testID={testID}
     >
       <View style={styles.barMark}>
@@ -324,11 +374,12 @@ export function MessageBar({
           <TextAction label={W.cancel} onPress={onCancel} testID={`${testID}.cancel`} />
         )}
       </View>
+      {under}
     </View>
   );
 }
 
-const SAVE_WORD: Record<SaveLine, string> = {
+export const SAVE_WORD: Record<SaveLine, string> = {
   saved: W.saved,
   saving: W.saving,
   retry: W.retrying,
@@ -454,6 +505,7 @@ export function FieldBox({
   off = false,
   onText,
   onDone,
+  onSubmit,
   maxLength,
   testID,
 }: {
@@ -467,6 +519,7 @@ export function FieldBox({
   off?: boolean;
   onText: (text: string) => void;
   onDone: () => void;
+  onSubmit?: (() => void) | undefined;
   maxLength?: number | undefined;
   testID: string;
 }) {
@@ -484,10 +537,10 @@ export function FieldBox({
           maxLength={maxLength}
           onChangeText={onText}
           onBlur={onDone}
-          onSubmitEditing={onDone}
+          onSubmitEditing={onSubmit ?? onDone}
           accessibilityHint={unit}
           accessibilityLabel={label}
-          style={unit == null ? undefined : styles.withUnit}
+          style={[unit != null && styles.withUnit, off === true && styles.offInk]}
           testID={testID}
         />
         {unit != null && (
@@ -533,10 +586,22 @@ export function SelectBox({
         accessibilityState={{ disabled: off }}
         testID={testID}
       >
-        <Text size={15} weight="medium" numberOfLines={1} accessible={false} style={styles.grow}>
-          {value}
+        <Text
+          size={SELECT_SIZE}
+          weight="medium"
+          accessible={false}
+          style={[styles.grow, off && styles.offInk]}
+        >
+          {breakableName(value)}
         </Text>
-        {!off && <SeatIcon name="chevdown" size={16} ink={tokens.colorInkSecondary} weight={2.3} />}
+        {!off && (
+          <SeatIcon
+            name="chevdown"
+            size={SELECT_CHEVRON}
+            ink={tokens.colorInkSecondary}
+            weight={2.3}
+          />
+        )}
       </Pressable>
     </View>
   );
@@ -547,14 +612,16 @@ export function ChoiceSheet({
   title,
   choices,
   value,
+  off = false,
   onPick,
   onClose,
 }: {
   open: boolean;
   title: string;
-  choices: readonly { label: string; hex?: string | null }[];
+  choices: readonly { value: string; label: string; hex?: string | null }[];
   value: string;
-  onPick: (label: string) => void;
+  off?: boolean;
+  onPick: (value: string) => void;
   onClose: () => void;
 }) {
   const opener = useRef<ViewInstance>(null);
@@ -568,6 +635,7 @@ export function ChoiceSheet({
     >
       <View style={styles.choicesHead}>
         <SheetTitle title={title} onClose={onClose} />
+        {off && <Notice words={W.changesNeedConnection} tone="note" />}
       </View>
       <SheetScrollView
         style={styles.choiceList}
@@ -576,20 +644,22 @@ export function ChoiceSheet({
       >
         {choices.map((choice) => (
           <Pressable
-            key={choice.label}
-            onPress={() => onPick(choice.label)}
+            key={choice.value}
+            onPress={off ? undefined : () => onPick(choice.value)}
+            disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.label === value }}
+            accessibilityState={{ checked: choice.value === value, disabled: off }}
             accessibilityLabel={choice.label}
-            testID={`seating.choice.${choice.label}`}
+            testID={`seating.choice.${choice.value}`}
           >
-            <RadioMark on={choice.label === value} />
+            <RadioMark on={choice.value === value} />
             {choice.hex !== undefined && <Swatch hex={choice.hex} side={16} />}
             <Text
               size={16}
-              weight={choice.label === value ? 'semibold' : 'medium'}
+              weight={choice.value === value ? 'semibold' : 'medium'}
               accessible={false}
+              style={off && styles.offInk}
             >
               {choice.label}
             </Text>
@@ -662,6 +732,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   onDark: { color: tokens.colorInkOnDark },
   pressed: { opacity: tokens.opacityPressed },
   noSwatch: { borderWidth: 2, borderStyle: 'dashed', borderColor: tokens.colorFieldBorder },
@@ -709,6 +780,7 @@ const styles = StyleSheet.create({
     paddingRight: tokens.spaceXl,
     borderRadius: tokens.spaceXl,
   },
+  barOver: { rowGap: 0 },
   raised: {
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
@@ -764,6 +836,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,
     borderRadius: tokens.radiusField,

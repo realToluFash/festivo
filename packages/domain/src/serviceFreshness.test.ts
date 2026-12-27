@@ -429,9 +429,75 @@ describe("a kept tap's send with no answer (sc-106642)", () => {
   it('turns back to Connected on the first message after the line dropped', () => {
     const { freshness } = device();
     freshness.start('on');
+    freshness.streamDropped();
+
+    freshness.message('heartbeat');
+
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('stays No connection while the device says it is offline, heartbeats arriving, until it is back', async () => {
+    const { freshness } = device(['on']);
+    freshness.start('on');
     freshness.deviceOffline();
 
     freshness.message('heartbeat');
+    freshness.message('data');
+    expect(freshness.state().state).toBe('noConnection');
+
+    freshness.deviceOnline();
+    await after(0);
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('is No connection after a failed read while service is on, heartbeats arriving, until a read answers', async () => {
+    const { freshness, read } = device(['on']);
+    freshness.start('on');
+    freshness.message('heartbeat');
+
+    freshness.readFailed();
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('noConnection');
+
+    await after(refetchDelay(1));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('keeps the time it is as of while a failed read stands, heartbeats arriving', async () => {
+    const { freshness } = device([new Error('down')]);
+    freshness.start('on');
+    freshness.message('heartbeat');
+    freshness.readFailed();
+
+    await after(5_000);
+    freshness.message('heartbeat');
+
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 0 });
+  });
+
+  it('reads again when heartbeats start after a read failed before service was on', async () => {
+    const { freshness, read } = device([new Error('down'), 'on']);
+    freshness.start();
+    await after(0);
+
+    freshness.readFailed();
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('noConnection');
+
+    await after(refetchDelay(0));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('turns back to Connected after a failed read once a kept tap is answered', () => {
+    const { freshness } = device(['on']);
+    freshness.start('on');
+    freshness.message('heartbeat');
+    freshness.readFailed();
+
+    freshness.sent(true);
 
     expect(freshness.state().state).toBe('connected');
   });

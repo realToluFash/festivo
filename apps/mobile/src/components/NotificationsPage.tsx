@@ -139,7 +139,7 @@ export function NotificationsBody({
       <LoadingBlock
         words={t('notificationSettings.loading')}
         height={layout === 'landscape' ? 156 : 200}
-        icons
+        lead="icon"
       />
     );
 

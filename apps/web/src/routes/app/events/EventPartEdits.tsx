@@ -1,4 +1,4 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { ApiError, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   EVENT_NAME_MAXIMUM,
   type EventDraft,
@@ -26,6 +26,7 @@ import {
   skippedLine,
   venueDraftOf,
   wallDay,
+  zonedAt,
 } from '@soirely/domain';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -84,7 +85,10 @@ function typedOf(event: OrganisationEvent): Typed {
 }
 
 /** One part's save, as Edit details saves the whole form: only what changed, against the tag read, and the API's refusals mapped back to the fields. */
-function useSave({ event, tag, onSaved }: Pick<PartProps, 'event' | 'tag' | 'onSaved'>) {
+function useSave(
+  { event, tag, onSaved }: Pick<PartProps, 'event' | 'tag' | 'onSaved'>,
+  savedDraft?: EventDraft,
+) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
 
@@ -94,7 +98,7 @@ function useSave({ event, tag, onSaved }: Pick<PartProps, 'event' | 'tag' | 'onS
     said?: (saved: TaggedEvent) => string | undefined,
   ): Promise<Saving> {
     const changes = {
-      ...eventChanges(event, typed),
+      ...eventChanges(event, typed, savedDraft),
       ...(hosts != null &&
       hostsChanged(
         event.hosts,
@@ -103,6 +107,16 @@ function useSave({ event, tag, onSaved }: Pick<PartProps, 'event' | 'tag' | 'onS
         ? { hosts: hostsSent(hosts.map((row) => row.name)) }
         : {}),
     };
+
+    if (event.timeZoneFallback) {
+      if (changes.timeZone !== undefined) {
+        changes.startsAt ??= new Date(event.startsAt).toISOString().slice(0, 19);
+        changes.endsAt ??= new Date(event.endsAt).toISOString().slice(0, 19);
+      } else {
+        if (changes.startsAt !== undefined) changes.startsAt += 'Z';
+        if (changes.endsAt !== undefined) changes.endsAt += 'Z';
+      }
+    }
 
     if (Object.keys(changes).length === 0) return { kind: 'saved' };
 
@@ -346,6 +360,15 @@ function wallOf(draft: EventDraft, end: boolean): Wall {
     : { date: draft.startDate, time: draft.startTime };
 }
 
+function datesDraftOf(event: OrganisationEvent): EventDraft {
+  const inZone = (at: string) => {
+    const instant = new Date(at);
+    return Number.isNaN(instant.getTime()) ? '' : zonedAt(instant, event.timeZone);
+  };
+
+  return draftOf({ ...event, startsAt: inZone(event.startsAt), endsAt: inZone(event.endsAt) });
+}
+
 /** Dates: when it starts and ends in its zone; a new start carries the end with it, and Reply by when the start reaches it (sc-3780). */
 export function DatesPart({
   event,
@@ -362,12 +385,12 @@ export function DatesPart({
   const replyBy = event.replyBy ?? null;
   const havent = useHavent(event, replyBy != null);
   const [asking, setAsking] = useState(false);
-  const saved = draftOf(event);
+  const saved = datesDraftOf(event);
   const [draft, setDraft] = useState(saved);
   const [zone, setZone] = useState(event.timeZone);
   const [said, setSaid] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const { busy, save, latest } = useSave({ event, tag, onSaved });
+  const { busy, save, latest } = useSave({ event, tag, onSaved }, saved);
   const outcome = useOutcome(onLatest, latest);
   const { moveStart, moveEnd } = useStartCarriesEnd({
     draft,
@@ -397,7 +420,7 @@ export function DatesPart({
   async function send(asked: boolean): Promise<void> {
     const typed = {
       ...typedOf(event),
-      draft: { ...draftOf(event), ...pick(draft) },
+      draft: { ...saved, ...pick(draft) },
       timeZone: zone,
     };
     const found = only(eventFormErrors(typed, t), ['startsAt', 'endsAt', 'timeZone']);
@@ -691,7 +714,11 @@ export function CoverPart({
       // The server reads every new photo whole, so a damaged JPEG the browser sized is refused here, not saved grey.
       const copy = await api.previewEventCoverUpload(organisationId, signed.key);
 
-      return { key: signed.key, url: shows ? URL.createObjectURL(file) : copy };
+      return {
+        key: signed.key,
+        url: shows ? URL.createObjectURL(file) : copy.url,
+        size: { width: copy.width, height: copy.height },
+      };
     } catch (error) {
       if (key != null) discardCoverUpload(organisationId, key);
       throw new Error(refusalOf(error, t));
@@ -706,9 +733,15 @@ export function CoverPart({
             ...(change.upload == null ? {} : { uploadKey: change.upload.key }),
             position: change.position,
             description: change.description,
+            guestsCanOpen: change.guestsCanOpen,
           });
     } catch (error) {
-      throw new Error(eventSaveStoppedWords(error, t) ?? refusalOf(error, t));
+      throw new Error(
+        eventSaveStoppedWords(error, t) ??
+          (event.cover == null || (error instanceof ApiError && error.status === 422)
+            ? refusalOf(error, t)
+            : t('eventCover.notSaved')),
+      );
     }
   }
 

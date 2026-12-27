@@ -98,14 +98,14 @@ export const SEARCH_EVENTS = [
   event(
     'evt-wed-4',
     'Adaeze & Tunde’s wedding',
-    'Thu, Nov 5 to Sat, Nov 7 · The Landmark, London',
-    'The Landmark',
+    'Thu, Nov 5 to Sat, Nov 7 · The Ashcombe Rooms, London',
+    'The Ashcombe Rooms',
   ),
   event(
     'evt-ireti-2',
     'Ireti at 40',
-    'Fri, Nov 13 to Sat, Nov 14 · Oslo Hall, London',
-    'Oslo Hall',
+    'Fri, Nov 13 to Sat, Nov 14 · Larkspur Hall, London',
+    'Larkspur Hall',
   ),
   event(
     'evt-gala-4',
@@ -314,7 +314,7 @@ export const SEARCH_STATES = [
     term: 'ines',
     name: '“ines”, an owner: Events 1, Guests 7 with 5 shown, Members 4 with their standing',
   },
-  { key: 'one', term: 'landmark', name: '“landmark”: one event, by its venue' },
+  { key: 'one', term: 'ashcombe', name: '“ashcombe”: one event, by its venue' },
   { key: 'none', term: 'garden party', name: 'No match: “garden party”, with Clear search' },
   { key: 'member', term: 'ines', name: 'Kemi Adebayo, a Member: events and guests, no Members' },
   {

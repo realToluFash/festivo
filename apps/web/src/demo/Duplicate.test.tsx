@@ -184,7 +184,8 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
         within(refused).getByText('156 people · companions count as people · Free plan'),
       ).toBeDefined();
       expect(within(refused).getByText(DW.untick)).toBeDefined();
-      expect(within(refused).getByRole('button', { name: 'Change plan' })).toBeDefined();
+      expect(within(refused).getByText('Solo has no limit on people per event.')).toBeDefined();
+      expect(within(refused).getByRole('button', { name: 'Buy Solo' })).toBeDefined();
       expect(within(refused).queryByRole('button', { name: /Remove a guest/ })).toBeNull();
 
       fireEvent.click(within(refused).getByRole('button', { name: 'Back to the form' }));
@@ -214,10 +215,53 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
       const ceiling = dialog('An event can have up to 10,000 people');
 
       expect(within(ceiling).getByText('10,214 people · companions count as people')).toBeDefined();
-      expect(within(ceiling).queryByRole('button', { name: 'Change plan' })).toBeNull();
+      expect(within(ceiling).queryByRole('button', { name: /Change plan|Buy/u })).toBeNull();
+      expect(within(ceiling).queryByText(/has no limit/u)).toBeNull();
       expect(within(ceiling).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
     },
   );
+
+  it('names Soirely support, its 150 and until when, under a raise (sc-169213)', SLOW, async () => {
+    await at('duplicateOverPlanRaised');
+    const refused = dialog('Soirely support raised your limit to 150 people per event');
+
+    expect(
+      within(refused).getByText(
+        'Not created. The guest list would bring 156 people, more than the 150 Soirely support raised your limit to.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(refused).getByText(
+        'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(refused).getByText(
+        '156 people · companions count as people · raised by Soirely support',
+      ),
+    ).toBeDefined();
+    expect(within(refused).getByRole('button', { name: 'Change plan' })).toBeDefined();
+    expect(within(refused).queryByText(/Free plan$/u)).toBeNull();
+    expect(
+      within(refused)
+        .getAllByText(/^(Not created|The raised limit)/u)
+        .map((line) => line.className.includes('is-ink')),
+    ).toEqual([true, true]);
+
+    fireEvent.click(within(refused).getByRole('button', { name: 'Back to the form' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Create draft' }));
+
+    expect(
+      await screen.findByRole(
+        'dialog',
+        { name: 'Soirely support raised your limit to 150 people per event' },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('dialog', { name: 'Your plan allows 100 people per event' }),
+    ).toBeNull();
+  });
 
   it('reaches Not sent and the one-owner line on the copy’s Ask an owner', SLOW, async () => {
     await at('duplicateOverPlanAsk');

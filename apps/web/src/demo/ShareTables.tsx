@@ -1,8 +1,10 @@
-import { useId, useRef } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Mark, TextAction } from '../components/SettingsParts.tsx';
 import { sampleEvent } from './events.ts';
+import { TellDialog } from './MessagesTell.tsx';
+import { keepSent, keepUntoldLater, tablesFigures, toldOfKind } from './messagesTell.ts';
 import { EVENT_ID, sampleTray } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
 import {
@@ -22,6 +24,7 @@ const WEDDING = sampleEvent(EVENT_ID);
 const PARTIES = sampleTray();
 const TIME_ZONE = WEDDING?.timeZone ?? 'Europe/London';
 const STARTS_AT = WEDDING?.startsAt ?? '2026-11-05T18:00:00Z';
+const TABLES_TOLD = [toldOfKind('tables')];
 const EVENT_DAY = new Intl.DateTimeFormat('en-CA', {
   dateStyle: 'short',
   timeZone: TIME_ZONE,
@@ -29,12 +32,19 @@ const EVENT_DAY = new Intl.DateTimeFormat('en-CA', {
 
 /** sc-4022: Share tables with guests, at the top of the panel under the room line. */
 export function ShareTables() {
-  const { ui, set } = useSeating();
+  const { ui, set, tell } = useSeating();
   const { share, readOnly } = ui;
   const n = seatedComing(ui.plan, PARTIES);
   const u = unseatedComing(ui.tray);
   const change = (next: (was: Share) => Share) =>
     set((now) => ({ ...now, share: next(now.share) }));
+  const [telling, setTelling] = useState<number | null>(null);
+  const [told, setTold] = useState(0);
+  const sharedLine = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (told > 0) sharedLine.current?.focus();
+  }, [told]);
 
   return (
     <section
@@ -47,7 +57,7 @@ export function ShareTables() {
       {share.shared == null ? (
         <NotShared share={share} unseated={u} readOnly={readOnly} change={change} />
       ) : (
-        <Shared share={share} readOnly={readOnly} change={change} />
+        <Shared share={share} readOnly={readOnly} change={change} line={sharedLine} />
       )}
       {readOnly && <p className="st-line">{W.readOnly}</p>}
       {share.asking === 'share' && (
@@ -59,15 +69,16 @@ export function ShareTables() {
           red={false}
           failed={share.failed ? W.shareFailed : undefined}
           onKeep={() => change((was) => ({ ...was, asking: null, failed: false }))}
-          onGo={() =>
+          onGo={() => {
             change((was) => ({
               ...was,
               asking: null,
               failed: false,
               stopped: false,
               shared: SHARE_TODAY,
-            }))
-          }
+            }));
+            if (n > 0) setTelling(n);
+          }}
         >
           {u > 0 && <p>{W.askShareUnseated(u)}</p>}
         </Ask>
@@ -83,6 +94,23 @@ export function ShareTables() {
           onGo={() =>
             change((was) => ({ ...was, asking: null, shared: null, stopped: true, editing: false }))
           }
+        />
+      )}
+      {telling != null && (
+        <TellDialog
+          tell={tell}
+          changes={TABLES_TOLD}
+          figures={tablesFigures(telling)}
+          onNotNow={() => {
+            keepUntoldLater(TABLES_TOLD);
+            setTelling(null);
+            setTold((was) => was + 1);
+          }}
+          onSent={(sent) => {
+            keepSent(TABLES_TOLD, sent);
+            setTelling(null);
+            setTold((was) => was + 1);
+          }}
         />
       )}
     </section>
@@ -133,16 +161,18 @@ function Shared({
   share,
   readOnly,
   change,
+  line,
 }: {
   share: Share;
   readOnly: boolean;
   change: (next: (was: Share) => Share) => void;
+  line: RefObject<HTMLParagraphElement | null>;
 }) {
   const day = shareDay(share.shared ?? SHARE_TODAY);
 
   return (
     <>
-      <p className="st-share-on">
+      <p ref={line} className="st-share-on" tabIndex={-1}>
         <Mark kind="yes" />
         <span>{W.shared}</span>
       </p>

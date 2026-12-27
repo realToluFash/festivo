@@ -1,3 +1,4 @@
+import type { SectionContents } from '@soirely/api-client';
 import { usualPaper } from '@soirely/domain';
 
 import {
@@ -12,6 +13,8 @@ import {
   free,
   inReadingOrder,
   metres,
+  cardScale,
+  detailOf,
   usable,
 } from './SeatingGeometry.ts';
 import {
@@ -24,7 +27,16 @@ import {
   type Person,
   type Section,
 } from './SeatingSample.ts';
+import { proposedWord } from '../assistant/seatProposal.ts';
+import type { LayoutPick } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
+
+/** A zoom on a point: in the middle of the room's box, or that many points in from its right or bottom edge. */
+export interface Zoom {
+  s: number;
+  centre: Point;
+  from?: { right?: number; bottom?: number };
+}
 
 /** Every ?state= of seating-a-spec §6, by the names both demos use; the app opens the plan in use for a state it does not have. */
 export const SEATING_STATES = [
@@ -38,6 +50,28 @@ export const SEATING_STATES = [
   'readOnly',
   'offline',
   'backOnline',
+  'offlineNoPlan',
+  'offlineStart',
+  'layCard',
+  'layCardNone',
+  'layFrom',
+  'layFromChosen',
+  'layFromNothing',
+  'layFromNone',
+  'layFromDeleted',
+  'layFromFailed',
+  'layUseFailed',
+  'layFromOffline',
+  'layFromDrops',
+  'layFromFeet',
+  'layFromLong',
+  'layConflict',
+  'layUsed',
+  'offlineRoom',
+  'offlineSectionDrops',
+  'offlineSectionBack',
+  'offlineSectionEdit',
+  'offlineDeletePlan',
   'zoomOut',
   'corner',
   'roomSettings',
@@ -46,6 +80,7 @@ export const SEATING_STATES = [
   'roomChanged',
   'usCustomary',
   'sectionAdd',
+  'sectionKeysUp',
   'sectionTaken',
   'sectionBlank',
   'sectionLimit',
@@ -86,7 +121,11 @@ export const SEATING_STATES = [
   'rowChanged',
   'seatChanged',
   'drag',
+  'dragRight',
+  'dragBottom',
+  'dragCorner',
   'resize',
+  'resizeRight',
   'turn',
   'several',
   'overlap',
@@ -124,7 +163,15 @@ export const SEATING_STATES = [
   'left',
   'arriving',
   'tapChooses',
+  'sectionChosen',
+  'sectionNone',
+  'sectionLong',
+  'sectionNames',
+  'sectionNamesView',
   'seat',
+  'householdWithout',
+  'householdPlaceLeft',
+  'companionsLeft',
   'picked',
   'seated',
   'apart',
@@ -146,14 +193,28 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listNames',
   'listSwap',
   'listChair',
+  'listAllOpen',
+  'listAllChair',
   'listRefused',
   'listRaceSeated',
   'listReadOnly',
   'listShort',
   'liveListOpen',
   'liveListLeaves',
+  'accessPicked',
+  'accessPickedLow',
+  'accessPickedOne',
+  'accessPickedNone',
+  'accessCompanion',
+  'accessNone',
+  'accessTable',
+  'accessLong',
+  'accessLongSeated',
+  'accessReadOnly',
+  'accessNoGuests',
   'print',
   'printLetter',
   'printImage',
@@ -183,7 +244,7 @@ export type ViewName = 'Floor plan' | 'Tables' | 'List';
 export type Tab = 'Arrange' | 'Seat';
 export type ListTab = 'With space' | 'Full' | 'All';
 export type SaveLine = 'saved' | 'saving' | 'retry' | 'failed';
-export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start';
+export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start' | 'layouts';
 export type ArrangeShows = 'room' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'sectionLimit';
 export type Doc = 'Table lists' | 'Table cards' | 'Floor plan' | 'Who sits where';
 export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan', 'Who sits where'];
@@ -313,6 +374,7 @@ export interface Fields {
 export interface Snapshot {
   items: Item[];
   tray: Party[];
+  notYet: Party[];
 }
 
 /** A colleague seats a party at a table. */
@@ -329,6 +391,8 @@ export interface Seating {
   offline: boolean;
   /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
   comingBack: boolean;
+  /** Online, and the connection drops on its own a moment after the state opens, with whatever is open left open (sc-5034, #154413). */
+  goingOff: boolean;
   /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
   incoming: Seat | null;
   /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */
@@ -338,10 +402,16 @@ export interface Seating {
   items: Item[];
   sections: Section[];
   tray: Party[];
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows; empty without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
+  /** Not sure yet or No reply and without a seat: shown, and pickable, while Also show is on (sc-5033, 12 Dec). */
+  notYet: Party[];
   view: ViewName;
   tab: Tab;
   arrange: ArrangeShows;
   sectionKey: string | null;
+  /** The section whose form just closed, which its list brings into view once. */
+  backToSection: string | null;
   chosen: string | null;
   chair: number | null;
   picked: string | null;
@@ -358,11 +428,13 @@ export interface Seating {
   sheet: Sheet | null;
   fields: Fields;
   start: { name: string; width: string; length: string; errors: Record<string, string> };
+  /** Start from a layout on the tablet: the organisation's layouts and the one chosen (sc-158852). */
+  layouts: LayoutPick;
   roomDraft: { name: string; width: string; length: string; error: string | null };
   outside: string[];
   wallAt: number | null;
-  sectionForm: { name: string; colour: ColourName; error: string | null };
-  zoom: { s: number; centre: Point } | null;
+  sectionForm: { name: string; colour: ColourName; error: string | null; keysUp?: boolean };
+  zoom: Zoom | null;
   shown: View | null;
   size: { w: number; h: number; pad: Pad } | null;
   ghost: Item | null;
@@ -438,6 +510,19 @@ export const isPickedChair = (m: Seating, id: string, chair: number): boolean =>
   return seat?.item === id && seat.chair === chair;
 };
 
+export function cardChairTargets(m: Seating, it: Item): { chair: number; mine: boolean }[] {
+  if (detailOf(cardScale(it)) === 'out') return [];
+  const own = seatOfPick(m.picked);
+  const held = own?.item === it.id ? [{ chair: own.chair, mine: true }] : [];
+  const taken =
+    m.picked == null
+      ? []
+      : it.chairs.flatMap((chair, i) =>
+          chair.state === 'taken' && !isPickedChair(m, it.id, i) ? [{ chair: i, mine: false }] : [],
+        );
+  return [...held, ...taken];
+}
+
 export function swapLine(m: Seating, id: string, chair: number): string {
   const who = itemOf(m, id)?.chairs[chair]?.who ?? '';
   const seat = seatOfPick(m.picked);
@@ -448,16 +533,33 @@ export function swapLine(m: Seating, id: string, chair: number): string {
 }
 
 export function partyOf(m: Seating, id: string | null): Party | null {
-  const inTray = m.tray.find((p) => p.id === id);
+  const inTray = unseated(m).find((p) => p.id === id);
   const seat = seatOfPick(id);
   if (inTray != null || seat == null || id == null) return inTray ?? null;
-  const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
-  return who == null ? null : { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
+  const chair = itemOf(m, seat.item)?.chairs[seat.chair];
+  const who = chair?.who;
+  return who == null
+    ? null
+    : { id, lead: who, plus: 0, group: '', reply: chair?.reply ?? null, companions: [] };
 }
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
 export const partySize = (p: Party): number => 1 + p.plus;
+
+/** While a guest is picked the room lights every table, row and seat their party fits at whole, on the phone and the tablet alike (sc-4027, sc-145124); otherwise what the last act lit. */
+export function litNow(m: Seating): readonly string[] {
+  const party = partyOf(m, m.picked);
+  return party == null
+    ? m.lit
+    : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+}
 export const partyWho = (p: Party): string => p.lead;
+
+/** A person's own Access, Other, or null: Can view never gets it, and nor does anyone without Guests: Manage (sc-202198). */
+export function requestOf(m: Seating, who: string): string | null {
+  const request = m.readOnly ? '' : (m.requests[who] ?? '').trim();
+  return request === '' ? null : request;
+}
 
 const SHAPE: Record<Kind, string> = {
   round: 'Round table',
@@ -514,21 +616,29 @@ export function roomLine(m: Seating): string {
   return say.roomLine(m.room.name, `${length(m, m.room.w)} × ${length(m, m.room.l)}`);
 }
 
+/** Coming guests only: a seated guest who is Not sure yet or has not replied counts in neither number (sc-4016). */
 export const seatedCount = (items: readonly Item[]): number =>
-  items.reduce((n, it) => n + it.chairs.filter((c) => c.state === 'taken').length, 0);
+  items.reduce(
+    (n, it) => n + it.chairs.filter((c) => c.state === 'taken' && c.reply == null).length,
+    0,
+  );
 /** Delete the plan's seated guests: a held chair is a person with a place too (pm and ux, 8 Nov 2026). */
 export const placedCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + filled(it), 0);
+/** Nobody coming is waiting or placed: a seated undecided guest does not count (sc-5033). */
 export const nobodyComing = (m: Seating): boolean =>
-  m.tray.length === 0 && placedCount(m.items) === 0;
+  m.tray.length === 0 &&
+  m.items.every((it) =>
+    it.chairs.every((c) => c.state !== 'held' && (c.state !== 'taken' || c.reply != null)),
+  );
 export const freeCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + free(it), 0);
 export const tableCount = (items: readonly Item[]): number => items.filter(isTable).length;
 export const trayCount = (tray: readonly Party[]): number =>
   tray.reduce((n, p) => n + partySize(p), 0);
 
-export function summaryLine(m: Seating, coming: number): string {
-  return say.summary(tableCount(m.items), seatedCount(m.items), coming, freeCount(m.items));
+export function summaryLine(m: Seating, coming: number, words = say.summary): string {
+  return words(tableCount(m.items), seatedCount(m.items), coming, freeCount(m.items));
 }
 
 export const withSpace = (items: readonly Item[]): Item[] => items.filter((it) => free(it) > 0);
@@ -541,31 +651,16 @@ export function listed(items: readonly Item[], tab: ListTab): Item[] {
   return tab === 'Full' ? fullOnes(ordered) : ordered;
 }
 
-/** Each section's row: its colour's name, its tables and its seats (sc-3998). */
-export function sectionRowLine(m: Seating, key: string): string {
-  const its = m.items.filter((it) => it.sec === key);
-  const colour = sectionOf(m, key)?.colour ?? 'Blue';
-  return say.sectionLine(
-    colour,
-    its.filter(isTable).length,
-    its.reduce((n, it) => n + it.chairs.length, 0),
-  );
-}
+/** What stands in a section, or in none for null: its tables, rows, single seats and all their seats. */
+export function sectionContents(m: Seating, key: string | null): SectionContents {
+  const its = m.items.filter((it) => (sectionOf(m, it.sec)?.key ?? null) === key);
 
-export function noSectionLine(m: Seating): string {
-  const its = m.items.filter((it) => sectionOf(m, it.sec) == null);
-  const count = (n: number, one: string, many: string) =>
-    n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
-  return [
-    ...count(its.filter(isTable).length, 'table', 'tables'),
-    ...count(its.filter((it) => it.kind === 'row').length, 'row', 'rows'),
-    ...count(its.filter((it) => it.kind === 'single').length, 'single seat', 'single seats'),
-    ...count(
-      its.reduce((n, it) => n + it.chairs.length, 0),
-      'seat',
-      'seats',
-    ),
-  ].join(' · ');
+  return {
+    tables: its.filter(isTable).length,
+    rows: its.filter((it) => it.kind === 'row').length,
+    singleSeats: its.filter((it) => it.kind === 'single').length,
+    seats: its.reduce((n, it) => n + it.chairs.length, 0),
+  };
 }
 
 export function sectionDeleteLine(m: Seating, key: string): string {
@@ -606,9 +701,18 @@ export function whatGoes(m: Seating): string {
   return parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
 }
 
+/** Everyone the tray lists: those coming, then the undecided while Also show is on. */
+export function unseated(m: Seating): Party[] {
+  return m.showNotYet ? [...m.tray, ...m.notYet] : m.tray;
+}
+
+export function withoutCount(m: Seating): number {
+  return trayCount(unseated(m));
+}
+
 export function trayShown(m: Seating): Party[] {
   const q = m.search.trim();
-  return m.tray.filter(
+  return unseated(m).filter(
     (p) =>
       (m.group == null || p.group === m.group) &&
       (q === '' || partyWho(p).toLocaleLowerCase().includes(q.toLocaleLowerCase())),
@@ -616,10 +720,11 @@ export function trayShown(m: Seating): Party[] {
 }
 
 export function groupCounts(m: Seating): { group: string; n: number }[] {
-  const groups = [...new Set(m.tray.map((p) => p.group).filter((g) => g !== ''))];
+  const all = unseated(m);
+  const groups = [...new Set(all.map((p) => p.group).filter((g) => g !== ''))];
   return groups.map((group) => ({
     group,
-    n: m.tray.filter((p) => p.group === group).reduce((n, p) => n + partySize(p), 0),
+    n: trayCount(all.filter((p) => p.group === group)),
   }));
 }
 
@@ -640,6 +745,7 @@ export function chairWord(it: Item, index: number): string {
   const chair = it.chairs[index];
   if (chair == null) return W.empty;
   if (chair.state === 'taken') return chair.who ?? W.taken;
+  if (chair.state === 'empty' && chair.proposed != null) return proposedWord(chair.proposed);
   return { held: W.held, empty: W.empty, unusable: W.unusable }[chair.state];
 }
 
@@ -667,8 +773,22 @@ export function editable(m: Seating): boolean {
   return !m.readOnly && !m.offline && m.load === 'ready';
 }
 
+/** Seat here and Swap stay in place offline, as the kit's off pill (sc-5034). */
+export function seatable(m: Seating): boolean {
+  return !m.readOnly && m.load === 'ready';
+}
+
 export function arrangeable(m: Seating): boolean {
   return editable(m) && m.view === 'Floor plan' && m.picked == null;
+}
+
+export function addBarShown(m: Seating): boolean {
+  return !m.readOnly && m.picked == null;
+}
+
+/** The guest picked or the table being placed: what the room waits on a tap for. */
+export function askingFor(m: Seating): string | null {
+  return m.picked ?? m.placing;
 }
 
 export function handlesLive(m: Seating): boolean {

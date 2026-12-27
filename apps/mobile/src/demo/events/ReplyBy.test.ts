@@ -97,7 +97,7 @@ describe('a start moved onto Reply by (pm, 8 Nov)', () => {
       'Replies close on Wed, Nov 4, which isn’t before the new start. Saving moves Reply by to Tue, Nov 3.',
     );
     expect(replyBySaved('2026-11-03', LONDON, 'en-US', today)).toBe(
-      'Saved. Replies close on Tue, Nov 3 at 23:59, Europe/London time.',
+      'Saved. Replies close on Tue, Nov 3 at 23:59, London time.',
     );
     expect(replyBySaved('2026-11-02', LONDON, 'en-US', today)).toBe(
       'Saved. Replies are now closed.',
@@ -188,7 +188,7 @@ describe('Dates closing replies sooner (pm, 8 Nov, #33553)', () => {
     expect(datesSaveSays('2026-11-03', false)).toEqual({ toast: 'moved', inTell: false });
     expect(datesSaveSays(null, false)).toEqual({ toast: 'saved', inTell: false });
     expect(replyByInTell('2026-11-03', LONDON, 'en-US', now)).toBe(
-      'Replies close on Tue, Nov 3 at 23:59, Europe/London time.',
+      'Replies close on Tue, Nov 3 at 23:59, London time.',
     );
     expect(replyByInTell('2026-11-02', LONDON, 'en-US', now)).toBe('Replies are now closed.');
   });
@@ -219,7 +219,7 @@ describe('the sample and the words', () => {
   it('writes the row, the hint, the preview and the saved line at 24 hours', () => {
     expect(replyByRow('2026-11-04', LONDON, 'en-US', new Date('2026-11-04T23:59:59Z'))).toEqual({
       title: 'Wed, Nov 4, 2026',
-      line: 'Reply by · Replies close at 23:59, Europe/London time',
+      line: 'Reply by · Replies close at 23:59, London time',
     });
     expect(replyByRow('2026-11-04', LONDON, 'en-US', new Date('2026-11-04T23:59:59.001Z'))).toEqual(
       {
@@ -232,7 +232,7 @@ describe('the sample and the words', () => {
       line: 'Reply by',
     });
     expect(replyByHint(LONDON, 'en-US')).toBe(
-      'Replies close at the end of this day, 23:59 Europe/London time. Leave it empty and replies stay open until the event starts.',
+      'Replies close at the end of this day, 23:59 London time. Leave it empty and replies stay open until the event starts.',
     );
     expect(replyByPreview('2026-11-04', 'en-US')).toBe(
       'On the guests’ page: “Please answer by Wednesday, November 4. You can change your answer any time before then.”',
@@ -240,7 +240,7 @@ describe('the sample and the words', () => {
     const today = new Date('2026-11-03T09:41:00Z');
 
     expect(replyBySaved('2026-11-03', LONDON, 'en-US', today)).toBe(
-      'Saved. Replies close on Tue, Nov 3 at 23:59, Europe/London time.',
+      'Saved. Replies close on Tue, Nov 3 at 23:59, London time.',
     );
     expect(replyBySaved(null, LONDON, 'en-US', today)).toBe(
       'Saved. Replies stay open until the event starts.',

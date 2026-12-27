@@ -13,7 +13,7 @@ export interface EventTop {
   inEvent: boolean;
   /** Overview opens on the event's card, which names the page, its name taking focus once the event loads. */
   cardNamed: boolean;
-  /** Upright, the area names itself at the head of its scroll, under the demo's ‹ Events row. */
+  /** The area names itself at the head of its scroll: on upright tablets and on phone Staff. */
   areaTitled: boolean;
   /** Who draws ‹ in the frame: the phone's back row, and upright the row it shares with the bell. */
   frameBack: 'area' | 'events' | null;
@@ -30,7 +30,7 @@ export function eventTop(kind: LayoutKind, area: EventPlace, opened: Opened['kin
   return {
     inEvent,
     cardNamed: area === 'overview',
-    areaTitled: portrait && area !== 'overview',
+    areaTitled: (portrait && area !== 'overview') || (kind === 'phone' && area === 'staff'),
     frameBack: kind === 'phone' ? 'area' : portrait ? 'events' : null,
   };
 }

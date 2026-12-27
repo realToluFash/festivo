@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type PasskeyAnswer,
   type Provider,
   ProviderCancelled,
   type ProviderSignInAttempt,
@@ -58,7 +59,11 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
     setExpired({});
   }
 
-  async function submit(password: string, code: string): Promise<ProofOutcome> {
+  /** `code` is what was typed, or what the passkey sheet signed (sc-86888). */
+  async function submit(
+    password: string,
+    code: string | { passkey: PasskeyAnswer },
+  ): Promise<ProofOutcome> {
     keysStayDown();
     setChecking(true);
     setRefusal(null);
@@ -70,10 +75,11 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
         returned.current ??= await confirmWithProvider(via, true);
 
       const first = firstFactor(via, kept.current, returned.current, password);
-      const proved = await api.prove(first, codeAsked ? code.trim() : undefined);
+      const second = typeof code === 'string' ? (codeAsked ? code.trim() : undefined) : code;
+      const proved = await api.prove(first, second);
       holdProof(proved);
 
-      return { kind: 'proved', proof: proved.proof, codeSpent: codeAsked };
+      return { kind: 'proved', proof: proved.proof, codeSpent: second != null };
     } catch (error) {
       setChecking(false);
 
@@ -93,12 +99,15 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
         return { kind: 'expired' };
       }
 
-      const said = provingRefusal(
-        error,
-        t,
-        via === 'password' || via == null ? null : PROVIDER_NAMES[via],
-        dateLocale(),
-      );
+      const said: ProofRefusal =
+        error instanceof ApiError && error.is('passkey_refused')
+          ? { field: 'code', message: t('passkey.refused') }
+          : provingRefusal(
+              error,
+              t,
+              via === 'password' || via == null ? null : PROVIDER_NAMES[via],
+              dateLocale(),
+            );
       // A refused trip, or one limited before the code step, is made again: after a wrong code the next Continue sends the API's kept proof.
       kept.current = keptOnceCodeAsked(via, error, kept.current);
       if (via !== 'password' && (tripRefused(error) || ('until' in said && !codeAsked)))

@@ -20,6 +20,7 @@ import { SETTINGS_ID, type Tab, TabBar, TABS, WhiteCapsule } from '../../compone
 import type { Tell } from '../../components/TodayParts.tsx';
 import type { GlyphName } from '../../components/Glyph.tsx';
 import { DemoSidebar } from '../Sidebar.tsx';
+import type { ShownEvent } from '../../kit/today.ts';
 import { SIDEBAR_EVENTS } from '../sideEvents.ts';
 import { TodayShellProvider } from '../../components/todayShell.ts';
 import { demoShell } from '../demoShell.ts';
@@ -27,11 +28,11 @@ import { openSearch, SearchButton } from '../search/SearchHeader.tsx';
 import { aloneOf, heldOf, inAnOrganisation } from './HeldModel.ts';
 import { viewerOfRole } from './sample.ts';
 import { underSavedName, useSavedName } from './savedName.ts';
-import { type Looking, ShellContext, useShell } from '../../components/settingsShell.ts';
+import { type Looking, ShellContext, kindOf, useShell } from '../../components/settingsShell.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { Bell as ProductBell } from '../../components/BellButton.tsx';
 import { PortraitRow, PortraitTop as ProductPortraitTop } from '../../components/ListTop.tsx';
-import { useSideFrame } from '../../components/listFrame.ts';
+import { LIST_EDGES, useSideFrame } from '../../components/listFrame.ts';
 import { usePillFit } from '../../components/usePillFit.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
 
@@ -59,7 +60,12 @@ export function Landscape({
   at = 'Settings',
   sidebar,
   band,
+  bandOverlay,
+  columnInset = 0,
   search = true,
+  events = SIDEBAR_EVENTS,
+  role,
+  uprightTop,
 }: {
   column: ReactNode;
   children: ReactNode;
@@ -68,11 +74,19 @@ export function Landscape({
   sidebar?: ReactNode;
   /** The offline band, across the column and the pane beside it. */
   band?: ReactNode;
+  bandOverlay?: ReactNode;
+  columnInset?: number;
   /** False drops the sidebar's Search row, as a member paused in the organisation in use has none (sc-82858). */
   search?: boolean;
+  events?: readonly ShownEvent[] | undefined;
+  /** The role under the person's name, where the organisation in use gives another (sc-205036). */
+  role?: string | undefined;
+  /** An upright tablet's top. Both ways up share this one tree, so a turn keeps the page's open forms (sc-201723). */
+  uprightTop?: ReactNode;
 }) {
   const shell = useShell();
   const org = useInAnOrganisation();
+  const upright = uprightTop != null;
   const side = useSideFrame();
   const fromNone = useWayBackToNone();
   const { fontScale } = useWindowDimensions();
@@ -80,8 +94,8 @@ export function Landscape({
   // The product's frame caps its Settings column under the page title's size, as everything under it (sc-67338).
   const columns = (
     <>
-      {column != null && (
-        <View style={[styles.column, { width: columnWidth }]}>
+      {column != null && !upright && (
+        <View style={[styles.column, { width: columnWidth, marginTop: columnInset }]}>
           <TitleCap.Provider value={titleSize(PAGE_TITLE, fontScale)}>{column}</TitleCap.Provider>
         </View>
       )}
@@ -90,18 +104,19 @@ export function Landscape({
   );
 
   return (
-    <View style={[styles.grow, side.chrome]}>
-      {sidebar ??
+    <View style={upright ? styles.page : [styles.grow, side.chrome]}>
+      {uprightTop ??
+        sidebar ??
         (fromNone == null && (
           <TodayShellProvider
             value={{
               ...demoShell(shell.tell, { search: () => openSearch(shell.looking.role) }),
               search,
-              person: shell.looking,
+              person: role == null ? shell.looking : { ...shell.looking, role },
             }}
           >
             <DemoSidebar
-              events={SIDEBAR_EVENTS}
+              events={events}
               onTab={shell.onTab}
               at={at}
               onPerson={() => shell.openSection('account')}
@@ -111,9 +126,12 @@ export function Landscape({
           </TodayShellProvider>
         ))}
       {band == null ? (
-        <View style={[styles.main, side.card, fromNone != null && side.alone]}>{columns}</View>
+        <View style={[styles.main, !upright && [side.card, fromNone != null && side.alone]]}>
+          {columns}
+          {bandOverlay}
+        </View>
       ) : (
-        <View style={[styles.grow, side.card, fromNone != null && side.alone]}>
+        <View style={[styles.grow, !upright && [side.card, fromNone != null && side.alone]]}>
           {band}
           <View style={styles.main}>{columns}</View>
         </View>
@@ -130,6 +148,7 @@ export function TaskPage({
   title,
   titleRef,
   sub,
+  wide = false,
   children,
 }: {
   back?: { label: string; onPress: () => void } | null;
@@ -137,6 +156,8 @@ export function TaskPage({
   title: string;
   titleRef?: Ref<TextHandle>;
   sub?: string;
+  /** A tablet's whole page at a list screen's edges, for a page that draws the Calendar's grid. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const shell = useShell();
@@ -148,7 +169,7 @@ export function TaskPage({
       <ScrollView
         contentContainerStyle={[
           styles.task,
-          tablet && styles.taskTablet,
+          tablet && (wide ? LIST_EDGES[kindOf(shell.layout)] : styles.taskTablet),
           {
             paddingTop: insets.top + tokens.spaceXl,
             paddingBottom: insets.bottom + tokens.space6xl,

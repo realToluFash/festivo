@@ -87,17 +87,23 @@ unavailable base image is a stack that cannot be brought up on a new machine.
 
 Two buckets. `soirely-public` is readable by anybody — an invitation page is opened by a
 guest with no account. `soirely-private` is not, and holds guest imports and support
-attachments.
+attachments. The API's tests use a third, `soirely-private-test`, so a scheduler running on
+the stack never deletes their files.
 
 > **Local storage is more permissive than production.** LocalStack does not enforce a
 > public access block, so an anonymous read of a private object succeeds here and would be
 > denied by real S3. The block is configured in `compose.yaml` and is what protects
 > production — but do not use this stack to check whether something is private.
 
-Re-run the bucket setup after changing it:
+The setup is `infra/storage/ready.d/buckets.sh`, which LocalStack runs on every start,
+so the buckets come back after Docker restarts. LocalStack keeps no objects of its own, so
+`infra/storage/persist.py` copies them (with content types) to the `storage-data` volume every
+5 seconds and puts them back before the store reports ready: uploaded covers survive a restart or
+`--force-recreate` of the store; a graceful stop saves once more first, so only a kill loses the last few seconds. A store started before this existed is copied into the volume by `just up` (or the QA rebuild) before it is recreated. `down -v` removes
+the volume, and the files with it. After changing the setup, recreate the store:
 
 ```bash
-docker compose up storage-init
+docker compose up -d --force-recreate --wait storage
 ```
 
 ### Addresses

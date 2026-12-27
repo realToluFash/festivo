@@ -1,10 +1,18 @@
-/** What a cover photo must be (sc-3590); the API refuses the same with a 422 on `file`. */
+/** What a cover photo must be (sc-3590); the API refuses its type and size with a 422 on `file`. */
 export const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 export const COVER_MAX_BYTES = 15 * 1024 * 1024;
 export const COVER_MIN_WIDTH = 1200;
 export const COVER_MIN_HEIGHT = 675;
 export const COVER_DESCRIPTION_MAXIMUM = 250;
 export const COVER_MIDDLE = 50;
+
+/** The API's largest copy of a cover is at most this wide (CoverPhotoProcessor::SIZES). */
+const COVER_COPY_WIDTH = 1920;
+
+export interface CoverSize {
+  width: number;
+  height: number;
+}
 
 export type CoverRefusal = 'type' | 'size' | 'dimensions';
 
@@ -27,13 +35,32 @@ export function coverFileRefusal(file: {
   return null;
 }
 
-/** Null when it is large enough, or when its size cannot be read (HEIC outside Safari): the server's preview checks it then. */
-export function coverDimensionsRefusal(
-  size: { width: number; height: number } | null,
-): CoverRefusal | null {
+/** The app's alone until sc-190510; the web takes a small photo and says it may look blurry (coverMayBlur). */
+export function coverDimensionsRefusal(size: CoverSize | null): CoverRefusal | null {
   if (size == null) return null;
 
   return size.width < COVER_MIN_WIDTH || size.height < COVER_MIN_HEIGHT ? 'dimensions' : null;
+}
+
+/** The largest copy the API keeps of a photo, which is what a guest opens and what the frame crops. */
+function coverCopy({ width, height }: CoverSize): CoverSize {
+  return width <= COVER_COPY_WIDTH
+    ? { width, height }
+    : { width: COVER_COPY_WIDTH, height: Math.round((height * COVER_COPY_WIDTH) / width) };
+}
+
+/** Whether there is more of a photo than its 16:9 frame shows (sc-203585), as the API's WholePicture::opens has it: up to and including 1% off counts as 16:9, in whole numbers, since dividing puts 1616 × 900 past its exact 1%. */
+export function coverOpensWhole(size: CoverSize): boolean {
+  const { width, height } = coverCopy(size);
+  const frame = 16 * height;
+
+  return Math.abs(9 * width - frame) * 100 > frame;
+}
+
+export function coverMayBlur(size: CoverSize): boolean {
+  const { width, height } = coverCopy(size);
+
+  return width < COVER_MIN_WIDTH || height < COVER_MIN_HEIGHT;
 }
 
 /** The words the slider is announced with: which part of the photo shows in the frame. */

@@ -18,6 +18,7 @@ import {
 
 import { eventColour } from '../../components/EventMesh.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { GUESTS_CARD_HEIGHT } from '../../components/GuestsCard.tsx';
 import {
   BodyTitle,
   MeasuredWords,
@@ -44,7 +45,8 @@ import type { GuestsCardWords } from './GuestsModel.ts';
 import { W, say } from './GuestsWords.ts';
 import { type MarkKind, ReplyMark } from '../../components/ReplyMark.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
-import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
+import { PaneBell, useBellInPane, usePaneAssistant } from '../events/EventFrame.tsx';
+import { Pinned } from '../events/PanePin.tsx';
 import {
   actionsUnder,
   brokeOn,
@@ -57,7 +59,11 @@ import { titleSize } from '../../layout/textSize.ts';
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
 const CARD_SIZE = { phone: 'page', portrait: 'wide', landscape: 'compact' } as const;
-const CARD_HEIGHT = { phone: 180, portrait: 170, landscape: 140 } as const;
+export const CARD_HEIGHT: Record<Layout, number> = {
+  phone: GUESTS_CARD_HEIGHT.phone,
+  portrait: GUESTS_CARD_HEIGHT.tabletPortrait,
+  landscape: GUESTS_CARD_HEIGHT.tabletLandscape,
+};
 
 /** The count on a day card: "41 of 98" at 40/700 and "arrived" at 17/600, read as one. */
 export function ArrivedCount({ arrived, expected }: { arrived: number; expected: number }) {
@@ -163,6 +169,7 @@ export function GuestCover({
   name,
   line,
   step,
+  also = null,
   layout,
   nameRef,
 }: {
@@ -172,6 +179,8 @@ export function GuestCover({
   name: string;
   line: string | null;
   step: { label: string; onPress: () => void } | null;
+  /** sc-155983: Send reminder, in glass beside Record a reply; on a narrow card it wraps under it. */
+  also?: { label: string; onPress: () => void; testID: string } | null;
   layout: Layout;
   nameRef?: Ref<TextHandle>;
 }) {
@@ -190,9 +199,12 @@ export function GuestCover({
       </View>
       <CardSays text={name} heading ref={nameRef} />
       {line != null && <OnCard text={line} />}
-      {step != null && (
-        <View style={styles.foot}>
-          <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+      {(step != null || also != null) && (
+        <View style={[styles.foot, styles.steps]}>
+          {step != null && (
+            <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+          )}
+          {also != null && <GlassStep {...also} />}
         </View>
       )}
     </SummaryCard>
@@ -316,11 +328,12 @@ export function ShownLine({
 export function GuestsTitle({
   layout,
   title = W.guests,
-  plus,
+  plus: adds,
   onPlus,
   plusLabel = W.addGuest,
-  extra = null,
+  extra: exports = null,
   extraWidest = null,
+  held = null,
   refreshing = null,
 }: {
   layout: Layout;
@@ -331,11 +344,18 @@ export function GuestsTitle({
   extra?: ReactNode;
   /** Export again, drawn hidden and never pressed, measured at its widest (sc-71821). */
   extraWidest?: ReactNode;
+  /** Export and the + keep their room, neither pressed nor read out: Sunk shapes until the list arrives, unseen beside Assistant where there is none (sc-200735). */
+  held?: 'sunk' | 'unseen' | null;
   /** Refreshing… while it shows; `row` where main draws it on this row, a tablet's (sc-71821). */
   refreshing?: { node: ReactNode; row: boolean } | null;
 }) {
   const size = layout === 'landscape' ? 26 : 30;
   const titleStyle = { letterSpacing: size * -0.02 };
+  const rowStyle = [styles.titleRow, layout === 'phone' && styles.phoneTitleRow];
+  const pane = usePaneAssistant();
+  const holds = held !== 'unseen' || pane != null;
+  const plus = adds && holds;
+  const extra = holds ? exports : null;
   const label = usePrimaryLabel({
     title,
     size,
@@ -345,6 +365,13 @@ export function GuestsTitle({
     labelled: layout !== 'phone',
   });
   const bell = useBellInPane();
+  // With the assistant on, Assistant ends the row with the bell and counts in its fit; where the row cannot hold them all, it goes under with Export and the + (sc-3983, Decided 13 Dec).
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const ends = !bell
+    ? 0
+    : pane == null
+      ? tokens.sizeHit
+      : tokens.sizeHit + tokens.spaceSm + assistantWidth;
   const [room, setRoom] = useState(0);
   const [extraWidth, setExtraWidth] = useState(0);
   const [widest, setWidest] = useState(0);
@@ -367,7 +394,7 @@ export function GuestsTitle({
       title: titleWidth,
       extra: extra == null ? 0 : widest || extraWidth,
       plus: plus ? tokens.sizeHit : 0,
-      bell: bell ? tokens.sizeHit : 0,
+      bell: ends,
       gap: tokens.spaceMd,
     });
   // Refreshing… counts toward nothing above: it stays on the row only in what the title as drawn, Export, the + and the bell leave it (sc-71821).
@@ -381,7 +408,7 @@ export function GuestsTitle({
       ends: [
         ...(extra == null ? [] : [extraWidth]),
         ...(plus ? [plusWidth] : []),
-        ...(bell ? [tokens.sizeHit] : []),
+        ...(bell ? [ends] : []),
       ],
       status: statusWidth,
       gap: tokens.spaceMd,
@@ -437,7 +464,7 @@ export function GuestsTitle({
           <BodyTitle
             size={size}
             accessibilityRole="header"
-            line={1.12}
+            line={layout === 'phone' ? 1.12 : undefined}
             style={titleStyle}
             room={titleRoom}
             onTextLayout={onTitleLines}
@@ -449,21 +476,48 @@ export function GuestsTitle({
       </PageTitleDrawn.Provider>
     </View>
   );
+  const assistant = pane != null && (
+    <View
+      style={under && layout === 'landscape' && styles.atEnd}
+      onLayout={widthOf(setAssistantWidth)}
+    >
+      {pane.assistant}
+    </View>
+  );
+  const rowEnd =
+    pane == null ? (
+      <PaneBell />
+    ) : (
+      <View style={styles.ends}>
+        {assistant}
+        {pane.bell}
+      </View>
+    );
   const actions = (
     <>
       {extra != null && (
-        <View style={under && styles.shrink} onLayout={widthOf(setExtraWidth)}>
-          {extra}
+        <View
+          {...(held != null && waiting)}
+          style={[under && styles.shrink, held === 'sunk' && styles.sunkAction]}
+          onLayout={widthOf(setExtraWidth)}
+        >
+          <View style={held != null && styles.unseen}>{extra}</View>
         </View>
       )}
       {plus && (
-        <View onLayout={widthOf(setPlusWidth)}>
-          <TopPrimary
-            label={plusLabel}
-            onPress={onPlus}
-            wide={label.wide && !under}
-            testID="guests.add"
-          />
+        <View
+          {...(held != null && waiting)}
+          style={held === 'sunk' && styles.sunkAction}
+          onLayout={widthOf(setPlusWidth)}
+        >
+          <View style={held != null && styles.unseen}>
+            <TopPrimary
+              label={plusLabel}
+              onPress={onPlus}
+              wide={label.wide && !under}
+              testID="guests.add"
+            />
+          </View>
         </View>
       )}
     </>
@@ -497,47 +551,53 @@ export function GuestsTitle({
   );
 
   return (
-    <View
-      style={under || line ? styles.titleStack : styles.titleRow}
-      onLayout={widthOf(setRoom)}
-      testID="guests.titleRow"
-    >
-      <MeasuredWords
-        words={[title]}
-        size={size}
-        weight="bold"
-        style={titleStyle}
-        maxFontSizeMultiplier={1}
-        onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
-      />
-      {status}
-      {measureWidest}
-      {under ? (
-        <>
-          <View style={styles.titleRow}>
+    <Pinned>
+      <View
+        style={under || line ? styles.titleStack : rowStyle}
+        onLayout={widthOf(setRoom)}
+        testID="guests.titleRow"
+      >
+        <MeasuredWords
+          words={[title]}
+          size={size}
+          weight="bold"
+          style={titleStyle}
+          maxFontSizeMultiplier={1}
+          onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
+        />
+        {status}
+        {measureWidest}
+        {under ? (
+          <>
+            <View style={rowStyle}>
+              {heading}
+              {pane == null ? <PaneBell /> : pane.bell}
+            </View>
+            <View
+              style={[styles.actionsRow, pane != null && styles.actionsWrap]}
+              testID="guests.actionsRow"
+            >
+              {actions}
+              {assistant}
+            </View>
+          </>
+        ) : line ? (
+          <View style={rowStyle}>
             {heading}
-            <PaneBell />
-          </View>
-          <View style={styles.actionsRow} testID="guests.actionsRow">
             {actions}
+            {rowEnd}
           </View>
-        </>
-      ) : line ? (
-        <View style={styles.titleRow}>
-          {heading}
-          {actions}
-          <PaneBell />
-        </View>
-      ) : (
-        <>
-          {heading}
-          {onRow && refreshing?.node}
-          {actions}
-          <PaneBell />
-        </>
-      )}
-      {ownLine}
-    </View>
+        ) : (
+          <>
+            {heading}
+            {onRow && refreshing?.node}
+            {actions}
+            {rowEnd}
+          </>
+        )}
+        {ownLine}
+      </View>
+    </Pinned>
   );
 }
 
@@ -563,7 +623,16 @@ export function useLayoutKind(): Layout {
 
 export { DoneLine };
 
+const waiting = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
 const styles = StyleSheet.create({
+  sunkAction: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorNeutralFill },
+  unseen: { opacity: 0 },
+  atEnd: { marginLeft: 'auto' },
   grow: { flex: 1, minWidth: 0 },
   white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },
@@ -609,9 +678,12 @@ const styles = StyleSheet.create({
   },
   headTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   shown: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  phoneTitleRow: { minHeight: tokens.sizeHitPhonePrimary },
   titleStack: { gap: tokens.spaceSm },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  actionsWrap: { flexWrap: 'wrap' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   shrink: { flexShrink: 1 },
   measure: { position: 'absolute', opacity: 0 },
   statusLine: { flexDirection: 'row' },

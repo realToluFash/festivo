@@ -24,12 +24,13 @@ import { Initials } from './Initials.tsx';
 import { useNameColumn } from './NameColumn.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { ReadOut } from './ReadOut.tsx';
+import { KEPT_STEP_CHIP_LEAD, KeptStepChip } from './ServiceOffline.tsx';
 import { Chip } from './station/StationParts.tsx';
 import { Text } from './Text.tsx';
 
 export type TrayStep =
   | { kind: 'mark'; plateId: string; key: string; item: string; mark: 'on' | 'notOn'; who: string }
-  | { kind: 'bringAfter'; plateId: string; key: string; item: string; who: string }
+  | { kind: 'bringAfter'; plateId: string; key: string; item: string; who: string; runOut: boolean }
   | { kind: 'takeOff'; plateId: string; who: string }
   | { kind: 'check'; left: number }
   | { kind: 'take' }
@@ -169,7 +170,7 @@ export function NextTrayInHand({
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
-      {given != null && (
+      {given?.by != null && (
         <ReadOut words={t('service.next.givenLine', { table, lead: given.by.name })}>
           <Text size={15} weight="semibold" testID="next.givenLine">
             {t('service.next.givenLine', { table, lead: given.by.name })}
@@ -180,7 +181,7 @@ export function NextTrayInHand({
         <ReadOut
           words={t('service.next.pausedSince', {
             time: clock(new Date(paused.at)),
-            name: paused.by.name,
+            name: paused.by?.name ?? t('service.unnamed'),
           })}
           style={styles.paused}
           testID="next.paused"
@@ -189,7 +190,7 @@ export function NextTrayInHand({
           <Text size={15} weight="semibold" style={styles.pausedText}>
             {t('service.next.pausedSince', {
               time: clock(new Date(paused.at)),
-              name: paused.by.name,
+              name: paused.by?.name ?? t('service.unnamed'),
             })}
           </Text>
           <Waiting on={keptOn.has('pauseTray') || keptOn.has('carryOn')} />
@@ -372,6 +373,8 @@ function ItemRow({
   const who = whoOf(t, plate);
   const key = `${plate.plate.id}.${item.key}`;
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+  const keptStep = waiting && item.runOut;
+  const waitingWord = waiting ? t('service.waitingToSend') : '';
   const column = useNameColumn(
     item.toFollow
       ? [{ text: name, size: 16 }]
@@ -381,9 +384,9 @@ function ItemRow({
           ...(waiting
             ? [
                 {
-                  text: t('service.waitingToSend'),
+                  text: waitingWord,
                   size: 13,
-                  lead: WAITING_GLYPH + tokens.spaceXxs,
+                  lead: keptStep ? KEPT_STEP_CHIP_LEAD : WAITING_GLYPH + tokens.spaceXxs,
                 },
               ]
             : []),
@@ -436,9 +439,9 @@ function ItemRow({
             <Text size={16} weight="semibold">
               {name}
             </Text>
-            <Waiting on={waiting} />
+            {keptStep && <KeptStepChip word={waitingWord} />}
           </View>
-          <Chip status="runOut" />
+          <Chip status="runOutOnPlate" />
         </Pressable>
       </View>
     );
@@ -464,11 +467,9 @@ function ItemRow({
             </View>
           )}
           {item.instead != null && item.mark == null && (
-            <Text size={14} weight="semibold" style={styles.accent}>
-              {t('service.runOut.instead', { item: item.instead })}
-            </Text>
+            <Chip status="instead" words={t('service.runOut.instead', { item: item.instead })} />
           )}
-          <Waiting on={waiting} />
+          {keptStep ? <KeptStepChip word={waitingWord} /> : <Waiting on={waiting} />}
         </View>
         {after ? (
           <Text size={14} weight="semibold">
@@ -540,6 +541,7 @@ function ItemRow({
                   key: item.key,
                   item: name,
                   who,
+                  runOut: item.runOut,
                 })
               }
               accessibilityLabel={t('service.next.bringAfterWho', { item: name, who })}

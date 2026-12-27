@@ -15,6 +15,7 @@ import {
   visibleLength,
 } from '@soirely/domain';
 
+import { type CoverPicture, SAMPLE_PICTURE } from './hostCard.ts';
 import { ARRIVAL_NOTE, NOTE_WORDS } from './arrivalNote.ts';
 import { EVENT_WORDS as W, type Wall } from './events.ts';
 
@@ -38,6 +39,8 @@ export const NEW_EVENT_STATES = [
   'photoSendLost',
   'zonePicker',
   'zoneVenue',
+  'whole',
+  'wholeSmall',
 ] as const;
 export type NewEventState = (typeof NEW_EVENT_STATES)[number];
 
@@ -95,6 +98,9 @@ export interface NewTyped {
   photo: boolean;
   position: number;
   described: string;
+  /** sc-203585's states alone: the picture itself, and whether guests can open it whole. */
+  picture?: CoverPicture | null;
+  guests?: boolean;
   start: Wall;
   end: Wall;
   venueName: string;
@@ -108,7 +114,7 @@ export interface NewTyped {
 export const CHOSEN = { photo: true, position: COVER_MIDDLE, described: '' } as const;
 export const NO_PHOTO = { photo: false, position: COVER_MIDDLE, described: '' } as const;
 
-export const ORG_DEFAULTS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
 export const BLANK: NewTyped = {
   name: '',
@@ -134,9 +140,9 @@ export const FILLED: NewTyped = {
   described: '',
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
-  venueName: 'Eko Hotel',
-  venueAddress: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-  note: 'Use the hotel’s main entrance on Adetokunbo Ademola Street. Parking is in the hotel’s car park.',
+  venueName: 'The Savoy',
+  venueAddress: 'Strand, London WC2R 0EZ',
+  note: 'Use the hotel’s main entrance in Savoy Court, off the Strand. Parking is with the hotel’s valet at the front door.',
   ...ORG_DEFAULTS,
 };
 
@@ -187,6 +193,15 @@ export function typedFor(state: NewEventState | null): NewTyped {
     case 'photo':
     case 'photoRefused':
       return { ...FILLED, photo: true };
+    case 'whole':
+      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE, guests: false };
+    case 'wholeSmall':
+      return {
+        ...FILLED,
+        photo: true,
+        picture: { ...SAMPLE_PICTURE, small: true },
+        guests: false,
+      };
     case 'zoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
     default:

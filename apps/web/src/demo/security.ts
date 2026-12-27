@@ -457,6 +457,17 @@ export interface SecurityStart {
   again: boolean;
   /** How many times the new authenticator key fails to load before it arrives. */
   keyFails: number;
+  everywhereRefused: EverywhereRefusal | null;
+  /** The site is in preview, so nothing leads to a password reset (sc-202137). */
+  preview: boolean;
+}
+
+export type EverywhereRefusal = 'limited' | 'limitedSoon' | 'failed';
+
+export function everywhereRetryAt(): Date {
+  const at = new Date();
+  at.setHours(21, 36, 0, 0);
+  return at;
 }
 
 /** The app's states after the page at rest, then the moments only the web links to. */
@@ -489,6 +500,12 @@ export const WEB_MOMENTS = [
   'changeBreached',
   'changeDiscard',
   'changed',
+  'previewChange',
+  'previewChangeWrong',
+  'previewConfirm',
+  'previewConfirmWrong',
+  'previewEverywhere',
+  'previewEverywhereWrong',
   'forgotShape',
   'setPasswordWrong',
   'choosePassword',
@@ -508,6 +525,9 @@ export const WEB_MOMENTS = [
   'everywhereProve',
   'everywhereBlank',
   'everywhereDone',
+  'everywhereLimited',
+  'everywhereLimitedSoon',
+  'everywhereFailed',
   'factorFailed',
   'factorFailedLinked',
   'factorLoadingSignedOut',
@@ -595,6 +615,8 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     devices: 'loaded',
     again: false,
     keyFails: 0,
+    everywhereRefused: null,
+    preview: false,
   };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
   const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
@@ -606,6 +628,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
   });
   const prove = (purpose: Purpose, provider: Provider | null, more: Partial<DialogStart> = {}) =>
     opening('prove', { purpose, provider, ...more });
+  const wrongly = { typed: WRONG_PASSWORD, second: SAMPLE.authenticator, tried: true };
   const passkeysOnly = page({ app: null, passkeys: PASSKEYS });
   const both = page({ passkeys: PASSKEYS });
   const [icloud] = PASSKEYS;
@@ -639,6 +662,18 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       return change(SAMPLE.password, SAMPLE.breachedPassword, { tried: true });
     case 'changeDiscard':
       return change(SAMPLE.password, NEW_PASSWORD, { discarding: true });
+    case 'previewChange':
+      return { ...change('', ''), preview: true };
+    case 'previewChangeWrong':
+      return { ...change(WRONG_PASSWORD, NEW_PASSWORD, { tried: true }), preview: true };
+    case 'previewConfirm':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple'), preview: true };
+    case 'previewConfirmWrong':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple', wrongly), preview: true };
+    case 'previewEverywhere':
+      return { ...REST, dialog: prove('everywhere', null), preview: true };
+    case 'previewEverywhereWrong':
+      return { ...REST, dialog: prove('everywhere', null, wrongly), preview: true };
     case 'changed':
       return {
         ...REST,
@@ -753,6 +788,12 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
         page: page({ devices: here }),
         said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
       };
+    case 'everywhereLimited':
+      return { ...REST, everywhereRefused: 'limited' };
+    case 'everywhereLimitedSoon':
+      return { ...REST, everywhereRefused: 'limitedSoon' };
+    case 'everywhereFailed':
+      return { ...REST, everywhereRefused: 'failed' };
     case 'factorFailed':
       return { ...REST, page: page({ factor: 'failed' }) };
     case 'failed':
@@ -952,6 +993,12 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('changeBreached', 'Change, in a known breach'),
       security('changeDiscard', 'Change, Cancel after typing'),
       security('changed', 'Password changed'),
+      security('previewChange', 'Change, site in preview: no Forgot it? (sc-202137)'),
+      security('previewChangeWrong', 'The same, a wrong current password (sc-202137)'),
+      security('previewConfirm', 'Confirm it’s you, site in preview (sc-202137)'),
+      security('previewConfirmWrong', 'The same, a wrong password (sc-202137)'),
+      security('previewEverywhere', 'Everywhere, site in preview (sc-202137)'),
+      security('previewEverywhereWrong', 'The same, a wrong password (sc-202137)'),
       security('forgot', 'Reset your password'),
       security('forgotShape', 'Reset, not an address'),
       security('forgotSent', 'Check your email, the link sent'),
@@ -1042,6 +1089,9 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('everywhereProve', 'Everywhere, Confirm it’s you'),
       security('everywhereBlank', 'Everywhere, left blank'),
       security('everywhereDone', 'Everywhere else signed out'),
+      security('everywhereLimited', 'Everywhere, refused for too many tries, with the time'),
+      security('everywhereLimitedSoon', 'Everywhere, refused for too many tries, with no time'),
+      security('everywhereFailed', 'Everywhere, no answer'),
       security('devicesFailed', 'The devices did not load (sc-110203)'),
       security('everywhereListFailed', 'Everywhere else signed out, the list did not load'),
     ],

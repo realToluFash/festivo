@@ -8,7 +8,8 @@ use App\Domain\Messaging\Http\NotificationItemSerialiser;
 use App\Domain\Messaging\Interfaces\ChannelSenderInterface;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
-use App\Domain\Messaging\NotificationItemPruner;
+use App\Domain\Messaging\Model\UnreadCount;
+use App\Domain\Messaging\UnreadCounter;
 use App\Entity\NotificationItem;
 use App\Entity\User;
 use App\Enum\NotificationCategory;
@@ -33,7 +34,8 @@ final readonly class InAppSender implements ChannelSenderInterface
         private RealtimePublisher $realtimePublisher,
         private ClockInterface $clock,
         private NotificationItemRepository $notificationItemRepository,
-        private NotificationItemPruner $notificationItemPruner,
+        private UnreadCounter $unreadCounter,
+        private NotificationItemSerialiser $notificationItemSerialiser,
     ) {
     }
 
@@ -45,13 +47,14 @@ final readonly class InAppSender implements ChannelSenderInterface
     public function send(Uuid $deliveryId, Recipient $recipient, NotificationCategory $category, RenderedNotification $notification, ?string $collapseKey = null): ?string
     {
         $delivery = Type\shape([
+            'type' => Type\string(),
             'event_id' => Type\nullable(Type\string()),
             'event_name' => Type\nullable(Type\string()),
             'event_available' => Type\bool(),
             'muted' => Type\bool(),
         ])->coerce($this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.event_id, e.name AS event_name,
+                SELECT d.type, d.event_id, e.name AS event_name,
                        (e.deleted_at IS NULL AND o.deleted_at IS NULL) IS TRUE AS event_available,
                        EXISTS (SELECT 1 FROM event_mutes m WHERE m.event_id = d.event_id AND m.user_id = d.recipient_id) AS muted
                 FROM notification_deliveries d
@@ -113,14 +116,13 @@ final readonly class InAppSender implements ChannelSenderInterface
         $written = null !== $notification->thread && $notification->reopens ? $this->reopen($recipient, $params, $types) : false;
         $written = false !== $written ? $written : $this->insert($notification->thread, $params, $types);
 
-        $published = NotificationItemSerialiser::item($item, $delivery['event_available']);
+        $published = $this->notificationItemSerialiser->item($item, $delivery['event_available'], $delivery['type']);
 
         if (false !== $written) {
             $published['id'] = $written;
         }
 
-        $published['unreadCount'] = $this->unreadFor($recipient);
-        $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), $published);
+        $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), [...$published, ...$this->unreadFor($recipient)->toArray()]);
 
         return null;
     }
@@ -194,7 +196,7 @@ final readonly class InAppSender implements ChannelSenderInterface
             $unread = $this->unreadFor($recipient);
 
             foreach ($removed as $id) {
-                $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), ['removedId' => Type\string()->coerce($id), 'unreadCount' => $unread]);
+                $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), ['removedId' => Type\string()->coerce($id), ...$unread->toArray()]);
             }
         }
 
@@ -216,7 +218,7 @@ final readonly class InAppSender implements ChannelSenderInterface
         $unread = $this->unreadFor($recipient);
         $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), [
             'removedId' => Type\string()->coerce($removed),
-            'unreadCount' => $unread,
+            ...$unread->toArray(),
         ]);
     }
 
@@ -228,14 +230,14 @@ final readonly class InAppSender implements ChannelSenderInterface
 
         $unread = $this->unreadFor($recipient);
         $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $recipient->id->toRfc4122(), [
-            'updated' => NotificationItemSerialiser::item($item, $eventAvailable),
-            'unreadCount' => $unread,
+            'updated' => $this->notificationItemSerialiser->item($item, $eventAvailable),
+            ...$unread->toArray(),
         ]);
     }
 
-    private function unreadFor(Recipient $recipient): int
+    private function unreadFor(Recipient $recipient): UnreadCount
     {
-        return $this->notificationItemRepository->countUnreadFor($this->user($recipient), $this->notificationItemPruner->keptSince());
+        return $this->unreadCounter->count($this->user($recipient));
     }
 
     private function user(Recipient $recipient): User

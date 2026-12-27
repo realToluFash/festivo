@@ -72,6 +72,9 @@ export interface StaffHours {
   now: string;
   live: boolean;
   canCorrect: boolean;
+  /** Once the retention run erased who worked it (sc-206777) there are no rows; `keptMinutes` is what everyone worked, null where that could say who. */
+  erased?: boolean;
+  keptMinutes?: number | null;
   rows: HoursRow[];
   summary: HoursSummary;
 }
@@ -187,6 +190,8 @@ export function asStaffHours(raw: unknown): StaffHours | null {
         now: raw.now,
         live: raw.live,
         canCorrect: raw.canCorrect,
+        erased: raw.erased === true,
+        keptMinutes: count(raw.keptMinutes) ? raw.keptMinutes : null,
         rows: rows as HoursRow[],
         summary: summary as unknown as HoursSummary,
       }

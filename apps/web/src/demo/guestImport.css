@@ -513,3 +513,11 @@
     white-space: normal;
   }
 }
+
+/* sc-147758: Apply to {n} similar rows wraps whole under the decided line at 320 CSS px, never cut. */
+.gi-done .gi-like {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}

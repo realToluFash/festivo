@@ -36,6 +36,16 @@ describe('the browser’s redeem pages (sc-72, sc-4235)', () => {
     expect(redeemStart('joining').step).toMatchObject({ busy: 'held' });
   });
 
+  it('starts the name and number step unticked but where a state names the 18+ box ticked (sc-206778)', () => {
+    const ticked = REDEEM_STATES.filter((state) => {
+      const { step } = redeemStart(state);
+
+      return step.kind === 'event' && step.adult;
+    });
+
+    expect(ticked).toEqual(['event-short', 'event-adult-confirmed', 'sending']);
+  });
+
   it('asks for a name and a number long enough for the country, in the app’s words', () => {
     expect(eventLines('', '')).toEqual({
       name: 'Enter your full name.',

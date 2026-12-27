@@ -5,7 +5,7 @@ import { listFormat, numberFormat } from './locales.ts';
 /** The shapes `@soirely/api-client` reads as `EventPayers` and `PayerCover`; only what the words read. */
 export interface PayersInput {
   currency: string;
-  payers: readonly { id: string; name: string; share: { confirmed: string } }[];
+  payers: readonly { id: string; name: string; share: { confirmed: string } | null }[];
 }
 
 export type CoverHowInput =
@@ -64,7 +64,7 @@ export function movedShare(
 ): { name: string; by: number; down: boolean; ids: string[] } | null {
   const moves = now.payers.flatMap((payer) => {
     const before = was.payers.find((one) => one.id === payer.id);
-    if (before == null) return [];
+    if (before?.share == null || payer.share == null) return [];
     const by =
       minorOf(payer.share.confirmed, now.currency) - minorOf(before.share.confirmed, now.currency);
 

@@ -4,15 +4,15 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { AskNotSentLine } from './AskNotSentLine.tsx';
 import { tokens } from '../theme/tokens.ts';
-import { ReadOutAlertLine } from './AlertLine.tsx';
 import { DoneLine } from './FormLayers.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
 /** One refusal's ask (sc-100169), held where the refusal is, so two places showing it send once between them. */
 export function useOwnerAsk(
-  planWay: Pick<PlanWay, 'organisationId' | 'limit'> | null,
+  planWay: Pick<PlanWay, 'organisationId' | 'limit' | 'needed'> | null,
   eventId: string | undefined,
 ): { ask: OwnerAsk; press: () => void } {
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
@@ -65,10 +65,12 @@ export function AskOwner({
         testID={testID}
       />
       {ask.now === 'notSent' && (
-        <ReadOutAlertLine text={t('limitReached.askNotSent')} small testID={`${testID}.notSent`} />
+        <AskNotSentLine ask={ask} namespace="limitReached" testID={`${testID}.notSent`} />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ ask: { gap: 6 } });
+const styles = StyleSheet.create({
+  ask: { gap: 6 },
+});

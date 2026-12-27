@@ -13,11 +13,14 @@ import {
 } from '@soirely/api-client';
 import {
   type LaterRow,
+  type MoveStep,
   type NightTrack,
   type NightView,
+  canMove,
   endNowShows,
   formatWallClock,
   nightDayOf,
+  nightMoveRow,
   nightTracks,
   nightView,
   runItemOf,
@@ -30,7 +33,7 @@ import {
   zonedAt,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -56,6 +59,9 @@ import type { RunItem } from './runArea.ts';
 import { ScheduleArea } from './ScheduleArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { MoveSteps } from './RunMove.tsx';
+import { useRunMove } from './useRunMove.tsx';
+import { useHandOver } from '../../../layers.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -230,6 +236,8 @@ function NightArea({ event }: { event: OrganisationEvent }) {
             offline={offline || stale != null}
             syncedAt={syncedAt}
             lost={lost}
+            onSchedule={loaded}
+            onSaid={setSaid}
             onDismiss={() => setLost(null)}
             onTry={() => {
               stale?.retry();
@@ -339,6 +347,8 @@ function Night({
   offline,
   syncedAt,
   lost,
+  onSchedule,
+  onSaid,
   onDismiss,
   onTry,
   onPress,
@@ -349,6 +359,8 @@ function Night({
   offline: boolean;
   syncedAt: Date;
   lost: PressLost | null;
+  onSchedule: (schedule: Schedule) => void;
+  onSaid: (words: string) => void;
   onDismiss: () => void;
   onTry: () => void;
   onPress: (item: RunItem, kind: ScheduleItemPress, words: string) => void;
@@ -366,9 +378,19 @@ function Night({
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [moving, setMoving] = useState(false);
   const [rows] = useState(() => new Map<string, HTMLButtonElement>());
   const cards = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const handOver = useHandOver();
+  const move = useRunMove({
+    eventId: event.id,
+    schedule,
+    onSchedule,
+    onSaid,
+    landAfter: (id, refused) =>
+      refused ? document.getElementById('nt-not-undone') : (rows.get(id) ?? cards.current),
+  });
+  const moveOpen = move.step != null && move.moving?.id === chosen;
   const [refocus, setRefocus] = useState<{ row: string | null } | null>(null);
   const track =
     tracks.find((one) => one.key === trackKey) ??
@@ -377,7 +399,11 @@ function Night({
     null;
   const view = track == null ? null : nightView(track, now, zone);
   const chosenRow =
-    view?.later.find((row) => row.item.id === chosen && row.mark === 'notStarted') ?? null;
+    view == null || chosen == null
+      ? null
+      : moveOpen
+        ? nightMoveRow(view, items, chosen)
+        : (view.later.find((row) => row.item.id === chosen && row.mark === 'notStarted') ?? null);
   const labelOf = (one: NightTrack<RunItem>) => {
     const place = one.place ?? t('schedule.main');
 
@@ -416,7 +442,7 @@ function Night({
 
   const settle = () => {
     setChosen(null);
-    setMoving(false);
+    move.cancel();
   };
   const pressed = (item: RunItem, kind: ScheduleItemPress) =>
     setRefocus({ row: kind === 'skip' && item.id === chosen ? item.id : null });
@@ -444,14 +470,62 @@ function Night({
     },
     choose: (item) => {
       setChosen(item.id);
-      setMoving(false);
+      move.cancel();
     },
   };
+  const inLater =
+    view?.later.some((row) => row.item.id === chosen && row.mark === 'notStarted') ?? false;
   const close = () => {
     const row = chosen == null ? undefined : rows.get(chosen);
     settle();
-    row?.focus();
+    if (inLater && row != null) row.focus();
+    else setRefocus({ row: null });
   };
+  const leaveMove = () => {
+    const step = move.step;
+    if (step?.kind === 'deleted') {
+      settle();
+      handOver(
+        () =>
+          (step.back == null ? undefined : rows.get(step.back)) ??
+          document.getElementById('nt-later') ??
+          cards.current,
+      );
+      return;
+    }
+    if (!inLater) {
+      setChosen(null);
+      move.cancel();
+      setRefocus({ row: null });
+      return;
+    }
+    move.cancel();
+    handOver(() => document.getElementById('nt-move'));
+  };
+  const applyMove = async () => {
+    const id = chosen;
+    if (!(await move.apply())) return;
+    settle();
+    handOver(() =>
+      panel.current != null
+        ? null
+        : ((id == null ? undefined : rows.get(id)) ??
+          cards.current?.querySelector<HTMLElement>('button.nt-big') ??
+          cards.current),
+    );
+  };
+
+  const escape = useEffectEvent(leaveMove);
+
+  useEffect(() => {
+    if (!moveOpen) return undefined;
+    const keys = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') escape();
+    };
+    document.addEventListener('keydown', keys);
+
+    return () => document.removeEventListener('keydown', keys);
+  }, [moveOpen]);
 
   return (
     <>
@@ -521,6 +595,14 @@ function Night({
           </button>
         </div>
       )}
+      {move.notUndone != null && (
+        <div id="nt-not-undone" className="nt-alert" role="alert" tabIndex={-1}>
+          <p className="nt-alert-words">{move.notUndone}</p>
+          <button type="button" className="rv-act" onClick={move.clearNotUndone}>
+            {t('night.dismiss')}
+          </button>
+        </div>
+      )}
       <div className="nt-split">
         <div className="nt-cards" ref={cards} tabIndex={-1}>
           <Cards
@@ -535,20 +617,43 @@ function Night({
             rows={rows}
           />
         </div>
+        {moveOpen && move.step?.kind === 'deleted' && move.moving != null && (
+          <aside ref={panel} className="nt-panel" aria-label={move.moving.title}>
+            <MovePanel
+              title={move.moving.title}
+              move={{
+                step: move.step,
+                busy: move.busy,
+                onPlace: move.choose,
+                onMove: () => void applyMove(),
+                onLeave: leaveMove,
+              }}
+              onClose={leaveMove}
+            />
+          </aside>
+        )}
         {chosenRow != null && view != null && (
-          <aside className="nt-panel" aria-label={chosenRow.item.title}>
+          <aside ref={panel} className="nt-panel" aria-label={chosenRow.item.title}>
             <Chosen
               row={chosenRow}
               busy={view.now != null}
               manage={manage}
-              moving={moving}
-              onMove={setMoving}
+              move={{
+                can: manage && canMove(schedule.items, chosenRow.item.id),
+                step: moveOpen ? move.step : null,
+                busy: move.busy,
+                onOpen: () => move.open(chosenRow.item, null),
+                onPlace: move.choose,
+                onMove: () => void applyMove(),
+                onLeave: leaveMove,
+              }}
               onClose={close}
               acts={acts}
             />
           </aside>
         )}
       </div>
+      {move.toast}
     </>
   );
 }
@@ -746,7 +851,7 @@ function Cards({
       </div>
       <section className="nt-card" aria-labelledby="nt-later">
         <div>
-          <h2 id="nt-later" className="nt-label">
+          <h2 id="nt-later" className="nt-label" tabIndex={-1}>
             {t('night.later')}
           </h2>
           <p className="nt-muted">{t('night.laterNote')}</p>
@@ -1007,27 +1112,10 @@ function LaterLine({
   );
 }
 
-function Chosen({
-  row,
-  busy,
-  manage,
-  moving,
-  onMove,
-  onClose,
-  acts,
-}: {
-  row: LaterRow<RunItem>;
-  busy: boolean;
-  manage: boolean;
-  moving: boolean;
-  onMove: (moving: boolean) => void;
-  onClose: () => void;
-  acts: Acts;
-}) {
+function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const clock = useClock();
-  const { item } = row;
-  const head = (title: string) => (
+
+  return (
     <div className="nt-panel-head">
       <h2>{title}</h2>
       <button type="button" className="nt-close" aria-label={t('schedule.close')} onClick={onClose}>
@@ -1035,16 +1123,70 @@ function Chosen({
       </button>
     </div>
   );
+}
 
-  if (moving)
-    return (
-      <>
-        {head(t('night.moveNamed', { title: item.title }))}
-        <button type="button" className="nt-big" onClick={() => onMove(false)}>
-          {t('night.leaveIt')}
-        </button>
-      </>
-    );
+/** The chosen item's Move in the panel; its title outlives the item when it is deleted under Move (#154583). */
+function MovePanel({
+  title,
+  move,
+  onClose,
+}: {
+  title: string;
+  move: Omit<ChosenMove, 'can' | 'onOpen' | 'step'> & { step: MoveStep };
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <PanelHead title={t('night.moveNamed', { title })} onClose={onClose} />
+      <MoveSteps
+        title={title}
+        lead
+        step={move.step}
+        busy={move.busy}
+        times={null}
+        leave={t('night.leaveIt')}
+        onPlace={move.onPlace}
+        onMove={move.onMove}
+        onCancel={move.onLeave}
+      />
+    </>
+  );
+}
+
+interface ChosenMove {
+  can: boolean;
+  step: MoveStep | null;
+  busy: boolean;
+  onOpen: () => void;
+  onPlace: Parameters<typeof MoveSteps>[0]['onPlace'];
+  onMove: () => void;
+  onLeave: () => void;
+}
+
+function Chosen({
+  row,
+  busy,
+  manage,
+  move,
+  onClose,
+  acts,
+}: {
+  row: LaterRow<RunItem>;
+  busy: boolean;
+  manage: boolean;
+  move: ChosenMove;
+  onClose: () => void;
+  acts: Acts;
+}) {
+  const { t } = useTranslation();
+  const clock = useClock();
+  const { item } = row;
+  const head = (title: string) => <PanelHead title={title} onClose={onClose} />;
+
+  if (move.step != null)
+    return <MovePanel title={item.title} move={{ ...move, step: move.step }} onClose={onClose} />;
 
   return (
     <>
@@ -1076,14 +1218,17 @@ function Chosen({
       >
         {t('night.skip')}
       </button>
-      <button
-        type="button"
-        className="nt-big"
-        aria-label={t('night.moveNamed', { title: item.title })}
-        onClick={() => onMove(true)}
-      >
-        {t('night.move')}
-      </button>
+      {move.can && (
+        <button
+          id="nt-move"
+          type="button"
+          className="nt-big"
+          aria-label={t('night.moveNamed', { title: item.title })}
+          onClick={move.onOpen}
+        >
+          {t('night.move')}
+        </button>
+      )}
     </>
   );
 }

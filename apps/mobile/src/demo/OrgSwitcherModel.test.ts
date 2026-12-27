@@ -13,6 +13,7 @@ import {
   fold,
   founded,
   frameFor,
+  handedBack,
   noneMatch,
   notNow,
   openerLabel,
@@ -150,6 +151,21 @@ describe('a new organisation', () => {
     const again = founded(founded(sessionFor('one'), lumen), { ...lumen, name: 'Lumen Eventos' });
 
     expect(names(tilesOf(again, ''))).toEqual(['Ire Events', 'Lumen Eventos', CREATE]);
+  });
+
+  it('is kept as a page with its own organisations closes, and only it (sc-205036)', () => {
+    const before = sessionFor('populated');
+    const lent = [
+      { id: 'org-page-one', name: 'Page One', role: 'Owner' },
+      { id: 'org-page-two', name: 'Page Two', role: 'Member' },
+    ] as const;
+    const page = { ...sessionFor('one'), places: lent, current: lent[0].id };
+    const after = handedBack(before, founded(page, lumen), lent);
+
+    expect(placeOf(after)).toEqual(lumen);
+    expect(after.places).toEqual([...before.places, lumen]);
+    expect(handedBack(before, page, lent)).toBe(before);
+    expect(handedBack(before, pick(page, lent[1].id), lent)).toBe(before);
   });
 });
 

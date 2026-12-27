@@ -27,30 +27,41 @@ import {
   titleRowKey,
 } from '../layout/titleFit.ts';
 import { tokens } from '../theme/tokens.ts';
-import { BellInPane, PaneBell } from './BellButton.tsx';
+import { BellInPane, PaneBell, usePaneAssistant } from './BellButton.tsx';
+import { ExportButton } from './GuestExport.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { type TextHandle, TitleCap } from './Text.tsx';
 import { BodyTitle, MeasuredWords, PageTitleDrawn, usePageTitleDrawn } from './Title.tsx';
 import { TopPrimary, usePrimaryLabel } from './TopPrimary.tsx';
 import { COLUMN_TITLE, PAGE_TITLE, columnTitle, pageTitle } from './topTitle.ts';
 
-/** Guests' title row as `/demo/guests` draws it: the title whole, stepping down from its slot's width, then Export, the + and on its side the bell; where the title at its default size has no room beside them, or broke there all the same, Export and the + go together to a row under it, the bell staying on the title's row (sc-51444, sc-67659, sc-68417). Refreshing… is placed last, in the room they leave: on a tablet's title row where it fits, else on its own line under the heading (sc-71821). */
+/** Export's and the +'s room with no list for them: Sunk shapes until it is read, unseen where it is empty or failed. */
+export type HeldActions = 'sunk' | 'unseen' | null;
+
+export interface ExportAction {
+  onPress: () => void;
+  offline: boolean;
+  ref?: Ref<ViewInstance>;
+}
+
+/** Guests' title row as `/demo/guests` draws it: the title whole, stepping down from its slot's width, then Export, the + and on its side the bell; where the title at its default size has no room beside them, or broke there all the same, Export, the + and Assistant go together to a row under it, the bell staying on the title's row (sc-51444, sc-67659, sc-68417, sc-3983). Refreshing… is placed last, in the room they leave: on a tablet's title row where it fits, else on its own line under the heading (sc-71821). */
 export function GuestsHeading({
   kind,
   titleRef,
   refreshing,
-  exports,
-  exportsWidest,
-  onAdd,
+  exports: listExports,
+  onAdd: listAdd,
+  held = null,
   addRef,
 }: {
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   /** Refreshing… while it shows and is the heading's to place: on a phone, only where it had no room beside Back. */
   refreshing: ReactNode;
-  exports: ReactNode;
-  /** Export again, drawn hidden and never pressed, measured at its widest. */
-  exportsWidest: ReactNode;
+  exports: ExportAction | null;
   onAdd: (() => void) | null;
+  /** Export and the + hold their room, neither pressed nor read out, while there is no list for them. */
+  held?: HeldActions;
   addRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
@@ -58,6 +69,12 @@ export function GuestsHeading({
   const title = t('eventNav.guests');
   const size = kind === 'tabletLandscape' ? COLUMN_TITLE : PAGE_TITLE;
   const style = kind === 'tabletLandscape' ? columnTitle : pageTitle;
+  const rowStyle = [styles.row, phone && styles.phoneRow];
+  const bell = useContext(BellInPane);
+  const pane = usePaneAssistant();
+  const drawsActions = held !== 'unseen' || pane != null;
+  const exports = drawsActions ? listExports : null;
+  const onAdd = drawsActions ? listAdd : null;
   const label = usePrimaryLabel({
     title,
     size,
@@ -66,7 +83,13 @@ export function GuestsHeading({
     gap: tokens.spaceMd,
     labelled: !phone,
   });
-  const bell = useContext(BellInPane);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  // With the assistant on, Assistant ends the row with the bell and counts in its fit (sc-3983, Decided 13 Dec).
+  const ends = !bell
+    ? 0
+    : pane == null
+      ? tokens.sizeHit
+      : tokens.sizeHit + tokens.spaceSm + assistantWidth;
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
   const [slot, setSlot] = useState(0);
@@ -87,7 +110,7 @@ export function GuestsHeading({
       title: titleWidth,
       extra: exports == null ? 0 : exportWidest || exportWidth,
       plus: onAdd == null ? 0 : tokens.sizeHit,
-      bell: bell ? tokens.sizeHit : 0,
+      bell: ends,
       gap: tokens.spaceMd,
     });
   const onRow =
@@ -100,7 +123,7 @@ export function GuestsHeading({
       ends: [
         ...(exports == null ? [] : [exportWidth]),
         ...(onAdd == null ? [] : [plusWidth]),
-        ...(bell ? [tokens.sizeHit] : []),
+        ...(bell ? [ends] : []),
       ],
       status: statusWidth,
       gap: tokens.spaceMd,
@@ -155,6 +178,7 @@ export function GuestsHeading({
           accessibilityRole="header"
           ref={titleRef}
           style={style}
+          line={phone ? 1.12 : undefined}
           room={titleRoom}
           grows={!keepsDefault}
           onTextLayout={onTitleLines}
@@ -174,7 +198,7 @@ export function GuestsHeading({
       <View onLayout={widthOf(setStatusWidth)}>{refreshing}</View>
     </View>
   );
-  const widest = exportsWidest != null && (
+  const widest = exports != null && (
     <View
       style={styles.measure}
       pointerEvents="none"
@@ -182,7 +206,9 @@ export function GuestsHeading({
       importantForAccessibility="no-hide-descendants"
     >
       <TitleCap.Provider value={titleSize(size, fontScale)}>
-        <View onLayout={widthOf(setExportWidest)}>{exportsWidest}</View>
+        <View onLayout={widthOf(setExportWidest)}>
+          <ExportButton kind={kind} offline={exports.offline} onPress={exports.onPress} measured />
+        </View>
       </TitleCap.Provider>
     </View>
   );
@@ -194,26 +220,57 @@ export function GuestsHeading({
   const actions = (
     <>
       {exports != null && (
-        <View style={under && styles.shrink} onLayout={widthOf(setExportWidth)}>
-          {exports}
+        <View
+          {...(held != null && waiting)}
+          style={[under && styles.shrink, held === 'sunk' && styles.sunk]}
+          onLayout={widthOf(setExportWidth)}
+        >
+          <View style={held != null && styles.unseen}>
+            <ExportButton {...exports} kind={kind} focusable={held == null} />
+          </View>
         </View>
       )}
       {onAdd != null && (
-        <View onLayout={widthOf(setPlusWidth)}>
-          <TopPrimary
-            ref={addRef}
-            label={t('guestList.addGuest')}
-            onPress={onAdd}
-            wide={label.wide && !under}
-            testID="guests.add"
-          />
+        <View
+          {...(held != null && waiting)}
+          style={held === 'sunk' && styles.sunk}
+          onLayout={widthOf(setPlusWidth)}
+        >
+          <View style={held != null && styles.unseen}>
+            <TopPrimary
+              ref={addRef}
+              label={t('guestList.addGuest')}
+              onPress={onAdd}
+              wide={label.wide && !under}
+              focusable={held == null}
+              testID="guests.add"
+            />
+          </View>
         </View>
       )}
     </>
   );
 
-  return (
+  const assistant = pane != null && (
     <View
+      style={under && kind === 'tabletLandscape' && styles.atEnd}
+      onLayout={widthOf(setAssistantWidth)}
+    >
+      {pane.assistant}
+    </View>
+  );
+  const rowEnd =
+    pane == null ? (
+      <PaneBell />
+    ) : (
+      <View style={styles.ends}>
+        {assistant}
+        {pane.bell}
+      </View>
+    );
+
+  return (
+    <HeaderRow
       style={(under || ownLine) && styles.stack}
       onLayout={widthOf(setRoom)}
       testID="guests.titleRow"
@@ -230,33 +287,46 @@ export function GuestsHeading({
       {widest}
       {under ? (
         <>
-          <View style={styles.row}>
+          <View style={rowStyle}>
             {heading}
-            <PaneBell />
+            {pane == null ? <PaneBell /> : pane.bell}
           </View>
-          <View style={styles.actions} testID="guests.actionsRow">
+          <View style={[styles.actions, pane != null && styles.wrap]} testID="guests.actionsRow">
             {actions}
+            {assistant}
           </View>
         </>
       ) : (
-        <View style={styles.row}>
+        <View style={rowStyle}>
           {heading}
           {onRow && refreshing}
           {actions}
-          <PaneBell />
+          {rowEnd}
         </View>
       )}
       {ownLine}
-    </View>
+    </HeaderRow>
   );
 }
 
+const waiting = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
 const styles = StyleSheet.create({
+  sunk: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorNeutralFill },
+  unseen: { opacity: 0 },
+  atEnd: { marginLeft: 'auto' },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  phoneRow: { minHeight: tokens.sizeHitPhonePrimary },
   stack: { gap: tokens.spaceSm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  wrap: { flexWrap: 'wrap' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   measure: { position: 'absolute', opacity: 0 },
   line: { flexDirection: 'row' },
 });

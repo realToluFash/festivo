@@ -22,12 +22,13 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder could not go for want of credits. A call-off or **End now** by text reads `told` only once Twilio reports it sent, at that time, `failed` once it was not delivered, and nothing while Twilio has not reported (sc-96965). A date line's values are days, not instants.
+ * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder could not go for want of credits or of a price. A call-off or **End now** by text reads `told` only once Twilio reports it sent, at that time, `failed` once it was not delivered, and nothing while Twilio has not reported (sc-96965). A date line's values are days, not instants.
  *
  * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string, change: bool, concluded: bool}>, routes: array<string, ShiftNoticeRoute>}
  */
@@ -59,7 +60,7 @@ final readonly class ShiftNoticeStates
             ['type' => ShiftConcludedNotice::NAME, 'event' => $eventId, 'sent' => NotificationDeliveryStatus::Sent->value, 'push' => NotificationChannel::Push->value],
         );
         $held = $this->connection->fetchAllAssociative(
-            'SELECT DISTINCT ON (recipient_id) recipient_id, next_attempt_at, address FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :pending AND channel = :sms AND next_attempt_at > :now ORDER BY recipient_id, next_attempt_at',
+            'SELECT DISTINCT ON (recipient_id) recipient_id, next_attempt_at, address FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :pending AND channel = :sms AND address IS NOT NULL AND next_attempt_at > :now ORDER BY recipient_id, next_attempt_at',
             ['type' => ShiftChangeNotice::NAME, 'event' => $eventId, 'pending' => NotificationDeliveryStatus::Pending->value, 'sms' => NotificationChannel::Sms->value, 'now' => $this->clock->now()->format('Y-m-d H:i:s')],
         );
         $texts = $this->connection->fetchAllAssociative(
@@ -193,7 +194,7 @@ final readonly class ShiftNoticeStates
     {
         return [
             'state' => 'failed',
-            'reason' => ShiftTextOutcomes::NO_CREDITS === $reason ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($code)->value,
+            'reason' => null !== $reason && Iter\contains(ShiftTextOutcomes::NEVER_HANDED_OVER, $reason) && null === $code ? $reason : SmsFailureReason::fromCode($code)->value,
             'code' => $code,
         ];
     }

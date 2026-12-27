@@ -305,6 +305,12 @@ export function restoredWith(item: FloorItem, freed: readonly SeatingMove[]): Se
   return guests.length === 0 ? restoredOf(item) : { ...restoredOf(item), guests };
 }
 
+export function restoredSeated(item: FloorItem): SeatingRestoredItem {
+  const guests = item.one.seated.map(({ guestId, seat }) => ({ guestId, seat }));
+
+  return guests.length === 0 ? restoredOf(item) : { ...restoredOf(item), guests };
+}
+
 /** Every chair in the items with somebody in it, held chairs included. */
 export function seatedIn(items: readonly FloorItem[]): number {
   return items.reduce((sum, item) => sum + item.one.seated.length, 0);

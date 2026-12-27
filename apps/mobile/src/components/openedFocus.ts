@@ -28,6 +28,9 @@ export function settledFocus(
   return arrival === 'still' ? 'timer' : 'arrival';
 }
 
+/** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
+export const NEW_FIELD_BOUND_MS = 150;
+
 /** Ticks, `NEW_FIELD_BOUND_MS` apart, through which a field that waited for its window holds the focus it opens with: Android can give the window focus late, and a focus sent before that is lost (qa2 #91741). */
 export const ARRIVED_FOCUS_TICKS = 20;
 
@@ -36,7 +39,7 @@ export interface ArrivedFocus {
   arrival: WindowArrival;
   /** The field has input focus now, by Android's own focus and blur events, not JS's record of them, which a lost focus leaves pointing at the field (sc-44356). */
   focused: boolean;
-  /** Another `Field` has input focus, by the same events: a tap put it there. A bare TextInput outside a `Field` sends this hook nothing, so a tap on one within the ticks has the field take focus back; JS's record of the focused input is no check, since a lost focus leaves it stale (qa2 #91741). */
+  /** Another `Field` has input focus, by the same events: a tap put it there; or a picker has been opened since the field mounted, whose close blurs the field on purpose (sc-104924). A bare TextInput outside a `Field` sends this hook nothing, so a tap on one within the ticks has the field take focus back; JS's record of the focused input is no check, since a lost focus leaves it stale (qa2 #91741). */
   heldElsewhere: boolean;
   /** TalkBack or another screen reader is on, or null until the device has said. Any focus sent once the window has arrived can pull the reader off the window's title onto the field, a per-tick one every time and a single one now and then, so with a reader on the field is sent none, as at `d55dd81`, and none until the answer is in (qa #91929, #92173). */
   readerOn: boolean | null;

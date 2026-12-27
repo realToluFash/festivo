@@ -5,7 +5,6 @@ import {
   countryChoices,
   emailProblem,
   phoneE164,
-  phoneFields,
   phoneLengthProblem,
 } from '@soirely/domain';
 
@@ -23,6 +22,7 @@ import {
   personOf,
 } from './enquiries.ts';
 import { FORM_WORDS as F, GUESTS_MOST, MIND_MOST, NAME_MOST, WHERE_MOST } from './enquiryWords.ts';
+import { sampleFields } from './rules.ts';
 
 export interface EnquiryTyped {
   client: string;
@@ -313,7 +313,7 @@ export function duplicateSaid(
 }
 
 export function typedOf(enquiry: Enquiry): EnquiryTyped {
-  const phone = enquiry.phone == null ? null : phoneFields(enquiry.phone);
+  const phone = enquiry.phone == null ? null : sampleFields(enquiry.phone);
 
   return {
     client: enquiry.client,
@@ -429,7 +429,7 @@ export function formStart(state: FormState): FormStart {
         typed: { ...blank, client: AMA.client, mind: 'A naming ceremony in March, at home.' },
       };
     case 'invalidPhone':
-      return { ...start, typed: { ...filled, phone: '07400 12345O' } };
+      return { ...start, typed: { ...filled, phone: '07700 90070O' } };
     case 'fixedLine':
       return { ...start, typed: { ...filled, phone: '020 7946 0018' } };
     case 'phoneTooShort':
@@ -454,7 +454,7 @@ export function formStart(state: FormState): FormStart {
     case 'duplicateMember':
       return {
         ...start,
-        typed: { ...blank, client: 'Ada Okafor', phone: '07400 123456' },
+        typed: { ...blank, client: 'Ada Okafor', phone: '07700 900701' },
         duplicate: 'phone',
       };
     default:

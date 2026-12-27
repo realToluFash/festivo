@@ -7,7 +7,7 @@ import {
   keepsLastHost,
   startMoved,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -20,13 +20,13 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
+import { zonesAtStart } from './startOffsets.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SearchField } from '../../components/EventsSearch.tsx';
 import {
   ArrivalNoteField,
   Choices,
   CoverPhotoFields,
-  CurrencyView,
   CoverPreview as PartPreview,
   CoverUpload as PartUpload,
   DatePair,
@@ -39,13 +39,16 @@ import {
   NoteBox,
   type Position,
   SelectBox,
+  type Suggested,
   TypeChoices,
+  VenueFieldsView,
   pickerOver,
   useEditGap,
   useEditTitle,
 } from '../../components/EventEdits.tsx';
 import { PhotoFill } from '../../components/EventThumb.tsx';
 import { currencyMatches } from '../../components/currencyMatches.ts';
+import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { GlyphMark } from '../../components/StatusMark.tsx';
 import { MomentBox, type Picking, pick } from '../../components/MomentPick.tsx';
@@ -57,7 +60,6 @@ import {
 import { ASK_WIDTH, type AskProps, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { GoogleVenueFields } from './GoogleVenueFields.tsx';
 import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './ArrivalNote.ts';
 import {
   CREDIT_TYPED,
@@ -72,6 +74,7 @@ import {
   suggestionsFor,
   wallOf,
 } from './EventsModel.ts';
+import { WholeCoverEdit } from './HostCardEdit.tsx';
 import {
   CLOSES_AT,
   datesAsk,
@@ -97,6 +100,7 @@ import {
 } from './EventsSample.ts';
 import { W, say, t } from './EventsWords.ts';
 import { hostErrorWords } from './hostErrors.ts';
+import { currencyShown, zoneCityOf } from './readableLabels.ts';
 
 /** The edits are the product's own (sc-48600); the demo drives them from its sample and its states. */
 export {
@@ -147,7 +151,7 @@ export function EditScreen({ part, ...edit }: EditProps & { part: EditPart }) {
     case 'name':
       return <NameEdit {...edit} />;
     case 'cover':
-      return <CoverEdit {...edit} />;
+      return edit.event.card === undefined ? <CoverEdit {...edit} /> : <WholeCoverEdit {...edit} />;
   }
 }
 
@@ -263,10 +267,11 @@ function DatesEdit(edit: EditProps) {
   useReadOut(moved);
   useReadOut(replyByLine);
 
+  const city = zoneCityOf(zone);
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(zone),
+        title: city == null ? W.starts : say.timesIn(city),
         mode,
         field: from,
         take: (next) => {
@@ -286,7 +291,7 @@ function DatesEdit(edit: EditProps) {
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(zone),
+        title: city == null ? W.ends : say.timesIn(city),
         mode,
         field: to,
         take: (next) => {
@@ -358,7 +363,8 @@ function DatesEdit(edit: EditProps) {
         from={from}
         to={to}
         held={zone}
-        zone={heldZoneName(zone, ZONE_LISTS.en)}
+        zone={city ?? zone}
+        zoneTitle={heldZoneName(zone, zonesAtStart(ZONE_LISTS.en, from))}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
@@ -373,6 +379,7 @@ function DatesEdit(edit: EditProps) {
         <ZoneChoices
           zones={ZONES}
           value={zone}
+          list={zonesAtStart(ZONE_LISTS.en, from)}
           testID="event.edit.dates.zone"
           onPick={(one) => {
             setZone(one);
@@ -551,6 +558,8 @@ export function VenueFields({
   autoFocus = false,
   off = false,
   credit = 'en',
+  listInSight = false,
+  afterName,
   testID,
 }: {
   name: string;
@@ -568,17 +577,26 @@ export function VenueFields({
   autoFocus?: boolean;
   off?: boolean;
   credit?: CreditLanguage;
+  listInSight?: boolean;
+  afterName?: ReactNode;
   testID: string;
 }) {
   const [chosen, setChosen] = useState<Suggestion | null>(offering);
   const [offer, setOffer] = useState(offering != null);
-  const found = chosen == null && !down ? suggestionsFor(address) : [];
+  const found = useMemo(
+    () => (chosen == null && !down ? suggestionsFor(address) : []),
+    [address, chosen, down],
+  );
+  const suggestions = useMemo<Suggested[]>(
+    () => found.map((one) => ({ key: one.name, title: one.name, line: one.address })),
+    [found],
+  );
 
   useReadOut(found.length > 0 ? say.suggestionsBelow(found.length) : null);
   const words = useCreditLanguage(credit);
 
   const fields = (
-    <GoogleVenueFields
+    <VenueFieldsView
       name={name}
       address={address}
       onName={onName}
@@ -587,7 +605,7 @@ export function VenueFields({
         setChosen(null);
         setOffer(false);
       }}
-      suggestions={found.map((one) => ({ key: one.name, title: one.name, line: one.address }))}
+      suggestions={suggestions}
       onSuggestion={(key) => {
         const one = found.find((each) => each.name === key);
         if (one == null) return;
@@ -616,6 +634,8 @@ export function VenueFields({
       {...(addressRef == null ? {} : { addressRef })}
       autoFocus={autoFocus}
       off={off}
+      listInSight={listInSight}
+      afterName={afterName}
       testID={testID}
     />
   );
@@ -633,13 +653,13 @@ function useCreditLanguage(language: CreditLanguage) {
 
 function VenueEdit(edit: EditProps) {
   const { event, start } = edit;
-  const eko = SUGGESTIONS[0];
+  const elsewhere = SUGGESTIONS[0];
   const sample = isCreditState(start)
     ? { name: '', address: CREDIT_TYPED[start] }
     : start === 'venueSuggestions'
-      ? { name: '', address: 'Eko Hot' }
-      : start === 'venueZone' && eko != null
-        ? { name: eko.name, address: eko.address }
+      ? { name: '', address: 'Ashcomb' }
+      : start === 'venueZone' && elsewhere != null
+        ? { name: elsewhere.name, address: elsewhere.address }
         : start === 'venueDown'
           ? { name: '', address: '12 Rua' }
           : { name: event.venue?.name ?? '', address: event.venue?.address ?? '' };
@@ -711,7 +731,7 @@ function VenueEdit(edit: EditProps) {
         zone={zone}
         onZone={setZone}
         down={down}
-        offering={start === 'venueZone' ? (eko ?? null) : null}
+        offering={start === 'venueZone' ? (elsewhere ?? null) : null}
         autoFocus={start === 'venueSuggestions' || isCreditState(start) || down}
         credit={creditLanguageOf(start)}
         testID="event.edit.venue"
@@ -831,6 +851,7 @@ function CurrencyEdit(edit: EditProps) {
   const refused = edit.start === 'currencyRefused';
   const [code, setCode] = useState(refused ? 'EUR' : edit.event.currency);
   const [refusal, setRefusal] = useState(refused);
+  const { t: translate } = useTranslation();
 
   return (
     <Shell
@@ -839,29 +860,35 @@ function CurrencyEdit(edit: EditProps) {
       onSave={() => (refused ? setRefusal(true) : edit.onSaved({ ...edit.event, currency: code }))}
       edit={edit}
     >
-      <CurrencyView
+      {refusal && (
+        <EventNotice tone="broken" words={translate('eventEdit.currencyInUse')} interrupts />
+      )}
+      <CurrencySearch
         code={code}
-        choices={currencyRows(edit.event.currency)}
-        refused={refusal}
+        rows={currencyRows(edit.event.currency)}
+        typedFirst={edit.start === 'currencyNoMatch' ? 'zzz' : ''}
         onPick={setCode}
+        testID="event.edit.currency"
       />
     </Shell>
   );
 }
 
-/** New event's search, list and empty line; the Edit uses the product's CurrencyView, and both match through currencyMatches. */
+/** New event's and the Currency edit's search, list and empty line, each row named as sc-190508 shows a currency, matched through currencyMatches. */
 export function CurrencySearch({
   code,
   rows,
+  typedFirst = '',
   onPick,
   testID,
 }: {
   code: string;
   rows: readonly { code: string; name: string }[];
+  typedFirst?: string;
   onPick: (code: string) => void;
   testID: string;
 }) {
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(typedFirst);
   const { shown, unmatched } = currencyMatches(rows, typed);
 
   useReadOut(unmatched == null ? null : say.noCurrency(unmatched));
@@ -889,7 +916,10 @@ export function CurrencySearch({
         </View>
       ) : (
         <Choices
-          items={shown.map((one) => ({ key: one.code, title: `${one.code} · ${one.name}` }))}
+          items={shown.map((one) => ({
+            key: one.code,
+            title: currencyShown(one.code) ?? one.code,
+          }))}
           on={code === '' ? null : code}
           onPick={onPick}
           testID={testID}
@@ -991,7 +1021,7 @@ function CoverEdit(edit: EditProps) {
   return (
     <Shell
       part="cover"
-      verb={W.useThisPhoto}
+      {...(photo && !event.photo ? { verb: W.useThisPhoto } : {})}
       changed={changed}
       failed={forbidden ? NOTE_WORDS.forbidden : null}
       onSave={() => {

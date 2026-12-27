@@ -40,6 +40,7 @@ import {
   startName,
   vendorPaid,
 } from './templates.ts';
+import { TEMPLATE_LIST_WORDS } from './templateListWords.ts';
 import { TEMPLATES_WORDS as W } from './templatesWords.ts';
 import './templates.css';
 
@@ -63,6 +64,7 @@ export function TemplatesPage({ event, state }: { event: SampleEvent; state: str
             first={sourceOf(state)}
             typeless={state === 'start_no_type'}
             margin={state === 'start_margin'}
+            deleted={state === 'start_deleted' ? 'london' : null}
           />
         )
       }
@@ -74,33 +76,43 @@ function StartFrom({
   first,
   typeless = false,
   margin = false,
+  deleted = null,
 }: {
   first: SourceId;
   typeless?: boolean;
   margin?: boolean;
+  /** sc-2016: a template deleted after the list loaded; the list loads again without it. */
+  deleted?: SourceId | null;
 }) {
   const navigate = useNavigate();
   const [picked, setPicked] = useState<SourceId>(first);
-  const source = SOURCES.find((one) => one.id === picked);
+  const listed = SOURCES.filter((one) => one.id !== deleted);
+  const source = listed.find((one) => one.id === picked);
   const preview = previewOf(picked, margin);
   const groups = typeless
     ? [
         {
           name: null,
-          sources: SOURCES.filter((one) => !one.template).sort((a, b) =>
-            (b.on ?? '').localeCompare(a.on ?? ''),
-          ),
+          sources: listed
+            .filter((one) => !one.template)
+            .sort((a, b) => (b.on ?? '').localeCompare(a.on ?? '')),
         },
-        { name: W.templates, sources: SOURCES.filter((one) => one.template) },
+        { name: W.templates, sources: listed.filter((one) => one.template) },
       ]
     : [
-        { name: W.weddings, sources: SOURCES.filter((one) => one.wedding) },
-        { name: W.otherEvents, sources: SOURCES.filter((one) => !one.wedding) },
+        { name: W.weddings, sources: listed.filter((one) => one.wedding) },
+        { name: W.otherEvents, sources: listed.filter((one) => !one.wedding) },
       ];
 
   return (
     <>
       <PageTitle title={W.startTitle} />
+      {deleted != null && (
+        <p className="bud-info" role="alert">
+          <Glyph name="info" size={16} weight={2.3} />
+          {TEMPLATE_LIST_WORDS.startDeleted}
+        </p>
+      )}
       <Columns
         left={
           <>
@@ -385,7 +397,7 @@ export function SaveTemplateDialog({
 }
 
 /** A template, drawn here: the product's icon set has none. */
-function TemplateMark() {
+export function TemplateMark() {
   return (
     <svg
       width={20}

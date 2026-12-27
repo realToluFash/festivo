@@ -12,7 +12,7 @@ const page = messages.slice(
 describe('Send pressed with the keys up on a phone (sc-32077, on qa3’s #117438)', () => {
   it('opens the check at its top, as the demo holds it, rather than scrolled past its sentence', () => {
     expect(page).toContain('view.current.checkAt = event.nativeEvent.layout.y;');
-    expect(page).toContain('y: Math.min(checkAt, Math.max(content - height, 0))');
+    expect(page).toContain('y: scrollTopAt({ top: checkAt, content, height })');
   });
 
   it('still keeps the end of the conversation in view when no check is open', () => {
@@ -23,8 +23,9 @@ describe('Send pressed with the keys up on a phone (sc-32077, on qa3’s #117438
   });
 });
 
-describe('A tall check on the tablet (sc-126757, qa5’s #135036)', () => {
-  it('opens at its foot, Send whole over the composer, as the pane demo does', () => {
-    expect(page).toContain('const heldAtTop = phone && checking;');
+describe('New message on the tablet (sc-184034)', () => {
+  it('uses the check position in the tablet stream as well as on the phone', () => {
+    expect(page).toContain('heldAtTop: checking,');
+    expect(page).toContain("holdAfter(hold.current, { kind: 'drag', kept: checking })");
   });
 });

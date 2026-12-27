@@ -183,8 +183,10 @@ def node_behind(config, node):
 
 def tool_folders():
     """What a worker's PATH carries ahead of the tools found by name: nvm's default node,
-    first so that no other node shadows it, and Maestro, which only a shell profile adds."""
-    found = [nvm_node(), pathlib.Path("~/.maestro/bin").expanduser()]
+    first so that no other node shadows it, Maestro, which only a shell profile adds, and
+    Docker.app's CLI, which only its installer's shell profile line adds."""
+    found = [nvm_node(), pathlib.Path("~/.maestro/bin").expanduser(),
+             pathlib.Path("~/.docker/bin").expanduser()]
     return [str(folder) for folder in found if folder and folder.is_dir()]
 
 
@@ -505,7 +507,7 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
     missing = [key for key in ("model", "effort") if not defaults.get(key)]
     if missing:
         errors.append(f"no default {' or '.join(missing)} in {path()}: defaults.model and "
-                      "defaults.effort, claude-opus-5-5 and medium unless the owner chose "
+                      "defaults.effort, claude-opus-5-6 and medium unless the owner chose "
                       "otherwise")
     if config.get("onVersionDrift") not in (None, "warn", "stop"):
         errors.append(f"onVersionDrift is {config['onVersionDrift']!r} in {path()}: "

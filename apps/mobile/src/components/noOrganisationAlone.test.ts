@@ -60,7 +60,7 @@ describe('Settings opened from no organisation (sc-75471)', () => {
 
   it('has no tab bar and no sidebar', () => {
     expect(frame).toMatch(
-      /const floatingTabs = framed && kind === 'phone' && inEvent == null && !openedFromNone;/u,
+      /const floatingTabs =\s*framed &&\s*kind === 'phone' &&\s*inEvent == null &&\s*!openedFromNone &&\s*\(!hidePhoneTabs \|\| standIn != null\);/u,
     );
     expect(frame).toMatch(/const sideCard = framed && kind === 'tabletLandscape';/u);
     expect(frame).toMatch(/const sidebar = sideCard && !openedFromNone;/u);
@@ -69,7 +69,7 @@ describe('Settings opened from no organisation (sc-75471)', () => {
   it('sits on its side in its card on the grey ground, alone there as the demo draws it', () => {
     expect(frame).toMatch(/style=\{\[styles\.root, sideCard && side\.chrome\]\}/u);
     expect(frame).toMatch(
-      /styles\.column, sideCard && side\.card, sideCard && !sidebar && side\.alone\]/u,
+      /styles\.column,\s*styles\.besideRow,\s*sideCard && side\.card,\s*sideCard && !sidebar && side\.alone,?\s*\]/u,
     );
     expect(read('src', 'demo', 'settings', 'Frame.tsx')).toMatch(
       /side\.card, fromNone != null && side\.alone\]/u,

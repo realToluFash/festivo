@@ -1,5 +1,10 @@
 import { STAFF_RULES_MAXIMUM, type StaffBriefing, type StaffEntry } from '@soirely/api-client';
-import { briefingNote, fitRules as fitHouseRules, rulesCount } from '@soirely/domain';
+import {
+  type BriefingNote,
+  briefingNote,
+  fitRules as fitHouseRules,
+  rulesCount,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const BRIEFING_STATES: readonly StaffBriefing[] = ['read', 'sent', 'changed', 'none'];
@@ -25,13 +30,18 @@ export function countLine(text: string, t: TFunction): { words: string; limit: b
 }
 
 /** Why there is nothing to send, where one applies: no shift first, then no number. */
-export function noteOf(one: StaffEntry, t: TFunction, finished = false): string | null {
-  const note = briefingNote(one, finished);
-  if (note === 'stopped') return t('staffText.stopped');
-  if (note === 'held') return t('staffText.held');
-  if (note === 'waits') return t('staffText.waits', { time: one.linkText?.until ?? '' });
+export function noteOf(
+  one: StaffEntry,
+  t: TFunction,
+  finished = false,
+): { kind: BriefingNote; line: string } | null {
+  const kind = briefingNote(one, finished);
+  if (kind == null) return null;
+  if (kind === 'waits')
+    return { kind, line: t('staffText.waits', { time: one.linkText?.until ?? '' }) };
+  if (kind === 'stopped' || kind === 'held') return { kind, line: t(`staffText.${kind}`) };
 
-  return note == null ? null : t(`briefing.${note}`);
+  return { kind, line: t(`briefing.${kind}`) };
 }
 
 /** Everyone with a shift, in roster order. */

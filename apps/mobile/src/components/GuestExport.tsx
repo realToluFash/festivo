@@ -27,6 +27,7 @@ import type { LayoutKind } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { CappedWholeWords, MeasuredWords, Title } from './Title.tsx';
@@ -45,6 +46,7 @@ export function ExportButton({
   onPress,
   ref,
   measured = false,
+  focusable = !measured,
 }: {
   kind: LayoutKind;
   offline: boolean;
@@ -52,6 +54,7 @@ export function ExportButton({
   ref?: Ref<ViewInstance> | undefined;
   /** A hidden copy that is only measured, so it carries no test ids (sc-71821). */
   measured?: boolean;
+  focusable?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -59,7 +62,7 @@ export function ExportButton({
     return (
       <View
         style={[styles.offline, kind === 'phone' && styles.offlinePhone]}
-        accessible
+        accessible={focusable}
         accessibilityLabel={t('guestExport.needsConnection')}
         testID={measured ? undefined : 'guests.export.offline'}
       >
@@ -83,6 +86,7 @@ export function ExportButton({
       height={tokens.sizeHit}
       full={false}
       grows
+      focusable={focusable}
       onPress={onPress}
       {...(measured ? {} : { testID: 'guests.export' })}
     />
@@ -130,6 +134,7 @@ function useExport(props: ExportProps, live: boolean) {
   const scope = exportScope(asked, props.inView.length);
   const file = exportFileName(t, props.event, props.now, format);
   const busy = making === 'preparing';
+  const sendingSaid = useSendingWords(busy ? t('guestExport.preparing') : undefined);
   const round = useRef(0);
 
   useEffect(() => {
@@ -170,6 +175,8 @@ function useExport(props: ExportProps, live: boolean) {
       setRefused(shared === 'dropped');
       return;
     }
+    await sendingSaid();
+    if (round.current !== mine) return;
     props.onShare();
     await sheetsGone();
     // The share sheet says nothing back the app can trust, so whatever it does, nothing is shown.
@@ -235,7 +242,8 @@ function useExport(props: ExportProps, live: boolean) {
         {t('guestExport.safety')}
       </Text>
       <Pill
-        label={busy ? t('guestExport.preparing') : t('guestExport.share')}
+        label={t('guestExport.share')}
+        busyLabel={t('guestExport.preparing')}
         busy={busy}
         onPress={() => void share()}
         testID="guests.export.share"

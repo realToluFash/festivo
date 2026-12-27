@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { QuietButton } from '../../components/Buttons.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -16,34 +16,45 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { SAMPLE_RETRY_AFTER, limitEndsAt, stillLimited } from '../askLimited.ts';
 import {
   type Ask,
+  type FirstToEnd,
   LW,
   type LimitState,
   type Owners,
   type Refusal,
-  SAMPLE,
   type Way,
   answerOf,
   endOf,
   mayAsk,
+  notSentLine,
   planWayOf,
   refusalOf,
   refusedOn,
 } from './limitRules.ts';
+import { PLAN_NAME } from './planLift.ts';
 
 const SENDING_MS = 900;
 const LINES_FLOOR = 140;
 const GLYPH_ROW = 26;
 
 /** sc-3930 in the app: a bottom sheet on a phone, a centred dialog on a tablet either way round, over the screen it was met on. */
-export function LimitReachedScreen({ limit, role, ask }: LimitState) {
+export function LimitReachedScreen({
+  limit,
+  role,
+  ask,
+  override,
+  firstToEnd,
+  limited = false,
+  on = 'free',
+}: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
   const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, override, firstToEnd, on);
   const opener = useRef<ScreenReaderTarget>(null);
   const close = () => {
     setOpen(false);
@@ -62,7 +73,7 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
         <DemoOnly
           title={
             told ??
-            `Role: ${role === 'manage' ? 'billing.manage' : 'anyone else'}. In the app no refusal says where plans are changed.`
+            `Role: ${role === 'manage' ? 'billing.manage' : 'anyone else'}. Plan: ${PLAN_NAME[on]}. In the app no refusal says where plans are changed.`
           }
         >
           {!open && (
@@ -86,6 +97,7 @@ export function LimitReachedScreen({ limit, role, ask }: LimitState) {
           refusal={refusal}
           role={role}
           start={ask}
+          limited={limited}
           tell={setTold}
           onBack={close}
         />
@@ -98,18 +110,26 @@ function LimitRefusal({
   refusal,
   role,
   start,
+  limited,
   tell,
   onBack,
 }: {
   refusal: Refusal;
   role: LimitState['role'];
   start: Ask;
+  /** Opens past the hourly limit, its line already naming the minute (sc-171229). */
+  limited: boolean;
   tell: (words: string) => void;
   onBack: () => void;
 }) {
   const planWay = planWayOf(refusal, role);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
+  const [opened] = useState(Date.now);
+  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitEndsAt(opened) : null));
+  const [first] = useState(() =>
+    limited ? answerOf(false, owners, SAMPLE_RETRY_AFTER, opened) : start,
+  );
   const [linesHeight, setLinesHeight] = useState(0);
   const [titleLine, setTitleLine] = useState(0);
 
@@ -142,6 +162,7 @@ function LimitRefusal({
         onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.raised != null && <Text size={15.5}>{refusal.raised}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
             {refusal.figure}
@@ -154,14 +175,19 @@ function LimitRefusal({
           </Text>
         </View>
         {refusal.ways.map((way) => (
-          <WayPast key={way} way={way} tell={tell} />
+          <WayPast key={way} way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
         ))}
+        {planWay != null && refusal.plan?.line != null && (
+          <Text size={15.5}>{refusal.plan.line}</Text>
+        )}
         {planWay === 'inApp' && (
           <Text size={15} weight="medium">
             {LW.inApp}
           </Text>
         )}
-        {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
+        {planWay === 'ask' && (
+          <AskOwner start={first} offline={offline} owners={owners} limitUntil={limitUntil} />
+        )}
       </SheetScrollView>
       <Pill
         label={refusal.back}
@@ -182,20 +208,34 @@ function LimitRefusal({
             onPress={() => setOwners(owners === 'one' ? 'several' : 'one')}
             testID="demo.limit.owners"
           />
+          <QuietButton
+            label={limitUntil != null ? 'Past the hourly limit: on' : 'Past the hourly limit: off'}
+            onPress={() => setLimitUntil(limitUntil != null ? null : limitEndsAt(Date.now()))}
+            testID="demo.limit.limited"
+          />
         </DemoOnly>
       )}
     </View>
   );
 }
 
-function WayPast({ way, tell }: { way: Way; tell: (words: string) => void }) {
+function WayPast({
+  way,
+  firstToEnd,
+  tell,
+}: {
+  way: Way;
+  firstToEnd: FirstToEnd | null;
+  tell: (words: string) => void;
+}) {
   if (way === 'goLive') {
-    const { date, time } = endOf(SAMPLE.firstToEnd.endsAt, SAMPLE.firstToEnd.timeZone);
+    if (firstToEnd == null) return null;
+    const { date, time } = endOf(firstToEnd.endsAt, firstToEnd.timeZone);
     return (
       <View style={styles.inset}>
         <Glyph name="clock" size={16} ink={tokens.colorInk} weight={2.2} />
         <Text size={15} style={styles.grow}>
-          {LW.goLive(SAMPLE.firstToEnd.name, date, time)}
+          {LW.goLive(firstToEnd.name, date, time)}
         </Text>
       </View>
     );
@@ -239,8 +279,18 @@ function WayPast({ way, tell }: { way: Way; tell: (words: string) => void }) {
   );
 }
 
-/** Ask an owner in its four states: sending keeps the label and sends nothing more, sent replaces the button, Not sent keeps it. */
-function AskOwner({ start, offline, owners }: { start: Ask; offline: boolean; owners: Owners }) {
+/** Ask an owner in its four states: sending keeps the label and sends nothing more, sent replaces the button, Not sent keeps it, with the minute when past the hourly limit (sc-171229). */
+function AskOwner({
+  start,
+  offline,
+  owners,
+  limitUntil,
+}: {
+  start: Ask;
+  offline: boolean;
+  owners: Owners;
+  limitUntil: number | null;
+}) {
   const [ask, setAsk] = useState<Ask>(start);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -249,10 +299,15 @@ function AskOwner({ start, offline, owners }: { start: Ask; offline: boolean; ow
   function press(): void {
     if (!mayAsk(ask)) return;
     setAsk({ now: 'sending' });
-    timer.current = setTimeout(() => setAsk(answerOf(offline, owners)), SENDING_MS);
+    timer.current = setTimeout(() => {
+      const now = Date.now();
+      const retryAfter = limitUntil == null ? null : stillLimited(limitUntil, now);
+      setAsk(answerOf(offline, owners, retryAfter, now));
+    }, SENDING_MS);
   }
 
   if (ask.now === 'sent') return <DoneLine text={LW.sent[ask.owners]} size={14.5} />;
+  const notSent = notSentLine(ask);
 
   return (
     <View style={styles.ask}>
@@ -264,8 +319,25 @@ function AskOwner({ start, offline, owners }: { start: Ask; offline: boolean; ow
         onPress={press}
         testID="demo.limit.ask"
       />
-      {ask.now === 'notSent' && (
-        <ReadOutAlertLine text={LW.notSent} small testID="demo.limit.notSent" />
+      {notSent != null && (
+        <ReadOut
+          words={notSent}
+          interrupts
+          accessibilityRole="alert"
+          style={styles.notSent}
+          testID="demo.limit.notSent"
+        >
+          <View style={styles.notSentMark}>
+            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
+          </View>
+          <Text
+            size={13.5}
+            weight="semibold"
+            style={[styles.grow, styles.notSentLine, styles.broken, styles.figures]}
+          >
+            {notSent}
+          </Text>
+        </ReadOut>
       )}
     </View>
   );
@@ -330,4 +402,8 @@ const styles = StyleSheet.create({
   },
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ask: { gap: 6 },
+  notSent: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  notSentMark: { paddingTop: 1 },
+  notSentLine: { lineHeight: 13.5 * 1.4 },
+  broken: { color: tokens.colorBroken },
 });

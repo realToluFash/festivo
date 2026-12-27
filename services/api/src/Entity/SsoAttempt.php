@@ -44,6 +44,10 @@ class SsoAttempt
     #[ORM\Column(type: Types::STRING, length: 128, nullable: true)]
     private ?string $clientChallenge;
 
+    /** Proves who asks to delete their account: it opens no account for somebody without one (sc-206806). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $forDeletion;
+
     public function __construct(
         SsoProvider $provider,
         ?User $startedBy,
@@ -53,7 +57,9 @@ class SsoAttempt
         string $codeVerifier,
         DateTimeImmutable $expiresAt,
         ?string $clientChallenge = null,
+        bool $forDeletion = false,
     ) {
+        $this->forDeletion = $forDeletion;
         $this->clientChallenge = $clientChallenge;
         $this->id = Uuid::v7();
         $this->provider = $provider;
@@ -77,6 +83,11 @@ class SsoAttempt
     public function getClientChallenge(): ?string
     {
         return $this->clientChallenge;
+    }
+
+    public function isForDeletion(): bool
+    {
+        return $this->forDeletion;
     }
 
     public function getStartedBy(): ?User

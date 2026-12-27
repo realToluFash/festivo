@@ -15,14 +15,18 @@ npm run ios --workspace @soirely/mobile   # the bundler, in Expo Go on the simul
 just qa-mobile sign-in                    # a flow, by file name
 ```
 
+Maestro must be 2.11.0 or later: 2.8.0's iOS driver never starts under Xcode 26.6 and
+iOS 26.5. `node scripts/qa-env.mjs setup` stops on a missing or older one and prints the
+install line; the minimum lives in `MAESTRO_MINIMUM` there.
+
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
 ## A TalkBack pass
 
 Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
-turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
-read it with the harness instead, which keeps TalkBack on:
+turns TalkBack off or resets its focus, and `input tap` skips touch exploration, so focus
+never moves. Drive and read it with the harness instead, which keeps TalkBack on:
 
 ```sh
 node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
@@ -30,6 +34,44 @@ node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
 node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
+
+`talkback touch` takes the point as the screen shows it, and turns it itself on a phone or tablet
+on its side, such as Soirely_QA_Phone after `wm user-rotation lock 1` or Soirely_QA2_Tablet.
+
+`said` reads TalkBack's speech from logcat, on a phone and on a tablet alike, in TalkBack 17's
+quoted `Speaking fragment text="…",` as well as the older unquoted form. It prints nothing until TalkBack logs its speech, which it does not at its default level.
+Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` does it.
+
+Expo Go has none of the app's own native modules (`apps/mobile/modules`), so there the app cannot
+tell where TalkBack's focus is and never moves it off a control that goes, such as the send
+countdown's Cancel at 0. Check where focus goes on a release build
+(`node .qa/bin/qa-env.mjs release`, with `--android` on the Mac).
+
+Maestro waits for animations to settle around a tap, so a tap during a running animation (the
+send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
+animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
+`talkback` or `adb` instead; `checks/qa7-sc147622-release-countdown-up` is the example.
+
+## A scan on the Android emulator
+
+The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
+wall. Put the guest's code on it and point the camera there (`sc60684-scan-seat.yaml`, a standalone
+flow run with `qa-env.mjs maestro`, runs after this):
+
+1. In the AVD's `config.ini`, set `hw.camera.back = virtualscene` and restart the emulator.
+   Set it back to `emulated` afterwards.
+2. Render the guest's `guests.check_in_code` as a PNG QR (BaconQrCode in the api container
+   gives an SVG; any renderer will do).
+3. `adb -s <serial> emu virtualscene-image wall <absolute path>.png`. A relative path, or
+   none, turns the camera black until the scanner is reopened. A blank white PNG clears it
+   between scans.
+4. Point the camera at the poster over gRPC (`adb emu grpc 8574`, token `grpc.token` in
+   `$XDG_RUNTIME_DIR/avd/running/pid_<pid>.ini`): `setPhysicalModel` POSITION
+   `-1.557 0.32 4.016` and ROTATION `0 -150 0`. The jump reads as a shake and opens Expo
+   Go's menu once; close it.
+5. TalkBack's read-out of the result shows as a `TYPE_ANNOUNCEMENT` in
+   `adb shell uiautomator events`.
 
 ## Shared flows
 
@@ -48,6 +90,7 @@ screenshot. `shared-flows-chained-*` run them one after another, as a batch woul
 | `return-home`              | Home                               | none                         |
 | `switch-organisation`      | Home, in the organisation `ORG`    | none                         |
 | `time-zone-typed`          | Find your time zone, `QUERY` typed | none                         |
+| `open-password-row`        | what `OPENS` names, from Security  | none                         |
 
 `release-sign-in` is the one for a release build (`com.soirely.app`), where there is no
 Expo Go and no `return-home`: it launches the app, signs in as `EMAIL` with `PASSWORD` only if
@@ -150,8 +193,12 @@ A check is written like a flow, and also:
   account's address where the string has `{{email}}`.
   A server message has no `{{t:}}` key, and a key with a formatted placeholder such as
   `{{count, number}}` is not filled in, so match those in all four languages, values written
-  in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
-  `services/api/translations/messages.*.json` or the app's locale files.
+  in: `'(?:That code did not work|Ese código no ha funcionado|…)\.'`, from
+  `services/api/translations/errors.*.json`, `messages.*.json` there or the app's locale files.
+  Match the whole message, never its start and `.*`, which can also match one of the app's strings.
+  `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
+  English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
+  rule are listed in `english-baseline.txt`, and a new one is never added there.
 - **Subflows may sit in `checks/<story>/`, and are not localised.** Only the check itself
   has its `{{t:}}` filled in, so a subflow there matches by id, and any `{{t:}}` text goes in
   the check that calls it.
@@ -177,6 +224,76 @@ A check that needs one request held, not the whole API, runs with `QA_API_URL` p
 which holds requests of that method (GET unless told) whose path matches, and names the command in its header.
 With `--status <code>` or `--body <file>` it answers those requests itself, a failure or an
 edited copy of the API's answer, instead of forwarding them.
+A check that changes the answer part way through sets it on the running proxy with
+`GET ${QA_API_URL}/__qa/mode/<off|status:<code>|delay:<ms>|answer:<ms>|reset>` (`sc87600/mode.js` does), and
+puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory. `answer:<ms>` forwards the request at once and holds only
+the response, for a request the API must receive before the screen moves on (a Cancel sent while a
+send is counting down).
+A check that switches the whole API between pass, delay, drop and an error status runs
+against the stack's own proxy: `qa-env.mjs proxy start` (port 13491 up by the stack's offset; `stop`, `status`),
+then `qa-env serve` again, which points the app at the proxy while it runs, and the flow calls `${PROXY_URL}/__qa/mode/<off|delay:<ms>|drop|status:<code>>`
+(`sc134695-*.yaml` do).
+A check that needs each of several requests answered its own way queues them with
+`GET ${QA_API_URL}/__qa/holds/<spec,…>`, one spec per matching request in turn: `<ms>` forwards it at once
+and holds the response, `pre<ms>` holds it before forwarding, `held` forwards it and holds the
+response until `GET ${QA_API_URL}/__qa/release`, `status:<code>` answers it with that status itself,
+`drop` never forwards or answers it;
+once the queue is used up the proxy holds as before, and `/__qa/holds/` empties it (the
+`onFlowComplete` of `checks/qa1-sc182335-*.yaml` does). `GET ${QA_API_URL}/__qa/sleep/<ms>` answers
+after that long without asking the API, for a check to wait while a request is held.
+`GET ${QA_API_URL}/__qa/held` answers `{"held": <answers held until release>, "queued": <specs left>}`, for a check
+to assert the request it meant to hold was held (`checks/qa1-sc191004-held.yaml` does).
+`GET ${QA_API_URL}/__qa/reads/<status:<code>|drop|off>` fails the GETs matching `--reads <regex>`
+(the event's messages and conversations by default) only while a request the queue held or
+dropped is still open, and forwards them otherwise, for a reread that cannot reach Soirely. `GET ${QA_API_URL}/__qa/reset` puts the mode, the queue and the reads
+back and releases what is held, and is what a check calls at its start and in its `onFlowComplete`
+(`checks/qa1-sc185392-*.yaml` do).
+
+A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
+`QA_API_URL` pointed at
+`node scripts/qa-fixture-proxy.mjs --target <api url> --fixture <file.json> --endpoint "GET <path-regex>" [--endpoint …] [--active <name>]`,
+which answers the matched requests from the fixture file (`{"<name>": {"status", "body", "delay", "drop"}}`)
+and forwards the rest untouched. A check moves the screen through states on the running proxy with
+`GET ${QA_API_URL}/__ctl?fixture=<name>` (or `POST /__ctl` with `{"fixture": …, "status": …, "body": …,
+"delay": ms, "drop": true}`), `?reset` returns to the first fixture, and a bare `GET /__ctl` reports the
+state. It reaches any fixture's answer, a status 100–599, a body, a delay in ms, or a dropped connection;
+an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
+slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
+
+A count of first taps while the guest list is held runs `qa1-sc200735-count` with `QA_API_URL` pointed at
+`node scripts/qa-guest-list-proxy.mjs <api url> <port> <log file>`. The flow sets each launch's delay and
+answer (the real list or a 500) at `/ctl`, and the proxy logs when each list was asked for and answered,
+beside the flow's `TRIAL` and `TOTAL` lines.
+
+#### Messages with an unusable event time zone (sc-186366)
+
+On your QA stack, seed the sent item at `2026-11-05T23:50:00Z` and its first guest open at
+`2026-11-06T00:05:00Z`. Keep the event's stored zone valid. Save the successful signed-in
+`GET /api/events/$EVENT_ID` JSON response from that stack to a local scratch file.
+Set `EVENT_RESPONSE` to that file, `ZONE_FIXTURES` to a scratch output path, and `QA_API` to the
+stack's API URL. Set `QA_API_URL` to `http://127.0.0.1:<free port>`.
+
+```sh
+jq -e '
+  select(.event.id == $id) |
+  {
+    invalid: {body: (. | .event.timeZone = "Invalid/Zone")},
+    "null": {body: (. | .event.timeZone = null)},
+    omitted: {body: (. | del(.event.timeZone))}
+  }
+' --arg id "$EVENT_ID" "$EVENT_RESPONSE" > "$ZONE_FIXTURES"
+node scripts/qa-fixture-proxy.mjs --target "$QA_API" --fixture "$ZONE_FIXTURES" \
+  --endpoint "GET ^/api/events/$EVENT_ID$" --active invalid --port "${QA_API_URL##*:}"
+```
+
+Leave the proxy running. Start the app with the QA harness using the same `QA_API_URL`
+environment variable for `android --clear` (or `ios --clear`) and any `maestro` run.
+With the device in Asia/Tokyo, open the event's Messages. Check for 23:50 under the 5 November
+divider and 00:05 for the same guest in both the conversation and **Who it reached**.
+Switch with `curl --fail --silent --output /dev/null "$QA_API_URL/__ctl?fixture=null"`
+and then `fixture=omitted`. Cold-start Expo Go before reading each variant so Messages
+fetches the new event response. Stop the fixture proxy and restart Metro with `QA_API_URL`
+unset after the pass.
 
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`
@@ -212,7 +329,8 @@ and wait out the unhealthy status a long pause leaves before `up --wait`, which 
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
 unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
-landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below),
+and so is `sc19104-ios-pad-sections`.
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -220,6 +338,16 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
+check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
+types (`to=on` brings them back). A check that asks `to=off` asks `to=on` in its
+`onFlowComplete`, so the checks after it keep the keys. For a focused field that must stay
+keyboard-free while typing, pass the URL-encoded text as well, for example
+`ASK: /keys?to=off&text=Gates%20open%20at%20five.` (sc-167478). This sends the text as hardware
+keystrokes after iOS has had time to attach the keyboard. It accepts 1–32 ASCII letters, spaces
+and periods on an English hardware layout. Keep the flow's separate Android `inputText` step.
+On Android `/keys` answers `keys: null` and changes nothing. On iOS the harness logs when it
+answered the switch and how long it took.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
@@ -310,6 +438,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
 
 ## Writing one
 
+- **Before adding a `qaN-` check, look for one that already shoots that screen** and run it
+  with its variables. `checks/qa2-sc197123-roster` with `N=<state>` shoots any seeded event's
+  phone roster; a second near-copy with other variables and other scrolling only leaves the
+  next tester two flows to choose between.
 - **Target `testID`, never prose.** A flow that taps `"Sign in"` taps whichever "Sign in"
   it finds first and breaks in Spanish. Add a `testID` to the control instead and tap that.
 - **Take a screenshot at every state worth reporting**, named and nothing else:
@@ -360,6 +492,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
 - **On Android, `hideKeyboard` presses Back.** With the keys already down it leaves the screen,
   and on a form with unsaved changes that opens Discard your changes?. Put the keys away on a
   form only while they are up, through `keys-away.yaml`, and never as a precaution before a tap.
+- **After a cold start the first tap on a Security row can be lost.** Tap it in a `repeat`
+  `while: notVisible:` on what it opens, as `open-password-row.yaml` does for the Password row
+  (`OPENS` is the testID the row opens); a check that opens that row calls it, bar `checks/sc28122-pw-*.yaml`,
+  which tap it inside their own repeat (sc-74820).
 - **Expo Go is the app**, so `appId` is `host.exp.Exponent` and the flow opens the project
   with `openLink`. A standalone build would use `com.soirely.app` and `launchApp`. On Android
   the package is `host.exp.exponent`, in lower case. Write iOS's: `qa-env.mjs maestro --android`
@@ -395,7 +531,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   landscape and `LANDSCAPE_LEFT` portrait. `batch/reset.yaml` asks the harness for `/portrait`, which reads
   `wm size` and turns such a display to real portrait, so every check there starts in
   portrait. A check's own `setOrientation` is still swapped: pass `ORIENT=LANDSCAPE_LEFT` for
-  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there), and a
+  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there,
+  `checks/sc19104-ios-pad-sections.yaml` `ORIENT=PORTRAIT`), and a
   hard-coded `setOrientation: PORTRAIT` (`checks/sc19212-regression-upright.yaml`,
   `checks/sc16389-upright.yaml`, the turn back at the end of the landscape checks) leaves the
   tablet in landscape until the next check's reset. A `--cold` run skips the reset, so its
@@ -425,6 +562,37 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
   `sc4235/_q1-out` is the Sign out they share.
+- **The `qa1-sc196770-*` flows are sc-196770's qa1 Change guest checks**, a hand run on the
+  Android release build (`com.soirely.app`), one at a time with
+  `node scripts/qa-env.mjs maestro <name> --android`, not a batch: `open` and `reader` launch
+  the app and sign in themselves. Run `open` (`EMAIL`, `PASSWORD`, `CHANGE`, the account
+  language's Change guest) first; it leaves Who is this? open on Alba's conversation. Then
+  `pick` (`QUERY`), or `close` (none), or `drag` and `flick` (`CHANGE`, `QUERY`), each from the
+  state `open` leaves, so run `open` again before the next. `reader` (`EMAIL`, `PASSWORD` of a
+  reader account) stands alone.
+- **The `qa3-sc3894-*` flows are sc-3894's qa3 Move checks**, run one at a time on iPhone and
+  iPad with `ORIENT` and a screenshot prefix `P`. `move` (`EV`, `ITEM`, `PLACE`, `LIST`, and the
+  optional `DO`/`TARGET`, `OFF`, `LIVE`, `CONFIRM`/`AFTER`, `UNDO`/`UDO`/`UTARGET`/`UOFF`/`UAFTER`
+  its header lists) needs `EMAIL`, `PASSWORD` and `API_URL` for the colleague in
+  `qa3-sc3894/elsewhere.js`, and puts the API back up when it ends. `readonly` (`EV`, `ITEM`)
+  runs signed in as a can_view member. `demo` and `demo-undo` shoot the `move_` states of
+  `/demo/night` and need no account.
+- **`checks/qa3-sc196444-near-end-held` is sc-196444's qa3 near-end check** (`EV`, `METRO_URL`,
+  Expo Go): it scrolls Messages to its end, drags back a short way, and shoots `near-end-early`
+  and, once the event header has settled, `near-end-settled`, for a person to compare.
+- **The `qa2-sc197123-*` flows are sc-197123's qa2 phone Staff roster checks**, run one at a time.
+  `roster` (`EVENT`, a seeded event, and a screenshot prefix `N`) shoots four screens of its
+  roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
+  `/--/`, `END`, the text of the row to end on, and `P` and `K` for the shots' names) shoots the
+  heading and that row.
+- **The `qa4-sc198028-*` flows are sc-198028's qa4 phone Staff checks** (`METRO_URL`, Expo Go),
+  run one at a time. `controls` (`EVENT`) opens Assistant, the bell and Back from Staff.
+  `retry` (`EVENT`, `QA_API_URL` pointing at `scripts/qa-slow-proxy.mjs` with
+  `--path '^/api/events/[^/]+/staff$' --delay 0`) fails the roster, then Try again recovers it.
+  `scroll` (`ROUTE`, `END`, `P`, `K`) scrolls to the row `END` and back with the controls held.
+  `state` (`ROUTE`, `WAIT` as `staff.empty` or `staff.failed`, `P`, `K`) shoots one roster state.
+- **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
+  event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
   `xcrun simctl ui <device> content_size` at `accessibility-extra-extra-large` or larger
   before the batch, its sign-in types the password into the email field (`--cold`) or misses

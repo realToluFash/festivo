@@ -111,6 +111,12 @@ final class RunOutTest extends ServiceTestCase
         $line = Iter\search(Type\vec(Type\mixed_dict())->coerce($summary['kitchen']), static fn (array $one): bool => 'chicken' === $one['key']) ?? self::fail('no kitchen line');
         self::assertSame(['runOut', 2, null], [$line['state'], $line['waiting'], $line['course']]);
         self::assertSame(['kind' => 'runOut', 'waiting' => 2, 'item' => ['key' => 'chicken', 'name' => 'Chicken']], Dict\select_keys($this->runOutAlert() ?? self::fail('no alert'), ['kind', 'waiting', 'item']));
+
+        self::assertSame(0, $this->queueKitchen(), 'the queue counts a wait for a choice as How it\'s going does, not on the kitchen');
+
+        $this->replace('chicken', 'beef', 'Bola Ade');
+        $this->itemState('beef', 'preparing');
+        self::assertSame(1, $this->queueKitchen(), 'a guest held on a Preparing item still waits on the kitchen');
     }
 
     #[Test]
@@ -147,6 +153,49 @@ final class RunOutTest extends ServiceTestCase
         $this->arrive('Ese Ugo');
         self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Ese Ugo')), 'a later bulk choice replaces the standing one');
         self::assertSame(['grilled fish', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Bola Ade')), 'guests already changed keep theirs');
+    }
+
+    #[Test]
+    public function runningOutOfTheStandingSubstituteIsAcceptedAndEndsTheStandingChoice(): void
+    {
+        $this->flag('Adaeze Obi', ['peanuts']);
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', 'beef');
+        $raised = $this->alertOn('chicken')['id'] ?? self::fail('no alert');
+
+        $this->itemState('beef', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame('runOut', $this->item('beef')['state']);
+        self::assertNull($this->item('chicken')['standing'], 'running out of Beef ends Serve Beef');
+        self::assertNotContains('beef', Vec\map(Type\vec(Type\mixed_dict())->coerce($this->panel('chicken')['choices']), static fn (array $one): mixed => $one['key']));
+        self::assertSame(['beef'], $this->orderOf('Bola Ade')['waitingForChoice'], 'a guest already changed to Beef keeps it and waits on it');
+        self::assertSame(1, $this->alertOn('beef')['waiting'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+        $this->arrive('Chidi Eze');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['chicken'], $this->orderOf('Chidi Eze')['waitingForChoice'], 'a late arrival waits for a choice');
+        self::assertNotSame($raised, $this->alertOn('chicken')['id'] ?? null, 'and raises the alert again');
+
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'beef', 'expected' => null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertNull($this->item('chicken')['standing'], 'Mark available again on Beef leaves it ended');
+    }
+
+    #[Test]
+    public function aStandingServeWithoutOutlastsAnotherItemRunningOut(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', null);
+
+        $this->itemState('beef', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $standing = Type\mixed_dict()->coerce($this->item('chicken')['standing']);
+        self::assertSame([null, false], [$standing['with'], $standing['ask']]);
     }
 
     #[Test]
@@ -297,6 +346,38 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
+    public function runOutAgainListsOnlyTheGuestsChangedSinceAndAnEarlierReplacementIsFinal(): void
+    {
+        $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', 'beef', 'Adaeze Obi');
+        $this->replace('chicken', 'beef', 'Bola Ade');
+        self::assertSame(['Adaeze Obi', 'Bola Ade'], $this->changed('chicken'));
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'chicken', 'expected' => null]);
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:10:00Z'));
+        $this->itemState('chicken', 'runOut');
+        self::assertSame([], $this->changed('chicken'), 'nobody is changed yet in this run-out');
+
+        foreach (['grilled fish', null] as $with) {
+            $this->replace('chicken', $with, 'Adaeze Obi');
+            self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Adaeze Obi')), 'nothing changed');
+
+        $this->replace('chicken', 'grilled fish');
+        self::assertSame(1, $this->last()['changed'], 'a bulk choice reaches only the guest waiting now');
+        self::assertSame(['Chidi Eze'], $this->changed('chicken'));
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Bola Ade')), 'guests changed earlier keep theirs');
+
+        $this->replace('chicken', 'beef', 'Chidi Eze');
+        self::assertSame(200, $this->statusCode(), 'a choice of this run-out is made again ' . Json\encode($this->last()));
+    }
+
+    #[Test]
     public function bringAfterOnARunOutItemPassesTheCheckAndOwesWhateverIsChosen(): void
     {
         $this->arrive('Adaeze Obi');
@@ -365,6 +446,19 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
+    public function runOutHasNoUndo(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $item = $this->item('chicken');
+
+        $this->post('/undo', ['subject' => Type\string()->coerce($item['id']), 'expected' => ['item' => 'runOut']]);
+        $this->assertRefused(409, ErrorCode::Conflict->type());
+        self::assertSame('runOut', $this->item('chicken')['state']);
+    }
+
+    #[Test]
     public function aChoiceNamingAnItemNotOfTheCourseARunOutItemOrAGuestItNeverReachedIsRefused(): void
     {
         $this->arrive('Adaeze Obi');
@@ -387,7 +481,7 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
-    public function aKeptBringAfterOnAnItemAReplacementHasTakenThePlaceOfIsRefusedAsRunOut(): void
+    public function aKeptBringAfterOnAnItemAReplacementHasTakenThePlaceOfNamesThePlateAndWhatWasServedInstead(): void
     {
         $this->arrive('Adaeze Obi');
         $this->fire();
@@ -399,9 +493,28 @@ final class RunOutTest extends ServiceTestCase
 
         $this->put('/trays/' . Type\string()->coerce($tray['id']) . '/marks', ['plateId' => $plate, 'item' => 'chicken', 'mark' => 'bringAfter']);
         $this->assertRefused(409, ErrorCode::ServiceChanged->type());
-        self::assertSame([['item' => 'chicken', 'state' => 'runOut']], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['item', 'state'])));
+        self::assertSame(
+            [['plateId' => $plate, 'guestId' => $this->guests['Adaeze Obi']->getId()->toRfc4122(), 'item' => 'chicken', 'mark' => 'bringAfter', 'instead' => ['key' => 'beef', 'name' => 'Beef']]],
+            Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['plateId', 'guestId', 'item', 'mark', 'instead'])),
+        );
         $onTray = self::trayOf($this->read(), Type\string()->coerce($tray['id']));
         self::assertContains([$plate, 'beef'], Vec\map(self::marksOf($onTray), static fn (array $one): array => [$one['plateId'], $one['item']]), 'the replacement stays at its stop');
+    }
+
+    #[Test]
+    public function aKeptNotOnOnAnItemServedWithoutSaysNothingWasServedInstead(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $tray = $this->startTray();
+        $plate = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', null, 'Adaeze Obi');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->put('/trays/' . Type\string()->coerce($tray['id']) . '/marks', ['plateId' => $plate, 'item' => 'chicken', 'mark' => 'notOn']);
+        $this->assertRefused(409, ErrorCode::ServiceChanged->type());
+        self::assertSame([['item' => 'chicken', 'mark' => 'notOn', 'instead' => null]], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['item', 'mark', 'instead'])));
     }
 
     #[Test]
@@ -662,6 +775,15 @@ final class RunOutTest extends ServiceTestCase
         return Type\vec(Type\mixed_dict())->coerce($this->orderOf($name)['owed']);
     }
 
+    private function queueKitchen(): int
+    {
+        $queue = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/queues');
+        $places = Vec\flat_map(Type\vec(Type\mixed_dict())->coerce($queue['sections']), static fn (array $section): array => Type\vec(Type\mixed_dict())->coerce($section['places']));
+        $place = Iter\search($places, fn (array $one): bool => $this->tableKey() === $one['key']) ?? self::fail('no queue row');
+
+        return Type\int()->coerce(Type\mixed_dict()->coerce($place['course'])['kitchen']);
+    }
+
     /** @return array<array-key, mixed> */
     private function replace(string $item, ?string $with, ?string $guest = null): array
     {
@@ -677,6 +799,12 @@ final class RunOutTest extends ServiceTestCase
         return $body;
     }
 
+    /** @return list<mixed> */
+    private function changed(string $item): array
+    {
+        return Vec\map(Type\vec(Type\mixed_dict())->coerce($this->panel($item)['changed']), static fn (array $one): mixed => $one['name']);
+    }
+
     /** @return array<array-key, mixed> */
     private function summary(): array
     {
@@ -690,6 +818,12 @@ final class RunOutTest extends ServiceTestCase
     private function runOutAlert(): ?array
     {
         return Iter\search(Type\vec(Type\mixed_dict())->coerce($this->summary()['alerts']), static fn (array $one): bool => 'runOut' === $one['kind']);
+    }
+
+    /** @return ?array<array-key, mixed> */
+    private function alertOn(string $item): ?array
+    {
+        return Iter\search(Type\vec(Type\mixed_dict())->coerce($this->summary()['alerts']), static fn (array $one): bool => 'runOut' === $one['kind'] && $item === Type\mixed_dict()->coerce($one['item'])['key']);
     }
 
     /** @param list<string> $allergens */

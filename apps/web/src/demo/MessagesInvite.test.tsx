@@ -57,7 +57,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
   });
 
   it(
-    'links its sixteen states from the demo home, and Guests’ five, each in its own group',
+    'links its nineteen states from the demo home, and Guests’ five, each in its own group',
     SLOW,
     async () => {
       open('/demo');
@@ -80,9 +80,9 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
       const guests = groups.find((links) => links[0]?.startsWith('/demo/guests'));
 
       expect(groups).toHaveLength(2);
-      expect(messages).toHaveLength(16);
+      expect(messages).toHaveLength(19);
       expect(messages?.[0]).toBe(`${AT}?state=inviteWrite`);
-      expect(messages?.[15]).toBe(`${AT}?state=inviteSent`);
+      expect(messages?.[18]).toBe(`${AT}?state=inviteSent`);
       expect(guests).toEqual(
         [
           'inviteList',
@@ -190,6 +190,17 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(
       within(card()).getByText('Texts use 124 credits. Credits after sending: 1,376.'),
     ).toBeDefined();
+    const tick = within(card()).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by SMS',
+    }) as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+    expect(within(card()).getByText('Up to about 124 credits if nobody answers.')).toBeDefined();
+    expect(
+      within(card()).getByText(
+        'Without SMS, 1 guest with no email address will miss these reminders.',
+      ),
+    ).toBeDefined();
+    expect(within(card()).queryByText(/^Reminders to answer then go out/u)).toBeNull();
     expect(note().readOnly).toBe(true);
     fireEvent.click(within(card()).getByRole('button', { name: 'Send to 14 people' }));
     expect(said()).toContain('Sending in 10…');
@@ -204,7 +215,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(note().value).toContain('We would love you there with us.');
   });
 
-  it('leaves the 87 already invited out, or sends again to all 101', SLOW, async () => {
+  it('leaves the 87 already invited out, or sends again to the 100 it reaches', SLOW, async () => {
     await messages('inviteCheckSome');
     const choice = within(card()).getByRole('radiogroup', {
       name: '87 already have their invitation',
@@ -216,7 +227,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     );
     expect(within(card()).getByRole('button', { name: 'Send to 14 people' })).toBeDefined();
     fireEvent.click(within(choice).getByRole('radio', { name: 'Send again' }));
-    expect(within(card()).getByRole('button', { name: 'Send to 101 people' })).toBeDefined();
+    expect(within(card()).getByRole('button', { name: 'Send to 100 people' })).toBeDefined();
     expect(within(card()).getByText('1 can’t be reached')).toBeDefined();
     expect(
       within(card()).getByText('Joaquín Ruiz · No email address · No phone number'),
@@ -251,13 +262,62 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
 
       fireEvent.click(within(card()).getByRole('radio', { name: 'Send again' }));
       fireEvent.click(within(card()).getByRole('checkbox', { name: 'Email' }));
-      expect(within(card()).getByText('92 can’t be reached')).toBeDefined();
+      expect(await within(card()).findByText('92 can’t be reached')).toBeDefined();
       fireEvent.click(within(card()).getByRole('button', { name: 'See all 92' }));
       expect(within(card()).getAllByRole('listitem')).toHaveLength(92);
       fireEvent.click(within(card()).getByRole('button', { name: 'Back to the check' }));
       await focused(within(card()).getByRole('button', { name: 'See all 92' }));
     },
   );
+
+  it(
+    'shows sc-5937’s line and no checkbox once Reminders to answer go by SMS (sc-163997)',
+    SLOW,
+    async () => {
+      await messages('inviteCheckRemindersSms');
+
+      expect(
+        within(card()).getByText(
+          'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+        ),
+      ).toBeDefined();
+      expect(within(card()).queryByRole('checkbox', { name: /Reminders to answer/u })).toBeNull();
+    },
+  );
+
+  it(
+    'shows Reminders to answer’s WhatsApp checkbox beside SMS’s, each ticked on its own (sc-181859)',
+    SLOW,
+    async () => {
+      await messages('inviteCheckWhatsApp');
+      const sms = within(card()).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      const whatsApp = within(card()).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by WhatsApp',
+      }) as HTMLInputElement;
+
+      expect(
+        within(card()).getByText(
+          'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+        ),
+      ).toBeDefined();
+      fireEvent.click(whatsApp);
+      expect(whatsApp.checked).toBe(true);
+      expect(sms.checked).toBe(false);
+    },
+  );
+
+  it('shows WhatsApp’s line and no WhatsApp checkbox once it is on (sc-181859)', SLOW, async () => {
+    await messages('inviteCheckRemindersWhatsApp');
+
+    expect(
+      within(card()).getByText('Up to about 22 credits for WhatsApp reminders.'),
+    ).toBeDefined();
+    expect(
+      within(card()).queryByRole('checkbox', { name: /Reminders to answer by WhatsApp/u }),
+    ).toBeNull();
+  });
 
   it('sends again to one guest already invited, with no choice', SLOW, async () => {
     await messages('inviteCheckAll');

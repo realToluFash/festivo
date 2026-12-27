@@ -596,14 +596,25 @@ final class GuestImportTest extends ApiTestCase
         $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'old');
         self::em()->getConnection()->executeStatement("UPDATE guest_imports SET imported_at = imported_at - INTERVAL '25 hours'");
         $this->import([['row' => 2, 'fullName' => 'Ama Owusu']], [], 'fresh');
+        $this->as('POST', $this->guests(), ['fullName' => 'Older Add'], key: 'old-add');
+        self::assertSame(201, $this->statusCode());
+        $this->as('POST', $this->guests(), ['fullName' => 'Recent Add'], key: 'fresh-add');
+        self::assertSame(201, $this->statusCode());
+        $connection = self::em()->getConnection();
+        $connection->executeStatement('UPDATE guests SET created_at = :old WHERE add_key = :key', ['old' => '2026-11-30 12:20:00', 'key' => 'old-add']);
+        $connection->executeStatement('UPDATE guests SET created_at = :recent WHERE add_key = :key', ['recent' => '2026-12-01 12:20:00', 'key' => 'fresh-add']);
 
         $tester = new CommandTester(new Application(self::$kernel ?? throw new LogicException('No kernel.'))->find('app:guest-imports:expire'));
         $tester->execute(['--dry-run' => true]);
         self::assertStringContainsString('Would delete 1 guest import keys.', $tester->getDisplay());
+        self::assertStringContainsString('Would delete 1 guest add keys.', $tester->getDisplay());
+        self::assertIsString($connection->fetchOne("SELECT add_fingerprint FROM guests WHERE full_name = 'Older Add'"));
         $tester->execute([]);
         $tester->assertCommandIsSuccessful();
 
-        self::assertSame(['fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports'), 'the 25-hour-old key is gone, the fresh one kept');
+        self::assertSame([null, 'fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports ORDER BY imported_at'), 'the 25-hour-old key is gone, its run and the fresh key kept');
+        self::assertSame(['add_key' => null, 'add_fingerprint' => null], $connection->fetchAssociative("SELECT add_key, add_fingerprint FROM guests WHERE full_name = 'Older Add'"));
+        self::assertSame('fresh-add', $connection->fetchOne("SELECT add_key FROM guests WHERE full_name = 'Recent Add'"));
     }
 
     #[Test]
@@ -624,6 +635,82 @@ final class GuestImportTest extends ApiTestCase
         self::assertSame(0, $this->people());
     }
 
+    #[Test]
+    public function fortyNineNigerianNumbersStartNoCountAndFiftyMoreCountThemAfterTheAnswer(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+
+        $this->import($this->nigerianRows(151, 49));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->import($this->nigerianRows(200, 50));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function anImportThatFailsAddsNobodyAndStartsNoCount(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+
+        $this->import([...$this->nigerianRows(151, 50), ['row' => 999, 'fullName' => 'Listed already', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348030000001']]]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(150, $this->people());
+        self::assertSame([], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
+    public function numbersAddedToListedGuestsCountTowardsTheFifty(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $this->seedNigerian(1, 150);
+        $rows = Vec\map(Vec\range(1, 50), fn (int $n): array => [
+            ...$this->nigerianRows(150 + $n, 1)[0],
+            'update' => $this->add(['fullName' => 'Guest ' . (150 + $n)]),
+        ]);
+
+        $this->import($rows);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(50, $this->last()['updated'] ?? null);
+        self::assertSame(['People in Nigeria on guest lists are at 200; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function nigerianRows(int $from, int $count): array
+    {
+        return Vec\map(Vec\range($from, $from + $count - 1), static fn (int $n): array => [
+            'row' => $n,
+            'fullName' => 'Guest ' . $n,
+            'mobile' => ['countryCode' => 'NG', 'number' => Str\format('+234803%07d', $n)],
+        ]);
+    }
+
+    private function seedNigerian(int $from, int $count): void
+    {
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(CAST(:from AS int), CAST(:to AS int)) AS n",
+                ['event' => $this->eventId, 'from' => $from, 'to' => $from + $count - 1],
+            );
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
+    }
+
     /**
      * @param list<array<string, mixed>> $rows
      * @param array<string, int>         $counts
@@ -633,7 +720,7 @@ final class GuestImportTest extends ApiTestCase
      */
     private function import(array $rows, array $counts = [], ?string $key = null): array
     {
-        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, ...$counts], key: $key ?? Uuid::v4()->toRfc4122());
+        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, 'file' => 'Guests.xlsx', 'read' => Iter\count($rows), ...$counts], key: $key ?? Uuid::v4()->toRfc4122());
     }
 
     /** @param array<string, mixed> $guest */

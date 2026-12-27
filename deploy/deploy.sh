@@ -32,7 +32,14 @@ else
   "${compose[@]}" --profile axiom rm --stop --force log-shipper
 fi
 
-"${compose[@]}" build api web backup
+# The backup runs everywhere but on a QA deploy with no backup.env.
+built=(api web render)
+if [ "$("$here/preflight.sh" --backup)" = on ]; then
+  compose+=(--profile backup)
+  built+=(backup)
+fi
+
+"${compose[@]}" build "${built[@]}"
 "${compose[@]}" up -d --wait postgres redis mercure
 "${compose[@]}" run --rm --no-deps api \
   php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration

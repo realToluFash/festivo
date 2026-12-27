@@ -6,6 +6,13 @@ import {
 } from '@soirely/api-client';
 import {
   type EventPhase,
+  type InvitationRefusedGuest,
+  invitationRefusalNames,
+  onlyEmailHelps,
+  smsDestinationGuests,
+  smsDestinationLine,
+  smsReachCounts,
+  listFormat,
   PHASE_LOOK,
   changedWords,
   makeLiveHostError,
@@ -24,8 +31,14 @@ import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { StoppedNotice, StoppedRefusal } from '../../../components/MessagesStopped.tsx';
 import { Toast } from '../../../components/Toast.tsx';
-import { dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import {
+  refusalWords as stoppedRefusalWords,
+  stoppedWhen,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { canOn } from '../../../session.ts';
 import { HostOneField } from '../../../components/HostOneField.tsx';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
@@ -34,7 +47,14 @@ import { Ask, AskAlert } from '../../../components/SettingsParts.tsx';
 import { focusWhenFree } from '../../../layers.ts';
 import { StatusChip } from '../../../components/StatusChip.tsx';
 import { PHASE_WORD } from './eventWords.ts';
-import { messagesOpenOn, offerCostOf } from './makeLiveOffer.ts';
+import {
+  messagesOpenOn,
+  offerCostOf,
+  remindersFigure,
+  remindersTextsOffer,
+  remindersWhatsAppOffer,
+} from './makeLiveOffer.ts';
+import { RemindersTick } from './RemindersTick.tsx';
 import { inPlace } from './openInPlace.ts';
 import './makeLiveOffer.css';
 
@@ -73,6 +93,12 @@ interface Offering {
   key: string;
   sending: boolean;
   failed: boolean;
+  /** Send them presses Soirely refused for the stop (sc-156159), so each reads out again. */
+  stopRefusals: number;
+  /** Also send Reminders to answer by SMS (sc-163997). */
+  ticked: boolean;
+  /** Also send Reminders to answer by WhatsApp (sc-181859). */
+  whatsAppTicked: boolean;
 }
 
 /** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
@@ -80,9 +106,12 @@ interface Stopped {
   kind: 'stopped';
   why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
+  guests?: InvitationRefusedGuest[];
 }
 
 type Asking = Confirming | Told | Offering | Stopped;
+
+const REFUSAL_ID = 'ml-stopped';
 
 /** After Send them: the toast, and the conversation its Messages opens. */
 interface Queued {
@@ -113,6 +142,7 @@ export function useMakeLive({
   const [queued, setQueued] = useState<Queued | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const readOnly = useReadOnlyRefusal('makeLive', () => close());
+  const halt = useMessagesStop();
 
   function close(): void {
     setAsking(null);
@@ -163,7 +193,12 @@ export function useMakeLive({
         onMadeLive();
         focusWhenFree(() => heading.current);
       } else if (offer.kind === 'nobody') {
-        setAsking({ kind: 'stopped', why: 'nobody', count: offer.count });
+        setAsking({
+          kind: 'stopped',
+          why: 'nobody',
+          count: offer.count,
+          ...(offer.guests == null ? {} : { guests: offer.guests }),
+        });
       } else {
         setAsking({
           kind: 'offer',
@@ -173,6 +208,9 @@ export function useMakeLive({
           key: crypto.randomUUID(),
           sending: false,
           failed: false,
+          stopRefusals: 0,
+          ticked: false,
+          whatsAppTicked: false,
         });
       }
       return;
@@ -224,10 +262,38 @@ export function useMakeLive({
 
   async function send(offer: Offering): Promise<void> {
     if (offer.sending) return;
+    const refusedForStop = { ...offer, failed: false, stopRefusals: offer.stopRefusals + 1 };
+    const refuse = () => {
+      setAsking(refusedForStop);
+      focusWhenFree(() => document.getElementById(REFUSAL_ID));
+    };
+    if (halt.stop != null) {
+      refuse();
+      return;
+    }
     setAsking({ ...offer, sending: true, failed: false });
-    const sent = await sendInvitationOffer(api, event.id, offer.key);
+    let stopped = false;
+    const sent = await sendInvitationOffer(
+      {
+        invitationOfferCheck: (eventId) => api.invitationOfferCheck(eventId),
+        sendInvitationOffer: (...args) =>
+          api.sendInvitationOffer(...args).catch((error: unknown) => {
+            stopped = halt.learn(error);
+            throw error;
+          }),
+      },
+      event.id,
+      offer.key,
+      offer.check.rates,
+      offer.ticked &&
+        remindersTextsOffer(offer.check, offerCostOf(offer.check).kind !== 'none') != null,
+      offer.whatsAppTicked &&
+        remindersWhatsAppOffer(offer.check, offerCostOf(offer.check).kind !== 'none')?.on === false,
+    );
 
-    if (sent.kind === 'sent') {
+    if (stopped) {
+      refuse();
+    } else if (sent.kind === 'sent') {
       setAsking(null);
       setQueued({ reached: offer.reached, messageId: sent.id });
       focusWhenFree(() => heading.current);
@@ -238,6 +304,7 @@ export function useMakeLive({
         kind: 'stopped',
         why: sent.kind,
         count: sent.kind === 'nobody' ? sent.count : offer.count,
+        ...(sent.kind === 'nobody' && sent.guests != null ? { guests: sent.guests } : {}),
       });
     }
   }
@@ -274,7 +341,14 @@ export function useMakeLive({
         <InvitationOffer
           asking={asking}
           name={opened.event.name}
+          timeZone={opened.event.timeZone}
           onSend={() => asking.kind === 'offer' && void send(asking)}
+          onTick={(ticked) =>
+            asking.kind === 'offer' && !asking.sending && setAsking({ ...asking, ticked })
+          }
+          onWhatsAppTick={(whatsAppTicked) =>
+            asking.kind === 'offer' && !asking.sending && setAsking({ ...asking, whatsAppTicked })
+          }
           onClose={() => {
             if (asking.kind === 'offer' && asking.sending) return;
             close();
@@ -361,22 +435,86 @@ export function DraftRow({
   );
 }
 
+export function MakeLiveReachLines({
+  line,
+  names,
+  more,
+}: {
+  line?: string;
+  names: readonly string[];
+  more: string | null;
+}) {
+  return (
+    <div className="ml-reach" role="status">
+      {line != null && (
+        <p className="ml-reach-line">
+          <Glyph name="sms" size={15} weight={2} />
+          {line}
+        </p>
+      )}
+      {names.map((words, index) => (
+        <p key={index}>{words}</p>
+      ))}
+      {more != null && <p>{more}</p>}
+    </div>
+  );
+}
+
+function MakeLiveSmsReach({ check }: { check: GuestMessageCheck }) {
+  const { t } = useTranslation();
+  const locale = currentLocale();
+  const guests = smsDestinationGuests(check, false);
+  if (guests.length === 0) return null;
+  const { noMobile, stopped, closed } = smsReachCounts(check);
+  const parts = [
+    ...(noMobile > 0 ? [t('eventMessages.noMobile', { count: noMobile })] : []),
+    ...(stopped > 0 ? [t('eventMessages.stoppedTexts', { count: stopped })] : []),
+    t('eventMessages.smsClosedCountries', { count: closed }),
+  ];
+  const head = t('eventMessages.smsReaches', {
+    count: check.toldByTexts + check.insteadOfTexts,
+    total: check.people,
+  });
+
+  return (
+    <MakeLiveReachLines
+      line={[head, listFormat(locale, { type: 'conjunction' }).format(parts)].join(' · ')}
+      names={guests.slice(0, 2).map((guest) => {
+        const { key, ...values } = smsDestinationLine(guest.country, null, locale);
+        return [guest.name, t(`eventMessages.${key}`, values)].join(' · ');
+      })}
+      more={
+        guests.length > 2 ? t('eventMessages.inviteAndMore', { count: guests.length - 2 }) : null
+      }
+    />
+  );
+}
+
 /** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. Its refusal is a dialog of its own, keyed apart, so its title takes the focus from the pressed Send them (sc-131411). */
 function InvitationOffer({
   asking,
   name,
+  timeZone,
   onSend,
+  onTick,
+  onWhatsAppTick,
   onClose,
 }: {
   asking: Offering | Stopped;
   name: string;
+  timeZone: string;
   onSend: () => void;
+  onTick: (ticked: boolean) => void;
+  onWhatsAppTick: (ticked: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { count } = asking;
+  const { stop } = useMessagesStop();
 
-  if (asking.kind === 'stopped')
+  if (asking.kind === 'stopped') {
+    const guests = asking.guests ?? [];
+    const names = invitationRefusalNames(guests, t, currentLocale());
     return (
       <Ask
         key="stopped"
@@ -394,12 +532,28 @@ function InvitationOffer({
             ? t('eventLive.forbidden')
             : asking.why === 'notAvailable'
               ? t('eventMessages.failDeleted')
-              : t('eventLive.nobody', { count })}
+              : t(onlyEmailHelps(guests) ? 'eventMessages.inviteEmailOnly' : 'eventLive.nobody', {
+                  count,
+                })}
         </AskAlert>
+        {names.length > 0 && (
+          <MakeLiveReachLines
+            names={names}
+            more={
+              guests.length > 2
+                ? t('eventMessages.inviteAndMore', { count: guests.length - 2 })
+                : null
+            }
+          />
+        )}
       </Ask>
     );
+  }
 
   const cost = offerCostOf(asking.check);
+  const reminders = remindersFigure(asking.check, cost.kind !== 'none');
+  const offer = remindersTextsOffer(asking.check, cost.kind !== 'none');
+  const whatsAppOffer = remindersWhatsAppOffer(asking.check, cost.kind !== 'none');
 
   return (
     <Ask
@@ -415,15 +569,22 @@ function InvitationOffer({
       onKeep={onClose}
       onGo={onSend}
     >
+      {stop != null && (
+        <StoppedNotice
+          organisation={stop.organisation}
+          when={stoppedWhen(stop.stoppedAt, timeZone, t)}
+        />
+      )}
+      <MakeLiveSmsReach check={asking.check} />
       {cost.kind !== 'none' && (
         <div className="ml-cost" data-testid="make-live-cost">
           {cost.kind === 'covered' && (
             <p className="ml-credits">
-              {`${t('eventMessages.textsUse', { count: cost.used })} ${t('eventMessages.creditsAfter', { count: cost.after })}`}
+              {`${t(`eventMessages.${cost.uses}`, { count: cost.used })} ${t('eventMessages.creditsAfter', { count: cost.after })}`}
             </p>
           )}
           {cost.kind === 'waits' && cost.used > 0 && (
-            <p className="ml-credits">{t('eventMessages.textsUse', { count: cost.used })}</p>
+            <p className="ml-credits">{t(`eventMessages.${cost.uses}`, { count: cost.used })}</p>
           )}
           {cost.kind === 'waits' && cost.either && (
             <p className="ml-either">
@@ -431,13 +592,48 @@ function InvitationOffer({
               {t('eventMessages.emailEitherWay')}
             </p>
           )}
-          {cost.kind === 'waits' && (
+          {cost.kind === 'waits' && cost.whatsAppHeld > 0 && (
+            <p className="ml-waits">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.whatsAppHeld', { count: cost.whatsAppHeld })}
+            </p>
+          )}
+          {cost.kind === 'waits' && cost.held > 0 && (
             <p className="ml-waits">
               <Glyph name="clock" size={15} weight={2.2} />
               {t('eventMessages.smsHeld', { count: cost.held })}
             </p>
           )}
+          {reminders != null && (
+            <p className="ml-credits" data-testid="make-live-reminders">
+              {t('eventMessages.remindersLine', { count: reminders })}
+            </p>
+          )}
+          {offer != null && (
+            <RemindersTick
+              offer={offer}
+              ticked={asking.ticked}
+              onTick={onTick}
+              disabled={asking.sending}
+            />
+          )}
+          {whatsAppOffer?.on === false && (
+            <RemindersTick
+              offer={whatsAppOffer}
+              ticked={asking.whatsAppTicked}
+              onTick={onWhatsAppTick}
+              disabled={asking.sending}
+              channel="whatsapp"
+            />
+          )}
         </div>
+      )}
+      {asking.stopRefusals > 0 && stop != null && (
+        <StoppedRefusal
+          key={asking.stopRefusals}
+          id={REFUSAL_ID}
+          words={stoppedRefusalWords('invitations', stop.organisation, t)}
+        />
       )}
     </Ask>
   );

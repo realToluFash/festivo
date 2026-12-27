@@ -40,8 +40,7 @@ final readonly class BudgetWhatIf
                 continue;
             }
 
-            $price = $before->line->getPriceMinor();
-            $moves[] = new LineMove($before, $later, $countNow, $countThen, null !== $price && $price > 0);
+            $moves[] = new LineMove($before, $later, $countNow, $countThen, self::known($before, $facts));
         }
 
         return new self($now, $then, $moves);
@@ -54,6 +53,18 @@ final readonly class BudgetWhatIf
 
     private static function potentialCount(LineCost $cost, QuantityFacts $facts): int
     {
-        return CostBasis::PerHead === $cost->line->getBasis() ? $facts->ifAllCome : $cost->quantity->count;
+        return Iter\contains([CostBasis::PerHead, CostBasis::FromMenu], $cost->line->getBasis()) ? $facts->ifAllCome : $cost->quantity->count;
+    }
+
+    /** A menu line has no rate: it knows what added guests cost once every course has an average to cost them at (sc-163895). */
+    private static function known(LineCost $cost, QuantityFacts $facts): bool
+    {
+        if (CostBasis::FromMenu === $cost->line->getBasis()) {
+            return null !== $facts->menu && $facts->menu->hasMenu() && $facts->menu->everyAveragePriced();
+        }
+
+        $price = $cost->line->getPriceMinor();
+
+        return null !== $price && $price > 0;
     }
 }

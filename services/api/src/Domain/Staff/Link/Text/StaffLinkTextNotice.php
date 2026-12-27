@@ -7,6 +7,7 @@ namespace App\Domain\Staff\Link\Text;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\SpeaksForOrganisationInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -33,7 +34,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /** A person's own link by text (sc-77904), or their briefing, which is that link under other words (sc-95657): SMS only, in the organisation's language, paid from its credits and held for them and for the night as a guest's text is. The token is issued as the text goes, so a text that never goes issues none. */
-final readonly class StaffLinkTextNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, UsageLineInterface
+final readonly class StaffLinkTextNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, SpeaksForOrganisationInterface, UsageLineInterface
 {
     public const string NAME = 'staff.link_text';
 
@@ -94,6 +95,11 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
         return null;
+    }
+
+    public function speaksForOrganisation(): bool
+    {
+        return true;
     }
 
     public function carriesCode(): bool
@@ -173,7 +179,7 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         return true;
     }
 
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
         $text = $this->text($payload);
 

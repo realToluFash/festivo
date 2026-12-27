@@ -88,7 +88,7 @@ final readonly class LineRules
             if (!$basis->isPriced()) {
                 foreach (['rate' => $rate, 'amount' => $amount] as $path => $value) {
                     if ('' !== $value) {
-                        $violations[] = $this->violation($path, 'validation.budget_staff_line_unpriced');
+                        $violations[] = $this->violation($path, CostBasis::FromMenu === $basis ? 'validation.budget_menu_line_unpriced' : 'validation.budget_staff_line_unpriced');
                     }
                 }
             } else {
@@ -134,9 +134,9 @@ final readonly class LineRules
     }
 
     /** @return array{propertyPath: string, message: string, code: string} */
-    public function staffLineTaken(): array
+    public function lineTaken(CostBasis $basis): array
     {
-        return $this->violation('basis', 'validation.budget_staff_line_taken');
+        return $this->violation('basis', CostBasis::FromMenu === $basis ? 'validation.budget_menu_line_taken' : 'validation.budget_staff_line_taken');
     }
 
     /** @return array{propertyPath: string, message: string, code: string} */

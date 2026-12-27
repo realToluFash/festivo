@@ -12,8 +12,10 @@ onFlowComplete:
       id: 'security.password'
     timeout: 60000
     centerElement: true
-- tapOn:
-    id: 'security.password'
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.change.current'
 - extendedWaitUntil:
     visible:
       id: 'security.change.current'

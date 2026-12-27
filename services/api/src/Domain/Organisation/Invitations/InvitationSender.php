@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\Invitations;
 use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Organisation\Roles\RoleManager;
 use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\SignInMethods\RecentProof;
@@ -23,6 +24,7 @@ use App\Repository\EmailAddressRepository;
 use App\Repository\InvitationRepository;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\SecureRandom;
 use Psl\Str;
@@ -49,6 +51,7 @@ final readonly class InvitationSender
         private HardLimitsInterface $hardLimits,
         private ClockInterface $clock,
         private BillingReadOnlyInterface $billingReadOnly,
+        private MessagesStop $messagesStop,
     ) {
     }
 
@@ -57,6 +60,7 @@ final readonly class InvitationSender
     {
         $address = $this->address($email);
         $this->roleManager->mayGrant($organisation, $by, $role);
+        $this->messagesStop->require($organisation);
 
         if ($role->isOwner()) {
             $this->recentProof->require($by, $proof);
@@ -81,6 +85,11 @@ final readonly class InvitationSender
     {
         $this->billingReadOnly->requireNewWork($organisation);
         $invitation = $this->invitationRepository->findPending($organisation, $address);
+
+        // Only a lapsed one: UnacceptedInvitationEraser may be deleting it, and locking a live one would deadlock with an accept.
+        if (null !== $invitation && $invitation->getExpiresAt() <= $this->clock->now()) {
+            $invitation = $this->invitationRepository->findPending($organisation, $address, LockMode::PESSIMISTIC_WRITE);
+        }
 
         if (null === $invitation || $invitation->getExpiresAt() <= $this->clock->now()) {
             $this->hardLimits->requireSeatToInvite($organisation);

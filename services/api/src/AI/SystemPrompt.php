@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI;
 
 use App\AI\Model\Ask;
+use App\Enum\PromptSection;
 use DateTimeZone;
 use Locale;
 use Psr\Clock\ClockInterface;
@@ -34,23 +35,13 @@ final readonly class SystemPrompt
     {
         $today = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
 
-        return \sprintf(
-            "## Today\n\nToday is %s (UTC). Work out any relative date the organiser gives you, "
-            . 'such as tomorrow or next Wednesday, from this date. If the exact day matters and '
-            . 'their timezone would change the answer, ask.',
-            $today->format('l j F Y'),
-        );
+        return PromptSection::Today->filled(['date' => $today->format('l j F Y')]);
     }
 
     private function language(string $locale): string
     {
-        $name = Locale::getDisplayLanguage($locale, 'en');
+        $name = Locale::getDisplayLanguage($locale, 'en') ?: '';
 
-        return \sprintf(
-            "## Language\n\nAnswer in %s (%s), however the organiser writes to you. "
-            . 'Keep names, venues and other proper nouns as they were given.',
-            '' === $name ? $locale : $name,
-            $locale,
-        );
+        return PromptSection::Language->filled(['language' => '' === $name ? $locale : $name, 'locale' => $locale]);
     }
 }

@@ -29,6 +29,7 @@ import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 import '../routes/app/settings/planAndBilling.css';
 import './billing.css';
+import '../components/paymentStatusRing.css';
 import './contract.css';
 
 /** sc-613: Settings › Plan and billing for an organisation on an Enterprise contract, with the overdue banner, on sample data. */

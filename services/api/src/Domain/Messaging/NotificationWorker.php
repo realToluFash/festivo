@@ -10,42 +10,56 @@ use App\Domain\Billing\Meter\Interfaces\StopsReleasedInterface;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Exception\Unreachable;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
+use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
+use App\Domain\Messaging\Interfaces\GuestChannelsInterface;
+use App\Domain\Messaging\Interfaces\LapsesAfterQueuedInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
+use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
+use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Recipient;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppSubsidy;
+use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationEventRule;
 use App\Enum\NotificationHold;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\UsageLine;
 use App\Repository\EventMuteRepository;
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Iter;
 use Psl\Json;
@@ -73,6 +87,10 @@ final class NotificationWorker implements StopsReleasedInterface
 
     public const string PUSH_OFF = 'push switched off';
 
+    public const string NUMBER_ERASED = 'its number was erased';
+
+    public const string STAFFING_ERASED = 'the event\'s staffing was erased';
+
     /** A text or a WhatsApp message waiting for credits lapses after this, or when its event starts (sc-3946). */
     public const string CREDITS_WAIT = 'PT48H';
 
@@ -95,10 +113,14 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly EmailSuppressions $emailSuppressions,
         private readonly GuestMessagesChanged $guestMessagesChanged,
         private readonly GuestReach $guestReach,
+        private readonly EventSmsDestinations $eventSmsDestinations,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private readonly WhatsAppSubsidy $whatsAppSubsidy,
+        private readonly MessagesStop $messagesStop,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
+        private readonly EntityManagerInterface $entityManager,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
         iterable $resolvers,
         #[AutowireIterator(ReleasesDueInterface::TAG)]
@@ -141,7 +163,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
+                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, created_at AS queued_at, audience, payload, priority, fanned_out_after
                 SQL,
             [
                 'now' => $now,
@@ -181,7 +203,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
         $type = $this->notificationRegistry->type($typeName);
         $releaser = $this->releasers[$typeName] ?? null;
-        $sendBy = self::moment($row['send_by']);
+        $sendBy = self::sendBy($type, $row);
 
         if (null !== $sendBy && $sendBy < $now) {
             $this->stop($id, $row, $releaser, ScheduledNotificationStatus::TooLate, 'too late', $now);
@@ -193,7 +215,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $event = null === $eventId ? null : $this->eventState($eventId);
         $deleted = null === $eventId ? $this->organisationDeleted($row['organisation_id']) : true === $event?->deleted;
         $verdict = match (true) {
-            null !== $eventId => EventGate::verdict($type->eventRule(), $event, $now),
+            null !== $eventId => EventGate::verdict($this->eventRule($type, $row), $event, $now),
             $deleted => EventVerdict::Hold,
             default => EventVerdict::Send,
         };
@@ -210,10 +232,22 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if (null !== $releaser) {
+        if (null !== $releaser && null !== $this->messagesStop->stoppedAtOn($row['organisation_id'], $eventId)) {
             $this->connection->transactional(function () use ($id, $row, $releaser, $now): void {
                 if ($this->lockPending($id)) {
-                    $releaser->release(Type\string()->coerce($row['source_id']), $now);
+                    $releaser->messagesStopped(Type\string()->coerce($row['source_id']), $now);
+                    $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, MessagesStop::OUTCOME);
+                }
+            });
+
+            return;
+        }
+
+        if (null !== $releaser) {
+            $release = $releaser->prepareRelease(Type\string()->coerce($row['source_id']), $now);
+            $this->connection->transactional(function () use ($id, $release): void {
+                if ($this->lockPending($id)) {
+                    $release();
                     $this->finishScheduled($id, ScheduledNotificationStatus::FannedOut, null);
                 }
             });
@@ -240,6 +274,12 @@ final class NotificationWorker implements StopsReleasedInterface
         $recipients = $resolver->resolve($audience, null === $after ? null : Uuid::fromString($after), self::CHUNK);
 
         $this->connection->transactional(function () use ($id, $type, $audience, $recipients, $eventId, $row, $now, $sendBy): void {
+            if ($this->staffingErased($audience, $eventId)) {
+                $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, self::STAFFING_ERASED);
+
+                return;
+            }
+
             if (!$this->lockPending($id)) {
                 return;
             }
@@ -356,7 +396,7 @@ final class NotificationWorker implements StopsReleasedInterface
                         id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel,
                         priority, collapse_key, status, not_sent_reason, address, due_at, next_attempt_at, send_by, attempts, created_at, finished_at
                     ) VALUES %s
-                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel) DO NOTHING
+                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel, round) DO NOTHING
                     SQL,
                 Str\join($values, ', '),
             ),
@@ -381,14 +421,17 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (null !== $eventId && NotificationAudienceKind::Guest === $kind) {
             $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
+            $planned = $type instanceof GuestChannelsInterface
+                ? $this->guestReach->bySwitches(Uuid::fromString($eventId), $recipients, $type->emails($payload), $type->texts($payload))
+                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type instanceof ChannelsByPayloadInterface ? $type->channelsFor($payload) : $type->channels());
 
             return Vec\map(
-                $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels()),
+                $planned,
                 static fn (array $row): array => [
                     $row[1]->recipientId,
                     $row[0],
                     $row[1],
-                    NotificationChannel::Sms === $row[0] ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
+                    Iter\contains([NotificationChannel::Sms, NotificationChannel::WhatsApp], $row[0]) ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
                 ],
             );
         }
@@ -440,7 +483,7 @@ final class NotificationWorker implements StopsReleasedInterface
     private function textInPlaceOfPush(string $scheduledId): void
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT type, event_id, audience, payload, send_by FROM scheduled_notifications WHERE id = :id',
+            'SELECT type, event_id, audience, payload, send_by, created_at AS queued_at FROM scheduled_notifications WHERE id = :id',
             ['id' => $scheduledId],
         );
 
@@ -462,7 +505,26 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        $this->writeDeliveries($scheduledId, $type, $audience, $resolver->resolve($audience, null, self::CHUNK), Type\nullable(Type\string())->coerce($row['event_id']), $payload, $this->clock->now(), self::moment($row['send_by']));
+        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+        $recipients = $resolver->resolve($audience, null, self::CHUNK);
+
+        $this->connection->transactional(function () use ($scheduledId, $type, $audience, $recipients, $eventId, $payload, $row): void {
+            if (!$this->staffingErased($audience, $eventId)) {
+                $this->writeDeliveries($scheduledId, $type, $audience, $recipients, $eventId, $payload, $this->clock->now(), self::sendBy($type, $row));
+            }
+        });
+    }
+
+    /** Inside the transaction that writes deliveries, before any other lock and for every audience: the erasure locks the event and then the rows, so a fan-out that took its row first would deadlock with it (sc-210734), and a worker resolved before it is never written back after (sc-210718). */
+    private function staffingErased(Audience $audience, ?string $eventId): bool
+    {
+        if (null === $eventId) {
+            return false;
+        }
+
+        $erased = true === $this->connection->fetchOne('SELECT staffing_erased_at IS NOT NULL FROM events WHERE id = :id FOR KEY SHARE', ['id' => $eventId]);
+
+        return $erased && NotificationAudienceKind::Staff === $audience->kind;
     }
 
     private function sendNext(NotificationPriority $atMost): bool
@@ -471,14 +533,16 @@ final class NotificationWorker implements StopsReleasedInterface
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
                 UPDATE notification_deliveries
-                SET claimed_at = :now, claimed_until = :lease
+                SET claimed_at = :now, claimed_until = :lease, credit_release_slot_id = NULL
                 WHERE id = (
                     SELECT id FROM notification_deliveries
                     WHERE status = :pending
                       AND next_attempt_at <= :now
                       AND priority <= :priority
                       AND (claimed_until IS NULL OR claimed_until < :now)
-                    ORDER BY next_attempt_at, created_at, id
+                    ORDER BY next_attempt_at,
+                             CASE WHEN credit_release_slot_id IS NULL THEN created_at ELSE next_attempt_at END,
+                             COALESCE(credit_release_slot_id, id)
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
@@ -527,6 +591,52 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
+        $this->readingDeletedEvents(
+            NotificationEventRule::DeletionNotice === $this->eventRule($type, $row),
+            fn () => $this->send($id, $row, $type, $now),
+        );
+    }
+
+    /**
+     * A deletion notice still goes once its event is deleted, so it reads that event, which every other read leaves out.
+     *
+     * @param Closure(): mixed $read
+     */
+    private function readingDeletedEvents(bool $deletionNotice, Closure $read): void
+    {
+        $filters = $this->entityManager->getFilters();
+        $unfiltered = $deletionNotice && $filters->isEnabled('soft_delete');
+
+        if ($unfiltered) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            $read();
+        } finally {
+            if ($unfiltered) {
+                $filters->enable('soft_delete');
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $row */
+    private function eventRule(NotificationTypeInterface $type, array $row): NotificationEventRule
+    {
+        return $type instanceof EventRuleByPayloadInterface ? $type->eventRuleFor(self::dict($row['payload'])) : $type->eventRule();
+    }
+
+    /** @param array<string, mixed> $row */
+    private function send(string $id, array $row, NotificationTypeInterface $type, DateTimeImmutable $now): void
+    {
+        $channel = NotificationChannel::from(Type\string()->coerce($row['channel']));
+
+        if (MessagesStop::covers($type, $channel) && (NotificationHold::MessagesStopped->value === $row['held'] || null !== $this->messagesStop->stoppedAtOn($row['organisation_id'], null))) {
+            $this->caughtByStop($id, $row);
+
+            return;
+        }
+
         $audience = Audience::fromArray(self::dict($row['audience']));
         $recipient = ($this->resolvers[$audience->kind->value] ?? null)?->recipient($audience, Uuid::fromString(Type\string()->coerce($row['recipient_id'])));
 
@@ -538,11 +648,16 @@ final class NotificationWorker implements StopsReleasedInterface
 
         $fixed = Type\nullable(Type\string())->coerce($row['address']);
 
+        // The roster can still hold a number whose stored copies are already due to be gone (sc-207430).
+        if (null === $fixed && NotificationChannel::Sms === $channel && NotificationAudienceKind::Guest !== $recipient->kind) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, self::NUMBER_ERASED);
+
+            return;
+        }
+
         if (null !== $fixed) {
             $recipient = new Recipient($recipient->kind, $recipient->id, $recipient->name, $recipient->locale, $fixed);
         }
-
-        $channel = NotificationChannel::from(Type\string()->coerce($row['channel']));
 
         if (NotificationChannel::Email === $channel && !$type->reachesSuppressed() && null !== $recipient->emailAddress && $this->emailSuppressions->isSuppressed($recipient->emailAddress)) {
             $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, self::SUPPRESSED);
@@ -559,34 +674,112 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         $collapseKey = $type->collapseKey(self::dict($row['payload']));
+
+        if (null !== $collapseKey && NotificationChannel::Sms === $channel && $this->goesWithWhatsApp($row, $collapseKey, $now)) {
+            return;
+        }
+
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
-        $rendered = $type->render($channel, $recipient, $payloads);
+        $rendered = $type instanceof RendersForDeliveryInterface
+            ? $type->renderForDelivery($channel, $recipient, $payloads, $id)
+            : $type->render($channel, $recipient, $payloads);
+        $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
+
+        if ($type instanceof GuestMessageNotice && null !== $rendered->whatsApp && $type->isWhatsAppChange($rendered->whatsApp)) {
+            $hasUtility = $type->changeHasUtilityAtHandOver($rendered->whatsApp->language);
+
+            if (null === $hasUtility) {
+                $this->retryChangeApproval($id, $row, $now);
+
+                return;
+            }
+
+            if (!$hasUtility && null !== $organisation && null !== $fixed) {
+                $this->textChangeInstead($id, $organisation, $fixed, $now);
+
+                return;
+            }
+
+            if (!$hasUtility) {
+                $this->finishDelivery(
+                    $id,
+                    NotificationDeliveryStatus::Failed,
+                    'the template no longer has utility approval',
+                    notSent: DeliveryNotSentReason::Failed,
+                );
+
+                return;
+            }
+        }
+
+        if ($type instanceof WhatsAppTemplateAtHandOverInterface && null !== $rendered->whatsApp) {
+            $available = $type->whatsAppAvailableAtHandOver($rendered->whatsApp);
+
+            if (null === $available) {
+                $this->retryChangeApproval($id, $row, $now);
+
+                return;
+            }
+
+            if (!$available) {
+                $this->emailReminderInstead($id, $now, 'the template is not approved as Utility in that language', DeliveryNotSentReason::WhatsAppNoticeUnavailable);
+
+                return;
+            }
+        }
+
         $reservation = null;
         $use = null;
+        $subsidised = $type instanceof WhatsAppTapNotice && $this->whatsAppSubsidy->hasReservation($id);
 
-        $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
         $guestChannel = match (true) {
             NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
             NotificationChannel::Sms === $channel && ($type->isGuestMessage() || $type instanceof PaidTextInterface) => GuestChannel::Texts,
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
-            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage())
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage() && !$rendered->whatsAppSession)
             : null;
 
+        $refused ??= $rendered->notSent;
+        if (null === $refused && NotificationChannel::Sms === $channel && $type->isGuestMessage()) {
+            $country = EventSmsDestinations::country($recipient->emailAddress);
+            if (null !== $country && $this->eventSmsDestinations->closed($country)) {
+                $refused = DeliveryNotSentReason::SmsDestinationUnavailable;
+            }
+        }
+        if (null === $refused && true === $rendered->whatsApp?->categoryConfirmed && WhatsAppInvitationTemplate::excludesUsNumber($rendered->whatsApp->category, $recipient->emailAddress)) {
+            $refused = DeliveryNotSentReason::UsNumber;
+        }
+
+        if (null !== $refused && NotificationChannel::WhatsApp === $channel && $type instanceof WhatsAppTemplateAtHandOverInterface) {
+            $this->emailReminderInstead($id, $now, 'the number may no longer be sent this', $refused);
+
+            return;
+        }
+
         if (null !== $refused) {
+            if (DeliveryNotSentReason::SmsDestinationUnavailable === $refused && \is_string($row['usage_reservation_id'])) {
+                $this->giveBackHeldBefore($id, Uuid::fromString($row['usage_reservation_id']));
+            }
             $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the number may no longer be sent this', notSent: $refused);
 
             return;
         }
 
-        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+            if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
+
+                return;
+            }
+
             $line = $type instanceof UsageLineInterface ? $type->usageLine(self::dict($row['payload'])) : UsageLine::Other;
             $use = NotificationChannel::Sms === $channel
-                ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line)
-                : WhatsAppMeteredUse::of($recipient->emailAddress, $this->whatsAppNoticeTemplate->category, $line);
+                ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line, SmsMeteredUse::checkedRates(self::dict($row['payload'])))
+                : WhatsAppMeteredUse::of($recipient->emailAddress, $rendered->whatsAppRate ?? $rendered->whatsApp?->category ?? $this->whatsAppNoticeTemplate->category, $line);
 
             if (null === $use) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'a message with no country to price it by', attempted: true);
@@ -599,14 +792,17 @@ final class NotificationWorker implements StopsReleasedInterface
                 null === $recipient->emailAddress => null,
                 $type instanceof PaidTextInterface => $type->releaseAt(self::dict($row['payload']), $recipient->emailAddress, $now),
                 null === $eventId => null,
-                default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress),
+                default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress, $type instanceof GuestMessageNotice && $type->goesAtOnce(self::dict($row['payload']), $recipient->id, $now)),
             };
 
             $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
 
             if (null !== $morning) {
+                $forecast = $this->usageMeter->forecast($organisation, [$use]);
+
                 match (true) {
-                    $this->usageMeter->forecast($organisation, [$use])->covered[0] => $this->waitForMorning($id, $morning),
+                    isset($forecast->unpriced[0]) => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $forecast->unpriced[0]->notSent()),
+                    $forecast->covered[0] => $this->waitForMorning($id, $row, $morning),
                     $waits => $this->waitForCredits($id, $row, $now),
                     default => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits),
                 };
@@ -617,13 +813,22 @@ final class NotificationWorker implements StopsReleasedInterface
             try {
                 $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
-                $waits
-                    ? $this->waitForCredits($id, $row, $now)
-                    : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+                $subsidised = $type instanceof WhatsAppTapNotice && null !== $use->country && $type->mayBeSubsidised(self::dict($row['payload']))
+                    && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
 
-                return;
-            } catch (Unpriced) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', attempted: true);
+                if (!$subsidised) {
+                    if ($type instanceof WhatsAppTapNotice) {
+                        $type->markTapRead(self::dict($row['payload']));
+                    }
+
+                    $waits
+                        ? $this->waitForCredits($id, $row, $now)
+                        : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+
+                    return;
+                }
+            } catch (Unpriced $unpriced) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $unpriced->gap->notSent());
 
                 return;
             }
@@ -646,6 +851,10 @@ final class NotificationWorker implements StopsReleasedInterface
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
             $this->giveBackHeldBefore($id, $heldBefore);
 
@@ -664,6 +873,10 @@ final class NotificationWorker implements StopsReleasedInterface
 
             return;
         } catch (Throwable $failure) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
 
             if (null !== $heldBefore) {
@@ -705,6 +918,126 @@ final class NotificationWorker implements StopsReleasedInterface
         }
     }
 
+    /** @param array<string, mixed> $row */
+    private function retryChangeApproval(string $id, array $row, DateTimeImmutable $now): void
+    {
+        if ($this->creditsWaitExpired($row, $now)) {
+            $reason = NotificationHold::Credits->value === $row['held'] ? DeliveryNotSentReason::WaitedForCredits : null;
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: $reason);
+
+            return;
+        }
+
+        if ($this->forgetIfCancelled($id)) {
+            return;
+        }
+
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET next_attempt_at = :recheck, claimed_until = NULL
+                WHERE id = :id AND status = :pending AND claimed_at = :claimed
+                SQL,
+            [
+                'recheck' => self::nextWholeMinute($this->clock->now()),
+                'id' => $id,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['recheck' => Types::DATETIME_IMMUTABLE, 'claimed' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    /** A reminder's guest stopped WhatsApp, or its template lost its Utility approval, while it waited (sc-181859): emailed instead, unless that day's email already went to them, or failed as an email with No email address, as the fan-out records it. */
+    private function emailReminderInstead(string $id, DateTimeImmutable $now, string $reason, DeliveryNotSentReason $notSent): void
+    {
+        $changed = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = g.email, claimed_until = NULL, held = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND g.email IS NOT NULL AND g.email <> ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (0 < $changed) {
+            $this->guestMessagesChanged->afterDelivery($id);
+
+            return;
+        }
+
+        $noAddress = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND (g.email IS NULL OR g.email = '')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        $this->finishDelivery(
+            $id,
+            NotificationDeliveryStatus::Failed,
+            $reason,
+            notSent: 0 < $noAddress ? DeliveryNotSentReason::NoAddress : $notSent,
+        );
+    }
+
+    private function textChangeInstead(string $id, Uuid $organisation, string $number, DateTimeImmutable $now): void
+    {
+        if (null !== $this->guestReach->refusalAtHandOver($organisation, GuestChannel::Texts, $number)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the number stopped texts', notSent: DeliveryNotSentReason::Failed);
+
+            return;
+        }
+
+        $changed = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET channel = :sms, claimed_until = NULL
+                WHERE id = :id AND channel = :whatsapp AND status = :pending AND claimed_at = :claimed
+                SQL,
+            [
+                'sms' => NotificationChannel::Sms->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (0 < $changed) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
+    }
+
     /**
      * The credits do not cover it now: it waits and is tried again at the next whole minute, with everything else waiting for credits, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
@@ -712,21 +1045,31 @@ final class NotificationWorker implements StopsReleasedInterface
      */
     private function waitForCredits(string $id, array $row, DateTimeImmutable $now): void
     {
-        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
-        $event = null === $eventId ? null : $this->eventState($eventId);
-        $added = self::moment($row['created_at']) ?? $now;
-
-        if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt)) {
-            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
+        if ($this->creditsWaitExpired($row, $now)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
             return;
         }
 
         $this->connection->executeStatement(
-            'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
+            'UPDATE notification_deliveries SET held = :held, waited_for_credits = TRUE, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
             ['held' => NotificationHold::Credits->value, 'recheck' => self::nextWholeMinute($now), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
         );
+
+        if (NotificationHold::Credits->value !== $row['held']) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
+    }
+
+    /** @param array<string, mixed> $row */
+    private function creditsWaitExpired(array $row, DateTimeImmutable $now): bool
+    {
+        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+        $event = null === $eventId ? null : $this->eventState($eventId);
+        $added = self::moment($row['created_at']) ?? $now;
+
+        return $now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt);
     }
 
     /** One tick for every wait for credits, so however the credits arrive, the order by due time is the order held. */
@@ -735,14 +1078,22 @@ final class NotificationWorker implements StopsReleasedInterface
         return $now->setTimestamp((Math\div($now->getTimestamp(), 60) + 1) * 60);
     }
 
-    /** The credits cover it, so it no longer reads Held: only the night is left to wait out. */
-    private function waitForMorning(string $id, DateTimeImmutable $morning): void
+    /**
+     * The credits cover it, so it no longer reads Held: only the night is left to wait out. Clearing the last error is what tells this wait from a retry's (sc-3966).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function waitForMorning(string $id, array $row, DateTimeImmutable $morning): void
     {
         $this->connection->executeStatement(
-            'UPDATE notification_deliveries SET held = NULL, next_attempt_at = :morning, claimed_until = NULL WHERE id = :id',
+            'UPDATE notification_deliveries SET held = NULL, next_attempt_at = :morning, last_error = NULL, claimed_until = NULL WHERE id = :id',
             ['morning' => $morning, 'id' => $id],
             ['morning' => Types::DATETIME_IMMUTABLE],
         );
+
+        if (NotificationHold::Credits->value === $row['held']) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
     }
 
     public function stopReleased(Uuid $reservationId): void
@@ -762,6 +1113,18 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'stopped after 24 hours', notSent: DeliveryNotSentReason::StoppedAfter24Hours);
         $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
+    }
+
+    /**
+     * Soirely stopped the organisation's messages (sc-156159): it never goes, not even once they go again, and what was set aside for it is back in the balance.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function caughtByStop(string $id, array $row): void
+    {
+        $hold = Type\nullable(Type\string())->coerce($row['usage_reservation_id']);
+        $this->giveBackHeldBefore($id, null === $hold ? null : Uuid::fromString($hold));
+        $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, MessagesStop::OUTCOME, notSent: DeliveryNotSentReason::MessagesStopped);
     }
 
     /** A hold made before the delivery was queued, given back with the send that failed for good. */
@@ -791,12 +1154,12 @@ final class NotificationWorker implements StopsReleasedInterface
             return EventVerdict::Cancel;
         }
 
-        $sendBy = self::moment($row['send_by']);
+        $sendBy = self::sendBy($type, $row);
 
         if (null !== $sendBy && $sendBy < $now) {
             $type->carriesCode()
                 ? $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'code expired')
-                : $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late');
+                : $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: NotificationHold::Credits->value === ($row['held'] ?? null) ? DeliveryNotSentReason::WaitedForCredits : null);
 
             return EventVerdict::Cancel;
         }
@@ -805,7 +1168,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $event = null === $eventId ? null : $this->eventState($eventId);
         $deleted = null === $eventId ? $this->organisationDeleted($row['organisation_id']) : true === $event?->deleted;
         $verdict = match (true) {
-            null !== $eventId => EventGate::verdict($type->eventRule(), $event, $now),
+            null !== $eventId => EventGate::verdict($this->eventRule($type, $row), $event, $now),
             $deleted => EventVerdict::Hold,
             default => EventVerdict::Send,
         };
@@ -966,6 +1329,100 @@ final class NotificationWorker implements StopsReleasedInterface
     }
 
     /**
+     * A text that shares its collapse key with a WhatsApp to the same person goes as that one message (sc-4329): SMS and WhatsApp to one number are one phone (sc-3954). It is recorded Sent with the WhatsApp once that has gone, waits while the WhatsApp waits, and hands the send to it once it is due.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function goesWithWhatsApp(array $row, string $collapseKey, DateTimeImmutable $now): bool
+    {
+        $whatsApp = $this->connection->fetchAssociative(
+            <<<'SQL'
+                SELECT id, status, held, next_attempt_at, claimed_until
+                FROM notification_deliveries
+                WHERE recipient_kind = :kind
+                  AND recipient_id = :recipient
+                  AND channel = :whatsApp
+                  AND collapse_key = :collapse
+                  AND status IN (:pending, :sent)
+                ORDER BY status = :sent DESC, id
+                LIMIT 1
+                SQL,
+            [
+                'kind' => $row['recipient_kind'],
+                'recipient' => $row['recipient_id'],
+                'whatsApp' => NotificationChannel::WhatsApp->value,
+                'collapse' => $collapseKey,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'sent' => NotificationDeliveryStatus::Sent->value,
+            ],
+        );
+
+        if (false === $whatsApp) {
+            return false;
+        }
+
+        $whatsAppId = Type\string()->coerce($whatsApp['id']);
+
+        if (NotificationDeliveryStatus::Sent->value === $whatsApp['status']) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET status = :sent, collapsed_into = :into, held = NULL, finished_at = :now, claimed_until = NULL WHERE id = :id',
+                ['sent' => NotificationDeliveryStatus::Sent->value, 'into' => $whatsAppId, 'now' => $now, 'id' => $row['id']],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        if ($this->lapsedBesideWhatsApp($row, $now)) {
+            return true;
+        }
+
+        $dueAt = self::moment($whatsApp['next_attempt_at']) ?? $now;
+        $claimedUntil = self::moment($whatsApp['claimed_until']);
+
+        if ($dueAt > $now || (null !== $claimedUntil && $claimedUntil >= $now)) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET held = :held, next_attempt_at = :wake, claimed_until = NULL WHERE id = :id',
+                ['held' => $whatsApp['held'], 'wake' => $dueAt > $now ? $dueAt : $now->add(new DateInterval(self::LEASE)), 'id' => $row['id']],
+                ['wake' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        $this->connection->executeStatement('UPDATE notification_deliveries SET claimed_until = NULL WHERE id = :id', ['id' => $row['id']]);
+        $claimed = $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET claimed_at = :now, claimed_until = :lease WHERE id = :id AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)',
+            ['now' => $now, 'lease' => $now->add(new DateInterval(self::LEASE)), 'id' => $whatsAppId, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (1 === $claimed) {
+            $this->deliver($whatsAppId, $now);
+        }
+
+        return true;
+    }
+
+    /**
+     * A text waiting on its WhatsApp waits only as long as its own send could have been held (sc-4329): past that it is recorded Not sent: too late, uncharged, and the WhatsApp goes alone.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function lapsedBesideWhatsApp(array $row, DateTimeImmutable $now): bool
+    {
+        $fanOutBy = self::moment($row['fan_out_by']);
+
+        if (null === $fanOutBy || $fanOutBy >= $now) {
+            return false;
+        }
+
+        $this->finishDelivery(Type\string()->coerce($row['id']), NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
+
+        return true;
+    }
+
+    /**
      * @param array<string, mixed> $row
      *
      * @return list<array<string, mixed>>
@@ -982,7 +1439,7 @@ final class NotificationWorker implements StopsReleasedInterface
                       AND id <> :id
                       AND recipient_kind = :kind
                       AND recipient_id = :recipient
-                      AND channel = :channel
+                      AND channel IN (:channels)
                       AND collapse_key = :collapse
                       AND next_attempt_at <= :now
                       AND (claimed_until IS NULL OR claimed_until < :now)
@@ -998,10 +1455,10 @@ final class NotificationWorker implements StopsReleasedInterface
                 'id' => $row['id'],
                 'kind' => $row['recipient_kind'],
                 'recipient' => $row['recipient_id'],
-                'channel' => $row['channel'],
+                'channels' => NotificationChannel::WhatsApp->value === $row['channel'] ? [NotificationChannel::WhatsApp->value, NotificationChannel::Sms->value] : [$row['channel']],
                 'collapse' => $collapseKey,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE, 'channels' => ArrayParameterType::STRING],
         );
 
         $collapsible = [];
@@ -1015,6 +1472,10 @@ final class NotificationWorker implements StopsReleasedInterface
             if (null === $siblingType) {
                 $this->release([$sibling]);
 
+                continue;
+            }
+
+            if (NotificationChannel::WhatsApp->value === $row['channel'] && NotificationChannel::Sms->value === $sibling['channel'] && $this->lapsedBesideWhatsApp($sibling, $now)) {
                 continue;
             }
 
@@ -1117,7 +1578,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
             if ($type instanceof FollowsDeliveryInterface) {
                 $recipient = Type\nullable(Type\string())->coerce($finished['recipient_id']);
-                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status, null === $recipient ? null : Uuid::fromString($recipient));
+                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status, null === $recipient ? null : Uuid::fromString($recipient), NotificationChannel::tryFrom(Type\string()->coerce($finished['channel'])));
             }
 
             $pushNotTaken = NotificationDeliveryStatus::Failed === $status || (NotificationDeliveryStatus::Cancelled === $status && self::PUSH_OFF === $reason);
@@ -1125,6 +1586,8 @@ final class NotificationWorker implements StopsReleasedInterface
             if ($pushNotTaken && NotificationChannel::Push->value === $finished['channel'] && NotificationAudienceKind::Staff->value === $finished['recipient_kind']) {
                 $this->textInPlaceOfPush(Type\string()->coerce($finished['scheduled_notification_id']));
             }
+
+            $this->forgetRemovedWorker(Type\string()->coerce($finished['scheduled_notification_id']));
         }
 
         // The database keeps only a code's hash: its words go once the send is over, not when the rows are pruned.
@@ -1137,18 +1600,25 @@ final class NotificationWorker implements StopsReleasedInterface
             ['id' => $id, 'codeTypes' => $this->notificationRegistry->codeTypes()],
             ['codeTypes' => ArrayParameterType::STRING],
         );
+    }
 
-        $this->connection->executeStatement(
+    /** Once nothing of the removal is left to send, whether or not anything went (sc-207430). */
+    private function forgetRemovedWorker(string $scheduledId): void
+    {
+        $over = $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE scheduled_notifications s
                 SET audience = jsonb_set(s.audience, '{conditions}', (s.audience -> 'conditions') || '{"mobile": null, "name": ""}'::jsonb)
-                FROM notification_deliveries d
-                WHERE d.id = :id AND s.id = d.scheduled_notification_id
+                WHERE s.id = :id
                   AND s.audience -> 'conditions' ->> 'removed' IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM notification_deliveries p WHERE p.scheduled_notification_id = s.id AND p.status = :pending)
                 SQL,
-            ['id' => $id, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['id' => $scheduledId, 'pending' => NotificationDeliveryStatus::Pending->value],
         );
+
+        if (0 < $over) {
+            $this->connection->executeStatement('UPDATE notification_deliveries SET address = NULL WHERE scheduled_notification_id = :id AND address IS NOT NULL', ['id' => $scheduledId]);
+        }
     }
 
     private function finishScheduled(string $id, ScheduledNotificationStatus $status, ?string $outcome): void
@@ -1162,6 +1632,7 @@ final class NotificationWorker implements StopsReleasedInterface
             ['status' => $status->value, 'outcome' => $outcome, 'now' => $this->clock->now(), 'id' => $id, 'pending' => ScheduledNotificationStatus::Pending->value],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
+        $this->forgetRemovedWorker($id);
     }
 
     /** @return array<string, mixed> its organisation's from the event when an event's guest audience names none, so a text is metered (sc-112821) */
@@ -1169,7 +1640,7 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, d.held, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload, s.send_by AS fan_out_by, s.created_at AS queued_at
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 LEFT JOIN events e ON e.id = d.event_id
@@ -1213,6 +1684,16 @@ final class NotificationWorker implements StopsReleasedInterface
             self::moment($row['ended_at']),
             Type\bool()->coerce($row['deleted']),
         );
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function sendBy(NotificationTypeInterface $type, array $row): ?DateTimeImmutable
+    {
+        $stored = self::moment($row['send_by']);
+
+        return null === $stored && $type instanceof LapsesAfterQueuedInterface
+            ? self::moment($row['queued_at'])?->add(new DateInterval($type->lapsesAfter()))
+            : $stored;
     }
 
     private static function moment(mixed $stored): ?DateTimeImmutable

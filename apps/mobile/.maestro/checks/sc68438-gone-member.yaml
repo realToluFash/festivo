@@ -23,13 +23,13 @@ appId: host.exp.Exponent
     id: event.nav.more.events.${TO}
 - extendedWaitUntil:
     visible:
-      text: 'This event is not available'
+      text: '{{t:eventsScreen.notFound}}'
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: gone
 - tapOn:
-    text: '(Back to|Continue).*'
+    text: '{{t:eventsScreen.backToEvents}}'
 - extendedWaitUntil:
     visible:
       id: never.there

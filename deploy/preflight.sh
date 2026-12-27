@@ -13,22 +13,25 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: empty means off, no limit, or a documented fallback.
-optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
+optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE PHONE_CODES_SMS_CLOSED_COUNTRIES EVENT_SMS_CLOSED_COUNTRIES PADDLE_REVIEW_ACCOUNT_IDS ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
 storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
-SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
-WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
+SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
+WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET WHATSAPP_BUSINESS_ACCOUNT_ID WHATSAPP_PORTFOLIO_NUMBERS
 Google sign-in:@OAUTH_GOOGLE_
 Apple sign-in:@OAUTH_APPLE_
-assistant:ASSISTANT_API_KEY"
+assistant:ASSISTANT_API_KEY
+billing:PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN
+address suggestions:ADDRESS_API_KEY
+the list of Soirely's own organisations:SOIRELY_OWN_ORGANISATIONS"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
-POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_AUTH_TOKEN
+POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET MAIL_INBOUND_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
-OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
+OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET"
 
 # The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
 keys_of_channel() {
@@ -43,6 +46,14 @@ keys_of_channel() {
 }
 
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
+
+# Compose reads `KEY=   # note` as the value "# note", where value_of reads it as empty.
+comments_as_values() {
+  local key
+  for key in $(sed -nE 's/^([A-Z0-9_]+)=[[:space:]]+#.*/\1/p' "$1"); do
+    fail "$key holds only a comment, which compose reads as its value: move the comment to its own line in $2"
+  done
+}
 
 value_of() {
   local line
@@ -62,6 +73,12 @@ if [ "${1:-}" = --kind ]; then
 fi
 if [ "${1:-}" = --axiom ]; then
   value_of AXIOM_ENABLED
+  exit 0
+fi
+# A QA deploy holds test data only, so it may run without a backup: with no backup.env, the
+# backup container is not started. Production always has one, and the checks below refuse it missing.
+if [ "${1:-}" = --backup ]; then
+  if [ "$(value_of DEPLOY_KIND)" = qa ] && [ ! -f "$backup_env_file" ]; then echo off; else echo on; fi
   exit 0
 fi
 
@@ -98,6 +115,7 @@ for key in $(keys_of "$here/env.example"); do
   fi
 done
 [ "$missing" = 0 ] && ok "every variable in env.example is set"
+comments_as_values "$env_file" deploy/.env
 
 if [ "$qa" = 1 ]; then
   for key in INBOX_HOST INBOX_PASSWORD; do
@@ -110,6 +128,59 @@ if [ "$qa" = 1 ]; then
     done
     [ "$off" = 1 ] && ok "$name is off (QA)"
   done <<<"$channels"
+fi
+
+is_calendar_date() {
+  [[ "$1" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+  local days=(0 31 28 31 30 31 30 31 31 30 31 30 31)
+  (( y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) )) && days[2]=29
+  (( m >= 1 && m <= 12 && d >= 1 && d <= days[m] ))
+}
+
+# Empty holds the Enterprise offer back; the line is required so each deploy states its choice (sc-200199).
+offer="$(value_of ENTERPRISE_OFFER_LAST_START)"
+for flag in PADDLE_REVIEW_PREVIEW PUBLIC_EUR_PRICES PADDLE_CHECKOUT_ENABLED; do
+  case "$(value_of "$flag")" in
+    0|1) ;;
+    *) fail "$flag must be 0 or 1" ;;
+  esac
+done
+
+if [ "$(value_of PADDLE_REVIEW_PREVIEW)" = 1 ] && [ -n "$offer" ]; then
+  fail "ENTERPRISE_OFFER_LAST_START must be empty during Paddle review preview"
+elif [ -z "$offer" ]; then
+  ok "ENTERPRISE_OFFER_LAST_START is empty: Pricing shows no Enterprise offer"
+elif is_calendar_date "$offer"; then
+  ok "ENTERPRISE_OFFER_LAST_START is $offer: Pricing shows the Enterprise offer to that date"
+else
+  fail "ENTERPRISE_OFFER_LAST_START is '$offer': it takes a real YYYY-MM-DD date, or empty to hold the offer back"
+fi
+
+# Billing is all four or none; production never talks to Paddle's sandbox (sc-159404).
+paddle_keys="PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN"
+if [ "$qa" = 0 ]; then
+  paddle_set=0 paddle_empty=()
+  for key in $paddle_keys; do
+    if [ -n "$(value_of "$key")" ]; then paddle_set=$(( paddle_set + 1 )); else paddle_empty+=("$key"); fi
+  done
+  paddle_ok=1
+  if [ "$(value_of PADDLE_API_BASE)" = https://sandbox-api.paddle.com ]; then
+    fail "PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all"; paddle_ok=0
+  elif [ -n "$(value_of PADDLE_API_BASE)" ] && [ "$(value_of PADDLE_API_BASE)" != https://api.paddle.com ]; then
+    fail "PADDLE_API_BASE is not https://api.paddle.com"; paddle_ok=0
+  fi
+  if [[ "$(value_of PADDLE_CLIENT_TOKEN)" == test_* ]]; then
+    fail "PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token"; paddle_ok=0
+  fi
+  if [ "$paddle_set" != 0 ] && [ "$paddle_set" != 4 ]; then
+    fail "billing is half set, and the four Paddle keys are all set or all empty; empty: ${paddle_empty[*]}"; paddle_ok=0
+  fi
+  if [ "$paddle_ok" = 1 ] && [ "$paddle_set" = 0 ]; then
+    ok "billing is off: the four Paddle keys are empty"
+  elif [ "$paddle_ok" = 1 ]; then
+    ok "billing is on, against https://api.paddle.com"
+  fi
 fi
 
 # No variable that nothing reads (sc-1612), MERCURE_JWT_SECRET among them.
@@ -134,6 +205,12 @@ fi
 [ "$(value_of MERCURE_PUBLISHER_KEY)" != "$(value_of MERCURE_SUBSCRIBER_KEY)" ] \
   && ok "the Mercure publisher and subscriber keys differ" \
   || fail "MERCURE_PUBLISHER_KEY and MERCURE_SUBSCRIBER_KEY are the same value"
+
+# lcobucci/jwt 5.7 refuses an HMAC key under 256 bits, which makes every live-screen token a 500 (sc-197564).
+for key in MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY; do
+  value="$(value_of "$key")"
+  [ "${#value}" -ge 32 ] && ok "$key is at least 32 bytes" || fail "$key is ${#value} bytes, under the 32 a signing key needs"
+done
 
 bytes="$(printf '%s' "$(value_of TWO_FACTOR_KEY)" | base64 -d 2>/dev/null | wc -c)"
 [ "$bytes" = 32 ] && ok "TWO_FACTOR_KEY is 32 bytes, base64" || fail "TWO_FACTOR_KEY decodes to $bytes bytes, not 32"
@@ -164,6 +241,47 @@ case "$(value_of AXIOM_ENABLED)" in
     ;;
   *) fail "AXIOM_ENABLED is '$(value_of AXIOM_ENABLED)': it accepts only true or false" ;;
 esac
+
+# Logs go to the host's journal (sc-154706), which deletes every line 30 days after it is
+# written. A host on journald's defaults keeps them with no time limit and drops part of a flood,
+# so each setting is read as journald merges them (every drop-in), not from one file.
+# JOURNALD_CONFIG_FILE stands in for that merged text in the tests.
+if [ -n "${JOURNALD_CONFIG_FILE:-}" ]; then
+  journal_config="$(cat "$JOURNALD_CONFIG_FILE" 2>/dev/null)"
+elif command -v systemd-analyze >/dev/null 2>&1; then
+  journal_config="$(systemd-analyze cat-config systemd/journald.conf 2>/dev/null)"
+else
+  journal_config=""
+  fail "the host has no journald (systemd-analyze is missing): the containers log to its journal, which keeps 30 days"
+fi
+
+# The last value set for a journald key, as the merged configuration reads it.
+journal_value() {
+  printf '%s\n' "$journal_config" | sed -nE "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*([^#;[:space:]]*).*/\1/p" | tail -n 1
+}
+
+if [ -n "$journal_config" ]; then
+  journal_ok=1
+  case "$(journal_value MaxRetentionSec | tr '[:upper:]' '[:lower:]')" in
+    30d|30day|30days) ;;
+    *) fail "the journal lacks MaxRetentionSec=30day: set it in /etc/systemd/journald.conf.d, or lines are kept with no time limit"; journal_ok=0 ;;
+  esac
+  case "$(journal_value Storage | tr '[:upper:]' '[:lower:]')" in
+    persistent) ;;
+    *) fail "the journal lacks Storage=persistent: set it in /etc/systemd/journald.conf.d, or a reboot loses the logs"; journal_ok=0 ;;
+  esac
+  case "$(journal_value SystemMaxUse | tr '[:lower:]' '[:upper:]')" in
+    3G|3072M) ;;
+    *) fail "the journal lacks SystemMaxUse=3G: set it in /etc/systemd/journald.conf.d, or it can fill the disk"; journal_ok=0 ;;
+  esac
+  case "$(journal_value RateLimitIntervalSec)" in
+    0|0s) ;;
+    *) fail "the journal lacks RateLimitIntervalSec=0: set it in /etc/systemd/journald.conf.d, or a flood loses lines"; journal_ok=0 ;;
+  esac
+  [ "$journal_ok" = 1 ] && ok "the journal keeps 30 days, on disk, up to 3G, with no rate limit"
+elif [ -n "${JOURNALD_CONFIG_FILE:-}" ] || command -v systemd-analyze >/dev/null 2>&1; then
+  fail "the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept"
+fi
 
 # Prints a number's lowest $2 bits.
 to_bits() {
@@ -261,7 +379,9 @@ fi
 # public half of the backup key (sc-30204).
 api_env_file="$env_file"
 env_file="$backup_env_file"
-if [ ! -f "$env_file" ]; then
+if [ ! -f "$env_file" ] && [ "$qa" = 1 ]; then
+  ok "the backup is off (QA): there is no deploy/backup.env"
+elif [ ! -f "$env_file" ]; then
   fail "deploy/backup.env exists (copy deploy/backup.env.example)"
 else
   mode="$(stat -c %a "$env_file")"
@@ -275,6 +395,7 @@ else
     fi
   done
   [ "$missing" = 0 ] && ok "every variable in backup.env.example is set"
+  comments_as_values "$env_file" deploy/backup.env
   for key in $(keys_of "$env_file"); do
     grep -qE "^$key=" "$here/backup.env.example" || fail "$key is not in backup.env.example: nothing reads it, so remove it"
   done

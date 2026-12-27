@@ -12,6 +12,13 @@ export function atAccessibilitySizes(fontScale: number): boolean {
   return fontScale >= ACCESSIBILITY_SCALE;
 }
 
+const ANDROID_TABLE_UP_TO = 1.3;
+
+/** A tablet's table gives way to Now, Next and Later from iOS's first accessibility size, and above 130% on Android (sc-210940). */
+export function stacksOnTablet(os: PlatformOSType, fontScale: number): boolean {
+  return os === 'android' ? fontScale > ANDROID_TABLE_UP_TO : atAccessibilitySizes(fontScale);
+}
+
 export function fromNinthStep(fontScale: number): boolean {
   return fontScale >= NINTH_STEP_SCALE;
 }

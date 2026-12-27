@@ -10,6 +10,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -27,6 +28,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Mercure\Update;
+use Symfony\Component\Uid\Uuid;
 
 /** One step of moves, turns and resizes on the Floor plan, saved all or nothing, refused whole by a colleague's newer change or by the room's walls (sc-5028). */
 final class SeatingFurnitureTest extends ApiTestCase
@@ -53,6 +55,41 @@ final class SeatingFurnitureTest extends ApiTestCase
         $this->eventId = $this->newEvent();
         $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
         self::assertSame(201, $this->statusCode());
+    }
+
+    #[Test]
+    public function aKeptSaveConfirmsOnlyForItsAuthorAndKeepsItsOwnResultingVersion(): void
+    {
+        $colleague = $this->member('bola@ire.events', 'Bola Ade', SeededRole::Member, EventRole::CanEdit);
+        $viewer = $this->member('viewer@ire.events', 'Ayo Guest', SeededRole::Member, EventRole::CanView);
+        $table = $this->add('tables', ['shape' => 'round']);
+        $token = Uuid::v4()->toRfc4122();
+        $one = ['kind' => 'table', 'id' => $table['id'], 'version' => $table['version'], 'xCm' => 600, 'yCm' => 600];
+        $body = ['items' => [$one]];
+        $versions = [['id' => $table['id'], 'version' => $table['version'] + 1]];
+        $this->as($this->owner, 'PATCH', $this->furniture(), $body, $token);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['versions' => $versions, 'replayed' => false], $this->last()['arrangement']);
+
+        $this->step([['version' => $table['version'] + 1, 'xCm' => 700] + $one]);
+        self::assertSame(200, $this->statusCode());
+        $published = $this->seatingPublished();
+        $this->as($this->owner, 'PATCH', $this->furniture(), $body, $token);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['versions' => $versions, 'replayed' => true], $this->last()['arrangement']);
+        self::assertSame(700, $this->planNow()['tables'][0]['xCm']);
+        self::assertSame($published, $this->seatingPublished());
+
+        $this->as($this->owner, 'PATCH', $this->furniture(), ['items' => [['xCm' => 800] + $one]], $token);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(ErrorCode::IdempotencyKeyReused->type(), $this->last()['type']);
+        self::assertSame('This Idempotency-Key was already used for a different floor plan change. Nothing was saved.', $this->last()['detail']);
+        $confirm = $this->furniture() . '/confirm';
+        $tokens = ['tokens' => [$token]];
+        self::assertSame([['token' => $token, 'versions' => $versions]], $this->as($this->owner, 'POST', $confirm, $tokens)['saves']);
+        self::assertSame([], $this->as($colleague, 'POST', $confirm, $tokens)['saves']);
+        $this->as($viewer, 'POST', $confirm, $tokens);
+        self::assertSame(403, $this->statusCode());
     }
 
     #[Test]
@@ -307,14 +344,14 @@ final class SeatingFurnitureTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             'HTTP_ACCEPT_LANGUAGE' => 'en',
-        ], content: null === $body ? null : Json\encode($body));
+        ] + (null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]), content: null === $body ? null : Json\encode($body));
 
         return $this->last();
     }

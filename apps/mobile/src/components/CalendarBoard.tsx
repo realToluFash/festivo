@@ -35,6 +35,7 @@ import {
   agendaOf,
   emptyMonthLine,
   firstOf,
+  kindsIn,
   landingIn,
   landingOf,
   monthKey,
@@ -64,7 +65,7 @@ import {
 import { DayList, type RowProps } from './CalendarDay.tsx';
 import { CentredDialog, SIDE_GAP, SIDE_PANEL, SidePanel } from './CalendarOverlays.tsx';
 import { type CalendarToolbar, toolbarWraps } from '../layout/titleFit.ts';
-import { type GridLook, LoadingWeeks, WeekdayHeads, WeekList } from './CalendarWeeks.tsx';
+import { type GridLook, KindKey, LoadingWeeks, WeekdayHeads, WeekList } from './CalendarWeeks.tsx';
 import { EventsFirstRun } from './EventsList.tsx';
 import { Notice } from './Notice.tsx';
 import { ReadOut } from './ReadOut.tsx';
@@ -142,6 +143,8 @@ function useGlide(reduced: boolean) {
 export interface CalendarBoardProps<S extends string, E extends CalEvent> {
   load: BoardLoad;
   events: readonly E[];
+  /** Nothing to read under any Show choice, so the first-run card takes the toolbar's place. */
+  empty: boolean;
   daysOf: (events: readonly E[], show: S) => Days;
   choices: readonly ShowChoice<S>[];
   firstShow: S;
@@ -168,6 +171,7 @@ export interface CalendarBoardProps<S extends string, E extends CalEvent> {
 export function CalendarBoard<S extends string, E extends CalEvent>({
   load,
   events,
+  empty,
   daysOf,
   choices,
   firstShow,
@@ -250,6 +254,8 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   );
   const look = lookOf(big, phone);
   const offsets = useMemo(() => offsetsOf(weeks, look.week), [weeks, look]);
+  const kinds = useMemo(() => (look.wide ? [] : kindsIn(weeks)), [weeks, look]);
+  const keyed = kinds.length > 0;
   const everyMonth = parts.everyMonth ?? false;
   const entries = useMemo(
     () => agendaOf(monthOfDay(today), days, today, everyMonth),
@@ -272,7 +278,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   }, [personId, view, at, pinnedKey]);
 
   const loaded = load === 'loaded';
-  const none = loaded && events.length === 0 && days.size === 0;
+  const none = loaded && empty;
   const items = days.get(lastDay ?? '') ?? [];
 
   const closeDay = useCallback(() => setOpen(null), []);
@@ -573,11 +579,18 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
               locale={locale}
               lateOf={parts.lateOf}
               start={top ?? startIndex}
-              bottom={bottom}
+              bottom={keyed ? tokens.spaceSm : bottom}
               onDay={onDay}
               onTop={onTop}
               listRef={listRef}
             />
+            {keyed && (
+              <View
+                style={{ paddingBottom: Math.max(0, bottom - tokens.space3xl) + tokens.spaceSm }}
+              >
+                <KindKey kinds={kinds} />
+              </View>
+            )}
           </View>
         )}
         {landscape && (

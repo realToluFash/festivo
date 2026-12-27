@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
-import { HW, LONGEST_NAME, forgetAnyway } from './handoff.ts';
+import { sampleEvent } from './events.ts';
+import { HANDOFF_EVENT, HW, LONGEST_NAME, forgetAnyway } from './handoff.ts';
 
 const tested = config();
 const SLOW = { timeout: 15000 };
@@ -87,6 +88,48 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
     expect(router.state.location.search).toBe('?area=guests');
     expect(await screen.findByText('Guests', { selector: '.ho-area' })).toBeTruthy();
   });
+
+  it(
+    'lists Service between Menu and Seating, opening Service’s handoff as the product does (sc-160238)',
+    SLOW,
+    async () => {
+      atPhoneWidth();
+      const router = await open('/demo/handoff?state=area&area=seating');
+
+      fireEvent.click(screen.getByRole('button', { name: HW.menu }));
+      const sheet = screen.getByRole('dialog', { name: HW.menu });
+      const names = within(sheet)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
+      expect(names.slice(names.indexOf('Menu'), names.indexOf('Menu') + 3)).toEqual([
+        'Menu',
+        'Service',
+        'Seating',
+      ]);
+      fireEvent.click(within(sheet).getByRole('link', { name: 'Service' }));
+
+      expect(router.state.location.search).toBe('?area=service');
+      expect(await screen.findByText('Service', { selector: '.ho-area' })).toBeTruthy();
+    },
+  );
+
+  it(
+    'heads Menu with ‹ Events and no event card, as the product’s handoff (sc-168606)',
+    SLOW,
+    async () => {
+      atPhoneWidth();
+      await open('/demo/handoff?state=area&area=seating');
+
+      fireEvent.click(screen.getByRole('button', { name: HW.menu }));
+      const sheet = screen.getByRole('dialog', { name: HW.menu });
+      expect(within(sheet).queryByText(sampleEvent(HANDOFF_EVENT)?.name ?? '')).toBeNull();
+      expect(sheet.querySelector('.ev-side-card')).toBeNull();
+      expect(sheet.querySelector('.ev-side-event > .ev-side-back')).not.toBeNull();
+      expect(within(sheet).getByRole('link', { name: HW.events }).getAttribute('href')).toBe(
+        '/demo/events',
+      );
+    },
+  );
 
   it('ends Menu as the shell does: Settings, the person, and the language', SLOW, async () => {
     atPhoneWidth();

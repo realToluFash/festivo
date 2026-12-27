@@ -1,3 +1,5 @@
+import type { SoirelyStop } from '../messages/SoirelyStop.ts';
+
 export type LinkStatus = 'none' | 'shared' | 'copied' | 'sent' | 'opened';
 
 export interface Who {
@@ -13,7 +15,7 @@ export const PERSON: Who = {
   name: 'Ada Obi',
   job: 'Waiter',
   shift: '17:00 to 00:00',
-  mobile: '+2348031110004',
+  mobile: '+447700900004',
 };
 
 /** What the screen may do: share and copy, read the status only (no staff.manage), or nothing after the 30-day erasure. */
@@ -105,6 +107,7 @@ export interface LinkState {
   clipFails: boolean;
   toast: string;
   say: string;
+  soirelyStop?: SoirelyStop;
 }
 
 export function trailLine(status: LinkStatus, trail: Trail | null): string | null {

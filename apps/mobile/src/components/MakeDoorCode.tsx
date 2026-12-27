@@ -4,6 +4,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -27,13 +28,14 @@ import {
   wallOf,
 } from '../kit/doorCodes.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AdultGuidance } from './AdultConfirm.tsx';
 import { AlertLine } from './AlertLine.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, pick, type Picking, PickerLayer } from './MomentPick.tsx';
 import { DoneAction, RoleLayer } from './PeopleParts.tsx';
 import { RadioMark } from './RadioMark.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { RoleChoices } from './RoleChoices.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen, type Layer, Row, RowList, SectionHead, TextAction } from './Summary.tsx';
@@ -65,6 +67,7 @@ export function MakeDoorCode({
   const { t } = useTranslation();
   const locale = dateLocale();
   const [form, setForm] = useState(start);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [lines, setLines] = useState(NO_LINES);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
@@ -81,6 +84,7 @@ export function MakeDoorCode({
     if (going.current) return;
     const found = makeLines(form, clock, t);
     setLines(found);
+    reportRefusal();
     const first = firstLine(found);
     if (first === 'cap') {
       focusChecked(capField);
@@ -96,7 +100,9 @@ export function MakeDoorCode({
     setSending(true);
 
     try {
-      onMade(await api.makeDoorCode(eventId, newCode(form, clock, replaces)));
+      const made = await api.makeDoorCode(eventId, newCode(form, clock, replaces));
+      await onceSendingSaid(t('doorCodes.making'));
+      onMade(made);
     } catch (error) {
       if (error instanceof ApiError && error.is('level_not_allowed_for_code')) setRefused(true);
       else setFailed(refusalSaid(error, t('doorCodes.failMake')));
@@ -284,7 +290,8 @@ export function MakeDoorCode({
       open={open}
       title={t('doorCodes.doorCode')}
       verb={{
-        label: t(sending ? 'doorCodes.making' : 'doorCodes.make'),
+        label: t('doorCodes.make'),
+        busyLabel: t('doorCodes.making'),
         on: !sending,
         busy: sending,
         onPress: () => void make(),
@@ -309,6 +316,7 @@ export function MakeDoorCode({
           />
         </View>
       )}
+      <AdultGuidance testID="door.make.adults" />
       <View>
         <SectionHead title={t('doorCodes.shift')} />
         {shifts.length === 0 ? (
@@ -380,6 +388,7 @@ export function MakeDoorCode({
       <Field
         label={t('doorCodes.howMany')}
         error={lines.cap}
+        errorAttempt={errorAttempt}
         help={lines.cap == null ? t('doorCodes.howManyHelp') : undefined}
       >
         <TextField

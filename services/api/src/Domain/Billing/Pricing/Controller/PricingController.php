@@ -23,13 +23,25 @@ final readonly class PricingController
     public function __construct(
         private PublicPrices $publicPrices,
         private RateLimiterFactoryInterface $pricingLimiter,
+        private RateLimiterFactoryInterface $pricingOfferLimiter,
     ) {
     }
 
     #[Route('/api/pricing', name: 'pricing', methods: ['GET'])]
     public function __invoke(Request $request): JsonResponse
     {
-        $limit = $this->pricingLimiter->create($request->getClientIp() ?? 'anonymous')->consume();
+        return new JsonResponse($this->publicPrices->in($this->country($request, $this->pricingLimiter)));
+    }
+
+    #[Route('/api/pricing/offer', name: 'pricing_offer', methods: ['GET'])]
+    public function offer(Request $request): JsonResponse
+    {
+        return new JsonResponse(['offer' => $this->publicPrices->offerIn($this->country($request, $this->pricingOfferLimiter))]);
+    }
+
+    private function country(Request $request, RateLimiterFactoryInterface $limiter): string
+    {
+        $limit = $limiter->create($request->getClientIp() ?? 'anonymous')->consume();
 
         if (!$limit->isAccepted()) {
             throw ApiException::tooManyAttempts('limits.tries', $limit->getRetryAfter());
@@ -41,6 +53,6 @@ final readonly class PricingController
             throw new ApiException(ErrorCode::BadRequest, 'validation.country_invalid');
         }
 
-        return new JsonResponse($this->publicPrices->in($country));
+        return $country;
     }
 }

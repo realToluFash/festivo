@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import {
   type OrganisationDetails,
   type OrganisationField,
@@ -10,6 +11,7 @@ import {
   normaliseDomain,
   organisationChanges,
   organisationProblem,
+  shortTimeZoneName,
   typedNameMatches,
   withCurrent,
 } from '@soirely/domain';
@@ -140,6 +142,10 @@ export const OWNERSHIP_WORDS = {
   deleteWarningTitle: 'Everything in it goes',
   deleteWindow: (deadline: string) =>
     `This deletes it for everybody now. Soirely support can restore it until ${deadline}; after that it is gone for good.`,
+  restoreNeeds:
+    'Support can restore an organisation within 30 days of its deletion only if it still has an active owner.',
+  restoreOnly:
+    'You are the only owner. Once your account deletion starts, support cannot restore this organisation.',
   deleteCounting: 'Counting what it holds…',
   deleteUncounted:
     'We could not count what it holds. Deleting it still deletes every event, guest and member in it, for everybody, now. Soirely support can restore it for 30 days.',
@@ -184,7 +190,7 @@ export const HOLDS: Record<Hold, { line: string; step: HeldStep }> = {
 
 /** The time zone list's states (sc-125903): what is typed in its search, and in which language. */
 export const ZONE_STATES = {
-  zone: { typed: '', language: 'en', name: 'The list, Lagos chosen' },
+  zone: { typed: '', language: 'en', name: 'The list, London chosen' },
   zoneCity: { typed: 'New York', language: 'en', name: 'Found by city: “New York”' },
   zoneCountry: { typed: 'Iran', language: 'en', name: 'Found by country: “Iran”' },
   zoneCountryPt: { typed: 'Irão', language: 'pt', name: 'Found by country in Portuguese: “Irão”' },
@@ -233,6 +239,8 @@ export const GENERAL_STATES = [
   'replaceLink',
   'linkOff',
   'transfer',
+  'previewTransfer',
+  'previewTransferWrong',
   'transferred',
   'onlyOwner',
   'leave',
@@ -249,7 +257,13 @@ export const GENERAL_STATES = [
   'heldLinked',
   'domainStopped',
   'deleteUncounted',
+  'deleteOnlyOwner',
+  'deleteOnlyOwnerMistyped',
+  'deleteOnlyOwnerUncounted',
   'domainBoth',
+  'countryNotAvailable',
+  'countryNotAvailableSaved',
+  'countryKept',
   ...ZONE_STATES_LIST,
 ] as const;
 
@@ -318,7 +332,12 @@ export interface GeneralStart {
   domainsLoading: boolean;
   link: 'on' | 'turnedOff' | 'failed';
   transferPicked: boolean;
+  /** The site is in preview, so nothing leads to a password reset (sc-202137). */
+  preview: boolean;
+  transferWrong: boolean;
   deleteMistyped: boolean;
+  /** The only owner reads that deleting their own account ends the restore (sc-206806). */
+  deleteOnlyOwner: boolean;
   counted: boolean;
   hand: HandStart;
   leads: readonly string[];
@@ -328,12 +347,18 @@ export interface GeneralStart {
   zone: { typed: string; language: ZoneLanguage } | null;
   /** The zone the organisation holds, when not the sample's. */
   timezone: string | null;
+  /** The country picked in the open details, and whether Save was pressed on it (sc-150613). */
+  country: { chosen: string; pressed: boolean } | null;
+  /** The country the organisation holds, when not the sample's. */
+  savedCountry: string | null;
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
 export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? DOMAIN;
 
 const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
+  country: null,
+  savedCountry: null,
   leaveChecking: false,
   zone: null,
   timezone: null,
@@ -347,7 +372,10 @@ const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
   domainsLoading: false,
   link: 'on',
   transferPicked: false,
+  preview: false,
+  transferWrong: false,
   deleteMistyped: false,
+  deleteOnlyOwner: false,
   counted: true,
 };
 
@@ -398,6 +426,15 @@ export function generalStart(
         contactWrong: name === 'contactError',
         picking: name === 'currency' ? 'currency' : name === 'language' ? 'locale' : null,
       };
+    case 'countryNotAvailable':
+    case 'countryNotAvailableSaved':
+      return {
+        ...page,
+        dialog: 'details',
+        country: { chosen: 'CU', pressed: name === 'countryNotAvailableSaved' },
+      };
+    case 'countryKept':
+      return { ...page, dialog: 'details', savedCountry: 'CU' };
     case 'saved':
       return { ...page, said: { kind: 'saved', words: DETAILS_WORDS.saved } };
     case 'addDomain':
@@ -415,18 +452,26 @@ export function generalStart(
       return { ...page, domains: [{ name: YOUR_DOMAIN, stopped: false, proved: true }] };
     case 'transfer':
       return owner ? { ...page, dialog: 'transfer', transferPicked: true } : page;
+    case 'previewTransfer':
+      return owner ? { ...page, dialog: 'transfer', preview: true } : page;
+    case 'previewTransferWrong':
+      return owner ? { ...page, dialog: 'transfer', preview: true, transferWrong: true } : page;
     case 'transferred':
       return owner
         ? { ...page, role: 'Admin', said: { kind: 'transferred', to: TRANSFERRED_TO } }
         : page;
     case 'delete':
     case 'deleteUncounted':
+    case 'deleteOnlyOwner':
+    case 'deleteOnlyOwnerMistyped':
+    case 'deleteOnlyOwnerUncounted':
       return owner
         ? {
             ...page,
             dialog: 'delete',
-            deleteMistyped: name === 'delete',
-            counted: name === 'delete',
+            deleteMistyped: name === 'delete' || name === 'deleteOnlyOwnerMistyped',
+            deleteOnlyOwner: name.startsWith('deleteOnlyOwner'),
+            counted: name !== 'deleteUncounted' && name !== 'deleteOnlyOwnerUncounted',
           }
         : page;
   }
@@ -476,10 +521,10 @@ export const RETRY_MS = 1500;
 
 export const SAMPLE_DETAILS: OrganisationDetails = {
   name: ORG,
-  countryCode: 'NG',
+  countryCode: 'GB',
   contactAddress: 'hello@ire.events',
-  currency: 'NGN',
-  timezone: 'Africa/Lagos',
+  currency: 'GBP',
+  timezone: 'Europe/London',
   locale: 'en',
 };
 
@@ -650,16 +695,81 @@ export const CANDIDATES: readonly Candidate[] = samplePeople()
 export type TransferField = 'owner' | 'password' | 'code';
 export type TransferProblems = Partial<Record<TransferField, string>>;
 
+export interface TransferWords {
+  transfer: string;
+  transferVerb: string;
+  transferBody: string;
+  newOwner: string;
+  ownerBlank: string;
+  password: string;
+  passwordBlank: string;
+  passwordWrong: string;
+  passwordWhy: string;
+  code: string;
+  codeHelp: string;
+  codeBlank: string;
+  codeWrong: string;
+  theNewOwner: string;
+  bothEmailed(name: string): string;
+  role(role: Role): string;
+  discardTitle(changes: number): string;
+  discardLine: string;
+  keepEditing: string;
+  discard: string;
+}
+
+export const TRANSFER_WORDS: TransferWords = {
+  ...OWNERSHIP_WORDS,
+  role: (role) => role,
+  discardTitle,
+  discardLine: 'You stay the owner.',
+  keepEditing: 'Keep editing',
+  discard: 'Discard',
+};
+
+/** The product's own words for the same dialog, in the language `t` is in. */
+export function transferWordsIn(t: TFunction): TransferWords {
+  return {
+    transfer: t('ownership.transfer'),
+    transferVerb: t('generalDesk.transferVerb'),
+    transferBody: t('ownership.transferBody', { organisation: ORG }),
+    newOwner: t('ownership.newOwner'),
+    ownerBlank: t('ownership.ownerBlank'),
+    password: t('ownership.password'),
+    passwordBlank: t('ownership.passwordBlank'),
+    passwordWrong: t('ownership.passwordWrong'),
+    passwordWhy: t('ownership.passwordWhy', { organisation: ORG }),
+    code: t('waysCard.code'),
+    codeHelp: t('waysCard.codeHelp'),
+    codeBlank: t('waysCard.codeBlank'),
+    codeWrong: t('waysCard.codeWrong'),
+    theNewOwner: t('ownership.theNewOwner'),
+    bothEmailed: (name) => t('ownership.bothEmailed', { name }),
+    role: (role) => t(ROLE_KEYS[role]),
+    discardTitle: (count) => t('generalDesk.discard', { count }),
+    discardLine: t('generalDesk.discardTransfer'),
+    keepEditing: t('generalDesk.keepEditing'),
+    discard: t('generalDesk.discardVerb'),
+  };
+}
+
+const ROLE_KEYS = {
+  Owner: 'roles.owner',
+  Admin: 'roles.administrator',
+  Member: 'roles.member',
+} as const;
+
 /** The code is checked only once the server has asked for it (sc-18959). */
 export function transferProblems(
   owner: string | null,
   password: string,
   code: string | null,
+  words = TRANSFER_WORDS,
 ): TransferProblems {
   return {
-    ...(owner == null && { owner: OWNERSHIP_WORDS.ownerBlank }),
-    ...(password === '' && { password: OWNERSHIP_WORDS.passwordBlank }),
-    ...(code != null && code.trim() === '' && { code: OWNERSHIP_WORDS.codeBlank }),
+    ...(owner == null && { owner: words.ownerBlank }),
+    ...(password === '' && { password: words.passwordBlank }),
+    ...(code != null && code.trim() === '' && { code: words.codeBlank }),
   };
 }
 
@@ -667,12 +777,12 @@ export function transferProblems(
 export function transferRefusal(
   password: string,
   code: string | null,
+  words = TRANSFER_WORDS,
 ): TransferProblems | 'codeAsked' {
-  if (password !== SAMPLE.password) return { password: OWNERSHIP_WORDS.passwordWrong };
+  if (password !== SAMPLE.password) return { password: words.passwordWrong };
   if (code == null) return 'codeAsked';
   const typed = code.replaceAll(/\s/gu, '').toLowerCase();
-  if (typed !== SAMPLE.authenticator && typed !== SAMPLE.recovery)
-    return { code: OWNERSHIP_WORDS.codeWrong };
+  if (typed !== SAMPLE.authenticator && typed !== SAMPLE.recovery) return { code: words.codeWrong };
 
   return {};
 }
@@ -700,7 +810,7 @@ export function countsLine(locale: string): string {
   return `${each('events')}, ${each('guests')} and ${each('members')} are deleted with it.`;
 }
 
-/** Thirty days on in Lagos, named WAT as the server names a zone, the time as the API writes it: Friday, Dec 4 at 10:15 WAT. */
+/** Thirty days on in London, named as the server names the zone on that date (GMT or BST), the time as the API writes it: Friday, Dec 4 at 10:15 GMT. */
 export function restoreDeadline(now: Date, locale: string): string {
   const timeZone = SAMPLE_DETAILS.timezone;
   const at = new Date(now.getTime() + RESTORE_DAYS * 24 * 60 * 60 * 1000);
@@ -710,15 +820,15 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone,
   });
-  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} WAT`;
+  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${shortTimeZoneName(at, 'Europe/London')}`;
 }
 
-export function deleteBody(now: Date, locale: string): string {
-  return `${countsLine(locale)} ${OWNERSHIP_WORDS.deleteWindow(restoreDeadline(now, locale))}`;
+export function deleteBody(now: Date, locale: string, counts = countsLine(locale)): string {
+  return `${counts} ${OWNERSHIP_WORDS.deleteWindow(restoreDeadline(now, locale))}`;
 }
 
-export function nameMatches(typed: string): boolean {
-  return typedNameMatches(typed, ORG);
+export function nameMatches(typed: string, organisation: string = ORG): boolean {
+  return typedNameMatches(typed, organisation);
 }
 
 function general(
@@ -762,6 +872,12 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('currency', 'The currency list'),
       general('language', 'The language list'),
       general('saved', 'Saved'),
+      general(
+        'countryNotAvailable',
+        'The country changed to Cuba: not available (sc-150613, sc-158854)',
+      ),
+      general('countryNotAvailableSaved', 'Cuba, Save pressed: nothing sent'),
+      general('countryKept', 'Already in Cuba: no line, saves'),
     ],
   },
   {
@@ -784,6 +900,8 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
     name: 'Ownership and leaving',
     states: [
       general('transfer', 'Transfer ownership'),
+      general('previewTransfer', 'Transfer, site in preview (sc-202137)'),
+      general('previewTransferWrong', 'The same, a wrong password (sc-202137)'),
       general('transferred', 'Transferred'),
       general('onlyOwner', 'Leave, the only owner'),
       general('leave', 'Leave, a member who leads 2 events: Nobody first', VIEWERS.ana),
@@ -798,6 +916,9 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('leave', 'Leave, an admin who leads nothing', VIEWERS.julien),
       general('delete', 'Delete, the name mistyped'),
       general('deleteUncounted', 'Delete, not counted'),
+      general('deleteOnlyOwner', 'Delete, the only owner'),
+      general('deleteOnlyOwnerMistyped', 'Delete, the only owner, the name mistyped'),
+      general('deleteOnlyOwnerUncounted', 'Delete, the only owner, not counted'),
     ],
   },
 ];

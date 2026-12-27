@@ -1,0 +1,26 @@
+# sc-176454: the app's Choose guests flags a guest on the email stop list, at ${ORIENT}. Needs ${EV}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+    timeout: 10000
+- tapOn:
+    id: messages.to
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.to.choose
+- extendedWaitUntil:
+    visible:
+      id: messages.choose.done
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: choose-${LAYOUT}

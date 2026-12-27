@@ -1,0 +1,12 @@
+# sc-182335 (qa1): FIRST's follow-up cancelled with SPEC on its DELETE (drop: never reaches Soirely; pre5000: reaches it after the send; 0: timely), then 25 s for the client to settle. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/holds/')}
+---
+- runFlow:
+    file: qa1-sc182335-cancel-first.yaml
+    env:
+      NAME: ${NAME}
+- evalScript: ${(function(){for(var i=0;i<5;i++){http.get(PROXY + '/__qa/sleep/5000')}})()}
+- assertVisible: '.*${TAGA}.*'
+- takeScreenshot: ${NAME}-settled-phone-product

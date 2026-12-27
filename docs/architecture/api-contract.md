@@ -172,6 +172,15 @@ table's, from the same code** (`ContactVerifier`, `VerificationCodeResender`,
   number again changes nothing and sends nothing.
 - A number refused for its shape is `422` against `number`, naming the country: required,
   too short, too long, or not a number there.
+- **A number no code can reach is `422 phone_code_undeliverable`** (sc-201615), with no
+  violations: texts to its country are closed (`PHONE_CODES_SMS_CLOSED_COUNTRIES`, read from
+  the whole number, so Canada stays open while the United States is shut) and WhatsApp does
+  not go there first. Nothing is saved, texted or counted against the cooldown. The same
+  answer meets the details screen, an added number, `/text-instead`, a resend that has to go
+  by text, and a phone sign-in or recovery that starts on such a number.
+- The resend `GET` also answers `textAvailable`, false once the texts are closed, and
+  `whatsAppFailed`, true while the newest code could not be delivered by WhatsApp and no text
+  may follow it. A client offers "Text it to me instead" only while `textAvailable` holds.
 
 The details screen (`PATCH /api/auth/complete-profile`) takes the same number as
 optional `phoneCountryCode` and `phoneNumber`, under the same rules. An empty number means
@@ -192,6 +201,13 @@ signing in sits on a `PhoneSignIn` row, so **no account exists until the code is
   number typed, with the name and number checked as registration and `PUT
 /api/auth/phone` check them. Either answers `{handle, cooldownSeconds}`, the same
   whether or not the number has an account.
+- **Either send needs `adultConfirmed: true`**, the person's own word that they are 18 or
+  older (sc-206778). Missing, false or anything but a JSON `true` is `422
+validation_failed` with a violation on `adultConfirmed`, code
+  `adult_confirmation_required`, and nothing is sent or kept. The attempt holds it, so the
+  code step refuses an unconfirmed attempt the same way, whatever its own body says. It is
+  cleared once the code is right and deleted with an expired attempt, and no account or
+  audit entry records it.
 - The code step is shared, by `handle` in the body: `POST
 /api/auth/phone-sign-in/state`, `…/resend` and `…/text-instead`.
 - `POST /api/staff-links/sign-in` and `POST /api/door-codes/{code}/sign-in` take
@@ -217,7 +233,7 @@ signing in sits on a `PhoneSignIn` row, so **no account exists until the code is
   `Retry-After` being when its oldest send in the hour leaves it.
 - The name typed at a door code is forgotten once the code is right, whether it signs in
   or is refused. A `PhoneSignIn` lives 24 hours: `app:prune-phone-sign-ins` then deletes
-  it, with its number and its codes.
+  it, with its number and its codes, within five minutes.
 - In a browser (`refreshTokenIn: cookie`), a session from a phone code ends with the
   account's last live grant, checked on each refresh; with none live yet (a door code
   behind two-factor) the access token keeps its usual life for the signed-in redeem. In the
@@ -258,6 +274,10 @@ never does: the primary phone is the one on the profile and the one texted.
 - `POST /api/auth/emails` (`address`) and `POST /api/auth/phones` (`countryCode`,
   `number`) link one unverified and not primary, normalised as registration and
   `PUT /api/auth/phone` normalise, and send its code. `201` with the row.
+- `POST /api/auth/phones` also takes `replaces`, the id of an unverified number of this
+  account that the new one takes the place of, its primary flag kept. They change together or
+  not at all. An id that is not this account's is `404`, and a number verified meanwhile stays
+  and is `409`.
 - **Two of each per account, primary included** (`LinkedContacts::MOST`), held by the
   service under the account's row lock: a third is `409 address_limit_reached`, the
   detail naming the limit. A pending replacement number is not counted.
@@ -332,6 +352,32 @@ contact address is the caller's primary email. A timezone the API does not recog
 none, gives `UTC`. A refusal names only `name` and `countryCode`, the fields the form
 has. `201` answers `{organisation}`, the membership as `GET /api/orgs` lists it, and the
 entry `organisation.created` is audited on the new organisation.
+
+Founding is also the acceptance of Soirely's Terms for the organisation (sc-150522).
+`termsAccepted` (optional, on `POST /api/orgs` and on `PATCH /api/auth/complete-profile`
+when it founds) is the effective date, `YYYY-MM-DD`, of the Terms the screen showed over
+its button. When it is the date in force, the organisation records who accepted, when, and
+that date. While Terms are in force, a date other than theirs, or none, is refused `409`
+`terms_not_accepted` (sc-158263), with `termsInForce`, their date, so the screen can show
+the line it lacked and the person can press again. Nothing is created, the account's own
+details are not saved, and the refusal spends nothing from the five-an-hour limit. The
+limit and the fields are checked first: a request refused for one of them is refused as
+before. While none are in force, whatever is sent is ignored and nothing is recorded.
+
+- `termsAcceptance` rides on each membership `GET /api/orgs` lists, and on the `201`'s, for
+  an Owner only: `{by: {id, name} | null, at, effectiveOn}`, or `null` when nothing was
+  accepted. `by` is who accepted as they were then: a later change of name, or the account's
+  deletion, changes nothing in it (sc-154600). It is `null` only where that account was gone
+  before the record was made. The email address or phone number the record also keeps is in
+  no response (see "What outlives a purge" in `database.md`).
+- `GET /api/terms` gives the Terms in force to any request, signed in or not:
+  `{ "effectiveOn": "2027-01-15" }`, or `null` while they are not published. Clients ask
+  each time a founding screen opens and send back what it showed.
+- **Where it is set.** `TERMS_EFFECTIVE_DATE` in the API's environment, read when it
+  starts: a change takes a restart, and the owner sets it when publishing revised Terms.
+  Empty is not published, which is the default and how the local and QA stacks ship.
+  Anything that is not a date `YYYY-MM-DD` stops the API from starting:
+  `bin/docker-entrypoint` runs `app:terms-in-force:check`, which names the setting.
 
 ## Roles and permissions
 

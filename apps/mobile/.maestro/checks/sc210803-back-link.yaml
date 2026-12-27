@@ -1,0 +1,48 @@
+# sc-210803: Overview > Floor, Service and Team of ${EV} in the account's language; each ‹ Overview goes back to the same event's Overview. Vars: METRO_URL, EV, NAME. Needs an account that can run the floor and an event whose service has started (qa2's fixture from #212564); otherwise events.floor or a service tab times out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'events.floor' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'events.floor' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.back' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'floor.back', text: '.*{{t:eventNav.overview}}' }
+- takeScreenshot: sc210803-back-floor
+- tapOn: { id: 'floor.back' }
+- extendedWaitUntil: { notVisible: { id: 'service.tab.service' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: sc210803-back-floor-overview
+- scrollUntilVisible: { element: { id: 'events.floor' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'events.floor' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.back' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'service.back', text: '.*{{t:eventNav.overview}}' }
+- takeScreenshot: sc210803-back-service
+- tapOn: { id: 'service.back' }
+- extendedWaitUntil: { notVisible: { id: 'service.tab.service' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: sc210803-back-service-overview
+- scrollUntilVisible: { element: { id: 'events.floor' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'events.floor' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.team' }
+- extendedWaitUntil: { visible: { id: 'service.back' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'service.back', text: '.*{{t:eventNav.overview}}' }
+- takeScreenshot: sc210803-back-team
+- tapOn: { id: 'service.back' }
+- extendedWaitUntil: { notVisible: { id: 'service.tab.service' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: sc210803-back-team-overview
+- scrollUntilVisible: { element: { id: 'events.floor' }, direction: DOWN, timeout: 30000 }

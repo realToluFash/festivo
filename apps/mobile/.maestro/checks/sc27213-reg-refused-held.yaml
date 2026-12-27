@@ -13,22 +13,10 @@ onFlowComplete:
       id: 'security.password'
     timeout: 30000
     centerElement: true
-# After a cold start the first tap on the row can be lost, so it is tapped until the sheet opens.
-- waitForAnimationToEnd
-- repeat:
-    while:
-      notVisible:
-        id: 'security.change.current'
-    times: 5
-    commands:
-      - tapOn:
-          id: 'security.password'
-      - waitForAnimationToEnd:
-          timeout: 2000
-- extendedWaitUntil:
-    visible:
-      id: 'security.change.current'
-    timeout: 10000
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.change.current'
 - tapOn:
     id: 'security.change.current'
 - inputText: 'wrong-current-password-1'

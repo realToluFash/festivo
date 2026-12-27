@@ -67,6 +67,16 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(
         within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
       ).toBeDefined();
+      expect(within(offer).queryByText(/^Reminders to answer then go out/u)).toBeNull();
+      const tick = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      expect(tick.checked).toBe(false);
+      expect(tick.getAttribute('aria-describedby')).not.toBeNull();
+      expect(within(offer).getByText('Up to about 292 credits if nobody answers.')).toBeDefined();
+      expect(within(offer).queryByText(/^Without SMS/u)).toBeNull();
+      fireEvent.click(tick);
+      expect(tick.checked).toBe(true);
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
       expect(within(offer).getByRole('button', { name: 'Sending…' })).toBeDefined();
@@ -114,6 +124,25 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(part).getByText('1 SMS message will wait for credits.')).toBeDefined();
 
       cleanup();
+      open('makeLiveOfferWhatsAppWaits');
+      const both = await alert(OFFER);
+      const wa = within(both).getByText('2 WhatsApp messages will wait for credits.');
+      const sms = within(both).getByText('1 SMS message will wait for credits.');
+
+      expect(wa).not.toBe(sms);
+      expect(wa.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      cleanup();
+      open('makeLiveOfferNoEmail');
+      const missed = await alert(OFFER);
+
+      expect(
+        within(missed).getByText(
+          'Without SMS, 1 guest with no email address will miss these reminders.',
+        ),
+      ).toBeDefined();
+
+      cleanup();
       open('makeLiveOfferOne');
       const one = await alert('Send the invitation to 1 guest now?');
 
@@ -131,6 +160,8 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(offer).getByText('Bisi & Kola’s engagement is live.')).toBeDefined();
       expect(within(offer).queryByText(/^Texts use/u)).toBeNull();
       expect(within(offer).queryByText('Email goes either way.')).toBeNull();
+      expect(within(offer).queryByText(/^Reminders to answer/u)).toBeNull();
+      expect(within(offer).queryByRole('checkbox')).toBeNull();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
 
@@ -290,4 +321,69 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(toast()?.textContent).toContain('✓ Live');
     },
   );
+
+  it(
+    'refuses Send them while Soirely has stopped the messages, the offer kept open (sc-156159)',
+    SLOW,
+    async () => {
+      open('makeLiveOfferStopped');
+      const box = await alert(OFFER);
+
+      expect(within(box).getByText('Messages are stopped')).toBeDefined();
+      fireEvent.click(within(box).getByRole('button', { name: 'Send them' }));
+
+      expect(within(box).getByRole('alert').textContent).toBe(
+        'Not sent. Soirely stopped messages from Ire Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+      );
+      expect(within(box).queryByRole('button', { name: 'Sending…' })).toBeNull();
+      expect(screen.getByRole('alertdialog', { name: OFFER })).toBe(box);
+      expect(toast()).toBeNull();
+    },
+  );
+});
+
+describe('Make live’s offer with Reminders to answer by WhatsApp (sc-181859)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+  });
+  afterEach(() => {
+    cleanup();
+    __setConfig(tested);
+  });
+
+  it(
+    'shows WhatsApp’s own checkbox under SMS’s, each unticked and ticked on its own',
+    SLOW,
+    async () => {
+      open('makeLiveOfferWhatsApp');
+      const offer = await alert(OFFER);
+      const sms = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      const whatsApp = within(offer).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by WhatsApp',
+      }) as HTMLInputElement;
+
+      expect(whatsApp.checked).toBe(false);
+      expect(
+        within(offer).getByText('Up to about 14 credits for WhatsApp reminders.'),
+      ).toBeDefined();
+      fireEvent.click(whatsApp);
+      expect(whatsApp.checked).toBe(true);
+      expect(sms.checked).toBe(false);
+      expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
+    },
+  );
+
+  it('says who by WhatsApp with no email address would miss the reminders', SLOW, async () => {
+    open('makeLiveOfferWhatsAppNoEmail');
+    const offer = await alert(OFFER);
+
+    expect(
+      within(offer).getByText(
+        'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+      ),
+    ).toBeDefined();
+  });
 });

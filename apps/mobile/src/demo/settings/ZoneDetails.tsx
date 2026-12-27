@@ -48,8 +48,11 @@ import {
   SectionHead,
 } from '../../components/Summary.tsx';
 import { useLeaveAsk } from '../../components/useLeaveAsk.ts';
+import { usePickerBack } from '../../components/usePickerBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
+import { NotAvailableLine } from '../countryNotAvailable/NotAvailableLine.tsx';
+import { refusedChange } from '../countryNotAvailable/rules.ts';
 import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
 type Typed = 'name' | 'contactAddress';
@@ -59,13 +62,15 @@ export interface ZoneOpening {
   language: ZoneLanguage;
 }
 
-/** DetailsScreen with sc-125903's Time zone list in place of its picker, until dev builds it in. */
+/** DetailsScreen with sample data for the time zone and country refusal fixtures. */
 export function ZoneDetailsScreen({
   saved,
   choices,
   open,
   opening = FRESH_DETAILS,
   zone = null,
+  searched = '',
+  pickedCountry = null,
   opener,
   onSave,
   onClose,
@@ -76,6 +81,9 @@ export function ZoneDetailsScreen({
   open: boolean;
   opening?: DetailsOpening;
   zone?: ZoneOpening | null;
+  /** What the picker a state opens on already has in its search. */
+  searched?: string;
+  pickedCountry?: string | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onSave: (values: OrganisationDetails) => Promise<DetailsOutcome>;
   onClose: () => void;
@@ -89,20 +97,28 @@ export function ZoneDetailsScreen({
   }));
   const typed = useRef({ ...given });
   const [picked, setPicked] = useState<Record<Picked, string>>({
-    countryCode: saved.countryCode,
+    countryCode: pickedCountry ?? saved.countryCode,
     currency: saved.currency,
     timezone: saved.timezone,
     locale: saved.locale,
   });
-  const [picking, setPicking] = useState<Picked | null>(
-    zone == null ? opening.picking : 'timezone',
-  );
-  const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
+  const {
+    picker: picking,
+    show: setPicking,
+    keysBack: pickerKeysBack,
+  } = usePickerBack<Picked>(zone == null ? opening.picking : 'timezone');
+  const [startTyped, setStartTyped] = useState(zone?.typed ?? searched);
+  const refusalOf = (country: string) =>
+    refusedChange(saved.countryCode, country) ? t('forms.countryNotReleased') : null;
+  const countryRefused = pickedCountry == null ? null : refusalOf(pickedCountry);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
+    ...(countryRefused != null && { countryCode: countryRefused }),
   }));
-  const [pressed, setPressed] = useState(opening.contactWrong != null || opening.currencyBlank);
+  const [pressed, setPressed] = useState(
+    opening.contactWrong != null || opening.currencyBlank || countryRefused != null,
+  );
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -148,6 +164,7 @@ export function ZoneDetailsScreen({
   }, [refused]);
 
   function problem(field: OrganisationField, value: string): string | null {
+    if (field === 'countryCode') return refusalOf(value);
     const found = organisationProblem(field, value);
 
     return found == null ? null : t(`orgGeneral.${found}`);
@@ -176,12 +193,12 @@ export function ZoneDetailsScreen({
   function backFrom(field: Picked, code?: string): void {
     cameBack.current = field;
     setPicking(null);
-    if (field === 'timezone') setZoneTyped('');
+    setStartTyped('');
     if (code == null) return;
     const next = { ...picked, [field]: code };
     setPicked(next);
     setChanges(changeCount(saved, next, typed.current));
-    setError(field, null);
+    setError(field, field === 'countryCode' ? problem(field, code) : null);
   }
 
   async function save(): Promise<void> {
@@ -192,6 +209,8 @@ export function ZoneDetailsScreen({
     setErrors(found.errors);
     if (found.first === 'name') focusChecked(nameRef);
     if (found.first === 'contactAddress') focusChecked(contactRef);
+    if (found.first === 'countryCode')
+      focusPicker({ current: rowRefs.current.countryCode ?? null });
     if (found.first === 'currency') focusPicker({ current: rowRefs.current.currency ?? null });
     if (found.first != null) return;
 
@@ -220,6 +239,7 @@ export function ZoneDetailsScreen({
     );
   }
 
+  const keysBack = pickerKeysBack(leaves.leave);
   const ask: AskProps | null = discarding
     ? {
         title: t('orgGeneral.discardTitle', { count: changes }),
@@ -251,6 +271,7 @@ export function ZoneDetailsScreen({
         onCancel={() => backFrom(picking)}
         cancelTestID={`${pickers[picking].testID}.back`}
         opener={opener}
+        keysBack={keysBack}
         fills
       >
         {picking === 'timezone' ? (
@@ -258,14 +279,16 @@ export function ZoneDetailsScreen({
             value={picked.timezone}
             search={pickers.timezone.search}
             language={zone?.language ?? 'en'}
-            startTyped={zoneTyped}
+            startTyped={startTyped}
             testID="organisation.zone"
             onChoose={(code) => backFrom('timezone', code)}
           />
         ) : (
           <PickerList
+            field={picking}
             choices={choices[picking]}
             search={pickers[picking].search}
+            startTyped={startTyped}
             testID={pickers[picking].testID}
             value={picked[picking]}
             onChoose={(code) => backFrom(picking, code)}
@@ -278,6 +301,7 @@ export function ZoneDetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
+    const notAvailable = field === 'countryCode' && error != null;
 
     return (
       <View>
@@ -294,11 +318,24 @@ export function ZoneDetailsScreen({
               setGiven({ ...typed.current });
               setPicking(field);
             }}
-            accessibilityLabel={`${label}, ${chosen}`}
+            accessibilityLabel={
+              notAvailable ? `${label}, ${chosen}, ${error}` : `${label}, ${chosen}`
+            }
             testID={testID}
           />
         </PickerEdge>
-        {error != null && <FieldError message={error} />}
+        {notAvailable ? (
+          <View style={styles.notAvailable}>
+            <NotAvailableLine
+              words={error}
+              announce
+              answer={picked.countryCode}
+              testID="orgGeneral.country.notAvailable"
+            />
+          </View>
+        ) : (
+          error != null && <FieldError message={error} />
+        )}
       </View>
     );
   };
@@ -318,6 +355,7 @@ export function ZoneDetailsScreen({
       cancelTestID="organisation.details.cancel"
       opener={opener}
       ask={ask}
+      keysBack={keysBack}
       testID="organisation.details"
     >
       {failed != null && <FailureLine words={failed} testID="organisation.details.failed" />}
@@ -388,4 +426,5 @@ function changeCount(
 
 const styles = StyleSheet.create({
   group: { gap: tokens.spaceHair, paddingTop: tokens.spaceXs },
+  notAvailable: { paddingTop: tokens.spaceSm },
 });

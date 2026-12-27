@@ -123,7 +123,7 @@ In this order, because each catches what the previous one does not:
 docker compose exec -T api php bin/console lint:container       # autowiring
 docker compose exec -T api php bin/console debug:router         # attribute routes
 docker compose exec -T api php bin/console doctrine:schema:validate
-npm run test:api
+just test-api <Class>     # the moved class's own tests; CI runs the whole suite
 ```
 
 **`lint:container` is the gate, not the test suite.** After one of the moves above,

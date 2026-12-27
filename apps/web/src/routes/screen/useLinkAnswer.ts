@@ -9,7 +9,9 @@ import {
 } from './roomScreen.ts';
 
 export type LinkLoad<T> =
-  { kind: 'asking' } | { kind: 'gone' } | { kind: 'shown'; answer: T; offline: boolean };
+  | { kind: 'asking' }
+  | { kind: 'gone' }
+  | { kind: 'shown'; answer: T; askedAt: number; offline: boolean };
 
 /**
  * A link's page with no sign-in, asked again every few seconds and on coming back online, as the room screen (sc-3897) and the cue page (sc-3896) are. An answer older than one already shown is dropped; asks failing past OUT_OF_TOUCH_MS mark the shown answer offline; a 404 is gone.
@@ -72,7 +74,7 @@ export function useLinkAnswer<T>(
         clearTimeout(outOfTouch.current);
         await prepare(answer);
         if (!state.gone && state.applied === mine)
-          setLoad({ kind: 'shown', answer, offline: false });
+          setLoad({ kind: 'shown', answer, askedAt: sentAt, offline: false });
       },
       (error: unknown) => {
         if (!(error instanceof ApiError && error.status === 404)) failed();

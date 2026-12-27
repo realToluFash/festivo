@@ -35,7 +35,7 @@ import {
   zonedAt,
   changedRows,
   readerZoneOf,
-  type PickedPerson,
+  type PastedGuestReview,
 } from '@soirely/domain';
 import { router } from 'expo-router';
 import {
@@ -74,31 +74,36 @@ import {
 } from '../kit/guestRows.ts';
 import { checksIn, onEventDay } from '../kit/checkIn.ts';
 import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
+import { remindOffered } from '../kit/guestReminder.ts';
+import { CAME_FROM } from '../kit/outsideEvent.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
-import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
+import { type GuestReplies, guestRepliesOf, guestReplyBy, recordOffered } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { Glyph } from './Glyph.tsx';
+import type { HeldActions } from './GuestsHeading.tsx';
 import { GuestDetails, type GuestNotice, type GuestPane } from './GuestDetails.tsx';
 import { GuestRecord } from './GuestRecord.tsx';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
 import {
   ChoosePeople,
-  ContactsReview,
+  GuestBatchReview,
+  type GuestReviewInput,
   contactsPickable,
   pickContacts,
 } from './GuestsFromContacts.tsx';
 import { AllergyMark } from './GuestNeeds.tsx';
-import { GuestsCard } from './GuestsCard.tsx';
+import { GUESTS_CARD_HEIGHT, GuestsCard } from './GuestsCard.tsx';
+import { GuestsLoading } from './GuestsLoading.tsx';
 import { type MarkRefusal, MarkInvited } from './GuestInvitation.tsx';
 import { DraftRow, useMakeLive } from './MakeLive.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
-import { LIST_EDGES } from './listFrame.ts';
+import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   GroupHead,
@@ -162,11 +167,14 @@ export interface GuestsTop {
   exports: (() => void) | null;
   back: (() => void) | null;
   toSearch: boolean;
+  /** On a tablet on its side with no list to show: Export and the + keep their room, as Sunk shapes while the list is read and unseen once it is empty or failed, so Assistant does not move whichever way the read ends (sc-200735). */
+  held: HeldActions;
 }
 
 /** An event's Guests in the app (sc-3785): the list to find and read a guest, and the small edits; planning at scale stays on the web. */
 export function EventGuests({
   event,
+  cameFrom,
   filter = 'all',
   changedSince,
   opens,
@@ -180,12 +188,16 @@ export function EventGuests({
   onOffline,
   onEventChange,
   onEventStale,
+  offerLink,
   tell,
   onMessages,
   withdrawAction,
   onSeating,
+  onRemind,
+  onShown,
 }: {
   event: OrganisationEvent;
+  cameFrom?: string | undefined;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
   filter?: Choice;
   /** Changed since you looked, from the look it counts from (sc-4331). */
@@ -206,6 +218,12 @@ export function EventGuests({
   onEventChange: (event: OrganisationEvent) => void;
   /** A refusal said the event's phase moved on, so the event is read again for its line. */
   onEventStale: () => void;
+  offerLink: (
+    guestId: string,
+    from: RefObject<ScreenReaderTarget | null>,
+    afterSend: () => void,
+    stillOpen: () => boolean,
+  ) => Promise<void>;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
   /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
@@ -214,6 +232,10 @@ export function EventGuests({
   withdrawAction: () => void;
   /** Opens Seating from a guest's Seat card; without it there is no Seat card. */
   onSeating?: ((opens: SeatingOpens) => void) | undefined;
+  /** Send reminder on a guest's details: Messages' New message with that guest alone chosen (sc-155983). */
+  onRemind: (guestId: string) => void;
+  /** The guest whose details are open, or null, each time that changes. */
+  onShown: (guestId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { account, organisation } = useSignedIn();
@@ -259,6 +281,9 @@ export function EventGuests({
   const [done, setDone] = useState<Done>(null);
   const [contacts, setContacts] = useState<Contacts>(null);
   const [contactsRefused, setContactsRefused] = useState(false);
+  const reviewPaste = useCallback((list: PastedGuestReview) => {
+    setContacts({ step: 'review', input: { source: 'pasted', list } });
+  }, []);
   const [notice, setNotice] = useState<GuestNotice>(null);
   const [marking, setMarking] = useState<{ round: number; sending: boolean; refusal: MarkRefusal }>(
     { round: 0, sending: false, refusal: null },
@@ -272,7 +297,6 @@ export function EventGuests({
   const [copyFailed, setCopyFailed] = useState(false);
   const [notReplaced, setNotReplaced] = useState<ReplacedFrom | null>(null);
   const replaceFrom = useRef<ReplacedFrom>('replace');
-  const [replacedOn, setReplacedOn] = useState<Readonly<Record<string, string>>>({});
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -425,6 +449,8 @@ export function EventGuests({
       withdrawAction();
     }
   }, [open, withdrawAction]);
+
+  useEffect(() => onShown(open), [open, onShown]);
 
   const forgetLink = useCallback(() => {
     setCopyFailed(false);
@@ -588,18 +614,39 @@ export function EventGuests({
     setNotReplaced(null);
     setAsking(true);
   };
-  const replace = (guestId: string) => {
+  const replace = (guestId: string, sendingSaid: () => Promise<void>) => {
     setReplacing(true);
     api.replaceGuestLink(eventId, guestId).then(
-      () => {
+      async () => {
+        const at = new Date().toISOString();
+        await sendingSaid();
         // The notice's Replace link… goes with the notice, so focus lands on Invitation's.
         replaceOpener.current = replaceButton.current;
         setReplacing(false);
         setAsking(false);
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
-        setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
+        const refreshReplacement = () => {
+          if (openNow.current === guestId) readGuest(guestId, true);
+        };
+        if (openNow.current === guestId)
+          setPane((was) =>
+            was.kind === 'guest' && was.guest.id === guestId
+              ? {
+                  kind: 'guest',
+                  guest: { ...was.guest, linkReplacement: { at, notice: 'unsent' } },
+                }
+              : was,
+          );
+        refreshReplacement();
+        void offerLink(
+          guestId,
+          replaceButton,
+          refreshReplacement,
+          () => openNow.current === guestId,
+        );
       },
-      () => {
+      async () => {
+        await sendingSaid();
         setReplacing(false);
         setAsking(false);
         setNotReplaced(replaceFrom.current);
@@ -620,8 +667,12 @@ export function EventGuests({
   const leavesFromGuest = leave != null && open != null && open === opening;
   const guestBack = leavesFromGuest ? leaveGuest : closeGuest;
   const back = pasted != null ? closeWhose : guestBack;
-  const adds = manages && loaded && !empty && !guestInFront;
-  const exports = loaded && !empty && !guestInFront && exportsGuests(event);
+  const listShown = loaded && !empty;
+  const unlisted = load.kind === 'loading' ? 'sunk' : 'unseen';
+  const held = listShown || kind !== 'tabletLandscape' ? null : unlisted;
+  const listed = held != null || (listShown && !guestInFront);
+  const adds = manages && listed;
+  const exports = listed && exportsGuests(event);
   const openExport = useCallback(() => {
     setExportRound((was) => was + 1);
     setExporting(true);
@@ -634,10 +685,11 @@ export function EventGuests({
       exports: exports ? openExport : null,
       back: guestInFront ? back : null,
       toSearch: guestInFront && leavesFromGuest,
+      held,
     });
-  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest]);
+  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, held]);
   useLayoutEffect(
-    () => () => onTop({ add: null, exports: null, back: null, toSearch: false }),
+    () => () => onTop({ add: null, exports: null, back: null, toSearch: false, held: null }),
     [onTop],
   );
 
@@ -650,6 +702,8 @@ export function EventGuests({
       (tagged) => {
         setReopening({ busy: false, failed: false });
         showGuest(tagged);
+        if (openNow.current === guestId && !recordOffered(phase, manages))
+          setTimeout(() => moveScreenReaderFocus(guestName.current), FOCUS_AFTER_MS);
       },
       () => setReopening({ busy: false, failed: true }),
     );
@@ -665,7 +719,10 @@ export function EventGuests({
       ? {
           label: t('checkIn.open'),
           onPress: () =>
-            router.push({ pathname: '/events/[id]/check-in', params: { id: event.id } }),
+            router.push({
+              pathname: '/events/[id]/check-in',
+              params: { id: event.id, [CAME_FROM]: cameFrom },
+            }),
           testID: 'guests.openCheckIn',
         }
       : null;
@@ -677,7 +734,7 @@ export function EventGuests({
   };
   const rows =
     load.kind === 'loading' ? (
-      <GuestsLoading />
+      <GuestsLoading cardHeight={GUESTS_CARD_HEIGHT[kind]} />
     ) : load.kind === 'failed' ? (
       <View accessibilityRole="alert">
         <FailedBlock
@@ -734,6 +791,7 @@ export function EventGuests({
         done={done}
         card={shown}
         phaseCard={phaseCard}
+        phase={phase}
         makeLive={liveStep}
         door={doorStep}
         kind={kind}
@@ -835,8 +893,6 @@ export function EventGuests({
           notReplaced: notReplaced === 'notice',
           onReplaceFromNotice: () => askReplace(noticeReplace.current, 'notice'),
           rows: {
-            replacedOn:
-              replacedOn[open] == null ? null : replyDate(replacedOn[open], timeZone, locale),
             copyFailed,
             notReplaced: notReplaced === 'replace',
             onCopy: () => {
@@ -874,6 +930,17 @@ export function EventGuests({
           setRound((was) => was + 1);
           setRecording(tagged);
         }}
+        conversation={
+          manages && event.permissions.includes('messages.read') && onMessages != null
+            ? { eventId, guestId: open, onOpen: () => onMessages(`guest:${open}`) }
+            : null
+        }
+        onRemind={
+          pane.kind === 'guest' &&
+          remindOffered(pane.guest, { ...event, phase: phase ?? event.phase }, now)
+            ? () => onRemind(open)
+            : null
+        }
         whatsAppRowRef={whatsAppRow}
         agreeRef={agreeButton}
         onAgree={() => {
@@ -906,11 +973,11 @@ export function EventGuests({
         kind={kind}
         heading={heading}
         list={list}
-        listRefresh={loaded ? <RefreshControl {...pull} /> : undefined}
+        // From the start: a ScrollView given one later mounts its content anew, and a press on Assistant in it is lost (sc-200735).
+        listRefresh={<RefreshControl {...pull} />}
         page={page}
         pageKey={exporting && docked ? 'export' : pasted != null ? 'paste' : (open ?? '')}
         pageInFront={pageOpen}
-        pageless={!loaded || empty}
         back={{
           label: leavesFromGuest ? t('todayScreen.search') : t('guestList.backToGuests'),
           onPress: back,
@@ -959,8 +1026,8 @@ export function EventGuests({
           onKeep={() => {
             if (!replacing) setAsking(false);
           }}
-          onConfirm={() => {
-            if (!replacing) replace(open);
+          onConfirm={(sendingSaid) => {
+            if (!replacing) replace(open, sendingSaid);
           }}
         />
       )}
@@ -1060,20 +1127,24 @@ export function EventGuests({
                       if (outcome.kind !== 'choose') setContactsRefused(outcome.refused);
                       if (outcome.kind === 'choose') setContacts({ step: 'choose' });
                       if (outcome.kind === 'picked')
-                        setContacts({ step: 'review', people: outcome.people });
+                        setContacts({
+                          step: 'review',
+                          input: { source: 'contacts', people: outcome.people },
+                        });
                     }),
                 }
               : null
           }
+          onPasted={reviewPaste}
           onClose={() => setForm(null)}
-          onSaved={({ guest, tagged }) => {
-            setForm(null);
+          onSaved={({ guest, tagged, keepAdding }) => {
+            if (!keepAdding) setForm(null);
             if (tagged != null) {
               tags.current.set(guest.id, tagged);
               setPane({ kind: 'guest', guest: tagged.guest });
               setSaved(true);
             } else {
-              setDone({ kind: 'added', name: guest.fullName });
+              setDone(keepAdding ? null : { kind: 'added', name: guest.fullName });
               setChoice('all');
             }
             readList(watch);
@@ -1085,13 +1156,15 @@ export function EventGuests({
           open
           opener={opener}
           onClose={() => setContacts(null)}
-          onReview={(people) => setContacts({ step: 'review', people })}
+          onReview={(people) =>
+            setContacts({ step: 'review', input: { source: 'contacts', people } })
+          }
         />
       )}
       {form != null && contacts?.step === 'review' && load.kind === 'loaded' && (
-        <ContactsReview
+        <GuestBatchReview
           open
-          people={contacts.people}
+          input={contacts.input}
           eventId={eventId}
           eventName={event.name}
           organisationCountry={account?.organisationCountry ?? ''}
@@ -1132,6 +1205,7 @@ function GuestRows({
   done,
   card,
   phaseCard,
+  phase,
   makeLive,
   door,
   kind,
@@ -1158,6 +1232,7 @@ function GuestRows({
   done: Done;
   card: Shown | null;
   phaseCard: PhaseCard | null;
+  phase: EventPhase | null;
   makeLive: StepProps;
   /** Open check-in, on each of the event's days, for whoever checks guests in (sc-1454). */
   door: StepProps | null;
@@ -1186,7 +1261,7 @@ function GuestRows({
     onTyped('');
     onChoice('all');
   };
-  const pastes = pasteShown(manages, replies.closedOn, counts.invited);
+  const pastes = pasteShown(phase, manages, replies.closedOn, counts.invited);
   const fieldHeight = usePasteHeight();
   const says =
     counts.invited === 0 || phaseCard?.onList === true
@@ -1209,6 +1284,7 @@ function GuestRows({
                 shownReply(person.guest),
                 replies,
                 manages,
+                recordOffered(phase, manages),
                 timeZone,
                 locale,
                 t,
@@ -1585,7 +1661,7 @@ function PhaseLine({
 type Done = { kind: 'added'; name: string } | { kind: 'recorded' } | null;
 
 /** sc-7579: the people picked from contacts, Android's Choose people first when it lists them. */
-type Contacts = { step: 'choose' } | { step: 'review'; people: PickedPerson[] } | null;
+type Contacts = { step: 'choose' } | { step: 'review'; input: GuestReviewInput } | null;
 
 function DoneLine({ words, testID = 'guests.added' }: { words: string; testID?: string }) {
   useReadOut(words);
@@ -1616,30 +1692,6 @@ function NoMatch({ onClear }: { onClear: () => void }) {
     </View>
   );
 }
-
-function GuestsLoading() {
-  const { t } = useTranslation();
-  useReadOut(t('pending.loading'));
-
-  return (
-    <View
-      style={styles.loading}
-      accessible
-      accessibilityLabel={t('pending.loading')}
-      testID="guests.loading"
-    >
-      <View style={styles.sunkField} />
-      {['58%', '46%', '64%', '50%', '54%'].map((width) => (
-        <View key={width} style={styles.sunkRow}>
-          <View style={styles.sunkDisc} />
-          <View style={[styles.barThick, { width: width as `${number}%` }]} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-const LIST_GAP = 18;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -1674,18 +1726,8 @@ const styles = StyleSheet.create({
   },
   menuPressed: { backgroundColor: tokens.colorInset },
   menuTick: { width: 18, alignItems: 'center' },
-  loading: { gap: LIST_GAP },
-  sunkField: { height: 48, borderRadius: 14, backgroundColor: tokens.colorNeutralFill },
-  sunkRow: { height: 64, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  sunkDisc: {
-    width: 22,
-    height: 22,
-    marginHorizontal: 3,
-    borderRadius: 11,
-    backgroundColor: tokens.colorNeutralFill,
-  },
-  barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
+  phoneList: { paddingTop: 0 },
   phoneUnderBand: { paddingTop: LIST_GAP },
   portrait: { ...LIST_EDGES.tabletPortrait, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   landscape: { ...LIST_EDGES.tabletLandscape, gap: LIST_GAP },
@@ -1705,7 +1747,8 @@ const styles = StyleSheet.create({
 });
 
 const SPACING: ListAndPageSpacing = {
-  phone: styles.phone,
+  phone: [styles.phone, styles.phoneList],
+  phonePage: styles.phone,
   tabletPortrait: styles.portrait,
   landscape: styles.landscape,
   column: styles.column,
@@ -1717,4 +1760,5 @@ const SPACING: ListAndPageSpacing = {
 const OFFLINE_SPACING: ListAndPageSpacing = {
   ...SPACING,
   phone: [styles.phone, styles.phoneUnderBand],
+  phonePage: [styles.phone, styles.phoneUnderBand],
 };

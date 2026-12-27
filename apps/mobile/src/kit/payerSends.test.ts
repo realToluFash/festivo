@@ -1,7 +1,7 @@
 import type { PayerSending } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { sendGoesOut, sendOffer } from './payerSends.ts';
+import { heldLineKey, sendGoesOut, sendOffer } from './payerSends.ts';
 
 const sending = (state: PayerSending['state']): PayerSending => ({
   state,
@@ -39,5 +39,12 @@ describe('Send with a connection (sc-1300)', () => {
     expect(sendGoesOut(sending('sent'), true, true)).toBe(false);
     expect(sendGoesOut(null, true, false)).toBe(false);
     expect(sendOffer(null, true, false)).toBe('none');
+  });
+});
+
+describe('The line in place of Send (sc-168874)', () => {
+  it('follows the strip: a failed refresh waits for the figures, no connection for one', () => {
+    expect(heldLineKey(true)).toBe('eventBudget.payers.whenCurrent');
+    expect(heldLineKey(false)).toBe('eventBudget.payers.needsConnection');
   });
 });

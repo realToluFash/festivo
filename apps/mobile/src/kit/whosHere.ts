@@ -82,8 +82,7 @@ export function firstProblem(problems: DoorProblems): DoorField | null {
 }
 
 /** Add with no number, Add and copy the link with one: epic 36's texting does not exist yet. */
-export function doorLabel(t: TFunction, draft: DoorDraft, busy: boolean): string {
-  if (busy) return t('whosHere.adding');
+export function doorLabel(t: TFunction, draft: DoorDraft): string {
   return draft.number.trim() === '' ? t('whosHere.add') : t('whosHere.addCopy');
 }
 

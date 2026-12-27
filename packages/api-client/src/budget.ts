@@ -2,7 +2,14 @@ import { type StaffHeadline, asStaffHeadline } from './staffRates.ts';
 import { VENDOR_CATEGORIES, type VendorCategory } from './vendors.ts';
 
 /** What a line's rate is multiplied by (sc-83), in the order Add a cost offers them. */
-export const COST_BASES = ['per_head', 'per_table', 'per_staff_hour', 'per_day', 'fixed'] as const;
+export const COST_BASES = [
+  'per_head',
+  'per_table',
+  'per_staff_hour',
+  'per_day',
+  'fixed',
+  'from_menu',
+] as const;
 export type CostBasis = (typeof COST_BASES)[number];
 
 export type QuantitySource = 'accepted' | 'seating_tables' | 'staff_hours' | 'event_days' | 'fixed';
@@ -26,7 +33,9 @@ export interface BudgetLine {
   note: string | null;
   notPriced: boolean;
   quantity: BudgetQuantity;
-  cost: { confirmed: string; potential: string };
+  /** Null once the staff pay it was made of was erased (`erased`, sc-206777): never 0. */
+  cost: { confirmed: string; potential: string } | null;
+  erased?: boolean;
 }
 
 export interface BudgetPerHead {
@@ -35,15 +44,24 @@ export interface BudgetPerHead {
 }
 
 /** Where a total stands against its ceiling (sc-90, "Which state"), worked out by the API so every surface agrees. */
-export const CEILING_STATES = ['within', 'close', 'over_if_all_come', 'over'] as const;
+export const CEILING_STATES = [
+  'within',
+  'close',
+  'over_if_all_come',
+  'over',
+  'not_compared',
+] as const;
 export type CeilingState = (typeof CEILING_STATES)[number];
+
+/** The states that hold a ceiling against figures; `not_compared` has none, because staff pay it covered was erased (sc-206777). */
+export type ComparedState = Exclude<CeilingState, 'not_compared'>;
 
 /** A ceiling with its state and the totals it is held against, as decimal strings in the event's currency. */
 export interface CeilingHeld {
   amount: string;
   state: CeilingState;
-  confirmed: string;
-  potential: string;
+  confirmed: string | null;
+  potential: string | null;
 }
 
 export interface CategoryCeiling extends CeilingHeld {
@@ -62,18 +80,75 @@ export interface BudgetCeilingTyped {
   categories: Partial<Record<VendorCategory, string>>;
 }
 
-/** sc-84's range: never one figure, per head null with nobody to divide by. */
+/** sc-84's range: never one figure, per head null with nobody to divide by. Both ends are null when all of it was staff pay since erased (sc-206777). */
 export interface EventBudget {
   currency: string;
-  confirmed: string;
-  potential: string;
+  staffingErased?: boolean;
+  /** Its figures leave out erased staff pay. */
+  staffPayExcluded?: boolean;
+  confirmed: string | null;
+  potential: string | null;
   perHead: { confirmed: BudgetPerHead; potential: BudgetPerHead };
   notPriced: number;
   quantities: Record<CostBasis, BudgetQuantity>;
   lines: BudgetLine[];
   /** Staff rates' headline (sc-101): the staff-time line's amount and the hours behind it. */
-  staff: StaffHeadline;
+  staff: StaffHeadline | null;
   ceiling: BudgetCeiling;
+  /** What a From the menu line costs (sc-163895), as counts and never names, whether or not the budget has one. */
+  menu: BudgetMenu;
+}
+
+/** A dish or variant on a course's table; a dish with variants is a head row with no guests of its own, and a null cost is unpriced. */
+export interface BudgetMenuRow {
+  id: string;
+  kind: 'dish' | 'variant';
+  name: string;
+  dish: string | null;
+  dishId: string;
+  guests: number | null;
+  cost: string | null;
+  subtotal: string | null;
+}
+
+/** Guests costed at the course's average; `subtotal` is null where the course has no average. */
+export interface BudgetMenuAtAverage {
+  guests: number;
+  subtotal: string | null;
+}
+
+export interface BudgetMenuCourse {
+  id: string;
+  name: string;
+  /** To the minor unit; null when a dish's cost is missing (`missing`) or no dish is for everyone. */
+  average: string | null;
+  missing: string[];
+  noneForEveryone: boolean;
+  rows: BudgetMenuRow[];
+  kitchen: BudgetMenuAtAverage;
+  skipped: number;
+  notChosen: BudgetMenuAtAverage;
+  needsHost: BudgetMenuAtAverage;
+  menuChanged: BudgetMenuAtAverage;
+  notNamed: BudgetMenuAtAverage;
+  subtotal: string;
+}
+
+export interface BudgetMenu {
+  hasMenu: boolean;
+  confirmed: string;
+  potential: string;
+  /** See picks' header: picks in of the room. */
+  answered: number;
+  room: number;
+  courses: BudgetMenuCourse[];
+  /** Each guest once, however many courses it applies to. */
+  atAverage: { notChosen: number; needsHost: number; menuChanged: number; notNamed: number };
+  notCounted: {
+    dishes: { id: string; name: string; dishId: string; guests: number }[];
+    courses: { id: string; name: string; guests: number; noneForEveryone: boolean }[];
+    waiting: number;
+  };
 }
 
 /** What Add a cost and a rate's change send: the API trims and checks each field (sc-83's Form checks). */
@@ -134,7 +209,11 @@ export function asBudgetLine(value: unknown): BudgetLine | null {
     note: textOrNull(one.note),
     notPriced: one.notPriced === true,
     quantity: asQuantity(one.quantity),
-    cost: { confirmed: text(cost.confirmed) || '0', potential: text(cost.potential) || '0' },
+    cost:
+      one.erased === true
+        ? null
+        : { confirmed: text(cost.confirmed) || '0', potential: text(cost.potential) || '0' },
+    erased: one.erased === true,
   };
 }
 
@@ -146,8 +225,8 @@ function asCeilingHeld(value: unknown): CeilingHeld | null {
   return {
     amount: one.amount,
     state,
-    confirmed: text(one.confirmed) || '0',
-    potential: text(one.potential) || '0',
+    confirmed: textOrNull(one.confirmed),
+    potential: textOrNull(one.potential),
   };
 }
 
@@ -165,6 +244,91 @@ export function asBudgetCeiling(value: unknown): BudgetCeiling {
   return { whole: asCeilingHeld(body.whole), categories };
 }
 
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+function asAtAverage(value: unknown): BudgetMenuAtAverage {
+  const one = record(value);
+
+  return { guests: whole(one.guests), subtotal: textOrNull(one.subtotal) };
+}
+
+function asMenuRow(value: unknown): BudgetMenuRow {
+  const one = record(value);
+
+  return {
+    id: text(one.id),
+    kind: one.kind === 'variant' ? 'variant' : 'dish',
+    name: text(one.name),
+    dish: textOrNull(one.dish),
+    dishId: text(one.dishId),
+    guests: typeof one.guests === 'number' ? one.guests : null,
+    cost: textOrNull(one.cost),
+    subtotal: textOrNull(one.subtotal),
+  };
+}
+
+export function asBudgetMenu(value: unknown): BudgetMenu {
+  const body = record(value);
+  const atAverage = record(body.atAverage);
+  const notCounted = record(body.notCounted);
+
+  return {
+    hasMenu: body.hasMenu === true,
+    confirmed: text(body.confirmed) || '0',
+    potential: text(body.potential) || '0',
+    answered: whole(body.answered),
+    room: whole(body.room),
+    courses: list(body.courses).map((raw) => {
+      const one = record(raw);
+
+      return {
+        id: text(one.id),
+        name: text(one.name),
+        average: textOrNull(one.average),
+        missing: list(one.missing).map(text),
+        noneForEveryone: one.noneForEveryone === true,
+        rows: list(one.rows).map(asMenuRow),
+        kitchen: asAtAverage(one.kitchen),
+        skipped: whole(one.skipped),
+        notChosen: asAtAverage(one.notChosen),
+        needsHost: asAtAverage(one.needsHost),
+        menuChanged: asAtAverage(one.menuChanged),
+        notNamed: asAtAverage(one.notNamed),
+        subtotal: text(one.subtotal) || '0',
+      };
+    }),
+    atAverage: {
+      notChosen: whole(atAverage.notChosen),
+      needsHost: whole(atAverage.needsHost),
+      menuChanged: whole(atAverage.menuChanged),
+      notNamed: whole(atAverage.notNamed),
+    },
+    notCounted: {
+      dishes: list(notCounted.dishes).map((raw) => {
+        const one = record(raw);
+
+        return {
+          id: text(one.id),
+          name: text(one.name),
+          dishId: text(one.dishId),
+          guests: whole(one.guests),
+        };
+      }),
+      courses: list(notCounted.courses).map((raw) => {
+        const one = record(raw);
+
+        return {
+          id: text(one.id),
+          name: text(one.name),
+          guests: whole(one.guests),
+          noneForEveryone: one.noneForEveryone === true,
+        };
+      }),
+      waiting: whole(notCounted.waiting),
+    },
+  };
+}
+
 function asPerHead(value: unknown): BudgetPerHead {
   const one = record(value);
 
@@ -178,8 +342,10 @@ export function asEventBudget(value: unknown): EventBudget {
 
   return {
     currency: text(body.currency),
-    confirmed: text(body.confirmed) || '0',
-    potential: text(body.potential) || '0',
+    staffingErased: body.staffingErased === true,
+    staffPayExcluded: body.staffPayExcluded === true,
+    confirmed: textOrNull(body.confirmed),
+    potential: textOrNull(body.potential),
     perHead: { confirmed: asPerHead(perHead.confirmed), potential: asPerHead(perHead.potential) },
     notPriced: whole(body.notPriced),
     quantities: Object.fromEntries(
@@ -188,8 +354,9 @@ export function asEventBudget(value: unknown): EventBudget {
     lines: (Array.isArray(body.lines) ? body.lines : [])
       .map(asBudgetLine)
       .filter((line): line is BudgetLine => line != null),
-    staff: asStaffHeadline(body.staff),
+    staff: body.staff == null ? null : asStaffHeadline(body.staff),
     ceiling: asBudgetCeiling(body.ceiling),
+    menu: asBudgetMenu(body.menu),
   };
 }
 

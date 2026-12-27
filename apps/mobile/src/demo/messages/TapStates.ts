@@ -18,6 +18,11 @@ export const TAP_STATES = [
   'tapRepeatAgain',
   'tapClosed',
   'tapFirst',
+  'tapPaused',
+  'tapPausedNeedsYou',
+  'tapPausedNoCredits',
+  'tapPausedFirst',
+  'tapPausedStopped',
 ] as const;
 
 export type TapState = (typeof TAP_STATES)[number];
@@ -26,10 +31,15 @@ export function isTapState(state: string | null): state is TapState {
   return TAP_STATES.some((one) => one === state);
 }
 
+/** The event is paused behind these, on every page the host walks to (pm, 16 Dec on dev2's #183567). */
+export function isTapPaused(state: string | null): boolean {
+  return isTapState(state) && state.startsWith('tapPaused');
+}
+
 export type TapAnswer = 'notComing' | 'notSure';
 export type TapReceipt = 'sent' | 'delivered' | 'read' | 'failed';
 export type TapNotSent = 'credits' | 'stopped';
-export type TapReply = 'recorded' | 'coming' | 'repeat' | 'closed';
+export type TapReply = 'recorded' | 'coming' | 'repeat' | 'closed' | 'paused';
 export type TapLanguage = 'en' | 'es';
 
 export interface Tap {
@@ -76,6 +86,12 @@ export const sayTap = {
   repeat: (answer: string) => `You’re already down as ${answer}. Nothing has changed.`,
   closed: (date: string) =>
     `Answers closed on ${date}. Contact your host if something has changed.`,
+};
+
+/** pm, 16 Dec on dev2's #183567: one undated message for a tap the paused event refused, in l10n's (9). */
+const PAUSED: Record<TapLanguage, string> = {
+  en: 'Answers are closed while the event is paused. Your answer has not changed.',
+  es: 'No se pueden enviar respuestas mientras el evento está en pausa. Su respuesta no ha cambiado.',
 };
 
 const RECORDED: Record<
@@ -192,6 +208,29 @@ export function tapCaseOf(state: string | null): TapCase | null {
         first: true,
         taps: once({ answer: 'notComing', recorded: true, reply: 'recorded', receipt: 'read' }),
       };
+    case 'tapPaused':
+      return kwame(once({ answer: 'notSure', recorded: false, reply: 'paused', receipt: 'read' }));
+    case 'tapPausedNeedsYou':
+      return {
+        key: 'lucia',
+        language: 'es',
+        taps: once({ answer: 'notComing', recorded: false, reply: 'paused', receipt: 'sent' }),
+      };
+    case 'tapPausedNoCredits':
+      return kwame(once({ answer: 'notComing', recorded: false, reply: null, notSent: 'credits' }));
+    case 'tapPausedFirst':
+      return {
+        key: 'valentina',
+        language: 'es',
+        first: true,
+        taps: once({ answer: 'notSure', recorded: false, reply: 'paused', receipt: 'delivered' }),
+      };
+    case 'tapPausedStopped':
+      return {
+        key: 'lucia',
+        language: 'es',
+        taps: once({ answer: 'notComing', recorded: false, reply: null, notSent: 'stopped' }),
+      };
     default:
       return null;
   }
@@ -200,13 +239,13 @@ export function tapCaseOf(state: string | null): TapCase | null {
 function noticeFor(state: TapState, key: TapCase['key']): NoticeCase {
   if (key === 'valentina') return { key };
   if (key === 'kwame') return { key, turn: { channel: 'wa', asked: { where: 'wa' } } };
-  if (state !== 'tapStopped') return { key };
+  if (state !== 'tapStopped' && state !== 'tapPausedStopped') return { key };
 
   return {
     key,
     turn: { asked: { where: 'wa' } },
     blocks: { wa: 'stoppedWhatsApp' },
-    extras: [{ kind: 'stopped', channel: 'wa', time: '08:15' }],
+    extras: [{ kind: 'stopped', channel: 'wa' }],
   };
 }
 
@@ -261,6 +300,8 @@ export function replyLines(tap: Tap, language: TapLanguage): readonly string[] {
       return [sayTap.repeat(TW[tap.answer])];
     case 'closed':
       return [sayTap.closed(closedOn())];
+    case 'paused':
+      return [PAUSED[language]];
     default:
       return [];
   }

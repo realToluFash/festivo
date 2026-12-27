@@ -75,6 +75,8 @@ export function freshKitchen(
             at === 0 ? one : { ...one, key: coming[at - 1]?.key ?? one.key },
           ),
           coming,
+          null,
+          !was.party.household || was.party.own,
         );
   const record = sample == null ? null : named(sample);
 
@@ -98,7 +100,9 @@ export function landed(was: Visit): Partial<Visit> {
   const focus = (want: string) => ({ want, wantId: was.wantId + 1 });
 
   if (kitchen.refuses) {
-    return { view: idle, kitchen: { ...kitchen, alert: 'refused', saved: false } };
+    const alert = was.party.household ? 'changed' : 'refused';
+
+    return { view: idle, kitchen: { ...kitchen, alert, saved: false } };
   }
   const record = saved(kitchen, TODAY);
   const kept = { ...kitchen, record, people: fromRecord(record), tried: false, alert: null };

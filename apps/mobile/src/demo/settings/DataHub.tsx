@@ -2,6 +2,7 @@ import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { useShell } from '../../components/settingsShell.ts';
@@ -52,6 +53,7 @@ export function DataHubSection() {
 }
 
 function HubPage({ state, start }: { state: HubState; start: HubStart }) {
+  const { t } = useTranslation();
   const shell = useShell();
   const { open, viewer } = useDataNav();
   const { load, retry } = useLoad(start.load);
@@ -60,7 +62,7 @@ function HubPage({ state, start }: { state: HubState; start: HubStart }) {
 
   if (load !== 'loaded')
     return (
-      <SummaryPage title={H.title}>
+      <SummaryPage title={t('dataAndControl.title')}>
         {load === 'failed' ? (
           <FailedBlock title={H.failed} line={H.tryLine} onRetry={retry} testID="data.retry" />
         ) : (
@@ -74,7 +76,7 @@ function HubPage({ state, start }: { state: HubState; start: HubStart }) {
   const locked = start.plan === 'locked';
 
   return (
-    <SummaryPage title={H.title}>
+    <SummaryPage title={t('dataAndControl.title')} showsRefreshing>
       <SummaryCard
         size={shell.layout === 'portrait' ? 'wide' : 'page'}
         height={card.step == null && !locked ? 170 : 210}

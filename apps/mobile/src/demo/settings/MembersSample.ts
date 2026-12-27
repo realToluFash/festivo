@@ -1,6 +1,6 @@
 import { activeOwners, memberStanding, type MemberStanding } from '@soirely/domain';
 
-import { writtenTime } from '../clock.ts';
+import { writtenTime, zoneName } from '../clock.ts';
 import { crowdName } from '../sampleNames.ts';
 import { SAMPLE_CORRELATION_ID } from '../supportReference.ts';
 
@@ -126,8 +126,9 @@ export function membersSayIn(locale: string): MembersSay {
   return {
     date: (at) => date.format(new Date(`${at}T00:00Z`)),
     day: (at) => day.format(new Date(`${at}T00:00Z`)),
-    // The sample's deadlines are wall clock in Lagos, so they are read in UTC and named WAT.
-    deadline: (at) => `${day.format(new Date(`${at}Z`))} at ${writtenTime(at, locale)} WAT`,
+    // The sample's deadlines are wall clock in London, so they are read in UTC and named as London names that date.
+    deadline: (at) =>
+      `${day.format(new Date(`${at}Z`))} at ${writtenTime(at, locale)} ${zoneName(`${at}Z`, 'Europe/London')}`,
   };
 }
 

@@ -29,6 +29,10 @@ export interface StaffTextCheck {
   credits: { used: number; after: number };
   waitForCredits: number;
   quiet: { people: number; until: string | null } | null;
+  /** Those with no price to send at (sc-148721), in none of the other counts: a press for them alone records on their rows why. */
+  unpriced: number;
+  /** The prices this check was worked out at, sealed (sc-148721): given back on the press, so no text is held above them. */
+  rates: string | null;
 }
 
 /** What a press started, each person in one count only. */
@@ -81,6 +85,8 @@ export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
       quiet === null
         ? null
         : { people: quiet.people as number, until: quiet.until as string | null },
+    unpriced: typeof raw.unpriced === 'number' ? raw.unpriced : 0,
+    rates: typeof raw.rates === 'string' ? raw.rates : null,
   };
 }
 
@@ -180,6 +186,7 @@ export type StaffNoticeFailure =
   | 'number_cannot_receive_texts'
   | 'phone_off'
   | 'blocked_by_network'
+  | 'no_country_price'
   | 'no_reason_given';
 
 const NOTICE_FAILURES: readonly StaffNoticeFailure[] = [
@@ -188,6 +195,7 @@ const NOTICE_FAILURES: readonly StaffNoticeFailure[] = [
   'number_cannot_receive_texts',
   'phone_off',
   'blocked_by_network',
+  'no_country_price',
   'no_reason_given',
 ];
 
@@ -248,6 +256,8 @@ export interface StaffEntry {
   /** Their last text of the link still sending or waiting (sc-77904); `until` is "HH:mm" their time. */
   linkText: StaffLinkText | null;
   linkTextNotDeliveredAt: string | null;
+  /** Why that text never went, where its number's country has no price to send at (sc-148721). */
+  linkTextNotDeliveredReason: 'no_country_price' | 'no_reason_given' | null;
   textsStopped: boolean;
   briefing: StaffBriefing;
   briefingCopy: StaffBriefingCopy | null;
@@ -317,6 +327,8 @@ export interface StaffPlan {
   stations: StaffStations;
   /** The house rules (sc-3917), shown as Before you start on everyone's shift page. */
   rules: string | null;
+  /** Once the retention run erased who worked it (sc-206777): the plan stays, and its empty places say nothing. */
+  erased?: boolean;
 }
 
 /** `job` and `shift` by id; on an edit, `job` left out keeps the person's. */
@@ -328,6 +340,14 @@ export interface StaffDetails {
   shift?: string | null;
   allowShared?: boolean;
 }
+
+/** One reviewed row of a pasted list (sc-209812): `sharedWith` the roster entries, and `allowShared` the batch's other rows, confirmed as sharing the number. */
+export interface StaffBatchPerson extends StaffDetails {
+  sharedWith?: string[];
+}
+
+/** The API's StaffBatchRules::PEOPLE_MAXIMUM. */
+export const STAFF_BATCH_MAXIMUM = 200;
 
 /** Times are wall-clock in the event's zone, `2026-11-07T16:00`. */
 export interface ShiftDetails {
@@ -520,6 +540,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     linkAt,
     linkVia,
     linkTextNotDeliveredAt,
+    linkTextNotDeliveredReason = null,
     textsStopped,
     briefing,
     contactsErased,
@@ -556,6 +577,9 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     (linkVia !== null && linkVia !== 'text') ||
     linkText === undefined ||
     !text(linkTextNotDeliveredAt) ||
+    (linkTextNotDeliveredReason !== null &&
+      linkTextNotDeliveredReason !== 'no_country_price' &&
+      linkTextNotDeliveredReason !== 'no_reason_given') ||
     typeof textsStopped !== 'boolean' ||
     !BRIEFINGS.includes(briefing as StaffBriefing) ||
     briefingCopy === undefined ||
@@ -584,6 +608,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     linkVia,
     linkText,
     linkTextNotDeliveredAt,
+    linkTextNotDeliveredReason,
     textsStopped,
     briefing: briefing as StaffBriefing,
     briefingCopy,
@@ -696,7 +721,7 @@ export function asStaffPlan(raw: unknown): StaffPlan | null {
 
   return staff == null || jobs == null || shifts == null || stations == null || !text(rules)
     ? null
-    : { staff, jobs, shifts, stations, rules };
+    : { staff, jobs, shifts, stations, rules, erased: raw.erased === true };
 }
 
 /** The whole roster in roster order, or null when any row is not one this client knows. */
@@ -810,6 +835,8 @@ export interface StaffReminder {
   concluded: 'called_off' | 'ended' | null;
   /** The next reminder's texts, priced by sc-3931's preview, until one has gone (sc-96965); `short` how many the credits do not cover. */
   texts: { count: number; credits: number; short: number } | null;
+  /** The end-of-shift reminders still to come by text, one for each person on each shift (sc-12923). */
+  clockOutTexts: number;
 }
 
 function asTexts(raw: unknown): StaffReminder['texts'] | undefined {
@@ -834,7 +861,7 @@ function asDayCount(raw: unknown): { date: string; count: number } | null | unde
 
 export function asStaffReminder(raw: unknown): StaffReminder | null {
   if (!isRecord(raw)) return null;
-  const { on, time, notBriefed, unreachable, concluded } = raw;
+  const { on, time, notBriefed, unreachable, concluded, clockOutTexts } = raw;
   const next = asDayCount(raw.next);
   const sent = asDayCount(raw.sent);
   const texts = asTexts(raw.texts);
@@ -847,9 +874,10 @@ export function asStaffReminder(raw: unknown): StaffReminder | null {
     sent === undefined ||
     typeof notBriefed !== 'number' ||
     typeof unreachable !== 'number' ||
+    typeof clockOutTexts !== 'number' ||
     !(concluded === null || concluded === 'called_off' || concluded === 'ended')
   )
     return null;
 
-  return { on, time, next, notBriefed, unreachable, sent, concluded, texts };
+  return { on, time, next, notBriefed, unreachable, sent, concluded, texts, clockOutTexts };
 }

@@ -19,12 +19,14 @@ import {
 } from '@soirely/domain';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
 import { SEARCHED_MEMBER } from '../../src/kit/searchLinks.ts';
-import { AppFrame, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame } from '../../src/components/AppFrame.tsx';
+import { besideRow } from '../../src/components/BesideBack.tsx';
+import { anchorsUnderBand } from '../../src/components/heldOffset.ts';
 import {
   type ListAndPageSpacing,
   ListAndPage,
@@ -430,7 +432,7 @@ export default function MembersScreen() {
   }
 
   /** The verb sends the answer, or tries it again after a failure; the confirm stays open until it comes back. */
-  async function confirmRecoveryAsk(): Promise<void> {
+  async function confirmRecoveryAsk(sendingSaid: () => Promise<void>): Promise<void> {
     const ask = recoveryAsk;
     if (ask == null || recoveryAsked == null || ask.phase === 'sending' || ask.phase === 'closed')
       return;
@@ -440,10 +442,12 @@ export default function MembersScreen() {
     try {
       await (ask.answer === 'approve' ? api.approveRecovery(ask.id) : api.turnDownRecovery(ask.id));
     } catch (refusal) {
+      if (recoveryGone(refusal)) await sendingSaid();
       setRecoveryAsk({ ...ask, phase: recoveryGone(refusal) ? 'closed' : 'failed' });
       return;
     }
 
+    await sendingSaid();
     recoveryBack.current = null;
     moveOn();
     dropRecovery((one) => one.id !== ask.id);
@@ -654,6 +658,11 @@ export default function MembersScreen() {
       top="scrolls"
       listUnderTabs
       offline={stale}
+      anchorOfflineRows={anchorsUnderBand(
+        Platform.OS,
+        kind,
+        page != null && (landscape || listBehind),
+      )}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
       shownTitle={member?.user.name ?? null}
@@ -692,9 +701,11 @@ export default function MembersScreen() {
             list={list}
             listRows={people}
             page={page || undefined}
+            holdOfflineScroll="page"
             nothingOpen={landscape && load.kind === 'loaded' ? <NobodyPicked /> : undefined}
             pageKey={member?.id ?? ''}
             pageInFront={listBehind}
+            portraitPageBackOnly
             back={{
               label: t('membersScreen.title'),
               onPress: () => openPerson(null),
@@ -730,7 +741,7 @@ export default function MembersScreen() {
         opener={recoveryOpener}
         {...recoveryQuestion(t, recoveryAsk, recoveryAsked?.name ?? '')}
         onKeep={keepRecoveryAsk}
-        onConfirm={() => void confirmRecoveryAsk()}
+        onConfirm={(sendingSaid) => void confirmRecoveryAsk(sendingSaid)}
         testID="members.recovery.ask"
       />
     </AppFrame>

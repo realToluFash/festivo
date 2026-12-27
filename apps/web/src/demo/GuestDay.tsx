@@ -11,6 +11,8 @@ import {
 } from './guest.ts';
 import { hasStep, partyLine } from './guestCompanions.ts';
 import { dayWords, hasWhere, mapsLink, placeOf } from './guestDay.ts';
+import { HouseholdLines } from './GuestHousehold.tsx';
+import { asksWho, letsHousehold } from './guestHouseholdAnswer.ts';
 import { GUEST_KITCHEN_SAVED_ID, GuestKitchenSaved } from './GuestKitchen.tsx';
 import { DoorCode, Line, TextAction } from './GuestParts.tsx';
 import { useWakeLock } from './useWakeLock.ts';
@@ -25,6 +27,7 @@ export function YourCode({ visit, words }: { visit: Visit; words: Words }) {
     <DoorCode
       words={words}
       companions={visit.companionsComing}
+      household={letsHousehold(visit)}
       heading={dayWords(visit.lang).code}
       cardRef={setCard}
     />
@@ -106,9 +109,12 @@ export function DayAnswer({
       {view.kind === 'recorded' && view.same && (
         <p className="gp-sub is-ink">{words.same(recorded.answer)}</p>
       )}
-      {view.kind === 'recorded' && hasStep(visit.party) && (
-        <p className="gp-sub">{partyLine(visit.party, lang)}</p>
-      )}
+      {view.kind === 'recorded' &&
+        (asksWho(visit.party) && recorded.answer !== 'notSure' ? (
+          <HouseholdLines visit={visit} />
+        ) : (
+          hasStep(visit.party) && <p className="gp-sub">{partyLine(visit.party, lang)}</p>
+        ))}
       {saved && <GuestKitchenSaved lang={lang} />}
       {closed && (
         <p className="gp-sub">

@@ -22,6 +22,19 @@ container takes `STORAGE_PUBLIC_ENDPOINT` for its content security policy
 them once, such as `soirely-files-private` and `soirely-files-public`, and never reuse
 them for the QA server.
 
+## Every key, and where it lives
+
+Every long-lived key on this account, and every copy of it. Someone handling a leak, or a
+person leaving, starts here.
+
+| Key                                                                                      | Where it lives                                                                     |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| the administrator's, which runs `deploy/storage/` and `deploy/backup/bucket.sh`          | the production secret store only, never on the server                              |
+| the API's, `STORAGE_KEY` and `STORAGE_SECRET`                                            | the secret store, and `deploy/.env` on the server (mode 600)                       |
+| the backup job's, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `deploy/backup.env` | the secret store, and `deploy/backup.env` on the server (mode 600)                 |
+| the restore's, `RESTORE_KEY` and `RESTORE_SECRET`                                        | the secret store only; brought to the server for a restore and taken away after it |
+| the backup identity that opens a backup (age), whose public half is `BACKUP_RECIPIENT`   | the secret store only; brought to the server for a restore and taken away after it |
+
 ## The owner's account
 
 The owner makes the AWS account, turns on MFA for its root user, and then makes one IAM
@@ -54,14 +67,18 @@ It makes both buckets or brings them back to this definition, and prints every s
   spend alarm counts.
 - **Private**: all four block-public-access settings on. Under `event_cover/`, an object
   expires a day after it was written and an old version a day after it became old
-  (sc-3590, ops #13849). One CORS rule: `PUT` with `Content-Type` from `STORAGE_WEB_ORIGIN`
-  alone. The script refuses anything but one `https://` origin.
+  (sc-3590, ops #13849). Under `audit-exports/`, `organisation-exports/` and
+  `guest-data-exports/`, an old version expires a day after it became old, not 30
+  (sc-209171). One CORS rule: `PUT` with
+  `Content-Type` from `STORAGE_WEB_ORIGIN` alone. The script refuses anything but one
+  `https://` origin.
 - **Public**: ACLs blocked; a policy that lets anyone with no credentials get an object and
   nothing else. No expiry under `event_cover/`, where it keeps the published covers, and no
   CORS rule: no browser uploads to it.
 
-The local and QA stacks do not run this script: `storage-init` in `compose.yaml` makes
-their buckets in `localstack`, with the same CORS and `event_cover/` rules.
+The local and QA stacks do not run this script: `infra/storage/ready.d/buckets.sh` makes
+their buckets in `localstack` on every start, with the same CORS, `event_cover/` and prepared
+export rules, and versioning on the private bucket.
 
 ## The API's credentials
 
@@ -111,8 +128,8 @@ otherwise once a year. A user holds at most two keys, which is what makes this s
 5. `iam delete-access-key --user-name soirely-api-storage --access-key-id <old id>`.
 
 After a leak, do step 4 at once, before step 3, and read CloudTrail for the old key's calls.
-Versioning keeps every object the key deleted or overwrote for 30 days, and the key could
-not delete a version.
+Versioning keeps every object the key deleted or overwrote for 30 days, a prepared export or a
+cover original for one, and the key could not delete a version.
 
 ## The spend alarm
 

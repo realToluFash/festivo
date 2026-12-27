@@ -3,6 +3,7 @@ import { type TFunction } from 'i18next';
 import { createContext, useContext } from 'react';
 
 import { type Panel } from './SeatingParts.tsx';
+import { type Anchor } from './seatingPills.ts';
 
 const NO_RINGS: readonly ColleagueRing[] = [];
 
@@ -10,6 +11,13 @@ export const RingsContext = createContext<Readonly<Record<string, readonly Colle
 
 export function useRings(id: string): readonly ColleagueRing[] {
   return useContext(RingsContext)[id] ?? NO_RINGS;
+}
+
+/** Where the Floor plan placed each stack of colleagues' pills, by its stack's key; null where nothing places them, and each ring draws its pill at its top left. */
+export const PillsContext = createContext<ReadonlyMap<string, readonly Anchor[]> | null>(null);
+
+export function usePills(): ReadonlyMap<string, readonly Anchor[]> | null {
+  return useContext(PillsContext);
 }
 
 /** The desk's words for who chose an item or a seat. */

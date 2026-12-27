@@ -1,7 +1,8 @@
-import type { Membership, OrganisationEvent } from '@soirely/api-client';
+import type { OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
+  closedOf,
   rememberTabHolding,
   roleHolds,
   takesCardStep,
@@ -21,9 +22,10 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
-import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
-import { failedReadKeepsPage } from '../leaveHeld.ts';
+import { NOT_OFFLINE, type ScreenOffline } from '../offline.ts';
+import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
+import { conversationBadge } from '../kit/conversationBadge.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
 import { offersDelete } from '../kit/eventDelete.ts';
 import { offersEdit } from '../kit/eventEdit.ts';
@@ -44,22 +46,17 @@ import {
   seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
+import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
+  CAME_FROM,
   chosenHref,
   heldOverScreen,
   outsideArea,
   outsideOn,
+  shownPlaces,
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
-import {
-  type LinkFrom,
-  linkFromIn,
-  type Opened,
-  openedOf,
-  openedOrMoved,
-  openedWithoutAsking,
-} from '../kit/eventsOpen.ts';
 import { ASKS_END, SHOWN_EVENT } from '../kit/upToEvent.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { backRow } from '../layout/backRow.ts';
@@ -67,6 +64,9 @@ import { useLayout } from '../layout/useLayout.ts';
 import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { AssistantAtPaneTop } from './assistant/AssistantParts.tsx';
+import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
@@ -74,21 +74,28 @@ import { SecondaryButton } from './Buttons.tsx';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { EventPage } from './EventPage.tsx';
+import { useTellGuests } from './TellGuests.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
 import { EventGuests, type GuestsTop } from './EventGuests.tsx';
-import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
+import { KitchenSheetPage } from './KitchenSheet.tsx';
+import { useKitchenSheet } from './useKitchenSheet.ts';
+import { useKitchenWayIn } from './useKitchenWayIn.ts';
 import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
+import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
+import { useTableSharing } from './seating/useTableSharing.ts';
+import { useConversationCounts } from './messages/useConversationCounts.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
+import { PhoneAreaTitle } from './PhoneAreaTitle.tsx';
 import { StaffRosterList } from './staff/StaffRosterList.tsx';
 import { Screen } from './Screen.tsx';
 import { StepScreen } from '../steps/StepScreen.tsx';
@@ -104,8 +111,10 @@ import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
 import { overviewGivesWay } from '../kit/eventBack.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
+import { LIST_EDGES } from './listFrame.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useLeaveEvent } from './useLeaveEvent.ts';
+import { useOpened } from './useOpened.ts';
 import { useSystemBack } from './useSystemBack.ts';
 
 interface Editing {
@@ -202,12 +211,14 @@ export function EventScreen({
       >,
   );
   const [guestsOffline, setGuestsOffline] = useState<ScreenOffline>(NOT_OFFLINE);
+  const [seatingOffline, setSeatingOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [refreshingBesideBack, setRefreshingBesideBack] = useState<boolean | null>(null);
   const [guestsTop, setGuestsTop] = useState<GuestsTop>({
     add: null,
     exports: null,
     back: null,
     toSearch: false,
+    held: null,
   });
   const guestsAdd = useRef<ViewInstance>(null);
   const guestsExport = useRef<ViewInstance>(null);
@@ -264,13 +275,41 @@ export function EventScreen({
       });
     },
     signedIn.organisations,
+    area === 'staff',
   );
   if (moved != null && (area !== moved.area || moved.into !== organisationId)) setMoved(null);
   const switched = moved == null ? null : <SwitchedNotice said={moved} />;
   const { reload, freshen, change, refresh } = opened;
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
+  const phoneStaffTitle = phone && areaTitled;
   const event = opened.kind === 'loaded' ? opened.event : null;
+  const managesMessages = event?.permissions.includes('messages.manage') === true;
+  const { result: conversationCounts, retry: readConversationCounts } = useConversationCounts({
+    eventId: event?.permissions.includes('messages.read') ? event.id : null,
+    readerId: account?.id ?? null,
+    manages: managesMessages,
+    overview: area === 'overview',
+    refresh,
+  });
+  const messageBadge =
+    conversationCounts.counts == null ? null : conversationBadge(conversationCounts.counts, t);
+  const told = useTellGuests({
+    event: outside == null ? event : null,
+    phone,
+    say: (words) => setToast({ eventId, area, words }),
+    heading: title,
+  });
+  const sharing = useTableSharing({ eventId, event, change, told });
+  const kitchenWay = useKitchenWayIn(area);
+  const kitchenFrom = event == null ? null : kitchenWay.from;
+  const kitchen = useKitchenSheet({
+    eventId,
+    accountId: account?.id ?? '',
+    open: kitchenFrom != null,
+    manages: event?.permissions.includes('menu.manage') === true,
+    refresh,
+  });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
   const noBudget = event != null && !event.permissions.includes('budget.read');
@@ -324,6 +363,11 @@ export function EventScreen({
 
   const chooseArea = (next: EventPlace, choice?: Choice) =>
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
+  /** Menu chosen while its Kitchen sheet is open shows Menu. */
+  const toArea = (next: EventPlace) => {
+    if (next === 'menu') kitchenWay.leave();
+    chooseArea(next);
+  };
   const staffClosed = noStaff && area === 'staff';
   const seatingClosed = noSeating && area === 'seating';
   const budgetClosed = noBudget && area === 'budget';
@@ -345,14 +389,39 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
+  const [reminding, setReminding] = useState<string | null>(null);
+  const reminderOpened = useCallback(() => setReminding(null), []);
+  const [remindedFrom, setRemindedFrom] = useState<RemindedFrom | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setRemindedFrom((was) => stillFrom(was, open)),
+    [],
+  );
+  const reminded = returnsTo(remindedFrom, changedSince);
+  const remind = (guestId: string) => {
+    setReminding(guestId);
+    setRemindedFrom({ guestId, since: changedSince });
+    navigation.setParams({ [EVENT_AREA]: 'messages' });
+  };
+  const toGuests = (choice?: Choice) => {
+    setRemindedFrom(null);
+    chooseArea('guests', choice);
+  };
   const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
   const { behind } = eventLeave;
   const leave = eventLeave.onPress;
-  const fromSearch = phone && opensGuest != null;
-  const areaBackTo =
-    !fromSearch && areaBack(area) === 'overview' ? () => chooseArea('overview') : leave;
+  const backPlace = areaBack(area, phone ? opensGuest : undefined, top.inEvent);
+  const fromSearch = backPlace === 'search';
+  const areaBackTo = backPlace === 'overview' ? () => chooseArea('overview') : leave;
   // Who is paying goes back to Budget, and a payer to Who is paying, before Budget goes back to Overview (sc-30200).
-  const back = area === 'budget' && budgetBack != null ? budgetBack.go : areaBackTo;
+  const back =
+    kitchenFrom != null
+      ? () => {
+          kitchenWay.close();
+          if (kitchenFrom === 'overview') chooseArea('overview');
+        }
+      : area === 'budget' && budgetBack != null
+        ? budgetBack.go
+        : areaBackTo;
   const backs = outside == null || area !== 'overview' || heldOverScreen(behind, chosen);
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
   const behindBack = eventLeave.back;
@@ -412,16 +481,21 @@ export function EventScreen({
     event != null ? (
       area === 'overview' && outside != null && readsOverview(outside.role) ? (
         <Arrived style={styles.stack}>
+          {kind === 'tabletLandscape' && <AssistantAtPaneTop />}
           <OutsideOverview
             event={event}
             held={outside}
             you={kind === 'tabletLandscape' ? null : { name: account?.name ?? '' }}
             nameRef={cardNamed ? cardName : undefined}
-            onGuests={() => chooseArea('guests')}
+            onGuests={() => toGuests()}
             onPeople={() => chooseArea('people')}
             onCheckIn={
               outside.role === 'can_check_in' && kind !== 'tabletLandscape'
-                ? () => router.push({ pathname: '/events/[id]/check-in', params: { id: event.id } })
+                ? () =>
+                    router.push({
+                      pathname: '/events/[id]/check-in',
+                      params: { id: event.id, [CAME_FROM]: cameFrom },
+                    })
                 : null
             }
           />
@@ -431,8 +505,22 @@ export function EventScreen({
           <EventPage
             kind={kind}
             event={event}
-            onGuests={(choice) => chooseArea('guests', choice)}
+            onGuests={toGuests}
             onPeople={() => chooseArea('people')}
+            messageCounts={managesMessages ? conversationCounts : null}
+            onRetryMessageCounts={readConversationCounts}
+            onOpenMessages={() =>
+              navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: undefined })
+            }
+            onOpenSeating={() => {
+              sharing.setArriving(true);
+              chooseArea('seating');
+            }}
+            onOpenKitchen={() => {
+              kitchenWay.open('overview');
+              chooseArea('menu');
+            }}
+            kitchenRef={kitchenWay.rowRef}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
             takes={(action) => takesCardStep(event, action)}
@@ -456,6 +544,7 @@ export function EventScreen({
             opensEndNow={opensEndNow}
             onEndNowOpened={() => navigation.setParams({ [ASKS_END]: undefined })}
             moved={moved}
+            untold={told.banner}
             notice={
               coverRefused?.eventId === eventId ? (
                 <EventNotice
@@ -493,9 +582,21 @@ export function EventScreen({
             eventId={event.id}
             when={event}
             manages={event.permissions.includes('staff.manage')}
-            finished={(phase ?? event.phase) === 'finished'}
+            eventFinished={(phase ?? event.phase) === 'finished'}
+            reloadEvent={reload}
             entries={<HoursEntry event={event} />}
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
+          />
+        </View>
+      ) : reportsShowsCosts(area, kind, event.permissions) ? (
+        <View style={styles.stack} testID="events.area.reports">
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
+          <ReportsCosts
+            key={event.id}
+            event={event}
+            phase={phase}
+            onBudget={() => navigation.setParams({ [EVENT_AREA]: 'budget' })}
+            onEventStale={reload}
           />
         </View>
       ) : (
@@ -532,67 +633,61 @@ export function EventScreen({
   useEffect(() => {
     if (opensPayers && budget) navigation.setParams({ [BUDGET_OPENS]: undefined });
   }, [opensPayers, budget, navigation]);
-  const refreshing =
-    opened.refreshing || (guests && guestsOffline.refreshing) ? (
-      <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
-    ) : null;
+  const refreshingNow =
+    opened.refreshing ||
+    (guests && guestsOffline.refreshing) ||
+    (phone && seating && seatingOffline.refreshing);
+  const refreshing = refreshingNow ? (
+    <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
+  ) : null;
   const underTitle =
     area === 'people' && event != null ? (
       <Text size={15} weight="medium" style={[styles.secondary, phone && styles.nameUnderTitle]}>
         {event.name}
       </Text>
     ) : undefined;
-  const exportGuests =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        ref={guestsExport}
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-      />
-    ) : null;
-  const exportWidest =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-        measured
-      />
-    ) : null;
   const guestBack = guests ? guestsTop.back : null;
-  // On Guests' list on a phone, Refreshing… stays beside Back only where the pill stays whole, else it takes its own line under the heading (sc-71821).
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
     phone,
     guestsList: guests && guestBack == null,
+    seating,
     cardNamed,
     overview: overviewGivesWay(kind, overviewBack),
   });
   const ownLine =
-    besideBackRow === 'givingWay' && area === 'overview' && refreshingBesideBack === false
-      ? refreshing
-      : null;
+    besideBackRow === 'givingWay' && refreshingBesideBack === false && refreshingNow ? (
+      <Refreshing testID="events.page.refreshing" wraps />
+    ) : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
   const comingArea = event != null && !seating && COMING_AREAS.includes(area);
+  const underAreaTitle = comingArea || (event == null && top.inEvent && area !== 'overview');
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
-      ? { label: messagesBack.label, onPress: messagesBack.go }
-      : budget && budgetBack != null
-        ? { label: budgetBack.label, onPress: budgetBack.go }
-        : guestBack != null
-          ? {
-              label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
-              onPress: guestBack,
-            }
-          : top.frameBack === 'area'
-            ? fromSearch || area !== 'overview'
-              ? { label: backLabel, onPress: back }
-              : { ...behindBack, onPress: back }
-            : top.frameBack === 'events' && (outside == null || area === 'overview')
-              ? { ...behindBack, onPress: leave }
-              : undefined;
+      ? {
+          label: messagesBack.label,
+          onPress: messagesBack.go,
+          ...(messagesBack.plain === true
+            ? { orBack: { place: null, plain: messagesBack.label } }
+            : {}),
+        }
+      : kitchenFrom != null
+        ? { label: t(`eventNav.${kitchenFrom}`), onPress: back }
+        : budget && budgetBack != null
+          ? { label: budgetBack.label, onPress: budgetBack.go }
+          : guestBack != null
+            ? {
+                label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
+                onPress: guestBack,
+              }
+            : top.frameBack === 'area'
+              ? fromSearch || area !== 'overview'
+                ? { label: backLabel, onPress: back }
+                : { ...behindBack, onPress: back }
+              : top.frameBack === 'events' && (outside == null || area === 'overview')
+                ? { ...behindBack, onPress: leave }
+                : undefined;
 
   // With no organisation there is no frame to stand in: no Events to go back to and no tabs, only the way on (sc-68438).
   if (away != null)
@@ -615,8 +710,10 @@ export function EventScreen({
 
   // New message on a phone draws its own one bar, and the as-of band goes under it rather than under the clock (sc-32077).
   const ownBar = phone && messages && messagesBack?.ownBar === true;
+  // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
+  const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
-  return (
+  const frame = (
     <AppFrame
       current="events"
       title={t(`eventNav.${area}`)}
@@ -624,7 +721,7 @@ export function EventScreen({
       untitled={cardNamed || titledInList}
       shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
-      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownBar ? null : opened.stale}
+      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownOffline ? null : opened.stale}
       besideBack={
         besideBackRow === 'givingWay'
           ? { status: refreshing, onPlaced: setRefreshingBesideBack }
@@ -640,16 +737,19 @@ export function EventScreen({
         top.inEvent
           ? {
               area,
+              messageBadge,
               onArea: (next: EventPlace) =>
                 next === 'budget' && area === 'budget' && budgetBack != null
                   ? budgetBack.toTab()
-                  : chooseArea(next),
+                  : toArea(next),
               card,
               up:
                 original != null ? { label: t('timeline.backToEvent'), onPress: leave } : undefined,
-              outside: outside == null ? undefined : { id: outside.id, role: outside.role },
+              outside:
+                outside == null ? undefined : { id: outside.id, role: outside.role, cameFrom },
               hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
+              underTabs: phone && messages,
             }
           : undefined
       }
@@ -663,14 +763,16 @@ export function EventScreen({
         <EventGuests
           key={`${event.id}.${filter}.${changedSince ?? ''}`}
           event={event}
+          cameFrom={cameFrom}
           filter={filter}
           changedSince={changedSince}
-          opens={opensGuest}
-          leave={fromSearch ? leave : undefined}
+          opens={reminded ?? opensGuest}
+          leave={fromSearch && (reminded ?? opensGuest) === opensGuest ? leave : undefined}
           phase={phase}
           now={now}
           onEventChange={change}
           onEventStale={reload}
+          offerLink={told.offerLink}
           addRef={guestsAdd}
           exportRef={guestsExport}
           tell={(words, action) => setToast({ eventId, area, words, action })}
@@ -678,7 +780,9 @@ export function EventScreen({
             navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
           }
           withdrawAction={withdrawToastAction}
-          onSeating={seatInDetails(phone, event.permissions) ? toSeating : undefined}
+          onSeating={seatInDetails(event.permissions) ? toSeating : undefined}
+          onRemind={remind}
+          onShown={guestShown}
           onTop={setGuestsTop}
           heading={
             <>
@@ -690,9 +794,17 @@ export function EventScreen({
                     ? null
                     : refreshing
                 }
-                exports={exportGuests}
-                exportsWidest={exportWidest}
+                exports={
+                  guestsTop.exports == null
+                    ? null
+                    : {
+                        onPress: guestsTop.exports,
+                        offline: guestsOffline.stale != null,
+                        ref: guestsExport,
+                      }
+                }
                 onAdd={guestsTop.add ?? null}
+                held={guestsTop.held}
                 addRef={guestsAdd}
               />
               {switched}
@@ -700,13 +812,24 @@ export function EventScreen({
           }
           onOffline={setGuestsOffline}
         />
+      ) : kitchenFrom != null && event != null ? (
+        <KitchenSheetPage
+          key={`${event.id}.kitchen`}
+          sheet={kitchen}
+          event={event}
+          kind={kind}
+          titleRef={title}
+          back={{ label: t(`eventNav.${kitchenFrom}`), onPress: back }}
+        />
       ) : menu && event != null ? (
         <EventMenu
           key={event.id}
           event={event}
           kind={kind}
           titleRef={title}
-          onGuests={() => chooseArea('guests')}
+          onGuests={() => toGuests()}
+          onKitchenSheet={() => kitchenWay.open('menu')}
+          kitchenRef={kitchenWay.pillRef}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -727,16 +850,25 @@ export function EventScreen({
         <EventSeating
           key={event.id}
           event={event}
+          phase={phase}
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
+          sharing={sharing}
+          onOffline={setSeatingOffline}
+          refreshStatus={ownLine}
           switched={switched}
         />
       ) : messages && event != null ? (
         <EventMessages
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
+          untold={told.banner}
+          toldSends={told.sent}
           opens={opensMessage}
+          remind={reminding}
+          onReminded={reminderOpened}
+          onLeaveReminder={() => navigation.setParams({ [EVENT_AREA]: 'guests' })}
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
@@ -762,28 +894,34 @@ export function EventScreen({
                   ? styles.landscapeUntitled
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
+            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+            ...(phoneStaffTitle ? styles.phoneStaff : null),
+            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
           {cardNamed && event == null && !bare && <BellRow />}
-          {areaTitled && (
-            <View style={styles.areaTop}>
-              <View style={styles.titleRow}>
-                <View style={styles.fill}>
-                  <BodyTitle
-                    size={PAGE_TITLE}
-                    accessibilityRole="header"
-                    ref={title}
-                    style={pageTitle}
-                  >
-                    {t(`eventNav.${area}`)}
-                  </BodyTitle>
+          {phoneStaffTitle ? (
+            <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
+          ) : (
+            areaTitled && (
+              <View style={styles.areaTop}>
+                <View style={styles.titleRow}>
+                  <View style={styles.fill}>
+                    <BodyTitle
+                      size={PAGE_TITLE}
+                      accessibilityRole="header"
+                      ref={title}
+                      style={pageTitle}
+                    >
+                      {t(`eventNav.${area}`)}
+                    </BodyTitle>
+                  </View>
+                  {refreshing}
                 </View>
-                {refreshing}
+                {underTitle}
               </View>
-              {underTitle}
-            </View>
+            )
           )}
           {ownLine}
           {area !== 'overview' && switched}
@@ -799,6 +937,7 @@ export function EventScreen({
           onClose={() => setDuplicating((now) => (now == null ? now : { ...now, open: false }))}
         />
       )}
+      {told.sheet}
       {event != null && editing != null && (
         <EventEditScreen
           key={editing.count}
@@ -812,6 +951,7 @@ export function EventScreen({
           }}
           onSaved={(saved, said) => {
             change(saved);
+            if (editing.part === 'dates' || editing.part === 'venue') told.offer();
             if (editing.part === 'cover') setCoverRefused(null);
             const closed = { ...editing, open: false, opener: partRef(editing.part), saved: true };
             setEditing(closed);
@@ -846,6 +986,44 @@ export function EventScreen({
         />
       )}
     </AppFrame>
+  );
+
+  return (
+    <EventAssistant
+      on={event != null && top.inEvent && account != null}
+      eventId={eventId}
+      eventName={event?.name ?? ''}
+      organisationId={event?.organisationId ?? null}
+      userId={account?.id ?? ''}
+      area={area}
+      shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
+      onArea={toArea}
+      onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
+      permissions={event?.permissions ?? []}
+      drafting={
+        event != null &&
+        (area === 'messages' || area === 'overview') &&
+        event.permissions.includes('messages.manage')
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, now) != null,
+            }
+          : null
+      }
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      readsBudget={event?.permissions.includes('budget.read') === true}
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
+    >
+      {frame}
+      <AssistantSheet />
+    </EventAssistant>
   );
 }
 
@@ -951,117 +1129,6 @@ function HoursEntry({ event }: { event: OrganisationEvent }) {
   );
 }
 
-/** The event is read on its own, so a link, a push and Calendar open it as Events does. */
-function useOpened(
-  eventId: string,
-  accountLoaded: boolean,
-  organisation: Membership | null,
-  outside: boolean,
-  focusTitle: () => void,
-  moveInto: (organisationId: string, landed: () => void) => void,
-  memberships: readonly Membership[],
-): Opened & {
-  retry: () => void;
-  reload: () => void;
-  freshen: () => void;
-  change: (event: OrganisationEvent) => void;
-  stale: Stale | null;
-  refreshing: boolean;
-  /** Counts the reloads, the band's Try again among them, for the dates the page reads beside the event (sc-98386). */
-  refresh: number;
-} {
-  const organisationId = organisation?.id;
-  const settled = openedWithoutAsking(accountLoaded, organisation, outside);
-  const asks = settled == null;
-  const [held, setHeld] = useState<{ for: string | null; opened: Opened }>({
-    for: null,
-    opened: { kind: 'loading' },
-  });
-  const [attempt, setAttempt] = useState(0);
-  const key = `${organisationId ?? ''}/${eventId}`;
-  const [link, setLink] = useState<LinkFrom>({ eventId, from: organisationId });
-  const linkNow = linkFromIn(link, eventId, organisationId);
-  if (linkNow !== link) setLink(linkNow);
-  const moves = useRef({ moveInto, memberships, from: linkNow.from });
-  useEffect(() => {
-    moves.current = { moveInto, memberships, from: linkNow.from };
-  });
-  const retry = useCallback(() => {
-    setHeld({ for: null, opened: { kind: 'loading' } });
-    setAttempt((n) => n + 1);
-  }, []);
-  // A reload keeps the page in place until the new read lands.
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const change = useCallback(
-    (event: OrganisationEvent) => setHeld({ for: key, opened: { kind: 'loaded', event } }),
-    [key],
-  );
-
-  const { watch, freshen, stale, refreshing } = useOffline({
-    loaded: held.for === key && held.opened.kind === 'loaded',
-    reload,
-    focusTitle,
-  });
-
-  useEffect(() => {
-    if (eventId === '' || (organisationId == null && !outside) || !asks) return;
-    let live = true;
-    const holder = outside ? null : (organisationId ?? null);
-
-    watch(api.event(eventId)).then(
-      (event) => {
-        if (!live) return;
-        const { memberships: all, moveInto: move, from } = moves.current;
-        const next = openedOrMoved(event, holder, all, from);
-
-        if ('opened' in next) {
-          setHeld({ for: key, opened: next.opened });
-          return;
-        }
-        // Until the move lands the page stays in this organisation, so Stay on an unsaved-changes ask leaves it as it would be here.
-        setHeld({ for: key, opened: openedOf({ event }, holder) });
-        move(next.moves, () =>
-          setHeld({ for: `${next.moves}/${eventId}`, opened: { kind: 'loaded', event } }),
-        );
-      },
-      (error: unknown) =>
-        live &&
-        setHeld((before) =>
-          before.for === key && before.opened.kind === 'loaded' && failedReadKeepsPage(error)
-            ? before
-            : { for: key, opened: openedOf({ error }, holder) },
-        ),
-    );
-
-    return () => {
-      live = false;
-    };
-  }, [eventId, organisationId, outside, asks, key, attempt, watch]);
-
-  if (settled != null)
-    return {
-      ...settled,
-      retry,
-      reload,
-      freshen,
-      change,
-      stale: null,
-      refreshing: false,
-      refresh: attempt,
-    };
-
-  return {
-    ...(held.for === key ? held.opened : { kind: 'loading' }),
-    retry,
-    reload,
-    freshen,
-    change,
-    stale,
-    refreshing,
-    refresh: attempt,
-  };
-}
-
 /** People's blocks start 16 under the event's name at every size, as its demo draws them; the frame's own foot counts towards it. */
 const PEOPLE_UNDER_NAME = StyleSheet.create({
   phone: { paddingTop: 0 },
@@ -1071,8 +1138,8 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
 
 const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'reports'];
 
-/** An area still coming has its event 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
-const COMING_UNDER_TITLE = StyleSheet.create({
+/** An area still coming, and any area but Overview while its event loads or has failed, starts 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+const AREA_UNDER_TITLE = StyleSheet.create({
   phone: { paddingTop: 0 },
   tabletPortrait: { gap: tokens.spaceXl + 18 },
   tabletLandscape: { paddingTop: 18 - tokens.spaceLg },
@@ -1109,6 +1176,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.space3xl,
   },
+  phoneStaff: { gap: 18, paddingTop: 0 },
   landscapeUntitled: {
     gap: 18,
     paddingTop: 26,

@@ -6,6 +6,7 @@ import { FocusEdge, useFocusEdge } from '../components/Field.tsx';
 import { RadioMark } from '../components/RadioMark.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Text } from '../components/Text.tsx';
+import { COUNTRY_FIELD } from '../components/listPickerField.ts';
 import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetBody } from '../steps/Lines.tsx';
@@ -21,6 +22,7 @@ export function SelectRow({
   labelled = false,
   wrong = false,
   pickerRef,
+  line = null,
   testID,
 }: {
   label: string;
@@ -37,6 +39,8 @@ export function SelectRow({
   wrong?: boolean;
   /** Where a refusal naming it sends the screen reader. */
   pickerRef?: RefObject<ViewInstance | null>;
+  /** The line under it, which a screen reader reads with it when the line itself is hidden. */
+  line?: string | null;
   testID: string;
 }) {
   const own = useRef<ViewInstance>(null);
@@ -48,7 +52,12 @@ export function SelectRow({
     <>
       <Pressable
         ref={opener}
-        style={[styles.row, compact && styles.compact, wrong && styles.wrong]}
+        style={[
+          styles.row,
+          compact && styles.compact,
+          labelled && styles.labelled,
+          wrong && styles.wrong,
+        ]}
         onPress={() => setOpen(true)}
         {...edging}
         accessibilityRole="button"
@@ -59,6 +68,7 @@ export function SelectRow({
               ? `${label}, ${country.name}, ${country.dial}`
               : `${label}, ${named(country, withCallingCode)}`
         }
+        accessibilityHint={line ?? undefined}
         aria-invalid={wrong}
         testID={testID}
       >
@@ -145,7 +155,7 @@ function Chevron() {
       viewBox="0 0 24 24"
       fill="none"
       stroke={tokens.colorInkSecondary}
-      strokeWidth={2.4}
+      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -167,6 +177,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   compact: { paddingHorizontal: tokens.spaceLg },
+  labelled: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    paddingVertical: tokens.spaceSm,
+    paddingHorizontal: COUNTRY_FIELD.paddingHorizontal,
+  },
   wrong: { borderColor: tokens.colorBroken },
   grow: { flex: 1 },
   words: { flex: 1, gap: 1, paddingVertical: tokens.spaceSm },

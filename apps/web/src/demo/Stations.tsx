@@ -54,6 +54,8 @@ import {
   tonightSub,
 } from './stations.ts';
 import { type StaffLang, staffLangOf, staffQuery, staffTabWords } from './staffTabs.ts';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
+import { ERASED_CLOCK } from './staffingErased.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -72,7 +74,7 @@ export function StationsPage() {
 function StationsAt({ id, raw }: { id: string | undefined; raw: string | null }) {
   const [event] = useState(() => sampleEvent(id));
   const [first] = useState(() => stationsStart(raw));
-  const clock = first.clock ?? clockOfKitchen();
+  const clock = first.clock ?? (first.erased ? ERASED_CLOCK : clockOfKitchen());
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== STATIONS_EVENT)
@@ -173,7 +175,9 @@ function StationsView({
       focusAfter.current = 'sn-name';
       return;
     }
-    apply(panel.id == null ? addPlace(state, draft) : renamePlace(state, panel.id, draft));
+    apply(
+      panel.id == null ? addPlace(state, draft, first.erased) : renamePlace(state, panel.id, draft),
+    );
     close();
   }
 
@@ -236,10 +240,10 @@ function StationsView({
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{SW.title}</h1>
-            <p className="mn-sub">{SW.sub}</p>
+            {!first.erased && <p className="mn-sub">{SW.sub}</p>}
           </div>
         </header>
-        <StaffTabs on="Stations" eventId={event.id} tell={tell} />
+        <StaffTabs on="Stations" eventId={event.id} tell={tell} erased={first.erased} />
         {!manage && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />
@@ -274,7 +278,13 @@ function StationsView({
             {inService(event, clock) && (
               <Tonight state={state} clock={clock} timeZone={event.timeZone} />
             )}
-            <FloorCard state={state} manage={manage} onOpen={() => open({ kind: 'floor' })} />
+            {first.erased ? (
+              <StaffingErased>
+                <HoursLink />
+              </StaffingErased>
+            ) : (
+              <FloorCard state={state} manage={manage} onOpen={() => open({ kind: 'floor' })} />
+            )}
             <section className="sn-card" aria-labelledby="sn-places">
               <div className="sn-card-top">
                 <div className="sn-card-names">
@@ -300,6 +310,7 @@ function StationsView({
                     state={state}
                     station={one}
                     manage={manage}
+                    erased={first.erased}
                     lit={lit === one.id}
                     asking={asking === one.id}
                     onPeople={() => open({ kind: 'people', id: one.id })}
@@ -321,7 +332,7 @@ function StationsView({
             <section className="sn-card" aria-labelledby="sn-sections">
               <div className="sn-card-names">
                 <h2 id="sn-sections">{SW.sections}</h2>
-                <p className="mn-sub">{SW.sectionsSub}</p>
+                <p className="mn-sub">{first.erased ? SW.sectionsSubErased : SW.sectionsSub}</p>
               </div>
               {sections.length === 0 ? (
                 <p className="sn-empty">{SW.noSections}</p>
@@ -333,6 +344,7 @@ function StationsView({
                       state={state}
                       station={one}
                       manage={manage}
+                      erased={first.erased}
                       lit={lit === one.id}
                       asking={false}
                       onPeople={() => open({ kind: 'people', id: one.id })}
@@ -351,11 +363,13 @@ function StationsView({
               }
             />
             <Walk state={state} manage={manage} firedAt={firstFire(first.fired)} onMove={move} />
-            <section className="sn-card" aria-labelledby="sn-none">
-              <h2 id="sn-none">{SW.noStation}</h2>
-              <p className="sn-line">{noStationLine(state)}</p>
-              <p className="sn-foot">{manage ? SW.unFoot : SW.lock}</p>
-            </section>
+            {!first.erased && (
+              <section className="sn-card" aria-labelledby="sn-none">
+                <h2 id="sn-none">{SW.noStation}</h2>
+                <p className="sn-line">{noStationLine(state)}</p>
+                <p className="sn-foot">{manage ? SW.unFoot : SW.lock}</p>
+              </section>
+            )}
           </div>
           {manage && panel != null && (
             <aside className="mn-panel" aria-labelledby="sn-panel-title">
@@ -435,7 +449,15 @@ function StationsView({
                         {SW.nameHelp}
                       </p>
                     </div>
-                    <p className="mn-quiet">{panel.id == null ? SW.addNote : SW.renameNote}</p>
+                    <p className="mn-quiet">
+                      {panel.id != null
+                        ? first.erased
+                          ? SW.renameNoteErased
+                          : SW.renameNote
+                        : first.erased
+                          ? SW.addNoteErased
+                          : SW.addNote}
+                    </p>
                   </div>
                   <PanelFoot
                     cta={panel.id == null ? SW.addCta : SW.saveName}
@@ -539,6 +561,7 @@ function StationRow({
   state,
   station,
   manage,
+  erased,
   lit,
   asking,
   onPeople,
@@ -550,6 +573,7 @@ function StationRow({
   state: Stations;
   station: Station;
   manage: boolean;
+  erased: boolean;
   lit: boolean;
   asking: boolean;
   onPeople: () => void;
@@ -574,15 +598,17 @@ function StationRow({
         </div>
         {manage && (
           <div className="sn-acts">
-            <button
-              id={`sn-people-${station.id}`}
-              type="button"
-              className="sn-act"
-              aria-label={`${SW.peopleAndLead} for ${station.name}`}
-              onClick={onPeople}
-            >
-              {SW.peopleAndLead}
-            </button>
+            {!erased && (
+              <button
+                id={`sn-people-${station.id}`}
+                type="button"
+                className="sn-act"
+                aria-label={`${SW.peopleAndLead} for ${station.name}`}
+                onClick={onPeople}
+              >
+                {SW.peopleAndLead}
+              </button>
+            )}
             {editable && (
               <>
                 <button
@@ -608,18 +634,19 @@ function StationRow({
           </div>
         )}
       </div>
-      {station.people.length > 0 ? (
-        <ul className="sn-people" aria-label={`People on ${station.name}`}>
-          {station.people.map((id) => (
-            <PersonLine key={id} person={personById(id)} lead={station.lead === id} />
-          ))}
-        </ul>
-      ) : (
-        <p className="sn-nobody">
-          <span className="sn-nobody-mark" aria-hidden="true" />
-          Nobody on {station.name}
-        </p>
-      )}
+      {!erased &&
+        (station.people.length > 0 ? (
+          <ul className="sn-people" aria-label={`People on ${station.name}`}>
+            {station.people.map((id) => (
+              <PersonLine key={id} person={personById(id)} lead={station.lead === id} />
+            ))}
+          </ul>
+        ) : (
+          <p className="sn-nobody">
+            <span className="sn-nobody-mark" aria-hidden="true" />
+            Nobody on {station.name}
+          </p>
+        ))}
       {station.people.length > 0 && station.lead == null && (
         <p className="mn-quiet">{noLeadLine(state)}</p>
       )}
@@ -883,22 +910,25 @@ export function StaffTabs({
   eventId,
   tell,
   lang,
+  erased = false,
 }: {
   on: string;
   eventId: string;
   tell: Tell;
   /** The Roster's own language; the other pages take ?locale=. */
   lang?: StaffLang;
+  /** Each tab opens its own erased state, as every page of an erased event does. */
+  erased?: boolean;
 }) {
   const [params] = useSearchParams();
   const shownLang = lang ?? staffLangOf(params.get('locale')) ?? 'en';
   const words = staffTabWords(shownLang);
-  const query = staffQuery(shownLang);
+  const query = erased ? '?state=staffErased' : staffQuery(shownLang);
   const pages: Record<string, string> = {
     Roster: `/demo/events/${eventId}/staff/roster${query}`,
     'Jobs and shifts': `/demo/events/${eventId}/staff/jobs${query}`,
     Stations: `/demo/events/${eventId}/staff/stations${query}`,
-    'Hours worked': `/demo/events/${eventId}/staff/hours${query}`,
+    'Hours worked': `/demo/events/${eventId}/staff/hours${erased ? '?state=staff_erased' : query}`,
   };
 
   return (

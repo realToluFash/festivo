@@ -20,6 +20,7 @@ const FORMS = [
   'AccountZone.tsx',
   'SecurityPassword.tsx',
   'CreateWalkWindow.tsx',
+  'EnquiryFormScreen.tsx',
 ];
 
 describe('a form whose Cancel asks before discarding asks on every way out (sc-82245)', () => {
@@ -46,7 +47,7 @@ describe('a form whose Cancel asks before discarding asks on every way out (sc-8
     const offenders = readdirSync(HERE)
       .filter((file) => file.endsWith('.tsx'))
       .filter((file) =>
-        /discardAsk\(|title: t\('(?:[A-Za-z]+\.discardTitle|eventEdit\.leaveTitle)'/u.test(
+        /(?:discardAsk|enquiryLeaveAsk)\(|title: t\('(?:[A-Za-z]+\.discardTitle|eventEdit\.leaveTitle)'/u.test(
           read(file),
         ),
       )

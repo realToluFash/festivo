@@ -51,6 +51,11 @@ class SignInProof
         $this->awaitingCode = $awaitingCode;
     }
 
+    public function getUser(): User
+    {
+        return $this->user;
+    }
+
     public function getExpiresAt(): DateTimeImmutable
     {
         return $this->expiresAt;

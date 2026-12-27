@@ -13,8 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, focusChecked, TextField } from '../../components/Field.tsx';
 import { Notice } from '../../components/Notice.tsx';
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { ServiceOfflineNotice } from '../../components/ServiceOffline.tsx';
 import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { PageToast } from '../../components/Summary.tsx';
@@ -26,7 +27,9 @@ import { withFrom } from '../events/opener.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SelectRow } from '../SelectRow.tsx';
+import { StaffingErased } from '../StaffingErased.tsx';
 import { COUNTRIES, type Country } from '../countries.ts';
+import { AdultGuidance } from '../staffAge/AdultConfirm.tsx';
 import {
   EVENT,
   JOBS,
@@ -55,6 +58,7 @@ import {
   loseLead,
   mobileAnswer,
   moveChosen,
+  movesNow,
   moveInStations,
   notHere,
   numberProblem,
@@ -69,9 +73,11 @@ import {
   stationsTonight,
   time,
   toastWords,
+  undoMove,
+  undoable,
   whStateOf,
 } from './WhosHereModel.ts';
-import { Chip, CloseX, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
+import { Chip, CloseX, CoverOff, MarkLine, PersonRow, StationTile } from './WhosHereParts.tsx';
 
 const ADD_MS = 900;
 const MOBILE_MS = 700;
@@ -136,6 +142,17 @@ function WhosHere({ start }: { start: WhStateName }) {
 
   const close = (): void => finish(s);
 
+  function undo(): void {
+    const { next, said } = undoMove(s);
+    setS(next);
+    if (said != null) readOut(said);
+  }
+
+  function closeToast(): void {
+    const gone = s.toast;
+    setS((x) => (x.toast === gone ? { ...x, toast: null } : x));
+  }
+
   const lead = s.role === 'station';
   const dropOne = firstCoverer(s);
   const lists = s.system === 'live' || s.system === 'stale';
@@ -191,70 +208,72 @@ function WhosHere({ start }: { start: WhStateName }) {
             </View>
           )}
         </Body>
-        <DemoOnly title="Demo only: the board’s switches">
-          {lead && s.lostRead == null && (
-            <>
+        {s.system !== 'staffErased' && (
+          <DemoOnly title="Demo only: the board’s switches">
+            {lead && s.lostRead == null && (
+              <>
+                <SecondaryButton
+                  label="The floor lead moves you to cover Section B"
+                  onPress={() => setS(loseLead(s, 'moved'))}
+                  testID="wh.demo.coverMe"
+                />
+                <SecondaryButton
+                  label="The floor lead makes Joy Okoro Section A’s lead in Stations"
+                  onPress={() => setS(loseLead(s, 'ended'))}
+                  testID="wh.demo.unlead"
+                />
+              </>
+            )}
+            {s.lostRead != null && (
+              <Text size={14} style={styles.secondary} testID="wh.demo.returning">
+                You no longer lead Section A, so this read refuses you. Back to Your night within 10
+                seconds once no sheet is open; a press refused with 403 goes back at once.
+              </Text>
+            )}
+            {dropOne != null && (
               <SecondaryButton
-                label="The floor lead moves you to cover Section B"
-                onPress={() => setS(loseLead(s, 'moved'))}
-                testID="wh.demo.coverMe"
+                label={`Stations moves ${dropOne.name} to Bar`}
+                onPress={() => setS(moveInStations(s, dropOne.id, 'Bar'))}
+                testID="wh.demo.dropCover"
               />
-              <SecondaryButton
-                label="The floor lead makes Joy Okoro Section A’s lead in Stations"
-                onPress={() => setS(loseLead(s, 'ended'))}
-                testID="wh.demo.unlead"
-              />
-            </>
-          )}
-          {s.lostRead != null && (
-            <Text size={14} style={styles.secondary} testID="wh.demo.returning">
-              You no longer lead Section A, so this read refuses you. Back to Your night within 10
-              seconds once no sheet is open; a press refused with 403 goes back at once.
-            </Text>
-          )}
-          {dropOne != null && (
+            )}
             <SecondaryButton
-              label={`Stations moves ${dropOne.name} to Bar`}
-              onPress={() => setS(moveInStations(s, dropOne.id, 'Bar'))}
-              testID="wh.demo.dropCover"
+              label="A push to an event’s page is tapped here"
+              onPress={() => router.push(withFrom('/demo/events/evt-wed-4', 'whosHere') as Href)}
+              testID="wh.demo.push"
             />
-          )}
-          <SecondaryButton
-            label="A push to an event’s page is tapped here"
-            onPress={() => router.push(withFrom('/demo/events/evt-wed-4', 'whosHere') as Href)}
-            testID="wh.demo.push"
-          />
-          <SecondaryButton
-            label="Start again"
-            onPress={() => setS(seed(start))}
-            testID="wh.demo.reset"
-          />
-          <SecondaryButton
-            label="The next person due clocks in"
-            onPress={() => apply(clockIn(s))}
-            testID="wh.demo.clockIn"
-          />
-          <SecondaryButton
-            label={s.epic36 ? 'Epic 36 exists · texting the link' : 'Epic 36 does not exist yet'}
-            onPress={() => setS({ ...s, epic36: !s.epic36 })}
-            testID="wh.demo.epic36"
-          />
-          <SecondaryButton
-            label={s.failNext ? 'The next save fails once · on' : 'Make the next save fail once'}
-            onPress={() => setS({ ...s, failNext: !s.failNext })}
-            testID="wh.demo.fail"
-          />
-          <SecondaryButton
-            label={s.ended ? 'The event has ended' : 'End the event now'}
-            onPress={() => setS({ ...s, ended: true })}
-            testID="wh.demo.end"
-          />
-          <SecondaryButton
-            label={s.system === 'stale' ? 'Come back online' : 'Lose the connection'}
-            onPress={() => setS({ ...s, system: s.system === 'stale' ? 'live' : 'stale' })}
-            testID="wh.demo.online"
-          />
-        </DemoOnly>
+            <SecondaryButton
+              label="Start again"
+              onPress={() => setS(seed(start))}
+              testID="wh.demo.reset"
+            />
+            <SecondaryButton
+              label="The next person due clocks in"
+              onPress={() => apply(clockIn(s))}
+              testID="wh.demo.clockIn"
+            />
+            <SecondaryButton
+              label={s.epic36 ? 'Epic 36 exists · texting the link' : 'Epic 36 does not exist yet'}
+              onPress={() => setS({ ...s, epic36: !s.epic36 })}
+              testID="wh.demo.epic36"
+            />
+            <SecondaryButton
+              label={s.failNext ? 'The next save fails once · on' : 'Make the next save fail once'}
+              onPress={() => setS({ ...s, failNext: !s.failNext })}
+              testID="wh.demo.fail"
+            />
+            <SecondaryButton
+              label={s.ended ? 'The event has ended' : 'End the event now'}
+              onPress={() => setS({ ...s, ended: true })}
+              testID="wh.demo.end"
+            />
+            <SecondaryButton
+              label={s.system === 'stale' ? 'Come back online' : 'Lose the connection'}
+              onPress={() => setS({ ...s, system: s.system === 'stale' ? 'live' : 'stale' })}
+              testID="wh.demo.online"
+            />
+          </DemoOnly>
+        )}
       </ScrollView>
       <Sheet
         open={s.sheet != null}
@@ -270,11 +289,42 @@ function WhosHere({ start }: { start: WhStateName }) {
       {toast !== '' && (
         <PageToast
           words={toast}
-          onClose={() => setS({ ...s, toast: null })}
+          action={undoable(s) == null ? null : { label: 'Undo', onPress: undo }}
+          onClose={closeToast}
           bottom={insets.bottom + tokens.spaceXl}
         />
       )}
     </View>
+  );
+}
+
+/** The cover sheet alone, on the state it is given, for a page that offers Cover as Who’s here does. */
+export function CoverSheet({
+  s,
+  opener,
+  apply,
+  close,
+  finish,
+}: {
+  s: WhState;
+  opener: RefObject<ViewInstance | null>;
+  apply: (next: WhState) => void;
+  close: () => void;
+  finish: (after: WhState) => void;
+}) {
+  const phone = useLayout().kind === 'phone';
+
+  return (
+    <Sheet
+      open={s.sheet != null}
+      onClose={close}
+      scrimLabel="Close"
+      opener={opener}
+      docked
+      testID="wh.sheet"
+    >
+      <SheetBody s={s} phone={phone} apply={apply} close={close} finish={finish} />
+    </Sheet>
   );
 }
 
@@ -344,6 +394,7 @@ function Body({
         <SecondaryButton label={W.backToEvents} onPress={goBack} link testID="wh.notFound.back" />
       </View>
     );
+  if (s.system === 'staffErased') return <StaffingErased toHours testID="wh.staffErased" />;
   if (s.system === 'empty')
     return (
       <View style={styles.block} testID="wh.empty">
@@ -393,11 +444,13 @@ function Body({
                     <SecondaryButton
                       label={W.cover(r.p.station)}
                       onPress={() => apply(openCover(s, r.p.id))}
+                      off={!movesNow(s)}
                       stacked={phone}
                       ref={(v) => keep(refs, `cover|${r.p.id}`, v)}
                       testID={`wh.cover.${r.p.id}`}
                     />
                   )}
+                  {r.canCover && !movesNow(s) && <CoverOff phone={phone} />}
                   {r.p.phone !== '' ? (
                     <SecondaryButton
                       label={W.call}
@@ -672,6 +725,7 @@ function DoorForm({
 
   return (
     <View style={styles.form}>
+      {!f.refused && <AdultGuidance testID="wh.door.adults" />}
       <Field label={W.name} error={shown.name}>
         <TextField
           ref={nameField}
@@ -874,6 +928,7 @@ function CoverForm({
   const people = coverCandidates(s, t.station);
   const chosen = people.find((p) => p.id === sheet.chosen) ?? null;
   const none = people.length === 0;
+  const online = movesNow(s);
 
   return (
     <View style={styles.form}>
@@ -919,9 +974,11 @@ function CoverForm({
           {sheet.failed && chosen != null && (
             <Notice tone="broken" mark="!" body={W.coverFailed(chosen.name)} announce />
           )}
+          {!online && <NoConnection />}
           <SheetActions>
             <PrimaryButton
               label={W.moveTo(t.station, chosen?.name ?? null)}
+              off={!online}
               onPress={() => {
                 const next = moveChosen(s);
                 if (next.sheet?.kind === 'cover' && next.sheet.failed) {
@@ -940,6 +997,16 @@ function CoverForm({
           </SheetActions>
         </>
       )}
+    </View>
+  );
+}
+
+function NoConnection() {
+  useReadOut(W.needsConnection);
+
+  return (
+    <View testID="wh.cover.needsConnection">
+      <ServiceOfflineNotice line={W.needsConnection} />
     </View>
   );
 }

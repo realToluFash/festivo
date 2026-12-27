@@ -65,6 +65,10 @@ export const GW = {
 
   repliedOn: (date: string) => `replied ${date}`,
   emailLink: 'from the email link',
+  whatsAppButton: 'from the WhatsApp button',
+  whatsAppLink: 'from the WhatsApp link',
+  whatsAppReminderButton: 'from the WhatsApp reminder button',
+  whatsAppReminderLink: 'from the WhatsApp reminder link',
   askedOn: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
@@ -100,7 +104,7 @@ export const GW = {
   invitation: 'Invitation',
   sendInvitations: 'Send invitations',
   sendInvitation: 'Send invitation',
-  sendInvitationLine: 'Soirely sends it to them by email or text.',
+  sendInvitationLine: 'Soirely can send it by email, text or WhatsApp.',
   copyLink: 'Copy invitation link',
   copyLinkLine: 'Their own page, where they reply',
   replaceLink: 'Replace link…',
@@ -118,6 +122,8 @@ export const GW = {
   replace: 'Replace link',
   linkReplaced: (date: string) => `Link replaced ${date}`,
   linkReplacedLine: 'They still hold the old one until you send the new link.',
+  linkSentLine: 'The old link no longer works.',
+  linkSentNote: (name: string) => `Link replaced. ${name}’s old link no longer works.`,
   notReplaced: 'Not replaced. The old link still works. Try again.',
   linkReplacedNote: (name: string) =>
     `Link replaced. ${name}’s old link no longer works. Copy the new one and send it.`,
@@ -134,8 +140,10 @@ export const GW = {
   notSent: 'Not sent',
   ifNotOpened: 'If WhatsApp didn’t open, use Copy invitation link instead.',
   conversation: 'Their conversation',
-  messages: (count: number) => `${figure(count)} messages`,
+  messages: (count: number) => (count === 1 ? '1 message' : `${figure(count)} messages`),
   conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  conversationWaiting: 'Waiting',
+  conversationDone: 'Done',
   repliesClosed: (date: string) =>
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   letThemChange: 'Let them change their reply',
@@ -170,6 +178,7 @@ export const GW = {
   keepsLink: 'Changing the email address or mobile number keeps their invitation link as it is.',
   companions: 'Companions',
   placesFor: 'Places for companions',
+  erasedGuest: 'Erased guest',
   fewerPlaces: 'Fewer places',
   morePlaces: 'More places',
   namedOf: (named: number, places: number) => `${figure(named)} of ${figure(places)} named`,
@@ -218,6 +227,9 @@ export const GW = {
   keepEditing: 'Keep editing',
   discard: 'Discard changes',
   notSaved: 'Not saved. Nothing was changed. Try again.',
+  erasedConflictLine:
+    'Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.',
+  erasedPlacesWait: 'Places for companions show again once the latest version loads.',
   saved: 'Saved',
   justAdded: (name: string) => `${name} added.`,
   notAdded: 'Not added. Nothing was saved. Try again.',
@@ -287,6 +299,25 @@ export const REPLY_WORDS = {
   notYet: 'Not yet invited',
   walkIn: 'Walk-in',
 } as const;
+
+/** sc-187551: the reply row in Spanish, the longest of the four translations of its dated source. */
+export const REPLY_ES = {
+  reply: {
+    coming: 'Viene',
+    notSure: 'Por confirmar',
+    noReply: 'Sin respuesta',
+    notComing: 'No viene',
+    held: 'En espera',
+    notYet: 'Sin invitar',
+    walkIn: 'En la puerta',
+  } satisfies Record<keyof typeof REPLY_WORDS, string>,
+  repliedOn: (date: string) => `respondió el ${date}`,
+  emailLink: 'desde el enlace del correo',
+  whatsAppButton: 'desde el botón de WhatsApp',
+  whatsAppLink: 'desde el enlace de WhatsApp',
+  whatsAppReminderButton: 'desde el botón del recordatorio de WhatsApp',
+  whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
+};
 
 export const CHOICE_WORDS = { all: 'All', invited: 'Invited', ...REPLY_WORDS } as const;
 

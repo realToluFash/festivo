@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
+use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Interfaces\NumberTextsInterface;
@@ -18,6 +19,7 @@ use App\Enum\UsageKind;
 use App\Enum\UsageLine;
 use App\Repository\CueTextCodeRepository;
 use Closure;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
@@ -71,6 +73,15 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         } catch (ReservationRefused) {
             if ($whatsAppFailed) {
                 $code->refusedForCredits();
+            }
+
+            $this->entityManager->flush();
+
+            return false;
+        } catch (Unpriced) {
+            // No text can go: WhatsApp failed too, so the number reads unreachable, never short of credits.
+            if ($whatsAppFailed) {
+                $code->smsReported(false, $this->clock->now());
             }
 
             $this->entityManager->flush();
@@ -146,9 +157,9 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $this->chargeIfSettled($code, final: false);
     }
 
-    public function stopped(string $number): void
+    public function stopped(string $number, ?DateTimeImmutable $at = null): void
     {
-        ($this->cueTexts)()->stoppedByNumber($number);
+        ($this->cueTexts)()->stoppedByNumber($number, $at);
     }
 
     /** Twilio's report on a code's SMS; false when it names no cue code. */

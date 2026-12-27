@@ -15,12 +15,17 @@ import {
   countsOf,
   guestsAt,
   languageName,
+  phoneShown,
   sampleGuests,
 } from './guests.ts';
 import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
+import { NW, needsChips } from './guestNeeds.ts';
+import { HW } from './guestHousehold.ts';
+import type { Field } from './erasedRecovery.ts';
 import { MOST_AT_ONCE, MW } from './guestsMark.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import { COUNTRIES, codeChoice } from './rules.ts';
+import { useBarWords } from './useBarWords.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import './guests.css';
 
@@ -95,6 +100,8 @@ export function SelectBar({
   companions,
   pretend,
   onMark,
+  onInvite = null,
+  onRemind = null,
   onAdd,
   onAssign = null,
   onRemove,
@@ -104,27 +111,57 @@ export function SelectBar({
   companions: number;
   pretend: number | null;
   onMark: (() => void) | null;
+  /** sc-166734: with guests.manage and messages.manage, while the event can invite, and once a guest who is not a walk-in is ticked. */
+  onInvite?: (() => void) | null;
+  /** sc-3981: with messages.manage, while the event can send. */
+  onRemind?: (() => void) | null;
   onAdd: () => void;
   onAssign?: (() => void) | null;
   onRemove: () => void;
   onClear: () => void;
 }) {
+  const words = useBarWords();
+
   return (
-    <section className="gm-bar" aria-label={MW.bar}>
+    <section className="gm-bar" aria-label={words.bar} lang={words.lang}>
       <p className="gm-count">
-        <strong>{MW.selected(count)}</strong>
-        {companions > 0 && <span>{MW.withCompanions(companions)}</span>}
+        <strong>{words.selected(count)}</strong>
+        {companions > 0 && <span>{words.withCompanions(companions)}</span>}
       </p>
-      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{MW.narrowing}</p>}
-      {pretend != null && <p className="desk-note gm-pretend">{MW.pretend(pretend)}</p>}
+      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{words.narrowing}</p>}
+      {pretend != null && (
+        <p className="desk-note gm-pretend" lang="en">
+          {MW.pretend(pretend)}
+        </p>
+      )}
       <div className="gm-actions">
         {onMark != null && (
           <button type="button" className="gs-pill is-primary" data-focus="mark" onClick={onMark}>
-            {MW.markAsInvited}
+            {words.markAsInvited}
+          </button>
+        )}
+        {onInvite != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="invite"
+            onClick={onInvite}
+          >
+            {words.sendInvitations}
+          </button>
+        )}
+        {onRemind != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="remind"
+            onClick={onRemind}
+          >
+            {words.sendReminder}
           </button>
         )}
         <button type="button" className="gs-pill is-secondary" data-focus="add" onClick={onAdd}>
-          {MW.addToGroup}
+          {words.addToGroup}
         </button>
         {onAssign != null && (
           <button
@@ -133,7 +170,7 @@ export function SelectBar({
             data-focus="assign"
             onClick={onAssign}
           >
-            {MW.assignTable}
+            {words.assignTable}
           </button>
         )}
         <button
@@ -142,9 +179,9 @@ export function SelectBar({
           data-focus="remove"
           onClick={onRemove}
         >
-          {MW.remove}
+          {words.remove}
         </button>
-        <TextAction label={MW.clear} onClick={onClear} />
+        <TextAction label={words.clear} onClick={onClear} />
       </div>
     </section>
   );
@@ -343,14 +380,18 @@ export function Refused({ children }: { children: ReactNode }) {
 export function Amber({
   title,
   focusKey,
+  role = 'alert',
+  busy = false,
   children,
 }: {
   title: string;
   focusKey: string;
+  role?: 'alert' | 'status';
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="gs-amber" role="alert">
+    <div className="gs-amber" role={role} aria-busy={busy || undefined}>
       <h3 className="gs-amber-head" tabIndex={-1} data-focus={focusKey}>
         <Glyph name="alert" size={17} weight={2.2} />
         {title}
@@ -384,6 +425,97 @@ export function Pill({
     >
       {label}
     </button>
+  );
+}
+
+const LABELS: Record<Field, string> = {
+  name: GW.fullName,
+  greetAs: GW.greetAs,
+  email: GW.emailAddress,
+  mobile: GW.mobileNumber,
+  language: GW.language,
+  needs: NW.needs,
+  group: GGW.group,
+  household: HW.invitedAsHousehold,
+};
+
+function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
+  const value = (() => {
+    switch (field) {
+      case 'mobile':
+        return values.number.trim() === '' ? '' : phoneShown(values);
+      case 'language':
+        return languageName(values.language) ?? GW.notSet;
+      case 'needs':
+        return needsChips(values.needs)
+          .map((chip) => chip.word)
+          .join(', ');
+      case 'group':
+        return values.group == null
+          ? ''
+          : 'name' in values.group
+            ? values.group.name
+            : (groupNameOf(groups, values.group.id) ?? '');
+      case 'household':
+        return values.household ? HW.on : HW.off;
+      default:
+        return values[field];
+    }
+  })();
+
+  return value.trim() === '' ? GW.none : value;
+}
+
+function namesOf(values: Values, ids: readonly string[]): string {
+  return values.companions
+    .filter((one) => one.id != null && ids.includes(one.id))
+    .map((one) => one.name)
+    .join(', ');
+}
+
+/** The fields and the Companions row that differ, theirs beside yours: the 409's recovery and the 412's refresh read the same. */
+export function Differ({
+  latest,
+  values,
+  differs,
+  renamed,
+  groups,
+}: {
+  latest: Values;
+  values: Values;
+  differs: readonly Field[];
+  renamed: readonly string[];
+  groups: readonly GuestGroup[];
+}) {
+  return (
+    <dl className="gs-differ">
+      {differs.map((field) => (
+        <div key={field} className="gs-differ-field">
+          <dt>{LABELS[field]}</dt>
+          <dd>
+            <span className="gs-who">{GW.theirs}</span>
+            {shown(latest, field, groups)}
+          </dd>
+          <dd>
+            <span className="gs-who">{GW.yours}</span>
+            {shown(values, field, groups)}
+          </dd>
+        </div>
+      ))}
+      {renamed.length > 0 && (
+        <div className="gs-differ-field">
+          <dt>{GW.companions}</dt>
+          <dd>
+            <span className="gs-who">{GW.theirs}</span>
+            {namesOf(latest, renamed)}
+          </dd>
+          <dd>
+            <span className="gs-who">{GW.yours}</span>
+            {namesOf(values, renamed)}
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }
 

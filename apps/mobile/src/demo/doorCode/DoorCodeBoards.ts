@@ -55,24 +55,43 @@ const HOLDING: Record<HoldState, readonly [string, string]> = {
 const JOINING: Record<RedeemState, readonly [string, string]> = {
   welcome: ['Joining · the welcome', 'Enter a door code under its choices'],
   camera: ['Joining · the camera', 'Its chip opens the app on the event'],
-  enter: ['Joining · enter a door code', 'Q7KM 4XP2, any case, spaces ignored'],
+  enter: [
+    'Joining · enter a door code',
+    'Q7KM 4XP2, any case, spaces ignored; Privacy under Continue (sc-206779)',
+  ],
   'signed-out': ['Joining · signed out', 'Signed out. above Enter a door code, empty'],
   'enter-blank': ['Joining · left blank', 'Enter the door code.'],
   'enter-short': ['Joining · too short', 'A door code is 8 letters and numbers.'],
   checking: ['Joining · checking', 'Continue turns, held, then the event'],
   refused: ['Joining · refused', 'One answer for wrong, expired or stopped'],
   'too-many': ['Joining · too many tries', 'Try again at 13:32'],
-  name: ['Joining · the event, then a name only', 'Until sc-4235: Your name, then Join'],
+  name: ['Joining · the event, then a name only', 'As it was until sc-4235, by link only'],
   'name-blank': ['Joining · join, left blank', 'Enter your full name.'],
   joining: ['Joining · joining', 'Join turns to Joining…, held, then You’re in'],
   'name-used-up': ['Joining · used up', 'The one refusal above the name, kept'],
-  event: ['Joining · a name and a number', 'Once sc-4235 is built: name and number'],
-  'event-blank': ['Joining · send code, left blank', 'Once sc-4235 is built'],
-  'event-short': ['Joining · a number too short', 'Once sc-4235 is built: Portugal'],
-  sending: ['Joining · sending', 'Once sc-4235 is built: then the code'],
+  event: [
+    'Joining · a name and a number',
+    'The 18+ box over Send code (sc-206778), Privacy under it (sc-206779)',
+  ],
+  'event-blank': ['Joining · send code, left blank', 'Name, number and the 18+ box each say so'],
+  'event-short': ['Joining · a number too short', 'Too short for Portugal; the 18+ box ticked'],
+  'event-adult-blank': [
+    'Joining · 18+ not confirmed',
+    'Name and number kept, nothing sent (sc-206778)',
+  ],
+  'event-adult-confirmed': ['Joining · 18+ confirmed', 'Send code goes to the code (sc-206778)'],
+  sending: ['Joining · sending', 'Send code turns, held, then the code'],
   'join-as': ['Joining · already signed in', 'Join as Kemi Okafor'],
+  'join-as-stopped': [
+    'Joining · signed in, the code stopped before Join as',
+    'Press Join as: the one refusal above it, nobody added (sc-209382)',
+  ],
+  'join-as-refused': [
+    'Joining · signed in, Join as refused',
+    'That code does not work, over Join as and Sign out (sc-209382)',
+  ],
   member: ['Joining · already a member', 'Open Events, no grant'],
-  code: ['Joining · check WhatsApp', 'Once sc-4235 is built: the phone step'],
+  code: ['Joining · check WhatsApp', 'The phone step; back from it, the 18+ box is clear'],
   'code-texted': ['Joining · texted instead', 'Check your messages'],
   'code-wrong': ['Joining · a wrong code', 'Shakes once, the app’s words'],
   'code-expired': ['Joining · an expired code', 'Send a new code'],
@@ -86,7 +105,10 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
     'Joining · texting it did not go',
     'The note under the buttons, until the next tap texts it (sc-146027)',
   ],
-  'used-up': ['Joining · used up after the phone code', 'Once sc-4235 is built'],
+  'used-up': [
+    'Joining · used up after the phone code',
+    'The one refusal; the 18+ box is clear again',
+  ],
   'event-keys': [
     'Joining · the keys up on Your name',
     'Your name and the number row both above Send code (sc-97734)',
@@ -103,11 +125,39 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
     'Joining · the keys up after it did not go',
     'Something went wrong on the way, with the fields',
   ],
+  'event-keys-adult-blank': [
+    'Joining · the keys up, 18+ not confirmed',
+    'The box, its refusal and Send code all above the keys (sc-206778)',
+  ],
   'code-second-number': [
     'Joining · an alternative number, the code',
     'Rita’s number is an alternative number',
   ],
   'second-number': ['Joining · an alternative number', 'Back to the name and number, both kept'],
+  'code-two-factor': [
+    'Joining · two-factor on, the phone code',
+    '482913, then the authenticator’s 714302, then Join as Kemi Okafor (sc-209382)',
+  ],
+  'code-two-factor-stopped': [
+    'Joining · two-factor on, the code stopped meanwhile',
+    'The same two codes, then the one refusal in place of Join as (sc-209382)',
+  ],
+  'two-factor': [
+    'Joining · the authenticator code',
+    '714302 returns to the same door code; Back, to its name and number (sc-209382)',
+  ],
+  'two-factor-wrong': [
+    'Joining · a wrong authenticator code',
+    'The refusal under the boxes; 714302 still returns to Join as (sc-209382)',
+  ],
+  'two-factor-stopped': [
+    'Joining · the authenticator code, the door code stopped',
+    '714302 meets the one refusal (sc-209382)',
+  ],
+  'two-factor-refused': [
+    'Joining · stopped during two-factor',
+    'Enter a door code, the code kept and refused (sc-209382)',
+  ],
   'code-provider-only': [
     'Joining · Google or Apple only, the code',
     'Bisi is in Ìrè Events, Google linked (sc-94849)',

@@ -1,10 +1,12 @@
 import { shapeRecovery } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Animated, StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
-import { DemoScreen, NavBar, finish, goBack } from '../../../src/demo/DemoScreen.tsx';
+import { closeFlow, DemoScreen, NavBar, finish, goBack } from '../../../src/demo/DemoScreen.tsx';
+import { recoveredTo } from '../../../src/demo/doorCode/RedeemModel.ts';
 import { tap } from '../../../src/steps/haptics.ts';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
@@ -13,9 +15,20 @@ import { SAMPLE } from '../../../src/demo/samples.ts';
 import { useShake } from '../../../src/steps/shake.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-/** A recovery code typed as it was printed: capitals or not, the dash put in as it goes. */
+/** A recovery code typed as it was printed: capitals or not, the dash put in as it goes. From a door code's two-factor, `door` is the state it goes back to and `code` its door code (sc-209382). */
 export default function RecoveryCode() {
-  const { email } = useLocalSearchParams<{ email?: string }>();
+  const {
+    email,
+    only,
+    door,
+    code: doorCode,
+  } = useLocalSearchParams<{
+    email?: string;
+    only?: string;
+    door?: string;
+    code?: string;
+  }>();
+  const { t } = useTranslation();
   const [code, setCode] = useState('');
   const [said, setSaid] = useState<{ words: string; blank: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +57,12 @@ export default function RecoveryCode() {
         return;
       }
       tap.done();
-      finish();
+      if (door == null) finish();
+      else
+        closeFlow({
+          pathname: '/demo/redeem',
+          params: { ...recoveredTo(door, doorCode, Date.now()) },
+        });
     }, 600);
   }
 
@@ -61,8 +79,8 @@ export default function RecoveryCode() {
       }
     >
       <Heading
-        title="Enter a recovery code"
-        intro="One of the codes you saved when you turned on two-factor. Each works once."
+        title={t('twoFactor.recoveryTitle')}
+        intro={only === '1' ? t('passkey.recoveryLead') : t('twoFactor.recoveryIntro')}
       />
       <Animated.View style={[styles.first, shaken]}>
         <InsideField

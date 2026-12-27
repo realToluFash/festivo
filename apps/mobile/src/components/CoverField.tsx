@@ -20,6 +20,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -36,7 +37,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { EventCover } from './EventCover.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut } from './ReadOut.tsx';
+import { ReadOut, useSendingWords } from './ReadOut.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 
@@ -71,7 +72,7 @@ export function CoverField({
   onRemove: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [refusal, setRefusal] = useState<CoverRefusal | null>(null);
+  const [refusal, setRefusal, refusalAttempt] = useFieldRefusal<CoverRefusal | null>(null);
   const [opened, setOpened] = useState<{ photo: PickedPhoto | null } | null>(null);
   const [removed, setRemoved] = useState(false);
   const coverButton = useRef<ViewInstance>(null);
@@ -136,7 +137,9 @@ export function CoverField({
           off={busy}
           testID="eventForm.cover.upload"
         />
-        {refusal != null && <FieldError message={t(`eventCover.refused_${refusal}`)} />}
+        {refusal != null && (
+          <FieldError message={t(`eventCover.refused_${refusal}`)} attempt={refusalAttempt} />
+        )}
         <Text size={tokens.typeSmall.size} muted>
           {t('eventCover.accepted')}
         </Text>
@@ -199,9 +202,12 @@ function CoverDialog({
     photo == null ? (saved?.position ?? COVER_MIDDLE) : COVER_MIDDLE,
   );
   const [description, setDescription] = useState(photo == null ? (saved?.description ?? '') : '');
-  const [descriptionError, setDescriptionError] = useState<string | undefined>();
+  const [descriptionError, setDescriptionError, descriptionAttempt] = useFieldRefusal<
+    string | undefined
+  >(undefined);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const sendingSaid = useSendingWords(pending ? t('eventCover.saving') : undefined);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [natural, setNatural] = useState(
     photo == null ? { width: 0, height: 0 } : { width: photo.width, height: photo.height },
@@ -274,6 +280,7 @@ function CoverDialog({
         description: trimmed === '' ? null : trimmed,
       });
       kept.current = true;
+      await sendingSaid();
       onClose();
     } catch (error) {
       setPending(false);
@@ -371,6 +378,7 @@ function CoverDialog({
         label={t('eventCover.describe')}
         pill={t('eventCover.optional')}
         error={descriptionError}
+        errorAttempt={descriptionAttempt}
         help={[
           t('eventCover.describeHint'),
           t('eventCover.describeCount', { count, most: COVER_DESCRIPTION_MAXIMUM }),
@@ -395,7 +403,8 @@ function CoverDialog({
       )}
 
       <PrimaryButton
-        label={pending ? t('eventCover.saving') : t('eventCover.use')}
+        label={t('eventCover.use')}
+        busyLabel={t('eventCover.saving')}
         onPress={() => void use()}
         busy={pending}
         off={!ready}

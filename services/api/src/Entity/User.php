@@ -8,6 +8,7 @@ use App\Doctrine\Traits\SoftDeletable;
 use App\Doctrine\Traits\Timestampable;
 use App\Enum\AccountOrigin;
 use App\Enum\ColourScheme;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -54,6 +55,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: ColourScheme::class)]
     private ?ColourScheme $colourScheme = null;
 
+    /** Once set, nothing signs in and every session is refused until the account is removed (sc-206806). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $deletionAcceptedAt = null;
+
     /** Set once, at creation: it is what tells an account that founds an organisation from one that joins. */
     #[ORM\Column(type: Types::STRING, length: 20, enumType: AccountOrigin::class)]
     private AccountOrigin $origin;
@@ -73,17 +78,30 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: PhoneNumber::class, mappedBy: 'user', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $phoneNumbers;
 
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private ?RegistrationSource $registrationSource;
+
     public function __construct(
         string $name,
         ?string $passwordHash = null,
         AccountOrigin $origin = AccountOrigin::SelfRegistered,
+        ?RegistrationSource $registrationSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->registrationSource = $registrationSource;
         $this->origin = $origin;
         $this->name = $name;
         $this->passwordHash = $passwordHash;
         $this->emailAddresses = new ArrayCollection();
         $this->phoneNumbers = new ArrayCollection();
+    }
+
+    public function takeRegistrationSource(): ?RegistrationSource
+    {
+        $source = $this->registrationSource;
+        $this->registrationSource = null;
+
+        return $source;
     }
 
     public function getId(): Uuid
@@ -155,6 +173,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setColourScheme(?ColourScheme $colourScheme): void
     {
         $this->colourScheme = $colourScheme;
+    }
+
+    public function getDeletionAcceptedAt(): ?DateTimeImmutable
+    {
+        return $this->deletionAcceptedAt;
+    }
+
+    public function setDeletionAcceptedAt(?DateTimeImmutable $deletionAcceptedAt): void
+    {
+        $this->deletionAcceptedAt = $deletionAcceptedAt;
     }
 
     public function hasTwoFactorSetupPrompt(): bool
@@ -252,11 +280,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->getPendingPhoneNumber() ?? $this->getPrimaryPhoneNumber();
     }
 
-    /** Whether this account ever proved it owns an address: one that never did can be released and deleted. */
     public function hasVerifiedEmailAddress(): bool
     {
         foreach ($this->emailAddresses as $address) {
             if ($address->isVerified()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasVerifiedPhoneNumber(): bool
+    {
+        foreach ($this->phoneNumbers as $phoneNumber) {
+            if ($phoneNumber->isVerified()) {
                 return true;
             }
         }

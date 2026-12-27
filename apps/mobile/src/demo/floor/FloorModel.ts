@@ -2,7 +2,7 @@ export const NOW = '21:04';
 export const ROOM_COURSE = 'Mains';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const LEAD = 'Ifeoma Nduka';
-export const ME = 'Bisi Lawal';
+export const ME = 'Grace Okon';
 export const UNDO_MINUTES = 2;
 
 export type OrderStage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
@@ -300,7 +300,7 @@ function table2(): Place {
     ],
     [
       { waiter: ME, plates: 2, stage: 'Dishing', paused: false },
-      { waiter: 'Tomi Ade', plates: 2, stage: 'Checked', paused: true },
+      { waiter: 'Funmi Bakare', plates: 2, stage: 'Checked', paused: true },
     ],
   );
 }
@@ -317,13 +317,13 @@ export function samplePlaces(): Place[] {
       many(1, 'Not here yet', [
         'Bola Ige',
         'Ife Ojo',
-        null,
+        'Tunde Bello',
         'Sola Kuti',
         'Remi Ojo',
-        null,
+        'Efe Ige',
         'Nike Ade',
         'Tobi Eko',
-        null,
+        'Simi Ojo',
         'Kola Ade',
       ]),
     ),
@@ -374,10 +374,10 @@ export function samplePlaces(): Place[] {
         held: { items: 'Grilled fish', ready: 4, anyReady: false, choice: null, kept: false },
       }),
       guest(4, 'Nkem Uzo', 'Goat curry', 'Served'),
-      guest(5, null, 'Jollof rice · chicken', 'Served'),
+      guest(5, 'Dapo Ige', 'Jollof rice · chicken', 'Served'),
       guest(6, 'Ireti Doyle', 'Goat curry', 'Served'),
       guest(7, 'Bayo Sanni', 'Vegetable stew', 'Served'),
-      guest(8, null, 'Jollof rice · chicken', 'Served'),
+      guest(8, 'Ngozi Ike', 'Jollof rice · chicken', 'Served'),
     ]),
     place(
       'Table 4',
@@ -399,7 +399,7 @@ export function samplePlaces(): Place[] {
       [{ waiter: ME, plates: 6, stage: 'On its way', paused: false }],
     ),
     place(
-      'Table 9',
+      'Table 15',
       'table',
       'D',
       8,
@@ -438,11 +438,16 @@ export function samplePlaces(): Place[] {
         'Ama Ojo',
       ]),
     ),
+    place('Table 17', 'table', 'D', 8, 'Mains', [
+      ...many(1, 'To serve', ['Dami Oke', 'Lanre Ade', null]),
+      guest(4, 'Kola Ige', 'Vegetable stew', 'To serve', { flags: ['Vegetarian'] }),
+      ...many(5, 'To serve', ['Bose Eze', null, 'Ifeanyi Obi', 'Tola Ibe']),
+    ]),
     place(
       'Table 8',
       'table',
-      'D',
-      10,
+      'B',
+      8,
       'Mains',
       many(1, 'To serve', [
         'Musa Ali',
@@ -453,9 +458,29 @@ export function samplePlaces(): Place[] {
         null,
         'Ronke Bello',
         'Chuka Obi',
-        'Fola Ade',
-        null,
       ]),
+    ),
+    place(
+      'Table 9',
+      'table',
+      'B',
+      10,
+      'Mains',
+      [
+        guest(1, 'Funke Adeyemi', 'Grilled fish · pepper sauce', 'To serve', {
+          flags: ['Peanut allergy'],
+        }),
+        guest(2, 'Hauwa Sani', 'Chicken', 'Dishing', { flags: ['Halal meal'] }),
+        guest(3, null, 'Chicken', 'To serve'),
+        guest(4, 'Adaora Eze', 'Vegetable stew', 'To serve'),
+        guest(5, 'Musa Danjuma', 'Jollof rice · chicken', 'Dishing'),
+        guest(6, null, 'Jollof rice · chicken', 'To serve'),
+        guest(7, 'Chioma Nwosu', 'Goat curry', 'To serve'),
+        guest(8, 'Femi Akande', 'Goat curry', 'Dishing'),
+        guest(9, 'Lola Ibe', null, 'Not here yet'),
+        guest(10, null, null, 'Nothing for this course'),
+      ],
+      [{ waiter: 'Funmi Bakare', plates: 3, stage: 'Dishing', paused: false }],
     ),
     place(
       'Table 7',
@@ -465,9 +490,9 @@ export function samplePlaces(): Place[] {
       'Mains',
       [
         ...many(1, 'Served', ['Hassan Bello', 'Eno Bassey', 'Lami Musa']),
-        ...many(4, 'Dishing', ['Gozie Obi', null, 'Tolu Ade']),
+        ...many(4, 'Dishing', ['Gozie Obi', null, 'Tolu Bankole']),
       ],
-      [{ waiter: 'Grace Udo', plates: 3, stage: 'Dishing', paused: false }],
+      [{ waiter: 'Bisi Lawal', plates: 3, stage: 'Dishing', paused: false }],
     ),
     place(
       'Table 5',
@@ -490,13 +515,13 @@ export function samplePlaces(): Place[] {
 }
 
 function sectionsFor(state: FloorState): Sections {
-  const s: Sections = { A: ['Mei Chen'], B: ['Tomi Ade', ME], C: [], D: ['Grace Udo'] };
-  if (state === 'asWell') s.D = ['Grace Udo', ME];
+  const s: Sections = { A: ['Mei Chen'], B: ['Funmi Bakare', ME], C: [], D: ['Bisi Lawal'] };
+  if (state === 'asWell') s.D = ['Bisi Lawal', ME];
   if (state === 'moved') {
-    s.B = ['Tomi Ade'];
-    s.D = ['Grace Udo', ME];
+    s.B = ['Funmi Bakare'];
+    s.D = ['Bisi Lawal', ME];
   }
-  if (state === 'noSection' || state === 'manage') s.B = ['Tomi Ade'];
+  if (state === 'noSection' || state === 'manage') s.B = ['Funmi Bakare'];
   return s;
 }
 
@@ -560,7 +585,7 @@ export function floorSeed(state: FloorState): Floor {
     ada.held = null;
     ada.stage = 'Served';
     f.notSent = [
-      'Ada Obi is now Served, marked by Tomi Ade.',
+      'Ada Obi is now Served, marked by Funmi Bakare.',
       'Too late to undo: 2 minutes had passed.',
     ];
   }

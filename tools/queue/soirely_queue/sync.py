@@ -23,9 +23,14 @@ EPICS_EVERY_SECONDS = 60
 # The timer fires every minute and skips a fire while a tick still runs, so a sync stops
 # here and the roles are ticked from the last whole one.
 BUDGET_SECONDS = 25
+# Shortcut stops this long before the budget ends, so GitHub always gets a turn.
+GITHUB_SECONDS = 5
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
+# A story waiting on its hand-over whose merge left the window is searched for this often
+# while the search finds nothing, and once a day once it has found it.
+MERGE_SEARCH_SECONDS = 60 * 60
 # Bumped when `shortcut.slim` keeps new fields, so stories stored before are fetched again.
 SLIM_VERSION = 3
 
@@ -66,14 +71,22 @@ def _lookups(db, shortcut, now):
 
 def sync_shortcut(db, shortcut, now, full=False):
     if store.get_meta(db, "slim_version") != SLIM_VERSION:
-        db.execute("delete from stories")
+        db.execute("update stories set updated_at = null, json = json_remove(json, '$.updated_at')")
         store.set_meta(db, "lookups_at", 0)
-        store.set_meta(db, "full_at", 0)
+        store.set_meta(db, "full_at", now - 24 * 60 * 60)
         store.set_meta(db, "slim_version", SLIM_VERSION)
         full = True
     states, epics = _lookups(db, shortcut, now)
-    full = full or now - store.get_meta(db, "full_at", 0) >= FULL_EVERY_SECONDS
-    since = now - INBOX_DAYS * 24 * 60 * 60 if full else \
+    full_at = store.get_meta(db, "full_at", 0)
+    # After a whole sync is cut, the next tick reads only what changed, so a slow Shortcut
+    # search holds the board back one tick rather than until a whole sync gets through.
+    # A cut short sync keeps it short. Stories left unread are read only by a whole sync,
+    # so they keep it going.
+    unread = db.execute("select 1 from stories where updated_at is null limit 1").fetchone()
+    full = full or (now - full_at >= FULL_EVERY_SECONDS
+                    and (unread is not None or not store.get_meta(db, "full_cut")))
+    inbox = now - INBOX_DAYS * 24 * 60 * 60
+    since = (max(full_at - OVERLAP_SECONDS, inbox) if full_at else inbox) if full else \
         max(store.get_meta(db, "shortcut_at", 0) - OVERLAP_SECONDS, now - 24 * 60 * 60)
     ready = full or now - store.get_meta(db, "ready_at", 0) >= READY_EVERY_SECONDS
     ids = {name: int(state_id) for state_id, name in states.items()}
@@ -84,26 +97,41 @@ def sync_shortcut(db, shortcut, now, full=False):
     asks += [{"workflow_state_id": ids[state]}
              for state in (roles.QUEUE_STATES if full else ["Ready For Dev"] if ready else [])
              if state in ids]
-    found = {}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for hits in pool.map(lambda ask: shortcut.find(**ask), asks):
-            found.update({s["id"]: s for s in hits})
-        stale = [story_id for story_id, hit in found.items()
-                 if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
-        raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
-    if cut:
-        # What was read stays stored, so the next sync reads only what is left. The cut
-        # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
-        # known to be searched until a sync gets through.
-        raise cut
-    undo_design_branch_moves(db, shortcut, raws, states, epics)
-    fetched = len(stale) + sync_blockers(db, shortcut, states, epics)
+    try:
+        raws, read = _search_and_read(db, shortcut, asks, states, epics, full)
+        undo_design_branch_moves(db, shortcut, raws, states, epics)
+        fetched = read + sync_blockers(db, shortcut, states, epics)
+    except OutOfTime:
+        store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
+        raise
+    store.set_meta(db, "full_cut", False)
     store.set_meta(db, "shortcut_at", now)
     if full:
         store.set_meta(db, "full_at", now)
     if ready:
         store.set_meta(db, "ready_at", now)
     return fetched
+
+
+def _search_and_read(db, shortcut, asks, states, epics, full):
+    found = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for hits in pool.map(lambda ask: shortcut.find(**ask), asks):
+            found.update({s["id"]: s for s in hits})
+        stale = [story_id for story_id, hit in found.items()
+                 if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
+        if full:
+            unread = db.execute("select id from stories where updated_at is null").fetchall()
+            gone = set(store.get_meta(db, "missing_stories") or [])
+            stale += [row["id"] for row in unread
+                      if row["id"] not in found and row["id"] not in gone]
+        raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
+    if cut:
+        # What was read stays stored, so the next sync reads only what is left. The cut
+        # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
+        # known to be searched until a sync gets through.
+        raise cut
+    return raws, len(stale)
 
 
 def read_stories(db, shortcut, pool, stale, states, epics):
@@ -115,9 +143,20 @@ def read_stories(db, shortcut, pool, stale, states, epics):
             return shortcut.story(story_id)
         except OutOfTime as error:
             return error
+        except ShortcutError as error:
+            if " 404 " in str(error):
+                return story_id
+            raise
 
     results = list(pool.map(read, stale))
-    raws = [raw for raw in results if not isinstance(raw, OutOfTime)]
+    gone = [result for result in results if isinstance(result, int)]
+    if gone:
+        # A story Shortcut no longer has is dropped and not asked for again, as a missing
+        # blocker is.
+        missing = set(store.get_meta(db, "missing_stories") or []) | set(gone)
+        store.set_meta(db, "missing_stories", sorted(missing))
+        db.executemany("delete from stories where id = ?", [(story_id,) for story_id in gone])
+    raws = [raw for raw in results if not isinstance(raw, (OutOfTime, int))]
     cut = next((raw for raw in results if isinstance(raw, OutOfTime)), None)
     prs = store.prs(db) if cut else []
     for raw in raws:
@@ -312,39 +351,149 @@ def sync_github(db):
             pr["carried"] = None
         kept.update({key: cache[key] for key in cache if key.endswith(f"..{pr['head_sha']}")})
     store.set_meta(db, "carried", kept)
+    hold_red(prs, store.get_meta(db, "reran_red") or {}, time.time())
     store.put_prs(db, prs)
     runs = github.main_runs()
     store.set_meta(db, "main_runs", runs)
     store.set_meta(db, "main_run", runs[0] if runs else None)
 
 
-def demo_prs(db, now):
-    """The merged pull requests of each demo-only story waiting on its build that the sync's
-    window no longer holds, stored beside it, so the product manager is still told to move
-    the story on. Each story is searched once a day; a failed search keeps what it found."""
-    stored = store.prs(db)
-    seen = {pr["story_id"] for pr in stored if pr.get("story_id")}
-    found, kept = store.get_meta(db, "demo_prs") or {}, {}
-    for story in store.stories(db):
-        if roles.DEMO_ONLY not in story["labels"] or story["state"] not in work.DEMO_WAITING \
-                or story["done"] or story.get("archived") or story["id"] in seen:
+RERUN_GRACE = 5 * 60
+
+
+def hold_red(prs, reran, now):
+    """A red head sq is still to rerun, or reran in the last minutes while GitHub queues the
+    jobs again, reads as pending: nobody is woken for a failure the rerun may clear. It keeps
+    `held_red`, so `rerun_red` still knows it is red."""
+    for pr in prs:
+        entry = reran.get(str(pr["number"])) or {}
+        if pr.get("checks") != "red" or entry.get("head") != pr.get("head_sha"):
             continue
-        key, entry = str(story["id"]), found.get(str(story["id"]))
-        if not entry or now - entry["at"] >= DEMO_SEARCH_SECONDS:
-            try:
-                entry = {"at": now, "prs": github.merged_for_story(story["id"])}
-            except github.OutOfTime:
-                raise
-            except github.GitHubError:
-                pass
-        if entry:
-            kept[key] = entry
-    store.set_meta(db, "demo_prs", kept)
+        if entry.get("state") == "waiting" or \
+                entry.get("state") == "reran" and now - entry.get("at", 0) < RERUN_GRACE:
+            pr["checks"], pr["held_red"] = "pending", True
+
+
+def rerun_red(db, now, say):
+    """Reruns a pull request's failed jobs once at each red head, before anyone is woken: half
+    the red checks a builder was woken for were flaky, or failed outside its diff. A run with
+    jobs still going waits for them. A head red again after its rerun wakes its builder."""
+    reran = store.get_meta(db, "reran_red") or {}
+    prs = store.prs(db)
+    live = {str(pr["number"]) for pr in prs if pr.get("state") == "open"}
+    reran = {key: entry for key, entry in reran.items() if key in live}
+    for pr in prs:
+        key = str(pr["number"])
+        red = pr.get("checks") == "red" or pr.get("held_red")
+        entry = reran.get(key) or {}
+        if pr.get("state") != "open" or pr.get("draft") or not red \
+                or entry.get("head") == pr["head_sha"] and entry.get("state") != "waiting":
+            continue
+        try:
+            found = github.pr_checks(pr["number"])
+        except github.GitHubError as error:
+            say(f"warning: PR #{key}: could not read its checks to rerun them ({error})")
+            continue
+        if any(check.get("bucket") == "pending" for check in found):
+            reran[key] = {"head": pr["head_sha"], "at": now, "state": "waiting"}
+            continue
+        runs = sorted({match.group(1) for check in found if check.get("bucket") == "fail"
+                       for match in [github.JOB_LINK.search(check.get("link") or "")] if match})
+        try:
+            for run in runs:
+                github.rerun_failed(run)
+        except github.GitHubError as error:
+            say(f"warning: PR #{key}: could not rerun its failed jobs ({error})")
+            runs = []
+        reran[key] = {"head": pr["head_sha"], "at": now, "state": "reran" if runs else "red"}
+        if runs:
+            say(f"PR #{key}: reran the failed jobs of runs {', '.join(runs)} at "
+                f"{pr['head_sha'][:7]}; its builder is woken only if they fail again")
+    store.set_meta(db, "reran_red", reran)
+    held = store.prs(db)
+    hold_red(held, reran, now)
+    for pr in held:
+        if pr.get("held_red") or pr.get("checks") == "red":
+            store.put_pr(db, pr)
+
+
+def searched_merges(db, now, key, wanted, every, keep):
+    """Merged pull requests the sync's window of 15 merges no longer holds, searched for each
+    story `wanted(story, its stored pull requests)` picks and stored beside the window, with
+    the searches cached under the meta `key`. A search stands `every(entry)` seconds, and
+    `keep(story, found)` is what it keeps of the merges found. A failed search keeps what the
+    last one found. A search cut short by the sync's budget keeps the searches it finished, so
+    the next tick carries on from there rather than starting again."""
+    stored = store.prs(db)
+    by_story = {}
+    for pr in stored:
+        by_story.setdefault(pr.get("story_id"), []).append(pr)
+    found, kept = store.get_meta(db, key) or {}, {}
+    picked = [story for story in store.stories(db)
+              if not story["done"] and not story.get("archived")
+              and wanted(story, by_story.get(story["id"], []))]
+    try:
+        for story in picked:
+            entry = found.get(str(story["id"]))
+            if not entry or now - entry["at"] >= every(entry):
+                try:
+                    entry = {"at": now, "prs": keep(story, github.merged_for_story(story["id"]))}
+                except github.OutOfTime:
+                    raise
+                except github.GitHubError:
+                    pass
+            if entry:
+                kept[str(story["id"])] = entry
+    except github.OutOfTime:
+        older = {str(story["id"]): found[str(story["id"])] for story in picked
+                 if str(story["id"]) in found}
+        _store_searches(db, key, {**older, **kept}, stored)
+        raise
+    _store_searches(db, key, kept, stored)
+
+
+def _store_searches(db, key, kept, stored):
+    store.set_meta(db, key, kept)
     numbers = {pr["number"] for pr in stored}
     extra = {pr["number"]: pr for entry in kept.values() for pr in entry["prs"]
              if pr["number"] not in numbers}
     if extra:
         store.put_prs(db, stored + list(extra.values()))
+
+
+def demo_prs(db, now):
+    """The merged pull requests of each demo-only story waiting on its build, so the role
+    that moves it on, the designer or the product manager, is still told. Each story is
+    searched once a day."""
+    searched_merges(
+        db, now, "demo_prs",
+        lambda story, theirs: roles.DEMO_ONLY in story["labels"]
+        and story["state"] in (*work.DEMO_WAITING, *work.DEMO_AFTER_MOVE) and not theirs,
+        lambda entry: DEMO_SEARCH_SECONDS, lambda story, found: found)
+
+
+def merged_prs(db, now):
+    """The last merged pull request of each story in Passed Code Review that has none of its
+    own in the window, so its builder is still told to move it on. A merge leaves the window
+    within hours on a busy day, and its `to-qa` went with it. A pull request ops or a
+    developer opened on another role's story is not its own. In Review is left out: a story
+    there with no pull request of its own open is between a QA failure and its rework, and
+    its last passed merge is the one QA failed."""
+    def wanted(story, theirs):
+        return story["state"] == "Passed Code Review" and roles.DEMO_ONLY not in story["labels"] \
+            and not work.linguists(story) and not any(own_pr(story, pr) for pr in theirs)
+
+    def last_own(story, found):
+        own = [pr for pr in found if own_pr(story, pr)]
+        return [max(own, key=lambda pr: pr.get("merged_at") or "")] if own else []
+
+    searched_merges(db, now, "merged_prs", wanted,
+                    lambda entry: DEMO_SEARCH_SECONDS if entry["prs"] else MERGE_SEARCH_SECONDS,
+                    last_own)
+
+
+def own_pr(story, pr):
+    return not work.design_pr(pr) and not work.side_pr(story, pr)
 
 
 def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=time.monotonic,
@@ -374,16 +523,31 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
             errors.append(str(error))
         took[name] = round(clock() - begun, 1)
 
-    shortcut = client(deadline=deadline, clock=clock)
+    shortcut = client(deadline=None if deadline is None else deadline - GITHUB_SECONDS,
+                      clock=clock)
     part("shortcut", lambda: sync_shortcut(db, shortcut, now, full))
     with github.deadline(deadline, clock) if deadline else contextlib.nullcontext():
         part("github", lambda: sync_github(db))
         if "github" not in cut and not errors:
             part("demo prs", lambda: demo_prs(db, now))
+            part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
-        part("pr stories", lambda: pr_stories(db, shortcut, now))
-    store.set_meta(db, "sync_errors", errors)
-    store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
-    if not errors and not cut:
-        store.set_meta(db, "synced_ok_at", now)
+        part("pr stories", lambda: pr_stories(db, client(deadline=deadline, clock=clock), now))
+    publish(db, now, errors, took, cut)
     return errors
+
+
+def publish(db, now, errors, took, cut):
+    """Stores the sync's report, unless a sync that started later has already stored its
+    own: a late finisher does not describe the board."""
+    db.execute("begin immediate")
+    try:
+        if (store.get_meta(db, "sync_report") or {}).get("at", 0) <= now:
+            store.set_meta(db, "sync_errors", errors)
+            store.set_meta(db, "sync_report", {"at": now, "took": took, "cut": cut})
+        if not errors and not cut and store.get_meta(db, "synced_ok_at", 0) < now:
+            store.set_meta(db, "synced_ok_at", now)
+    except BaseException:
+        db.execute("rollback")
+        raise
+    db.execute("commit")

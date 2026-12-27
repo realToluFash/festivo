@@ -14,12 +14,21 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext } fr
 
 import { api } from '../../../api.ts';
 import { EventsLoading } from '../../../components/EventsList.tsx';
+import { FeatureLock } from '../../../components/FeatureLock.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
-import { Chevron, Head, RowWords, TextAction } from '../../../components/SettingsParts.tsx';
+import {
+  Chevron,
+  DeskPage,
+  Head,
+  RowWords,
+  TextAction,
+  TitleRow,
+} from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useDeskLayers } from '../../../layers.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
@@ -104,9 +113,31 @@ export function Enquiries() {
   const organisation = session.organisation;
 
   if (organisation == null) return null;
-  if (!hasEnquiries(organisation)) return <Navigate to="/app/events" replace />;
+  if (!hasEnquiries(organisation)) {
+    if (organisation.enquiriesAvailableOn == null) return <Navigate to="/app/events" replace />;
+
+    return <LockedEnquiries key={organisation.id} plan={organisation.enquiriesAvailableOn} />;
+  }
 
   return <EnquiriesOf key={organisation.id} organisation={organisation} />;
+}
+
+function LockedEnquiries({ plan }: { plan: NonNullable<Membership['enquiriesAvailableOn']> }) {
+  const { t } = useTranslation();
+  const title = t('nav.enquiries');
+  const { layers, covered, setHost } = useDeskLayers();
+
+  return (
+    <DeskPage layers={layers}>
+      <div className="desk-page" inert={covered}>
+        <div className="desk-column">
+          <TitleRow title={title} />
+          <FeatureLock title={title} plan={plan} feature={{ kind: 'enquiries' }} />
+        </div>
+      </div>
+      <div ref={setHost} className="desk-layers" />
+    </DeskPage>
+  );
 }
 
 function EnquiriesOf({ organisation }: { organisation: Membership }) {

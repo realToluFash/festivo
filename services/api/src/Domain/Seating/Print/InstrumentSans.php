@@ -6,6 +6,7 @@ namespace App\Domain\Seating\Print;
 
 use Normalizer;
 use Psl\Html;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 
@@ -21,6 +22,11 @@ final class InstrumentSans
 
     /** A letter the font lacks comes from Noto, at most this wide, and an East Asian one at a whole em. */
     private const float OTHER = 0.75;
+
+    /** A Hangul letter's advance in every weight of Noto Sans CJK; a circled or bracketed one is a whole em. */
+    public const float HANGUL = 0.92;
+
+    private const string HANGUL_LETTER = '/^(?![\x{3200}-\x{327F}])\p{Hangul}/u';
 
     /** @var array<array-key, float> Instrument Sans SemiBold's advances, in em */
     private const array ADVANCE = [
@@ -143,16 +149,22 @@ final class InstrumentSans
         return self::measured($text, $size, self::ADVANCE, []);
     }
 
+    /** How wide the render service sets a line at 700, as a table card's name is: wider than SemiBold, except Noto's East Asian letters, which are as wide in every weight. */
+    public static function bold(string $text, float $size): float
+    {
+        return self::measured($text, $size, self::ADVANCE, [], self::HANGUL, PlanKey::BOLD);
+    }
+
     /** How wide the render service sets a line of Instrument Sans Medium, with a Latin letter it lacks at Noto Sans Medium's own width. */
     public static function medium(string $text, float $size): float
     {
         return self::measured($text, $size, self::MEDIUM, self::NOTO_MEDIUM);
     }
 
-    /** How wide the render service sets a line of Instrument Sans Regular, with a Latin letter it lacks at Noto Sans Medium's width, which is no narrower than Noto's 400. */
-    public static function regular(string $text, float $size): float
+    /** How wide the render service sets a line of Instrument Sans Regular, with a Latin letter it lacks at Noto Sans Medium's width, which is no narrower than Noto's 400. Table lists and Who sits where still count a Hangul letter at a whole em (sc-134110). */
+    public static function regular(string $text, float $size, float $hangul = 1.0): float
     {
-        return self::measured($text, $size, self::REGULAR, self::NOTO_MEDIUM);
+        return self::measured($text, $size, self::REGULAR, self::NOTO_MEDIUM, $hangul);
     }
 
     /** The text as HTML, each run of characters the font lacks in a span of class "noto": the renderer falls back one code point at a time, so "ẹ́" would take its letter from Noto and its accent from Instrument Sans, set apart (sc-5032). */
@@ -185,12 +197,19 @@ final class InstrumentSans
      * @param array<array-key, float> $advances
      * @param array<array-key, float> $noto
      */
-    private static function measured(string $text, float $size, array $advances, array $noto): float
+    private static function measured(string $text, float $size, array $advances, array $noto, float $hangul = 1.0, float $stretch = 1.0): float
     {
         $em = 0.0;
         foreach (self::characters($text) as $one) {
             $letter = Str\slice($one, 0, 1);
-            $em += $advances[$one] ?? $noto[$letter] ?? (2 === Str\width($letter) ? 1.0 : self::OTHER);
+            $em += match (true) {
+                isset($advances[$one]) => $advances[$one] * $stretch,
+                isset($noto[$letter]) => $noto[$letter] * $stretch,
+                2 !== Str\width($letter) => self::OTHER * $stretch,
+                Regex\matches($letter, self::HANGUL_LETTER) => $hangul,
+                LineBreaks::eastAsian($letter) => 1.0,
+                default => $stretch,
+            };
         }
 
         return $em * $size;

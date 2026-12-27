@@ -161,7 +161,7 @@ export function ServiceArea({ event }: { event: OrganisationEvent }) {
 function Room({
   event,
   room,
-  freshness,
+  freshness: roomFreshness,
   answered,
   reread,
 }: {
@@ -183,6 +183,8 @@ function Room({
   const focusTo = useRef('');
   const manage = canOn(event, 'service.manage');
   const happening = event.phase === 'happening_now' || event.phase === 'paused';
+  const [floorFreshness, setFloorFreshness] = useState<Freshness | null>(null);
+  const freshness = withFloor(roomFreshness, room.phase === 'on' ? floorFreshness : null);
   const online = freshness.state !== 'noConnection';
   const controls = roomControls(room, manage, happening);
   const cues = shownCues(room, { manage, online, now });
@@ -492,7 +494,7 @@ function Room({
             </span>
           </p>
         )}
-        <ServiceRoomView eventId={event.id} phase={room.phase} />
+        <ServiceRoomView eventId={event.id} phase={room.phase} onFreshness={setFloorFreshness} />
       </div>
       {firing != null && (
         <FireDialog
@@ -560,6 +562,14 @@ function RefusalCard({ title, line, inline }: { title: string; line: string; inl
       </div>
     </div>
   );
+}
+
+/** One strip for the page: while service is on, the floor below it reading No connection turns it too, as of the floor's last read. Off, a floor with no course guesses on and goes silent, so the room alone says (sc-34107). */
+function withFloor(room: Freshness, floor: Freshness | null): Freshness {
+  if (room.state === 'noConnection' || floor?.state !== 'noConnection' || floor.asOf == null)
+    return room;
+
+  return floor;
 }
 
 function Status({ freshness }: { freshness: Freshness }) {

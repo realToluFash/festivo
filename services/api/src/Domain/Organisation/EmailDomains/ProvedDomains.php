@@ -29,6 +29,11 @@ final readonly class ProvedDomains implements EnterpriseSettingInterface
         return $this->emailDomainRepository->hasProvedIn($organisation);
     }
 
+    public function canBeOverridden(Organisation $organisation): bool
+    {
+        return true;
+    }
+
     public function provedBy(string $domain): ?Organisation
     {
         $proof = $this->emailDomainRepository->findProvedOf($domain);

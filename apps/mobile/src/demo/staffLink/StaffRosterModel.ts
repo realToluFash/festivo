@@ -1,4 +1,4 @@
-import type { LinkStatus, Trail } from './StaffLinkModel.ts';
+import type { LinkState, LinkStatus, Trail } from './StaffLinkModel.ts';
 
 export interface OnRoster {
   id: string;
@@ -8,7 +8,9 @@ export interface OnRoster {
   /** Their first shift's times; the product sorts on sc-3908's full start. */
   shift: string | null;
   /** sc-3908: their other shifts, read as "+{n} more" after the first. */
-  more?: number;
+  more?: readonly string[];
+  /** sc-197123: the moments the dated words were written from, first shift first; the order and the reminders read these. */
+  spans?: readonly { startsAt: string; endsAt: string }[];
   mobile: string | null;
   status: LinkStatus;
   trail: Trail | null;
@@ -16,6 +18,9 @@ export interface OnRoster {
   stopped?: boolean;
   pending?: 'sending' | 'held' | 'waits' | null;
   notDelivered?: string | null;
+  /** sc-138190: a Briefing text, which carries their link, held for credits or waiting for 09:00. */
+  heldText?: boolean;
+  waitText?: boolean;
 }
 
 export const RW = {
@@ -52,11 +57,11 @@ const one = (
 /** The web roster's sample (sc-3906, `/demo/events/evt-wed-4/staff/roster`), with a Shared row from the app. */
 export function sampleRoster(): OnRoster[] {
   return [
-    one('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+2348031110002', 'opened', {
+    one('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+447700900002', 'opened', {
       by: '',
       at: '18:20',
     }),
-    one('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+2348031110003', 'sent', {
+    one('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+447700900003', 'sent', {
       by: YOU,
       at: '17:58',
     }),
@@ -67,32 +72,32 @@ export function sampleRoster(): OnRoster[] {
       'Floor lead',
       'Floor',
       '16:00 to 01:00',
-      '+2348031110001',
+      '+447700900001',
       'opened',
       {
         by: '',
         at: '17:41',
       },
     ),
-    one('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+2348031110006', 'sent', {
+    one('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+447700900006', 'sent', {
       by: YOU,
       at: '18:02',
     }),
-    one('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+2348031110007', 'none'),
+    one('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+447700900007', 'none'),
     one(
       'amina',
       'Amina Yusuf',
       'Waiter',
       'Section B',
       '17:00 to 00:00',
-      '+2348031110010',
+      '+447700900010',
       'copied',
       {
         by: YOU,
         at: '18:44',
       },
     ),
-    one('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+2348031110008', 'opened', {
+    one('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+447700900008', 'opened', {
       by: '',
       at: '19:05',
     }),
@@ -102,26 +107,28 @@ export function sampleRoster(): OnRoster[] {
       'Waiter',
       'Section A',
       '17:00 to 00:00',
-      '+2348031110009',
+      '+447700900009',
       'shared',
       {
         by: KEMI,
         at: '18:44',
       },
     ),
-    one('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+2348031110005', 'opened', {
+    one('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+447700900005', 'opened', {
       by: '',
       at: '18:31',
     }),
-    one('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+2348031110011', 'none'),
-    one('chinedu', 'Chinedu Eze', null, null, null, '+2348031110012', 'none'),
+    one('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+447700900011', 'none'),
+    one('chinedu', 'Chinedu Eze', null, null, null, '+447700900012', 'none'),
   ];
 }
 
 const DAY_TURNS = 6 * 60;
 
-/** Minutes from 06:00, so a start after midnight sorts last. */
+/** Minutes from 06:00, so a start after midnight sorts last; a row carrying its moments (sc-197123) sorts by its first start, as the web Roster's. */
 function startOf(person: OnRoster): number | null {
+  const first = person.spans?.[0];
+  if (first != null) return Date.parse(first.startsAt) / 60_000;
   const clock = person.shift?.split(' to ')[0];
   if (clock == null) return null;
   const [h = 0, m = 0] = clock.split(':').map(Number);
@@ -145,8 +152,8 @@ export function rosterOrder(people: readonly OnRoster[]): OnRoster[] {
 export function shiftWithMore(person: Pick<OnRoster, 'shift' | 'more'>): string | null {
   if (person.shift == null) return null;
 
-  return person.more != null && person.more > 0
-    ? `${person.shift} ${RW.more(person.more)}`
+  return person.more != null && person.more.length > 0
+    ? `${person.shift} ${RW.more(person.more.length)}`
     : person.shift;
 }
 
@@ -179,9 +186,22 @@ export const ROSTER_STATES = [
   'bulkNone',
   'stopped',
   'smsReadOnly',
+  'pendingMixed',
+  'stoppedOwed',
+  'noMobiles',
+  'smsEmpty',
+  'staffErased',
+  'staffErasedReadOnly',
 ] as const;
 
 export type RosterState = (typeof ROSTER_STATES)[number];
+
+/** The whole of the event's staffing erased (sc-206777), not only the contact details `erased` covers. */
+export const isStaffErased = (state: RosterState | null) =>
+  state === 'staffErased' || state === 'staffErasedReadOnly';
+
+export const holdsNobody = (state: RosterState) =>
+  state === 'empty' || state === 'smsEmpty' || isStaffErased(state);
 
 export function rosterStateOf(raw: string | null | undefined): RosterState {
   return ROSTER_STATES.find((s) => s === raw) ?? 'populated';
@@ -213,6 +233,14 @@ export function keep(
   text: Pick<OnRoster, 'pending' | 'notDelivered'> = {},
 ): void {
   kept.set(id, { status, trail, ...text });
+}
+
+/** A link screen hands its person back to the roster, the text's pending and failure with them. */
+export function keepLink(s: LinkState): void {
+  keep(s.who.id, s.status, s.trail, {
+    pending: s.texting?.pending ?? null,
+    notDelivered: s.texting?.notDelivered ?? null,
+  });
 }
 
 export function removeKept(id: string): void {

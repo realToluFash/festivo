@@ -4,7 +4,7 @@ import type { DemoLink } from './settings.ts';
 export const PW = {
   title: 'Pass · Main',
   event: 'Adébáyọ̀ at 60',
-  eventLine: 'Eko Hotel, Lagos · started 19:00',
+  eventLine: 'The Savoy, London · started 19:00',
   happening: 'Happening now',
   tabs: ['To make', 'Plates up', 'All'],
   printing: 'Printing',

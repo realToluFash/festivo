@@ -1,6 +1,6 @@
 import { wallDay, weekLanes } from './calendar.ts';
 import { shownPhase } from './eventStates.ts';
-import { type Greeting, type TodayEvent, today } from './today.ts';
+import { type Greeting, type TodayEvent, greetingAt, today } from './today.ts';
 import type { Milestone } from './timeline.ts';
 
 export type TodayKind = 'first' | 'day' | 'quiet' | 'plan';
@@ -92,6 +92,11 @@ function hourIn(now: Date, timeZone: string): number {
   return Number(
     new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(now),
   );
+}
+
+/** The greeting by the reader's time of day, which needs no event: Today's cover says it while its events load (sc-87600). */
+export function greetingIn(now: Date, timeZone: string): Greeting {
+  return greetingAt(hourIn(now, timeZone));
 }
 
 function firstDay(event: TodayEvent): string {

@@ -20,6 +20,7 @@ import { Navigate, useNavigate } from 'react-router';
 
 import { api } from '../../api.ts';
 import { FieldError } from '../../components/FieldError.tsx';
+import { NotAvailableLine } from '../../components/NotAvailableLine.tsx';
 import { InvitationRows } from '../../components/InvitationRows.tsx';
 import { LinkedNotice } from '../../components/LinkedNotice.tsx';
 import { OrLine } from '../../components/OrLine.tsx';
@@ -28,12 +29,15 @@ import { SignedInAs, StepLine } from '../../components/Onboarding.tsx';
 import { PendingPage } from '../../components/Pending.tsx';
 import { PhoneEntry } from '../../components/PhoneEntry.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
+import { Notice } from '../../components/Notice.tsx';
+import { TermsLine } from '../../components/TermsLine.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { useInvitationAnswers } from '../../invitations.ts';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
-import { phoneProblemMessage } from '../../phoneProblem.ts';
+import { notAvailableLine } from '../../notAvailable.ts';
+import { noTextMessage, phoneProblemMessage } from '../../phoneProblem.ts';
 import {
   adoptAccount,
   landingFor,
@@ -43,6 +47,7 @@ import {
 } from '../../session.ts';
 import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
 import { useSignOut } from '../../signOut.ts';
+import { useTermsInForce } from '../../termsInForce.ts';
 
 type Field =
   'name' | 'organisationName' | 'countryCode' | 'timezone' | 'phoneCountryCode' | 'phoneNumber';
@@ -241,7 +246,11 @@ function Details({
   });
   // The code follows the Country until the person picks one themselves (sc-485).
   const [phonePicked, setPhonePicked] = useState(false);
+  // sc-150613's line is an alert once the person chose the country, and plain text when the page opened on it.
+  const [countryChosen, setCountryChosen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  // The refusal of a number no code can reach (sc-201615), until the number or its country changes.
+  const [noText, setNoText] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [askingToJoin, setAskingToJoin] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -291,8 +300,24 @@ function Details({
   const managed = offered?.managed ?? null;
   const showOffers = asksForOrganisation && offers.length > 0 && (!own || managed != null);
   const founding = asksForOrganisation && !showOffers && managed == null;
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsRefused, setTermsRefused] = useState(false);
+  const terms = termsNamed ?? termsRead;
+  const termsShown = founding && terms != null;
+  const notAvailable = founding ? notAvailableLine(values.countryCode, t) : null;
+  const closed = noText != null && errors.phoneNumber == null && errors.phoneCountryCode == null;
+  const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
+    if (field === 'countryCode') setCountryChosen(true);
+    if (
+      field === 'phoneNumber' ||
+      field === 'phoneCountryCode' ||
+      (field === 'countryCode' && !phonePicked)
+    )
+      setNoText(null);
     setValues((previous) => {
       const next = { ...previous, [field]: value };
 
@@ -325,9 +350,11 @@ function Details({
     await send(null);
   }
 
-  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. */
-  async function send(askToJoin: string | null): Promise<void> {
+  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. An ask sends no number, since its field is hidden. */
+  async function send(askToJoin: string | null, phoneNumber = values.phoneNumber): Promise<void> {
+    if (saving) return;
     const founds = founding && askToJoin == null;
+    setTermsRefused(false);
     // Checked before sending, every field at once, and the first one that needs attention is focused.
     const checked: Errors = {};
     if (values.name.trim() === '') checked.name = t('completeProfile.nameBlank');
@@ -342,23 +369,25 @@ function Details({
       checked.countryCode = t('forms.countryBlank');
     }
     // Optional: an empty field is no phone, so only a typed number is checked.
-    if (values.phoneNumber.trim() !== '') {
+    if (phoneNumber.trim() !== '') {
       const problem = phoneProblemMessage(
-        phoneLengthProblem(values.phoneNumber, values.phoneCountryCode),
+        phoneLengthProblem(phoneNumber, values.phoneCountryCode),
         values.phoneCountryCode,
         t,
       );
       if (problem != null) checked.phoneNumber = problem;
     }
 
-    if (Object.keys(checked).length > 0) {
+    // A country Soirely is not available in already shows its line, so nothing is sent while it is chosen.
+    const unavailable = founds && notAvailable != null;
+    if (Object.keys(checked).length > 0 || unavailable) {
       setErrors(checked);
       const first =
         checked.name != null
           ? nameInput
           : checked.organisationName != null
             ? organisationInput
-            : checked.countryCode != null
+            : checked.countryCode != null || unavailable
               ? countryInput
               : phoneInput;
       first.current?.focus();
@@ -380,10 +409,11 @@ function Details({
               organisationName: values.organisationName.trim(),
               countryCode: values.countryCode,
               timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              termsAccepted: termsShown ? terms : null,
             }
           : {}),
         phoneCountryCode: values.phoneCountryCode,
-        phoneNumber: values.phoneNumber.trim(),
+        phoneNumber: phoneNumber.trim(),
       });
 
       if (firstJoined != null) rememberOrganisation(saved.account.id, firstJoined);
@@ -409,6 +439,25 @@ function Details({
 
         const first = FIELD_IDS.find(([field]) => refused[field] != null);
         if (first != null) land(first[1]);
+        return;
+      }
+
+      const named =
+        error instanceof ApiError && error.is('terms_not_accepted')
+          ? error.problem.termsInForce
+          : undefined;
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsRefused(true);
+        return;
+      }
+
+      if (error instanceof ApiError && error.is('phone_code_undeliverable')) {
+        setErrors({});
+        setNoText(
+          noTextMessage('verifyPhone.noText', values.phoneNumber, values.phoneCountryCode, t),
+        );
+        land('phone-number');
         return;
       }
 
@@ -520,7 +569,7 @@ function Details({
                   aria-label={t('domainJoining.askLabel', { organisation: offer.name })}
                   disabled={saving && askingToJoin !== offer.id}
                   {...offButton(saving && askingToJoin === offer.id)}
-                  onClick={() => void send(offer.id)}
+                  onClick={() => void send(offer.id, '')}
                 >
                   {t('domainJoining.ask')}
                 </button>
@@ -592,16 +641,16 @@ function Details({
               </p>
             </div>
 
-            <div className="field">
+            <div className={countryError == null ? 'field' : 'field field-wrong'}>
               <label htmlFor="country">{t('completeProfile.country')}</label>
               <select
-                className={errors.countryCode == null ? 'input' : 'input input-wrong'}
+                className={countryError == null ? 'input' : 'input input-wrong'}
                 id="country"
                 ref={countryInput}
                 value={values.countryCode}
                 disabled={saving}
-                aria-invalid={errors.countryCode != null}
-                aria-describedby={errors.countryCode == null ? undefined : 'country-error'}
+                aria-invalid={countryError != null}
+                aria-describedby={countryError == null ? undefined : 'country-error'}
                 onChange={(event) => change('countryCode', event.target.value)}
               >
                 <option value="" disabled hidden />
@@ -611,8 +660,12 @@ function Details({
                   </option>
                 ))}
               </select>
-              {errors.countryCode != null && (
-                <FieldError id="country-error" message={errors.countryCode} />
+              {countryError != null && (
+                <NotAvailableLine
+                  id="country-error"
+                  line={countryError}
+                  announce={errors.countryCode != null || countryChosen}
+                />
               )}
             </div>
 
@@ -632,7 +685,11 @@ function Details({
             }
             country={values.phoneCountryCode}
             number={values.phoneNumber}
-            error={errors.phoneNumber ?? errors.phoneCountryCode ?? null}
+            error={errors.phoneNumber ?? errors.phoneCountryCode ?? noText}
+            closed={closed}
+            onCarryOn={() => {
+              if (!answering) void send(null, '');
+            }}
             disabled={saving}
             help={t('completeProfile.mobileHelp')}
             inputRef={phoneInput}
@@ -646,14 +703,19 @@ function Details({
       </div>
 
       {!showOffers && (
-        <button
-          className="button button-primary"
-          type="submit"
-          aria-busy={saving}
-          disabled={answering}
-        >
-          {saving ? t('completeProfile.saving') : t('completeProfile.save')}
-        </button>
+        <div className="tf-close">
+          {termsRefused && <Notice kind="attention">{t('termsAtFounding.refused')}</Notice>}
+          {termsShown && <TermsLine id="terms-line" />}
+          <button
+            className="button button-primary"
+            type="submit"
+            aria-busy={saving}
+            aria-describedby={termsShown ? 'terms-line' : undefined}
+            disabled={answering}
+          >
+            {saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          </button>
+        </div>
       )}
     </form>
   );

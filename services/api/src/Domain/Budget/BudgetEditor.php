@@ -6,6 +6,7 @@ namespace App\Domain\Budget;
 
 use App\Audit\Auditor;
 use App\Domain\Budget\Model\LineDetails;
+use App\Domain\Staff\Erasure\StaffingWriteListener;
 use App\Entity\BudgetLine;
 use App\Entity\Event;
 use App\Entity\User;
@@ -18,6 +19,7 @@ use DateInterval;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Str;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -69,6 +71,7 @@ final readonly class BudgetEditor
     {
         $event = $line->getEvent();
         $this->stored($event, function () use ($event, $line, $sent, $by): BudgetLine {
+            self::refuseErased($line);
             $details = $this->checked($event, $sent, $line);
             $line->setLabel($details->label);
             $line->setCategory($details->category);
@@ -89,6 +92,7 @@ final readonly class BudgetEditor
         $event = $line->getEvent();
         $this->entityManager->wrapInTransaction(function () use ($event, $line, $by): void {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            self::refuseErased($line);
             $this->audit(self::REMOVED, $line, $by);
             $line->remove($this->clock->now());
             $this->entityManager->flush();
@@ -96,18 +100,20 @@ final readonly class BudgetEditor
         $this->budgetPublisher->publish($event);
     }
 
-    /** The same line in its place, for Undo: refused 404 once erased, 410 once the event's currency changed, and as a second staff-time line when the budget has one again. */
+    /** The same line in its place, for Undo: refused 404 once erased, 410 once the event's currency changed, and as a second staff-time or menu line when the budget has one again. */
     public function putBack(Event $event, string $lineId, User $by): BudgetLine
     {
         $line = $this->stored($event, function () use ($event, $lineId, $by): BudgetLine {
             $line = $this->budgetLineRepository->findRemovedInEvent($event, $lineId) ?? throw ApiException::notFound('access.not_found');
 
+            self::refuseErased($line);
+
             if ($line->isCurrencyChanged()) {
                 throw new ApiException(ErrorCode::BudgetLineCurrencyChanged, 'budget.currency_changed');
             }
 
-            if (CostBasis::PerStaffHour === $line->getBasis() && null !== $this->budgetLineRepository->findStaffLine($event)) {
-                throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+            if ($line->getBasis()->isOnePerBudget() && null !== $this->budgetLineRepository->findOnlyLine($event, $line->getBasis())) {
+                throw ApiException::validation([$this->lineRules->lineTaken($line->getBasis())]);
             }
 
             $line->putBack();
@@ -125,16 +131,28 @@ final readonly class BudgetEditor
         return $this->budgetLineRepository->eraseRemovedBefore($this->clock->now()->sub(new DateInterval(self::LAPSE)));
     }
 
+    /** The staff time of an event whose pay was erased stays as it is, with who was paying for it (sc-206777). */
+    public static function refuseErased(BudgetLine $line): void
+    {
+        if (CostBasis::PerStaffHour === $line->getBasis()) {
+            StaffingWriteListener::refuse($line->getEvent());
+        }
+    }
+
     /** @param Sent $sent */
     private function checked(Event $event, array $sent, ?BudgetLine $besides): LineDetails
     {
         $details = $this->lineRules->details($sent, $event->getCurrency());
 
         if (CostBasis::PerStaffHour === $details->basis) {
-            $held = $this->budgetLineRepository->findStaffLine($event);
+            StaffingWriteListener::refuse($event);
+        }
+
+        if ($details->basis->isOnePerBudget()) {
+            $held = $this->budgetLineRepository->findOnlyLine($event, $details->basis);
 
             if (null !== $held && $held !== $besides) {
-                throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+                throw ApiException::validation([$this->lineRules->lineTaken($details->basis)]);
             }
         }
 
@@ -152,8 +170,10 @@ final readonly class BudgetEditor
 
                 return $line;
             });
-        } catch (UniqueConstraintViolationException) {
-            throw ApiException::validation([$this->lineRules->staffLineTaken()]);
+        } catch (UniqueConstraintViolationException $taken) {
+            $basis = Str\contains($taken->getMessage(), 'uniq_budget_menu_line') ? CostBasis::FromMenu : CostBasis::PerStaffHour;
+
+            throw ApiException::validation([$this->lineRules->lineTaken($basis)]);
         }
     }
 

@@ -201,6 +201,19 @@ final readonly class StaffPlan
         $this->audit(self::ASSIGNED, 'StaffShift', $shift, $by, ['person' => [null, $person->getId()->toRfc4122()]]);
     }
 
+    /**
+     * New people on one shift, inside the caller's transaction, which holds the event's lock and has checked its places and their job.
+     *
+     * @param non-empty-list<StaffMember> $people on no other shift
+     */
+    public function placeWithin(StaffShift $shift, array $people, User $by): void
+    {
+        foreach ($people as $person) {
+            $this->place($shift, $person);
+            $this->audit(self::ASSIGNED, 'StaffShift', $shift, $by, ['person' => [null, $person->getId()->toRfc4122()]]);
+        }
+    }
+
     /** Refused 409 `staff_shift_worked` once they have a clock-in on it (Decided, 26 Nov). */
     public function unassign(StaffShift $shift, StaffMember $person, User $by): StaffShift
     {

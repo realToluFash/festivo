@@ -98,6 +98,10 @@ class Subscription
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $providerUpdatedAt = null;
 
+    /** @var ?array{country: string, currency: string, month: int<0, max>, year: int<0, max>} */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $purchasedPrice = null;
+
     public function __construct(
         Organisation $organisation,
         BillingAccount $billingAccount,
@@ -115,6 +119,18 @@ class Subscription
         $this->status = $status;
         $this->source = $source;
         $this->periodStart = $periodStart;
+    }
+
+    /** @return ?array{country: string, currency: string, month: int<0, max>, year: int<0, max>} */
+    public function getPurchasedPrice(): ?array
+    {
+        return $this->purchasedPrice;
+    }
+
+    /** @param ?array{country: string, currency: string, month: int<0, max>, year: int<0, max>} $purchasedPrice */
+    public function setPurchasedPrice(?array $purchasedPrice): void
+    {
+        $this->purchasedPrice = $purchasedPrice;
     }
 
     public function getId(): Uuid

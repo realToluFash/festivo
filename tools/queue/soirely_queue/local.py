@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -23,11 +24,14 @@ DOCKER_EVERY_SECONDS = 30 * 60
 # About 8s on a healthy daemon; a hung one is asked again in half an hour, not waited on.
 DOCKER_SECONDS = 20
 BUILD_CACHE_GB = 20
+DOCKER_FULL_SHARE = 0.1
 SWEEP_SECONDS = 24 * 60 * 60
 STACK_SECONDS = 30
 SIZE = re.compile(r"([\d.]+)\s*([kMGT]?B)", re.I)
 UNITS = {"b": 1e-9, "kb": 1e-6, "mb": 1e-3, "gb": 1, "tb": 1e3}
 SCRATCH_DAYS = 3
+BATCH_DAYS = 1
+BATCH_FLOWS = ".batch"
 SMALL_DAYS = 14
 SMALL_BYTES = 1_000_000
 RECENT_SECONDS = 60 * 60
@@ -37,6 +41,9 @@ MAESTRO_LOG = "maestro.log"
 MAESTRO_LOGS = (MAESTRO_LOG, "device-simulator.log", "device-logcat.txt", "device-xctest.log",
                 "xctest_runner_*.log")
 MAESTRO_RUNS = pathlib.Path(".maestro", "tests")
+SIMULATOR_LOGS = pathlib.Path("data", "var", "db", "diagnostics")
+SIMULATOR_LOG_BYTES = 500_000_000
+SIMCTL_SECONDS = 20
 HARNESS = ("bin", "state.json")
 SWEPT_INSIDE = {"release": ("installed",), ".batch": ()}
 STORY_NUMBER = re.compile(r"\d{4,}")
@@ -70,6 +77,91 @@ def build_cache_gb():
         if row.get("Type") == "Build Cache":
             return gigabytes(row.get("Size"))
     return None
+
+
+def docker_df():
+    """What takes the space in Docker, as `{"Images": ("114.3GB", "73.5GB"), ...}`, size then
+    reclaimable, or None when Docker does not answer."""
+    try:
+        out = subprocess.run(["docker", "system", "df", "--format", "{{json .}}"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    rows = {}
+    for line in out.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        rows[row.get("Type")] = (row.get("Size", "?"), (row.get("Reclaimable") or "?").split(" ")[0])
+    return rows or None
+
+
+GAUGE_IMAGE = re.compile(r"^\s*image:\s*(postgres:\S+)", re.M)
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def gauge_image(here=HERE):
+    """An image the stacks already hold, taken from compose.yaml at the repository's HEAD, to run
+    `df` in. Read through git because the installed copy of sq lives inside .git, where no
+    compose.yaml sits beside it."""
+    try:
+        text = subprocess.run(["git", "-C", str(here), "show", "HEAD:compose.yaml"],
+                              capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        return GAUGE_IMAGE.search(text).group(1)
+    except (OSError, subprocess.TimeoutExpired, AttributeError):
+        return None
+
+
+def vm_disk_gb():
+    """`(free, total)` in GB of the disk the Docker daemon writes to, which on Docker Desktop is
+    its VM's disk and not the host's; None when it cannot be read."""
+    image = gauge_image()
+    if not image:
+        return None
+    try:
+        out = subprocess.run(["docker", "run", "--rm", "--pull=never", "--entrypoint", "df",
+                              image, "-Pk", "/"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        fields = out.strip().splitlines()[-1].split()
+        return int(fields[3]) / 1e6, int(fields[1]) / 1e6
+    except (OSError, subprocess.TimeoutExpired, IndexError, ValueError):
+        return None
+
+
+def prune_build_cache():
+    """Starts clearing Docker's build cache and nothing else: no image, container or volume.
+    It is not waited on, so a slow daemon does not hold the tick; the space shows at the next
+    measure."""
+    try:
+        subprocess.Popen(["docker", "builder", "prune", "-af"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def docker_disk_finding(name, floor, disk, usage, prune):
+    """The item for a nearly full Docker disk, after starting to clear the build cache; one
+    saying so when Docker answers but the disk cannot be read; None while it has room or
+    Docker does not answer."""
+    measured = disk()
+    if not measured:
+        if usage():
+            return (f"Docker's disk on {name} could not be read, so its space is not watched: "
+                    "`docker run` of the postgres image from compose.yaml failed. Pull the "
+                    "stack's images, or fix the daemon")
+        return None
+    free, total = measured
+    if free >= max(floor or 0, total * DOCKER_FULL_SHARE):
+        return None
+    before = usage() or {}
+    prune()
+    taken = ", ".join(f"{kind.lower()} {size} ({back} reclaimable)"
+                      for kind, (size, back) in before.items()) or "not read"
+    cached = before.get("Build Cache", ("?",))[0]
+    return (f"Docker's disk on {name} has {free:.0f} GB free of {total:.0f} GB; clearing the "
+            f"build cache ({cached}) has started. It holds: {taken}. "
+            "Images, containers and volumes are never removed without the owner")
 
 
 def stack_problem(role):
@@ -208,10 +300,124 @@ def sweep_maestro_runs(now, say=print):
         say(f"swept {amount(freed)} of Maestro runs from {runs}: {gone} run folders")
 
 
+def simulator(udid):
+    """The simulator as `simctl` lists it now, or None when that cannot be told."""
+    try:
+        out = subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True,
+                             capture_output=True, text=True, timeout=SIMCTL_SECONDS).stdout
+        return next((device for devices in json.loads(out)["devices"].values()
+                     for device in devices if device["udid"] == udid), None)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return None
+
+
+TEMP_LOG = re.compile(r"device-simulator\d+\.log")
+
+
+def user_temp_dir(run=subprocess.run):
+    """The macOS per-user temporary folder, or None when it cannot be told."""
+    try:
+        out = run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    folder = out.stdout.strip() if out.returncode == 0 else ""
+    return pathlib.Path(folder) if folder else None
+
+
+def held_open(path, run=subprocess.run):
+    """Whether a process has the file open: True or False, None when that cannot be told."""
+    try:
+        out = run(["lsof", "-F", "p", "--", str(path)], capture_output=True, text=True,
+                  timeout=SIMCTL_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode == 0 and out.stdout.strip():
+        return True
+    return False if out.returncode == 1 and not out.stdout.strip() and not out.stderr.strip() \
+        else None
+
+
+def sweep_temp_simulator_logs(now, say=print, system=sys.platform, temp=user_temp_dir,
+                              held=held_open):
+    """On a Mac, deletes the `device-simulator<number>.log` files over a day old at the top of
+    the user's temporary folder that no process holds open, which killed Maestro runs leave.
+    Anything else there stays, and a log whose status cannot be told stays too."""
+    if system != "darwin":
+        return
+    folder = temp()
+    if not folder:
+        return
+    try:
+        entries = sorted(folder.iterdir())
+    except OSError:
+        return
+    freed, gone = 0, 0
+    for log in entries:
+        if not TEMP_LOG.fullmatch(log.name):
+            continue
+        try:
+            found = log.lstat()
+            if not stat.S_ISREG(found.st_mode) or now - found.st_mtime <= SWEEP_SECONDS:
+                continue
+            open_now = held(log)
+            if open_now is None:
+                say(f"warning: kept {log}: whether a process holds it open cannot be told")
+            if open_now is not False:
+                continue
+            log.unlink()
+        except OSError as error:
+            say(f"warning: could not sweep {log}: {error}")
+            continue
+        freed, gone = freed + found.st_size, gone + 1
+        say(f"swept {log} ({amount(found.st_size)})")
+    if gone:
+        say(f"swept {amount(freed)} of Maestro simulator logs from {folder}: {gone} logs")
+
+
+def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
+    """Empties the system log store of each iOS simulator that holds over 500 MB of it and is
+    shut down when asked just before. The folder stays, for the next boot to log into. What
+    cannot be deleted is named and passed over, and only what is really gone is counted."""
+    if system != "darwin":
+        return
+    devices = pathlib.Path(DEVICES[0]).expanduser()
+    for logs in sorted(devices.glob(f"*/{SIMULATOR_LOGS}")):
+        udid = logs.relative_to(devices).parts[0]
+        named, freed, errors = udid, 0, []
+        try:
+            if logs.is_symlink():
+                continue
+            before = footprint(logs)[1]
+            if before <= SIMULATOR_LOG_BYTES:
+                continue
+            device = look(udid) or {}
+            if device.get("state") != "Shutdown":
+                continue
+            named = f"{device.get('name')} ({udid})"
+            for entry in list(logs.iterdir()):
+                try:
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onerror=lambda _, __, info: errors.append(info[1]))
+                    else:
+                        entry.unlink()
+                except OSError as error:
+                    errors.append(error)
+            freed = before - footprint(logs)[1]
+        except OSError as error:
+            errors.append(error)
+        if errors:
+            say(f"warning: could not sweep the system logs of simulator {named}: {errors[0]}")
+        if freed > 0:
+            say(f"swept {amount(freed)} of system logs from simulator {named}")
+
+
 def sweep_scratch(db, config, now=None, say=print, cwds=None):
     """Once a day, clears what testers left in `.qa/`: an entry whose stories have all passed
     QA or are Done, or one nothing has touched for three days, or fourteen for one under a
-    megabyte, unless its story is In QA under that tester. Then the worktrees (sweep_worktrees).
+    megabyte, unless its story is In QA under that tester. A composed batch in `.batch` goes
+    a day after its run last showed signs of life: the end stamp of a failed run, or the
+    newest file of the evidence folder beside it. Then the worktrees (sweep_worktrees).
     True when it swept."""
     now = now or time.time()
     period = int(now // SWEEP_SECONDS)
@@ -220,21 +426,42 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     store.set_meta(db, "scratch_swept", {"period": period})
     stories = store.stories(db)
     sweep_maestro_runs(now, say)
+    sweep_simulator_logs(say)
+    sweep_temp_simulator_logs(now, say)
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
-        for entry in sweepable(scratch):
+        entries = list(sweepable(scratch))
+        alive = {}
+        for entry in entries:
+            if entry.parent.name == BATCH_FLOWS:
+                try:
+                    alive[entry.name] = footprint(scratch / entry.name)[0]
+                except OSError:
+                    pass
+        for entry in entries:
             numbers = set(STORY_NUMBER.findall(entry.name))
-            if entry.name.startswith((NEVER_SWEPT, ".")) or numbers & held:
+            composed = entry.parent.name == BATCH_FLOWS
+            if entry.name.startswith((NEVER_SWEPT, ".")) or (numbers & held and not composed):
                 continue
             try:
                 newest, size = footprint(entry)
             except OSError:
                 continue
-            days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
-            if now - newest < days * SWEEP_SECONDS and \
-                    not finished(stories, numbers, EVIDENCE_DONE):
-                continue
+            if composed:
+                seen = alive.get(entry.name, 0)
+                if now - max(newest, seen) < BATCH_DAYS * SWEEP_SECONDS:
+                    if seen > newest:
+                        try:
+                            os.utime(entry, (seen, seen))
+                        except OSError:
+                            pass
+                    continue
+            else:
+                days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
+                if now - newest < days * SWEEP_SECONDS and \
+                        not finished(stories, numbers, EVIDENCE_DONE):
+                    continue
             try:
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry)
@@ -362,7 +589,8 @@ def sweep_worktrees(db, config, stories, say=print, cwds=None, now=None):
     left, unknown = [], []
     for place, folder in worktree_folders(config):
         freed, gone = 0, 0
-        for tree in sorted(p for p in folder.iterdir() if p.is_dir() and not p.is_symlink()):
+        for tree in sorted(p for p in folder.iterdir()
+                           if p.is_dir() and not p.is_symlink() and (p / ".git").is_file()):
             try:
                 why = worktree_keeps(tree, stories, held, now)
             except (OSError, subprocess.TimeoutExpired) as error:
@@ -474,7 +702,8 @@ def disk_period(db, name, now, dry_run=False):
     return period
 
 
-def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False):
+def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False,
+           vm=None, usage=None, prune=None):
     """What needs this machine's ops now, kept for the work it becomes."""
     now = now or time.time()
     cache, free = cache or build_cache_gb, free or machine.free_gb
@@ -521,6 +750,19 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
         found.append({"key": "build-cache", "urgent": True, "period": int(now // SWEEP_SECONDS),
                       "reason": f"Docker's build cache is {seen['gb']:.0f} GB on {name}: "
                                 "`just prune-build-cache`"})
+    vm_seen = store.get_meta(db, "docker_vm") or {}
+    if not dry_run and now - vm_seen.get("at", 0) >= DOCKER_EVERY_SECONDS:
+        text = docker_disk_finding(name, floor, vm or vm_disk_gb, usage or docker_df,
+                                   prune or prune_build_cache)
+        period = int(now // SWEEP_SECONDS)
+        if text:
+            vm_seen = {"at": now, "period": period, "text": text}
+        else:
+            vm_seen = {"at": now}
+        store.set_meta(db, "docker_vm", vm_seen)
+    if vm_seen.get("text"):
+        found.append({"key": "docker-disk", "urgent": True, "period": vm_seen["period"],
+                      "reason": vm_seen["text"]})
     wedged = desktop.finding(db)
     if wedged:
         found.append({"key": wedged["key"], "urgent": True, "period": wedged["period"],

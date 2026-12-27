@@ -2,13 +2,14 @@ import { type OrganisationMember } from '@soirely/api-client';
 import { confirmWith, keptBackBy, roleHolds, roleName } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
-import { AppFrame, FrameTop, besideRow } from '../../src/components/AppFrame.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
+import { anchorsUnderBand } from '../../src/components/heldOffset.ts';
 import {
   LIST_GAP,
   PANE_TITLE_ROW,
@@ -24,12 +25,14 @@ import {
 import { DomainsSection, RequestsSection } from '../../src/components/OrganisationJoining.tsx';
 import { type Candidate, OwnershipSection } from '../../src/components/OrganisationOwnership.tsx';
 import { useOrganisationChoices } from '../../src/components/OrganisationPicker.tsx';
-import { Refreshing } from '../../src/components/Refreshing.tsx';
+import { RefreshingTitle } from '../../src/components/Refreshing.tsx';
 import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
+import { UnderPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
 import { PageToast } from '../../src/components/Summary.tsx';
-import { Text, type TextHandle } from '../../src/components/Text.tsx';
+import { type TextHandle } from '../../src/components/Text.tsx';
+import { useTitleCap } from '../../src/components/Title.tsx';
 import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
 import { SECTION_HREF } from '../../src/kit/appNav.ts';
 import { type CardSaid, detailsOf, saveOrganisation } from '../../src/kit/organisationSave.ts';
@@ -54,6 +57,8 @@ function Organisation() {
   const insets = useSafeAreaInsets();
   const { account, organisation } = useSignedIn();
   const alone = !settingsListBeside(kind);
+  const heading = t('settings.organisation');
+  const paneTitleCap = useTitleCap(heading, PANE_TITLE);
   const title = useRef<TextHandle>(null);
   const editRef = useRef<ViewInstance>(null);
   const organisationId = organisation?.id;
@@ -70,9 +75,9 @@ function Organisation() {
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
   const owner = organisation?.role.seededAs === 'owner';
-  const choices = useOrganisationChoices(
-    organisation == null ? EMPTY_DETAILS : detailsOf(organisation),
-  );
+  const manages = organisation != null && roleHolds(organisation, 'organisation.manage');
+  const details = organisation == null ? EMPTY_DETAILS : detailsOf(organisation);
+  const choices = useOrganisationChoices(details);
 
   // The page draws the signed-in organisation; this read is what the offline band dates.
   useEffect(() => {
@@ -103,7 +108,7 @@ function Organisation() {
     };
   }, [organisationId, owner]);
 
-  const refreshingWords = refreshing ? <Refreshing testID="organisation.refreshing" /> : null;
+  const titleRefresh = { visible: refreshing, testID: 'organisation.refreshing' };
   const listed = members != null && members.id === organisationId ? members.list : null;
   const said = saidFor != null && saidFor.id === organisationId ? saidFor.said : null;
   const toast = toastFor != null && toastFor.id === organisationId ? toastFor.words : null;
@@ -119,14 +124,12 @@ function Organisation() {
 
   const body = (() => {
     if (organisation == null) return null;
-    const manages = roleHolds(organisation, 'organisation.manage');
     const rules = keptBackBy(organisation, 'organisation.manage');
     const held: HeldBack | null = manages
       ? null
       : rules.length > 0
         ? { by: 'rules', rules }
         : { by: 'role', role: roleName(t, organisation.role) };
-    const details = detailsOf(organisation);
     const managesMembers = roleHolds(organisation, 'members.manage');
     const say = (next: CardSaid) => setSaidFor({ id: organisation.id, said: next });
     const onToast = (words: string) => setToastFor({ id: organisation.id, words });
@@ -178,33 +181,6 @@ function Organisation() {
           }}
           onGone={() => router.replace('/')}
         />
-        {(manages || editing) && (
-          <DetailsScreen
-            key={`details-${organisation.id}-${editVisit}`}
-            saved={details}
-            choices={choices}
-            open={editing}
-            opener={editRef}
-            onSave={async (values) => {
-              const outcome = await saveOrganisation(
-                (id, changes) => api.updateOrganisation(id, changes),
-                organisation,
-                values,
-              );
-              if (outcome.kind === 'forbidden')
-                void rereadOrganisation(organisation.id).catch(() => {});
-              if (outcome.kind !== 'saved') return outcome;
-              replaceOrganisation(outcome.organisation);
-
-              return { kind: 'saved', details: detailsOf(outcome.organisation) };
-            }}
-            onClose={() => setEditing(false)}
-            onSaved={(_, words) => {
-              setEditing(false);
-              say({ kind: 'saved', words });
-            }}
-          />
-        )}
       </>
     );
   })();
@@ -215,33 +191,64 @@ function Organisation() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      besideTitle={alone ? refreshingWords : undefined}
+      anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, true)}
+      titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? title : undefined}
-      title={alone ? t('settings.organisation') : t('settings.title')}
+      title={alone ? heading : t('settings.title')}
       back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="organisation">
-        <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
-          {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
+        <Screen
+          edges={bodyEdges(kind)}
+          contentStyle={CONTENT[kind]}
+          holdOfflineScroll
+          holdOfflineAtTop={!alone}
+        >
+          {alone && <FrameTop style={titleFoot(CONTENT[kind])} holdTopControls />}
           {!alone && (
-            <View style={[besideRow.row, PANE_TITLE_ROW]}>
-              <View style={styles.shrink}>
-                <Text
-                  ref={title}
-                  size={PANE_TITLE}
-                  weight="bold"
-                  style={paneTitle}
-                  accessibilityRole="header"
-                >
-                  {t('settings.organisation')}
-                </Text>
-              </View>
-              {refreshingWords}
-            </View>
+            <RefreshingTitle
+              ref={title}
+              size={PANE_TITLE}
+              style={paneTitle}
+              rowStyle={PANE_TITLE_ROW}
+              accessibilityRole="header"
+              onDrawn={paneTitleCap.onDrawn}
+              cap={paneTitleCap.cap}
+              refresh={titleRefresh}
+            >
+              {heading}
+            </RefreshingTitle>
           )}
-          {body}
+          <UnderPaneTitle cap={alone ? undefined : paneTitleCap.cap}>{body}</UnderPaneTitle>
         </Screen>
       </SettingsSplit>
+      {organisation != null && (manages || editing) && (
+        <DetailsScreen
+          key={`details-${organisation.id}-${editVisit}`}
+          saved={details}
+          choices={choices}
+          open={editing}
+          opener={editRef}
+          onSave={async (values) => {
+            const outcome = await saveOrganisation(
+              (id, changes) => api.updateOrganisation(id, changes),
+              organisation,
+              values,
+            );
+            if (outcome.kind === 'forbidden')
+              void rereadOrganisation(organisation.id).catch(() => {});
+            if (outcome.kind !== 'saved') return outcome;
+            replaceOrganisation(outcome.organisation);
+
+            return { kind: 'saved', details: detailsOf(outcome.organisation) };
+          }}
+          onClose={() => setEditing(false)}
+          onSaved={(_, words) => {
+            setEditing(false);
+            setSaidFor({ id: organisation.id, said: { kind: 'saved', words } });
+          }}
+        />
+      )}
       {toast != null && (
         <PageToast
           words={toast}
@@ -270,10 +277,6 @@ async function rereadOrganisation(
   const fresh = (await watch(api.organisations())).find((membership) => membership.id === id);
   if (fresh != null) replaceOrganisation(fresh);
 }
-
-const styles = StyleSheet.create({
-  shrink: { flexShrink: 1, minWidth: 0 },
-});
 
 const CONTENT = {
   phone: { ...SETTINGS_PAGE.phone, gap: LIST_GAP },

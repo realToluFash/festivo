@@ -9,8 +9,9 @@ import {
 } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { type Token, MW, TOKENS, tokenWord } from './messages.ts';
+import { type Token, TOKENS, tokenWord } from './messages.ts';
 import { PW } from './messagesPreviewWords.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import './messagesPreview.css';
 
 const LINES: Record<Token, string> = {
@@ -34,6 +35,7 @@ export function InsertMenu({
   onFirst: () => void;
   onPick: (token: Token) => void;
 }) {
+  const words = useFooterWords();
   const id = useId();
   const [open, setOpen] = useState(first);
   const into = useRef(first);
@@ -121,14 +123,14 @@ export function InsertMenu({
         }}
       >
         <Glyph name="braces" size={17} weight={2.2} />
-        {MW.insert}
+        {words.insert}
       </button>
       {open && (
         <ul
           ref={menu}
           id={`${id}-menu`}
           role="menu"
-          aria-label={MW.insert}
+          aria-label={words.insert}
           className="mg-pop mg-insert-list"
         >
           {TOKENS.map((token, at) => (

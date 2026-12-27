@@ -41,6 +41,57 @@ const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');
 
 const field = { name: 'title' } as unknown as ViewInstance;
 
+describe('the focused field while an answer comes into view (sc-149434)', () => {
+  let answering = true;
+  let resized: () => void;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answering = true;
+    keys.top = 600;
+    ({ resized } = useFocusedFieldInSight(
+      { current: null },
+      { current: 0 },
+      undefined,
+      () => answering,
+    ));
+    fieldFocused(field);
+    brought.mockClear();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+    vi.useRealTimers();
+  });
+
+  it('is not brought back over the answer as the keys rise or the scroll view shrinks', () => {
+    keyboard.get('keyboardDidShow')?.();
+    resized();
+    vi.advanceTimersByTime(1000);
+
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('comes back at the next digit, and follows the keys again once the answer is in', () => {
+    fieldTyped();
+    expect(brought).toHaveBeenCalledOnce();
+
+    answering = false;
+    keyboard.get('keyboardDidShow')?.();
+    expect(brought).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not brought back over the answer as the note mounting above moves it, and follows again after', () => {
+    fieldReshaped(field);
+    expect(brought).not.toHaveBeenCalled();
+
+    answering = false;
+    fieldReshaped(field);
+    expect(brought).toHaveBeenCalledOnce();
+  });
+});
+
 describe('the focused field after Save is answered with a notice (sc-74540)', () => {
   let holdField: () => void;
   let resized: () => void;
@@ -371,5 +422,71 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     fieldListed(box, first, true);
 
     expect(listedIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('a swipe down the list once it has come to rest, on an iPhone SE (sc-155560)', () => {
+  const box = { name: 'address box' } as unknown as ViewInstance;
+  const first = { name: 'first suggestion' } as unknown as ViewInstance;
+  let sight: ReturnType<typeof useFocusedFieldInSight>;
+
+  const swipe = () => {
+    sight.touched(true);
+    sight.dragged(true);
+    sight.scrolled();
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    sight.scrolled();
+    sight.glided(false);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    keys.top = 600;
+    sight = useFocusedFieldInSight({ current: null }, { current: 0 });
+    fieldFocused(field);
+    fieldListed(box, first, true);
+    vi.advanceTimersByTime(500);
+    sight.scrolled();
+    vi.advanceTimersByTime(1000);
+    brought.mockClear();
+    listedIn.mockClear();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+    vi.useRealTimers();
+  });
+
+  it('stays where the finger left it for 3 s, as the keys and the field report in', () => {
+    swipe();
+    keyboard.get('keyboardDidShow')?.();
+    fieldReshaped(field);
+    vi.advanceTimersByTime(3000);
+
+    expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('picks the last suggestion tapped after it, and a swipe that starts on a suggestion holds no picks either', () => {
+    swipe();
+    vi.advanceTimersByTime(1000);
+    expect(picksHeld()).toBe(false);
+
+    swipe();
+    expect(picksHeld()).toBe(false);
+  });
+
+  it('comes back to the rest only with the next set, after one more letter', () => {
+    swipe();
+    fieldTyped();
+    expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
+
+    fieldListed(box, first, false);
+    expect(listedIn).toHaveBeenCalledOnce();
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, box, first, false]);
   });
 });

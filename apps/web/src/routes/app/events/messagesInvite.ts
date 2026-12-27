@@ -1,23 +1,85 @@
-import { ApiError, type GuestMessageChannel, type GuestMessageCheck } from '@soirely/api-client';
+import {
+  type AlreadyInvited,
+  ApiError,
+  type GuestMessageChannel,
+  type GuestMessageCheck,
+  type NotSentReason,
+} from '@soirely/api-client';
+import type { InvitationRefusedGuest } from '@soirely/domain';
 
-/** What an invitation goes by until sc-45251 words it for WhatsApp. */
+/** What an invitation is ticked to go by on open: WhatsApp is offered unticked (sc-45251). */
 export const INVITE_CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms'];
 
 /** The refusal when no ticked channel reaches anybody the invitation would go to: from the check, or from Send. */
 export interface Unreachable {
   count: number;
-  guests: {
-    guestId: string;
-    name: string;
-    reasons: { channel: string; reason: string | null }[];
-  }[];
+  guests: InvitationRefusedGuest[];
 }
+
+/** Who an invitation is for whichever channels it goes by: `people` leaves out those already invited unless it goes to them again, and is null until a check answers for them. */
+export interface Included {
+  people: number | null;
+  already: readonly AlreadyInvited[];
+  choice: boolean;
+}
+
+export const UNCOUNTED: Included = { people: null, already: [], choice: false };
 
 export type InviteStep =
   | { kind: 'checking' }
+  /** An open check asked again (sc-204340): it says nothing of the channels until it answers. */
+  | {
+      kind: 'recheck';
+      at: 'checking' | 'failed';
+      id: number;
+      included: Included;
+      seeAll: boolean;
+    }
   | { kind: 'check'; check: GuestMessageCheck; seeAll: 'already' | 'cant' | null }
   | { kind: 'sending'; check: GuestMessageCheck }
-  | { kind: 'refused'; refusal: Unreachable; seeAll: boolean };
+  | {
+      kind: 'refused';
+      refusal: Unreachable;
+      seeAll: boolean;
+      included: Included;
+      /** Announced where it stands, the focus being on the channel just changed. */
+      said: boolean;
+    };
+
+export function includedOf(step: InviteStep | null): Included {
+  if (step?.kind === 'recheck' || step?.kind === 'refused') return step.included;
+  if (step?.kind === 'check' || step?.kind === 'sending')
+    return {
+      people: step.check.people,
+      already: step.check.alreadyInvited ?? [],
+      choice: step.check.alreadyInvitedChoice === true,
+    };
+
+  return UNCOUNTED;
+}
+
+/** SMS's reach line for a refusal, which reaches nobody. */
+export function refusedReach({
+  count,
+  guests,
+}: Unreachable): Pick<
+  GuestMessageCheck,
+  'people' | 'toldByTexts' | 'insteadOfTexts' | 'cantBeTold' | 'cantBeToldByTexts'
+> {
+  return {
+    people: count,
+    toldByTexts: 0,
+    insteadOfTexts: 0,
+    cantBeTold: [],
+    cantBeToldByTexts: guests.flatMap(({ guestId, name, reasons }) =>
+      reasons.flatMap(({ channel, reason, country }) =>
+        channel === 'sms' && reason != null
+          ? [{ guestId, name, reason: reason as NotSentReason, country: country ?? null }]
+          : [],
+      ),
+    ),
+  };
+}
 
 export function unreachableOf(error: unknown): Unreachable | null {
   if (!(error instanceof ApiError) || !error.violated('invitation_unreachable')) return null;
@@ -25,26 +87,9 @@ export function unreachableOf(error: unknown): Unreachable | null {
   return { count: error.problem.count ?? 0, guests: error.problem.guests ?? [] };
 }
 
-/** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
-export function invitationWords(text: string): {
-  lines: string[];
-  answers: string[];
-  after: string[];
-  stop: string | null;
-} {
-  const paragraphs = text.split('\n\n');
-  const isAnswer = (one: string) => one.split('\n')[1]?.includes('?answer=') === true;
-  const firstAnswer = paragraphs.findIndex(isAnswer);
-  const answers = paragraphs.filter(isAnswer).map((one) => one.split('\n')[0] ?? '');
-  const lastAnswer = firstAnswer + answers.length;
-  const rest = firstAnswer < 0 ? [] : paragraphs.slice(lastAnswer);
-  const stop = rest.at(-1)?.split('\n')[0] ?? null;
+/** How many To reaches by an invitation's check, whose `people` are only those it would go to: guests already invited are left out unless Send again. */
+export function audienceCountOf(check: GuestMessageCheck, again: boolean): number {
+  const leftOut = check.alreadyInvitedChoice === true && !again;
 
-  return {
-    // The event's name and date head the plain-text part; the composer's subject already says them.
-    lines: firstAnswer < 0 ? paragraphs.slice(2) : paragraphs.slice(2, firstAnswer),
-    answers,
-    after: rest.slice(0, -1),
-    stop,
-  };
+  return check.people + (leftOut ? (check.alreadyInvited?.length ?? 0) : 0);
 }

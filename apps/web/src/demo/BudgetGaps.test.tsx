@@ -238,6 +238,16 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     cleanup();
 
     await open(at('populated', '&plan=free'));
+    fireEvent.click(within(main()).getByRole('button', { name: 'See margin' }));
+    expect(within(main()).getByText('Available on Solo')).toBeTruthy();
+    expect(within(main()).getByRole('button', { name: 'Buy Solo' })).toBeTruthy();
+    expect(within(main()).queryByText('Client total')).toBeNull();
+    expect(section('Costs').textContent).not.toContain('Charged at');
+    fireEvent.click(within(main()).getByRole('button', { name: 'Hide margin' }));
+    expect(within(main()).queryByText('Available on Solo')).toBeNull();
+    cleanup();
+
+    await open(at('populated', '&plan=free&margin=no'));
     expect(within(main()).queryByRole('button', { name: 'See margin' })).toBeNull();
     cleanup();
 

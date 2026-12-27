@@ -15,14 +15,15 @@ import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { DeliveryMark } from '../../components/MessageMarks.tsx';
 import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
+import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { W } from './MessagesWords.ts';
 import { type Pickable, flagWord, matching, nameCount, pickableLabel } from './ToAudience.ts';
-import { PICKABLE } from './ToSample.ts';
+import { pickables } from './ToSample.ts';
 import { CHW, TW, filled } from './ToWords.ts';
 
 /** Delete's bin, drawn here rather than added to the app's glyphs. */
@@ -110,6 +111,59 @@ export function OfflineLine({ words }: { words: string }) {
   );
 }
 
+/** A list that had not loaded when the connection went, in its own place: what did not load, what to do, and Try again, which turns while it tries (sc-31556, #148975). */
+export function NotLoaded({
+  title,
+  trying,
+  refFor,
+  onRetry,
+  testID,
+}: {
+  title: string;
+  trying: boolean;
+  refFor: (key: string) => (node: ViewInstance | null) => void;
+  onRetry: () => void;
+  testID: string;
+}) {
+  useReadOut(trying ? null : `${title} ${TW.checkConnection}`);
+
+  return (
+    <View style={styles.notLoaded} testID={testID}>
+      <View style={styles.notLoadedWords} accessible>
+        <Text size={16} weight="semibold">
+          {title}
+        </Text>
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {TW.checkConnection}
+        </Text>
+      </View>
+      <TextAction
+        ref={refFor('retry')}
+        label={W.tryAgain}
+        checking={trying ? TW.loading : null}
+        onPress={onRetry}
+        testID={`${testID}.retry`}
+      />
+    </View>
+  );
+}
+
+export function NoGuestsMatch({ onClear, testID }: { onClear: () => void; testID: string }) {
+  return (
+    <View style={styles.none}>
+      <Text size={16} weight="semibold">
+        {CHW.noMatch}
+      </Text>
+      <TextAction
+        label={CHW.clear}
+        accessibilityLabel={CHW.clearSearch}
+        onPress={onClear}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 function FlagLine({ guest }: { guest: Pickable }) {
   if (guest.flag == null) return null;
 
@@ -144,7 +198,7 @@ export function ChooseBody({
   onToggle: (id: string) => void;
 }) {
   const shown = matching(typed, addresses);
-  const total = PICKABLE.length;
+  const total = pickables().length;
 
   return (
     <FlatList
@@ -176,17 +230,7 @@ export function ChooseBody({
         </View>
       }
       ListEmptyComponent={
-        <View style={styles.none}>
-          <Text size={16} weight="semibold">
-            {CHW.noMatch}
-          </Text>
-          <TextAction
-            label={CHW.clear}
-            accessibilityLabel={CHW.clearSearch}
-            onPress={() => onTyped('')}
-            testID="messages.choose.clear"
-          />
-        </View>
+        <NoGuestsMatch onClear={() => onTyped('')} testID="messages.choose.clear" />
       }
       renderItem={({ item }) => (
         <ChooseRow
@@ -392,6 +436,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
+  notLoaded: { gap: tokens.spaceXs, paddingVertical: tokens.spaceXs },
+  notLoadedWords: { gap: tokens.spaceXxs },
   broken: { color: tokens.colorBroken },
   onDark: { color: tokens.colorInkOnDark, lineHeight: 14.5 * 1.4 },
   figures: { fontVariant: ['tabular-nums'] },

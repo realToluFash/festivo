@@ -1,0 +1,21 @@
+# sc-186366: the guest ${GUEST}'s conversation in EV's Messages shows the unseen line, then the page-seen line live once the guest first opens their page (no reload). Needs ${EV}, ${GUEST}, ${SHOT}, ${METRO_URL}; ${API}, ${TOKEN} (the guest's link token) and ${MSG}: the flow makes the guest's first open itself, as their page does, once the unseen line is on screen.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${GUEST}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.guest:${GUEST}'
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.pageNotSeen}}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-before
+- evalScript: "${http.post(API + '/api/guest-links/messages/seen', {headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: TOKEN, messages: [MSG]})}).status}"
+- extendedWaitUntil:
+    notVisible: '.*{{t:eventMessages.pageNotSeen}}.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-after

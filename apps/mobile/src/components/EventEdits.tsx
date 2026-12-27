@@ -2,18 +2,18 @@ import {
   COVER_MIDDLE,
   EVENT_TYPES,
   type EventType,
+  GOOGLE_MAPS_CREDIT,
   HOSTS_MAXIMUM,
   type HostFocus,
   type HostRow,
   type HostsChange,
-  OSM_COPYRIGHT,
-  STADIA_ATTRIBUTION,
   foldedName,
   hostCalled,
   movedHost,
   removedHost,
 } from '@soirely/domain';
 import {
+  Children,
   type ComponentProps,
   type ReactNode,
   type Ref,
@@ -24,13 +24,13 @@ import {
   useState,
 } from 'react';
 import {
-  Linking,
   Pressable,
   StyleSheet,
   type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { type EditPart } from '../kit/eventNav.ts';
@@ -44,11 +44,13 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
+import { OnOffSwitch } from './OnOffSwitch.tsx';
 import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -67,6 +69,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { GOOGLE_MAPS_LOGO } from './googleMapsLogo.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
 export const EDIT_PARTS: readonly EditPart[] = [
@@ -196,7 +199,8 @@ export function EditShell({
       open={open}
       title={title}
       verb={{
-        label: busy ? t('eventEdit.saving') : (verb ?? t('eventEdit.savePart')),
+        label: verb ?? t('eventEdit.savePart'),
+        busyLabel: t('eventEdit.saving'),
         on: changed && !busy,
         onPress: onSave,
         busy,
@@ -246,11 +250,13 @@ export function Choices<Key extends string>({
   on,
   onPick,
   testID,
+  closesPicker = false,
 }: {
   items: readonly { key: Key; title: string }[];
   on: Key | null;
   onPick: (key: Key) => void;
   testID: string;
+  closesPicker?: boolean;
 }) {
   return (
     <View accessibilityRole="radiogroup">
@@ -265,6 +271,7 @@ export function Choices<Key extends string>({
               onPress={() => onPick(one.key)}
               accessibilityRole="radio"
               accessibilityState={{ checked: one.key === on }}
+              nativeID={closesPicker ? PICKER_CHOICE : undefined}
               testID={`${testID}.${one.key}`}
             />
           ),
@@ -294,6 +301,8 @@ export function DatePair({
   firstRef,
   onPick,
   testID,
+  proposal,
+  linesQuiet = false,
   children,
 }: {
   label: string;
@@ -304,6 +313,8 @@ export function DatePair({
   firstRef?: RefObject<ViewInstance | null>;
   onPick: (mode: 'date' | 'time') => void;
   testID: string;
+  proposal?: ReactNode;
+  linesQuiet?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -359,13 +370,36 @@ export function DatePair({
     );
   };
 
+  const pairID = `${testID}.pair`;
+  const proposalID = `${testID}.proposal`;
+  const linesID = `${testID}.lines`;
+  const hasLines = Children.toArray(children).length > 0;
   return (
     <Labelled label={label}>
-      <View style={styles.pair}>
-        {slot('date')}
-        {slot('time')}
+      <View
+        style={styles.labelled}
+        experimental_accessibilityOrder={
+          proposal == null ? undefined : [pairID, linesID, proposalID]
+        }
+      >
+        <View style={styles.pair} nativeID={pairID}>
+          {slot('date')}
+          {slot('time')}
+        </View>
+        {(hasLines || proposal != null) && (
+          <View
+            style={styles.pairLines}
+            importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
+          >
+            {hasLines && <View nativeID={linesID}>{children}</View>}
+            {proposal != null && (
+              <View nativeID={proposalID} style={hasLines && styles.proposalAfterLines}>
+                {proposal}
+              </View>
+            )}
+          </View>
+        )}
       </View>
-      {children}
     </Labelled>
   );
 }
@@ -560,6 +594,7 @@ export function VenueFieldsView({
   onSuggestion,
   down,
   offer = null,
+  errorAttempt,
   nameError = null,
   addressError = null,
   nameRef,
@@ -567,6 +602,7 @@ export function VenueFieldsView({
   autoFocus = false,
   off = false,
   listInSight = false,
+  afterName,
   testID,
 }: {
   name: string;
@@ -578,6 +614,7 @@ export function VenueFieldsView({
   down: boolean;
   /** A venue chosen in another zone: Use it or Keep the event's. */
   offer?: { zone: string; keep: string; onUse: () => void; onKeep: () => void } | null;
+  errorAttempt?: unknown;
   nameError?: string | null;
   addressError?: string | null;
   nameRef?: RefObject<TextInputInstance | null>;
@@ -586,6 +623,7 @@ export function VenueFieldsView({
   off?: boolean;
   /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
   listInSight?: boolean;
+  afterName?: ReactNode;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -611,7 +649,13 @@ export function VenueFieldsView({
 
   return (
     <>
-      <EventField label={t('eventForm.venueName')} optional error={nameError}>
+      <EventField
+        label={t('eventForm.venueName')}
+        afterField={afterName}
+        optional
+        error={nameError}
+        errorAttempt={errorAttempt}
+      >
         <BoxField
           ref={nameRef}
           value={name}
@@ -629,6 +673,7 @@ export function VenueFieldsView({
         label={t('eventForm.venueAddress')}
         optional
         error={addressError}
+        errorAttempt={errorAttempt}
         help={down || below != null || offer != null ? undefined : t('eventForm.venueAddressHint')}
       >
         <BoxField
@@ -693,35 +738,24 @@ export function VenueFieldsView({
   );
 }
 
-/** sc-80918: the credit Stadia's terms and OpenStreetMap's licence ask for wherever their data shows, under the last suggestion and not one of them; each link is its own 48pt target and opens in the device's browser. */
+/** sc-141232: Google's logo under the last suggestion, neither a link nor a suggestion: a tap on it does nothing, and a screen reader reads Google Maps. */
 function AddressCredit({ testID }: { testID: string }) {
-  const { t } = useTranslation();
-  const link = (url: string, name: string, id: string) => (
-    <Pressable
-      accessibilityRole="link"
-      onPress={() => void Linking.openURL(url)}
-      style={({ pressed }) => [styles.creditLink, pressed && styles.pressed]}
-      testID={`${testID}.${id}`}
-    >
-      <Text size={13} weight="medium" style={styles.creditWords}>
-        {name}
-      </Text>
-    </Pressable>
-  );
-
   return (
     <>
       <RowRule inset={40} />
       <View style={styles.credit} testID={testID}>
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          ©{' '}
-        </Text>
-        {link(STADIA_ATTRIBUTION, t('eventForm.creditStadia'), 'stadia')}
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          {' '}
-          ©{' '}
-        </Text>
-        {link(OSM_COPYRIGHT, t('eventForm.creditOsm'), 'osm')}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={GOOGLE_MAPS_CREDIT.name}
+          testID={`${testID}.logo`}
+        >
+          <SvgXml
+            xml={GOOGLE_MAPS_LOGO}
+            width={GOOGLE_MAPS_CREDIT.width}
+            height={GOOGLE_MAPS_CREDIT.height}
+          />
+        </View>
       </View>
     </>
   );
@@ -730,6 +764,7 @@ function AddressCredit({ testID }: { testID: string }) {
 export function ArrivalNoteField({
   note,
   onNote,
+  errorAttempt,
   error = null,
   autoFocus = false,
   noteRef,
@@ -738,6 +773,7 @@ export function ArrivalNoteField({
 }: {
   note: string;
   onNote: (note: string) => void;
+  errorAttempt?: unknown;
   error?: string | null;
   autoFocus?: boolean;
   noteRef?: RefObject<TextInputInstance | null>;
@@ -751,6 +787,7 @@ export function ArrivalNoteField({
       label={t('eventForm.arrivalNote')}
       optional
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.arrivalNoteHint')}
     >
       <NoteBox
@@ -789,6 +826,7 @@ export function HostRows({
   refs,
   off = false,
   saysNone = false,
+  afterFirstName,
   onSaid,
   testID,
 }: {
@@ -800,6 +838,7 @@ export function HostRows({
   refs?: RefObject<Map<number, TextInputInstance>>;
   off?: boolean;
   saysNone?: boolean;
+  afterFirstName?: ReactNode;
   onSaid: (words: string) => void;
   testID: string;
 }) {
@@ -851,10 +890,23 @@ export function HostRows({
       {hosts.map((host, index) => {
         const error = errors[index] ?? null;
         const named = hostCalled(host, index, t);
+        const afterName = index === 0 ? afterFirstName : null;
+        const ids =
+          afterName == null
+            ? undefined
+            : {
+                head: `${testID}.head`,
+                name: `${testID}.name`,
+                afterName: `${testID}.afterName`,
+                moves: `${testID}.move`,
+                error: `${testID}.error`,
+              };
+        const order =
+          ids == null ? undefined : [ids.head, ids.name, ids.moves, ids.error, ids.afterName];
 
         return (
-          <View key={host.key} style={styles.host}>
-            <View style={styles.hostHead}>
+          <View key={host.key} style={styles.host} experimental_accessibilityOrder={order}>
+            <View nativeID={ids?.head} style={styles.hostHead}>
               <Text size={14} weight="semibold" style={styles.grow}>
                 {label(index + 1)}
               </Text>
@@ -868,7 +920,7 @@ export function HostRows({
               )}
             </View>
             <View style={styles.hostRow}>
-              <View style={styles.grow}>
+              <View nativeID={ids?.name} style={styles.grow}>
                 <BoxField
                   ref={(input) => {
                     remembered(inputs, host.key)(input);
@@ -893,7 +945,7 @@ export function HostRows({
                 />
               </View>
               {!kept && !off && (
-                <>
+                <View nativeID={ids?.moves} style={styles.hostMoves}>
                   <MoveButton
                     ref={remembered(ups, host.key)}
                     glyph="up"
@@ -908,10 +960,19 @@ export function HostRows({
                     off={index === hosts.length - 1}
                     onPress={() => apply(movedHost(hosts, index, 1, t))}
                   />
-                </>
+                </View>
               )}
             </View>
-            {error != null && <AlertLine text={error} />}
+            {error != null && (
+              <View nativeID={ids?.error}>
+                <AlertLine text={error} />
+              </View>
+            )}
+            {afterName != null && (
+              <View nativeID={ids?.afterName} style={styles.hostAfterName}>
+                {afterName}
+              </View>
+            )}
           </View>
         );
       })}
@@ -980,10 +1041,12 @@ export function TypeChoices({
   type,
   onPick,
   testID,
+  closesPicker = false,
 }: {
   type: EventType | null;
   onPick: (type: EventType) => void;
   testID: string;
+  closesPicker?: boolean;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
@@ -1009,6 +1072,7 @@ export function TypeChoices({
         on={type}
         onPick={onPick}
         testID={testID}
+        closesPicker={closesPicker}
       />
     </>
   );
@@ -1019,11 +1083,13 @@ export function CurrencyView({
   choices,
   refused,
   onPick,
+  closesPicker = false,
 }: {
   code: string;
   choices: readonly { code: string; name: string }[];
   refused: boolean;
   onPick: (code: string) => void;
+  closesPicker?: boolean;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
@@ -1053,6 +1119,7 @@ export function CurrencyView({
           on={code}
           onPick={onPick}
           testID="event.edit.currency"
+          closesPicker={closesPicker}
         />
       ) : (
         <View style={styles.none} testID="event.edit.currency.none">
@@ -1069,12 +1136,14 @@ export function CurrencyView({
 export function NameView({
   name,
   error,
+  errorAttempt,
   count,
   most,
   onName,
   nameRef,
 }: {
   name: string;
+  errorAttempt?: unknown;
   error: string | null;
   count: number;
   most: number;
@@ -1087,6 +1156,7 @@ export function NameView({
     <EventField
       label={t('eventForm.name')}
       error={error}
+      errorAttempt={errorAttempt}
       help={t('eventForm.nameCount', { count, most })}
     >
       <BoxField
@@ -1168,7 +1238,13 @@ export function CoverPhotoFields({
   count,
   most,
   describeError = null,
+  describeAttempt,
   describeRef,
+  whole = false,
+  guestsCanOpen = false,
+  onGuestsCanOpen = () => undefined,
+  switchRef,
+  changeRef,
   onChange,
   onRemove,
   off = false,
@@ -1180,7 +1256,14 @@ export function CoverPhotoFields({
   count: number;
   most: number;
   describeError?: string | null;
+  describeAttempt?: unknown;
   describeRef?: RefObject<TextInputInstance | null>;
+  /** There is more of the picture than its frame shows, so guests may be let open it (sc-203585). */
+  whole?: boolean;
+  guestsCanOpen?: boolean;
+  onGuestsCanOpen?: (on: boolean) => void;
+  switchRef?: RefObject<ViewInstance | null>;
+  changeRef?: RefObject<ViewInstance | null>;
   onChange: () => void;
   onRemove: () => void;
   off?: boolean;
@@ -1190,6 +1273,7 @@ export function CoverPhotoFields({
   return (
     <>
       <TextAction
+        ref={changeRef}
         label={t('eventCover.change')}
         glyph="camera"
         off={off}
@@ -1201,7 +1285,8 @@ export function CoverPhotoFields({
         label={t('eventCover.describe')}
         optional
         error={describeError}
-        help={t('eventCover.describeHint')}
+        errorAttempt={describeAttempt}
+        help={t(guestsCanOpen && whole ? 'eventCover.describeCardHint' : 'eventCover.describeHint')}
       >
         <BoxField
           ref={describeRef}
@@ -1217,6 +1302,27 @@ export function CoverPhotoFields({
       <Text size={13.5} weight="medium" style={[styles.secondary, styles.hint, styles.figures]}>
         {t('eventCover.describeCount', { count, most })}
       </Text>
+      {whole && (
+        <View style={styles.switchRow}>
+          <View style={styles.switchWords}>
+            <Text size={15} weight="semibold" accessible={false}>
+              {t('eventCover.guestsCanOpen')}
+            </Text>
+            <Hint words={t('eventCover.guestsCanOpenLine')} />
+          </View>
+          <OnOffSwitch
+            ref={switchRef}
+            on={guestsCanOpen}
+            words={{ on: t('eventCover.on'), off: t('eventCover.off') }}
+            label={t('eventCover.guestsCanOpen')}
+            hint={t('eventCover.guestsCanOpenLine')}
+            disabled={off}
+            steady
+            onChange={onGuestsCanOpen}
+            testID="event.edit.cover.guests"
+          />
+        </View>
+      )}
       <TextAction
         label={t('eventCover.remove')}
         removes
@@ -1357,6 +1463,8 @@ const styles = StyleSheet.create({
   },
   noteBoxLit: { paddingLeft: tokens.spacePillEnd, paddingRight: tokens.spaceMd, borderWidth: 2 },
   labelled: { gap: 7 },
+  pairLines: { gap: tokens.spaceXs },
+  proposalAfterLines: { marginTop: tokens.spaceLg - tokens.spaceXs },
   label: { lineHeight: 14 * 1.3 },
   hint: { lineHeight: 13.5 * 1.4 },
   said: { lineHeight: 14 * 1.45 },
@@ -1375,15 +1483,7 @@ const styles = StyleSheet.create({
   },
   selectWrong: { borderWidth: 2, borderColor: tokens.colorBroken, paddingLeft: 14 },
   offer: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxl },
-  credit: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingLeft: 40 },
-  creditSign: { color: tokens.colorInkSecondary },
-  creditLink: {
-    minWidth: tokens.sizeHitPhonePrimary,
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexShrink: 1,
-    justifyContent: 'center',
-  },
-  creditWords: { color: tokens.colorInkSecondary, textDecorationLine: 'underline' },
+  credit: { flexDirection: 'row', paddingLeft: 40, paddingTop: 10, paddingBottom: 5 },
   host: { gap: tokens.spaceHair },
   noHosts: {
     flexDirection: 'row',
@@ -1398,6 +1498,8 @@ const styles = StyleSheet.create({
   },
   hostHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  hostMoves: { flexDirection: 'row', gap: tokens.spaceSm },
+  hostAfterName: { marginTop: tokens.spaceLg - tokens.spaceHair },
   move: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,
@@ -1414,6 +1516,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  switchWords: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
   slider: { gap: tokens.spaceXxs },
   track: { height: tokens.sizeHit, justifyContent: 'center' },
   rail: { height: 6, borderRadius: 3, backgroundColor: tokens.colorNeutralFill },

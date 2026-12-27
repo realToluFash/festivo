@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, type RefObject, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { Glyph as LineGlyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -62,10 +64,12 @@ import {
   alertOf,
   lateArrival,
   openPanel,
+  switchOnline,
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { BACK_SIZE, serviceBackOf, serviceBackSize } from './serviceBack.ts';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
 import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
 import {
@@ -77,17 +81,23 @@ import {
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
 
-/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
+/** ?size= stands in for the device's text size on the title, the tabs and the ‹, ?lang=fr for their words (sc-126439, sc-135108). ?from=overview draws ‹ and the event page it opened from (sc-210803). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    size?: string;
+    lang?: string;
+    from?: string;
+  }>();
   const state = serviceStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
 
   return (
     <ServiceLead
-      key={`${state}:${size}:${language}`}
+      key={`${state}:${size}:${language}:${params.from ?? ''}`}
       start={state}
+      back={serviceBackOf(params.from, language)}
       size={size}
       language={language}
     />
@@ -151,10 +161,12 @@ export function HowItsGoingInRoom({
 
 function ServiceLead({
   start,
+  back,
   size,
   language,
 }: {
   start: ReturnType<typeof serviceStateOf>;
+  back: string | null;
   size: ReturnType<typeof undoSizeOf>;
   language: TabLanguage;
 }) {
@@ -169,6 +181,7 @@ function ServiceLead({
   const [said, setSaid] = useState(0);
   const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
+  const [round, setRound] = useState(0);
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
   const can: Can = { online: s.online, manage: s.manage };
@@ -194,19 +207,37 @@ function ServiceLead({
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const strip = <Strip online={s.online} refused={s.give == null ? s.refused : ''} />;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
+          accessibilityLabel={back ?? 'Back'}
           style={styles.back}
           testID="service.back"
         >
-          <Text size={15} weight="semibold" style={shared.accent}>
-            Back
-          </Text>
+          {back == null ? (
+            <Text size={BACK_SIZE} weight="semibold" style={shared.accent}>
+              Back
+            </Text>
+          ) : (
+            <View style={styles.backTo}>
+              {['‹', back].map((part) => (
+                <Text
+                  key={part}
+                  size={serviceBackSize(size, Platform.OS, fontScale)}
+                  weight="semibold"
+                  allowFontScaling={false}
+                  style={shared.accent}
+                >
+                  {part}
+                </Text>
+              ))}
+            </View>
+          )}
         </Pressable>
         <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
           <WholeTitle
@@ -216,24 +247,33 @@ function ServiceLead({
             testID="service.title"
           />
           <Text size={15} weight="medium" style={shared.secondary}>
-            {s.started ? `Mains · ${EVENT}` : EVENT}
+            {EVENT}
           </Text>
-          {upright && shown === 'service' && s.started && s.manage && (
-            <FireControls course="Mains" testPrefix="service" />
+          {!upright && strip}
+          {shown === 'service' && s.started && (
+            <FireControls
+              key={`${round}-${s.online}-${s.manage}`}
+              course="Mains"
+              number={s.summary.earlier.length + 1}
+              manage={s.manage}
+              online={s.online}
+              wide={wide}
+              testPrefix="service"
+            />
           )}
-          <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
+          {upright && strip}
           {s.runOut != null && !s.runOut.panel && (
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
         </View>
-        {upright && shown === 'service' && (
+        {(upright || wide) && shown === 'service' && (
           <ViewButtons
             current="going"
             onPick={(v) => {
               if (v !== 'going')
                 router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
             }}
-            upright
+            upright={upright}
             testPrefix="service"
           />
         )}
@@ -282,6 +322,7 @@ function ServiceLead({
             onPress={() => {
               setS(seed(start));
               setNote(null);
+              setRound((n) => n + 1);
             }}
             testID="service.demo.reset"
           />
@@ -292,7 +333,7 @@ function ServiceLead({
                 ...s,
                 online: !s.online,
                 refused: '',
-                runOut: s.runOut == null ? null : { ...s.runOut, refused: '' },
+                runOut: s.runOut == null ? null : switchOnline(s.runOut, !s.online),
               })
             }
             testID="service.demo.online"
@@ -901,7 +942,7 @@ function GiveSheet({
                     {c.inHand}
                   </Text>
                 </View>
-                <Glyph paths={PATHS.given} ink={tokens.colorAccentText} side={18} />
+                <LineGlyph name="arrow" ink={tokens.colorAccentText} size={18} weight={2.4} />
               </Pressable>
             ))
           )}
@@ -919,7 +960,9 @@ function GiveSheet({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
   kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   number: { fontVariant: ['tabular-nums'] },
@@ -968,7 +1011,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   refused: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },
   nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {

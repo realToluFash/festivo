@@ -11,6 +11,37 @@ export const REASON_MOST = 500;
 /** A day in the reader's own zone, as the page writes when an event ended. */
 export type DayWords = (at: string, year?: boolean) => string;
 
+/** Never on Enterprise (sc-150569): its guests go at the fixed 365 days, read only, and nothing is held back. One that left Enterprise with it Off reads `free` with no period. */
+export function isFixed(page: Pick<GuestDataRetentionPage, 'plan' | 'periodDays'>): boolean {
+  return page.plan === 'free' && page.periodDays != null;
+}
+
+/** What the fixed run takes from an event, in the words its row in the notice uses (sc-206777). */
+export function dueWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'guests' | 'staffing' | 'service' | 'door'>,
+): string {
+  const staff = event.staffing || event.service || event.door;
+  if (event.guests && staff) return t('guestData.dueBoth');
+
+  return staff ? t('guestData.dueStaff') : t('guestData.dueGuests');
+}
+
+/** That who recorded its arrivals goes, on the event's own row, since no other event's need be due (sc-210692). */
+export function doorWords(t: TFunction, event: Pick<RunEvent, 'door'>): string[] {
+  return event.door ? [t('guestData.doorGone')] : [];
+}
+
+/** How to keep the names in an event's service report, on its own row, or that it has no report (sc-207713). */
+export function reportWords(
+  t: TFunction,
+  event: Pick<RunEvent, 'service' | 'serviceReport'>,
+): string[] {
+  if (!event.service) return [];
+
+  return [t(event.serviceReport ? 'guestData.serviceReport' : 'guestData.noServiceReport')];
+}
+
 export function periodWords(t: TFunction, period: GuestDataPeriod | null): string {
   return period == null ? t('guestData.off') : t('guestData.days', { count: period });
 }
@@ -120,6 +151,12 @@ export function cardOf(
       }),
       step: null,
     };
+  if (isFixed(page))
+    return {
+      says: t('guestData.fixedSays', { period: periodWords(t, page.periodDays) }),
+      line: said ?? t('guestData.emailedLater'),
+      step: null,
+    };
   if (page.plan === 'free')
     return { says: t('guestData.lockedSays'), line: t('guestData.lockedLine'), step: 'contact' };
   if (page.periodDays == null)
@@ -141,7 +178,8 @@ export function guestDataRow(
   t: TFunction,
   page: GuestDataRetentionPage,
 ): { line: string; locked: boolean } {
-  if (page.plan === 'free') return { line: t('guestData.rowLocked'), locked: true };
+  if (page.plan === 'free' && !isFixed(page))
+    return { line: t('guestData.rowLocked'), locked: true };
   if (page.plan === 'left') {
     const period = periodWords(t, page.periodDays);
 

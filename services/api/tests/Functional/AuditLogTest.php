@@ -22,6 +22,8 @@ use App\Entity\BudgetMarkup;
 use App\Entity\Dish;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\Payer;
 use App\Entity\Quote;
@@ -52,6 +54,7 @@ use App\Tests\Double\SteppingClock;
 use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\DependencyFactory;
@@ -69,6 +72,8 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -556,6 +561,74 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPlanChangeUsesTheReadersPlanNames(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'organisation.plan_changed', $owner, '-15 minutes', changes: ['plan' => ['free', 'enterprise']]);
+        $this->signIn($owner);
+
+        foreach (['en' => 'Plan: Free', 'es' => 'Plan: Gratuito', 'fr' => "Forfait\u{00A0}: Gratuit", 'pt' => 'Plano: Gratuito'] as $locale => $from) {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'changes' => Type\vec(Type\string())], true))
+                ->coerce($this->send('GET', $this->path($organisation) . '?locale=' . $locale)['entries']);
+            $changes = Dict\pull($entries, static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['action']);
+
+            self::assertSame([$from . ' → Enterprise'], $changes['organisation.plan_changed']);
+        }
+    }
+
+    #[Test]
+    public function aCourseEditSaysItsServedAtTimeAndChooseByDateInTheReadersLanguage(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $event = new Event($entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation'), 'Gala', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $course = new MenuCourse($event, 'Starter', '19:00', 0);
+        $dish = new MenuDish($course, null, 'Jollof rice', null, [], [], 0);
+        $entityManager->persist($event);
+        $entityManager->persist($course);
+        $entityManager->persist($dish);
+        $this->signIn($owner);
+        $chooseBy = new DateTimeImmutable('+10 days', new DateTimeZone($event->getTimeZone()));
+        $this->send('PUT', Str\format('/api/events/%s/menu/courses/%s', $event->getId()->toRfc4122(), $course->getId()->toRfc4122()), ['name' => 'By hand', 'servedAt' => '19:30', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish->getId()->toRfc4122(), 'chooseBy' => $chooseBy->format('Y-m-d')]]);
+        self::assertResponseIsSuccessful();
+        $eventId = Uuid::v7();
+        $this->entry($organisation, 'menu.course_changed', $owner, '-7 hours', $eventId, 'Gala', 'By a start', ['chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-6 hours', $eventId, 'Gala', 'Set', ['chooseBy' => [null, '2027-03-15']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-5 hours', $eventId, 'Gala', 'Removed', ['chooseBy' => ['2027-03-15', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-4 hours', $eventId, 'Gala', 'Served later', ['servedAt' => ['19:30', '20:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-3 hours', $eventId, 'Gala', 'Served from none', ['servedAt' => [null, '19:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-2 hours', $eventId, 'Gala', 'Served to none', ['servedAt' => ['19:30', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-90 minutes', $eventId, 'Gala', 'Renamed', ['name' => ['Starter', 'Renamed'], 'servedAt' => ['19:30', '20:30'], 'chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-1 hour', $eventId, 'Gala', 'Unshown', ['answer' => ['choose', 'same'], 'skippable' => [false, true], 'ownItems' => [[], ['Cake']], 'default' => [null, ['Jollof', null, []]]]);
+
+        $this->signIn($owner);
+        $read = function () use ($organisation): array {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($this->list($organisation, [])['entries']);
+
+            return Dict\pull(Vec\filter($entries, static fn (array $entry): bool => 'menu.course_changed' === $entry['action']), static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['what']);
+        };
+        $changes = $read();
+
+        self::assertSame(['Name: Starter → By hand', 'Served at: 19:00 → 19:30', 'Choose by: None → ' . $chooseBy->format('M j, Y')], $changes['Changed the course By hand'], 'what the course editor records, read back');
+        self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By a start'], 'the date a start moved (sc-165832)');
+        self::assertSame(['Choose by: None → Mar 15, 2027'], $changes['Changed the course Set']);
+        self::assertSame(['Choose by: Mar 15, 2027 → None'], $changes['Changed the course Removed']);
+        self::assertSame(['Served at: 19:30 → 20:30'], $changes['Changed the course Served later']);
+        self::assertSame(['Served at: None → 19:30'], $changes['Changed the course Served from none']);
+        self::assertSame(['Served at: 19:30 → None'], $changes['Changed the course Served to none']);
+        self::assertSame(['Name: Starter → Renamed', 'Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course Renamed']);
+        self::assertSame([], $changes['Changed the course Unshown'], 'how guests answer, skipping, own items and the default gain no line');
+
+        $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
+        $exported = Dict\pull(Vec\filter($rows, static fn (array $row): bool => 'menu.course_changed' === $row['action']), static fn (array $row): ?string => $row['changes'], static fn (array $row): string => (string) $row['what']);
+        self::assertSame('Name: Starter → Renamed; Served at: 19:30 → 20:30; Choose by: Mar 15, 2027 → Mar 14, 2027', $exported['Changed the course Renamed']);
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame(["Date limite de choix\u{00A0}: 15 mars 2027 → 14 mars 2027"], $french['A modifié le service By a start du menu']);
+    }
+
+    #[Test]
     public function aBillingStatusChangeReadsInTheStatusesWordsInTheLogAndItsExport(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
@@ -699,6 +772,76 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCreditsEntrySaysHowManyWithItsBalanceAndReasonsOnScreenAndInTheFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $credits = static fn (int $credits, int $before, int $after, ?string $declinedBecause = null): array => [
+            'credits' => [null, $credits],
+            'balance' => [$before, $after],
+            'reason' => [null, 'Goodwill, ticket 4244'],
+            ...(null === $declinedBecause ? [] : ['declinedBecause' => [null, $declinedBecause]]),
+            'askedBy' => [null, 'Ana Lima'],
+            'decidedBy' => [null, 'Ada Okafor'],
+            'creditLine' => [null, 'used:whatsapp:2026-12-09'],
+        ];
+        $this->entry($organisation, 'organisation.credits_granted', $owner, '-20 minutes', changes: $credits(500, 96, 596));
+        $this->entry($organisation, 'organisation.credits_grant_asked', $owner, '-19 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_grant_approved', $owner, '-18 minutes', changes: $credits(15_000, 96, 15_096));
+        $this->entry($organisation, 'organisation.credits_grant_declined', $owner, '-17 minutes', changes: $credits(15_000, 96, 96, 'Too many at once'));
+        $this->entry($organisation, 'organisation.credits_grant_withdrawn', $owner, '-16 minutes', changes: $credits(12_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credited_back', $owner, '-15 minutes', changes: $credits(400, 96, 496));
+        $this->entry($organisation, 'organisation.credits_credit_back_asked', $owner, '-14 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credit_back_approved', $owner, '-13 minutes', changes: $credits(15_000, 0, 0));
+        $this->entry($organisation, 'organisation.credits_credit_back_declined', $owner, '-12 minutes', changes: $credits(15_000, 96, 96, 'Not failed'));
+        $this->entry($organisation, 'organisation.credits_credit_back_withdrawn', $owner, '-11 minutes', changes: $credits(1, 96, 96));
+
+        $this->signIn($owner);
+        $onlyCredits = static fn (array $entries): array => Vec\values(Vec\filter($entries, static fn (array $entry): bool => Str\starts_with(Type\string()->coerce($entry['action']), 'organisation.credits_')));
+        $read = fn (): array => $onlyCredits(Vec\reverse(Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string()), 'recorded' => Type\vec(Type\shape(['label' => Type\string(), 'value' => Type\string()]))], true))->coerce($this->send('GET', $this->path($organisation))['entries'])));
+        $entries = $read();
+        $rows = static fn (array $entry): array => Vec\map($entry['recorded'], static fn (array $row): string => $row['label'] . ': ' . $row['value']);
+
+        self::assertSame([
+            'Granted 500 credits',
+            'Asked for a grant of 15,000 credits, awaiting approval',
+            'Approved a grant of 15,000 credits',
+            'Declined a grant of 15,000 credits',
+            'Withdrew a grant of 12,000 credits',
+            'Gave 400 credits back for failed messages',
+            'Asked for a credit back of 15,000 credits for failed messages, awaiting approval',
+            'Approved a credit back of 15,000 credits for failed messages',
+            'Declined a credit back of 15,000 credits for failed messages',
+            'Withdrew a credit back of 1 credit for failed messages',
+        ], Vec\map($entries, static fn (array $entry): string => $entry['what']), 'entries recorded as sc-147455 records them read from their amount, one credit in the singular');
+        self::assertSame([
+            ['Balance 96 → 596'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 15,096'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 496'],
+            ['Balance 96, unchanged'],
+            ['Balance 0 → 0'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+        ], Vec\map($entries, static fn (array $entry): array => $entry['changes']), 'moved or unchanged follows the action, never Credits: None →');
+        self::assertSame(['Reason: Goodwill, ticket 4244'], $rows($entries[0]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Too many at once'], $rows($entries[3]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Not failed'], $rows($entries[8]));
+
+        $jsonl = $onlyCredits(Vec\reverse(Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)))));
+        self::assertSame(['Declined a grant of 15,000 credits', 'Balance 96, unchanged; Reason: Goodwill, ticket 4244; Declined because: Too many at once'], [$jsonl[3]['what'], $jsonl[3]['changes']]);
+        self::assertSame(['Granted 500 credits', 'Balance 96 → 596; Reason: Goodwill, ticket 4244'], [$jsonl[0]['what'], $jsonl[0]['changes']]);
+        self::assertStringNotContainsString('WhatsApp', Json\encode($jsonl), 'a credit back names no line');
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame('A refusé l’octroi de 15' . "\u{202F}" . '000 crédits', $french[3]['what']);
+        self::assertSame(['Solde 96, inchangé'], $french[3]['changes']);
+        self::assertSame('A retiré sa demande de restitution de 1 crédit pour des messages en échec', $french[9]['what']);
+    }
+
+    #[Test]
     public function anExportFilteredByAnotherOrganisationsEventOrPersonIsRefusedAndNamesNothing(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
@@ -754,6 +897,89 @@ final class AuditLogTest extends ApiTestCase
         $exported = Vec\filter($this->entries($organisation), static fn (AuditEntry $entry): bool => AuditType::EXPORTED === $entry->getAction());
         self::assertCount(2, $exported);
         self::assertSame([null, 10_001], Iter\last($exported)?->getChanges()['rows']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function formats(): iterable
+    {
+        yield 'CSV' => ['csv'];
+        yield 'JSON Lines' => ['jsonl'];
+    }
+
+    #[Test]
+    #[DataProvider('formats')]
+    public function aPreparedExportHoldsExactlyTheEntriesItCountedThoughOthersShareItsSecond(string $format): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $admin = $this->member('julien@ire.events', 'Julien Moreau');
+        $this->join($organisation, $admin, SeededRole::Admin);
+        $byOwner = Iter\count(Vec\filter($this->entries($organisation), static fn (AuditEntry $entry): bool => AuditType::isListed($entry->getAction()) && true === $entry->getActorId()?->equals($owner->getId())));
+        $this->bulk($organisation, $owner, 9_999 - $byOwner);
+        $asked = new DateTimeImmutable('2026-12-26T10:00:00Z');
+        self::mockTime($asked);
+        $this->entry($organisation, 'event.updated', $owner, '2026-12-26T10:00:00Z', target: 'First in the second');
+        $this->entry($organisation, 'event.updated', $owner, '2026-12-26T10:00:00Z', target: 'Second in the second');
+        $this->entry($organisation, 'event.updated', $admin, '2026-12-26T09:59:00Z', target: 'Outside the filter');
+        $this->signIn($owner);
+        $recorded = 0;
+        self::serviceById('event_dispatcher', EventDispatcherInterface::class)->addListener(KernelEvents::RESPONSE, function () use ($organisation, $owner, &$recorded): void {
+            self::service(EntityManagerInterface::class)->getConnection()->executeStatement("UPDATE audit_entries SET occurred_at = '2026-12-26 10:00:00' WHERE action = :action", ['action' => AuditType::EXPORTED]);
+
+            foreach (['2026-12-26T10:00:00Z' => 'Late in the second', '2026-12-26T10:00:01Z' => 'A second later', '2026-12-26T09:59:58Z' => 'Stamped before, saved after'] as $at => $target) {
+                $this->entry($organisation, 'event.updated', $owner, $at, target: $target);
+                ++$recorded;
+            }
+        });
+
+        $this->client->request('POST', $this->path($organisation, 'exports'), server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['format' => $format, 'person' => $owner->getId()->toRfc4122()]));
+
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame(3, $recorded);
+        $answered = Type\shape(['id' => Type\string(), 'count' => Type\int()], true)->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame(10_001, $answered['count']);
+        $own = Iter\first(Vec\filter($this->entries($organisation), static fn (AuditEntry $entry): bool => AuditType::EXPORTED === $entry->getAction())) ?? self::fail('no export entry');
+        self::assertSame([null, 10_001], $own->getChanges()['rows']);
+
+        $this->signIn($owner);
+        $this->client->request('POST', $this->path($organisation, 'exports/' . $answered['id'] . '/download'));
+        self::assertResponseStatusCodeSame(200);
+        $file = $this->client->getInternalResponse()->getContent();
+        self::assertCount('csv' === $format ? 10_002 : 10_001, Str\split(Str\trim($file), "\n"));
+        self::assertSame(1, \substr_count($file, 'First in the second'));
+        self::assertSame(1, \substr_count($file, 'Second in the second'));
+
+        foreach (['Outside the filter', 'Late in the second', 'A second later', 'Stamped before, saved after', AuditType::EXPORTED] as $left) {
+            self::assertStringNotContainsString($left, $file);
+        }
+
+        self::assertSame(0, self::service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT COUNT(*) FROM audit_export_pages'), 'what it kept goes once its file is made');
+    }
+
+    #[Test]
+    public function anExportWhoseKeptEntriesAreNotAllThereMakesNoFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $export = $this->preparing($organisation, $owner, 2, new DateTimeImmutable('-1 hour'));
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement('DELETE FROM audit_export_pages');
+
+        self::service(AuditExports::class)->prepare($export);
+
+        self::assertSame([AuditExportStatus::Failed, 3], $this->triesOf($export));
+        self::assertNull($export->getFileKey());
+    }
+
+    #[Test]
+    public function anExportOneOfWhoseEntriesWasDeletedAfterItWasCountedMakesNoFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'event.updated', $owner, '-2 hours', target: 'Deleted after the count');
+        $export = $this->preparing($organisation, $owner, 2, new DateTimeImmutable('-1 hour'));
+        self::assertSame(1, self::service(EntityManagerInterface::class)->getConnection()->executeStatement("DELETE FROM audit_entries WHERE action = 'event.updated'"));
+
+        self::service(AuditExports::class)->prepare($export);
+
+        self::assertSame([AuditExportStatus::Failed, 3], $this->triesOf($export));
+        self::assertNull($export->getFileKey());
     }
 
     #[Test]
@@ -865,7 +1091,7 @@ final class AuditLogTest extends ApiTestCase
         $export = $this->preparing($organisation, $owner, 0, null, askedAt: $asked);
         $clock = new SteppingClock($asked, 'PT1S', static function (int $reading, DateTimeImmutable $now) use ($export): void {
             if (2 === $reading) {
-                self::service(AuditExportRepository::class)->claimReady($export, 'audit-exports/the-other-try.csv', $now);
+                self::service(AuditExportRepository::class)->claimReady($export, 1, 'audit-exports/the-other-try.csv', $now);
             }
         });
 
@@ -883,7 +1109,8 @@ final class AuditLogTest extends ApiTestCase
         $asked = new DateTimeImmutable('2026-11-20T10:00:00Z');
         self::mockTime($asked);
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
-        $export = $this->preparing($organisation, $owner, 1, $asked, ['type' => 'not.a.type']);
+        $export = $this->preparing($organisation, $owner, 1, $asked);
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement('DELETE FROM audit_export_pages');
         $logger = new RecordingLogger();
 
         self::mockTime($asked->modify('+5 minutes'));
@@ -937,10 +1164,10 @@ final class AuditLogTest extends ApiTestCase
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
         $this->entry($organisation, 'event.updated', $owner, '2026-11-09T12:00:00Z', target: 'the 10th in Kiritimati, the 9th in UTC');
         $this->entry($organisation, 'event.updated', $owner, '2026-11-10T12:00:00Z', target: 'the 11th in Kiritimati, the 10th in UTC');
-        $this->entry($organisation, 'event.updated', $owner, '2026-11-10T09:30:00Z', target: 'recorded after it was asked');
         $asked = new DateTimeImmutable('2026-11-10T09:00:00Z');
         self::mockTime($asked);
         $export = $this->preparing($organisation, $owner, 1, $asked, ['from' => '2026-11-10', 'to' => '2026-11-10'], 'Pacific/Kiritimati', $asked, 'jsonl');
+        $this->entry($organisation, 'event.updated', $owner, '2026-11-09T12:00:00Z', target: 'recorded after it was asked');
         $user = self::service(EntityManagerInterface::class)->find(User::class, $owner->getId()) ?? self::fail('gone');
         $user->setTimezone('UTC');
         self::service(EntityManagerInterface::class)->flush();
@@ -1119,9 +1346,7 @@ final class AuditLogTest extends ApiTestCase
         $entityManager = self::service(EntityManagerInterface::class);
         $organisation = $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('gone');
         $by = $entityManager->find(User::class, $by->getId()) ?? self::fail('gone');
-        $export = new AuditExport($organisation, $by, new DateTimeImmutable(), 'csv', [], 0, 'en', 'Africa/Lagos');
-        $entityManager->persist($export);
-        $entityManager->flush();
+        $export = $this->preparing($organisation, $by, 0, null);
 
         \gc_collect_cycles();
         $before = \memory_get_usage();
@@ -1137,7 +1362,7 @@ final class AuditLogTest extends ApiTestCase
         $files = self::service(PreparedFiles::class);
         $bytes = 0;
 
-        foreach ($files->chunks(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by)) as $chunk) {
+        foreach ($files->chunks(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by), 'audit.export_expired') as $chunk) {
             $bytes += Str\Byte\length($chunk);
         }
 
@@ -1148,15 +1373,19 @@ final class AuditLogTest extends ApiTestCase
     private function preparing(Organisation $organisation, User $by, int $attempts, ?DateTimeImmutable $workedAt, array $filters = [], string $zone = 'Africa/Lagos', ?DateTimeImmutable $askedAt = null, string $format = 'csv'): AuditExport
     {
         $entityManager = self::service(EntityManagerInterface::class);
+        $id = Uuid::v7();
+        $asked = $askedAt ?? $workedAt ?? new DateTimeImmutable();
+        $filter = self::service(AuditFilters::class)->asked($organisation->getId(), $filters, new DateTimeZone($zone), $asked);
         $export = new AuditExport(
             $entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('gone'),
             $entityManager->find(User::class, $by->getId()) ?? self::fail('gone'),
-            $askedAt ?? $workedAt ?? new DateTimeImmutable(),
+            $asked,
             $format,
             $filters,
-            AuditExports::AT_ONCE + 1,
+            self::service(AuditExportRepository::class)->keepMatching($id, $filter, 0, AuditExports::AT_MOST),
             'en',
             $zone,
+            $id,
         );
         $entityManager->persist($export);
         $entityManager->flush();

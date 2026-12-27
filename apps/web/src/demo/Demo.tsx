@@ -26,18 +26,26 @@ import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
+import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
+import { DeleteAccountPage } from './DeleteAccountPage.tsx';
+import { DELETE_PAGES, GONE_BY } from './deleteAccount.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
 import { CONTRACT_PAGES } from './contract.ts';
 import { AllCredits } from './Credits.tsx';
 import { CREDITS_PAGES } from './credits.ts';
 import { StaffContract } from './StaffContract.tsx';
+import { SupportBilling } from './SupportBilling.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
+import { CoverChoice } from './CoverChoice.tsx';
+import { COVER_STATES, coverHref } from './coverChoice.ts';
 import { LimitReached } from './LimitReached.tsx';
 import { ReadOnly } from './ReadOnly.tsx';
 import { LIMIT_PAGES } from './limitReached.ts';
+import { PlanLock } from './PlanLock.tsx';
+import { PLAN_LOCK_PAGES } from './planLock.ts';
 import { READ_ONLY_PAGES } from './readOnly.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
@@ -46,6 +54,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
+import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -59,6 +68,10 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { OVERVIEW_PAGES } from './overviewAnswers.ts';
+import { SEAT_PAGES } from './seatAssistSeed.ts';
+import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
+import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -71,6 +84,8 @@ import { SeatingPage } from './Seating.tsx';
 import { SEATING_PAGES } from './seating.ts';
 import { SchedulePage } from './Schedule.tsx';
 import { SCHEDULE_PAGES } from './schedule.ts';
+import { StartSchedulePage } from './StartSchedule.tsx';
+import { START_PAGES } from './startSchedule.ts';
 import { GetBackInBoard } from './GetBackIn.tsx';
 import { GuestPage } from './Guest.tsx';
 import { WalletPassPage } from './Wallet.tsx';
@@ -86,7 +101,10 @@ import { GUEST_PAGES } from './guest.ts';
 import { LINK_CARD_PAGES } from './linkCard.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
+import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
+import { GUEST_CARD_PAGES } from './guestCard.ts';
+import { GUEST_COVER_PAGES } from './guestCover.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
 import { GUEST_TABLE_PAGES } from './guestTable.ts';
@@ -109,6 +127,8 @@ import { SHEET_PAGES, STATION_PAGES } from './kitchenSheet.ts';
 import { MenuPage } from './MenuServed.tsx';
 import { MENU_PAGES } from './menuServed.ts';
 import { COURSES_PAGES } from './menuCourses.ts';
+import { MENU_COSTS_PAGES } from './menuCosts.ts';
+import { CostsPage } from './MenuCosts.tsx';
 import { PICKS_PAGES } from './seePicks.ts';
 import { PARTY_PAGES } from './mealParty.ts';
 import { MEAL_PAGES } from './mealStep.ts';
@@ -116,8 +136,14 @@ import { MenuLibraryPage } from './MenuLibrary.tsx';
 import { LIBRARY_PAGES } from './menuLibrary.ts';
 import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
-import { LEGAL_PAGES } from './legal.ts';
+import { LEGAL_PAGES, REFUND_PAGES } from './legal.ts';
+import { FrontPage } from './FrontPage.tsx';
 import { FrontPricing } from './FrontPricing.tsx';
+import { FRONT_PAGES } from './frontPage.ts';
+import { PreviewReset, PreviewSignIn } from './PreviewSignIn.tsx';
+import { PREVIEW_SIGN_IN_PAGES } from './previewSignIn.ts';
+import { SignUpClosed } from './SignUpClosed.tsx';
+import { CLOSED_PAGES } from './signUpClosed.ts';
 import { PricingPage } from './Pricing.tsx';
 import { PRICING_PAGES } from './pricing.ts';
 import { NewAccountBoard } from './NewAccount.tsx';
@@ -130,9 +156,12 @@ import { SERVICE_STATES, SERVICE_STATE_WHAT } from './howItsGoing.ts';
 import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
+import { ServiceInEventPage } from './ServiceInEvent.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { ReplyReceipt } from './ReplyReceipt.tsx';
+import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
 import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
@@ -146,11 +175,15 @@ import { SHIFT_CLOCK_PAGES } from './shiftClock.ts';
 import { BRIEFING_PAGES, NOTICE_PAGES } from './briefing.ts';
 import { RosterPage } from './Roster.tsx';
 import { ROSTER_PAGES } from './roster.ts';
+import { RosterPastePage } from './RosterPaste.tsx';
+import { ROSTER_PASTE_PAGES } from './rosterPaste.ts';
 import { JOBS_PAGES } from './shifts.ts';
 import { RunViewPage } from './RunView.tsx';
 import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
 import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
+import { CREW_PAGES } from './crewLinks.ts';
+import { CrewPageRoute, CrewPreviewRoute } from './CrewPage.tsx';
 import { CUE_PAGES } from './cueLinks.ts';
 import { TEXT_ME_PAGES } from './textMe.ts';
 import { RUN_PAGES } from './runView.ts';
@@ -158,6 +191,14 @@ import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
+import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
+import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
+import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
+import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
+import { SUPPORT_CANCELLATION_PAGES } from './supportCancellation.ts';
+import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
+import { SUPPORT_SWITCH_PAGES } from './supportSwitch.ts';
+import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -177,6 +218,7 @@ import { CANT_PAGES } from './cantMakeIt.ts';
 import { REDEEM_PAGES } from './redeem.ts';
 import { StaffSignIn } from './StaffSignIn.tsx';
 import { STAFF_SIGN_IN_PAGES } from './staffSignIn.ts';
+import { PRIVACY_LINK_PAGES } from './privacyLink.ts';
 import { Settings } from './Settings.tsx';
 import { SETTINGS_PAGES } from './settings.ts';
 import { SIGN_IN_RULES_PAGES } from './signInRules.ts';
@@ -199,9 +241,11 @@ import { DECIDE_PAGES } from './decide.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
+import { COSTS_PAGES } from './whatItCosts.ts';
 import { SHARE_PAGES } from './share.ts';
 import { ShareRecipient } from './ShareRecipient.tsx';
 import { STAFF_RATES_PAGES } from './staffRates.ts';
+import { TEMPLATE_LIST_PAGES } from './templateList.ts';
 import { TEMPLATES_PAGES } from './templates.ts';
 import { Today } from './Today.tsx';
 import { SEARCH_PAGES, searchStart, searchStateOf } from './search.ts';
@@ -209,22 +253,27 @@ import { TwoFactorBoard } from './TwoFactor.tsx';
 import { LinkCard } from './LinkCard.tsx';
 import { Unsubscribe } from './Unsubscribe.tsx';
 import { UNSUBSCRIBE_PAGES } from './unsubscribe.ts';
+import { StartFailed } from './StartFailed.tsx';
+import { START_FAILED_PAGES } from './startFailed.ts';
 import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
 import {
+  backIn,
+  emailLineOnLeave,
+  fieldLines,
   type FieldLines,
   GET_BACK_IN_PAGES,
+  lineAfterTyping,
   LOCK_MS,
   NEW_ACCOUNT_PAGES,
-  SAMPLE,
-  TWO_FACTOR_PAGES,
-  WAYS_IN_PAGES,
-  backIn,
-  fieldLines,
   refuse,
+  SAMPLE,
   timeOfDay,
+  TWO_FACTOR_PAGES,
   twoFactorAt,
+  WAYS_IN_PAGES,
+  withLine,
 } from './rules.ts';
 import './demo.css';
 
@@ -272,6 +321,11 @@ const SIGN_IN_STATES: { key: string; name: string; notice?: SignInNotice; fillsE
     key: 'signed-out',
     name: 'You were signed out',
     notice: { title: 'You were signed out', body: 'Sign in again to carry on.' },
+  },
+  {
+    key: 'being-deleted',
+    name: 'Signing in to an account being deleted (sc-206806)',
+    notice: { title: 'This account is being deleted.', body: `It will be gone by ${GONE_BY}.` },
   },
   {
     key: 'code-timed-out',
@@ -340,14 +394,20 @@ export default function Demo() {
       />
       <Route path="sign-in" element={<SignInBoard />} />
       <Route path="create-account" element={<NewAccountBoard />} />
+      <Route path="delete-account" element={<DeleteAccountPage />} />
       <Route path="get-back-in" element={<GetBackInBoard />} />
       <Route path="two-factor" element={<TwoFactorBoard />} />
       <Route path="ways-in" element={<WaysInBoard />} />
       <Route path={BREAK_GLASS_PATH.replace('/demo/', '')} element={<BreakGlass />} />
       <Route path="terms" element={<LegalPage doc="terms" />} />
       <Route path="privacy" element={<LegalPage doc="privacy" />} />
+      <Route path="refund-policy" element={<LegalPage doc="refund-policy" />} />
       <Route path="pricing" element={<PricingPage />} />
       <Route path="front-pricing" element={<FrontPricing />} />
+      <Route path="front-page" element={<FrontPage />} />
+      <Route path="sign-up-closed" element={<SignUpClosed />} />
+      <Route path="preview-sign-in" element={<PreviewSignIn />} />
+      <Route path="preview-reset" element={<PreviewReset />} />
       {/* Kept so a link to /demo/signed-in opens Today rather than the not-found page. */}
       <Route path="signed-in" element={<Navigate to="/demo/today" replace />} />
       <Route path="today" element={<Today />} />
@@ -368,18 +428,25 @@ export default function Demo() {
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
       <Route path="events/:id/menu" element={<MenuPage />} />
+      <Route path="events/:id/menu/costs" element={<CostsPage />} />
       <Route path="events/:id/staff" element={<Navigate to="roster" replace />} />
       <Route path="events/:id/staff/stations" element={<StationsPage />} />
       <Route path="events/:id/staff/roster" element={<RosterPage />} />
+      <Route path="events/:id/staff/roster/paste" element={<RosterPastePage />} />
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
+      <Route path="events/:id/service" element={<ServiceInEventPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
+      <Route path="events/:id/schedule/start-from" element={<StartSchedulePage />} />
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
+      <Route path="events/:id/schedule/crew" element={<CrewPreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="events/:id/assistant" element={<AssistantAreas />} />
+      <Route path="events/:id/assistant/budget" element={<BudgetAssistant />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
+      <Route path="crew" element={<CrewPageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
       <Route path="calendar" element={<Calendar />} />
       <Route path="consultations" element={<Consultations />} />
@@ -427,9 +494,12 @@ export default function Demo() {
       <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
       <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
       <Route path="support/contract" element={<StaffContract />} />
+      <Route path="support/billing" element={<SupportBilling />} />
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="cover-choice" element={<CoverChoice />} />
+      <Route path="plan-lock" element={<PlanLock />} />
       <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
       <Route path="people" element={<People />} />
@@ -444,6 +514,7 @@ export default function Demo() {
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
+      <Route path="start-failed" element={<StartFailed />} />
       <Route path="link-card" element={<LinkCard />} />
       <Route path="guest" element={<GuestPage />} />
       <Route path="wallet-pass" element={<WalletPassPage />} />
@@ -461,6 +532,7 @@ export default function Demo() {
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -490,6 +562,7 @@ const PAGE_IDS = [
   '37',
   '27',
   '41',
+  '190493',
 ] as const;
 
 type PageId = (typeof PAGE_IDS)[number];
@@ -544,6 +617,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="26" title="26 · Foundation">
           <h3>Search in A · Command palette (sc-39534) · desktop</h3>
           <BoardPages pages={SEARCH_PAGES} />
+          <h3>
+            When the web cannot start: Soirely could not open, and Try again (sc-162066) · desktop,
+            phone and 320 px
+          </h3>
+          <BoardPages pages={START_FAILED_PAGES} />
         </DemoPage>
 
         <DemoPage id="31221" title="31221 · Enquiries">
@@ -587,6 +665,13 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CALENDAR_PAGES} />
           <h3>Create an organisation in B · A short walk · desktop</h3>
           <BoardPages pages={CREATE_PAGES} />
+          <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
+          <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
+          <h3>
+            A press that did not accept the Terms founds nothing, and asks again · sc-158263 ·
+            desktop and 320 px
+          </h3>
+          <BoardPages pages={TERMS_REFUSED_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -597,6 +682,10 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_CHANGE_PAGES} />
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PARTY_PAGES} />
+          <h3>
+            A household answers together, on the guest’s page · sc-5223 · phone, tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_HOUSEHOLD_PAGES} />
           <h3>
             An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and
             desk
@@ -609,6 +698,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>The guest’s page on the event’s day · sc-24381 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_DAY_PAGES} />
           <h3>
+            Names and details over any cover, on the guest’s page · sc-203779 · 320, phone, tablet
+            portrait, tablet landscape and desk
+          </h3>
+          <BoardPages pages={GUEST_COVER_PAGES} />
+          <h3>
             Your table on the guest’s page (sc-4022) · phone, tablet portrait, tablet landscape and
             desk
           </h3>
@@ -618,6 +712,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             tablet landscape and desk
           </h3>
           <BoardPages pages={WALLET_PAGES} />
+          <h3>
+            The hosts’ own invitation card, opened whole from the guest’s page · sc-203585 · phone,
+            tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_CARD_PAGES} />
           <h3>A guest’s link in a chat: its card (sc-89272) · WhatsApp at a phone’s width</h3>
           <BoardPages pages={LINK_CARD_PAGES} />
         </DemoPage>
@@ -646,8 +745,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           </h3>
           <BoardPages pages={SHEET_A_PAGES} />
           <h3>
-            Import guests from a spreadsheet: File, Columns, Fix rows, Create · sc-3781 · desktop,
-            and a web window down to 320 px
+            Import guests from a spreadsheet or a pasted list: File, Columns, Fix rows, Create ·
+            sc-3781, sc-171854 · desktop, and a web window down to 320 px
           </h3>
           <BoardPages pages={IMPORT_PAGES} />
         </DemoPage>
@@ -658,6 +757,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             320 px (tweaks: &amp;format=fr or pt for the allergen names, &amp;budget=no)
           </h3>
           <BoardPages pages={COURSES_PAGES} />
+          <h3>
+            Costs, the whole menu priced in one sitting · sc-164045 · desktop, and a web window down
+            to 320 px
+          </h3>
+          <BoardPages pages={MENU_COSTS_PAGES} />
           <h3>
             See picks, Choose for them and Choose who gets it · sc-3909 · desktop, and a web window
             down to 320 px
@@ -695,6 +799,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="33" title="33 · Run of show">
           <h3>Building the schedule, a table per place (sc-3893) · desktop and 40rem</h3>
           <BoardPages pages={SCHEDULE_PAGES} />
+          <h3>
+            Start from an earlier schedule, with how long each part really ran (sc-206154) ·
+            desktop, and 320 px in English and French
+          </h3>
+          <BoardPages pages={START_PAGES} />
           <h3>The run view: expected times, how far behind, fixed times (sc-1404) · desktop</h3>
           <BoardPages pages={RUN_PAGES} />
           <h3>The night: Done, Skip and Start now, even with no signal (sc-3895) · desktop</h3>
@@ -713,6 +822,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           </h3>
           <BoardPages pages={CUE_PAGES} />
           <h3>
+            Everyone working the event sees the whole running order at one link (sc-212706) · phone
+            first, tablet and desk
+          </h3>
+          <BoardPages pages={CREW_PAGES} />
+          <h3>
             The person speaking gets a text when they’re nearly on (sc-14611) · phone first, tablet
             and desk
           </h3>
@@ -722,6 +836,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="34" title="34 · Staffing">
           <h3>The roster: who works the event, without making them members (sc-3906) · desktop</h3>
           <BoardPages pages={ROSTER_PAGES} />
+          <h3>Paste a list: the crew’s message onto the roster in one go (sc-209812) · desktop</h3>
+          <BoardPages pages={ROSTER_PASTE_PAGES} />
           <h3>
             The briefing: house rules and everyone’s shift, sent with one tap (sc-3917) · desktop
             and narrow web
@@ -766,6 +882,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={TEAM_PAGES} />
           <h3>Service · How it’s going (sc-34107) · desktop</h3>
           <BoardPages pages={HOW_ITS_GOING_PAGES} />
+          <h3>Service · the Show switch in a narrow desk window (sc-159873) · desktop</h3>
+          <BoardPages pages={SHOW_PAGES} />
           <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
           <BoardPages pages={ROOM_PAGES} />
           <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
@@ -793,8 +911,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PAYERS_PAGES} />
           <h3>Against plan · desktop and A4</h3>
           <BoardPages pages={PLAN_PAGES} />
+          <h3>What it costs, on the event’s Reports (sc-106) · desktop</h3>
+          <BoardPages pages={COSTS_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
+          <BoardPages pages={TEMPLATE_LIST_PAGES} />
           <h3>Staff rates · desktop</h3>
           <BoardPages pages={STAFF_RATES_PAGES} />
           <h3>What a decision costs, in Add guest · desktop</h3>
@@ -827,6 +948,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={SETTINGS_PAGES} />
           <h3>Your account in B · Summary first · desktop</h3>
           <BoardPages pages={ACCOUNT_PAGES} />
+          <h3>Delete your account (sc-206806) · Your account, My night and signed out</h3>
+          <BoardPages pages={DELETE_PAGES} />
           <h3>Security in B · Summary first · desktop</h3>
           <BoardPages pages={SECURITY_PAGES} />
           <h3>Notification settings in B · Summary first · desktop</h3>
@@ -855,11 +978,33 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CHECK_IN_PAGES} />
           <h3>A staff link in the browser, signed out (sc-4235) · 390 first, one column wider</h3>
           <BoardPages pages={STAFF_SIGN_IN_PAGES} />
+          <h3>
+            Privacy on the staff link, the door code and Your cues, signed out (sc-206779) · phone
+            and desk
+          </h3>
+          <BoardPages pages={PRIVACY_LINK_PAGES} />
         </DemoPage>
 
         <DemoPage id="38" title="38 · AI assistance">
           <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
           <BoardPages pages={ASSISTANT_PAGES} />
+          <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
+          <BoardPages pages={BUDGET_ASSIST_PAGES} />
+          <h3>
+            An organiser asks where their event stands, beside Overview, each line linked to its
+            area (sc-3992) · desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={OVERVIEW_PAGES} />
+          <h3>
+            The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={SEAT_PAGES} />
+          <h3>
+            The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={RUNNING_ORDER_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">
@@ -868,6 +1013,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             method and the page’s states (sc-3934) · desktop, and 320 px in English and French
           </h3>
           <BoardPages pages={A_PAGES} />
+          <h3>
+            Message rates: what a message to each country costs, and a provider’s rate change before
+            it applies, from the Credits card and the packs’ note (sc-149077) · desktop, and 320 px
+            in English and French
+          </h3>
+          <BoardPages pages={RATES_PAGES} />
           <h3>
             Tax and invoices in A: the tax ID, Invoices and payments and the card’s states (sc-3940)
             · desktop, and 320 px in English and French
@@ -889,6 +1040,50 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           </h3>
           <BoardPages pages={CONTRACT_PAGES} />
           <h3>
+            Billing in the support console: every section, empty, one failed to load, and
+            Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Switching organisation on Billing in the support console: loading, one card still
+            loading, and the page not loaded with Try again (sc-207960) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_SWITCH_PAGES} />
+          <h3>
+            Credits on Billing in the support console: Grant credits, Credit back, their refusals,
+            and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CREDITS_PAGES} />
+          <h3>
+            Change plans version, one organisation’s subscription moved by staff with a reason, on
+            Billing in the support console (sc-147458) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_VERSION_PAGES} />
+          <h3>
+            Refunds on Billing in the support console: Refund, Full or Part, through Paddle, each
+            refund’s status, and Awaiting approval above USD 100 (sc-147456) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_REFUND_PAGES} />
+          <h3>
+            Immediate cancellations on Billing in the support console: one case for each, sent to
+            Soirely or to Paddle, open until it is acknowledged, ended and refunded, or closed
+            without a refund (sc-202823) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CANCELLATION_PAGES} />
+          <h3>
+            Overrides on Billing in the support console: Add override, its refusals, the list and
+            End now (sc-147454) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_OVERRIDE_PAGES} />
+          <h3>
+            One 30-day Enterprise trial, given by staff and extended once, on Billing in the support
+            console, and the trial on Plan and billing (sc-147457) · desktop, and the desk reflowed
+            at 320
+          </h3>
+          <BoardPages pages={SUPPORT_TRIAL_PAGES} />
+          <h3>
             The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
             English and French
           </h3>
@@ -900,6 +1095,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             at 320
           </h3>
           <BoardPages pages={LIMIT_PAGES} />
+          <h3>A locked feature names the lowest plan that has it (sc-181860) · desktop</h3>
+          <BoardPages pages={PLAN_LOCK_PAGES} />
           <h3>
             A failed payment makes new work wait, never a live event (sc-3937) · desktop, and the
             desk reflowed at 320
@@ -941,9 +1138,36 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={WAYS_IN_PAGES} />
         </DemoPage>
 
+        <DemoPage id="190493" title="190493 · App presentation uplift">
+          <h3>A colour as the event’s cover (sc-190511)</h3>
+          <BoardPages
+            pages={[
+              {
+                name: 'Cover · Default, Photo or Colour',
+                states: COVER_STATES.map((one) => ({ to: coverHref(one.key), name: one.title })),
+              },
+            ]}
+          />
+        </DemoPage>
+
         <DemoPage id="41" title="41 · Marketing site">
           <h3>Pricing · desktop and a phone’s width (sc-131639)</h3>
           <BoardPages pages={PRICING_PAGES} />
+          <h3>The front page · desktop and a phone’s width (sc-166422)</h3>
+          <BoardPages pages={FRONT_PAGES} />
+          <h3>
+            The Refund policy and its links · desktop and a phone’s width · sample text (sc-201508)
+          </h3>
+          <BoardPages pages={REFUND_PAGES} />
+          <h3>
+            Sign-up closed while the site is in preview · desktop and a phone’s width (sc-202137)
+          </h3>
+          <BoardPages pages={CLOSED_PAGES} />
+          <h3>
+            Sign in and Reset your password in the same preview · desktop and a phone’s width
+            (sc-202137)
+          </h3>
+          <BoardPages pages={PREVIEW_SIGN_IN_PAGES} />
         </DemoPage>
       </HomeContext>
     </main>
@@ -973,6 +1197,10 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   waiterSame: 'Row C moved up: Kunle’s next table is still Table 5',
   asWell: 'Kunle is on Section B as well, Table 6 owed since 20:28',
   asWellTie: 'Kunle is on Section B as well, a tie for first',
+  choice: 'Run out holds guests for a choice: Table 5, Table 4’s started tray, two seats',
+  choiceOwed: 'Table 10’s only owed plate waits for a choice: no tag; Row C keeps its tag',
+  choiceMade: 'After the choices: Table 5 to serve, the seats waiting on the kitchen',
+  choiceOwedMade: 'Table 10’s replacement chosen: owed since 20:31, it goes before Row C',
 };
 
 const QUEUE_PAGES = [
@@ -1033,6 +1261,23 @@ const HOW_ITS_GOING_PAGES = [
   },
 ];
 
+const SHOW_PAGES = [
+  {
+    name: 'The Show switch in a narrow desk window: widen from 641 px, words whole',
+    states: [
+      {
+        to: '/demo/how-its-going?state=populated',
+        name: 'After Start service: the four, in English',
+      },
+      { to: '/demo/how-its-going?state=notStarted', name: 'Before Start service: the same four' },
+      { to: '/demo/how-its-going?state=populated&lang=fr', name: 'In French, the longest row' },
+      { to: '/demo/how-its-going?state=populated&lang=pt', name: 'In Portuguese' },
+      { to: '/demo/how-its-going?state=populated&lang=es', name: 'In Spanish' },
+      { to: '/demo/how-its-going?state=noManage', name: 'Without service.manage: Plan and List' },
+    ],
+  },
+];
+
 const AUTO_PAGES = [
   {
     name: 'The host switches automatic messages on and off',
@@ -1046,6 +1291,13 @@ const AUTO_PAGES = [
     states: BYC_PREVIEWS.map((state) => ({
       to: `${BYC_AT}?state=${state}`,
       name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The email a guest gets after replying (sc-4328)',
+    states: RR_STATES.map((state) => ({
+      to: `${RR_AT}?state=${state}`,
+      name: RR_STATE_WHAT[state],
     })),
   },
 ];
@@ -1272,8 +1524,14 @@ function SignInForm({ state }: { state: string }) {
   function edited(field: keyof FieldLines): void {
     if (lines[field] == null) return;
 
-    const now = fieldLines(email.current?.value ?? '', password.current?.value ?? '');
-    setLines((was) => ({ ...was, [field]: now[field] }));
+    const typed = (field === 'email' ? email : password).current?.value ?? '';
+    setLines((was) => withLine(was, field, lineAfterTyping(was[field], typed)));
+  }
+
+  function leftEmail(): void {
+    setLines((was) =>
+      withLine(was, 'email', emailLineOnLeave(was.email, email.current?.value ?? '')),
+    );
   }
 
   function provider(): void {
@@ -1364,6 +1622,7 @@ function SignInForm({ state }: { state: string }) {
                     setAddress(event.target.value);
                     setGone(false);
                   }}
+                  onBlur={leftEmail}
                 />
                 {lines.email != null && (
                   <p className="demo-line" id="email-line">

@@ -162,9 +162,9 @@ const TIMING: readonly Moment[] = [
   { at: '23:30', what: 'Last orders at the bar', for: 'staff' },
 ];
 
-const DAYO: Lead = { name: 'Dayo Okafor', phone: '+2348031234567', floor: false };
-const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+2348059876543', floor: true };
-const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+2348027654321', floor: false };
+const DAYO: Lead = { name: 'Dayo Okafor', phone: '+447700900601', floor: false };
+const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+447700900602', floor: true };
+const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+447700900603', floor: false };
 
 const NIGHT: Night = {
   state: 'night',

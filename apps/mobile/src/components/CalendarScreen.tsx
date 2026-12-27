@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { type CalEvent, type Item, calEventOf } from '../kit/calendar.ts';
+import { type CalEvent, type Item, calEventOf, nothingToShow } from '../kit/calendar.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { type LayoutKind, useAccessibilitySizes, useLayout } from '../layout/useLayout.ts';
 import { NOT_OFFLINE, type ScreenOffline, useHandOffline, useOffline } from '../offline.ts';
@@ -232,6 +232,7 @@ function CalendarOf({
       <CalendarBoard
         load={load.kind}
         events={events}
+        empty={load.kind === 'loaded' && nothingToShow(load.events, load.consultations)}
         daysOf={daysOf}
         choices={choices}
         firstShow={show}

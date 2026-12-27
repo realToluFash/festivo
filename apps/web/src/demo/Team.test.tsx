@@ -72,7 +72,7 @@ describe('/demo/team (sc-36034)', () => {
     expect(panel()).toBeNull();
     expect(screen.getAllByText('Needs a connection to move anyone.').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Waiting to send/)).toBeNull();
-    expect(button('Fire Mains')?.getAttribute('aria-disabled')).toBe('true');
+    expect(button('Fire mains')?.getAttribute('aria-disabled')).toBe('true');
     expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -82,7 +82,7 @@ describe('/demo/team (sc-36034)', () => {
       .getByText('Firing, moving the room on and ending service need a connection.')
       .closest('p') as HTMLElement;
     expect(line.hasAttribute('data-tried')).toBe(false);
-    fireEvent.click(button('Fire Mains') as HTMLElement);
+    fireEvent.click(button('Fire mains') as HTMLElement);
     expect(line.getAttribute('data-tried')).toBe('true');
     const live = document.querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
     expect(live.textContent).toBe(
@@ -98,7 +98,7 @@ describe('/demo/team (sc-36034)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Come back online' }));
     fireEvent.click(screen.getByRole('button', { name: 'Lose the connection' }));
     expect(tried()).toBe(false);
-    fireEvent.click(button('Fire Mains') as HTMLElement);
+    fireEvent.click(button('Fire mains') as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
     expect(tried()).toBe(false);
   });
@@ -122,7 +122,7 @@ describe('/demo/team (sc-36034)', () => {
   it('keeps the Service page’s top, with the count under the view row', async () => {
     await open('populated');
     expect(screen.getByText('Adaeze & Tunde’s wedding', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Fire Mains' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Fire mains' })).toBeTruthy();
     expect(screen.getByText('9 places · 8 people on them')).toBeTruthy();
   });
 
@@ -137,6 +137,6 @@ describe('/demo/team (sc-36034)', () => {
     expect(views()).toEqual(['Plan', 'List']);
     expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Service · Mains · course 2 of 4 since 20:10')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Fire Mains' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Fire mains' })).toBeNull();
   });
 });

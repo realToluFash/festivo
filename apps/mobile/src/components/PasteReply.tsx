@@ -40,9 +40,11 @@ function OwnPaste({
   onText,
   label,
   testID,
+  grows,
 }: {
   onText: (text: string) => void;
   label: string;
+  grows: boolean;
   testID: string;
 }) {
   const height = usePasteHeight();
@@ -55,7 +57,8 @@ function OwnPaste({
       onPress={press}
       style={({ pressed }) => [
         styles.own,
-        { height, borderRadius: height / 2 },
+        { ...(grows ? { minHeight: height } : { height }), borderRadius: height / 2 },
+        grows && styles.ownGrows,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
@@ -63,7 +66,13 @@ function OwnPaste({
       testID={testID}
     >
       <Glyph name="clipboard" ink={tokens.colorInk} />
-      <Text size={15} weight="semibold" numberOfLines={1} accessible={false}>
+      <Text
+        size={15}
+        weight="semibold"
+        numberOfLines={grows ? undefined : 1}
+        style={grows ? styles.ownLabel : undefined}
+        accessible={false}
+      >
         {label}
       </Text>
     </Pressable>
@@ -141,18 +150,25 @@ export function PasteButton({
   inRow = false,
   label,
   testID = 'guests.paste',
+  grows = false,
 }: {
   onText: (text: string) => void;
   inRow?: boolean;
   label?: string;
   testID?: string;
+  grows?: boolean;
 }) {
   const { t } = useTranslation();
 
   return Platform.OS === 'ios' && Clipboard.isPasteButtonAvailable ? (
     <ApplePaste onText={onText} inRow={inRow} testID={testID} />
   ) : (
-    <OwnPaste onText={onText} label={label ?? t('guestList.paste.button')} testID={testID} />
+    <OwnPaste
+      onText={onText}
+      label={label ?? t('guestList.paste.button')}
+      testID={testID}
+      grows={grows}
+    />
   );
 }
 
@@ -427,6 +443,8 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
+  ownGrows: { maxWidth: '100%' },
+  ownLabel: { flexShrink: 1 },
   appleRing: {
     padding: RING,
     backgroundColor: tokens.colorBorder,

@@ -4,11 +4,17 @@ import { COUNTS, WEDDING } from '../guests/GuestsSample.ts';
 import { say as guestsSay } from '../guests/GuestsWords.ts';
 import { instantOf, wallOf } from './EventsModel.ts';
 import { W, say } from './EventsWords.ts';
+import { zoneCityOf } from './readableLabels.ts';
 
 /** sc-3780: the date replies close on, a day in the event's zone; replies close at its end. */
 export type ReplyByAsk = 'sooner' | 'now';
 
 export const CLOSES_AT = '23:59';
+
+/** Every Reply by line names the zone by the Time zone field's city (sc-190508). */
+function cityOf(timeZone: string): string {
+  return zoneCityOf(timeZone) ?? timeZone;
+}
 
 export function noReplyOf(eventId: string): { guests: number; companions: number } {
   return eventId === WEDDING
@@ -65,7 +71,7 @@ export function replyByInTell(moved: string, timeZone: string, locale: string, n
   return say.repliesCloseOn(
     formatWallDay(moved, locale),
     formatWallClock(CLOSES_AT, locale),
-    timeZone,
+    cityOf(timeZone),
   );
 }
 
@@ -130,12 +136,12 @@ export function replyByRow(
     line:
       now > closesAt(date, timeZone)
         ? `${W.replyBy} · ${W.repliesClosed}`
-        : `${W.replyBy} · ${say.repliesCloseAt(formatWallClock(CLOSES_AT, locale), timeZone)}`,
+        : `${W.replyBy} · ${say.repliesCloseAt(formatWallClock(CLOSES_AT, locale), cityOf(timeZone))}`,
   };
 }
 
 export function replyByHint(timeZone: string, locale: string): string {
-  return say.replyByHint(formatWallClock(CLOSES_AT, locale), timeZone);
+  return say.replyByHint(formatWallClock(CLOSES_AT, locale), cityOf(timeZone));
 }
 
 /** What the guest's page will say, before anything is saved: only for a day still to come, since a past one reads closed. */
@@ -160,6 +166,6 @@ export function replyBySaved(
   return say.replyBySaved(
     formatWallDay(date, locale),
     formatWallClock(CLOSES_AT, locale),
-    timeZone,
+    cityOf(timeZone),
   );
 }

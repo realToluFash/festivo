@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { Glyph } from './HowItsGoing.tsx';
+import { Glyph, ServiceNotStarted, ServiceUnderWay } from './HowItsGoing.tsx';
 import {
   BAN_GLYPH,
   BEHIND_GLYPH,
@@ -18,6 +18,7 @@ import {
   type Alert,
   type AlertKind,
   COURSE,
+  COURSE_NUMBER,
   DECLINE_BLANK,
   EVENT,
   FLAGGED_KEY,
@@ -100,6 +101,7 @@ type Pending = Room['pending'];
 const PENDING_WORDS: readonly { p: Pending; word: string }[] = [
   { p: null, word: 'Done goes through' },
   { p: 'closedFirst', word: 'Someone closed it first' },
+  { p: 'closedFirstUnnamed', word: 'Closed first, the closer’s name erased' },
   { p: 'plate_stage_invalid', word: 'The plate went Dishing (plate_stage_invalid)' },
   { p: 'dish_not_for_guest', word: 'A flag rules the dish out (dish_not_for_guest)' },
 ];
@@ -114,6 +116,7 @@ export function ServiceRoomPage() {
 
 function ServiceRoom({ name }: { name: RoomStateName }) {
   const [r, setR] = useState<Room>(() => roomSeed(name));
+  const [round, setRound] = useState(0);
   const focusTo = useRef('');
 
   useEffect(() => {
@@ -130,6 +133,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
   const showing: View = r.view;
   const open = tableOf(r, r.open);
   const offline = r.strip === 'offline';
+  const barKey = `${round}-${offline}-${r.manage}`;
   const quiet = r.strip === 'connected';
 
   return (
@@ -166,7 +170,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
             <div className="sf-head-row">
               <div>
                 <h1>Service</h1>
-                <p className="hig-meta">{r.started ? `${COURSE} · ${EVENT}` : EVENT}</p>
+                <p className="hig-meta">{EVENT}</p>
               </div>
               <div className="hig-status" role="status" data-offline={!quiet || undefined}>
                 {r.strip === 'connected' && <span className="hig-status-dot" aria-hidden="true" />}
@@ -175,7 +179,16 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                 <span>{stripLine(r.strip)}</span>
               </div>
             </div>
-            {!r.started && <NotStarted manage={r.manage} offline={offline} />}
+            {!r.started && <ServiceNotStarted key={barKey} manage={r.manage} online={!offline} />}
+            {r.started && (
+              <ServiceUnderWay
+                key={barKey}
+                course={COURSE}
+                number={COURSE_NUMBER}
+                manage={r.manage}
+                online={!offline}
+              />
+            )}
           </header>
           <div className="hig-views" role="group" aria-label="Show">
             {(['going', 'plan', 'list'] as const).map((v) => (
@@ -263,7 +276,14 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
           Try it · the board’s own switches, not in the product
         </h2>
         <div className="hig-demo-buttons">
-          <button className="button demo-dense" type="button" onClick={() => act(roomSeed(name))}>
+          <button
+            className="button demo-dense"
+            type="button"
+            onClick={() => {
+              act(roomSeed(name));
+              setRound((n) => n + 1);
+            }}
+          >
             Start again
           </button>
           <button
@@ -309,38 +329,6 @@ function Loading() {
         <div className="sr-skeleton sr-skeleton-plan" />
       </div>
       <div className="sr-skeleton sr-skeleton-side" />
-    </div>
-  );
-}
-
-function NotStarted({ manage, offline }: { manage: boolean; offline: boolean }) {
-  const [note, setNote] = useState('');
-  const offProps = offline ? { 'aria-disabled': true, 'data-off': true } : {};
-  return (
-    <div className="sf-bar">
-      <div className="sf-bar-row">
-        <p className="sf-line" data-phase="notStarted">
-          <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
-          <span>Service hasn’t started</span>
-        </p>
-        {manage && (
-          <div className="sf-controls">
-            <button
-              type="button"
-              className="button button-primary sf-control"
-              {...offProps}
-              onClick={() => setNote('Starting service and firing are sc-4009’s.')}
-            >
-              Start service
-            </button>
-          </div>
-        )}
-      </div>
-      {note !== '' && (
-        <p className="hig-note" role="status">
-          {note}
-        </p>
-      )}
     </div>
   );
 }

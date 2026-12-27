@@ -37,6 +37,11 @@ class PlatesPerTrip
         $this->plates = $plates;
     }
 
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
     public function getPlates(): int
     {
         return $this->plates;

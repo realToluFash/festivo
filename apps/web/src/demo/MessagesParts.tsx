@@ -1,7 +1,10 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { ChangeReceiptItems } from '../routes/app/events/ChangeNoticeItems.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import {
+  type Channel,
   type Delivery,
   type Kind,
   type Lead,
@@ -9,6 +12,7 @@ import {
   type Segment,
   type Where,
   MW,
+  channelWord,
   filled,
   legendWord,
   many,
@@ -16,10 +20,30 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 
+export { WhyNot } from '../routes/app/events/MessagesWhyNot.tsx';
+
 export function WhereGlyph({ where, size = 14 }: { where: Where; size?: number }) {
   const name: GlyphName = where === 'page' ? 'page' : where === 'email' ? 'mail' : where;
 
   return <Glyph name={name} size={size} weight={2} />;
+}
+
+/** Email · 87 and SMS · 39 in a check, as the product's: a channel that tells nobody has no pill, its reach line says so (sc-204301). */
+export function SendPills({ pills }: { pills: readonly { channel: Channel; count: number }[] }) {
+  const shown = pills.filter((pill) => pill.count > 0);
+
+  if (shown.length === 0) return null;
+
+  return (
+    <ul className="mg-pills">
+      {shown.map((pill) => (
+        <li key={pill.channel}>
+          <WhereGlyph where={pill.channel} size={15} />
+          {channelWord(pill.channel)} · {pill.count}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** WhatsApp's reach line (sc-3950), whenever WhatsApp is ticked: its mark, then who it reaches and who it can't. */
@@ -32,52 +56,13 @@ export function WhatsAppReach({ line }: { line: string }) {
   );
 }
 
-/** A delivery's shape, always beside its word: never colour alone. */
-export function DeliveryMark({ kind }: { kind: Delivery }) {
-  switch (kind) {
-    case 'delivered':
-    case 'sent':
-      return (
-        <span className={`mg-mark is-${kind}`} aria-hidden="true">
-          <Glyph name="tick" size={8} weight={3.6} />
-        </span>
-      );
-    case 'bounced':
-      return (
-        <span className="mg-mark is-bounced" aria-hidden="true">
-          <Glyph name="clear" size={8} weight={3.4} />
-        </span>
-      );
-    case 'unconfirmed':
-      return (
-        <span className="mg-mark is-unconfirmed" aria-hidden="true">
-          <Glyph name="question" size={12} weight={2.6} />
-        </span>
-      );
-    case 'held':
-      return (
-        <span className="mg-mark is-held" aria-hidden="true">
-          <Glyph name="clock" size={14} weight={2.4} />
-        </span>
-      );
-    case 'optout':
-      return (
-        <span className="mg-mark is-optout" aria-hidden="true">
-          <Glyph name="slash" size={14} weight={2.2} />
-        </span>
-      );
-    default:
-      return <span className={`mg-mark is-${kind}`} aria-hidden="true" />;
-  }
-}
-
 export function Meta({ bits, end = false }: { bits: readonly Bit[]; end?: boolean }) {
   return (
     <p className={end ? 'mg-meta is-end' : 'mg-meta'}>
       {bits.map((bit, index) => (
         <Fragment key={index}>
           {index > 0 && <span aria-hidden="true">·</span>}
-          <span className="mg-bit">
+          <span className={bit.prose === true ? 'mg-bit is-prose' : 'mg-bit'} lang={bit.lang}>
             {bit.where != null && <WhereGlyph where={bit.where} />}
             {bit.mark != null && <DeliveryMark kind={bit.mark} />}
             {bit.clip === true && <Paperclip />}
@@ -160,6 +145,7 @@ export function HostBubble({
   bits,
   look = 'sent',
   bare = false,
+  focusKey,
   children,
 }: {
   subject?: string;
@@ -168,12 +154,17 @@ export function HostBubble({
   look?: 'sent' | 'dashed' | 'dashedFaded' | 'faded' | 'arriving' | 'greyed';
   /** Only what goes under the bubble: an invitation sent with no note (sc-3971). */
   bare?: boolean;
+  /** Where focus goes when this message's Cancel goes with focus on it (sc-147622). */
+  focusKey?: string;
   children?: ReactNode;
 }) {
   return (
     <li className="mg-said is-host">
       {!bare && (
-        <div className={`mg-bubble is-host ${LOOK[look]}`}>
+        <div
+          className={`mg-bubble is-host ${LOOK[look]}`}
+          {...(focusKey == null ? {} : { tabIndex: -1, 'data-focus': focusKey })}
+        >
           {subject != null && subject.trim() !== '' && <p className="mg-subject-line">{subject}</p>}
           <p>{body}</p>
         </div>
@@ -186,12 +177,15 @@ export function HostBubble({
 
 export function SoirelyCard({
   title,
+  items = [],
   lines,
   bits,
   glyph = 'mail',
   lang,
 }: {
   title?: string;
+  /** Each change's line with the guests it was for, read together (sc-183315). */
+  items?: readonly { line: string; audience: string }[];
   lines: readonly string[];
   bits: readonly Bit[];
   glyph?: GlyphName;
@@ -203,6 +197,7 @@ export function SoirelyCard({
         <Glyph name={glyph} size={16} />
         <div className="mg-soirely-words">
           {title != null && <p className="mg-soirely-title">{title}</p>}
+          {items.length > 0 && <ChangeReceiptItems items={items} />}
           {lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -236,9 +231,9 @@ export function Stub({
 }
 
 /** Where a follow-up goes, said under its composer in place of To and Subject (ux, #93128). */
-export function FollowLine({ count }: { count: number }) {
+export function FollowLine({ count, id }: { count: number; id?: string }) {
   return (
-    <p className="mg-follow-line">
+    <p className="mg-follow-line" id={id}>
       <Glyph name="group" size={15} weight={2.1} />
       {many('followLine', count)}
     </p>
@@ -295,11 +290,13 @@ const BAR: Record<'reached' | Kind, string> = {
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'not-sent',
+  stopped: 'not-sent',
   notConfirmed: 'not-confirmed',
   optedOut: 'opted-out',
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
@@ -310,11 +307,13 @@ const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'notsent',
+  stopped: 'notsent',
   notConfirmed: 'unconfirmed',
   optedOut: 'optout',
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 export function Legend({ reach }: { reach: Reach }) {
@@ -351,17 +350,13 @@ export function LeadMark({ lead, size = 40 }: { lead: Lead; size?: 40 | 44 }) {
       className={`mg-avatar is-${size} ${lead.kind === 'guest' && lead.unread ? 'is-unread' : ''}`}
       aria-hidden="true"
     >
-      {lead.kind === 'guest' ? lead.initials : '?'}
+      {lead.kind !== 'guest' ? (
+        '?'
+      ) : lead.initials === '' ? (
+        <Glyph name="user" size={size / 2} weight={2.1} />
+      ) : (
+        lead.initials
+      )}
     </span>
-  );
-}
-
-/** Why New is unavailable: the mark and the reason in the secondary ink, never colour alone (sc-3942). */
-export function WhyNot({ id, words }: { id?: string; words: string }) {
-  return (
-    <p id={id} className="mg-why" data-testid="messages-closed">
-      <Glyph name="info" size={16} weight={2.2} />
-      <span>{words}</span>
-    </p>
   );
 }

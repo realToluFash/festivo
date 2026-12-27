@@ -1,4 +1,5 @@
 import type { ReplyKind } from '../../components/ReplyMark.tsx';
+import { CEILING, LW, PLAN, RAISED, SAMPLE, figure, untilOf } from '../limitReached/limitRules.ts';
 
 /** Guests A's English, as the boards and guests-a-spec.md §16 give it; main's words where they exist. */
 export const W = {
@@ -61,10 +62,21 @@ export const W = {
   markAsInvited: 'Mark as invited',
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
-  linkReplacedLine: 'They still hold the old one until you send the new link.',
-  conversationTitle: '2 messages',
-  conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  convTheirPage: 'Their page',
+  convOnTheirPage: 'On their page',
+  convEmail: 'Email',
+  convSms: 'SMS',
+  convWaiting: 'Waiting',
+  convDone: 'Done',
+  convNotSent: 'Not sent',
+  convSending: 'Sending…',
+  convSent: 'Sent',
+  convDelivered: 'Delivered',
+  convRead: 'Read',
+  convOneMessage: '1 message',
   recordReply: 'Record a reply',
+  recordCounts: 'This counts as their reply and will be marked as recorded by you.',
+  sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
   notFound: 'This guest is not on this list',
@@ -94,7 +106,6 @@ export const W = {
   companions: 'Companions',
   addCompanion: 'Add a companion',
   remove: 'Remove',
-  companionName: 'Companion’s full name',
   contactKept: 'Changing the email address or mobile number keeps their invitation link as it is.',
   nameBlank: 'Enter their full name.',
   nameLong: 'Shorten the name to 200 characters or fewer.',
@@ -140,6 +151,21 @@ export const W = {
     'Pick one person or many. Soirely takes only their name, one number and one email.',
   orType: 'or type their details',
   notAdded: 'Not added. Nothing was saved. Try again.',
+  // sc-190497: Add guest when its answer was lost, proposed to [en]
+  checkAgain: 'Check again',
+  sendAgain: 'Send again',
+  checkingLine: 'Your details are kept. Nothing is sent again while it checks.',
+  unconfirmedLine:
+    'Your details are kept. Check again before you add anyone, so nobody is added twice.',
+  sendAgainLine: 'Send again sends these same details once. If they were added, nothing changes.',
+  whatYouSent: 'What you sent',
+  leaveHeldTitle: 'Leave before it is confirmed?',
+  stay: 'Stay',
+  leave: 'Leave',
+  checkDemoTitle: 'Demo only: how Soirely answers',
+  answerAdded: 'It was added',
+  answerRefused: 'It was refused',
+  answerUnknown: 'No answer',
   addAnyway: 'Add anyway',
   choosePeople: 'Choose people',
   searchContacts: 'Search contacts',
@@ -166,6 +192,17 @@ export const W = {
   discardPickedLine: 'Nobody has been added yet. They stay in your phone’s contacts.',
   allRemoved: 'Everyone you picked has been removed. Nobody was added.',
   pickFromContacts: 'Pick from contacts',
+  // sc-171839: Paste a list, proposed to [en]
+  pasteList: 'Paste a list',
+  pastedList: 'Pasted list',
+  nothingToPasteList: 'Nothing to paste. Copy the list in your chat, then try again.',
+  pastedAllRemoved: 'Every row has been removed. Nobody was added.',
+  discardPastedLine: 'Nobody has been added yet. The list is still in your chat.',
+  pasteDemoTitle: 'Demo only: your clipboard is not read',
+  pasteWorked: 'Paste the family’s list',
+  pasteTwo: 'Paste it with a line of two numbers',
+  pasteLong: 'Paste a list of 312',
+  pasteNothing: 'Paste a line with nothing to read',
   only250: 'Only 250 can be added at a time. Add these, then pick the rest.',
   planAllows: 'Your plan allows 100 people per event',
   removeRows: 'Remove rows or places for companions here.',
@@ -206,10 +243,16 @@ export const W = {
   noListTitle: 'Connect once to scan codes',
   noListBody:
     'This device needs the guest list before it can check codes. It downloads as soon as the device is back online, and the scanner opens by itself.',
-  cameraOffTitle: 'Soirely can’t use the camera',
+  cameraOffTitle: 'Soirely cannot use the camera',
   cameraOffBody:
     'Allow the camera for Soirely in Settings to scan codes. Searching by name works without it.',
   openSettings: 'Open Settings',
+  // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
+  eventUnavailable: 'This event is not available',
+  backToEvents: 'Back to Events',
+  askCheckCount: 'Ask the organiser to check the arrival count.',
+  // erased at the door (sc-213108): the API's own label, as sc-212911's browser list
+  erased: 'Erased guest',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -227,6 +270,33 @@ export const W = {
 } as const;
 
 export type { ReplyKind };
+
+/** sc-1291, sc-46343 and sc-187551: where a dated reply came from; none is the guest's page itself. */
+export type ReplyVia =
+  | 'emailLink'
+  | 'whatsAppButton'
+  | 'whatsAppLink'
+  | 'whatsAppReminderButton'
+  | 'whatsAppReminderLink';
+
+/** sc-187551: the reply row in Spanish, the longest of the four translations of its dated source. */
+export const SAY_ES = {
+  reply: {
+    coming: 'Viene',
+    maybe: 'Por confirmar',
+    notcoming: 'No viene',
+    held: 'En espera',
+    noreply: 'Sin respuesta',
+    notyet: 'Sin invitar',
+    walkin: 'En la puerta',
+  } satisfies Record<ReplyKind | 'walkin', string>,
+  repliedOn: (date: string) => `respondió el ${date}`,
+  emailLink: 'desde el enlace del correo',
+  whatsAppButton: 'desde el botón de WhatsApp',
+  whatsAppLink: 'desde el enlace de WhatsApp',
+  whatsAppReminderButton: 'desde el botón del recordatorio de WhatsApp',
+  whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
+};
 
 /** One word for one state, on the row, the group, the filter, the tag and the counts: the guest's own (pm, 7 Nov). */
 export const REPLY_WORD: Record<ReplyKind | 'walkin', string> = {
@@ -251,6 +321,7 @@ export function midSentence(how: string): string {
 export const HOW_AGREED = ['In person', 'By phone', 'In writing'] as const;
 
 export const say = {
+  messages: (count: number) => `${count} messages`,
   notSetLine: (organisation: string) =>
     `Not set · their browser’s language, or ${organisation} when Soirely does not offer it`,
   theyChose: (language: string) => `They chose ${language} on their page, and that wins.`,
@@ -279,11 +350,17 @@ export const say = {
   group: (word: string, count: number) => `${word} · ${count}`,
   repliedOn: (when: string) => `replied ${when}`,
   emailLink: 'from the email link',
+  whatsAppButton: 'from the WhatsApp button',
+  whatsAppLink: 'from the WhatsApp link',
+  whatsAppReminderButton: 'from the WhatsApp reminder button',
+  whatsAppReminderLink: 'from the WhatsApp reminder link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
   wontBeAskedAgain: 'won’t be asked again',
   guestOf: (host: string) => `Guest of ${host}`,
+  guestOfNth: (host: string, nth: number) => `Guest of ${host} · ${nth}`,
+  companionNameOf: (nth: number, total: number) => `Companion’s full name, ${nth} of ${total}`,
   companions: (count: number) => (count === 1 ? '1 companion' : `${count} companions`),
   companionOf: (word: string) => `${W.companion} · ${word}`,
   ofTen: (count: number) => `${count} of 10`,
@@ -291,6 +368,9 @@ export const say = {
   moreCompanions: (count: number) => `${count} more companions`,
   removed: (name: string) => `${name} removed. Save to keep the change.`,
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeNamed: (name: string) => `Remove ${name}`,
+  removeCompanionOf: (host: string) => `Remove ${host}’s guest`,
+  removeCompanionOfNth: (host: string, nth: number) => `Remove ${host}’s guest · ${nth}`,
   /** sc-1454: under an arrived companion on Edit guest, in place of Remove; the details' words, [en] owns them. */
   companionStays: (name: string) => `${name} has arrived, so they stay on the list.`,
   /** The AC's line (sc-3773, 21 Oct): full name, what goes, no pronoun; a seat or a meal alone is a proposal for [en]. */
@@ -305,7 +385,6 @@ export const say = {
     name.trim() === ''
       ? 'What you changed here is not saved.'
       : `Your changes to ${name.trim()} have not been saved.`,
-  forName: (name: string) => `For ${name}. It counts as their reply, marked as recorded by you.`,
   recordFoot: (name: string) =>
     `It counts in the numbers straight away and goes in the activity log. ${name} can still change it from their link.`,
   replacedThemselves: (name: string, reply: string, date: string) =>
@@ -338,11 +417,15 @@ export const say = {
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   reopened: (who: string, date: string) =>
     `Reply reopened by ${who}, ${date}. They can answer until the event starts.`,
-  linkReplaced: (date: string) => `Link replaced ${date}`,
   replaceTitle: (name: string) => `Replace ${name}’s link?`,
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,
   added: (name: string) => `${name} added.`,
+  checking: (name: string) => `Checking whether ${name} was added…`,
+  sendingAgain: (name: string) => `Sending ${name} again…`,
+  unconfirmed: (name: string) => `Could not confirm whether ${name} was added`,
+  leaveHeldLine: (name: string) =>
+    `Soirely could not confirm whether ${name} was added. Look for them on Guests before you add them again.`,
   tooShort: (country: string) =>
     `That number looks too short for ${country}. Check it and try again.`,
   tooLong: (country: string) =>
@@ -368,20 +451,42 @@ export const say = {
     `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
   peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
+  /** sc-169213: the refusal's raised words, as the limit-reached demo writes them for People per event. */
+  raisedTitle: LW.raisedPeopleTitle(RAISED.guestAdded.allowed),
+  raisedUntil: LW.raisedUntil(
+    untilOf(RAISED.endsAt, RAISED.timeZone),
+    PLAN,
+    SAMPLE.guestAdded.allowed,
+  ),
+  peopleOfRaised: (count: number) =>
+    LW.peopleFigure(count, RAISED.guestAdded.allowed, LW.ofSupport),
+  /** sc-181860: past the ceiling, the limit-reached sheet's title and count, and no plan. */
+  ceilingTitle: LW.ceilingTitle(CEILING),
+  peopleOfCeiling: (count: number) => LW.ceilingFigure(count, CEILING),
   makeRoom: (listed: number, more: number) =>
-    `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
+    `Ireti at 40 has ${figure(listed)} on its list. Make room for ${figure(more)} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {
     const who = people === 1 ? '1 person' : `${people} people`;
-    const on = `Ireti at 40 has ${listed === 1 ? '1 person' : `${listed} people`} on its list.`;
+    const on = `Ireti at 40 has ${listed === 1 ? '1 person' : `${figure(listed)} people`} on its list.`;
     if (companions === 0) return `${who} ${people === 1 ? 'was' : 'were'} not added. ${on}`;
     const along = companions === 1 ? '1 companion' : `${companions} companions`;
     return `${who} and ${along} were not added. ${on}`;
   },
   discardPicked: (count: number) => `Discard ${count} picked people?`,
+  discardPasted: (count: number) => `Discard ${count} pasted ${count === 1 ? 'row' : 'rows'}?`,
+  fromYourPaste: (count: number) =>
+    count === 1
+      ? '1 guest from your pasted list. Nothing is added until you press Add guest.'
+      : `${count} guests from your pasted list. Nothing is added until you press Add ${count} guests.`,
+  pastedOver: (last: string) =>
+    `You can add up to 250 guests at a time. This list ends with ${last}. Add these guests, then paste the remaining lines.`,
+  inTheLine: (index: number) => `Number ${index} in the line`,
+  lineNumberOf: (index: number, count: number) => `Number ${index} of ${count} on this line`,
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,
-  arrivedAt: (time: string, who: string) => `Arrived at ${time} · ${who}`,
+  arrivedAt: (time: string, who: string | null) =>
+    who == null ? `Arrived at ${time}` : `Arrived at ${time} · ${who}`,
   arrivedName: (name: string) => `${name} arrived`,
   arrivedButton: (name: string) => `${name} arrived`,
   arrivedTime: (time: string) => `Arrived ${time}`,
@@ -391,6 +496,10 @@ export const say = {
       : waiting === 1
         ? `Offline since ${time} · 1 arrival waiting to sync`
         : `Offline since ${time} · ${waiting} arrivals waiting to sync`,
+  unsyncedArrivals: (count: number) =>
+    count === 1
+      ? '1 offline arrival could not be confirmed as synced'
+      : `${count} offline arrivals could not be confirmed as synced`,
   numbersLead: (says: string) => `${says}. Each number opens the guests it counts.`,
   notYetInvited: (count: number) => `${count} not yet invited`,
   opens: (word: string) => `opens ${word}`,

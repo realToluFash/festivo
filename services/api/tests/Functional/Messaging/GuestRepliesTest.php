@@ -11,8 +11,13 @@ use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\PageReply;
 use App\Domain\Guest\Model\RecordedReply;
 use App\Domain\Guest\Reply\GuestAnswers;
+use App\Domain\Messaging\Conversations\ConversationEditor;
+use App\Domain\Messaging\Conversations\InboundRecorder;
+use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\EventMuter;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
+use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestPageMessageSender;
 use App\Domain\Messaging\GuestReplies\GuestRepliesSummary;
 use App\Domain\Messaging\GuestReplies\GuestRepliesUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyLog;
@@ -20,10 +25,12 @@ use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Model\Trigger;
+use App\Domain\Messaging\NotificationPreferenceSetter;
 use App\Domain\Messaging\NotificationReadMarker;
 use App\Entity\Event;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
+use App\Entity\GuestMessage;
 use App\Entity\MealAnswer;
 use App\Entity\Membership;
 use App\Entity\MenuCourse;
@@ -32,16 +39,21 @@ use App\Entity\NotificationItem;
 use App\Entity\SeatAssignment;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingTable;
+use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\EventType;
 use App\Enum\GuestChangeKind;
 use App\Enum\GuestInvitationMethod;
+use App\Enum\GuestMessageKind;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplyHow;
+use App\Enum\InboundChannel;
+use App\Enum\InboundKind;
 use App\Enum\MealAnswerKind;
 use App\Enum\NeedKind;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
@@ -57,6 +69,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Str;
@@ -316,6 +329,176 @@ final class GuestRepliesTest extends MessagingTestCase
         self::runUntilIdle();
 
         self::assertStringContainsString("Coming: 12\nGuest 12, Guest 11, Guest 10, Guest 09, Guest 08, Guest 07, Guest 06, Guest 05, Guest 04, Guest 03 and 2 more\n", ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body);
+    }
+
+    #[Test]
+    public function aPageMessageAloneSendsTheMorningSummaryWithoutItsWords(): void
+    {
+        $this->writeFromPage($this->guest('Tomi Bello'));
+
+        self::at('2026-11-03 07:59');
+        self::runUntilIdle();
+        self::assertSame([], $this->emails($this->ada));
+        self::assertSame([], $this->titles($this->ada));
+        self::assertSame([], $this->pushes($this->ada));
+        self::assertTrue($this->log()->after($this->eventId(), null)->isEmpty());
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+        $emails = $this->emails($this->ada);
+        self::assertCount(1, $emails);
+        $body = $emails[0]->body;
+        $eventId = $this->eventId();
+        self::assertMatchesRegularExpression(
+            "~Waiting for your answer: 1\nTomi Bello\nOpen Messages: [^\n]+/app/events/{$eventId}/messages\nOpen the guest list: ~",
+            $body,
+        );
+        self::assertStringNotContainsString('Where do I leave the surprise?', $body);
+    }
+
+    #[Test]
+    public function theSummaryCountsEachGuestOnceAndShowsTheTenLatestPageWriters(): void
+    {
+        $first = $this->guest('Guest 01');
+        $this->writeFromPage($first);
+        for ($number = 2; $number <= 11; ++$number) {
+            self::at(Str\format('2026-11-02 10:%02d', $number));
+            $this->writeFromPage($this->guest(Str\format('Guest %02d', $number)));
+        }
+        self::at('2026-11-02 10:12');
+        $this->writeFromPage($first);
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertStringContainsString("Waiting for your answer: 11\nGuest 01, Guest 11, Guest 10, Guest 09, Guest 08, Guest 07, Guest 06, Guest 05, Guest 04, Guest 03 and 1 more\n", $body);
+        self::assertStringNotContainsString('Guest 02', $body);
+    }
+
+    #[Test]
+    public function aStillWaitingPageMessageFromBeforeTheLastSummaryIsLeftOut(): void
+    {
+        $this->writeFromPage($this->guest('Yesterday Guest'));
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+        self::assertCount(1, $this->emails($this->ada));
+
+        self::at('2026-11-03 09:00');
+        $this->writeFromPage($this->guest('Today Guest'));
+        self::at('2026-11-04 08:00');
+        self::runUntilIdle();
+        $body = ($this->emails($this->ada)[1] ?? self::fail('No second summary.'))->body;
+        self::assertStringContainsString("Waiting for your answer: 1\nToday Guest\n", $body);
+        self::assertStringNotContainsString('Yesterday Guest', $body);
+    }
+
+    #[Test]
+    #[DataProvider('handledPageMessages')]
+    public function aHandledPageMessageDoesNotSendASummary(bool $answered, bool $textLater): void
+    {
+        $guest = $this->guest('Tomi Bello');
+        $this->writeFromPage($guest);
+        $subscription = self::em()->getRepository(Subscription::class)->findOneBy(['organisation' => $this->organisation]) ?? self::fail('No subscription.');
+        $subscription->startPeriodAt(self::now());
+        self::em()->flush();
+        self::at('2026-11-02 11:00');
+        $guestId = $guest->getId()->toRfc4122();
+        if ($answered) {
+            self::service(GuestMessageSender::class)->send($this->event, $this->owner, GuestMessage::CHOSEN, [$guestId], null, 'Here are the details.', channels: [], kind: GuestMessageKind::Answer);
+        } else {
+            self::service(ConversationEditor::class)->markDone($this->event, 'guest:' . $guestId, $this->owner);
+        }
+        if ($textLater) {
+            self::at('2026-11-02 12:00');
+            $this->writeByText($guest);
+        }
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+        self::assertSame([], $this->emails($this->ada));
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function handledPageMessages(): iterable
+    {
+        yield 'answered' => [true, false];
+        yield 'marked done' => [false, false];
+        yield 'answered then texted' => [true, true];
+    }
+
+    #[Test]
+    public function aWaitingTextIsLeftOutEvenWhenAnotherGuestWroteFromTheirPage(): void
+    {
+        $this->writeByText($this->guest('Text Guest'));
+        $this->writeFromPage($this->guest('Page Guest'));
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertStringContainsString("Waiting for your answer: 1\nPage Guest\n", $body);
+        self::assertStringNotContainsString('Text Guest', $body);
+    }
+
+    #[Test]
+    #[DataProvider('pageSummaryRestrictions')]
+    public function aPageMessageAloneDoesNotSendToAnIneligibleMember(?Permission $permission, bool $muted): void
+    {
+        $this->writeFromPage($this->guest('Tomi Bello'));
+        if (null !== $permission) {
+            self::service(WithholdingMembershipDirectory::class)->withhold($permission);
+        } elseif ($muted) {
+            self::service(EventMuter::class)->set($this->ada, $this->event, true);
+        } else {
+            self::service(NotificationPreferenceSetter::class)->set($this->ada, NotificationCategory::GuestReplies, NotificationChannel::Email, false);
+        }
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+        self::assertSame([], $this->emails($this->ada));
+    }
+
+    /** @return iterable<string, array{?Permission, bool}> */
+    public static function pageSummaryRestrictions(): iterable
+    {
+        yield 'without messages.read' => [Permission::MessagesRead, false];
+        yield 'without guests.read' => [Permission::GuestsRead, false];
+        yield 'event muted' => [null, true];
+        yield 'email switched off' => [null, false];
+    }
+
+    #[Test]
+    public function aMemberWithoutMessagesReadStillGetsTheirOtherGuestUpdates(): void
+    {
+        $this->writeFromPage($this->guest('Page Guest'));
+        $this->reply($this->guest('Coming Guest'), GuestReply::Coming);
+        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::MessagesRead);
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertStringContainsString("Coming: 1\nComing Guest\n", $body);
+        self::assertStringNotContainsString('Page Guest', $body);
+    }
+
+    #[Test]
+    public function theFrenchPageMessageBlockFollowsTheEventWeekLines(): void
+    {
+        self::at('2026-11-06 10:00');
+        $this->ada->setLocale('fr');
+        self::em()->flush();
+        $this->seatingPlan();
+        $this->course('Main');
+        $guest = $this->guest('Tomi Bello');
+        $this->reply($guest, GuestReply::Coming);
+        $this->writeFromPage($guest);
+
+        self::at('2026-11-07 08:00');
+        self::runUntilIdle();
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertMatchesRegularExpression(
+            "~Sans place : 1\nSans choix de menu : 1\nEn attente de votre réponse : 1\nTomi Bello\nOuvrir Messages : [^\n]+\nOuvrir la liste des invités : ~",
+            $body,
+        );
     }
 
     #[Test]
@@ -801,6 +984,22 @@ final class GuestRepliesTest extends MessagingTestCase
     {
         self::service(GuestAnswers::class)->answer($guest, $answer, new PageReply([], null === $diet ? null : self::diet($diet)));
         self::runUntilIdle();
+    }
+
+    private function writeFromPage(Guest $guest): void
+    {
+        self::service(GuestPageMessageSender::class)->send($guest->getLinkToken() ?? self::fail('Guest has no page link.'), 'Where do I leave the surprise?');
+    }
+
+    private function writeByText(Guest $guest): void
+    {
+        self::service(InboundRecorder::class)->record(
+            new InboundMatch($this->eventId(), $guest->getId()->toRfc4122(), 1),
+            InboundChannel::Texts,
+            InboundKind::Message,
+            '+2348012345678',
+            'Where do I park?',
+        );
     }
 
     /** @param list<string> $diet */

@@ -1,8 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 
+import { SmsNames as NamedSmsGuests } from '../../components/messages/LetThemKnowBy.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WhereMark } from './MessageMarks.tsx';
+import { say } from './MessagesWords.ts';
 
 /** A paid channel's reach line (sc-3950, sc-3946), under the channel chips and in the check whenever it is ticked. */
 export function ChannelReach({ channel, line }: { channel: 'sms' | 'wa'; line: string }) {
@@ -19,6 +21,10 @@ export function ChannelReach({ channel, line }: { channel: 'sms' | 'wa'; line: s
       </Text>
     </View>
   );
+}
+
+export function SmsNames({ names }: { names: readonly string[] }) {
+  return <NamedSmsGuests names={names} seeAll={say.seeAll} />;
 }
 
 export function InsteadLine({ line }: { line: string }) {

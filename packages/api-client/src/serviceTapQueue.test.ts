@@ -421,6 +421,72 @@ describe('sending kept taps', () => {
   });
 });
 
+describe('Bring after on a run-out item replaces its pending Not on', () => {
+  const notOn = keptServiceTap(
+    'e1',
+    { kind: 'mark', trayId: 't1', plateId: 'p1', item: 'chicken', mark: 'notOn' },
+    { plates: { p1: 'dishing' } },
+    'not-on',
+    AT,
+  );
+  const bringAfter = keptServiceTap(
+    'e1',
+    { kind: 'mark', trayId: 't1', plateId: 'p1', item: 'chicken', mark: 'bringAfter' },
+    { plates: { p1: 'dishing' } },
+    'bring-after',
+    AT,
+  );
+
+  it('keeps one step and sends Bring after with its own key on reconnect', async () => {
+    const store = memoryServiceTapStore([notOn]);
+    const send = vi.fn().mockResolvedValue(undefined);
+
+    await keepServiceTap(store, bringAfter, { replaceNotOn: true });
+    await sendServiceTaps(store, send);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ ...bringAfter, replacedNotOn: true });
+  });
+
+  it('flags only the Bring after whose Not on can no longer be restored by server Undo', async () => {
+    const merged = memoryServiceTapStore([notOn]);
+    expect(await keepServiceTap(merged, bringAfter, { replaceNotOn: true })).toEqual([
+      { ...bringAfter, replacedNotOn: true },
+    ]);
+
+    const separate = memoryServiceTapStore([notOn]);
+    expect(await keepServiceTap(separate, bringAfter)).toEqual([notOn, bringAfter]);
+  });
+
+  it('keeps marks on other items and preserves the order around another step', async () => {
+    const otherItem = { ...notOn, body: { ...notOn.body, item: 'rice' } };
+    const check = tap('check');
+
+    for (const previous of [[otherItem], [notOn, check]]) {
+      const store = memoryServiceTapStore(previous);
+      expect(await keepServiceTap(store, bringAfter, { replaceNotOn: true })).toEqual([
+        ...previous,
+        bringAfter,
+      ]);
+    }
+  });
+
+  it('does not replace a Not on that is already being sent', async () => {
+    const store = memoryServiceTapStore([notOn]);
+    const sent: KeptServiceTap[] = [];
+    const sending = sendServiceTaps(store, async (step) => {
+      sent.push(step);
+      if (step.key === notOn.key) {
+        expect(await keepServiceTap(store, bringAfter, { replaceNotOn: true })).toEqual([
+          notOn,
+          bringAfter,
+        ]);
+      }
+    });
+
+    await sending;
+    expect(sent).toEqual([notOn, bringAfter]);
+  });
+});
+
 describe('every view on the store hearing a send', () => {
   const changed = [
     { plateId: 'p1', guestId: 'g1', table: '4', stage: 'served', onTray: true, by: 'Ifeoma Nduka' },

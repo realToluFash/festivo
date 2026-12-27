@@ -11,10 +11,7 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
     'Cover · a station’s lead',
     'Grace leads Section A: the lead line, then Leaves; Bisi leads Door: the lead line alone',
   ],
-  cover_lead_moved: [
-    'After moving a lead',
-    'Grace Okon left Section A · T1–T6, so it has no lead now.',
-  ],
+  cover_lead_moved: ['After moving a lead', 'Grace Okon left Section A, so it has no lead now.'],
   covered_twice: [
     'Covered twice',
     'Covered by Grace Okon and Oluwaseun Adebayo-Williamson Okonkwo, in move order',
@@ -22,6 +19,14 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
   covered_dropped: [
     'A coverer moved off',
     'Grace moved to Pass in Stations: she drops from the row',
+  ],
+  cover_undo_moved: [
+    'Undo · moved again since',
+    'Stations moved Samuel to Bar: press Undo and the latest move stands',
+  ],
+  cover_undo_new_lead: [
+    'Undo · a new lead since',
+    'Joy leads Section A now: press Undo and the move stands',
   ],
   lost_lead_return: [
     'Grace stops leading',
@@ -55,8 +60,8 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
   door_job_shift_end: ['The job’s line · a shift ends', 'Waiter shifts end at 01:00'],
   door_job_no_shift_event_end: ['The job’s line · the event’s end', 'Door has no shift tonight'],
   door_job_no_shift_24h: ['The job’s line · 24 hours', 'The event ends Monday 02:00'],
-  door_mobile_too_short: ['Mobile too short', 'sc-62’s check, for Nigeria'],
-  door_mobile_too_long: ['Mobile too long', 'sc-62’s check, for Nigeria'],
+  door_mobile_too_short: ['Mobile too short', 'sc-62’s check, for the United Kingdom'],
+  door_mobile_too_long: ['Mobile too long', 'sc-62’s check, for the United Kingdom'],
   door_failed: ['Add failed', 'Nothing was changed. Try again.'],
   door_copied: ['Added with a number', 'Their link is copied'],
   door_texted: ['Added with a number · epic 36', 'Link texted'],
@@ -74,9 +79,13 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
   door_refused_event_ended: ['Ended while the sheet was open', '409 event_concluded, Close only'],
   loading: ['Loading', 'Loading the staff…'],
   empty: ['Nobody on the staff yet', 'With Someone’s at the door'],
-  stale: ['Not live', 'Last updated 18:02. Reconnecting.'],
+  stale: ['Not live', 'Last updated 18:02. Reconnecting. Every Cover is off and says why'],
   unreachable: ['Cannot reach Soirely', 'Try again'],
   not_found: ['This event is not available', 'Back to Events'],
+  staff_erased: [
+    'The event’s staffing erased',
+    'Nobody late or absent, no Cover, Call or door; Hours worked opens the total',
+  ],
 };
 
 export const WHOS_HERE_BOARDS = (Object.keys(BOARDS) as WhStateName[]).map((state) => ({

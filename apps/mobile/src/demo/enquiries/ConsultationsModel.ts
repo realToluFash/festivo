@@ -407,7 +407,7 @@ export const SAMPLE = {
     timeZone: READER_ZONE,
     minutes: 90,
     how: 'inPerson',
-    where: 'Ire Events, 12 Marylebone Lane, London W1U 2NE',
+    where: 'Ire Events, 12 Hollisford Lane, London W1',
     link: null,
     ledBy: 'kemi',
     cancelled: false,
@@ -433,6 +433,28 @@ export const SAMPLE = {
     link: 'https://meet.example.com/lucia-11',
     ledBy: 'kemi',
     cancelled: true,
+  },
+  only: {
+    id: 'con-only',
+    startsAt: AT('2026-11-19T14:30'),
+    timeZone: READER_ZONE,
+    minutes: 60,
+    how: 'video',
+    where: null,
+    link: 'https://meet.example.com/chinedu-eze',
+    ledBy: 'folake',
+    cancelled: false,
+  },
+  nextMonth: {
+    id: 'con-next-month',
+    startsAt: AT('2026-12-09T11:00'),
+    timeZone: READER_ZONE,
+    minutes: 60,
+    how: 'video',
+    where: null,
+    link: 'https://meet.example.com/chinedu-eze',
+    ledBy: 'folake',
+    cancelled: false,
   },
   madrid: {
     id: 'con-madrid',
@@ -485,6 +507,8 @@ export function openOrder(
 export const CONSULTATION_STATES = [
   'none',
   'upcoming',
+  'one',
+  'oneNextMonth',
   'mixed',
   'nobodyLeading',
   'leaderReadOnly',
@@ -585,6 +609,10 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
   switch (state) {
     case 'none':
       return { ...start, list: [] };
+    case 'one':
+      return { ...start, enquiry: CHINEDU, list: [SAMPLE.only] };
+    case 'oneNextMonth':
+      return { ...start, enquiry: CHINEDU, list: [SAMPLE.nextMonth] };
     case 'mixed':
       return { ...start, list: [SAMPLE.underWay, SAMPLE.called, SAMPLE.next] };
     case 'nobodyLeading':
@@ -619,7 +647,7 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
         {},
       );
     case 'howInPerson':
-      return booking(start, { ...filled, where: 'Ire Events, 12 Marylebone Lane, London' });
+      return booking(start, { ...filled, where: 'Ire Events, 12 Hollisford Lane, London' });
     case 'howVideo':
       return booking(start, { ...filled, how: 'video', link: 'https://meet.example.com/lucia' });
     case 'howPhone':
@@ -650,7 +678,7 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
         {
           ...filled,
           where:
-            'Ire Events, the meeting room on the second floor at the back of the building, 12 Marylebone Lane, London W1U 2NE. Ring the bell marked Ire and someone will come down to let you in; parking is on Wigmore Street.',
+            'Ire Events, the meeting room on the second floor at the back of the building, 12 Hollisford Lane, Wrenfield Square, London W1. Ring the bell marked Ire and someone will come down to let you in; parking is on Calder Street.',
         },
         true,
         true,
@@ -705,6 +733,8 @@ function at(state: ConsultationState, title: string, what: string) {
 export const CONSULTATION_BOARDS: readonly { title: string; what: string; href: string }[] = [
   at('none', 'Consultations · none', 'None yet, with Book a consultation'),
   at('upcoming', 'Consultations · two booked', 'The first Next, Change and Cancel on each'),
+  at('one', 'Consultations · one booked', 'The only one on the Calendar, on Nov 19'),
+  at('oneNextMonth', 'Consultations · one next month', 'The same enquiry, booked on Dec 9'),
   at('mixed', 'Consultations · mixed', 'Held (under way), Cancelled, then Next'),
   at('nobodyLeading', 'Consultations · Nobody leading', 'An Owner sees who led it has left'),
   at('leaderReadOnly', 'Consultations · read only', 'A Member who leads one, not assigned'),

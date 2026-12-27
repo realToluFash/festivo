@@ -21,13 +21,15 @@ import { Notice } from '../../src/components/Notice.tsx';
 import { OneHeight } from '../../src/components/OneHeight.tsx';
 import { OrgTile } from '../../src/components/OrgTile.tsx';
 import { ProviderButtons } from '../../src/components/ProviderSignIn.tsx';
-import { ReadOut } from '../../src/components/ReadOut.tsx';
+import { ReadOut, useSendingWords } from '../../src/components/ReadOut.tsx';
 import { AnswerInView } from '../../src/components/Screen.tsx';
 import { Text, TitleCap } from '../../src/components/Text.tsx';
 import { Title, useTitleCap } from '../../src/components/Title.tsx';
 import { PageFrame } from '../../src/components/Welcome.tsx';
+import { isSignupClosed, openSignup } from '../../src/signupClosed.ts';
 import { holdLink } from '../../src/heldLink.ts';
 import { dateLocale } from '../../src/i18n/index.ts';
+import { useFieldRefusal } from '../../src/kit/fieldRefusal.ts';
 import { useFormChecks } from '../../src/kit/formChecks.ts';
 import { Heading, Plain, stepTitle, useStepTitleSize } from '../../src/steps/Lines.tsx';
 import { MessageBox } from '../../src/steps/MessageBox.tsx';
@@ -74,6 +76,11 @@ export default function RequestToJoin() {
         if (live) setView({ kind: 'open', preview, signedIn: 'account' in me });
       } catch (error) {
         if (!live) return;
+        if (isSignupClosed(error)) {
+          await holdLink(token);
+          if (live) router.replace('/sign-up-closed');
+          return;
+        }
         if (error instanceof ApiError && error.is('request_link_dead')) setView({ kind: 'dead' });
         else router.replace(unreachableFrom({ kind: 'join', token }));
       }
@@ -138,7 +145,12 @@ function SignedOut({ token, organisation }: { token: string; organisation: strin
 
   async function go(to: '/sign-in' | '/register'): Promise<void> {
     await holdLink(token);
-    if (to === '/sign-in') signInOver(true);
+    if (to === '/register') {
+      await openSignup();
+      return;
+    }
+
+    signInOver(true);
     router.push(to);
   }
 
@@ -358,8 +370,9 @@ function Ask({
   const organisation = preview.organisation.name;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const sendingSaid = useSendingWords(busy ? t('requestToJoin.asking') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused, refusedAttempt] = useFieldRefusal<string | null>(null);
   const input = useRef<TextInputInstance>(null);
   // Typing past the most is not stopped (WCAG 2.2 SC 3.3.1): a cut-off paste would lose words unsaid.
   const checks = useFormChecks(
@@ -381,14 +394,15 @@ function Ask({
 
     try {
       await api.askThroughRequestLink(token, message);
+      await sendingSaid();
       onChange({ kind: 'sent', preview });
     } catch (problem) {
+      await settle(problem);
       setBusy(false);
-      settle(problem);
     }
   }
 
-  function settle(problem: unknown): void {
+  async function settle(problem: unknown): Promise<void> {
     if (!(problem instanceof ApiError)) {
       setFailed({});
       return;
@@ -397,11 +411,13 @@ function Ask({
     // Replaced, switched off or deleted since the screen opened: every try would be refused alike (sc-11741).
     if (problem.is('request_link_dead')) {
       putKeysAway();
+      await sendingSaid();
       onChange({ kind: 'dead', answer: {} });
       return;
     }
 
     if (problem.is('too_many_attempts')) {
+      await sendingSaid();
       const until = lockLiftsAt(Number(problem.response?.headers.get('Retry-After')));
       onChange({ kind: 'limited', preview, until });
       return;
@@ -416,6 +432,7 @@ function Ask({
           : null;
 
     if (standing != null) {
+      await sendingSaid();
       const until = problem.problem.until;
       onChange({
         kind: 'open',
@@ -430,6 +447,7 @@ function Ask({
     }
 
     if (problem.is('domain_managed')) {
+      await sendingSaid();
       onChange({
         kind: 'open',
         signedIn: true,
@@ -461,7 +479,8 @@ function Ask({
       nav={nav}
       foot={
         <PrimaryButton
-          label={busy ? t('requestToJoin.asking') : t('requestToJoin.ask')}
+          label={t('requestToJoin.ask')}
+          busyLabel={t('requestToJoin.asking')}
           busy={busy}
           onPress={() => void ask()}
           testID="requestToJoin.ask"
@@ -500,6 +519,7 @@ function Ask({
           }}
           onBlur={() => checks.left('message', message)}
           line={error}
+          lineAttempt={checks.errors.message == null ? refusedAttempt : checks.attempt}
           count={t('requestToJoin.messageHelp', {
             count: REQUEST_MESSAGE_MAXIMUM,
             length: requestMessageLength(message),

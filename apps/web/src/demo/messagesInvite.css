@@ -19,6 +19,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceXs);
+  padding: 14px var(--spaceXl);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: 500 16px/1.5 var(--fontFamily);
 }
 
 .mgi-subject {
@@ -28,6 +32,16 @@
 .mgi-answers {
   color: var(--colorInkSecondary);
   font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mgi-preview-held {
+  position: fixed;
+  z-index: 20;
+  right: var(--spaceSm);
+  bottom: var(--spaceSm);
+  max-width: 200px;
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
 }
 
 .mgi-note {
@@ -48,7 +62,16 @@
 }
 
 .mgi-note-box .mg-tell-label {
+  flex-wrap: wrap;
+  gap: var(--spaceXxs) var(--spaceXs);
   margin-bottom: 0;
+  overflow-wrap: normal;
+}
+
+.mgi-note-box .mg-optional {
+  flex: none;
+  margin-left: 0;
+  white-space: nowrap;
 }
 
 .mgi-note-box.is-wrong {
@@ -70,7 +93,7 @@
   flex-direction: column;
 }
 
-.mgi-cols-one {
+.mg-preview-cols.mgi-cols-one {
   grid-template-columns: 1fr;
 }
 
@@ -113,8 +136,4 @@
 
 .mg-notice-bubble.mgi-sms {
   white-space: pre-line;
-}
-
-.mg-notice-bubble.is-wa.mi-wa p + p {
-  padding-top: 0;
 }

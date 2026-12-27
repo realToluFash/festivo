@@ -1105,3 +1105,40 @@ describe('a confirmation while its request runs (sc-12546)', () => {
     });
   });
 });
+
+describe('the words while an add is out or the lists load (sc-149967)', () => {
+  it('reads Adding… on Add address until the answer, then Add address again', async () => {
+    let refuse: () => void = () => undefined;
+    answering({
+      'GET /api/auth/me': () => json({ ...ME, emailAddresses: [ME.emailAddresses[0]] }),
+      'POST /api/auth/emails': () =>
+        new Promise<Response>((resolve) => {
+          refuse = () => resolve(problem('already_linked', 409));
+        }),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an email address' }));
+    fireEvent.change(screen.getByLabelText('Email address to add'), {
+      target: { value: 'someone@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+
+    const adding = await screen.findByRole('button', { name: 'Adding…' });
+    expect(adding.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Add address' })).toBeNull();
+
+    refuse();
+    expect(await screen.findByText('That address is already linked to an account.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Add address' })).toBeDefined();
+  });
+
+  it('names the list each card is loading', async () => {
+    answering({ 'GET /api/auth/me': () => new Promise<Response>(() => undefined) });
+    open();
+
+    expect(await screen.findByText('Loading your email addresses…')).toBeDefined();
+    expect(await screen.findByText('Loading your phone numbers…')).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+});

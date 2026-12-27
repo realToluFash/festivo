@@ -7,17 +7,21 @@ namespace App\Domain\Organisation\Http;
 use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\PlanFeatures;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
+use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Http\Access\Grants;
 use App\Repository\SubscriptionRepository;
+use App\Repository\TermsAcceptanceRepository;
 use DateTimeInterface;
+use DateTimeZone;
 use Psl\Vec;
 
 final readonly class OrganisationSerialiser
@@ -27,6 +31,8 @@ final readonly class OrganisationSerialiser
         private StatusChangeEffects $statusChangeEffects,
         private ContractStanding $contractStanding,
         private Entitlements $entitlements,
+        private PlanFeatures $planFeatures,
+        private TermsAcceptanceRepository $termsAcceptanceRepository,
     ) {
     }
 
@@ -35,6 +41,7 @@ final readonly class OrganisationSerialiser
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $pastDueSince = SubscriptionStatus::PastDue === $subscription->getStatus() ? $subscription->getPastDueSince() : null;
+        $terms = $this->entitlements->of($organisation->getId())->terms;
 
         return [
             'id' => $organisation->getId()->toRfc4122(),
@@ -44,10 +51,13 @@ final readonly class OrganisationSerialiser
             'timezone' => $organisation->getTimezone(),
             'contactAddress' => $organisation->getContactAddress(),
             'locale' => $organisation->getLocale(),
+            'messagesStoppedAt' => $organisation->getMessagesStoppedAt()?->format(DateTimeInterface::ATOM),
             // sc-581: what the plan unlocks is in the plan catalogue (sc-3928); a client shows the lock from this.
             'plan' => $subscription->getPlan()->value,
-            // What the plan switches on, so a client shows a feature such as Enquiries only where it is unlocked (sc-31226).
-            'features' => Vec\map($this->entitlements->of($organisation->getId())->terms->features(), static fn (PlanFeature $feature): string => $feature->value),
+            'features' => Vec\map($terms->features(), static fn (PlanFeature $feature): string => $feature->value),
+            'enquiriesAvailableOn' => $terms->unlocks(PlanFeature::Enquiries)
+                ? null
+                : $this->planFeatures->availableOn($organisation->getId(), PlanFeature::Enquiries)?->value,
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
@@ -73,7 +83,9 @@ final readonly class OrganisationSerialiser
         $organisation = $membership->getOrganisation();
         $name = static fn (Permission $permission): string => $permission->value;
 
-        return $this->organisation($organisation) + [
+        $ownersOnly = SeededRole::Owner === $role->getSeededAs() ? ['termsAcceptance' => $this->termsAcceptance($organisation)] : [];
+
+        return $this->organisation($organisation) + $ownersOnly + [
             'role' => [
                 'id' => $role->getId()->toRfc4122(),
                 'seededAs' => $role->getSeededAs()->value,
@@ -94,6 +106,25 @@ final readonly class OrganisationSerialiser
                 ...SignInRulesEditor::rulesOf($organisation),
                 'changedAt' => $organisation->getSignInRulesChangedAt()?->format(DateTimeInterface::ATOM),
             ],
+        ];
+    }
+
+    /** @return ?array{by: ?array{id: string, name: string}, at: string, effectiveOn: string} */
+    private function termsAcceptance(Organisation $organisation): ?array
+    {
+        $acceptance = $this->termsAcceptanceRepository->findOneOf($organisation);
+
+        if (null === $acceptance) {
+            return null;
+        }
+
+        $accountId = $acceptance->getAccountId();
+        $name = $acceptance->getName();
+
+        return [
+            'by' => null === $accountId || null === $name ? null : ['id' => $accountId->toRfc4122(), 'name' => $name],
+            'at' => $acceptance->getAcceptedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'effectiveOn' => $acceptance->getEffectiveOn()->format('Y-m-d'),
         ];
     }
 

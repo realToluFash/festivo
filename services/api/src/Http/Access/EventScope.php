@@ -6,6 +6,7 @@ namespace App\Http\Access;
 
 use App\Entity\Membership;
 use App\Enum\Permission;
+use Closure;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
@@ -54,5 +55,19 @@ final readonly class EventScope
     public function on(Uuid $eventId): ?Grants
     {
         return null === $this->onlyFor ? $this->organisation : $this->byEvent[$eventId->toRfc4122()] ?? null;
+    }
+
+    /**
+     * The same reach, each grant passed through `$map`: one place for a directory that adds to or takes from what members hold (sc-196770).
+     *
+     * @param Closure(Grants, Uuid|null): ?Grants $map given the event's id, or null for the organisation's grants; an event mapped to null is no longer reached
+     */
+    public function mapGrants(Closure $map): self
+    {
+        return new self(
+            $this->onlyFor,
+            $map($this->organisation, null) ?? Grants::only([]),
+            Dict\filter_nulls(Dict\map_with_key($this->byEvent, static fn (string $eventId, Grants $grants): ?Grants => $map($grants, Uuid::fromString($eventId)))),
+        );
     }
 }

@@ -5,7 +5,6 @@ import {
   type OrganisationEvent,
   type Payer,
   VENDOR_CATEGORIES,
-  type VendorCategory,
 } from '@soirely/api-client';
 import {
   type EventPhase,
@@ -36,7 +35,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
+import { budgetAsOf } from '../../kit/budgetAge.ts';
 import { type Moved, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
@@ -44,8 +43,12 @@ import {
   budgetWords,
   cardPayment,
   cardSentence,
+  comparedOf,
   dayWords,
   dueSoonestFirst,
+  excludesStaffPay,
+  figureLine,
+  perHeadWords,
   planRows,
   rangeWords,
   staleOf,
@@ -59,9 +62,10 @@ import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PaneBell } from '../BellButton.tsx';
+import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
+import { OverTabs } from '../FrameOverlay.tsx';
 import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -288,6 +292,7 @@ export function EventBudget({
     eventId: event.id,
     eventName: event.name,
     live: seen.kind === 'shown' && seen.live,
+    notUpdated,
     timeZone,
     locale,
     retry,
@@ -301,12 +306,13 @@ export function EventBudget({
     vendorsGate(figures.plan, figures.quotes) === 'on' &&
     event.permissions.includes('budget.manage');
 
-  const onMark = (sent: MarkSent) => {
+  const onMark = (sent: MarkSent, sendingSaid: () => Promise<void>) => {
     if (opened == null) return;
     const { payment } = opened;
     setOpened({ ...opened, phase: 'sending' });
     api.markPaid(event.id, payment.id, { ...sent, currency }).then(
-      () => {
+      async () => {
+        await sendingSaid();
         setOpened(null);
         setMarked((was) => [
           ...was.filter((one) => one.payment.id !== payment.id),
@@ -320,12 +326,13 @@ export function EventBudget({
         );
         retry();
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         if (refusal == null) {
           setOpened({ payment, phase: 'form', refusal: failureWords(t, error) });
           return;
         }
+        await sendingSaid();
         const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
         setOpened({ payment, phase: 'refused', refusal: refusalWords(t, refusal, error, name) });
         retry();
@@ -386,27 +393,38 @@ export function EventBudget({
     if (dueAsked) openDue();
   }, [dueAsked]);
 
+  const pageTitleWords =
+    page.kind === 'tab'
+      ? t('eventNav.budget')
+      : page.kind === 'payers'
+        ? t('eventBudget.payers.title')
+        : (openPayer?.name ?? page.name);
   const heading = (
     <View style={[styles.heading, !phone && styles.tabletHeading]}>
-      <View style={styles.titleRow}>
-        <BodyTitle
-          size={PAGE_TITLE}
-          line={1.12}
-          accessibilityRole="header"
-          ref={titleRef}
-          style={[pageTitle, styles.grow]}
-        >
-          {page.kind === 'tab'
-            ? t('eventNav.budget')
-            : page.kind === 'payers'
-              ? t('eventBudget.payers.title')
-              : (openPayer?.name ?? page.name)}
-        </BodyTitle>
-        {seen.kind === 'shown' && seen.live && seen.liveMark === true && (
-          <LiveMark word={t('eventBudget.liveMark')} />
-        )}
-        <PaneBell />
-      </View>
+      <PaneTitleRow
+        title={
+          <BodyTitle
+            size={PAGE_TITLE}
+            line={1.12}
+            accessibilityRole="header"
+            ref={titleRef}
+            style={[pageTitle, styles.grow]}
+          >
+            {pageTitleWords}
+          </BodyTitle>
+        }
+        words={pageTitleWords}
+        size={PAGE_TITLE}
+        titleStyle={pageTitle}
+        beside={
+          seen.kind === 'shown' &&
+          seen.live &&
+          seen.liveMark === true && <LiveMark word={t('eventBudget.liveMark')} />
+        }
+        gap={tokens.spaceMd}
+        rowStyle={styles.titleRow}
+        testID="budget.titleRow"
+      />
       {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>
           {event.name}
@@ -417,12 +435,14 @@ export function EventBudget({
 
   const bar =
     phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
-      <View
-        style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
-        onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
-      >
-        <SendBar sends={sends} payer={openPayer} />
-      </View>
+      <OverTabs>
+        <View
+          style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
+          onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
+        >
+          <SendBar sends={sends} payer={openPayer} />
+        </View>
+      </OverTabs>
     ) : null;
 
   return (
@@ -476,10 +496,7 @@ export function EventBudget({
           live={seen.kind === 'shown' && seen.live}
           getting={seen.kind === 'shown' && seen.getting}
           failed={notUpdated}
-          asOf={t(notUpdated ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
-            time: asOfTime(new Date(figures.at), event.timeZone, locale),
-            age: ageWords(new Date(figures.at), now, locale),
-          })}
+          asOf={budgetAsOf(t, figures.at, now, locale, { notUpdated, of: 'payments' })}
           currency={currency}
           today={today}
           locale={locale}
@@ -554,9 +571,9 @@ function Body({
   const notices = stale != null && (
     <>
       <Strip
-        words={t(stale.notUpdated ? 'eventBudget.notUpdated' : 'eventBudget.asOf', {
-          time: asOfTime(new Date(figures.at), event.timeZone, locale),
-          age: ageWords(new Date(figures.at), now, locale),
+        words={budgetAsOf(t, figures.at, now, locale, {
+          notUpdated: stale.notUpdated,
+          of: 'figures',
         })}
       />
       {stale.tryAgain && (
@@ -714,16 +731,18 @@ function BudgetCard({
   const { budget, quotes } = figures;
   const next = marks.can ? cardPayment(quotes.due) : null;
   const early = quotes.quotes.every((quote) => quote.payments.length === 0);
-  const whole = budget.ceiling.whole;
+  const compared = comparedOf(budget.ceiling.whole);
   const says = !marks.can
     ? null
     : next != null
       ? cardSentence(t, next, budget.currency, locale, wallDay(now, quotes.timeZone || 'UTC'))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
-        : whole != null
-          ? ceilingSentence(budgetWords(t), whole, budget.currency, locale)
+        : compared != null
+          ? ceilingSentence(budgetWords(t), compared, budget.currency, locale)
           : null;
+  const line = figureLine(t, budget, locale);
+  const excludes = excludesStaffPay(t, budget);
 
   return (
     <SummaryCard
@@ -742,12 +761,12 @@ function BudgetCard({
       }
       testID="budget.card"
     >
-      {(budget.notPriced > 0 || whole != null) && (
+      {(budget.notPriced > 0 || compared != null) && (
         <View style={styles.tags}>
-          {whole != null && (
+          {compared != null && (
             <GlassTag
-              word={ceilingStateWord(budgetWords(t), whole.state)}
-              shape={<CeilingMark state={whole.state} side={13} ink={tokens.colorInkOnDark} />}
+              word={ceilingStateWord(budgetWords(t), compared.state)}
+              shape={<CeilingMark state={compared.state} side={13} ink={tokens.colorInkOnDark} />}
               testID="budget.card.ceiling"
             />
           )}
@@ -761,7 +780,8 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={t('eventBudget.rangeLine')} />
+      {line != null && <OnCard text={line} />}
+      {excludes != null && <OnCard text={excludes} />}
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );
@@ -779,11 +799,8 @@ function PerHead({ figures, locale }: { figures: BudgetFigures; locale: string }
         <MoneyRow
           title={title}
           line={t('eventBudget.coming', { count: head.heads })}
-          value={
-            head.amount == null
-              ? t('eventBudget.noFigure')
-              : minorMoney(head.amount, budget.currency, locale)
-          }
+          more={excludesStaffPay(t, budget)}
+          value={perHeadWords(t, budget, key, locale)}
           quiet
           testID={`budget.perHead.${key}`}
         />
@@ -988,8 +1005,9 @@ function Ceiling({
   const { budget } = figures;
   const whole = budget.ceiling.whole;
   if (whole == null) return null;
-  const ink = whole.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
-  const word = ceilingStateWord(budgetWords(t), whole.state);
+  const compared = comparedOf(whole);
+  const ink = compared?.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
+  const word = compared == null ? null : ceilingStateWord(budgetWords(t), compared.state);
 
   return (
     <Section title={t('eventBudget.ceiling.title')}>
@@ -999,9 +1017,12 @@ function Ceiling({
             amount: wholeMoney(whole.amount, budget.currency, locale),
           })}
           line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
-          lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
-          tag={{ node: null, word }}
-          trail={<StateTag state={whole.state} word={word} />}
+          {...(compared != null &&
+            word != null && {
+              lead: <CeilingMark state={compared.state} side={22} ink={ink} />,
+              tag: { node: null, word },
+              trail: <StateTag state={compared.state} word={word} />,
+            })}
           testID="budget.ceiling"
         />
       </Wash>
@@ -1010,17 +1031,25 @@ function Ceiling({
 }
 
 function CategoryState({
-  figures,
-  category,
+  held,
+  currency,
+  locale,
 }: {
-  figures: BudgetFigures;
-  category: VendorCategory;
+  held: BudgetFigures['budget']['ceiling']['categories'][number];
+  currency: string;
+  locale: string;
 }) {
   const { t } = useTranslation();
-  const held = figures.budget.ceiling.categories.find((one) => one.category === category);
+  const compared = comparedOf(held);
 
-  return held == null ? null : (
-    <StateTag state={held.state} word={ceilingStateWord(budgetWords(t), held.state)} />
+  return compared == null ? (
+    <Text size={13} weight="semibold" style={styles.notCompared}>
+      {t('eventBudget.ceiling.notCompared', {
+        amount: wholeMoney(held.amount, currency, locale),
+      })}
+    </Text>
+  ) : (
+    <StateTag state={compared.state} word={ceilingStateWord(budgetWords(t), compared.state)} />
   );
 }
 
@@ -1036,32 +1065,39 @@ function Costs({
   seq: number | null;
 }) {
   const { t } = useTranslation();
-  const { lines } = figures.budget;
+  const { ceiling, currency, lines } = figures.budget;
 
   return (
     <Section title={t('eventBudget.costs')}>
-      {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
-        <View key={category}>
-          <Wash on={moved?.categories.has(category) === true ? seq : null}>
-            <CapsHead
-              title={t(`eventBudget.category.${category}`)}
-              right={<CategoryState figures={figures} category={category} />}
+      {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => {
+        const held = ceiling.categories.find((one) => one.category === category);
+        return (
+          <View key={category}>
+            <Wash on={moved?.categories.has(category) === true ? seq : null}>
+              <CapsHead
+                title={t(`eventBudget.category.${category}`)}
+                right={
+                  held != null ? (
+                    <CategoryState held={held} currency={currency} locale={locale} />
+                  ) : undefined
+                }
+              />
+            </Wash>
+            <RowList
+              items={lines
+                .filter((line) => line.category === category)
+                .map((line) => ({
+                  key: line.id,
+                  row: (
+                    <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
+                      <CostRow line={line} locale={locale} />
+                    </Wash>
+                  ),
+                }))}
             />
-          </Wash>
-          <RowList
-            items={lines
-              .filter((line) => line.category === category)
-              .map((line) => ({
-                key: line.id,
-                row: (
-                  <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
-                    <CostRow line={line} locale={locale} />
-                  </Wash>
-                ),
-              }))}
-          />
-        </View>
-      ))}
+          </View>
+        );
+      })}
     </Section>
   );
 }
@@ -1069,14 +1105,14 @@ function Costs({
 function CostRow({ line, locale }: { line: BudgetLine; locale: string }) {
   const { t } = useTranslation();
   const state = lineState(line);
-  const settled = minorMoney(line.cost.confirmed, line.currency, locale);
+  const settled = minorMoney(line.cost?.confirmed ?? '0', line.currency, locale);
   const trail: ReactNode =
     state === 'notPriced' ? (
       <MarkWord
         mark={<RingMark dashed ink={tokens.colorInkSecondary} />}
         word={t('eventBudget.notPriced')}
       />
-    ) : state === 'nothingYet' ? (
+    ) : state === 'nothingYet' || state === 'erased' ? (
       <MarkWord
         mark={<RingMark ink={tokens.colorInkSecondary} />}
         word={t('eventBudget.notCounted')}
@@ -1106,7 +1142,7 @@ const styles = StyleSheet.create({
   phone: {
     gap: 18,
     paddingHorizontal: tokens.spaceXxl,
-    paddingTop: tokens.spaceSm,
+    paddingTop: 14,
     paddingBottom: tokens.space3xl,
   },
   sendBar: {
@@ -1131,6 +1167,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  notCompared: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   columns: { flexDirection: 'row-reverse', alignItems: 'flex-start' },
   right: { gap: 18 },

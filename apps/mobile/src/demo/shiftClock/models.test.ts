@@ -159,6 +159,6 @@ describe('the staff list’s hours', () => {
   });
 
   it('has a demo link for every state', () => {
-    expect(STAFF_HOURS_BOARDS).toHaveLength(13);
+    expect(STAFF_HOURS_BOARDS).toHaveLength(17);
   });
 });

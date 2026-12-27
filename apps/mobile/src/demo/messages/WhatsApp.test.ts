@@ -164,7 +164,7 @@ describe('WhatsApp’s receipts', () => {
   it('draws Who it reached: WhatsApp · 4, Can’t be told · 18, then Reached, and no resend', () => {
     const view = reachViewOf(startOf('whatsAppRead', false), 'receipts');
     expect(view.title).toBe('Reached 124 of 142');
-    expect(view.line).toBe('Seen by 87 on their page · 18 can’t be told');
+    expect(view.line).toBe('18 can’t be told');
     expect(view.groups.map((group) => [group.word, group.count, group.more])).toEqual([
       ['WhatsApp', 4, undefined],
       ['Can’t be told', 18, 'and 16 more'],

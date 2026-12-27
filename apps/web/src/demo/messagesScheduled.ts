@@ -4,6 +4,7 @@ import {
   type Sched,
   type Segment,
   MW,
+  ORGANISATION,
   READER,
   ZONE_SHORT,
   cancelledWords,
@@ -12,6 +13,7 @@ import {
 } from './messages.ts';
 import type { SampleEvent } from './events.ts';
 import type { Bit } from './messagesContext.ts';
+import { CAUGHT_AT, HW, cancelledLine } from './sendingStopped.ts';
 
 /** sc-3963's refused save (AC editing bullet; l10n #28795; 'Decided, 7 Nov (pm, on ux's #30726)'). */
 export const SW = {
@@ -121,6 +123,7 @@ export function endedOf(sched: Sched): boolean {
 }
 
 export function statusWord(sched: Sched): string {
+  if (sched.stopped === true) return HW.rowStatus;
   if (sched.cancelledAt != null) return MW.cancelledTag;
   if (sched.outcome === 'sent') return toldWords(sched.ticks);
   if (sched.outcome === 'tooLate') return MW.notSentTooLate;
@@ -129,6 +132,7 @@ export function statusWord(sched: Sched): string {
 }
 
 export function endBits(sched: Sched): Bit[] {
+  if (sched.stopped === true) return [{ words: HW.rowStatus, mark: 'notsent' }];
   if (sched.outcome === 'sent')
     return [{ words: MW.onTheirPage }, { words: `${READER} · ${sched.time}` }];
   if (sched.outcome === 'tooLate') return [{ words: MW.notSentTooLate, mark: 'notsent' }];
@@ -138,6 +142,7 @@ export function endBits(sched: Sched): Bit[] {
 }
 
 export function endLine(sched: Sched): string | null {
+  if (sched.stopped === true) return cancelledLine(ORGANISATION, CAUGHT_AT);
   if (sched.cancelledAt != null) return cancelledWords(sched);
   if (sched.outcome === 'tooLate') return tooLateWhy();
 
@@ -145,6 +150,9 @@ export function endLine(sched: Sched): string | null {
 }
 
 export function endWhy(sched: Sched): string | null {
+  if (sched.stopped === true)
+    return sched.ticks.sms || sched.ticks.whatsApp ? HW.creditsBack : null;
+
   return sched.finished === true ? SW.finishedWhy : null;
 }
 

@@ -1,3 +1,4 @@
+import { type HostCard, type HostCardState, HOST_CARD_STATES, copiedCard } from './hostCard.ts';
 import type { NeedsState } from './needsYou.ts';
 import type { WriteState } from './guestsWrite.ts';
 import { type ThankYouState, isCardState, isEndState } from './thankYou.ts';
@@ -55,6 +56,8 @@ export interface SampleEvent {
   currency: Currency;
   mesh: Mesh;
   photo: boolean;
+  /** sc-203585's cover, in that story's states alone; null once it has no photo. */
+  card?: HostCard | null;
 }
 
 export type Currency = 'GBP' | 'EUR' | 'USD' | 'CAD' | 'NGN' | 'GHS' | 'BRL' | 'MXN';
@@ -296,10 +299,10 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     'Amara’s naming ceremony',
     'cultural',
     'live',
-    ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z', 'Africa/Lagos'],
-    at('The Wheatbaker', 'Lagos'),
+    ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z', 'Europe/London'],
+    at('Shoreditch Town Hall', 'London'),
     ['Nkem Eze'],
-    'NGN',
+    'GBP',
   ),
   sample(
     'evt-summer-3',
@@ -316,10 +319,10 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     'Funmi & Dayo’s anniversary',
     'anniversary',
     'live',
-    ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z', 'Africa/Lagos'],
-    at('Eko Hotel', 'Lagos'),
+    ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z', 'Europe/London'],
+    at('The Ritz London', 'London'),
     ['Funmilayo Adéṣínà-Ọláolúwa'],
-    'NGN',
+    'GBP',
   ),
   sample(
     'evt-sofia',
@@ -387,6 +390,29 @@ export const DINER: SampleEvent = sample(
   'GBP',
 );
 
+/** A zone the browser can format by, or UTC when the event response's zone is unusable (sc-189079). */
+export function usableZone(zone: string | null | undefined): string {
+  if (zone == null || zone === '') return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return zone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** Not one of the 20: a draft whose event response carries `timeZone: "Invalid/Zone"`, shown and edited in UTC (sc-189079). */
+export const UTC_FALLBACK: SampleEvent = sample(
+  'evt-utc-1',
+  'Funmi & Dayo’s after-party',
+  'party',
+  'draft',
+  ['2027-03-20T18:00:00Z', '2027-03-21T02:00:00Z', 'Invalid/Zone'],
+  null,
+  [],
+  'GBP',
+);
+
 /** What the demo changed since it opened: Pause, Delete and Duplicate carry back to the list until a state link or a reload opens the sample as drawn. */
 let changed: Map<string, SampleEvent | null> = new Map();
 let copies: SampleEvent[] = [];
@@ -402,12 +428,15 @@ export function sampleEvents(): SampleEvent[] {
     .filter((event): event is SampleEvent => event != null);
 }
 
+/** Where the demo reads an event response: an unusable zone becomes UTC here, before any wall time or formatter sees it, as the product must (sc-189079). */
 export function sampleEvent(id: string | undefined): SampleEvent | null {
-  return (
-    sampleEvents().find((event) => event.id === id) ??
-    [REUNION, DINER].find((event) => event.id === id) ??
-    null
-  );
+  const event =
+    sampleEvents().find((one) => one.id === id) ??
+    [REUNION, DINER, UTC_FALLBACK].find((one) => one.id === id) ??
+    null;
+  if (event == null) return null;
+  const zone = usableZone(event.timeZone);
+  return zone === event.timeZone ? event : { ...event, timeZone: zone };
 }
 
 export function keepChange(event: SampleEvent): void {
@@ -431,6 +460,7 @@ export function keepCopy(of: SampleEvent, startsAt: string, withGuests = false):
     concludedAt: null,
     hosts: [],
   };
+  if (of.card !== undefined) copy.card = copiedCard(of.card) ?? null;
   if (withGuests) copy.guestsFrom = of.id;
   else delete copy.guestsFrom;
 
@@ -882,6 +912,11 @@ export function cardOf(event: SampleEvent, now: Date): Card {
   }
 }
 
+/** The event card's line, its tags in order, as the event's sidebar and People's head card both read it. */
+export function whenOf(card: Card): string {
+  return card.tags.map((tag) => tag.word).join(' · ');
+}
+
 function soonTag(soon: string | null): Card['tags'] {
   return soon == null ? [] : [{ kind: null, word: soon }];
 }
@@ -1225,6 +1260,7 @@ export type PhaseState =
 
 export type EditState =
   | 'dates'
+  | 'datesUtc'
   | 'datesZone'
   | 'datesChanged'
   | 'datesError'
@@ -1269,6 +1305,7 @@ export type EditState =
   | 'coverPhotoUploading'
   | 'coverChangeRefused'
   | 'coverSaveRefused'
+  | HostCardState
   | 'replyBy'
   | 'replyByEmpty'
   | 'replyByError'
@@ -1303,6 +1340,7 @@ export type LifeState =
   | 'duplicateNotCreated'
   | 'duplicateOverPlan'
   | 'duplicateOverPlanAsk'
+  | 'duplicateOverPlanRaised'
   | 'duplicateOverCeiling'
   | 'duplicateNoStart'
   | 'muted'
@@ -1328,6 +1366,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   calledOff: 'evt-off',
   photo: 'evt-wed-4',
   dates: 'evt-wed-4',
+  datesUtc: 'evt-utc-1',
   datesZone: 'evt-wed-4',
   datesChanged: 'evt-wed-4',
   datesError: 'evt-wed-4',
@@ -1375,6 +1414,16 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   coverPhotoUploading: 'evt-wed-4',
   coverChangeRefused: 'evt-wed-4',
   coverSaveRefused: 'evt-wed-4',
+  wholeNone: 'evt-wed-4',
+  wholeWide: 'evt-wed-4',
+  wholeOff: 'evt-wed-4',
+  wholeOn: 'evt-wed-4',
+  wholeSmall: 'evt-wed-4',
+  wholeUploading: 'evt-wed-4',
+  wholePickRefused: 'evt-wed-4',
+  wholeSaveRefused: 'evt-wed-4',
+  wholeStale: 'evt-wed-4',
+  wholeStaleRow: 'evt-wed-4',
   replyBy: 'evt-wed-4',
   replyByEmpty: 'evt-draft-4',
   replyByError: 'evt-wed-4',
@@ -1407,6 +1456,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   duplicateNotCreated: 'evt-draft-4',
   duplicateOverPlan: 'evt-wed-4',
   duplicateOverPlanAsk: 'evt-wed-4',
+  duplicateOverPlanRaised: 'evt-wed-4',
   duplicateOverCeiling: 'evt-wed-4',
   duplicateNoStart: 'evt-wed-4',
   muted: 'evt-wed-4',
@@ -1472,6 +1522,7 @@ export type Part = 'dates' | 'replyBy' | 'venue' | 'hosts' | 'type' | 'currency'
 export function partOf(state: EventStateName | null): Part | null {
   switch (state) {
     case 'dates':
+    case 'datesUtc':
     case 'datesZone':
     case 'datesChanged':
     case 'datesError':
@@ -1522,6 +1573,15 @@ export function partOf(state: EventStateName | null): Part | null {
     case 'coverPhotoUploading':
     case 'coverChangeRefused':
     case 'coverSaveRefused':
+    case 'wholeNone':
+    case 'wholeWide':
+    case 'wholeOff':
+    case 'wholeOn':
+    case 'wholeSmall':
+    case 'wholeUploading':
+    case 'wholePickRefused':
+    case 'wholeSaveRefused':
+    case 'wholeStale':
       return 'cover';
     case 'replyBy':
     case 'replyByEmpty':
@@ -1570,25 +1630,25 @@ export interface SampleVenue {
 
 export const SUGGESTIONS: readonly SampleVenue[] = [
   {
-    name: 'Eko Hotel',
-    line: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    address: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'The Savoy',
+    line: 'Strand, London WC2R 0EZ',
+    address: 'Strand, London WC2R 0EZ',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
   {
-    name: 'Eko Hotel Convention Centre',
-    line: '1415 Adetokunbo Ademola Street, Lagos',
-    address: '1415 Adetokunbo Ademola Street, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'Savoy Place',
+    line: '2 Savoy Place, London WC2R 0BL',
+    address: '2 Savoy Place, London WC2R 0BL',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
   {
-    name: 'Eko Signature',
-    line: 'Plot 1415 Adetokunbo Ademola Street, Lagos',
-    address: 'Plot 1415 Adetokunbo Ademola Street, Lagos',
-    city: 'Lagos',
-    timeZone: 'Africa/Lagos',
+    name: 'Savoy Theatre',
+    line: 'Savoy Court, Strand, London WC2R 0ET',
+    address: 'Savoy Court, Strand, London WC2R 0ET',
+    city: 'London',
+    timeZone: 'Europe/London',
   },
 ];
 
@@ -1767,6 +1827,14 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
         to: '/demo/events/evt-shower-2?state=dates',
         name: 'Dates, opened on a draft whose end has passed (sc-48602)',
       },
+      {
+        to: '/demo/events/evt-utc-1',
+        name: 'A draft whose response has no usable time zone: Dates reads 20 Mar, 18:00 to 21 Mar, 02:00 in UTC (sc-189079)',
+      },
+      on(
+        'datesUtc',
+        'Dates, opened on that draft: UTC chosen, the same overnight times (sc-189079)',
+      ),
       on('datesChanged', 'Dates, the start moved'),
       on('datesError', 'Dates, the end before the start'),
       on('datesReplyBy', 'Dates, the start on the Reply by day (sc-3780)'),
@@ -1822,6 +1890,16 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('coverPhotoUploading', 'Cover, a new photo uploading over the photo'),
       on('coverChangeRefused', 'Cover, Change photo refused: the photo stays'),
       on('coverSaveRefused', 'Cover, the save refused by the server'),
+    ],
+  },
+  {
+    name: 'Cover, and whether guests can open the whole picture (sc-203585)',
+    states: [
+      ...(Object.keys(HOST_CARD_STATES) as HostCardState[]).map((state) =>
+        on(state, HOST_CARD_STATES[state]),
+      ),
+      { to: '/demo/events/new?state=whole', name: 'New event, the hosts’ card chosen' },
+      { to: '/demo/events/new?state=wholeSmall', name: 'New event, a small photo chosen' },
     ],
   },
   {
@@ -1892,6 +1970,7 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('duplicateNotCreated', 'Duplicate, not created'),
       on('duplicateOverPlan', 'Duplicate, the copy over the plan'),
       on('duplicateOverPlanAsk', 'Duplicate, the copy over the plan, Ask an owner'),
+      on('duplicateOverPlanRaised', 'Duplicate, the copy over a limit Soirely support raised'),
       on('duplicateOverCeiling', 'Duplicate, the copy over the ceiling'),
       on('duplicateNoStart', 'Duplicate, Starts left empty'),
       on('muted', 'Muted'),

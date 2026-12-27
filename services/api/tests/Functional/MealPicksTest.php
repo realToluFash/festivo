@@ -6,6 +6,8 @@ namespace App\Tests\Functional;
 
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
+use App\Domain\Guest\Model\PageReply;
+use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Menu\Pick\StoredMenuPicks;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -20,6 +22,7 @@ use App\Entity\MenuDishVariant;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\GuestReply;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
 use App\Tests\ApiTestCase;
@@ -347,6 +350,24 @@ final class MealPicksTest extends ApiTestCase
     }
 
     #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestPicksForItsCompanionsAndNeverForThem(): void
+    {
+        $token = $this->coming(['companions' => [['fullName' => 'Chidi Okonkwo-Williams']], 'invitedAsHousehold' => true], []);
+        $chidi = $this->companionIds($this->open($token))[0];
+        $guest = $this->guestId();
+        self::em()->clear();
+        self::service(GuestAnswers::class)->answer(self::em()->find(Guest::class, Uuid::fromString($guest)) ?? self::fail('no guest'), GuestReply::Coming, new PageReply([], null, [], false));
+        self::em()->clear();
+
+        $this->meals($token, [['person' => $guest, 'course' => $this->id($this->main), 'answer' => 'chefsChoice']]);
+        self::assertSame(422, $this->statusCode(), 'the named guest is not coming, so has no meal to pick');
+
+        $this->meals($token, [['person' => $chidi, 'course' => $this->id($this->main), 'answer' => 'chefsChoice']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$chidi], Vec\map(self::em()->getRepository(MealAnswer::class)->findAll(), static fn (MealAnswer $answer): string => $answer->getPerson()->getId()->toRfc4122()));
+    }
+
+    #[Test]
     public function aPersonNotWithTheGuestIsRefused(): void
     {
         $token = $this->coming([], []);
@@ -412,7 +433,7 @@ final class MealPicksTest extends ApiTestCase
      */
     private function coming(array $with, ?array $allergies): string
     {
-        $this->as('POST', $this->guests(), ['fullName' => 'Bisi Adewale', 'companions' => Vec\map(Type\vec(Type\mixed_dict())->coerce($with['companions'] ?? []), static fn (array $companion): array => $companion)]);
+        $this->as('POST', $this->guests(), [...true === ($with['invitedAsHousehold'] ?? false) ? ['invitedAsHousehold' => true] : [], 'fullName' => 'Bisi Adewale', 'companions' => Vec\map(Type\vec(Type\mixed_dict())->coerce($with['companions'] ?? []), static fn (array $companion): array => $companion)]);
         $guestId = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
         $this->as('GET', $this->guests() . '/' . $guestId . '/link');
         $token = Str\after(Type\string()->coerce($this->last()['url'] ?? null), '/i/') ?? self::fail('no token');

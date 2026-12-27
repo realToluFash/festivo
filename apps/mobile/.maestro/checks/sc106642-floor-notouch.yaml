@@ -1,0 +1,17 @@
+# sc-106642: on Floor (${EV}, ${TBL}), the API stopped, Send back on seat 1 is kept; the API started, nothing touched, it is sent within 35 s and the strip reads Connected.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+---
+- runFlow: sc106642/open-table.yaml
+- runFlow: { file: sc106642/api.yaml, env: { TO: stopped } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '1' } }
+- extendedWaitUntil: { visible: { text: 'Waiting to send' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { text: 'No connection.*1 tap waiting.*' }, timeout: 15000 }
+- takeScreenshot: floor-kept
+- runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+- extendedWaitUntil: { notVisible: { text: 'Waiting to send' }, timeout: 35000 }
+- takeScreenshot: floor-sent
+- extendedWaitUntil: { visible: { text: 'Connected.*up to date.*' }, timeout: 5000 }
+- assertNotVisible: { text: '.*tap.? waiting.*' }
+- takeScreenshot: floor-connected

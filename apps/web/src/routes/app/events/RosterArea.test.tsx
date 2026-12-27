@@ -1,11 +1,17 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { realtimeTopic } from '@soirely/api-client';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
+import { __setConfig, config } from '../../../config.ts';
+import es from '../../../i18n/locales/es.json';
+import fr from '../../../i18n/locales/fr.json';
+import pt from '../../../i18n/locales/pt.json';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
@@ -129,6 +135,7 @@ function entry(id: string, fullName: string, more: Record<string, unknown> = {})
     linkText: null,
     linkVia: null,
     linkTextNotDeliveredAt: null,
+    linkTextNotDeliveredReason: null,
     textsStopped: false,
     briefing: 'none',
     briefingCopy: null,
@@ -234,7 +241,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     const add = await screen.findByRole('button', { name: 'Add a person' });
     expect(add.closest('.desk.ev')).not.toBeNull();
     expect(
-      cssRule('.rs .sn-card-names', ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)'))),
+      cssRule(
+        '.rs .sn-card-top > .sn-card-names',
+        ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)')),
+      ),
     ).toContain('flex-basis: 12rem;');
   });
 
@@ -260,6 +270,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
 
     expect(await screen.findByText('Nobody on the staff yet')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add a person' }));
+    expect(await screen.findByText('Only add and invite staff aged 18 or older.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByText('Enter their name.')).toBeDefined();
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/staff')).toBe(false);
@@ -499,9 +510,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       const reachable = [...document.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
       expect(reachable[reachable.indexOf(frame) + 1]).toBe(first);
       if (permissions === OWNER_PERMISSIONS) {
-        expect(reachable[reachable.indexOf(frame) - 1]).toBe(
+        expect(reachable.slice(reachable.indexOf(frame) - 2, reachable.indexOf(frame))).toEqual([
           screen.getByRole('button', { name: 'Add a person' }),
-        );
+          screen.getByRole('button', { name: 'Paste a list' }),
+        ]);
       }
     },
   );
@@ -1192,7 +1204,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
   it('checks Send the briefing to {n}, sends it, and lists who is held for credits (sc-95657)', async () => {
     signedIn();
     const held = { ...ON, linkText: { state: 'held', until: null, briefing: true } };
-    await onRoster({
+    const sent = await onRoster({
       'GET /api/events/ev_1/staff': plan([
         entry('st_1', 'Amaka Eze', ON),
         entry('st_2', 'Bayo Ojo', ON),
@@ -1206,6 +1218,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
           credits: { used: 62, after: 0 },
           waitForCredits: 1,
           quiet: null,
+          rates: 'sealed',
         }),
       'POST /api/events/ev_1/briefing/texts': () =>
         json({
@@ -1231,6 +1244,10 @@ describe('The briefing on the Roster (sc-3917)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send the briefing to 2' }));
 
     expect(await screen.findByText('Sent to 1.')).toBeDefined();
+    expect(sent).toContainEqual({
+      line: 'POST /api/events/ev_1/briefing/texts',
+      body: { scope: 'unsent', rates: 'sealed' },
+    });
     expect(screen.getByText('1 held: no credits.')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(rowOf('Bayo Ojo')).getAllByText('Held: no credits').length).toBeGreaterThan(0);
@@ -1258,6 +1275,55 @@ describe('The briefing on the Roster (sc-3917)', () => {
     await waitFor(() => expect(reads()).toBe(2));
     expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull();
   });
+
+  it.each([
+    ['Send the briefing to 1', 'none', '/briefing/texts', { scope: 'unsent', unpricedOnly: true }],
+    ['Send again: Yoel Cruz', 'changed', '/staff/st_1/briefing/text', { unpricedOnly: true }],
+  ])(
+    'records why on the row when a check finds only people with no price: %s (sc-148721)',
+    async (button, briefing, path, body) => {
+      signedIn();
+      const before = entry('st_1', 'Yoel Cruz', { ...ON, briefing });
+      const after = {
+        ...before,
+        linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+        linkTextNotDeliveredReason: 'no_country_price',
+      };
+      const sent = await onRoster({
+        'GET /api/events/ev_1/staff': plan([before]),
+        [`POST /api/events/ev_1${path}/check`]: () =>
+          json({
+            people: 0,
+            noMobile: 0,
+            stopped: 0,
+            messages: 0,
+            credits: { used: 0, after: 100 },
+            waitForCredits: 0,
+            quiet: null,
+            unpriced: 1,
+            rates: null,
+          }),
+        [`POST /api/events/ev_1${path}`]: () =>
+          json({
+            result: { sending: 0, held: 0, waits: 0, until: null, noMobile: 0, stopped: 0 },
+            heldPeople: [],
+            staff: path === '/briefing/texts' ? [after] : after,
+          }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+
+      expect(
+        await within(rowOf('Yoel Cruz')).findByText(
+          'Not delivered: texts cannot be sent to this country.',
+        ),
+      ).toBeDefined();
+      expect(sent).toContainEqual({ line: `POST /api/events/ev_1${path}`, body });
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull(),
+      );
+    },
+  );
 
   it('copies a person’s link from the briefing, then marks it as sent', async () => {
     signedIn();
@@ -1423,9 +1489,76 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
     unreachable: 1,
     sent: null,
     concluded: null,
+    clockOutTexts: 0,
   };
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
+
+  it('takes send controls away when the staff topic delivers an End update', async () => {
+    signedIn();
+    const before = config();
+    const sources = new Map<string, EndSource>();
+    class EndSource {
+      onmessage?: (event: MessageEvent<string>) => void;
+      close = vi.fn();
+
+      constructor(url: URL) {
+        sources.set(url.searchParams.get('topic') ?? '', this);
+      }
+    }
+    const plan = {
+      staff: [
+        entry('st_1', 'Amaka Eze', {
+          mobile: '+2348031234567',
+          briefing: 'changed',
+          shifts: [SHIFT],
+        }),
+      ],
+      jobs: [],
+      shifts: [],
+      stations: NO_STATIONS,
+      rules: null,
+    };
+    let ended = false;
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', EndSource);
+
+    try {
+      await onRoster({
+        'GET /api/events/ev_1': () =>
+          json({
+            event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase: ended ? 'finished' : 'live' },
+          }),
+        'GET /api/events/ev_1/staff': () => json(plan),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, concluded: ended ? 'ended' : null }),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      const sendChanged = { name: 'Send to 1 changed' };
+      const sendAgain = { name: 'Send again: Amaka Eze' };
+      expect(await screen.findByRole('button', sendChanged)).toBeDefined();
+      expect(screen.getByRole('button', sendAgain)).toBeDefined();
+      const topic = realtimeTopic('EventStaff', 'ev_1');
+      await waitFor(() => expect(sources.get(topic)?.onmessage).toBeTypeOf('function'));
+
+      ended = true;
+      act(() =>
+        sources
+          .get(topic)
+          ?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(plan) })),
+      );
+
+      expect(
+        await screen.findByText('No reminder will be sent: the event has ended.'),
+      ).toBeDefined();
+      await waitFor(() => expect(screen.queryByRole('button', sendChanged)).toBeNull());
+      expect(screen.queryByRole('button', sendAgain)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      __setConfig(before);
+    }
+  });
 
   it('adds the last-message line to the removal question once their briefing went and a push reaches them', async () => {
     signedIn();
@@ -1550,7 +1683,9 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
     expect(screen.getByText('1 person can’t be reached.')).toBeDefined();
 
     fireEvent.click(
-      screen.getByRole('switch', { name: 'Remind each person the day before their shift' }),
+      screen.getByRole('switch', {
+        name: 'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+      }),
     );
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Couldn’t save. The reminder is still on.',
@@ -1622,6 +1757,7 @@ describe('Shift notices by text on the Roster (sc-96965)', () => {
     sent: null,
     concluded: null,
     texts: { count: 2, credits: 124, short: 0 },
+    clockOutTexts: 0,
   };
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
@@ -1727,6 +1863,50 @@ describe('Shift notices by text on the Roster (sc-96965)', () => {
     );
   });
 
+  it('says the end-of-shift reminder rides on the switch, and counts its texts under the shortfall, never once Finished (sc-12923)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 62, short: 1 }, clockOutTexts: 3 }),
+    });
+
+    const ceiling = await screen.findByText(
+      'Up to 3 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    );
+    const shortfall = screen.getByText(/not enough credits/);
+    expect(
+      shortfall.compareDocumentPosition(ceiling) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out/,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByRole('switch', {
+        name: 'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+      }),
+    ).toBeDefined();
+  });
+
+  it('leaves out the end-of-shift lines once the event is Finished (sc-12923)', async () => {
+    signedIn();
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, next: null, concluded: 'ended', clockOutTexts: 3 }),
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+
+    expect(await screen.findByText('No reminder will be sent: the event has ended.')).toBeDefined();
+    expect(screen.queryByText(/reminders? by text or WhatsApp at the end of/)).toBeNull();
+    expect(screen.queryByText(/Anyone still clocked in/)).toBeNull();
+  });
+
   it('shows no footnote once the event is Finished', async () => {
     signedIn();
     await onRoster(
@@ -1770,6 +1950,146 @@ describe('Texting each person their own link (sc-77904)', () => {
 
   const said = (words: string) =>
     screen.getAllByRole('status').some((one) => one.textContent?.includes(words) === true);
+
+  const PENDING_SUMMARY = 'Staff link texts are pending.';
+  const SENT_SUMMARY = 'Next: nothing. Everyone with a number has been sent a link.';
+  const BRIEFING_WAIT = { state: 'waits', until: '09:00', briefing: true };
+
+  it.each([
+    [
+      'with a first Briefing text waiting',
+      [entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT })],
+      PENDING_SUMMARY,
+    ],
+    [
+      'with a Briefing resend waiting',
+      [entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'sent', linkText: BRIEFING_WAIT })],
+      SENT_SUMMARY,
+    ],
+    [
+      'with every numbered link sent or opened',
+      [
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'opened' }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'sent' }),
+        entry('st_3', 'Chidi Obi'),
+      ],
+      SENT_SUMMARY,
+    ],
+    [
+      'with a stopped number still owed a link',
+      [
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'sent' }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'shared', textsStopped: true }),
+      ],
+      null,
+    ],
+    ['without mobile numbers', [entry('st_1', 'Amina Yusuf')], null],
+    ['when empty', [], null],
+  ] as const)('shows the right zero-count summary %s', async (_case, people, summary) => {
+    signedIn();
+    await onRoster({ 'GET /api/events/ev_1/staff': roster(...people) });
+
+    await screen.findByRole('heading', { level: 2, name: 'Roster' });
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    const shown = screen.queryAllByText(
+      (text) => text === PENDING_SUMMARY || text === SENT_SUMMARY,
+    );
+    expect(shown.map((line) => line.textContent)).toEqual(summary == null ? [] : [summary]);
+  });
+
+  it('counts only eligible people alongside a first Briefing text waiting', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster(
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'none' }),
+      ),
+    });
+    expect(await screen.findByRole('button', { name: 'Text links to 1' })).toBeDefined();
+    expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+  });
+
+  it('keeps the ordinary next step and hides texting controls with staff.read alone', async () => {
+    const permissions = ['staff.read'];
+    signedIn(permissions);
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster(
+          entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT }),
+          entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'none' }),
+        ),
+      },
+      permissions,
+    );
+    expect(
+      await screen.findByText('Next: send a link to everyone who has not been sent one yet.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+  });
+
+  it('recomputes the header after a pending first link sends, fails or is withdrawn', async () => {
+    signedIn();
+    const before = config();
+    const sources = new Map<string, StubSource>();
+    class StubSource {
+      onmessage?: (event: MessageEvent<string>) => void;
+
+      constructor(url: URL) {
+        sources.set(url.searchParams.get('topic') ?? '', this);
+      }
+
+      close = vi.fn();
+    }
+    const staffEntry = (more: Record<string, unknown>) =>
+      entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', ...more });
+    const waiting = staffEntry({ linkText: BRIEFING_WAIT });
+    const plan = (person: ReturnType<typeof entry>) => ({
+      staff: [person],
+      jobs: [],
+      shifts: [],
+      stations: NO_STATIONS,
+      rules: null,
+    });
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', StubSource);
+
+    try {
+      await onRoster({
+        'GET /api/events/ev_1/staff': () => json(plan(waiting)),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      expect(await screen.findByText(PENDING_SUMMARY)).toBeDefined();
+      const source = sources.get(realtimeTopic('EventStaff', 'ev_1'));
+      expect(source?.onmessage).toBeTypeOf('function');
+      const publish = (person: ReturnType<typeof entry>) =>
+        act(() =>
+          source?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(plan(person)) })),
+        );
+
+      publish(staffEntry({ link: 'sent' }));
+      expect(screen.getByText(SENT_SUMMARY)).toBeDefined();
+      expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+
+      for (const outcome of [
+        staffEntry({}),
+        staffEntry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }),
+      ]) {
+        publish(waiting);
+        expect(screen.getByText(PENDING_SUMMARY)).toBeDefined();
+        publish(outcome);
+        expect(screen.getByRole('button', { name: 'Text links to 1' })).toBeDefined();
+        expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+        expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      __setConfig(before);
+    }
+  });
 
   it('offers Text the link only with a number, texts not stopped and no text waiting', async () => {
     signedIn();
@@ -1882,6 +2202,76 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(screen.queryByRole('button', { name: 'Text the link: Amaka Eze' })).toBeNull();
   });
 
+  it('never says it is sending a link that has no price: it says the row’s line (sc-148721)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster(entry('st_1', 'Yoel Cruz', { ...NUMBER, link: 'none' })),
+      'POST /api/events/ev_1/staff/st_1/link/text/check': () =>
+        json({ ...CHECK, people: 0, messages: 0, unpriced: 1 }),
+      'POST /api/events/ev_1/staff/st_1/link/text': () =>
+        json({
+          result: { ...RESULT, sending: 0 },
+          staff: entry('st_1', 'Yoel Cruz', {
+            ...NUMBER,
+            link: 'none',
+            linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+            linkTextNotDeliveredReason: 'no_country_price',
+          }),
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Text the link: Yoel Cruz' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Text the link' }));
+
+    await waitFor(() =>
+      expect(said('Not delivered: texts cannot be sent to this country.')).toBe(true),
+    );
+    expect(said('Sending the link to Yoel Cruz.')).toBe(false);
+  });
+
+  it('opens no check for Text links to {n} when only people with no price are owed one, and their rows say why (sc-148721)', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': roster(entry('st_1', 'Yoel Cruz', { ...NUMBER, link: 'none' })),
+      'POST /api/events/ev_1/staff/link-texts/check': () =>
+        json({ ...CHECK, people: 0, messages: 0, unpriced: 1 }),
+      'POST /api/events/ev_1/staff/link-texts': () =>
+        json({
+          result: { ...RESULT, sending: 0 },
+          staff: [
+            entry('st_1', 'Yoel Cruz', {
+              ...NUMBER,
+              link: 'none',
+              linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+              linkTextNotDeliveredReason: 'no_country_price',
+            }),
+          ],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Text links to 1' }));
+
+    expect(
+      await within(rowOf('Yoel Cruz')).findByText(
+        'Not delivered: texts cannot be sent to this country.',
+      ),
+    ).toBeDefined();
+    expect(sent).toContainEqual({
+      line: 'POST /api/events/ev_1/staff/link-texts',
+      body: { unpricedOnly: true },
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      screen.getByText('Next: send a link to everyone who has not been sent one yet.'),
+    ).toBeDefined();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+  });
+
   it('says a held or waiting text with its own line, full stop and all', async () => {
     signedIn();
     const waits = {
@@ -1972,21 +2362,22 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(go?.textContent).toBe('Text links to 2');
   });
 
-  it('texts everyone owed: the result counts each person once, and the next step says nothing is left', async () => {
+  it('texts everyone owed: the result counts each person once and the roster says the texts are pending', async () => {
     signedIn();
     const sending = {
       ...NUMBER,
       link: 'none',
       linkText: { state: 'sending', until: null, briefing: false },
     };
-    await onRoster({
+    const sent = await onRoster({
       'GET /api/events/ev_1/staff': roster(
         entry('st_1', 'Amaka Eze', { ...NUMBER, link: 'none' }),
         entry('st_2', 'Bayo Ojo', { ...NUMBER, link: 'copied' }),
         entry('st_3', 'Chidi Obi', { ...NUMBER, link: 'none' }),
         entry('st_4', 'Dupe Ade', { ...NUMBER, link: 'none' }),
       ),
-      'POST /api/events/ev_1/staff/link-texts/check': () => json({ ...CHECK, people: 4 }),
+      'POST /api/events/ev_1/staff/link-texts/check': () =>
+        json({ ...CHECK, people: 4, rates: 'sealed' }),
       'POST /api/events/ev_1/staff/link-texts': () =>
         json({
           result: { sending: 2, held: 1, waits: 1, until: '09:00', noMobile: 1, stopped: 1 },
@@ -2017,6 +2408,10 @@ describe('Texting each person their own link (sc-77904)', () => {
     );
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toContainEqual({
+      line: 'POST /api/events/ev_1/staff/link-texts',
+      body: { rates: 'sealed' },
+    });
     expect(
       said(
         'Sending to 2 people. 1 has no mobile number. 1 has stopped texts. 1 held: no credits. 1 waits until 09:00, their time.',
@@ -2026,9 +2421,8 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(within(rowOf('Chidi Obi')).getByText('Text held: no credits')).toBeDefined();
     expect(within(rowOf('Dupe Ade')).getByText('Text waits until 09:00, their time')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
-    expect(
-      screen.getByText('Next: nothing. Everyone with a number has been sent a link.'),
-    ).toBeDefined();
+    expect(screen.getByText(PENDING_SUMMARY)).toBeDefined();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
   });
 
   it('reads Text not delivered with its time, and offers Text the link again', async () => {
@@ -2047,6 +2441,28 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(line.classList.contains('is-broken')).toBe(true);
     expect(screen.getByRole('button', { name: 'Text the link: Amaka Eze' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Text links to 1' })).toBeDefined();
+  });
+
+  it.each([
+    ['no_country_price', 'Not delivered: texts cannot be sent to this country.', false],
+    ['no_reason_given', 'Not delivered: no reason given.', true],
+  ])('says why a text with no price never went, with Copy link: %s', async (reason, said, owed) => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster(
+        entry('st_1', 'Amaka Eze', {
+          ...NUMBER,
+          link: 'none',
+          linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+          linkTextNotDeliveredReason: reason,
+        }),
+      ),
+    });
+
+    const line = await within(rowOf('Amaka Eze')).findByText(said);
+    expect(line.classList.contains('is-broken')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Copy link: Amaka Eze' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Text links to 1' }) != null).toBe(owed);
   });
 
   it('keeps Copy link, Mark as sent and Replace link working beside Text the link', async () => {
@@ -2090,5 +2506,335 @@ describe('Texting each person their own link (sc-77904)', () => {
       ),
     ).toBe(true);
     Reflect.deleteProperty(navigator, 'clipboard');
+  });
+});
+
+describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
+  it('says who worked was erased, never that nobody is on the staff, and adds nobody', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          erased: true,
+          staff: [],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
+    expect(screen.queryByText('Nobody on the staff yet')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add/u })).toBeNull();
+  });
+
+  it.each(['Add', 'Edit'])(
+    '%s from a stale page is refused, then Close shows the roster erased (sc-210538)',
+    async (way) => {
+      signedIn();
+      let gone = false;
+      const refuse = () => {
+        gone = true;
+
+        return problem('staffing_erased', 409);
+      };
+      const plan = { jobs: [], shifts: [], stations: NO_STATIONS, rules: null };
+      const sent = await onRoster(
+        {
+          'GET /api/events/ev_1/staff': () =>
+            json(
+              gone
+                ? { ...plan, erased: true, staff: [] }
+                : { ...plan, staff: [entry('kunle', 'Kunle Ajayi')] },
+            ),
+          'POST /api/events/ev_1/staff': refuse,
+          'PUT /api/events/ev_1/staff/kunle': refuse,
+          'PATCH /api/events/ev_1/staff/kunle': refuse,
+        },
+        OWNER_PERMISSIONS,
+        'finished',
+      );
+
+      if (way === 'Add')
+        fireEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
+      else {
+        fireEvent.click(await screen.findByRole('button', { name: 'Kunle Ajayi' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+      }
+      const name = document.getElementById('rs-f-name') as HTMLInputElement;
+      fireEvent.change(name, { target: { value: 'Funmi Bakare' } });
+      const form = name.closest('aside') as HTMLElement;
+      fireEvent.click(form.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
+      expect(document.activeElement).toBe(alert);
+      const refused = screen.getByRole('complementary', {
+        name: way === 'Add' ? 'Add a person' : 'Edit',
+      });
+      expect(refused.querySelectorAll('input, select')).toHaveLength(0);
+      expect(refused.textContent).not.toMatch(/Funmi|Kunle/u);
+      const live = [
+        ...document.querySelectorAll<HTMLButtonElement>('.mn-list button:not(:disabled)'),
+      ];
+      expect(live.map((one) => one.textContent)).toEqual([]);
+      const closes = within(refused).getAllByRole('button', { name: 'Close' });
+      expect(within(refused).getAllByRole('button')).toEqual(closes);
+      fireEvent.click(closes.at(-1) as HTMLElement);
+
+      const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.body.textContent).not.toMatch(/Kunle Ajayi|Funmi Bakare/u);
+      expect(sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff/u.test(one.line))).toHaveLength(1);
+    },
+  );
+});
+
+describe('The staffing erased while the Roster is open (sc-213640)', () => {
+  const NOTICE = 'Not saved. This event’s staff details were erased.';
+  const ERASED = 'Staff details were erased';
+  const NOTHING = { jobs: [], shifts: [], stations: NO_STATIONS, rules: null };
+  const KUNLE = entry('kunle', 'Kunle Ajayi', { mobile: '+447700900123', link: 'none' });
+  const OPEN = { ...NOTHING, staff: [KUNLE] };
+  const GONE = { ...NOTHING, erased: true, staff: [] };
+  const before = config();
+
+  class Hub {
+    static topics = new Map<string, Hub>();
+    onopen?: () => void;
+    onmessage?: (event: MessageEvent<string>) => void;
+    close = vi.fn();
+
+    constructor(url: URL) {
+      Hub.topics.set(url.searchParams.get('topic') ?? '', this);
+    }
+  }
+
+  const hub = () => Hub.topics.get(realtimeTopic('EventStaff', 'ev_1'));
+
+  afterEach(async () => {
+    Hub.topics.clear();
+    vi.unstubAllGlobals();
+    __setConfig(before);
+    await i18next.changeLanguage('en');
+  });
+
+  async function opened(answers: Record<string, Answer> = {}) {
+    signedIn();
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', Hub);
+    let plan: object = OPEN;
+    const sent = await onRoster(
+      {
+        'GET /api/events/ev_1/staff': () => json(plan),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        ...answers,
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+    await screen.findByRole('button', { name: 'Kunle Ajayi' });
+    await waitFor(() => expect(hub()?.onmessage).toBeTypeOf('function'));
+
+    return {
+      saves: () => sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff(\/kunle)?$/u.test(one.line)),
+      push: (next: object) => {
+        plan = next;
+        act(() => hub()?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(next) })));
+      },
+      reconnect: async (next: object) => {
+        plan = next;
+        await act(async () => hub()?.onopen?.());
+      },
+    };
+  }
+
+  const field = (name = 'name') => document.getElementById(`rs-f-${name}`) as HTMLInputElement;
+  const type = (value: string, name = 'name') =>
+    fireEvent.change(field(name), { target: { value } });
+  const panel = (name: string) => screen.getByRole('complementary', { name });
+
+  async function openForm(way: string) {
+    if (way === 'Add a person') fireEvent.click(screen.getByRole('button', { name: way }));
+    else {
+      fireEvent.click(screen.getByRole('button', { name: 'Kunle Ajayi' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    }
+    field().focus();
+  }
+
+  async function erasedWithFocus() {
+    const heading = await screen.findByRole('heading', { name: ERASED });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
+  }
+
+  it.each([
+    ['Add a person', 'push'],
+    ['Add a person', 'reconnect'],
+    ['Edit', 'push'],
+    ['Edit', 'reconnect'],
+  ] as const)('says a changed %s draft was lost on a %s, until Close', async (way, trigger) => {
+    const roster = await opened();
+    await openForm(way);
+    type('Funmi Bakare');
+    type('funmi@example.com', 'email');
+    await roster[trigger](GONE);
+
+    const notice = await within(panel(way)).findByRole('alert');
+    expect(notice.textContent).toBe(NOTICE);
+    expect(document.activeElement).toBe(notice);
+    expect(panel(way).querySelectorAll('input, select')).toHaveLength(0);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Kunle|Funmi|funmi/u);
+
+    await roster.reconnect(GONE);
+    expect(document.activeElement).toBe(within(panel(way)).getByRole('alert'));
+
+    fireEvent.click(within(panel(way)).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await erasedWithFocus();
+    expect(roster.saves()).toEqual([]);
+  });
+
+  it('counts a changed country as a change', async () => {
+    const roster = await opened();
+    await openForm('Add a person');
+    const country = panel('Add a person').querySelector('select') as HTMLSelectElement;
+    const other = [...country.options].find((one) => one.value !== country.value)!;
+    fireEvent.change(country, { target: { value: other.value } });
+    roster.push(GONE);
+
+    expect(within(panel('Add a person')).getByRole('alert').textContent).toBe(NOTICE);
+  });
+
+  it.each(['Add a person', 'Edit'])('says nothing of an untouched %s', async (way) => {
+    const roster = await opened();
+    await openForm(way);
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it.each(['Add a person', 'Edit'])('says nothing of a %s changed and put back', async (way) => {
+    const roster = await opened();
+    await openForm(way);
+    const was = field().value;
+    type('Funmi Bakare');
+    type(was);
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it('says nothing with no form open, or once a changed form was cancelled', async () => {
+    const roster = await opened();
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Cancel' }));
+    screen.getByRole('button', { name: 'Kunle Ajayi' }).focus();
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it.each([
+    ['Funmi Bakare', NOTICE],
+    ['', ERASED],
+  ])('leaves the focus on a Staff tab the update keeps (%s)', async (typed, shown) => {
+    const roster = await opened();
+    await openForm('Add a person');
+    type(typed);
+    const tab = screen.getByRole('link', { name: 'Jobs and shifts' });
+    tab.focus();
+    roster.push(GONE);
+
+    expect(await screen.findByText(shown)).toBeDefined();
+    await new Promise((done) => window.setTimeout(done, 150));
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it('keeps a refusal already showing until Close', async () => {
+    const roster = await opened({
+      'POST /api/events/ev_1/staff': () => problem('staffing_erased', 409),
+    });
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(NOTICE);
+    roster.push(GONE);
+
+    const notice = within(panel('Add a person')).getByRole('alert');
+    expect(document.activeElement).toBe(notice);
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.click(
+      within(panel('Add a person')).getAllByRole('button', { name: 'Close' }).at(-1)!,
+    );
+    await erasedWithFocus();
+    expect(roster.saves()).toHaveLength(1);
+  });
+
+  it('never draws the people back when an earlier press is answered after the erasure', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    let reread: () => Response | Promise<Response> = () => json(OPEN);
+    const roster = await opened({
+      'GET /api/events/ev_1/staff': () => reread(),
+      'PUT /api/events/ev_1/staff/kunle': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await openForm('Edit');
+    type('Kunle Bakare');
+    fireEvent.click(
+      panel('Edit Kunle Ajayi').querySelector('.mn-panel-foot .is-primary') as HTMLElement,
+    );
+    await waitFor(() => expect(roster.saves()).toHaveLength(1));
+    reread = () => new Promise<Response>(() => undefined);
+    roster.push(GONE);
+    await act(async () =>
+      answer(json({ staff: { ...KUNLE, fullName: 'Kunle Bakare' }, member: null })),
+    );
+
+    expect(within(panel('Edit')).getByRole('alert').textContent).toBe(NOTICE);
+    expect(document.body.textContent).not.toMatch(/Kunle/u);
+  });
+
+  it('keeps the draft over an ordinary update, and still adds the person', async () => {
+    const roster = await opened({
+      'POST /api/events/ev_1/staff': () =>
+        json({ staff: entry('st_2', 'Funmi Bakare'), member: null }, 201),
+    });
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    roster.push({ ...OPEN, staff: [KUNLE, entry('st_3', 'Amina Yusuf')] });
+    expect(screen.getByRole('button', { name: 'Amina Yusuf' })).toBeDefined();
+    expect(field().value).toBe('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findAllByText('Funmi Bakare added to the roster.')).toHaveLength(2);
+    expect(roster.saves()).toHaveLength(1);
+  });
+
+  it.each([
+    ['es', es],
+    ['fr', fr],
+    ['pt', pt],
+  ])('says it in %s', async (locale, words) => {
+    const roster = await opened();
+    await openForm('Edit');
+    type('Funmi Bakare');
+    await act(async () => {
+      await i18next.changeLanguage(locale);
+    });
+    roster.push(GONE);
+
+    const lost = panel(words.roster.edit);
+    expect(within(lost).getByRole('alert').textContent).toBe(words.staffErased.notSaved);
+    fireEvent.click(within(lost).getAllByRole('button', { name: words.jobs.close }).at(-1)!);
+    expect(await screen.findByRole('heading', { name: words.staffErased.title })).toBeDefined();
   });
 });

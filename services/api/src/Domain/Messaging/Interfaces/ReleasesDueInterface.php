@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Interfaces;
 
 use App\Enum\ScheduledNotificationStatus;
+use Closure;
 use DateTimeImmutable;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
@@ -17,9 +18,12 @@ interface ReleasesDueInterface
     /** @return list<string> the type names it releases */
     public function types(): array;
 
-    /** In the worker's transaction, holding the due row's lock: a cancel or an edit waits for it, or it sees theirs. */
-    public function release(string $sourceId, DateTimeImmutable $now): void;
+    /** @return Closure(): void executed while holding the due row lock */
+    public function prepareRelease(string $sourceId, DateTimeImmutable $now): Closure;
 
     /** The due row ended without going: its event finished, or it waited past its send_by. */
     public function stopped(string $sourceId, ScheduledNotificationStatus $status, DateTimeImmutable $now): void;
+
+    /** The due row fell due, or was waiting, while Soirely had stopped its organisation's messages (sc-156159): it never goes. */
+    public function messagesStopped(string $sourceId, DateTimeImmutable $now): void;
 }

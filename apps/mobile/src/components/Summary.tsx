@@ -9,10 +9,10 @@ import {
   useState,
 } from 'react';
 import {
-  type DimensionValue,
   Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -42,8 +42,10 @@ import { useShell } from './settingsShell.ts';
 import { Avatar, Back } from './SettingsParts.tsx';
 import { TitleFocus } from './SummaryOverlays.tsx';
 import { capChipInDisc } from '../layout/textSize.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { WholeWords } from './Title.tsx';
 
+export { LoadingBlock, RowShapes, SunkTabs } from './SummaryLoading.tsx';
 export {
   bringIntoView,
   ChoiceRow,
@@ -288,22 +290,26 @@ export interface StepProps {
   ref?: Ref<ViewInstance> | undefined;
   /** Held while what it started is under way; the label then says so. */
   busy?: boolean;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | null | undefined;
 }
 
 /** The card's one next step, the only filled button in B. */
-export function StepButton({ label, onPress, testID, ref, busy = false }: StepProps) {
+export function StepButton({ label, busyLabel, onPress, testID, ref, busy = false }: StepProps) {
+  const sending = busy ? (busyLabel ?? undefined) : undefined;
+
   return (
     <Pressable
       ref={ref}
       onPress={busy ? undefined : onPress}
       style={({ pressed }) => [styles.step, pressed && !busy && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <Text size={15} weight="semibold" accessible={false} style={styles.accent}>
-        {label}
+        {sending ?? label}
       </Text>
       <Glyph name="arrow" size={16} ink={tokens.colorAccent} weight={2.4} />
     </Pressable>
@@ -311,20 +317,22 @@ export function StepButton({ label, onPress, testID, ref, busy = false }: StepPr
 }
 
 /** A card's second step, in glass, so the white step stays the card's one filled button. */
-export function GlassStep({ label, onPress, testID, ref, busy = false }: StepProps) {
+export function GlassStep({ label, busyLabel, onPress, testID, ref, busy = false }: StepProps) {
+  const sending = busy ? (busyLabel ?? undefined) : undefined;
+
   return (
     <Pressable
       ref={ref}
       onPress={busy ? undefined : onPress}
       style={({ pressed }) => [pressed && !busy && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <Glass height={tokens.sizeHit} grows style={styles.glassStep}>
         <Text size={15} weight="semibold" accessible={false} style={styles.white}>
-          {label}
+          {sending ?? label}
         </Text>
       </Glass>
     </Pressable>
@@ -490,81 +498,6 @@ export function GlassTag({
   );
 }
 
-const ROW_BARS: readonly [DimensionValue, DimensionValue][] = [
-  ['58%', '38%'],
-  ['46%', '52%'],
-  ['64%', '34%'],
-  ['50%', '44%'],
-];
-
-const ICON_BARS: readonly [DimensionValue, DimensionValue][] = [
-  ['44%', '36%'],
-  ['38%', '30%'],
-  ['34%', '40%'],
-  ['46%', '32%'],
-  ['30%', '36%'],
-  ['52%', '44%'],
-];
-
-/** A Sunk block where the card goes and the rows' shapes, heard as the words alone. */
-export function LoadingBlock({
-  words,
-  height = 200,
-  icons = false,
-}: {
-  words: string;
-  height?: number;
-  icons?: boolean;
-}) {
-  useReadOut(words);
-
-  return (
-    <View style={styles.blocks} accessible accessibilityLabel={words}>
-      <View style={[styles.sunkCard, { height }]} />
-      <RowShapes icons={icons} />
-    </View>
-  );
-}
-
-/** One sunk segment where a list's tabs go while it loads. */
-export function SunkTabs() {
-  return <View style={styles.sunkTabs} />;
-}
-
-/** Rows' shapes where a section's rows go while they load; with `words`, a screen reader stops on them and hears those. */
-export function RowShapes({
-  count,
-  words,
-  icons = false,
-}: {
-  count?: number;
-  words?: string;
-  icons?: boolean;
-}) {
-  const bars = icons ? ICON_BARS : ROW_BARS;
-
-  return (
-    <View
-      accessible={words != null}
-      accessibilityLabel={words}
-      accessibilityState={words == null ? undefined : { busy: true }}
-    >
-      {bars.slice(0, count ?? bars.length).map(([first, second], index) => (
-        <View key={index}>
-          {index > 0 && <View style={[styles.loadingRule, icons && styles.iconRule]} />}
-          <View style={styles.loadingRow}>
-            <View style={icons ? styles.iconShape : styles.disc} />
-            <View style={styles.bars}>
-              <View style={[styles.barThick, { width: first }]} />
-              <View style={[styles.barThin, { width: second }]} />
-            </View>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 /** In place of the card and the lists: what went wrong, what to do, and Try again. */
 export function FailedBlock({
   title,
@@ -640,7 +573,6 @@ export function SectionFailed({
 }
 
 const styles = StyleSheet.create({
-  blocks: { gap: 18 },
   columnTitle: { letterSpacing: COLUMN_TITLE * -0.02 },
   columnTitleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   shrink: { flexShrink: 1, minWidth: 0 },
@@ -680,16 +612,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceXxs,
   },
   glassTagWord: { flexShrink: 1 },
-  sunkCard: { borderRadius: 26, backgroundColor: tokens.colorNeutralFill },
-  sunkTabs: { height: tokens.sizeHit, borderRadius: 22, backgroundColor: tokens.colorNeutralFill },
-  loadingRule: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
-  loadingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  disc: { width: 40, height: 40, borderRadius: 20, backgroundColor: tokens.colorNeutralFill },
-  iconShape: { width: 28, height: 28, borderRadius: 8, backgroundColor: tokens.colorNeutralFill },
-  iconRule: { marginLeft: 40 },
-  bars: { flex: 1, gap: tokens.spaceSm },
-  barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
-  barThin: { height: 12, borderRadius: 6, backgroundColor: tokens.colorNeutralFill },
   failed: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
   sectionFailed: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   sectionWords: { gap: tokens.spaceXxs },

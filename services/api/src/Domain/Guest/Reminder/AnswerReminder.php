@@ -8,9 +8,12 @@ use App\Domain\Event\Model\ReplyDeadline;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
+use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -18,6 +21,9 @@ use App\Domain\Messaging\Sms\FirstTexts;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppAnswerButtons;
+use App\Domain\Messaging\WhatsApp\WhatsAppReminderTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\AnswerDue;
@@ -30,6 +36,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Enum\WhatsAppCategory;
 use App\Locale\ListJoiner;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
@@ -50,8 +57,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
-final readonly class AnswerReminder implements NotificationTypeInterface, ClosesForGuestsInterface, UsageLineInterface
+/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), its SMS and WhatsApp each only while the host has ticked it (sc-163997, sc-181859), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
+final readonly class AnswerReminder implements NotificationTypeInterface, ChannelsByPayloadInterface, ClosesForGuestsInterface, UsageLineInterface, WhatsAppTemplateAtHandOverInterface, RendersForDeliveryInterface
 {
     public const string NAME = 'guests.answer_reminder';
 
@@ -69,6 +76,9 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         private SmsSenders $smsSenders,
         private FirstTexts $firstTexts,
         private ListJoiner $listJoiner,
+        private BeforeYouCome $beforeYouCome,
+        private WhatsAppReminderTemplate $whatsAppReminderTemplate,
+        private WhatsAppAnswerButtons $whatsAppAnswerButtons,
         private Connection $connection,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -104,7 +114,24 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function channels(): array
     {
-        return [NotificationChannel::Email, NotificationChannel::Sms];
+        return [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp];
+    }
+
+    /** By email, and by SMS and WhatsApp each only once the host ticks it (sc-163997, sc-181859), read when it goes. */
+    public function channelsFor(array $payload): array
+    {
+        $event = $this->event($payload);
+
+        return Vec\filter_nulls([
+            NotificationChannel::Email,
+            true === $event?->textsAnswerReminders() ? NotificationChannel::Sms : null,
+            true === $event?->whatsAppsAnswerReminders() ? NotificationChannel::WhatsApp : null,
+        ]);
+    }
+
+    public function whatsAppAvailableAtHandOver(WhatsAppTemplateMessage $message): ?bool
+    {
+        return $this->whatsAppReminderTemplate->isItsOwn($message->name) ? $this->whatsAppReminderTemplate->availableAtHandOver($message->name, $message->language) : true;
     }
 
     /** Waits while paused, and none goes once the event is Finished or deleted (epic 36, §9). */
@@ -152,7 +179,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function collapseKey(array $payload): ?string
     {
-        return null;
+        return BeforeYouCome::sameDay($payload);
     }
 
     /** Read again when it goes: the switch still on, or a guest's own day to be asked again (sc-1363), which the switch never holds; the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
@@ -160,7 +187,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     {
         $event = $this->event($payload);
 
-        if (null === $event || [] === self::asked($event, $payload)) {
+        if (null === $event || [] === AnswersOwed::asked($event, $payload)) {
             return false;
         }
 
@@ -171,7 +198,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient);
 
         return null !== $guest
-            && [] !== $this->owedOn($event, $guest, $payload)
+            && [] !== $this->answersOwed->onDay($event, $guest, $payload, $this->clock->now())
             && $this->sentTo($event, $recipient, self::sourceOf($payload)) < self::AT_MOST_PER_EVENT;
     }
 
@@ -190,7 +217,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         }
 
         $now = $this->clock->now();
-        $asked = self::asked($event, $payload);
+        $asked = AnswersOwed::asked($event, $payload);
         $owed = $this->answersOwed->owed($event, $now);
         $meals = $this->answersOwed->mealsBy($event, $now);
         $replies = ReplyDeadline::of($event)?->closesAt() ?? $event->getStartsAt();
@@ -221,13 +248,32 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
+        return $this->renderMessage($channel, $recipient, $payloads, null);
+    }
+
+    public function renderForDelivery(NotificationChannel $channel, Recipient $recipient, array $payloads, string $deliveryId): RenderedNotification
+    {
+        return $this->renderMessage($channel, $recipient, $payloads, $deliveryId);
+    }
+
+    /** @param non-empty-list<array<string, mixed>> $payloads */
+    private function renderMessage(NotificationChannel $channel, Recipient $recipient, array $payloads, ?string $deliveryId): RenderedNotification
+    {
+        if (Iter\any($payloads, BeforeYouCome::isItsPayload(...))) {
+            return $this->beforeYouCome->render($channel, $recipient, $payloads);
+        }
+
         $event = $this->event($payloads[0]) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
-        $owed = $this->owedOn($event, $guest, $payloads[0]);
+        $owed = $this->answersOwed->onDay($event, $guest, $payloads[0], $this->clock->now());
         $locale = $recipient->locale;
 
         if (NotificationChannel::Sms === $channel) {
             return $this->text($event, $guest, $owed, $recipient);
+        }
+
+        if (NotificationChannel::WhatsApp === $channel) {
+            return $this->whatsApp($event, $guest, $owed, $locale, $deliveryId);
         }
 
         $replyBy = self::replyDay($event);
@@ -280,7 +326,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
      *
      * @return list<array{string, string}> each button's key and what it adds to the guest's link
      */
-    private static function buttons(array $owed): array
+    public static function buttons(array $owed): array
     {
         $answer = static fn (GuestReply $reply): array => [InvitationWording::ANSWER_LABELS[$reply->value], InvitationWording::answerQuery($reply)];
 
@@ -293,11 +339,64 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         };
     }
 
-    /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */
+    /**
+     * Page-only (sc-181859), or with the answers when it asks only for one (sc-187551): Coming opens the guest's page by its own path, and each quick reply's payload is bound to this delivery.
+     *
+     * @param list<AnswerDue> $owed
+     */
+    private function whatsApp(Event $event, Guest $guest, array $owed, string $locale, ?string $deliveryId): RenderedNotification
+    {
+        $words = [
+            'hosts' => [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale),
+            'event' => $event->getName(),
+            'date' => $this->day($event->getStartsAt(), $event, $locale, 'yMMMMd'),
+        ];
+        $token = $guest->getLinkToken() ?? throw new LogicException('A reminder needs the guest\'s page.');
+        $name = null === $deliveryId ? $this->whatsAppReminderTemplate->name : $this->whatsAppReminderTemplate->forGuest($owed, $locale);
+
+        if ($name === $this->whatsAppReminderTemplate->name) {
+            $words['list'] = $this->whatsAppList($owed, $locale);
+            $template = new WhatsAppTemplateMessage($name, $locale, Vec\values($words), $token, WhatsAppCategory::Utility, categoryConfirmed: true);
+
+            return new RenderedNotification('', $this->trans('answer_reminder.whatsapp', $words, $locale), whatsApp: $template);
+        }
+
+        $noReply = $name === $this->whatsAppReminderTemplate->noReplyName;
+        [$no, $maybe] = $this->whatsAppAnswerButtons->references($deliveryId ?? throw new LogicException('A reminder with answers needs its delivery.'));
+        $template = new WhatsAppTemplateMessage($name, $locale, Vec\values($words), $token, WhatsAppCategory::Utility, categoryConfirmed: true, quickReplies: $noReply ? [$no, $maybe] : [$no]);
+
+        return new RenderedNotification('', $this->trans($noReply ? 'answer_reminder.whatsapp_no_reply' : 'answer_reminder.whatsapp_not_sure', $words, $locale), whatsApp: $template);
+    }
+
+    /** @param list<AnswerDue> $owed */
+    public function whatsAppList(array $owed, string $locale): string
+    {
+        $items = Vec\unique(Vec\map(AnswerDue::ordered($owed), static fn (AnswerDue $due): string => match ($due) {
+            AnswerDue::Reply => 'reply',
+            AnswerDue::NotSure, AnswerDue::AskAgain => 'not_sure',
+            AnswerDue::Names => 'names',
+            AnswerDue::Meals => 'meals',
+        }));
+
+        return $this->listJoiner->join(Vec\map($items, fn (string $item): string => $this->trans('answer_reminder.whatsapp.item.' . $item, [], $locale)), 'and', $locale);
+    }
+
+    /** @param list<AnswerDue> $owed */
     private function text(Event $event, Guest $guest, array $owed, Recipient $recipient): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
-        $locale = $recipient->locale;
+        $from = $this->smsSenders->to($number);
+
+        return new RenderedNotification('', $this->smsText($event, $guest, $owed, $number, $recipient->locale, $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number)), senderName: $from->sender);
+    }
+
+    /**
+     * The text as it goes to that number, which sc-5937's figures count the parts of. Its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821).
+     *
+     * @param list<AnswerDue> $owed
+     */
+    public function smsText(Event $event, Guest $guest, array $owed, string $number, string $locale, bool $first): string
+    {
         $organisation = $event->getOrganisation();
         $from = $this->smsSenders->to($number);
         $origin = Str\trim_right($this->webOrigin, '/');
@@ -323,20 +422,9 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
                 ),
             ], $locale),
         };
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
-        return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the day asks for
-     */
-    private static function dues(array $payload): array
-    {
-        return Vec\map(Type\vec(Type\string())->coerce($payload['dues'] ?? []), AnswerDue::from(...));
+        return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
     }
 
     /** @param array<string, mixed> $payload */
@@ -350,35 +438,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $replyBy = $event->getReplyBy();
 
         return null === $replyBy ? null : new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone()));
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the day asks for as things stand: with the switch off, only the guests' own days (sc-1363)
-     */
-    private static function asked(Event $event, array $payload): array
-    {
-        $dues = self::dues($payload);
-
-        return $event->remindsGuestsToAnswer() ? $dues : Vec\filter($dues, static fn (AnswerDue $due): bool => AnswerDue::AskAgain === $due);
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the guest owes now of what the day asks for, a day they chose worded as any Not sure yet ask and only on its own day's send
-     */
-    private function owedOn(Event $event, Guest $guest, array $payload): array
-    {
-        $asked = self::asked($event, $payload);
-        $owed = $this->answersOwed->owed($event, $this->clock->now())[$guest->getId()->toRfc4122()] ?? [];
-        $theirDay = $guest->getAskAgainOn()?->format('Y-m-d') === ($payload['day'] ?? null);
-
-        return AnswerDue::ordered(Vec\map(
-            Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due) && (AnswerDue::AskAgain !== $due || $theirDay)),
-            static fn (AnswerDue $due): AnswerDue => AnswerDue::AskAgain === $due ? AnswerDue::NotSure : $due,
-        ));
     }
 
     /** Days, not deliveries: a day's email and text are one reminder, and its text never counts its own day. */

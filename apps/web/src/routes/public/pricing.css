@@ -126,7 +126,6 @@
   cursor: pointer;
 }
 
-.pr-combo-option:hover,
 .pr-combo-option.is-active {
   background: var(--colorNeutralFill);
 }
@@ -222,7 +221,7 @@
 .pr-offer {
   display: flex;
   flex-direction: column;
-  gap: var(--spaceXxs);
+  gap: var(--spaceXs);
   padding: var(--spaceLg) var(--spaceXl);
   border: 1px solid var(--colorAccentTintBorder);
   border-radius: var(--radiusInset);
@@ -240,9 +239,12 @@
   color: var(--colorAccentText);
 }
 
-.pr-offer-price {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.pr-offer .pr-price {
+  margin-block: var(--spaceXxs);
+}
+
+.pr-offer-after {
+  color: var(--colorInkSecondary);
 }
 
 .pr-talk {
@@ -484,4 +486,29 @@
 
 .pr-month-words {
   flex-basis: 100%;
+}
+
+.pr-four-column {
+  max-width: 1200px;
+}
+
+.pr-four-plans {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spaceXl);
+}
+
+.pr-four-plans .pr-plan {
+  padding: var(--spaceXl);
+}
+
+@media (width < 75rem) {
+  .pr-four-plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 40rem) {
+  .pr-four-plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

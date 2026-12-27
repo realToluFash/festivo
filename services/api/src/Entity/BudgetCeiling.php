@@ -35,14 +35,14 @@ class BudgetCeiling
 
     /** In the event currency's minor unit. */
     #[ORM\Column(type: Types::BIGINT)]
-    private string $amountMinor;
+    private int $amountMinor;
 
     public function __construct(Event $event, ?CostCategory $category, int $amountMinor)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
         $this->category = $category;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
     }
 
     public function getId(): Uuid
@@ -62,11 +62,11 @@ class BudgetCeiling
 
     public function getAmountMinor(): int
     {
-        return (int) $this->amountMinor;
+        return $this->amountMinor;
     }
 
     public function setAmountMinor(int $amountMinor): void
     {
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
     }
 }

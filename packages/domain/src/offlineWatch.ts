@@ -41,7 +41,7 @@ export interface OfflineState {
 export interface OfflineWatch {
   /** Every load of the screen goes through here, or the band never learns that Soirely answered again. */
   watch<T>(load: Promise<T>): Promise<T>;
-  /** A read the screen starts beside its watched load, the list's hosts beside Events' list: changes nothing on the band, but one a press starts is the press's while it is out, for 20 s at most like a watched load, so its answer reloads no other screen (sc-145433). */
+  /** A read the screen starts beside its watched load, the list's hosts beside Events' list: changes nothing on the band, but one a press starts, or its answer within a second, is the press's while it is out, for 20 s at most like a watched load, so its answer reloads no other screen (sc-145433). */
   beside<T>(read: Promise<T>): Promise<T>;
   retry(): void;
   /** The screen shows what an earlier load kept, because this one never reached Soirely (sc-65646): stale as of that load, until one answers. */
@@ -66,6 +66,9 @@ export interface Screen {
 /** The watches started on each connection, so the answer to one screen's Try again does not reload another screen on the same page (sc-27096). */
 const watching = new WeakMap<Connection, Set<{ pressing(): boolean }>>();
 
+/** How long after a press is answered a read beside is still the press's: the screen's areas load again from that answer, the guest numbers from the event (sc-146314). */
+export const PRESS_ANSWER_FOLLOWS_MS = 1_000;
+
 export function createOfflineWatch({
   connection,
   now = () => new Date(),
@@ -76,6 +79,7 @@ export function createOfflineWatch({
   let state: OfflineState = { at: null, stale: false, out: 0, unanswered: 0 };
   let screen: Screen = { loaded: false, reload: () => {}, pressAnswered: () => {} };
   let pressed = false;
+  let pressAnswer: ReturnType<typeof setTimeout> | null = null;
   let followed = false;
   let started = 0;
   const outLoads = new Set<{ lost: boolean; answeredBeside: boolean }>();
@@ -123,6 +127,10 @@ export function createOfflineWatch({
 
           if (pressed) {
             pressed = false;
+            if (pressAnswer != null) clearTimeout(pressAnswer);
+            pressAnswer = setTimeout(() => {
+              pressAnswer = null;
+            }, PRESS_ANSWER_FOLLOWS_MS);
             screen.pressAnswered();
           }
 
@@ -148,7 +156,7 @@ export function createOfflineWatch({
       );
     },
     beside<T>(read: Promise<T>): Promise<T> {
-      if (!pressed) return read;
+      if (!pressed && pressAnswer == null) return read;
 
       const heard = { lost: false };
       pressReads.add(heard);

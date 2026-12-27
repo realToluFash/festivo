@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest';
 import '../../../i18n/index.ts';
 import {
   cardOf,
+  dueWords,
   guestDataRow,
   holdRefusalWords,
+  isFixed,
   pageRefusalWords,
   questionOf,
   reasonFault,
@@ -22,6 +24,11 @@ const WEDDING: RunEvent = {
   name: 'Adunni & Femi’s wedding',
   endedAt: '2026-03-14T22:00:00+00:00',
   ended: 'Saturday 14 Mar at 23:00 WAT',
+  guests: true,
+  staffing: false,
+  service: false,
+  serviceReport: false,
+  door: false,
 };
 const LAUNCH: RunEvent = { ...WEDDING, id: 'lumen', name: 'Lumen Studio launch' };
 
@@ -153,7 +160,7 @@ describe('the card and the hub row', () => {
     });
   });
 
-  it('shows only the lock to an organisation never on Enterprise', () => {
+  it('shows only the lock to an organisation that left Enterprise with it Off', () => {
     const free = page({ plan: 'free', firstRun: null });
 
     expect(cardOf(t, free, 'Ìrè Events', day, null).step).toBe('contact');
@@ -169,6 +176,69 @@ describe('the card and the hub row', () => {
       line: 'Only an owner can turn this on.',
       step: null,
     });
+  });
+});
+
+describe('never on Enterprise (sc-150569)', () => {
+  const fixed = (events: RunEvent[]) =>
+    page({
+      plan: 'free',
+      ownerChanges: true,
+      periodDays: 365,
+      firstRun: null,
+      nextRun: {
+        at: '2026-10-24T13:20:00+00:00',
+        written: RUN,
+        followingAt: 'y',
+        following: FOLLOWING,
+        events,
+      },
+    });
+
+  it('reads 365 days and the next run, to an Owner and an Admin alike, with nothing to choose', () => {
+    const card = {
+      says: 'Guest and staff details are erased 365 days after an event ends',
+      line: 'Owners and admins are emailed 7 days before any run with events in it.',
+      step: null,
+    };
+
+    expect(isFixed(fixed([WEDDING]))).toBe(true);
+    expect(cardOf(t, fixed([WEDDING]), 'Lumen', day, null)).toEqual(card);
+    expect(cardOf(t, { ...fixed([WEDDING]), ownerChanges: false }, 'Lumen', day, null)).toEqual(
+      card,
+    );
+  });
+
+  it('drops the lock from the hub row, and counts the next run as Enterprise does', () => {
+    expect(guestDataRow(t, fixed([WEDDING, LAUNCH]))).toEqual({
+      line: `After 365 days · next run ${RUN}, 2 events`,
+      locked: false,
+    });
+    expect(guestDataRow(t, fixed([])).line).toBe(`After 365 days · next run ${RUN}, no events`);
+  });
+
+  it('is not the rule of one that left Enterprise with it Off', () => {
+    expect(isFixed(page({ plan: 'free', periodDays: null }))).toBe(false);
+    expect(isFixed(page({ plan: 'left', periodDays: 90 }))).toBe(false);
+  });
+
+  it('puts a run with events on the hub card, and otherwise says what still comes with Enterprise', () => {
+    const exported = { owner: true, export: null, nextAllowedAt: null, nextAllowed: null };
+    const domains = { plan: 'free' as const, ownerChanges: true, domains: [] };
+
+    expect(hubCard(t, exported, domains, fixed([WEDDING, LAUNCH]), 'Lumen', 'en')).toMatchObject({
+      does: 'checkRun',
+      says: `Next run · ${RUN}`,
+      line: '2 events are in the next run.',
+    });
+    expect(hubCard(t, exported, domains, fixed([]), 'Lumen', 'en')).toEqual({
+      does: 'enterprise',
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+    });
+    expect(hubCard(t, exported, domains, page({ plan: 'free' }), 'Lumen', 'en').says).toBe(
+      'These come with Enterprise',
+    );
   });
 });
 
@@ -254,5 +324,26 @@ describe('the Data and control card (sc-30194)', () => {
 
   it('asks nothing of a run with no events in it', () => {
     expect(hubCard(t, exported, domains, run([]), 'Ìrè Events', 'en').does).toBe('prove');
+  });
+});
+
+describe('what the fixed run takes from each event (sc-206777)', () => {
+  it('says guest data, staff data or both, as its row in the notice does', () => {
+    const due = (guests: boolean, staffing: boolean, service = false, door = false) =>
+      dueWords(t, { guests, staffing, service, door });
+
+    expect([due(true, false), due(false, true), due(true, true)]).toEqual([
+      'Guest data',
+      'Staff data',
+      'Guest and staff data',
+    ]);
+    expect([due(false, false, true), due(true, false, true)]).toEqual([
+      'Staff data',
+      'Guest and staff data',
+    ]);
+    expect([due(false, false, false, true), due(true, false, false, true)]).toEqual([
+      'Staff data',
+      'Guest and staff data',
+    ]);
   });
 });
