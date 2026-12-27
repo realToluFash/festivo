@@ -47,6 +47,7 @@ import {
 import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
 import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
+import { rowHeightsOf } from './rowHeights.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -256,6 +257,18 @@ function TableRow({
   );
 }
 
+const ROW_LEAST = 64;
+const LIST_TOP = tokens.spaceSm;
+
+/** What gives a row of the table its height, apart from how its words wrap. */
+function shapeOf(row: Found, open: boolean, caps: Capabilities): string {
+  const { guest } = row;
+  if (!row.own) return `alone ${row.companions.length} ${standingOf(guest)}`;
+  const chips = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
+
+  return `own ${chips}${open ? ` open ${guest.companions.length} ${standingOf(guest)}` : ''}`;
+}
+
 /** The table on an iPad: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
 export function GuestTable({ props, upright }: { props: ListProps; upright: boolean }) {
   const { view, counts, totals, caps, stage, pressed } = props;
@@ -312,6 +325,20 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const shaped = useMemo(
+    () =>
+      view.rows.map((row) => ({
+        key: row.guest.id,
+        shape: shapeOf(row, foldOpen(row, view.choice, pressed), caps),
+      })),
+    [view, pressed, caps],
+  );
+  const [heights] = useState(() => {
+    const start = rowHeightsOf(ROW_LEAST);
+    start.headed(LIST_TOP);
+
+    return start;
+  });
   const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(
     list,
     placing,
@@ -386,7 +413,11 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const namesAt = Math.max(PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
 
   const head = (
-    <View>
+    <View
+      onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+        heights.headed(LIST_TOP + nativeEvent.layout.height)
+      }
+    >
       <GuestsTitle
         phone={false}
         size={34}
@@ -450,18 +481,26 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
+        getItemLayout={(_: unknown, index: number) => heights.layout(shaped, index)}
         renderItem={({ item, index }: { item: Found; index: number }) => (
-          <TableRow
-            row={item}
-            open={foldOpen(item, view.choice, pressed)}
-            caps={caps}
-            shares={shares}
-            last={index === view.rows.length - 1}
-            anchor={item.guest.id === opensAt.key ? target : undefined}
-            pressable={item.guest.id === props.returned?.guest ? back : undefined}
-            onOpen={props.onOpen}
-            onFold={props.onFold}
-          />
+          <View
+            onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+              const row = shaped[index];
+              if (row != null) heights.measured(row, layout.height, layout.width);
+            }}
+          >
+            <TableRow
+              row={item}
+              open={foldOpen(item, view.choice, pressed)}
+              caps={caps}
+              shares={shares}
+              last={index === view.rows.length - 1}
+              anchor={item.guest.id === opensAt.key ? target : undefined}
+              pressable={item.guest.id === props.returned?.guest ? back : undefined}
+              onOpen={props.onOpen}
+              onFold={props.onFold}
+            />
+          </View>
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
@@ -556,7 +595,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
-  content: { paddingTop: tokens.spaceSm, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
+  content: { paddingTop: LIST_TOP, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
   summary: { alignSelf: 'stretch' },
   draft: { marginTop: tokens.spaceLg },
   searchRoom: { height: SEARCH, marginTop: tokens.spaceXl },
