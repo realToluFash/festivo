@@ -30,6 +30,13 @@ const inEach = (say: (language: Language) => string) => LANGUAGES.map(say);
 const LISTED: Match = { kind: 'list', entries: [] };
 
 describe('the words of the review', () => {
+  it.each(LANGUAGES)('lets the sidebar beside a page in %s ask for its words in English', (at) => {
+    const frame = speechIn(at).i18n.cloneInstance({ lng: 'en', initAsync: false });
+
+    expect(frame.t('invitations.count', { count: 2 })).toBe('2 invitations');
+    expect(frame.t('todayScreen.tab.settings')).toBe('Settings');
+  });
+
   it('has every string in all four languages', () => {
     const keys = Object.keys(STORY_WORDS.en).sort();
 
