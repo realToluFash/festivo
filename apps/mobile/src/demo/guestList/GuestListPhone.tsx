@@ -209,6 +209,7 @@ export interface Placing {
 
 const TRIES = 50;
 const QUICK = 25;
+const ASKS_AGAIN = 5;
 
 /** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched. */
 export function useStartsAt(
@@ -240,6 +241,13 @@ export function useStartsAt(
       if (touched.current || tries > TRIES) return;
       const row = placing.target.current;
       if (row == null) {
+        // The first jump can land short, as after a turn, and the row is then never drawn unless it is asked for again.
+        if (tries % ASKS_AGAIN === 0)
+          list.current?.scrollToIndex({
+            index: at,
+            animated: false,
+            viewOffset: placing.room.current,
+          });
         wait = setTimeout(step, 160);
 
         return;
@@ -873,7 +881,9 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
-          onScrollToIndexFailed={NOTHING}
+          onScrollToIndexFailed={({ index, averageItemLength }) =>
+            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
+          }
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -900,8 +910,6 @@ export function PhoneList({
     </View>
   );
 }
-
-const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
