@@ -1,4 +1,4 @@
-import { type FloorItem, snapToGrid } from '@soirely/domain';
+import { type FloorItem, footprintOf, insideRoom, snapToGrid } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -73,6 +73,22 @@ describe('a one-finger drag', () => {
   it('is held at the wall where the table still fits, as the demo has it', () => {
     expect(draggedTo(grip, [5000, 0], 1, 10)).toEqual([1860, 400]);
     expect(draggedTo(grip, [0, -5000], 1, 10)).toEqual([500, 140]);
+  });
+
+  it('stops a turned one at the wall on a whole centimetre, all the API takes, still inside', () => {
+    const long = { shape: 'rectangular', widthCm: 180, lengthCm: 76, seats: 6 };
+
+    for (let rotation = 0; rotation < 360; rotation += 15)
+      for (const drag of [
+        [-5000, -5000],
+        [5000, 5000],
+      ] as const) {
+        const item = table({ ...long, rotation });
+        const at = draggedTo(gripOf(item, room), drag, 1, 10);
+
+        expect(at.every(Number.isInteger)).toBe(true);
+        expect(insideRoom(footprintOf(item), room, at)).toBe(true);
+      }
   });
 
   it('leaves one already past a wall where it is, and lets it come back in', () => {

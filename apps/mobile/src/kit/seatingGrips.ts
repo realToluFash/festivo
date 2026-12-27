@@ -90,8 +90,8 @@ export function draggedTo(
   const y = onGrid(from.yCm + dy / s, grid) - from.yCm;
 
   return [
-    from.xCm + Math.min(Math.max(x, across[0]), across[1]),
-    from.yCm + Math.min(Math.max(y, down[0]), down[1]),
+    Math.round(from.xCm + Math.min(Math.max(x, across[0]), across[1])),
+    Math.round(from.yCm + Math.min(Math.max(y, down[0]), down[1])),
   ];
 }
 

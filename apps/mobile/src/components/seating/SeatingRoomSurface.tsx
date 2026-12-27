@@ -427,7 +427,12 @@ export function SeatingRoomSurface({
                 );
               })}
             {chosenRow != null && handles.length > 0 && (
-              <HandleTargets place={places[chosenAt]!} at={handles} s={view.s} />
+              <HandleTargets
+                key={`${chosenRow.id}.handles`}
+                place={places[chosenAt]!}
+                at={handles}
+                s={view.s}
+              />
             )}
           </RoomLayer>
           {(ghost != null || resize != null) && (

@@ -271,7 +271,13 @@ export const RoomDrawing = memo(function RoomDrawing({
       )}
       <RoomWalls widthCm={plan.widthCm} lengthCm={plan.lengthCm} view={view} />
       {chosenRow != null && handles.length > 0 && (
-        <OnItem place={places[chosenAt]!} item={chosenRow.item} view={view} turns>
+        <OnItem
+          key={`${chosenRow.id}.handles`}
+          place={places[chosenAt]!}
+          item={chosenRow.item}
+          view={view}
+          turns
+        >
           <Handles at={handles} framed={framed} />
         </OnItem>
       )}

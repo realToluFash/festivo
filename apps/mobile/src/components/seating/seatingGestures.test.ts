@@ -416,6 +416,17 @@ describe('two fingers (sc-190526)', () => {
   });
 });
 
+it('gives the next item chosen layers of its own, never those about the last', async () => {
+  const layersAt = (xCm: number) =>
+    [...page.querySelectorAll('div')].filter((one) => movedBy(one)[0]?.translateX === xCm);
+  await render({ chosen: 't1' });
+  const aboutTheLast = layersAt(600);
+  await render({ chosen: 't2' });
+
+  expect(aboutTheLast.length).toBeGreaterThan(0);
+  expect(layersAt(1600).filter((one) => aboutTheLast.includes(one))).toEqual([]);
+});
+
 it('resizes the chosen table by its handle, on the grid, and saves it once', async () => {
   await render({ chosen: 't1' });
   const row = props.rows[0]!;
