@@ -147,6 +147,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       (start.notice?.kind === 'removed' && start.notice.handed != null));
   const toSays = useRef(landsOnCard);
   const moved = useRef(landsOnCard);
+  const backTo = useRef<string | null>(null);
 
   useEffect(() => {
     if (leadsLoad !== 'retrying') return;
@@ -185,7 +186,12 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
+    const row = [
+      ...(rows.current?.querySelectorAll<HTMLElement>('button[data-member]') ?? []),
+    ].find((one) => one.dataset.member === backTo.current);
+    backTo.current = null;
     if (toSays.current) focusWhenFree(cardWords);
+    else if (open == null && row != null) row.focus();
     else if (!split || open == null) document.querySelector<HTMLElement>('.desk-main h1')?.focus();
     else if (focusLost())
       focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
@@ -398,7 +404,14 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
     ) : (
       <Page>
         <DemoOffline />
-        <BackRow to="Members" onBack={back} bell={<DemoBell tell={tell} />} />
+        <BackRow
+          to="Members"
+          onBack={() => {
+            if (person.status === 'former') backTo.current = person.id;
+            back();
+          }}
+          bell={<DemoBell tell={tell} />}
+        />
         {page}
         {dialogs}
       </Page>
@@ -747,9 +760,10 @@ function PeopleRows({
                 name={one.name}
                 tag={tag}
                 line={rowLine(one, viewer)}
-                {...(one.status === 'former'
-                  ? {}
-                  : { size: column ? 'small' : 'row', on, onPress: () => onPerson(one.id) })}
+                member={one.id}
+                size={column ? 'small' : 'row'}
+                on={on}
+                onPress={() => onPerson(one.id)}
               />
             )}
           </li>
@@ -868,7 +882,7 @@ function MembersDialogs(props: MembersDialogsProps) {
               leads: handedOver(leads, person.id, to),
             });
           else
-            onPeople(removed(people, person.id), {
+            onPeople(removed(people, person.id, viewer.id), {
               notice: { kind: 'removed', id: person.id, handed: moved },
               leave: true,
               leads: handedOver(leads, person.id, to),
@@ -896,7 +910,7 @@ function MembersDialogs(props: MembersDialogsProps) {
               })
             }
             onTurnDown={() =>
-              onPeople(removed(people, person.id), {
+              onPeople(removed(people, person.id, viewer.id), {
                 notice: { kind: 'turnedDown', id: person.id },
               })
             }
@@ -935,7 +949,7 @@ function MembersDialogs(props: MembersDialogsProps) {
             onKeep={onClose}
             onGo={() => {
               onClose();
-              onPeople(removed(people, person.id), {
+              onPeople(removed(people, person.id, viewer.id), {
                 notice: { kind: 'removed', id: person.id },
                 leave: true,
               });
