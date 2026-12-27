@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -15,6 +16,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Mark, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
@@ -201,7 +203,7 @@ export function GroupChip({ word }: { word: string }) {
   return (
     <View style={[styles.chip, styles.chipGroup]}>
       <Words size={12} line={1.25} weight="semibold" ink={SECONDARY}>
-        {word}
+        {titleWithInkRoom(word, Platform.OS)}
       </Words>
     </View>
   );
@@ -236,7 +238,6 @@ export function NeedTag({ word }: { word: string }) {
   );
 }
 
-/** The fold's pill: plain beside a name, filled where a companion has an allergy the member may read. */
 export function Fold({
   guest,
   open,
@@ -359,7 +360,6 @@ const SHARE = StyleSheet.create({
   notComing: { backgroundColor: BOARD.colorReplyGrey },
 });
 
-/** Both totals and the reply bar: one control, which opens the filter. */
 export function Summary({
   totals,
   counts,
