@@ -4,7 +4,7 @@ import { type Currency, money } from './billing.ts';
 import {
   type Buyer,
   CATALOGUE,
-  FEATURE_ORDER,
+  SHOWN_FEATURES,
   LIMIT_ORDER,
   type Feature,
   type LimitKey,
@@ -165,7 +165,7 @@ export const LIMIT_KEYS: Readonly<Record<LimitKey, string>> = {
   credits: 'credits',
 };
 
-export { FEATURE_ORDER, LIMIT_ORDER };
+export { LIMIT_ORDER, SHOWN_FEATURES };
 export type { Feature, LimitKey, PlanKey };
 
 /** Lowest first (sc-181851): Solo and Agency between Free and Enterprise. */
