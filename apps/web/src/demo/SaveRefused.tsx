@@ -7,15 +7,15 @@ import { PanelTop } from './Stations.tsx';
 import { STAFF_ERASED } from './staffingErased.ts';
 import './menu.css';
 
-/** sc-210538: a save from a page left open across the staffing erasure. It takes the place of the form's fields, so no name or pay stays in it. */
-export function SaveRefused() {
+/** sc-210538: a save from a page left open across the staffing erasure. It takes the place of the form's fields, so no name or pay stays in it; Hours worked keeps its fields and says so in its own words. */
+export function SaveRefused({ words = STAFF_ERASED.notSaved }: { words?: string }) {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => line.current?.focus(), []);
 
   return (
     <p ref={line} className="mn-failed" role="alert" tabIndex={-1}>
       <Glyph name="alert" size={17} weight={2.2} />
-      {STAFF_ERASED.notSaved}
+      {words}
     </p>
   );
 }
