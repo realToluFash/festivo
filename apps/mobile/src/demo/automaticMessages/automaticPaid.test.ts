@@ -43,6 +43,18 @@ describe('the estimates', () => {
     expect(figures(switched(BASE, { remindersWhatsApp: true }))).toEqual([19, 14, 58]);
   });
 
+  it('count a coming guest whom only a text reaches, while the texts are still off', () => {
+    const texted = GUESTS.find(
+      ({ standing, email, mobile }) => standing === 'coming' && email != null && mobile,
+    );
+    if (texted == null) throw new Error('nobody coming has both an email and a mobile');
+    const guests = GUESTS.map((guest) => (guest === texted ? { ...guest, email: null } : guest));
+    const on = { ...BASE, guests };
+
+    expect(figureOf(estimateOf(on, 'beforeTexts'))).toBe(58);
+    expect(figureOf(estimateOf(switched(on, { beforeTexts: false }), 'beforeTexts'))).toBe(58);
+  });
+
   it('count only what is left once the first has gone (board 30)', () => {
     expect(figures(setup('whatsapp-follow-up'))).toEqual([11, 8, 58]);
   });
