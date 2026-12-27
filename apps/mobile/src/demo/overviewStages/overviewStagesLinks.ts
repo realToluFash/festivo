@@ -6,7 +6,7 @@ import {
   stageOf,
   stageStateOf,
 } from './overviewStagesRules.ts';
-import type { Told } from './overviewStagesSample.ts';
+import { type Told, isTheWedding } from './overviewStagesSample.ts';
 import { type Seen, eventOf } from './overviewStagesVisit.ts';
 
 export function guestsHref(id: string, filter: Choice | null = null): string {
@@ -25,9 +25,18 @@ export function isOver({ event, now }: Told): boolean {
   return stageOf({ draft: event.status === 'draft', ...event }, now) === 'finished';
 }
 
+/** The demo of People has the wedding's own team, and shows a member who only views one person more than the Overview counts. */
+function peopleHref(told: Told): string | null {
+  return isTheWedding(told.event) && told.reader.edits && !isOver(told)
+    ? `/demo/people?event=${encodeURIComponent(told.event.id)}`
+    : null;
+}
+
 /** Where a press on an event's page goes. Its guests have a list of their own; a finished event's is not drawn. */
 export function wayTo(to: Destination, told: Told): string {
   const { id } = told.event;
+  const people = to === 'people' ? peopleHref(told) : null;
+  if (people != null) return people;
   const filter = GUESTS[to];
 
   return filter === undefined || isOver(told)

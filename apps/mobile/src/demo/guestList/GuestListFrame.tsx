@@ -34,7 +34,7 @@ function toEvents(): void {
   router.dismissTo(EVENTS_HREF as Href);
 }
 
-const EVENTS_BEHIND = {
+export const EVENTS_BEHIND = {
   name: 'Events',
   short: 'Events',
   heard: 'Back to Events',

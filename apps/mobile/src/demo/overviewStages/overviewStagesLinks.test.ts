@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { type ListPlace, choiceOf, placeFor } from '../guestList/guestListRules.ts';
 import { longListAt } from '../guestList/longList.ts';
+import { peopleStart } from '../people/PeopleSample.ts';
 import { guestsHref, pagesBack, rowHref, wayTo } from './overviewStagesLinks.ts';
 import { DESTINATIONS, type Destination, eventHref, hrefOf } from './overviewStagesRules.ts';
+import { pageShownOf } from './overviewStagesPages.ts';
 import { TOLD } from './overviewStagesSample.ts';
 import {
   begun,
@@ -43,7 +45,7 @@ describe('the way from an event to its guests (sc-190518)', () => {
     expect(asked(wayTo('noReply', told))).toEqual(['/demo/guest-list', WEDDING, 'noReply']);
     expect(asked(wayTo('guests', TOLD.setup))).toEqual(['/demo/guest-list', DRAFT, null]);
     for (const to of Object.keys(DESTINATIONS) as Destination[])
-      if (!['coming', 'noReply', 'guests'].includes(to))
+      if (!['coming', 'noReply', 'guests', 'people'].includes(to))
         expect(wayTo(to, told)).toBe(hrefOf(to, told.serviceDemo, WEDDING));
   });
 
@@ -58,6 +60,16 @@ describe('the way from an event to its guests (sc-190518)', () => {
 
     expect(asked(rowHref(long, 'noReply', true))[1]).toBe(long.told.event.id);
     expect(rowHref(long, null, false)).toBe(hrefOf('overview', null));
+  });
+
+  it('opens People for the wedding whose team it has, and explains it for any other', () => {
+    expect(wayTo('people', TOLD.planning)).toBe('/demo/people?event=evt-wed-4');
+    expect(wayTo('people', TOLD.day)).toBe('/demo/people?event=evt-wed-4');
+    expect(pageShownOf(TOLD.planning).event.team).toHaveLength(
+      peopleStart('people').onEvent.length,
+    );
+    for (const state of ['dayLarge', 'small', 'canView', 'finished'] as const)
+      expect(wayTo('people', TOLD[state]), state).toBe(hrefOf('people', null));
   });
 
   it('explains the guests of a finished event, whose list is not drawn', () => {
