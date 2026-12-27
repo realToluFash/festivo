@@ -490,7 +490,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
           <View
             onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
               const row = shaped[index];
-              if (row != null) heights.measured(row, layout.height, layout.width);
+              if (row != null) heights.measured(row, layout.height, layout.width, scale);
             }}
           >
             <TableRow
@@ -523,16 +523,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             ? opensAt.index
             : undefined
         }
-        onScrollToIndexFailed={({
-          index,
-          averageItemLength,
-        }: {
-          index: number;
-          averageItemLength: number;
-        }) => {
-          scrolled.scrolls.asked();
-          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-        }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={16}

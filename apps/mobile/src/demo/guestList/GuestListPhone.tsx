@@ -564,7 +564,7 @@ function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): 
   const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
 
   return {
-    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${length}` : ''}`,
+    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${length} ${standingOf(guest)}` : ''}`,
     guess:
       (chips ? TALL.chips : TALL.plain) +
       (fold ? TALL.fold : 0) +
@@ -936,7 +936,7 @@ export function PhoneList({
               section={item.section}
               count={drawn.count}
               onLayout={({ nativeEvent: { layout } }) =>
-                heights.measured(item, layout.height, layout.width)
+                heights.measured(item, layout.height, layout.width, scale)
               }
             >
               {item.kind === 'heading' ? (
@@ -1001,10 +1001,6 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            scrolls.asked();
-            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-          }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}

@@ -25,7 +25,7 @@ export interface RowLayout {
 
 export interface RowHeights {
   headed: (tall: number) => void;
-  measured: (row: Shaped, tall: number, across: number) => void;
+  measured: (row: Shaped, tall: number, across: number, scale: number) => void;
   layout: (rows: readonly Shaped[], index: number) => RowLayout;
 }
 
@@ -35,6 +35,7 @@ export function rowHeightsOf(top: number): RowHeights {
   const typical = new Map<string, number>();
   let head = top;
   let wide = 0;
+  let sized = 1;
   let of: readonly Shaped[] | null = null;
   let tops: number[] = [];
   const nameOf = ({ key, shape }: Shaped) => `${key} ${shape}`;
@@ -46,11 +47,12 @@ export function rowHeightsOf(top: number): RowHeights {
       head = top + tall;
       of = null;
     },
-    measured: (row, tall, across) => {
-      if (across !== wide) {
+    measured: (row, tall, across, scale) => {
+      if (across !== wide || scale !== sized) {
         known.clear();
         typical.clear();
         wide = across;
+        sized = scale;
         of = null;
       }
       if (known.get(nameOf(row)) === tall) return;

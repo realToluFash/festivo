@@ -24,26 +24,26 @@ describe('the heights the guest list is laid out by', () => {
 
   it('takes the first row of a shape for the others of that shape', () => {
     const heights = rowHeightsOf(0);
-    heights.measured(ROWS[1]!, 55, 390);
+    heights.measured(ROWS[1]!, 55, 390, 1);
 
     expect(topsOf(heights)).toEqual([0, 60, 115, 175, 230]);
   });
 
   it('does not move the rest when one more row is measured as guessed, or drawn again', () => {
     const heights = rowHeightsOf(0);
-    heights.measured(ROWS[1]!, 55, 390);
-    heights.measured(ROWS[2]!, 63, 390);
+    heights.measured(ROWS[1]!, 55, 390, 1);
+    heights.measured(ROWS[2]!, 63, 390, 1);
     const before = topsOf(heights);
-    heights.measured(ROWS[3]!, 55, 390);
-    heights.measured(ROWS[1]!, 55, 390);
+    heights.measured(ROWS[3]!, 55, 390, 1);
+    heights.measured(ROWS[1]!, 55, 390, 1);
 
     expect(topsOf(heights)).toEqual(before);
   });
 
   it('moves the rows below a taller one by the difference, once, and keeps the guess', () => {
     const heights = rowHeightsOf(0);
-    heights.measured(ROWS[1]!, 55, 390);
-    heights.measured(ROWS[3]!, 77, 390);
+    heights.measured(ROWS[1]!, 55, 390, 1);
+    heights.measured(ROWS[3]!, 77, 390, 1);
 
     expect(topsOf(heights)).toEqual([0, 60, 115, 175, 252]);
     expect(heights.layout(ROWS, 4).length).toBe(55);
@@ -51,18 +51,27 @@ describe('the heights the guest list is laid out by', () => {
 
   it('forgets what it measured when the list changes its width', () => {
     const heights = rowHeightsOf(0);
-    heights.measured(ROWS[1]!, 55, 390);
-    heights.measured(ROWS[2]!, 63, 744);
+    heights.measured(ROWS[1]!, 55, 390, 1);
+    heights.measured(ROWS[2]!, 63, 744, 1);
 
     expect(heights.layout(ROWS, 1).length).toBe(60);
     expect(heights.layout(ROWS, 2).length).toBe(63);
   });
 
+  it('forgets what it measured when the text changes its size at the same width', () => {
+    const heights = rowHeightsOf(0);
+    heights.measured(ROWS[1]!, 65.5, 390, 1);
+    heights.measured(ROWS[3]!, 82.5, 390, 1.35);
+
+    expect(heights.layout(ROWS, 1).length).toBe(82.5);
+    expect(heights.layout(ROWS, 4).length).toBe(82.5);
+  });
+
   it('keeps an opened row apart from the same row closed', () => {
     const heights = rowHeightsOf(0);
-    heights.measured(ROWS[2]!, 63, 390);
+    heights.measured(ROWS[2]!, 63, 390, 1);
     expect(heights.layout([OPENED], 0).length).toBe(160);
-    heights.measured(OPENED, 170, 390);
+    heights.measured(OPENED, 170, 390, 1);
 
     expect(heights.layout(ROWS, 2).length).toBe(63);
     expect(topsOf(heights, [OPENED, ROWS[1]!])).toEqual([0, 170]);
