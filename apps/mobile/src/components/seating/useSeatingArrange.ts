@@ -227,17 +227,21 @@ export function useSeatingArrange({
     return true;
   };
 
-  const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
-    if (plan == null || offline) return;
+  const step = (
+    item: FloorItem,
+    change: Parameters<typeof arranged>[2],
+    field?: string,
+  ): Promise<void> | null => {
+    if (plan == null || offline) return null;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
       const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
-      return;
+      return null;
     }
-    void writer.write(
+    return writer.write(
       (latest) => {
         const newest = newestOf(latest, item);
         const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
@@ -341,7 +345,7 @@ export function useSeatingArrange({
     write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
       if (leaveSection()) setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
-      step(row.item, { xCm: at[0], yCm: at[1] });
+      return step(row.item, { xCm: at[0], yCm: at[1] });
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),
     turn: (row: ListRow, rotation: number) => step(row.item, { rotation }),

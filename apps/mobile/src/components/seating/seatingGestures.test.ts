@@ -416,6 +416,88 @@ describe('two fingers (sc-190526)', () => {
   });
 });
 
+describe('until a step is answered (sc-190526)', () => {
+  let answers: (() => void)[] = [];
+  const answer = () => act(async () => answers.shift()!());
+  const drag = async (from: Finger, to: Finger) => {
+    await hand('down', from);
+    await hand('move', to);
+    await hand('up');
+  };
+
+  beforeEach(() => {
+    answers = [];
+    for (const step of [touch.onMoved, touch.onTurned, touch.onResized])
+      step.mockImplementation(() => new Promise<void>((done) => answers.push(done)));
+  });
+
+  afterEach(() => {
+    for (const step of [touch.onMoved, touch.onTurned, touch.onResized]) step.mockReset();
+  });
+
+  it('keeps an item where it was dropped, over any other change, then where the plan has it', async () => {
+    await drag([300, 300], [340, 300]);
+    expect(itemAt('t1')).toEqual([680, 600]);
+    await withPlan(planOf([table({}), { ...round, name: 'Renamed' }]));
+    expect(itemAt('t1')).toEqual([680, 600]);
+
+    await withPlan(planOf([table({ xCm: 680 }), round]));
+    await answer();
+    expect(itemAt('t1')).toEqual([680, 600]);
+  });
+
+  it('puts it back when the step is refused', async () => {
+    await drag([300, 300], [340, 300]);
+    await answer();
+
+    expect(itemAt('t1')).toEqual([600, 600]);
+  });
+
+  it('takes a second drag from where the first left it, and waits for both answers', async () => {
+    await drag([300, 300], [340, 300]);
+    await drag([340, 300], [340, 340]);
+    expect(touch.onMoved.mock.calls.map(([, at]) => at)).toEqual([
+      [680, 600],
+      [680, 680],
+    ]);
+
+    await withPlan(planOf([table({ xCm: 680 }), round]));
+    await answer();
+    expect(itemAt('t1')).toEqual([680, 680]);
+    await answer();
+    expect(itemAt('t1')).toEqual([680, 600]);
+  });
+
+  it('keeps a turned table at the step it settled on', async () => {
+    await render({ chosen: 't1' });
+    await hand('down', ...pair(300, 300, 200, 0));
+    await hand('move', ...pair(300, 300, 200, 20));
+    await hand('move', ...pair(300, 300, 200, 40));
+    await hand('up');
+    expect(anglesShown()).toEqual(['0deg', '45deg']);
+
+    await answer();
+    expect(anglesShown()).toEqual(['0deg']);
+  });
+
+  it('keeps a resized table at its new size', async () => {
+    const east = () => {
+      const floor = { room: PLAN, items: props.rows.map((one) => one.item) };
+
+      return handlePoints(props.rows[0]!.item, VIEW, floor)[3]!;
+    };
+    const wide = () => movedBy(find('seating.item.t1'))[0]!.width as number;
+    await render({ chosen: 't1' });
+    const { x, y } = east();
+    const before = wide();
+    await drag([x, y], [x + 20, y]);
+    expect(wide()).toBe(before + 80);
+
+    await answer();
+    expect(wide()).toBe(before);
+  });
+});
+
 it('gives the next item chosen layers of its own, never those about the last', async () => {
   const layersAt = (xCm: number) =>
     [...page.querySelectorAll('div')].filter((one) => movedBy(one)[0]?.translateX === xCm);

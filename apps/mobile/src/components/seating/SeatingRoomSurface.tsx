@@ -54,6 +54,7 @@ import {
 import { SEATING_SEGMENTS_MIN_HEIGHT } from './SeatingSegments.tsx';
 import { useProposedSeats } from './proposedSeats.ts';
 import { type ShapeLook, hidden } from './SeatingShapes.tsx';
+import { type Answer, useAwaitedSteps } from './useAwaitedSteps.ts';
 import { type GestureDone, useRoomGestures } from './useRoomGestures.ts';
 
 export interface Moved {
@@ -67,9 +68,9 @@ export interface RoomTouch {
   onTapChair: (row: ListRow, seat: number) => void;
   onTapFloor: (at: [number, number]) => void;
   onView: (view: RoomView) => void;
-  onMoved: (row: ListRow, at: [number, number]) => void;
-  onResized: (row: ListRow, size: { widthCm: number; lengthCm: number }) => void;
-  onTurned: (row: ListRow, rotation: number) => void;
+  onMoved: (row: ListRow, at: [number, number]) => Answer;
+  onResized: (row: ListRow, size: { widthCm: number; lengthCm: number }) => Answer;
+  onTurned: (row: ListRow, rotation: number) => Answer;
 }
 
 interface Resize {
@@ -203,13 +204,14 @@ export function SeatingRoomSurface({
   const { widthCm, lengthCm } = plan;
   const size = useMemo(() => ({ w: width, h: height }), [width, height]);
   const resized = resize?.item ?? null;
+  const { shown: placed, awaitStep } = useAwaitedSteps(rows);
   const shownRows = useMemo(
-    () => rows.map((row) => (resized?.one.id === row.id ? { ...row, item: resized } : row)),
-    [rows, resized],
+    () => placed.map((row) => (resized?.one.id === row.id ? { ...row, item: resized } : row)),
+    [placed, resized],
   );
   const grips = useMemo(
-    () => rows.map((row) => gripOf(row.item, { widthCm, lengthCm })),
-    [rows, widthCm, lengthCm],
+    () => placed.map((row) => gripOf(row.item, { widthCm, lengthCm })),
+    [placed, widthCm, lengthCm],
   );
   const chosenAt = shownRows.findIndex((row) => row.id === chosen);
   const chosenRow = shownRows[chosenAt];
@@ -225,7 +227,7 @@ export function SeatingRoomSurface({
 
   useEffect(() => () => onHold(false), [onHold]);
 
-  const rowOf = (id: string) => rows.find((row) => row.id === id);
+  const rowOf = (id: string) => placed.find((row) => row.id === id);
   const resizeTo = (x: number, y: number) => {
     const from = resizing.current;
     const to = from == null ? null : resizedBy(from.row.item, from.handle, from.at, view, x, y);
@@ -244,12 +246,19 @@ export function SeatingRoomSurface({
     else if (done.kind === 'resized') {
       const row = resizing.current?.row;
       if (row == null || resized?.kind !== 'table') return;
-      touch.onResized(row, { widthCm: resized.one.widthCm, lengthCm: resized.one.lengthCm });
+      const { widthCm: across, lengthCm: down } = resized.one;
+      const to = { widthCm: across, lengthCm: down };
+      awaitStep(row.id, to, touch.onResized(row, to));
     } else {
       const row = rowOf(done.id);
       if (row == null) return;
-      if (done.kind === 'moved') touch.onMoved(row, done.at);
-      else touch.onTurned(row, done.rotation);
+      if (done.kind === 'moved') {
+        const [xCm, yCm] = done.at;
+        awaitStep(row.id, { xCm, yCm }, touch.onMoved(row, done.at));
+      } else {
+        const { rotation } = done;
+        awaitStep(row.id, { rotation }, touch.onTurned(row, rotation));
+      }
     }
   };
   const { gesture, live, places, dragged } = useRoomGestures({
@@ -359,7 +368,7 @@ export function SeatingRoomSurface({
             </OnCorner>
           )}
           <RoomLayer live={live} room={plan}>
-            {rows.map((row, i) => {
+            {placed.map((row, i) => {
               const { width: w, height: h } = itemTarget(row.item, view);
               const name =
                 detail === 'near'
@@ -390,7 +399,7 @@ export function SeatingRoomSurface({
               );
             })}
             {detail === 'near' &&
-              rows.map((row, i) => {
+              placed.map((row, i) => {
                 const mid = middleOf(row.item, view);
                 const chairs = chairPoints(row.item, view).map(({ seat, x, y }) => ({
                   seat,
