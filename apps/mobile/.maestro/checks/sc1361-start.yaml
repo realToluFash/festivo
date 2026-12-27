@@ -1,0 +1,51 @@
+# sc-1361: on Next of ${EV}, start the offered tray, see the route and Undo, undo it, then start again.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 40000
+- tapOn:
+    id: 'next.start'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.undo'
+- takeScreenshot: route-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: route-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: route-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: route-4
+- scrollUntilVisible:
+    element:
+      id: 'floor.undo'
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: 'floor.undo.press'
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: undone
+- tapOn:
+    id: 'next.start'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: restarted

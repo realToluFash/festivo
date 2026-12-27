@@ -1,0 +1,13 @@
+# sc-167966: Welcome, signed out, scrolled to Terms · Privacy, left there for a hierarchy read.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- assertVisible:
+    id: 'legal.terms'
+- takeScreenshot: welcome-look

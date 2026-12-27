@@ -1,0 +1,26 @@
+# sc-179924: the Tell guests sheet in landscape, scrolled to its credit lines (Send sits in the head there). ${EV} an event with an untold change and texts.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.untold.tell'
+    timeout: 30000
+- tapOn:
+    id: 'messages.untold.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.tell'
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.tell.cost'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.tell.cost'
+- takeScreenshot: tell-cost
+- setOrientation: PORTRAIT

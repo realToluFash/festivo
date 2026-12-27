@@ -1,0 +1,26 @@
+# sc-196444: ${EV}'s Messages list scrolled hard to its end and left to settle (shot), for the end room at the device's text size. Needs ${EV}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: { id: 'messages.row.automatic' }
+    timeout: 30000
+- repeat:
+    times: 12
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 20%
+          duration: 400
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 60%
+    end: 50%, 30%
+    duration: 1500
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.mini' }
+    timeout: 10000
+- takeScreenshot: end-settled

@@ -1,0 +1,16 @@
+# sc-1361: open ${EV}'s service and choose the Next tab, then Next top to foot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: next-1

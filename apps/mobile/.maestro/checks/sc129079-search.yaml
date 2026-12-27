@@ -1,0 +1,72 @@
+# sc-129079, iPad upright: A opened from Search; on its ${OPEN} page the event's ‹ reads Search and lands on Search with the term; Back from Search does not return to the event.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/search
+- extendedWaitUntil:
+    visible:
+      id: search.field
+    timeout: 20000
+- inputText: 'Ada and'
+- extendedWaitUntil:
+    visible:
+      id: search.row.${A}
+    timeout: 20000
+- takeScreenshot: search-term
+- tapOn:
+    id: search.row.${A}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- runFlow: sc129079-open-here.yaml
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:todayScreen.search}}.*'
+- takeScreenshot: page-from-search
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: search.field
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: search.row.${A}
+- takeScreenshot: back-on-search
+- runFlow:
+    when:
+      visible:
+        id: search.cancel
+    commands:
+      - tapOn:
+          id: search.cancel
+- runFlow:
+    when:
+      visible:
+        id: search.scrim
+    commands:
+      - tapOn:
+          id: search.scrim
+- runFlow:
+    when:
+      visible:
+        id: search.field
+    commands:
+      - swipe:
+          start: 0%, 50%
+          end: 75%, 50%
+          duration: 400
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible:
+    id: search.field
+- assertNotVisible:
+    id: ${BACK}
+- assertNotVisible:
+    id: event.nav.schedule
+- takeScreenshot: after-leaving-search

@@ -1,0 +1,94 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+
+import { heldAt } from './heldAt.ts';
+
+/** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
+export const HoldTop = createContext<((y: number | null) => void) | null>(null);
+
+/** A block the stream scrolls to from its top, not past it, when it is taller than the screen; `atFoot` shows its end instead, where Send's outcome is (sc-203546). */
+export function Held({ children, atFoot = false }: { children: ReactNode; atFoot?: boolean }) {
+  const hold = useContext(HoldTop);
+
+  useLayoutEffect(() => {
+    if (atFoot) hold?.(null);
+  }, [atFoot, hold]);
+
+  useEffect(() => () => hold?.(null), [hold]);
+
+  return (
+    <View
+      style={styles.held}
+      onLayout={
+        hold == null ? undefined : (event) => hold(atFoot ? null : event.nativeEvent.layout.y)
+      }
+    >
+      {children}
+    </View>
+  );
+}
+
+const neverPaused = { current: { on: false } };
+
+/** What a stream ending in a held block needs: the phone's conversation and the tablet's pane both open one this way. */
+export function useHeldStream(
+  stream: RefObject<ScrollViewInstance | null>,
+  toEnd: boolean,
+  paused: RefObject<{ on: boolean }> = neverPaused,
+) {
+  const view = useRef<{ content: number; height: number; held: number | null }>({
+    content: 0,
+    height: 0,
+    held: null,
+  });
+  const kept = useRef(false);
+  const keep = useCallback(() => {
+    kept.current = true;
+  }, []);
+  const resume = useCallback(() => {
+    kept.current = false;
+  }, []);
+  const settle = useCallback(() => {
+    if (!toEnd || paused.current.on || kept.current) return;
+    const at = heldAt(view.current);
+    if (at === 'end') stream.current?.scrollToEnd({ animated: false });
+    else stream.current?.scrollTo({ y: at, animated: false });
+  }, [paused, stream, toEnd]);
+  const hold = useCallback(
+    (y: number | null) => {
+      view.current.held = y;
+      if (y != null) settle();
+      else resume();
+    },
+    [resume, settle],
+  );
+  const onLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      view.current.height = event.nativeEvent.layout.height;
+      settle();
+    },
+    [settle],
+  );
+  const onContentSizeChange = useCallback(
+    (_: number, height: number) => {
+      view.current.content = height;
+      settle();
+    },
+    [settle],
+  );
+
+  return { hold, onLayout, onContentSizeChange, settle, keep, resume };
+}
+
+const styles = StyleSheet.create({
+  held: { gap: 14 },
+});

@@ -1,0 +1,13 @@
+# sc-162095: Settings' Terms · Privacy line, then Privacy opened in the in-app browser. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'legal.privacy' }, direction: DOWN, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
+- takeScreenshot: settings-legal
+- tapOn: { id: 'legal.privacy' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- takeScreenshot: privacy-in-app-browser

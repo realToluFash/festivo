@@ -1,0 +1,9 @@
+# sc-149967 (tablet): the demo's add-email step, typed and not yet sent, for a tap timed by hand. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/account?state=addEmail
+- extendedWaitUntil: { visible: { id: 'account.email.add.field' }, timeout: 30000 }
+- tapOn: { id: 'account.email.add.field' }
+- inputRandomEmail
+- assertVisible: { id: 'account.email.add.submit' }
+- takeScreenshot: demo-addemail-tabportrait-typed

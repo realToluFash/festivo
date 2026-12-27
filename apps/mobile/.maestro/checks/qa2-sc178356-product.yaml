@@ -1,0 +1,55 @@
+# sc-178356: the follow-up line and composer under a conversation's first message in four states (fewer, gone, still, page-only), at ${ORIENT}; screenshots <state>-${LAYOUT}-product. Needs EV_<S>/MSG_<S> for S in F, G, S, P.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd:
+    timeout: 5000
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV_F}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV_F}?area=messages&message=${MSG_F}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: fewer-${LAYOUT}-product
+- assertVisible:
+    id: messages.mini
+    enabled: true
+- openLink: ${METRO_URL}/--/events/${EV_G}?area=messages&message=${MSG_G}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: gone-${LAYOUT}-product
+- assertVisible:
+    id: messages.mini
+    enabled: false
+- openLink: ${METRO_URL}/--/events/${EV_S}?area=messages&message=${MSG_S}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: still-${LAYOUT}-product
+- assertVisible:
+    id: messages.mini
+    enabled: true
+- openLink: ${METRO_URL}/--/events/${EV_P}?area=messages&message=${MSG_P}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: pageOnly-${LAYOUT}-product
+- assertVisible:
+    id: messages.mini
+    enabled: true

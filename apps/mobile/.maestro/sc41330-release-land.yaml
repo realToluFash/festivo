@@ -1,0 +1,18 @@
+# sc-41330, release build: opens a reset link (soirely://reset-password?token=${TOKEN}) for an account owing a step, saves a new password and stops on the step with Password changed showing.
+# TOKEN is the reset token from the newest "Set a new Soirely password" email in Mailpit.
+appId: com.soirely.app
+---
+- openLink: soirely://reset-password?token=${TOKEN}
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+      platform: iOS
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil: { visible: { id: 'recovery.password' }, timeout: 60000 }
+- tapOn: { id: 'recovery.password' }
+- inputText: 'a-brand-new-password-41330'
+- tapOn: { id: 'recovery.save' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.left' }, timeout: 30000 }
+- assertVisible: '{{t:any:recovery.changed}}'
+- takeScreenshot: land

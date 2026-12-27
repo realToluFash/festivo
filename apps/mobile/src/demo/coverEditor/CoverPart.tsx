@@ -1,0 +1,299 @@
+import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { tokens } from '../../theme/tokens.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
+import { CoverFrame } from './CoverArt.tsx';
+import {
+  Card,
+  DescribeField,
+  Hair,
+  Helper,
+  Notice,
+  PillButton,
+  SwitchRow,
+  UnsavedMark,
+} from './CoverEditorKit.tsx';
+import {
+  DESCRIBE_MOST,
+  type Flow,
+  hasPhoto,
+  isDraft,
+  saysWebsiteUnderChange,
+  saysWhatGuestsLose,
+  sharedWhole,
+  showsStale,
+  showsSwitch,
+  shownCover,
+} from './coverEditorRules.ts';
+import { PART_LINE, W, describeCount } from './coverEditorWords.ts';
+
+export interface PartActions {
+  onUpload: () => void;
+  onAdjust: () => void;
+  onRemove: () => void;
+  onDescribe: (typed: string) => void;
+  onGuests: (on: boolean) => void;
+}
+
+/** What a screen reader hears for the frame: the description typed, or what the frame holds. */
+export function frameLabel(flow: Flow): string {
+  const cover = shownCover(flow);
+  const typed = flow.described.trim();
+  if (typed !== '') return typed;
+  if (cover.kind === 'default') return W.theCover;
+  if (cover.kind === 'whole' && cover.photo === 'card') return W.theCard;
+
+  return flow.shown === 'pending' && sharedWhole(flow) ? W.theNewCard : W.theCrop;
+}
+
+function Measured({ children }: { children: (across: number) => ReactNode }) {
+  const [across, setAcross] = useState(0);
+
+  return (
+    <View onLayout={(event) => setAcross(event.nativeEvent.layout.width)}>
+      {across > 0 && children(across)}
+    </View>
+  );
+}
+
+function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; actions: PartActions }) {
+  const adjust = flow.shown === 'pending' && flow.pending != null;
+  const busy = flow.saving != null;
+  const whole = showsSwitch(flow);
+
+  return (
+    <>
+      <View style={[styles.changeRow, { paddingTop: top }]}>
+        <PillButton
+          label={W.change}
+          glyph="camera"
+          tight={adjust}
+          off={busy}
+          onPress={actions.onUpload}
+          testID="demo.coverEditor.part.change"
+        />
+        {adjust && (
+          <PillButton
+            label={W.adjust}
+            glyph="fit"
+            tight
+            off={busy}
+            onPress={actions.onAdjust}
+            testID="demo.coverEditor.part.adjust"
+          />
+        )}
+      </View>
+      <View style={styles.hint}>
+        <Helper>{W.hint}</Helper>
+        {saysWebsiteUnderChange(flow) && <Helper>{W.onWeb}</Helper>}
+      </View>
+      <DescribeField
+        label={W.describe}
+        value={flow.described}
+        help={whole && flow.guestsCanOpen ? W.cardHelp : W.describeHelp}
+        counter={describeCount([...flow.described].length, DESCRIBE_MOST)}
+        off={busy}
+        onChange={actions.onDescribe}
+        testID="demo.coverEditor.part.describe"
+      />
+      {whole && (
+        <>
+          <Hair />
+          <SwitchRow
+            label={W.whole}
+            help={W.wholeLine}
+            on={flow.guestsCanOpen}
+            off={busy}
+            onChange={actions.onGuests}
+            testID="demo.coverEditor.part.whole"
+          />
+        </>
+      )}
+      <Hair />
+      <View style={styles.removeRow}>
+        <PillButton
+          label={W.remove}
+          glyph="bin"
+          off={busy}
+          onPress={actions.onRemove}
+          testID="demo.coverEditor.part.remove"
+        />
+        <Helper>{W.removeLine}</Helper>
+      </View>
+    </>
+  );
+}
+
+/** Cover photo's column: what is said at its top, the frame, what is said about the pick, then one card of controls. */
+export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActions }) {
+  const notSaved = flow.line === 'notSaved' || flow.line === 'notSavedFirst';
+  const notOpened = flow.line === 'notOpened';
+  const loses = saysWhatGuestsLose(flow);
+
+  return (
+    <>
+      {notSaved && flow.line != null && (
+        <Notice kind="fail" words={PART_LINE[flow.line]} testID="demo.coverEditor.part.line" />
+      )}
+      {showsStale(flow) && (
+        <Notice
+          kind="heed"
+          title={W.staleTitle}
+          words={`${W.stale} ${W.onWeb}`}
+          actions={[
+            {
+              label: W.replace,
+              onPress: actions.onUpload,
+              testID: 'demo.coverEditor.part.replace',
+            },
+            {
+              label: W.stopShowing,
+              onPress: () => actions.onGuests(false),
+              testID: 'demo.coverEditor.part.stop',
+            },
+          ]}
+          testID="demo.coverEditor.part.stale"
+        />
+      )}
+      <Measured>
+        {(across) => (
+          <View>
+            <CoverFrame
+              cover={shownCover(flow)}
+              across={across}
+              label={frameLabel(flow)}
+              testID="demo.coverEditor.part.frame"
+            />
+            {isDraft(flow) && <UnsavedMark preview={W.preview} unsaved={W.unsaved} />}
+          </View>
+        )}
+      </Measured>
+      {notOpened && (
+        <Notice kind="fail" words={PART_LINE.notOpened} testID="demo.coverEditor.part.line" />
+      )}
+      {loses && (
+        <Notice
+          kind="heed"
+          words={`${W.noViewer} ${W.onWeb}`}
+          testID="demo.coverEditor.part.loses"
+        />
+      )}
+      <Card testID="demo.coverEditor.part.card">
+        {hasPhoto(flow) ? (
+          <PhotoControls flow={flow} top={8} actions={actions} />
+        ) : (
+          <>
+            {notOpened ? (
+              <View style={styles.noSentence} />
+            ) : (
+              <Words
+                size={15}
+                line={1.45}
+                weight="medium"
+                ink={tokens.colorInkSecondary}
+                accessible
+                style={styles.sentence}
+              >
+                {W.meshLine}
+              </Words>
+            )}
+            <View style={styles.uploadLow}>
+              <PillButton
+                label={W.upload}
+                kind="primary"
+                glyph="camera"
+                off={flow.saving != null}
+                onPress={actions.onUpload}
+                testID="demo.coverEditor.part.upload"
+              />
+              <Helper>{W.hint}</Helper>
+            </View>
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
+
+/** New event's Cover photo card: the default cover beside the app's sentence until a photo is in, then the crop with the part's own buttons and field. */
+export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActions }) {
+  if (!hasPhoto(flow))
+    return (
+      <>
+        {flow.line === 'notOpened' && (
+          <View style={styles.formLine}>
+            <Notice kind="fail" words={PART_LINE.notOpened} testID="demo.coverEditor.part.line" />
+          </View>
+        )}
+        <View style={styles.formTop}>
+          <View style={styles.formThumb} />
+          <Words
+            size={15}
+            line={1.35}
+            ink={tokens.colorInkSecondary}
+            accessible
+            style={styles.shrink}
+          >
+            {W.meshLine}
+          </Words>
+        </View>
+        <View style={styles.formLow}>
+          <PillButton
+            label={W.upload}
+            glyph="camera"
+            onPress={actions.onUpload}
+            testID="demo.coverEditor.part.upload"
+          />
+          <Helper>{W.hint}</Helper>
+        </View>
+      </>
+    );
+
+  return (
+    <>
+      <Measured>
+        {(across) => (
+          <View style={styles.formFrame}>
+            <CoverFrame
+              cover={shownCover(flow)}
+              across={across}
+              radius={12}
+              label={frameLabel(flow)}
+              testID="demo.coverEditor.part.frame"
+            />
+          </View>
+        )}
+      </Measured>
+      <PhotoControls flow={flow} top={12} actions={actions} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  shrink: { flex: 1, minWidth: 0 },
+  changeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  hint: { gap: 2, paddingTop: 8, paddingBottom: 4 },
+  removeRow: { alignItems: 'flex-start', gap: 6, paddingTop: 12, paddingBottom: 8 },
+  sentence: { paddingTop: 8, paddingBottom: 12 },
+  noSentence: { height: 8 },
+  uploadLow: { alignItems: 'flex-start', gap: 8, paddingBottom: 10 },
+  formLine: { paddingTop: 8 },
+  formTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  formThumb: {
+    width: 112,
+    height: 63,
+    flexShrink: 0,
+    borderRadius: 10,
+    backgroundColor: '#5A3DF0',
+    backgroundImage: 'linear-gradient(135deg, #5A3DF0 0%, #6A3FE0 55%, #8A42C8 100%)',
+  },
+  formLow: { alignItems: 'flex-start', gap: 8, paddingBottom: 12 },
+  formFrame: { paddingTop: 8 },
+});

@@ -1,0 +1,105 @@
+# sc-117928: the head of each kind of message on ${EV}, in ${LAYOUT}, then the demo's sent and sendWithout. Message ids are this run's.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d3e4-7aa4-83fa-96e6cf9d1f6e
+      NAME: email
+      HEAD: 'To all guests · 10 · on their page · told by Email'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d431-75c5-a6b0-291135a391a0
+      NAME: two
+      HEAD: 'To all guests · 10 · on their page · told by Email and SMS'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d483-7a21-8653-2e62442fb863
+      NAME: three
+      HEAD: 'To all guests · 10 · on their page · told by Email, SMS,? and WhatsApp'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d4d5-7eb1-b247-c427d36e191a
+      NAME: none
+      HEAD: 'To all guests · 10 · on their page'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d51e-7246-8622-20c2d95a9f62
+      NAME: nowa
+      HEAD: 'To all guests · 10 · on their page · told by Email and SMS'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d56f-7acf-a511-ddb193d5043c
+      NAME: emailonly
+      HEAD: 'To all guests · 10 · on their page · told by Email'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d6-d5b7-7b2c-81fa-797a561a86d2
+      NAME: one
+      HEAD: 'To chosen guests · 1 · on their page · told by Email'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-9a8e-7e5f-99c7-b511caae0537
+      NAME: countdown
+      HEAD: 'To all guests · 13 · on their page · told by Email'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-1c3b-7aae-990b-b02a69a64b60
+      NAME: later
+      HEAD: 'To all guests · 13 · on their page · told by Email'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-1ccf-73ef-a80c-d389d8a82d3a
+      NAME: scheduled
+      HEAD: 'To all guests · (13 · )?Scheduled'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-1d89-7536-9dcd-7b7553f68663
+      NAME: cancelled
+      HEAD: 'To all guests · Cancelled'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-5356-7e5b-809e-71fdb8807a26
+      NAME: toolate
+      HEAD: 'To all guests · Not sent: too late'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc117928/head-scroll.yaml
+    env:
+      MSG: 01a238d7-5310-7d46-8b59-1503ac4a29e8
+      NAME: nobody
+      HEAD: 'To chosen guests'
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sent
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sendWithout
+      LAYOUT: ${LAYOUT}
