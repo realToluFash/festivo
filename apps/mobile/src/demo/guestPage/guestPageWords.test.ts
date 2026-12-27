@@ -23,6 +23,7 @@ import {
   detailsOf,
   repliedByPhone,
 } from './guestPageSample.ts';
+import { STARTS } from './guestPageStates.ts';
 import {
   STORY_WORDS,
   contactRows,
@@ -33,6 +34,7 @@ import {
   replyRows,
   speechIn,
   standingWords,
+  story,
   unmarkFailureWords,
   whoRows,
 } from './guestPageWords.ts';
@@ -77,17 +79,26 @@ describe('the words of the guest’s page', () => {
     }
   });
 
-  it('cuts who invited them, and how, from the app’s own sentences', () => {
-    for (const language of LANGUAGES) {
-      const { t } = speechIn(language);
-      const own = STORY_WORDS[language];
+  it('has the headings, the invitation’s date and its source as sc-202234 settled them', () => {
+    const settled = (language: Language) => {
+      const speech = speechIn(language);
+      const { t } = speech;
+      const [invited] = invitationWords(speech, guest(INES), LIVE, ZONE).rows;
 
-      expect(t('guestList.invitedByMessage', { date: '-' })).toContain(own.byMessage);
-      expect(t('guestList.invitedWhenReplied', { date: '-' })).toContain(own.whenReplied);
-      expect(t('guestList.addedBy', { date: '-', name: '{{name}}' })).toContain(
-        own.byHow.split(',')[0],
-      );
-    }
+      return [
+        story(t, 'contactHeading'),
+        story(t, 'detailsHeading'),
+        invited?.label,
+        invited?.value.split(' · ')[1],
+      ].join(' | ');
+    };
+
+    expect(inEach(settled)).toEqual([
+      'Contact | Guest details | Invited | via a Soirely message',
+      'Contacto | Datos personales | Fecha de invitación | por mensaje de Soirely',
+      'Coordonnées | Profil | Date d’invitation | par message de Soirely',
+      'Contactos | Dados do convidado | Data do convite | por mensagem da Soirely',
+    ]);
   });
 
   it('has the API’s own line for the message that sends a new link', () => {
@@ -127,7 +138,7 @@ describe('the words of the guest’s page', () => {
       ['Added', '3 Oct by Folake Adeyemi'],
     ]);
     expect(read(invitationWords(EN, ines, LIVE, ZONE).rows)).toEqual([
-      ['Invited', '10 Oct · by Soirely’s message'],
+      ['Invited', '10 Oct · via a Soirely message'],
     ]);
     expect(read(replyRows(EN, ines, LIVE, ZONE))).toEqual([
       ['Guest replied', '12 Oct · from the email link'],
@@ -205,6 +216,27 @@ describe('the words of the guest’s page', () => {
     expect(first(guest(EMEKA))).toBeUndefined();
   });
 
+  it('says a guest was asked again, or will not be, in the app’s words', () => {
+    const first = (language: Language, askAgain: NonNullable<GuestDetails['askAgain']>) =>
+      replyRows(speechIn(language), { ...guest(FOLASADE), askAgain }, LIVE, ZONE)[0]?.label;
+
+    expect(first('en', { kind: 'asked', on: '2026-10-23' })).toBe('Asked again Fri 23 Oct');
+    expect(inEach((language) => first(language, { kind: 'wont' }) ?? '')).toEqual([
+      'Won’t be asked again',
+      'No se le volverá a preguntar',
+      'Pas de nouvelle demande',
+      'Não voltará a receber a pergunta',
+    ]);
+  });
+
+  it('says why a confirmation email was not delivered, under its state', () => {
+    const { told } = STARTS['email-not-delivered'];
+    const row = replyRows(EN, told(guest(INES)), LIVE, ZONE)[1];
+
+    expect(row?.value).toBe('Bounced · 12 Oct, 14:05');
+    expect(row?.help).toBe('The inbox is full (5.2.2)');
+  });
+
   it('says a household answered as one, after the reply', () => {
     expect(read(replyRows(EN, guest(SOPHIE), LIVE, ZONE))).toEqual([
       ['Guest replied', '13 Oct · from the email link'],
@@ -271,7 +303,7 @@ describe('the words of the guest’s page', () => {
       'The guest is still marked as invited. Select ‘Mark as not invited’ again.',
       'La persona sigue figurando como invitada. Vuelva a seleccionar «Anular registro».',
       `Cette personne figure toujours parmi les invités. Sélectionnez à nouveau «${NB}Annuler l’enregistrement${NB}».`,
-      'O convidado continua marcado como convidado. Volte a selecionar «Anular registo».',
+      'O convite continua registado. Volte a selecionar «Anular registo».',
     ]);
     expect(unmarkFailureWords(EN.t, menuOf(guest(INES), LIVE))).toBe(
       'The guest is still marked as invited.',

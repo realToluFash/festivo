@@ -40,7 +40,6 @@ import {
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { ZONE } from './guestPageSample.ts';
 import {
-  HEADINGS,
   contactRows,
   conversationWords,
   heldLine,
@@ -393,7 +392,7 @@ function ContactCard({ guest }: CardsProps) {
 
   return (
     <Card testID="demo.guestPage.contact">
-      <Heading glyph="mail" title={HEADINGS.contact} />
+      <Heading glyph="mail" title={story(speech.t, 'contactHeading')} />
       <Facts rows={contactRows(speech, guest, ZONE)} testID="demo.guestPage.contact" />
     </Card>
   );
@@ -404,7 +403,7 @@ function WhoCard({ guest, stands }: CardsProps) {
 
   return (
     <Card testID="demo.guestPage.who">
-      <Heading glyph="person" title={HEADINGS.who} />
+      <Heading glyph="person" title={story(speech.t, 'detailsHeading')} />
       <Facts rows={whoRows(speech, guest, stands.manages, ZONE)} testID="demo.guestPage.who" />
     </Card>
   );

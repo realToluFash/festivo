@@ -56,7 +56,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   loading: ['Loading', 'Stays loading here (board 17)'],
   'load-failed': ['Could not load', 'Try again loads the page (board 18)'],
   'not-found': ['No longer on the list', 'The one way on is back to the list (board 19)'],
-  offline: ['Offline', 'What was read at 09:36; Try again reads it (board 20)'],
+  offline: [
+    'Offline',
+    'What was read at 09:36; every change is refused until Try again reads it (board 20)',
+  ],
   saved: ['After a change', 'Saved, over the page (board 21)'],
   'not-saved': [
     'A change did not go through',
@@ -72,6 +75,9 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'larger-text-menu': ['Larger text, the menu open', 'As wide as the page (board 26)'],
   'reply-by-phone': ['A reply a host recorded', 'Who recorded it, and how they heard (board 28)'],
   'asked-again': ['Not sure yet, to be asked again', 'The day of the next request (board 28)'],
+  'asked-again-sent': ['Not sure yet, asked again', 'The day they were asked again'],
+  'not-asked-again': ['Not sure yet, and not asked again', 'Said in place of a day'],
+  'email-not-delivered': ['The reply confirmation email was not delivered', 'Why, under its state'],
   'not-coming': ['Not coming', 'From the WhatsApp button (board 28)'],
   'closed-change': [
     'Replies closed, already answered',

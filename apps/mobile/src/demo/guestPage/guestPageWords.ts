@@ -7,16 +7,15 @@ import {
   followPluralLocales,
   followValueStops,
   formatPhone,
-  formatReceiptMoment,
   formatWallDay,
   optOutLines,
   ownLanguageName,
-  receiptRowOf,
   repliedKey,
   replyDate,
 } from '@soirely/domain';
 import { type i18n, createInstance } from 'i18next';
 
+import { receiptLinesOf } from '../../kit/receiptLines.ts';
 import { whatsAppReadingOf } from '../../kit/whatsAppConsent.ts';
 import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
@@ -35,9 +34,11 @@ import {
   unmarkFailure,
 } from './guestPageRules.ts';
 
-/** sc-202234's Guest details copy, with byHow, byMessage and whenReplied cut from the app's own sentences and newLink from the API's. Everything else is read from the app's catalogue. */
+/** sc-202234's Guest details copy, with newLink from the API's own. Everything else is read from the app's catalogue. */
 const STORY = {
   en: {
+    contactHeading: 'Contact',
+    detailsHeading: 'Guest details',
     guestReplied: 'Guest replied',
     replyRecorded: 'Reply recorded',
     askedBy: 'Asked to reply by',
@@ -66,17 +67,20 @@ const STORY = {
     oldLink: 'The old link no longer works.',
     stillInvited: 'The guest is still marked as invited.',
     selectAgain: 'Select ‘{{label}}’ again.',
-    byHow: 'by {{name}}, {{how}}',
-    byMessage: 'by Soirely’s message',
-    whenReplied: 'when they replied',
+    datedBy: '{{date}} · by {{name}}, {{how}}',
+    datedHow: '{{date}} · {{how}}',
+    byMessage: '{{date}} · via a Soirely message',
+    whenReplied: '{{date}} · when they replied',
     newLink: 'Your hosts have sent you a new link for {{event}}. Your old link no longer works.',
   },
   es: {
+    contactHeading: 'Contacto',
+    detailsHeading: 'Datos personales',
     guestReplied: 'Respondió',
     replyRecorded: 'Respuesta registrada',
     askedBy: 'Plazo de respuesta',
     nextRequest: 'Próxima solicitud de respuesta',
-    invited: 'Invitación',
+    invited: 'Fecha de invitación',
     linkReplaced: 'Enlace sustituido',
     agreedWhatsApp: 'Aceptó WhatsApp',
     notAgreedWhatsApp: 'No ha aceptado WhatsApp',
@@ -100,18 +104,21 @@ const STORY = {
     oldLink: 'El enlace anterior ya no funciona.',
     stillInvited: 'La persona sigue figurando como invitada.',
     selectAgain: 'Vuelva a seleccionar «{{label}}».',
-    byHow: 'por {{name}}, {{how}}',
-    byMessage: 'por mensaje de Soirely',
-    whenReplied: 'al responder',
+    datedBy: '{{date}} · por {{name}}, {{how}}',
+    datedHow: '{{date}} · {{how}}',
+    byMessage: '{{date}} · por mensaje de Soirely',
+    whenReplied: '{{date}} · al responder',
     newLink:
       'Sus anfitriones le han enviado un nuevo enlace para {{event}}. El anterior ya no funciona.',
   },
   fr: {
+    contactHeading: 'Coordonnées',
+    detailsHeading: 'Profil',
     guestReplied: 'A répondu',
     replyRecorded: 'Réponse saisie',
     askedBy: 'Date limite de réponse',
     nextRequest: 'Prochaine demande de réponse',
-    invited: 'Invitation',
+    invited: 'Date d’invitation',
     linkReplaced: 'Lien remplacé',
     agreedWhatsApp: 'Accord donné pour WhatsApp',
     notAgreedWhatsApp: 'N’a pas donné son accord pour WhatsApp',
@@ -136,18 +143,21 @@ const STORY = {
     oldLink: 'L’ancien lien ne fonctionne plus.',
     stillInvited: 'Cette personne figure toujours parmi les invités.',
     selectAgain: 'Sélectionnez à nouveau «\u00a0{{label}}\u00a0».',
-    byHow: 'par {{name}}, {{how}}',
-    byMessage: 'avec le message de Soirely',
-    whenReplied: 'lors de la réponse',
+    datedBy: '{{date}} · par {{name}}, {{how}}',
+    datedHow: '{{date}} · {{how}}',
+    byMessage: '{{date}} · par message de Soirely',
+    whenReplied: '{{date}} · lors de la réponse',
     newLink:
       'Vos hôtes vous ont envoyé un nouveau lien pour {{event}}. L’ancien lien ne fonctionne plus.',
   },
   pt: {
+    contactHeading: 'Contactos',
+    detailsHeading: 'Dados do convidado',
     guestReplied: 'Respondeu',
     replyRecorded: 'Resposta registada',
     askedBy: 'Prazo de resposta',
     nextRequest: 'Próximo pedido de resposta',
-    invited: 'Convite',
+    invited: 'Data do convite',
     linkReplaced: 'Ligação substituída',
     agreedWhatsApp: 'Aceitou receber WhatsApp',
     notAgreedWhatsApp: 'Não aceitou receber WhatsApp',
@@ -169,20 +179,18 @@ const STORY = {
     agreedOn: 'Em {{date}}.',
     agreedInPerson: 'Presencialmente. Registado por {{name}} em {{date}}.',
     oldLink: 'A ligação anterior já não funciona.',
-    stillInvited: 'O convidado continua marcado como convidado.',
+    stillInvited: 'O convite continua registado.',
     selectAgain: 'Volte a selecionar «{{label}}».',
-    byHow: 'por {{name}}, {{how}}',
-    byMessage: 'na mensagem da Soirely',
-    whenReplied: 'com a resposta',
+    datedBy: '{{date}} · por {{name}}, {{how}}',
+    datedHow: '{{date}} · {{how}}',
+    byMessage: '{{date}} · por mensagem da Soirely',
+    whenReplied: '{{date}} · com a resposta',
     newLink:
       'Os seus anfitriões enviaram-lhe uma nova ligação para {{event}}. A anterior já não funciona.',
   },
 } as const;
 
 export const STORY_WORDS = STORY;
-
-/** Neither the copy nor the catalogue has these two headings in another language. */
-export const HEADINGS = { contact: 'Contact', who: 'Who' } as const;
 
 const APP = { en, es, fr, pt } as const;
 const REGION = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
@@ -233,11 +241,15 @@ export function speechIn(language: Language): Speech {
   return speech;
 }
 
+function capitalised(words: string): string {
+  return `${words.charAt(0).toLocaleUpperCase()}${words.slice(1)}`;
+}
+
 /** The app's sentences join what the boards draw apart: all after the first dot, as a sentence of its own. */
 export function sentenceAfterDot(sentence: string, dots = 1): string {
   const rest = sentence.split(' · ').slice(dots).join(' · ');
 
-  return `${rest.charAt(0).toLocaleUpperCase()}${rest.slice(1)}${rest.endsWith('.') ? '' : '.'}`;
+  return `${capitalised(rest)}${rest.endsWith('.') ? '' : '.'}`;
 }
 
 export function heldLine(t: Say): string {
@@ -398,11 +410,13 @@ function invitedValue(speech: Speech, guest: GuestDetails, zone: string): string
   const invitation = guest.invitation;
   if (invitation == null) return null;
   const date = replyDate(invitation.at, zone, locale);
-  if (invitation.how === 'soirelyMessage') return `${date} · ${story(t, 'byMessage')}`;
-  if (invitation.how === 'reply') return `${date} · ${story(t, 'whenReplied')}`;
+  if (invitation.how === 'soirelyMessage') return story(t, 'byMessage', { date });
+  if (invitation.how === 'reply') return story(t, 'whenReplied', { date });
   const how = t(`guestList.howMid.${invitation.how}`);
 
-  return `${date} · ${invitation.by == null ? how : story(t, 'byHow', { name: invitation.by, how })}`;
+  return invitation.by == null
+    ? story(t, 'datedHow', { date, how })
+    : story(t, 'datedBy', { date, name: invitation.by, how });
 }
 
 export interface InvitationWords {
@@ -469,7 +483,11 @@ export function replyRows(
       ? {
           key: 'recorded',
           label: story(t, 'replyRecorded'),
-          value: `${date} · ${story(t, 'byHow', { name: by.by, how: t(`guestList.toldInLine.${by.how}`) })}`,
+          value: story(t, 'datedBy', {
+            date,
+            name: by.by,
+            how: t(`guestList.toldInLine.${by.how}`),
+          }),
         }
       : ask?.kind === 'will'
         ? {
@@ -477,32 +495,36 @@ export function replyRows(
             label: story(t, 'nextRequest'),
             value: formatWallDay(ask.on, locale),
           }
-        : ask == null && asked != null && guest.whatsAppReplySource == null
-          ? { key: 'asked', label: story(t, 'askedBy'), value: formatWallDay(asked, locale) }
-          : {
-              key: 'replied',
-              label: story(t, 'guestReplied'),
-              value: from == null ? date : `${date} · ${from}`,
-            };
-  const receipts = stands.manages ? (guest.replyReceipts ?? []) : [];
+        : ask != null
+          ? {
+              key: 'askedAgain',
+              label: capitalised(
+                ask.kind === 'wont'
+                  ? t('guestList.wontBeAskedAgain')
+                  : t('guestList.askedAgain', { date: formatWallDay(ask.on, locale) }),
+              ),
+              value: '',
+            }
+          : asked != null && guest.whatsAppReplySource == null
+            ? { key: 'asked', label: story(t, 'askedBy'), value: formatWallDay(asked, locale) }
+            : {
+                key: 'replied',
+                label: story(t, 'guestReplied'),
+                value: from == null ? date : story(t, 'datedHow', { date, how: from }),
+              };
+  const receipts = receiptLinesOf(guest.replyReceipts, stands.manages, zone, locale, speech.i18n.t);
 
   return [
     first,
     ...(partyOf(guest) === 'household'
       ? [{ key: 'household', label: t('guestList.answeredAsHousehold'), value: '' }]
       : []),
-    ...receipts.map((receipt) => {
-      const state = t(`eventMessages.${receiptRowOf(receipt).stateKey}`);
-
-      return {
-        key: receipt.id,
-        label: story(t, 'confirmation'),
-        value:
-          receipt.at == null
-            ? state
-            : `${state} · ${formatReceiptMoment(receipt.at, zone, locale)}`,
-      };
-    }),
+    ...receipts.map(({ id, line, why }) => ({
+      key: id,
+      label: story(t, 'confirmation'),
+      value: line,
+      ...(why == null ? {} : { help: why }),
+    })),
   ];
 }
 

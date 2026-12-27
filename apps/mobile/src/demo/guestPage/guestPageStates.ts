@@ -47,6 +47,9 @@ export const STATE_KEYS = [
   'larger-text-menu',
   'reply-by-phone',
   'asked-again',
+  'asked-again-sent',
+  'not-asked-again',
+  'email-not-delivered',
   'not-coming',
   'closed-change',
   'household',
@@ -82,7 +85,15 @@ export type Over =
   | 'message'
   | 'seat'
   | 'conversation';
-export type Said = 'saved' | 'recorded' | 'unmarked' | 'unmarkFailed' | 'notReplaced';
+export type Said =
+  | 'saved'
+  | 'recorded'
+  | 'unmarked'
+  | 'unmarkFailed'
+  | 'notReplaced'
+  | 'notReopened'
+  | 'notCopied'
+  | 'offline';
 
 export interface PageStart {
   guest: string;
@@ -146,6 +157,15 @@ const relinkedToday = (guest: GuestDetails): GuestDetails => ({
   linkReplacement: { at: TODAY, notice: 'unsent' },
 });
 
+const receiptBounced = (guest: GuestDetails): GuestDetails => ({
+  ...guest,
+  replyReceipts: (guest.replyReceipts ?? []).map((receipt) => ({
+    ...receipt,
+    state: 'bounced',
+    code: '5.2.2',
+  })),
+});
+
 export const STARTS: Record<StateKey, PageStart> = {
   top: on(INES),
   'further-down': on(INES, { further: true }),
@@ -179,6 +199,15 @@ export const STARTS: Record<StateKey, PageStart> = {
     told: (guest) => ({ ...guest, askAgain: { kind: 'will', on: '2026-11-01' } }),
     further: true,
   }),
+  'asked-again-sent': on(FOLASADE, {
+    told: (guest) => ({ ...guest, askAgain: { kind: 'asked', on: '2026-10-23' } }),
+    further: true,
+  }),
+  'not-asked-again': on(FOLASADE, {
+    told: (guest) => ({ ...guest, askAgain: { kind: 'wont' } }),
+    further: true,
+  }),
+  'email-not-delivered': on(INES, { told: receiptBounced, further: true }),
   'not-coming': on(CAMILLE, { further: true }),
   'closed-change': on(INES, { closed: true }),
   household: on(SOPHIE),
