@@ -28,6 +28,7 @@ import {
 } from '../layout/titleFit.ts';
 import { tokens } from '../theme/tokens.ts';
 import { BellInPane, PaneBell, usePaneAssistant } from './BellButton.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { type TextHandle, TitleCap } from './Text.tsx';
 import { BodyTitle, MeasuredWords, PageTitleDrawn, usePageTitleDrawn } from './Title.tsx';
 import { TopPrimary, usePrimaryLabel } from './TopPrimary.tsx';
@@ -262,7 +263,7 @@ export function GuestsHeading({
     );
 
   return (
-    <View
+    <HeaderRow
       style={(under || ownLine) && styles.stack}
       onLayout={widthOf(setRoom)}
       testID="guests.titleRow"
@@ -297,7 +298,7 @@ export function GuestsHeading({
         </View>
       )}
       {ownLine}
-    </View>
+    </HeaderRow>
   );
 }
 
