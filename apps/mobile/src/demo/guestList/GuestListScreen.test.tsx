@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
 import { GuestListScreen } from './GuestListScreen.tsx';
 import type { Layout, StateKey } from './guestListRules.ts';
+import { longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
   layout: 'phone' as Layout,
@@ -97,7 +98,7 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout) => {
   drawn.layout = layout;
-  act(() => root.render(<GuestListScreen state={state} />));
+  act(() => root.render(<GuestListScreen state={state} event={null} />));
 };
 const press = (testID: string) =>
   act(() => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`)?.click());
@@ -132,7 +133,7 @@ describe('Make live on the guest list (sc-190518)', () => {
       hosts: before.frame.shown.hosts,
       startsAt: before.frame.shown.startsAt,
     });
-    expect(after.frame.shown).toEqual(shownSample(TOLD.planningUnsent));
+    expect(after.frame.shown).toEqual(shownSample(wentLive(longListAt('draft', 'manager').told)));
     expect([after.list.stage, after.list.totals]).toEqual(['planning', before.list.totals]);
     expect(after.list.view).toBe(before.list.view);
     expect(after.list.counts).toMatchObject({ invited: 0, notYetInvited: 1000 });

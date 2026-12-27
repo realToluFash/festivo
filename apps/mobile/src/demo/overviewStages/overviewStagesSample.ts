@@ -41,8 +41,11 @@ export interface ComingRow {
   kind: 'automatic' | 'event';
 }
 
+/** People, each once. A companion of a guest who has not said Coming is Held, and in none of the replies. */
 export interface GuestCounts {
   list: number;
+  /** Of the people on the list, those who come with a guest. */
+  companions: number;
   invited: number;
   coming: number;
   maybe: number;
@@ -168,6 +171,7 @@ const TASKS: readonly Task[] = [
 
 const ON_THE_LIST: GuestCounts = {
   list: 156,
+  companions: 6,
   invited: 0,
   coming: 0,
   maybe: 0,
@@ -202,7 +206,15 @@ const PLANNING: Told = {
   event: WEDDING,
   now: '2026-10-24T08:41:00Z',
   replyBy: '2026-11-04',
-  guests: { list: 156, invited: 142, coming: 96, maybe: 10, noReply: 21, held: 6, notComing: 9 },
+  guests: {
+    ...ON_THE_LIST,
+    invited: 142,
+    coming: 96,
+    maybe: 10,
+    noReply: 21,
+    held: 6,
+    notComing: 9,
+  },
   unseated: 40,
   budget: { settled: '£18,400', potential: '£24,900' },
   waiting: 1,
@@ -286,7 +298,14 @@ const EVERYONE_IN = changed(BOTH_IN, 'kunle', { left: true });
 const DAY: Told = {
   ...PLANNING,
   now: `${DAY_ONE}T18:12:00Z`,
-  guests: { list: 156, invited: 156, coming: 118, maybe: 0, noReply: 14, held: 0, notComing: 24 },
+  guests: {
+    ...ON_THE_LIST,
+    companions: 0,
+    invited: 156,
+    coming: 118,
+    noReply: 14,
+    notComing: 24,
+  },
   unseated: 2,
   budget: null,
   waiting: 0,
@@ -389,7 +408,7 @@ const GALA: Told = {
   },
   now: GALA_NOW,
   replyBy: '2026-10-22',
-  guests: { list: 500, invited: 500, coming: 431, maybe: 0, noReply: 41, held: 0, notComing: 28 },
+  guests: { ...DAY.guests, list: 500, invited: 500, coming: 431, noReply: 41, notComing: 28 },
   unseated: 18,
   arrived: 212,
   staff: galaStaff(),
@@ -417,7 +436,7 @@ const BIRTHDAY: Told = {
   },
   now: '2026-11-14T19:20:00Z',
   replyBy: '2026-11-07',
-  guests: { list: 20, invited: 20, coming: 18, maybe: 0, noReply: 0, held: 0, notComing: 2 },
+  guests: { ...DAY.guests, list: 20, invited: 20, coming: 18, noReply: 0, notComing: 2 },
   unseated: null,
   arrived: 12,
   staff: [],
@@ -446,6 +465,17 @@ const LONG_NAME: Told = {
   },
   largerText: true,
 };
+
+/** The names no made-up guest of an event has: its hosts, and who works on it. */
+export function notGuestsOf({ event, staff }: Told): ReadonlySet<string> {
+  const team = isTheWedding(event) ? ROSTER : staff;
+
+  return new Set([
+    ...event.hosts,
+    ...(isTheWedding(event) ? WEDDING.hosts : []),
+    ...team.map((one) => one.name),
+  ]);
+}
 
 export const TOLD: Record<StageState, Told> = {
   setup: { ...SETUP, event: { ...DRAFT } },

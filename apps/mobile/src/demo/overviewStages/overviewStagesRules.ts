@@ -379,6 +379,22 @@ export function guestsLine(guests: Listed): { line: string; replies: boolean } {
     : { line: `${guests.invited} invited`, replies: true };
 }
 
+const REPLIES = [
+  { key: 'coming', word: 'Coming' },
+  { key: 'maybe', word: 'Not sure yet' },
+  { key: 'noReply', word: 'No reply' },
+  { key: 'held', word: 'Held' },
+  { key: 'notComing', word: 'Not coming' },
+] as const;
+
+export type ReplyKey = (typeof REPLIES)[number]['key'];
+
+export function repliesShown(
+  guests: Readonly<Record<ReplyKey, number>>,
+): readonly { key: ReplyKey; word: string; count: number }[] {
+  return REPLIES.map((one) => ({ ...one, count: guests[one.key] }));
+}
+
 function inviteRow(guests: Listed): NeedRow {
   const title = 'Send invitations';
   const line = `${listWords(guests)} · on the web`;
@@ -944,6 +960,7 @@ export function settingsLine(reader: Reader): string {
 }
 
 export const DESTINATIONS = {
+  overview: { title: 'Overview', opens: 'Overview' },
   coming: { title: 'Guests', opens: 'Guests, filtered to Coming' },
   noReply: { title: 'Guests', opens: 'Guests, filtered to No reply' },
   guests: { title: 'Guests', opens: 'Guests' },

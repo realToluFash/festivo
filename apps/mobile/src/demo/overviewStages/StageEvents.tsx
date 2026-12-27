@@ -5,10 +5,18 @@ import { EventsList, type ListFeed } from '../events/EventsList.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { eventHref, hrefOf } from './overviewStagesRules.ts';
 import { MANAGER, VIEWER, VIEWER_LOOKING } from './overviewStagesSample.ts';
-import { listGuests, listedIn, readerOf, useVisit, visitOr } from './overviewStagesVisit.ts';
+import {
+  listGuests,
+  listedIn,
+  readerOf,
+  useVisit,
+  visitNow,
+  visitOr,
+} from './overviewStagesVisit.ts';
 
 function openFrom(id: string, query?: Readonly<Record<string, string>>): void {
-  router.push((query?.area === 'guests' ? hrefOf('guests', null) : eventHref(id)) as Href);
+  const page = visitNow().events[id]?.listOnly ? hrefOf('overview', null) : eventHref(id);
+  router.push((query?.area === 'guests' ? hrefOf('guests', null) : page) as Href);
 }
 
 /** Events as the visit has them: the app's own list, fed the staged events at the visit's minute, each opening its Overview as it was left. */

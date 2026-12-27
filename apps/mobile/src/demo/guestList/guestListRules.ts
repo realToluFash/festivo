@@ -1,5 +1,8 @@
 import { compareGuestNames, nameKey } from '@soirely/domain';
 
+import { stageOf } from '../overviewStages/overviewStagesRules.ts';
+import type { Told } from '../overviewStages/overviewStagesSample.ts';
+
 export type Reply = 'coming' | 'maybe' | 'noReply' | 'notComing';
 export type GuestState = Reply | 'notYetInvited';
 export type Standing = GuestState | 'held';
@@ -398,6 +401,17 @@ export const STARTS: Record<StateKey, Start> = {
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },
 };
+
+/** An event's own list, for who the visit's reader is there and at the stage the event is in. */
+export function startFor({ event, now, reader }: Told): Start {
+  const at = stageOf({ draft: event.status === 'draft', ...event }, now);
+
+  return {
+    ...START,
+    stage: at === 'setup' ? 'draft' : at === 'day' ? 'day' : 'planning',
+    member: !reader.edits ? 'viewer' : reader.messages ? 'manager' : 'noMessages',
+  };
+}
 
 export type Layout = 'phone' | 'portrait' | 'landscape';
 

@@ -31,11 +31,22 @@ import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
 import {
-  TOLD,
+  VIEWER,
   VIEWER_LOOKING,
   shownSample,
   wentLive,
 } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type Seen,
+  guestsIn,
+  keepVisit,
+  kept,
+  openEvent,
+  relisted,
+  startVisit,
+  useVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
@@ -46,7 +57,6 @@ import {
   type Companion,
   type Found,
   type Guest,
-  type Stage,
   type Start,
   type StateKey,
   capabilitiesOf,
@@ -56,12 +66,14 @@ import {
   reminderCount,
   rowAt,
   sectionsOf,
+  startFor,
   startOf,
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
 import { SORTED, SORTED_ALL_INVITED, SORTED_DRAFT, named } from './guestListSample.ts';
 import { WORDS } from './guestListWords.ts';
+import { longListAt } from './longList.ts';
 import type { Returned } from './returnsToRow.ts';
 
 const NOBODY: readonly Guest[] = [];
@@ -79,16 +91,12 @@ const SENDS_NOTHING: Reach = {
   whatsApp: [],
 };
 
-const TOLD_AT: Record<Stage, keyof typeof TOLD> = {
-  planning: 'planning',
-  draft: 'setup',
-  day: 'day',
-};
+/** One of the long list's states, or, where an event is named, that event's own list as the visit has it. */
+export function GuestListScreen({ state, event }: { state: StateKey; event: string | null }) {
+  const [seen] = useState(() => (event == null ? null : openEvent(event)));
+  const page = <GuestListPage state={state} seen={seen} />;
 
-export function GuestListScreen({ state }: { state: StateKey }) {
-  const page = <GuestListPage state={state} />;
-
-  return state === 'view' ? (
+  return state === 'view' || seen?.told.reader === VIEWER ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
@@ -131,15 +139,34 @@ export interface Within {
   };
 }
 
-export function GuestListPage({ state, within }: { state: StateKey; within?: Within }) {
+export function GuestListPage({
+  state,
+  within,
+  seen = null,
+}: {
+  state: StateKey;
+  within?: Within;
+  seen?: Seen | null;
+}) {
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const [start] = useState(() => within?.start ?? startOf(state, layout));
-  const own = useMemo(() => guestsOf(start), [start]);
-  const guests = within?.guests ?? own;
+  const [start] = useState(
+    () => within?.start ?? (seen == null ? startOf(state, layout) : startFor(seen.told)),
+  );
+  const [first] = useState(
+    () =>
+      seen ?? startVisit(longListAt(start.stage, start.member), within?.guests ?? guestsOf(start)),
+  );
+  const { id } = first.told.event;
+  const visit = useVisit();
+  const { told } = visit.events[id] ?? first;
+  const guests = within?.guests ?? guestsIn(visit, id) ?? NOBODY;
+  const given = within?.guests;
+  useEffect(() => {
+    if (given != null) keepVisit(relisted(visitNow(), id, given));
+  }, [id, given]);
   const [stage, setStage] = useState(start.stage);
-  const [told, setTold] = useState(TOLD[TOLD_AT[start.stage]]);
   const [choice, setChoice] = useState(start.choice);
   const [typed, setTyped] = useState(start.typed);
   const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
@@ -215,7 +242,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const now = useMemo(() => new Date(told.now), [told.now]);
   const live = useMakeLive(null, SENDS_NOTHING, () => {
     setStage('planning');
-    setTold(wentLive);
+    keepVisit(kept(visitNow(), id, { told: wentLive(told) }));
     tell(WORDS.madeLive);
   });
 

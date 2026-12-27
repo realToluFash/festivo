@@ -12,12 +12,13 @@ import {
 
 import { type Guest as Listed, byName, standingOf } from '../guestList/guestListRules.ts';
 import { GROUPS, SORTED } from '../guestList/guestListSample.ts';
+import { LONG_LIST } from '../guestList/longList.ts';
 import type { Conversation, Seat } from './guestPageRules.ts';
 
 export const ZONE = 'Europe/London';
 export const REPLY_BY = '2026-11-04';
 export const HOST = 'Folake Adeyemi';
-export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
+export const EVENT_NAME = LONG_LIST.name;
 
 /** The clock of the boards: the Saturday they open on, and the day after replies close. */
 export const TODAY = '2026-10-24T09:41:00+01:00';
