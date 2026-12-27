@@ -11,6 +11,7 @@ export const LONG_LIST = {
   name: TOLA,
   hosts: ['Tola & Seun'],
   venue: sampleEvent('evt-ireti-2')?.venue ?? null,
+  arrivalNote: null,
 } as const;
 
 const STATE_AT: Record<Stage, StageState> = { planning: 'planning', draft: 'setup', day: 'day' };
