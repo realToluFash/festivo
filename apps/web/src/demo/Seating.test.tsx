@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { SEATING_STATES } from './seating.ts';
+import { placingWords } from './seatingSeed.ts';
 import { LIST_STATES } from './seatListStates.ts';
 
 const tested = config();
@@ -935,6 +936,20 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(within(panel()).getByLabelText('Name')).toHaveProperty('value', 'Table 11');
     fireEvent.click(screen.getByRole('button', { name: 'Stop placing' }));
     expect(screen.queryByText(/Click the floor/u)).toBeNull();
+  });
+
+  it.each([
+    ['round', 'round table'],
+    ['rect', 'rectangular table'],
+    ['head', 'head table'],
+    ['cocktail', 'cocktail table'],
+    ['row', 'row'],
+    ['single', 'seat'],
+  ] as const)('words placing a %s with and without the grid', (kind, shape) => {
+    expect(placingWords(kind, true)).toBe(
+      `Click the floor to place a ${shape}. It snaps to the grid. Esc stops.`,
+    );
+    expect(placingWords(kind, false)).toBe(`Click the floor to place a ${shape}. Esc stops.`);
   });
 
   it('drops the grid from the placing line while Snap to grid is off', SLOW, async () => {

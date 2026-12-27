@@ -598,7 +598,7 @@ function shapeWords(kind: Kind): string {
     head: 'head table',
     cocktail: 'cocktail table',
     row: 'row',
-    single: 'single seat',
+    single: 'seat',
   }[kind];
 }
 
