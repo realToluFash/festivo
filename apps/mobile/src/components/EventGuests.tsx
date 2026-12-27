@@ -408,7 +408,6 @@ export function EventGuests({
   const reloadRef = useRef<() => void>(() => undefined);
   const tags = useRef(new Map<string, TaggedGuest>());
   const gone = useRef(new Set<string>());
-  const eventChecked = useRef<string | null>(null);
   const dropDraft = useCallback(() => {
     setLeaving(false);
     setDraft(null);
@@ -447,7 +446,6 @@ export function EventGuests({
       watch(api.guest(eventId, guestId)).then(
         (tagged) => {
           gone.current.delete(guestId);
-          eventChecked.current = null;
           if (mine === reading.current.guest) setPane({ kind: 'guest', guest: tagged.guest });
           tags.current.set(guestId, tagged);
         },
@@ -461,13 +459,12 @@ export function EventGuests({
               setPane({ kind: 'notFound' });
             } else if (checks || !quiet) setPane({ kind: 'failed' });
           };
-          if (!checks || eventChecked.current === guestId) {
+          if (!checks) {
             settle();
             return;
           }
           // The refusal may be the whole event's, whose own state a held draft would keep off the screen.
-          eventChecked.current = guestId;
-          setPane({ kind: 'loading' });
+          setPane((shown) => (shown.kind === 'guest' ? { kind: 'loading' } : shown));
           api.event(eventId).then(settle, (lost: unknown) => {
             if (!refusesAccess(lost)) {
               settle();

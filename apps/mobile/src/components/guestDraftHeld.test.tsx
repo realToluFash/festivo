@@ -361,6 +361,23 @@ describe('Add guest held under the guest its warning opened (sc-202199)', () => 
     expect(went).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['failed', () => reads.event.mockRejectedValueOnce(new Error('offline'))],
+    ['found the event', () => reads.event.mockResolvedValueOnce({})],
+  ])('asks about the event again when the last check %s', async (_last, answer) => {
+    await viewFromTheWarning();
+    reads.guest.mockRejectedValue(refusal(404));
+    reads.event.mockRejectedValue(refusal(404));
+    answer();
+    await act(async () => live.reload());
+    expect(details()?.pane).toBe('notFound');
+    expect(onEventStale).not.toHaveBeenCalled();
+
+    await act(async () => live.reload());
+    expect(find('add')).toBeNull();
+    expect(onEventStale).toHaveBeenCalledOnce();
+  });
+
   it('asks before Send reminder, and Keep editing returns to the form', async () => {
     await viewFromTheWarning();
     await press('details.remind');
