@@ -21,6 +21,7 @@ import {
   doorFromOf,
   doorHref,
   scanHref,
+  phoneStackedFinder,
   tell,
   unsyncedOf,
   waitingOf,
@@ -212,5 +213,13 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
     for (const href of [scanHref('guests'), doorHref('guests'), searchHref(3, 'guests')])
       expect(doorFromOf(paramsOf(href).from)).toBe('guests');
     expect(searchAskOf(paramsOf(searchHref(3, 'night')))).toBe('3');
+  });
+});
+
+describe('a phone’s viewfinder under a stacked top (sc-213380)', () => {
+  it('takes the room it is left, between its least and its full size', () => {
+    expect(phoneStackedFinder(0)).toBe(200);
+    expect(phoneStackedFinder(221.6)).toBe(221);
+    expect(phoneStackedFinder(500)).toBe(248);
   });
 });
