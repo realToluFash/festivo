@@ -1,6 +1,5 @@
 import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
 import {
-  type Guest,
   type Message,
   type OffQuestion,
   type Paid,
@@ -12,6 +11,7 @@ import {
   type Switch,
   type Went,
   aheadOf,
+  channelsTo,
   isOn,
   needsReplyBy,
   nowOf,
@@ -22,33 +22,6 @@ import {
 } from './automaticRules.ts';
 
 const WARNED_WITHIN = 48 * 3_600_000;
-
-const canEmail = (guest: Guest): boolean => guest.email != null && !guest.emailStopped;
-
-/** What delivers it to a guest. A reminder follows their invitation, with email where nothing else is left; Before you come does not. */
-export function channelsTo(setup: Setup, message: Message, guest: Guest): Channel[] {
-  const { switches, templates } = setup;
-  const email = canEmail(guest);
-  const chats = guest.mobile && guest.whatsApp;
-  if (message === 'before') {
-    const texts = switches.beforeTexts && guest.mobile;
-
-    return [
-      ...(email ? (['email'] as const) : []),
-      ...(texts ? [chats && templates.before ? ('whatsapp' as const) : ('sms' as const)] : []),
-    ];
-  }
-  const invited = (channel: Channel) => guest.invitedBy.includes(channel);
-  const whatsapp = switches.remindersWhatsApp && invited('whatsapp') && chats && templates.page;
-  const sms = switches.remindersSms && invited('sms') && guest.mobile && !whatsapp;
-  const byInvitation: Channel[] = [
-    ...(email && invited('email') ? (['email'] as const) : []),
-    ...(sms ? (['sms'] as const) : []),
-    ...(whatsapp ? (['whatsapp'] as const) : []),
-  ];
-
-  return byInvitation.length === 0 && email ? ['email'] : byInvitation;
-}
 
 /** The paid options a message's Channels shows, as the app does: with none, its card has no Channels. */
 export function paidOf(setup: Setup, message: Message): Paid[] {
@@ -87,7 +60,7 @@ export function estimateOf(setup: Setup, paid: Paid): Estimate {
 
   return {
     state,
-    credits: paidSends(asIfOn, aheadOf(setup, messageOf(paid)), (one) => isPaidBy(paid, one)),
+    credits: paidSends(asIfOn, aheadOf(asIfOn, messageOf(paid)), (one) => isPaidBy(paid, one)),
   };
 }
 
@@ -196,7 +169,7 @@ export function summaryOf(setup: Setup, message: Message): Summary {
         ? { kind: 'requested', day: point.day, count }
         : { kind: 'next', day: point.day, count };
 
-    return sent == null ? null : { kind: 'sent', day: sent.day, count: sent.total };
+    return sent == null ? null : { kind: 'sent', day: sent.day, count: sent.reached };
   };
 
   return {
