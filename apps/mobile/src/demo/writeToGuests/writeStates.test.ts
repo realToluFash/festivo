@@ -7,10 +7,10 @@ import { BOARD_OF, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './writeStat
 const check = (state: keyof typeof BOARD_OF) => checkFor(STARTS[state]().flow);
 
 describe('the states', () => {
-  it('has one for each of the 41 boards', () => {
+  it('has one for each of the 44 boards', () => {
     const boards = Object.values(BOARD_OF).filter((board) => board != null);
 
-    expect(boards).toEqual(Array.from({ length: 41 }, (_, at) => String(at + 1).padStart(2, '0')));
+    expect(boards).toEqual(Array.from({ length: 44 }, (_, at) => String(at + 1).padStart(2, '0')));
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });
 

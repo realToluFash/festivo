@@ -192,8 +192,8 @@ export function useKeysAtFoot(short = 0): number {
 
 const CLEAR = 48;
 const BAR_ENDS = 6;
-/** A body ends on at least this much blank, and nobody misses that. */
-const BLANK_FOOT = 14;
+/** Of the blank a body ends on, nobody misses what is over this. */
+const FOOT_KEPT = 25;
 
 export interface BodyHandle {
   toEnd: () => void;
@@ -204,13 +204,15 @@ export interface BodyHandle {
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
 function StayingBar({
   at: { top, room, content },
+  blank,
   down,
 }: {
   at: { top: number; room: number; content: number };
+  blank: number;
   down: Animated.Value;
 }) {
   const hidden = content - room;
-  if (room <= 0 || hidden <= BLANK_FOOT) return null;
+  if (room <= 0 || hidden <= blank) return null;
   const track = room - 2 * BAR_ENDS;
   const long = Math.max(36, (track * room) / content);
   const translateY = down.interpolate({
@@ -258,12 +260,13 @@ export function LayerBody({
   const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
   const place = usePlaceByLayout(scroll, offset);
   const toEnd = useRef(startsAtEnd);
+  const blank = Math.max(1, foot - FOOT_KEPT);
   const seen = useRef({ content: 0, room: 0, more: false });
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
   const look = () => {
     const { content, room, more } = seen.current;
-    const now = room > 0 && content - offset.current - room > BLANK_FOOT;
+    const now = room > 0 && content - offset.current - room > blank;
     if (now === more) return;
     seen.current.more = now;
     onMore?.(now);
@@ -339,7 +342,7 @@ export function LayerBody({
       >
         <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
       </ScrollView>
-      {shows && Platform.OS !== 'android' && <StayingBar at={bar} down={down} />}
+      {shows && Platform.OS !== 'android' && <StayingBar at={bar} blank={blank} down={down} />}
     </>
   );
 }

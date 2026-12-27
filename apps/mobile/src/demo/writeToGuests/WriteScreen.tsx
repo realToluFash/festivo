@@ -34,6 +34,7 @@ import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
+import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer, type Openers } from './WriteComposer.tsx';
@@ -331,14 +332,7 @@ function Page({ state }: { state: StateKey }) {
         </Anchored>
       )}
       {sheet === 'check' && (
-        <CheckSheet
-          flow={flow}
-          act={go}
-          billing={start.billing}
-          atEnd={start.atEnd}
-          covered={false}
-          sentAt={NOW}
-        />
+        <CheckSheet flow={flow} act={go} billing={start.billing} covered={false} sentAt={NOW} />
       )}
       {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
     </View>
@@ -352,11 +346,18 @@ function Detail({ children }: { children: ReactNode }) {
   const gutter = useGutter();
   const side = layout === 'phone' ? gutter : layout === 'landscape' ? 38 : 20;
   const top = layout === 'phone' ? 7 : layout === 'landscape' ? 13 : 21;
+  const [more, setMore] = useState(false);
 
   return (
-    <LayerBody foot={foot} testID="demo.write.detail">
-      <View style={{ paddingHorizontal: side, paddingTop: top }}>{children}</View>
-    </LayerBody>
+    <>
+      <LayerBody foot={foot} onMore={setMore} testID="demo.write.detail">
+        <View style={{ paddingHorizontal: side, paddingTop: top }}>{children}</View>
+      </LayerBody>
+      <View
+        style={[styles.fade, (layout === 'phone' || !more) && styles.gone]}
+        pointerEvents="none"
+      />
+    </>
   );
 }
 
@@ -406,6 +407,15 @@ function useReturns(
 }
 
 const styles = StyleSheet.create({
+  gone: { display: 'none' },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 64,
+    backgroundImage: LOOK.foot,
+  },
   fill: { flex: 1, minWidth: 0 },
   columns: { flex: 1, flexDirection: 'row' },
   listUpright: { paddingTop: 8 },

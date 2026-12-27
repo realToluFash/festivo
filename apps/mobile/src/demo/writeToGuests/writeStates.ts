@@ -38,7 +38,7 @@ export const BOARD_OF = {
   'cannot-send': '24',
   scrolled: '25',
   'same-guests': '26',
-  'check-three-end': '27',
+  'check-three-small': '27',
   'check-ask-owner': '28',
   'check-texts-alone': '29',
   'sent-waiting': '30',
@@ -53,9 +53,9 @@ export const BOARD_OF = {
   'check-whatsapp-alone': '39',
   'both-paid': '40',
   whatsapp: '41',
-  'check-one': null,
-  'later-paid': null,
-  'scheduled-paid': null,
+  'check-one': '42',
+  'later-paid': '43',
+  'scheduled-paid': '44',
   'walk-in': null,
 } as const;
 export type StateKey = keyof typeof BOARD_OF;
@@ -79,8 +79,6 @@ export interface Start {
   area: 'messages' | 'guests';
   /** The Messages list opens part-way down. */
   scrolled: boolean;
-  /** The check opens at its last action. */
-  atEnd: boolean;
   /** The box's words have the caret, with the keyboard up. */
   typing: boolean;
   /** To opens at the guests to tick, with these words in its search. */
@@ -112,7 +110,6 @@ const BASE: Start = {
   billing: true,
   area: 'messages',
   scrolled: false,
-  atEnd: false,
   typing: false,
   choosing: null,
   goesAt: GOES_AT,
@@ -209,10 +206,9 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'cannot-send': () => ({ ...BASE, flow: GOES_LATER, sends: false }),
   scrolled: () => ({ ...BASE, flow: GOES_LATER, scrolled: true }),
   'same-guests': () => ({ ...BASE, area: 'guests' }),
-  'check-three-end': () => ({
+  'check-three-small': () => ({
     ...BASE,
     flow: checking({ channels: ['email', 'sms', 'whatsapp'] }),
-    atEnd: true,
   }),
   'check-ask-owner': () => ({
     ...BASE,

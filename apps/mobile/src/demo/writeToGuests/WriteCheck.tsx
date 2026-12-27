@@ -5,7 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
-import { AtFirstLine, Hairline, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Hairline,
+  Words,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
 import { type BodyHandle, LayerBody, Over, useArrival } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -35,14 +41,12 @@ export function CheckSheet({
   flow,
   act,
   billing,
-  atEnd,
   covered,
   sentAt,
 }: {
   flow: Flow;
   act: (one: Act) => void;
   billing: boolean;
-  atEnd: boolean;
   covered: boolean;
   sentAt: string;
 }) {
@@ -57,11 +61,13 @@ export function CheckSheet({
   const changes = useRef<ViewInstance>(null);
   const [more, setMore] = useState(false);
   const phone = layout === 'phone';
+  const stacked = useStacked();
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
   const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
   const credits = creditWords(t, check, channels);
+  const paid = channels.some((channel) => channel !== 'email');
   const context = contextLine(t, written, flow.saved);
   const at = scheduled?.goesAt ?? null;
   const close = () => act({ do: 'edit' });
@@ -86,7 +92,6 @@ export function CheckSheet({
         handle={body}
         hugs
         foot={phone ? bottom + 14 : 24}
-        startsAtEnd={atEnd}
         shows
         onMore={setMore}
         testID="demo.write.check.body"
@@ -114,7 +119,13 @@ export function CheckSheet({
           >
             {story(t, 'cannotUndo', { count: check.people })}
           </Words>
-          <Words size={15} line={1.45} ink={INK2} accessible style={styles.explains}>
+          <Words
+            size={15}
+            line={1.45}
+            ink={INK2}
+            accessible
+            style={[styles.explains, paid && styles.explainsPaid]}
+          >
             {at == null
               ? explanation(speech, channels, check)
               : t('eventMessages.goesNowInstead', {
@@ -123,7 +134,7 @@ export function CheckSheet({
                 })}
           </Words>
           {rows.length > 0 && (
-            <Card style={styles.card}>
+            <Card style={[styles.card, paid && styles.closer]}>
               {rows.map((row) => (
                 <Row
                   key={row.mark}
@@ -145,7 +156,7 @@ export function CheckSheet({
             </Card>
           )}
           {(credits.credits != null || credits.email != null) && (
-            <View style={styles.helps}>
+            <View style={[styles.helps, paid && styles.closer]}>
               {credits.credits != null && <HelpLine glyph="coin" words={credits.credits} />}
               {credits.email != null && <HelpLine glyph="email" words={credits.email} />}
             </View>
@@ -186,7 +197,7 @@ export function CheckSheet({
               )}
             </>
           )}
-          <View style={styles.actions}>
+          <View style={[styles.actions, paid && styles.actionsPaid]}>
             <WideButton
               ref={send}
               onFocus={() => body.current?.show(send.current)}
@@ -196,25 +207,28 @@ export function CheckSheet({
               onPress={() => act({ do: 'confirm', at: sentAt, without: null })}
               testID="demo.write.check.send"
             />
-            {at == null && (
+            <View style={[styles.pair, stacked && styles.pairStacked]}>
+              {at == null && (
+                <WideButton
+                  ref={later}
+                  onFocus={() => body.current?.show(later.current)}
+                  label={t('eventMessages.later')}
+                  kind="tint"
+                  shares={!stacked}
+                  onPress={() => act({ do: 'sheet', sheet: 'when' })}
+                  testID="demo.write.check.later"
+                />
+              )}
               <WideButton
-                ref={later}
-                onFocus={() => body.current?.show(later.current)}
-                label={t('eventMessages.later')}
+                ref={changes}
+                onFocus={() => body.current?.show(changes.current)}
+                label={change}
                 kind="tint"
-                onPress={() => act({ do: 'sheet', sheet: 'when' })}
-                testID="demo.write.check.later"
+                shares={!stacked}
+                onPress={close}
+                testID="demo.write.check.change"
               />
-            )}
-            <LinkButton
-              ref={changes}
-              onFocus={() => body.current?.show(changes.current)}
-              label={change}
-              size={16}
-              onPress={close}
-              style={styles.change}
-              testID="demo.write.check.change"
-            />
+            </View>
           </View>
           {flow.refused && (
             <View style={styles.refused}>
@@ -292,6 +306,8 @@ const styles = StyleSheet.create({
   side: { paddingHorizontal: 20 },
   heading: { marginTop: 3 },
   explains: { marginTop: 10 },
+  explainsPaid: { marginTop: 8 },
+  closer: { marginTop: 9 },
   card: { marginTop: 11, paddingRight: 16 },
   row: {
     minHeight: 48,
@@ -311,11 +327,13 @@ const styles = StyleSheet.create({
     marginTop: 11,
     paddingHorizontal: 4,
   },
-  waits: { marginTop: 11 },
-  instead: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 11 },
-  billing: { marginTop: 10, paddingHorizontal: 4 },
-  actions: { gap: 11, marginTop: 13 },
-  change: { alignSelf: 'center', marginTop: -3 },
+  waits: { marginTop: 9 },
+  instead: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  billing: { marginTop: 8, paddingHorizontal: 4 },
+  actions: { gap: 10, marginTop: 13 },
+  actionsPaid: { marginTop: 9 },
+  pair: { flexDirection: 'row', gap: 10 },
+  pairStacked: { flexDirection: 'column' },
   refused: { marginTop: 12 },
   fade: {
     position: 'absolute',

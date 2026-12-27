@@ -8,7 +8,7 @@ describe('the demo index', () => {
     const boards = Object.values(BOARD_OF).filter((board) => board != null);
 
     expect(new Set(WRITE_BOARDS.map(({ href }) => href)).size).toBe(STATE_KEYS.length);
-    expect(new Set(boards).size).toBe(41);
-    expect(WRITE_BOARDS.filter(({ what }) => /\(board \d+\)$/u.test(what))).toHaveLength(41);
+    expect(new Set(boards).size).toBe(44);
+    expect(WRITE_BOARDS.filter(({ what }) => /\(board \d+\)$/u.test(what))).toHaveLength(44);
   });
 });

@@ -65,6 +65,7 @@ export function WideButton({
   hugs = false,
   tall = false,
   low = false,
+  shares = false,
   onPress,
   onFocus,
   ref,
@@ -76,6 +77,8 @@ export function WideButton({
   hugs?: boolean;
   tall?: boolean;
   low?: boolean;
+  /** Half of a row it has with another. */
+  shares?: boolean;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -96,6 +99,7 @@ export function WideButton({
         tall && styles.buttonTall,
         low && styles.buttonLow,
         hugs && styles.buttonHugs,
+        shares && styles.buttonShares,
         kind === 'main' && jewelled('violet', 18),
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
@@ -441,6 +445,7 @@ const styles = StyleSheet.create({
   buttonTall: { minHeight: 52 },
   buttonLow: { minHeight: 44 },
   buttonHugs: { minHeight: 44, alignSelf: 'flex-start' },
+  buttonShares: { flex: 1, paddingHorizontal: 12 },
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
