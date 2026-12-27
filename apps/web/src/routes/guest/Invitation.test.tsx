@@ -1633,6 +1633,7 @@ describe('a page left open (sc-3591)', () => {
     const FAILED = 'Your message wasn’t sent. Your words are still here. Try again.';
     const WRITING_ON = { ...PAGE, canWrite: true, hostMessages: [] };
     const WRITING_OFF = { ...WRITING_ON, canWrite: false };
+    const EARLIER = { id: 'earlier', text: 'See you there.', at: '2026-12-09T10:00:00Z' };
     const box = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: /Write to/u });
     const sendButton = () => screen.getByRole('button', { name: 'Send' });
 
@@ -1678,6 +1679,27 @@ describe('a page left open (sc-3591)', () => {
       expect(screen.queryByRole('region', { name: 'Messages' })).toBeNull();
     });
 
+    it.each([
+      { left: 'the Messages heading', guestMessages: [EARLIER], level: 2, name: 'Messages' },
+      { left: 'the page heading', guestMessages: [], level: 1, name: undefined },
+    ])('hands focus to $left when a kept draft is cleared', async (now) => {
+      const { turn } = writing(async () => refused());
+      open();
+      fireEvent.change(await screen.findByRole('textbox', { name: /Write to/u }), {
+        target: { value: DRAFT },
+      });
+      await turn({ ...WRITING_OFF, guestMessages: now.guestMessages });
+      box()!.focus();
+      expect(document.activeElement).toBe(box());
+
+      fireEvent.change(box()!, { target: { value: '' } });
+
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: now.level, ...(now.name && { name: now.name }) }),
+      );
+    });
+
     it('keeps a refused draft and its notice, never retries it, and sends once writing is back', async () => {
       const { send, turn } = writing(async () => refused());
       open();
@@ -1718,6 +1740,7 @@ describe('a page left open (sc-3591)', () => {
         target: { value: DRAFT },
       });
       fireEvent.click(sendButton());
+      box()!.focus();
 
       await turn(WRITING_OFF);
       expect(screen.getByText(DRAFT.trim())).toBeDefined();
@@ -1727,10 +1750,12 @@ describe('a page left open (sc-3591)', () => {
         expect(await screen.findByText(FAILED)).toBeDefined();
         expect(box()?.value).toBe(DRAFT);
         expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(box());
       } else {
         expect(await screen.findByText(/^Sent ·/u)).toBeDefined();
         expect(screen.getAllByText(DRAFT.trim())).toHaveLength(1);
         expect(box()).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' }));
       }
     });
 

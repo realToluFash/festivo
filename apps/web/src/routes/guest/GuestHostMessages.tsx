@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
+import { useFocusWhenGone } from '../../stepFocus.ts';
 import { readerZone } from './GuestParts.tsx';
 import { GuestMessageComposer, GuestWrittenMessage } from './GuestMessageComposer.tsx';
 import { inMessageOrder } from './hostMessageOrder.ts';
@@ -72,6 +73,7 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
   const { t } = useTranslation();
   const [sent, setSent] = useState<GuestPageSentMessage[]>([]);
   const [holdsWords, setHoldsWords] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const locale = dateLocale();
   const zone = readerZone() ?? page.event.timeZone;
   const day = new Intl.DateTimeFormat(locale, {
@@ -99,6 +101,10 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
   ]);
   const canWrite = token != null && page.canWrite !== false;
   const showsBox = token != null && (canWrite || holdsWords);
+  useFocusWhenGone(
+    showsBox,
+    () => heading.current ?? document.querySelector<HTMLElement>('.guest-page [data-focus="h1"]'),
+  );
   const shownIds = entries.flatMap((entry) => ('host' in entry ? [entry.id] : [])).join(' ');
   useEffect(() => {
     if (token == null || shownIds === '') return;
@@ -151,7 +157,7 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
 
   return (
     <section className="gp-messages" id="messages" aria-labelledby="gp-messages-h">
-      <h2 className="gp-h2" id="gp-messages-h">
+      <h2 ref={heading} className="gp-h2" id="gp-messages-h" tabIndex={-1}>
         {t('eventNav.messages')}
       </h2>
       {entries.map((entry) => {
