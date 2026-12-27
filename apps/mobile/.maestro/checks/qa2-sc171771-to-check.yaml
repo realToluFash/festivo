@@ -1,0 +1,65 @@
+# sc-171771 (qa2): bring a follow-up (MODE=followup, in conversation FIRST) or a New message (MODE=new) to its check sheet, Send to {{count}} people showing, and stop, so the press can be made with TalkBack on. EV is a live event with a sent message FIRST; TAG is the words typed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${MODE == 'followup'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+      - extendedWaitUntil:
+          visible:
+            id: messages.mini
+            text: '{{t:eventMessages.writeFollowUp}}'
+          timeout: 90000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: messages.mini
+          text: '{{t:eventMessages.writeFollowUp}}'
+- runFlow:
+    when:
+      true: ${MODE == 'new'}
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: messages.new
+          commands:
+            - tapOn:
+                id: messages.new
+      - runFlow:
+          when:
+            visible:
+              id: messages.subject
+          commands:
+            - tapOn:
+                id: messages.subject
+            - inputText: Band call at five
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.body
+          commands:
+            - tapOn:
+                id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: check-${MODE}

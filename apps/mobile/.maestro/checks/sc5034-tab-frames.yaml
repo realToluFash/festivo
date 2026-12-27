@@ -1,0 +1,39 @@
+# sc-5034 qa3: product frames beside the demo on the iPad on ${ORIENT}: backOnline (online), print, printLetter, offline, printOffline. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: backOnline
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: print
+- tapOn: { id: 'seating\.paper\.letter' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.paper\.usual' }
+- takeScreenshot: printLetter
+- tapOn: { id: 'seating\.paper\.a4' }
+- tapOn: { id: 'seating\.sheet\.close' }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 90000 }
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 30000 }
+- takeScreenshot: offline
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: printOffline
+- tapOn: { id: 'seating\.sheet\.close' }

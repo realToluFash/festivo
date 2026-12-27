@@ -1,0 +1,10 @@
+# sc-77904 (qa3): the Staff list of event ${E}, its head with Text links to {n}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${E}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: staff.roster
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${PFX}-list

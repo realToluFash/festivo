@@ -1,0 +1,51 @@
+# sc-196444: ${EV}'s Messages list on a phone at the device's text size. Scroll to the list's end (shot), tap the middle of the second-last row ${ROW2} once (shot of its conversation), return with Messages in the header (shot: the end kept), then the last row ${ROW1} the same way. ${ROW1} and ${ROW2} are row keys (messages.row.<key>). Needs ${EV}, ${ROW1}, ${ROW2}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: { id: 'messages.row.automatic' }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: last-rows-top
+- repeat:
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 20%
+          duration: 500
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.row.${ROW1}' }
+    timeout: 10000
+- takeScreenshot: last-rows-end
+- tapOn:
+    id: 'messages.row.${ROW2}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.conversation.back' }
+    timeout: 10000
+- takeScreenshot: last-rows-second-open
+- tapOn:
+    id: 'messages.conversation.back'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.row.${ROW2}' }
+    timeout: 10000
+- takeScreenshot: last-rows-second-back
+- tapOn:
+    id: 'messages.row.${ROW1}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.conversation.back' }
+    timeout: 10000
+- takeScreenshot: last-rows-last-open
+- tapOn:
+    id: 'messages.conversation.back'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: { id: 'messages.row.${ROW1}' }
+    timeout: 10000
+- takeScreenshot: last-rows-last-back

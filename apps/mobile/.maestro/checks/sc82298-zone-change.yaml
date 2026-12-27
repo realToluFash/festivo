@@ -1,0 +1,73 @@
+# sc-82298: after the zone changes in About you, the bell's times follow it the next time it opens, with no sign-out. Vars: METRO_URL, REPLIES.
+# Needs: the account's zone Europe/London; a Guest replies item in the bell, its id as ${REPLIES} (GET /api/notifications as the account). Saves Asia/Tokyo, and its onFlowComplete saves Europe/London back, pass or fail, so the checks after it start in London.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow:
+      file: ../time-zone-typed.yaml
+      env:
+        QUERY: London
+  - tapOn:
+      id: account.zone.Europe/London
+  - tapOn:
+      id: account.zone.save
+  - extendedWaitUntil:
+      notVisible:
+        id: account.zone.field
+      timeout: 15000
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${REPLIES}
+    timeout: 20000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${REPLIES}
+    timeout: 5000
+- takeScreenshot: bell-before
+- runFlow:
+    file: ../time-zone-typed.yaml
+    env:
+      QUERY: Tokyo
+- extendedWaitUntil:
+    visible:
+      id: account.zone.Asia/Tokyo
+    timeout: 10000
+- tapOn:
+    id: account.zone.Asia/Tokyo
+- tapOn:
+    id: account.zone.save
+- extendedWaitUntil:
+    notVisible:
+      id: account.zone.field
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: account.zone
+    timeout: 10000
+- takeScreenshot: zone-saved
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${REPLIES}
+    timeout: 20000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${REPLIES}
+    timeout: 5000
+- takeScreenshot: bell-after

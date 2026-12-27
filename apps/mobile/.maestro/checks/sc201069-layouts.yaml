@@ -1,0 +1,17 @@
+# sc-201069 regression: Settings > Organisation, the members list and a member's page turned by TURN (portrait or landscape), at rest from the top. Android only: the turn does nothing on iOS. The member's row must be on screen without a scroll, so not a phone on its side. Vars: METRO_URL, HELPER_URL, TURN, MID.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation\..*' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: layout-organisation
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: { id: 'members.row.${MID}' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: layout-members-list
+- tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: 'members.person.${MID}' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: layout-member

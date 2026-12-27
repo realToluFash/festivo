@@ -1,0 +1,13 @@
+# sc-158708: the app demo's night in ${STATE}, at ${ORIENT}, shot with Move's cancel button showing, for the side-by-side with the product. P prefixes the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/night?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'night\.move\.cancel'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'night\.move\.cancel'
+- takeScreenshot: ${P}-demo

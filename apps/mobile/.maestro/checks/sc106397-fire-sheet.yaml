@@ -1,0 +1,48 @@
+# The fire sheet on a started service (sc-4009), two tables ticked under Choose tables: the longest button, for sc-106397. Needs ${METRO_URL}, ${EVENT}, ${T1}, ${T2}, ${T5}: bare table ids (the check adds the table: prefix); T5 must sit far enough down the Choose list to need a scroll.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- tapOn:
+    id: 'service.thresholds'
+- waitForAnimationToEnd
+- takeScreenshot: service-started
+- tapOn:
+    id: 'service.fire'
+- extendedWaitUntil:
+    visible:
+      id: 'service.sheet'
+    timeout: 15000
+- takeScreenshot: sheet-all
+- tapOn:
+    id: 'service.scope.choose'
+- scrollUntilVisible:
+    element:
+      id: 'service.table.table:${T1}'
+    timeout: 20000
+- tapOn:
+    id: 'service.table.table:${T1}'
+- tapOn:
+    id: 'service.table.table:${T2}'
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
+- takeScreenshot: sheet-two
+- scrollUntilVisible:
+    element:
+      id: 'service.table.table:${T5}'
+    timeout: 20000
+- scroll
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
+- takeScreenshot: sheet-two-foot

@@ -1,0 +1,77 @@
+# sc-178356: write a follow-up on EV/MSG, start its countdown, remove guests while it counts down, cancel; screenshots cancel-${STATE}-<n>.
+# The removal is not in this flow: qa2 ran .qa/sc178356/watch.mjs (gitignored, on qa2's machine only) in the background.
+# To rebuild it: poll GET /api/events/${EV}/messages until the new follow-up has countdownShownAt, then
+# DELETE /api/events/${EV}/guests/{guestId} for every recipient of MSG (or every one but one), within about 5 s.
+# Without it, cancel-${STATE}-1-after-removal shows nobody removed.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 45000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 3000
+    optional: true
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          text: '{{t:eventMessages.writeFollowUp}}'
+          index: 0
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Kept'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown
+    timeout: 10000
+- takeScreenshot: cancel-${STATE}-0-countdown-shown
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 2000
+    optional: true
+- takeScreenshot: cancel-${STATE}-1-after-removal
+- tapOn:
+    id: messages.countdown.cancel
+- assertNotVisible:
+    id: messages.countdown
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 1000
+    optional: true
+- takeScreenshot: cancel-${STATE}-2-cancelled
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 10000
+    optional: true
+- takeScreenshot: cancel-${STATE}-3-after

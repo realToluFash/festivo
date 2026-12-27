@@ -1,0 +1,9 @@
+# sc-7579, Android release build, Contacts refused, the system's one-person picker already open: picks Chief Mrs Adaeze Okonkwo's number and reads the review list it gives.
+appId: com.soirely.app
+---
+- tapOn: 'Chief Mrs Adaeze Okonkwo'
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refused-one-row
+- assertVisible: 'Chief Mrs Adaeze Okonkwo'
+- assertNotVisible: { id: 'guests.review.0.choose' }

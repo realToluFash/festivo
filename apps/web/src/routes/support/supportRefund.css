@@ -1,0 +1,69 @@
+/* sc-147456: Payments and invoices on Billing in the support console, with Refund and each refund's status. At 48rem and under each row stacks. */
+
+.sr-payment {
+  grid-template-columns: minmax(8rem, 1fr) 8rem minmax(6rem, 1fr) minmax(11rem, 1.4fr) auto;
+}
+
+.sr-status {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sr-look {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.sr-before {
+  color: var(--colorInkSecondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--spaceLg);
+}
+
+.sr-look.is-paid {
+  color: var(--colorAccentText);
+}
+
+.sr-look.is-due,
+.sr-look.is-requested,
+.sr-look.is-awaiting,
+.sr-look.is-declined,
+.sr-look.is-unmade {
+  color: var(--colorAttentionText);
+}
+
+.sr-look.is-failed {
+  color: var(--colorBrokenText);
+}
+
+.sr-look.is-cancelled,
+.sr-look.is-refunded,
+.sr-look.is-partly {
+  color: var(--colorInkSecondary);
+}
+
+@media (width <= 48rem) {
+  .sr-payment {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--spaceSm) 0;
+  }
+
+  .sr-payment > .sr-status,
+  .sr-payment > .sr-acts {
+    grid-column: 1 / -1;
+  }
+
+  .sr-payment > .sr-acts {
+    justify-content: flex-start;
+  }
+}

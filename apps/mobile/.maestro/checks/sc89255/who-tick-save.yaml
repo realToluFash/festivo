@@ -1,0 +1,16 @@
+# sc-89255: ticks ${P1} in the open sheet and presses Save; the question opens.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: menu.who.tick.${P1}
+- tapOn:
+    id: menu.who.tick.${P1}
+- takeScreenshot: ticked
+- tapOn:
+    id: menu.who.save
+- extendedWaitUntil:
+    visible:
+      id: menu.override
+    timeout: 10000
+- takeScreenshot: asked

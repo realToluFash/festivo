@@ -1,0 +1,28 @@
+# Not now on the bell's Turn on push?, then Settings › Notifications still offers Turn on push (sc-113227).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: notifications.pushAsk.notNow
+- takeScreenshot: bell-card
+- tapOn:
+    id: notifications.pushAsk.notNow
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.step
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: notifications.step
+- takeScreenshot: settings-after-not-now
+- assertVisible: 'Push is not on for this device yet, so pushes will not reach you here.'
+- assertVisible: 'Turn on push'

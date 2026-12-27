@@ -1,0 +1,47 @@
+# sc-1300: on a payer's detail, the API paused (a request hangs while the phone stays online): past 20 s Send goes; unpaused, Send comes back on the next answer. Needs ${METRO_URL}, ${EV}, ${PAYER}, and the batch helper's /api.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'budget.payer.${PAYER}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'budget.payer.${PAYER}', retryTapIfNoChange: true }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget.payer.card' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 15000 }
+- takeScreenshot: hang-0-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { point: '18%,10%' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- extendedWaitUntil: { visible: { id: 'budget.payer.${PAYER}' }, timeout: 15000 }
+- takeScreenshot: hang-1-list-just-paused
+- extendedWaitUntil:
+    visible: { id: 'never.there' }
+    timeout: 30000
+    optional: true
+- assertVisible: { id: 'budget.payer.${PAYER}' }
+- takeScreenshot: hang-2-list-after-30s
+- tapOn: { id: 'budget.payer.${PAYER}', retryTapIfNoChange: true }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget.payer.card' }, timeout: 15000 }
+- takeScreenshot: hang-3-detail-paused
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'budget.send.${PAYER}' }
+- assertVisible: '{{t:eventBudget.payers.needsConnection}}'
+- takeScreenshot: hang-3b-detail-paused-foot
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 45000 }
+- takeScreenshot: hang-4-answered
