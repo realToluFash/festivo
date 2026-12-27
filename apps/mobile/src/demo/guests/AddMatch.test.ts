@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { LOCALES } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
@@ -13,10 +16,11 @@ import {
   matchedFields,
   nameOnly,
   peopleNamed,
+  stillMatched,
 } from './AddMatch.ts';
 import { addNeedsStart } from './GuestNeedsStart.ts';
 import { GUESTS_BOARDS } from './GuestsBoards.ts';
-import { ADD_STATES, areaStart, sameNameAs } from './GuestsModel.ts';
+import { ADD_STATES, areaStart } from './GuestsModel.ts';
 import { GUESTS } from './GuestsSample.ts';
 
 const typed = (email: string, number: string, country = 'GB') => ({
@@ -34,7 +38,7 @@ function warnedOf(state: string) {
 
   return matchedFields(
     contactMatches(list, { ...draft, country: 'GB' }),
-    sameNameAs(list, draft.name, null) != null,
+    peopleNamed(list, draft.name).length > 0,
   );
 }
 
@@ -141,6 +145,23 @@ describe('Add guest with only the name already on the list (sc-202199)', () => {
     const left = GUESTS.filter((g) => g.key !== 'marta');
     expect(peopleNamed(left, 'Marta Silva')).toEqual([]);
     expect(peopleNamed(GUESTS, '  ')).toEqual([]);
+  });
+
+  it('drops the warning for good once its one match is removed, whatever name is typed next', () => {
+    const left = GUESTS.filter((g) => g.key !== 'marta');
+    const found = stillMatched(['name'], peopleNamed(left, 'Marta Silva'));
+    expect(found).toEqual([]);
+    expect(peopleNamed(left, 'Kwame Mensah')).toHaveLength(1);
+    expect(stillMatched(found, peopleNamed(left, 'Kwame Mensah'))).toEqual([]);
+    expect(readFileSync(join('src', 'demo', 'guests', 'GuestAdd.tsx'), 'utf8')).toContain(
+      'if (matched !== found) setMatched(matched);',
+    );
+  });
+
+  it('keeps a warning that is still true, and a contact match without the name', () => {
+    const found = ['name'] as const;
+    expect(stillMatched(found, peopleNamed(GUESTS, 'Marta Silva'))).toBe(found);
+    expect(stillMatched(['email'], [])).toEqual(['email']);
   });
 
   it('opens each state on the warning over a whole draft, from the demo’s list', () => {

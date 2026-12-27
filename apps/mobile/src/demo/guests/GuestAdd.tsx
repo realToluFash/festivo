@@ -94,6 +94,7 @@ import {
   matchedFields,
   nameOnly,
   peopleNamed,
+  stillMatched,
 } from './AddMatch.ts';
 import type { GoesTo } from '../../components/backToField.ts';
 import { LanguageField } from './GuestLanguage.tsx';
@@ -322,12 +323,13 @@ export function AddGuest({
       contactMatches(onList, { name, email, number, country }),
       peopleNamed(onList, name).length > 0,
     );
-  const [found, setMatched] = useState<MatchField[]>(() =>
+  const [found, setMatched] = useState<readonly MatchField[]>(() =>
     start === 'addDuplicate' || match?.open === true ? matching() : [],
   );
   const named = peopleNamed(onList, name);
-  // The one match can be removed while their details are open: the warning is then no longer true.
-  const matched = nameOnly(found) && named.length === 0 ? [] : found;
+  const matched = stillMatched(found, named);
+  // Cleared, not only hidden: left in `found`, the warning would come back as another listed name is typed.
+  if (matched !== found) setMatched(matched);
   const viewed = guestToView(matched, named);
   const [failed, setFailed] = useState<'notAdded' | 'offline' | null>(
     start === 'addNotAdded' || checkStart?.check === 'refused'

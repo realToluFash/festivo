@@ -153,6 +153,14 @@ export function peopleNamed(guests: readonly SampleGuest[], name: string): Sampl
   );
 }
 
+/** What is still matched once the list has changed under the warning: a name nobody has any more is dropped. */
+export function stillMatched(
+  found: readonly MatchField[],
+  named: readonly SampleGuest[],
+): readonly MatchField[] {
+  return nameOnly(found) && named.length === 0 ? [] : found;
+}
+
 /** The guest the warning can open: only when the name is all that matches, and it is one person's. */
 export function guestToView(
   fields: readonly MatchField[],
