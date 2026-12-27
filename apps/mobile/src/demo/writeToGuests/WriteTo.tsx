@@ -6,7 +6,7 @@ import {
   conditionKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DeleteAsk, NameBody } from '../../components/messages/ToPanels.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { nameLine, savedInOrder } from '../../kit/whoWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -25,7 +26,8 @@ import { ReplyMark } from '../guestList/GuestListParts.tsx';
 import { Chevron, Dots, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { ChooseGuests } from './WriteChoose.tsx';
-import { type BodyHandle, LayerBody, Over, type Spot } from './WriteLayer.tsx';
+import { useOneColumn } from './useOneColumn.ts';
+import { type BodyHandle, LayerBody, Over, type Spot, useKeysAtFoot } from './WriteLayer.tsx';
 import {
   BarPill,
   Between,
@@ -59,6 +61,17 @@ const INK2 = tokens.colorInkSecondary;
 const WORDS_AT = 42;
 const CHOOSE_DROP = 26;
 const CHOOSE_TALL = 566;
+/** The names behind See who, where the foot stays in place. */
+const WHO_MOST = 180;
+
+/** What the foot of a filter has open. */
+interface FootOpen {
+  seeing: boolean;
+  /** Null until Save this audience asks for one. */
+  name: string | null;
+  problem: string | null;
+}
+const SHUT: FootOpen = { seeing: false, name: null, problem: null };
 
 /** Who a message is to. On a phone Done keeps the pick; on an iPad each press is the pick, seen in the box beside it. */
 export function ToPicker({
@@ -89,13 +102,21 @@ export function ToPicker({
     flow.written.to.kind === 'filter' ? flow.written.to.conditions : [],
   );
   const [startsAtEnd] = useState(flow.written.to.kind === 'filter');
+  const [open, setOpen] = useState(SHUT);
+  const [filters, setFilters] = useState(false);
   const title = useArrival(false);
   const body = useRef<BodyHandle>(null);
+  const conditionsEnd = useRef<ViewInstance>(null);
+  const keys = useKeysAtFoot();
   const to = phone ? picked : flow.written.to;
   const footed = to.kind === 'filter' && !hasNoConditionYet(to);
+  const typing = keys > 0 || open.name != null;
+  const fit = useOneColumn(typing ? null : open.seeing ? 0 : WHO_MOST);
+  const column = footed && fit.column;
   const counts = presetCounts(people);
   const close = () => act({ do: 'sheet', sheet: null });
   const keep = (next: To) => {
+    if (next.kind !== 'filter') setOpen(SHUT);
     setPicked(next);
     if (!phone) act({ do: 'write', part: { to: next } });
   };
@@ -105,6 +126,7 @@ export function ToPicker({
   };
   const filter = (conditions: readonly Condition[]) => {
     setFiltered(conditions);
+    setFilters(true);
     keep({ kind: 'filter', conditions });
   };
   const doneChoosing = () => {
@@ -115,7 +137,36 @@ export function ToPicker({
     act({ do: 'write', part: { to: { kind: 'chosen', ids: ticked } } });
     close();
   };
+  const showConditions = () =>
+    setTimeout(
+      () => (column ? body.current?.endAt(conditionsEnd.current, true) : body.current?.toEnd()),
+      80,
+    );
+  useEffect(() => {
+    if (!column || !startsAtEnd) return undefined;
+    const settled = setTimeout(() => body.current?.endAt(conditionsEnd.current, false), 80);
+
+    return () => clearTimeout(settled);
+  }, [column, startsAtEnd]);
   const matches = audienceOf(people, to, saved);
+  const count =
+    matches.length === 0 ? t('eventMessages.nobodyMatches') : guestCount(t, matches.length);
+  const foot = to.kind === 'filter' && footed && (
+    <FilterFoot
+      flow={flow}
+      act={act}
+      conditions={to.conditions}
+      matches={matches}
+      count={count}
+      onSaved={keep}
+      open={open}
+      setOpen={setOpen}
+      column={column}
+      bottom={phone ? bottom : 0}
+    />
+  );
+  // In one column the count is out of sight as a condition changes it.
+  useReadOut(column && filters ? count : null);
   const testID = choosing ? 'demo.write.choose' : 'demo.write.audience';
 
   return (
@@ -153,6 +204,7 @@ export function ToPicker({
             <SheetBar
               title={t('eventMessages.to')}
               titleRef={title}
+              titled={!column}
               back={t('eventMessages.cancel')}
               onBack={close}
               end={
@@ -191,11 +243,17 @@ export function ToPicker({
           <LayerBody
             handle={body}
             hugs
-            foot={footed ? 16 : phone ? bottom + 10 : 12}
+            foot={column ? 0 : footed ? 16 : phone ? bottom + 10 : 12}
             startsAtEnd={startsAtEnd}
+            onSized={fit.onSized}
             testID="demo.write.audience.body"
           >
             <View style={[styles.cards, phone ? styles.cardsPhone : styles.cardsPad]}>
+              {column && phone && (
+                <Words ref={title} size={17} weight="bold" accessible accessibilityRole="header">
+                  {t('eventMessages.to')}
+                </Words>
+              )}
               {saved.length > 0 && (
                 <SavedCard flow={flow} act={act} to={to} onPick={pickOne} onGone={filter} />
               )}
@@ -231,7 +289,7 @@ export function ToPicker({
                   chevron={to.kind !== 'filter'}
                   onPress={() => {
                     filter(filtered);
-                    setTimeout(() => body.current?.toEnd(), 80);
+                    showConditions();
                   }}
                   testID="demo.write.audience.filter"
                 />
@@ -239,22 +297,15 @@ export function ToPicker({
                   <Conditions
                     conditions={to.conditions}
                     onChange={filter}
-                    onOpened={() => setTimeout(() => body.current?.toEnd(), 80)}
+                    onOpened={showConditions}
                   />
                 )}
               </Card>
+              <View ref={conditionsEnd} collapsable={false} />
             </View>
+            {column && foot}
           </LayerBody>
-          {footed && (
-            <FilterFoot
-              flow={flow}
-              act={act}
-              conditions={to.conditions}
-              matches={matches}
-              onSaved={keep}
-              bottom={phone ? bottom : 0}
-            />
-          )}
+          {!column && foot}
         </>
       )}
     </Over>
@@ -624,27 +675,38 @@ function FilterFoot({
   act,
   conditions,
   matches,
+  count,
   onSaved,
+  open,
+  setOpen,
+  column,
   bottom,
 }: {
   flow: Flow;
   act: (one: Act) => void;
   conditions: readonly Condition[];
   matches: readonly Person[];
+  count: string;
   onSaved: (to: To) => void;
+  open: FootOpen;
+  setOpen: (open: FootOpen) => void;
+  /** It ends what scrolls, and does not stand under it. */
+  column: boolean;
   bottom: number;
 }) {
   const { t } = useSpeech();
   const { tell } = useShell();
   const stacked = useStacked();
-  const [seeing, setSeeing] = useState(false);
-  const [name, setName] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { seeing, name, problem } = open;
+  const place = [styles.foot, column && styles.footInColumn, { paddingBottom: bottom + 12 }];
   const field = useRef<TextInputInstance>(null);
   const save = () => {
     const wrong = audienceNameProblem(flow.saved, name ?? '');
     if (wrong != null) {
-      setProblem(nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction));
+      setOpen({
+        ...open,
+        problem: nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction),
+      });
       return;
     }
     const id = nextSavedId(flow);
@@ -666,13 +728,12 @@ function FilterFoot({
       ),
     });
     onSaved({ kind: 'saved', id });
-    setName(null);
     tell(t('eventMessages.savedSaid', { name: kept }));
   };
 
   if (name != null)
     return (
-      <View style={[styles.foot, { paddingBottom: bottom + 12 }]}>
+      <View style={place}>
         <FieldBox>
           <NameBody
             label={t('eventMessages.nameAudience')}
@@ -682,40 +743,42 @@ function FilterFoot({
             hint
             act={t('eventMessages.saveAudience')}
             fieldRef={field}
-            onName={(next) => {
-              setName(next);
-              setProblem(null);
-            }}
+            onName={(next) => setOpen({ ...open, name: next, problem: null })}
             onSave={save}
-            onCancel={() => setName(null)}
+            onCancel={() => setOpen({ ...open, name: null, problem: null })}
           />
         </FieldBox>
       </View>
     );
 
+  const names = matches.map((person) => (
+    <Words key={person.id} size={15} line={1.5} accessible>
+      {person.name}
+    </Words>
+  ));
+
   return (
-    <View style={[styles.foot, { paddingBottom: bottom + 12 }]}>
-      {seeing && (
-        <View style={styles.who}>
-          <LayerBody hugs foot={4} testID="demo.write.audience.who">
-            {matches.map((person) => (
-              <Words key={person.id} size={15} line={1.5} accessible>
-                {person.name}
-              </Words>
-            ))}
-          </LayerBody>
-        </View>
-      )}
+    <View style={place}>
+      {seeing &&
+        (column ? (
+          <View testID="demo.write.audience.who">{names}</View>
+        ) : (
+          <View style={styles.who}>
+            <LayerBody hugs foot={4} testID="demo.write.audience.who">
+              {names}
+            </LayerBody>
+          </View>
+        ))}
       <View style={[styles.footLine, stacked && styles.footStacked]}>
         <Words size={17} line={1.3} weight="bold" figures accessible testID="demo.write.matches">
-          {matches.length === 0 ? t('eventMessages.nobodyMatches') : guestCount(t, matches.length)}
+          {count}
         </Words>
         {matches.length > 0 && (
           <WideButton
             label={t(seeing ? 'eventMessages.done' : 'eventMessages.seeWho')}
             kind="tint"
             hugs
-            onPress={() => setSeeing(!seeing)}
+            onPress={() => setOpen({ ...open, seeing: !seeing })}
             testID="demo.write.audience.seeWho"
           />
         )}
@@ -724,10 +787,7 @@ function FilterFoot({
         label={t('eventMessages.saveThisAudience')}
         kind="tint"
         low
-        onPress={() => {
-          setProblem(null);
-          setName('');
-        }}
+        onPress={() => setOpen({ ...open, name: '', problem: null })}
         testID="demo.write.audience.save"
       />
     </View>
@@ -807,6 +867,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#EFEFF4',
     backgroundColor: tokens.colorCard,
   },
+  footInColumn: { borderTopWidth: 0, backgroundColor: 'transparent' },
   footLine: {
     minHeight: 44,
     flexDirection: 'row',
@@ -815,5 +876,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   footStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  who: { maxHeight: 180 },
+  who: { maxHeight: WHO_MOST },
 });

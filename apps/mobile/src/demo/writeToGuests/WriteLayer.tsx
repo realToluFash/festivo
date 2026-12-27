@@ -103,6 +103,8 @@ export interface BodyHandle {
   toEnd: () => void;
   /** Scrolls no further than it takes to have all of `view` in sight, clear of the fade. */
   show: (view: ViewInstance | null) => void;
+  /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
+  endAt: (view: ViewInstance | null, glides: boolean) => void;
 }
 
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
@@ -141,6 +143,7 @@ export function LayerBody({
   startsAtEnd = false,
   shows = false,
   onMore,
+  onSized,
   children,
   testID,
 }: {
@@ -150,6 +153,7 @@ export function LayerBody({
   startsAtEnd?: boolean;
   shows?: boolean;
   onMore?: (more: boolean) => void;
+  onSized?: (room: number, content: number) => void;
   children: ReactNode;
   testID?: string;
 }) {
@@ -178,6 +182,19 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    endAt: (view, glides) => {
+      toEnd.current = false;
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        view?.measureInWindow((_left, y, _width, high) => {
+          const by = y + high + FOOT_KEPT - (top + room);
+          scroll.current?.scrollTo({
+            y: Math.max(0, body.offset.current + by),
+            animated: glides,
+          });
+        });
+      });
+    },
     show: (view) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
@@ -209,6 +226,7 @@ export function LayerBody({
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           look();
+          onSized?.(seen.current.room, content);
         }}
         onLayout={(event) => {
           const { y, height: room } = event.nativeEvent.layout;
@@ -218,6 +236,7 @@ export function LayerBody({
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           body.resized();
           look();
+          onSized?.(room, seen.current.content);
         }}
         {...body.handlers}
         testID={testID}

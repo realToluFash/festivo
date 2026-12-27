@@ -318,6 +318,10 @@ export function SectionWord({ children, count }: { children: string; count?: str
 export interface BarProps {
   title: string;
   titleRef?: ComponentProps<typeof Words>['ref'];
+  /** False where the title is the first line of what scrolls. */
+  titled?: boolean;
+  /** For a title a host wrote, which its own field has whole. */
+  titleLines?: number;
   back: string;
   onBack: () => void;
   end?: ReactNode;
@@ -330,6 +334,8 @@ export interface BarProps {
 export function SheetBar({
   title,
   titleRef,
+  titled = true,
+  titleLines,
   back,
   onBack,
   end,
@@ -348,6 +354,7 @@ export function SheetBar({
       accessible
       accessibilityRole="header"
       accessibilityLabel={title}
+      numberOfLines={titleLines}
       style={styles.barTitle}
     >
       {title}
@@ -368,12 +375,12 @@ export function SheetBar({
             />
           </View>
         </View>
-        {!stacked && heading}
+        {titled && !stacked && heading}
         <View style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
         </View>
       </View>
-      {stacked && <View style={styles.barUnder}>{heading}</View>}
+      {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
     </View>
   );
 }
