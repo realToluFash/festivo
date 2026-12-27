@@ -312,6 +312,7 @@ export function Foot({ children }: { children: ReactNode }) {
 export function Layer({
   size,
   covered,
+  away = false,
   arrives,
   onEscape,
   children,
@@ -319,6 +320,8 @@ export function Layer({
 }: {
   size: SheetSize;
   covered: boolean;
+  /** Out of sight behind another, still laid out: what is typed and the place in the page stay. */
+  away?: boolean;
   /** Opened by a press, and not what the link opened. */
   arrives: boolean;
   onEscape: () => void;
@@ -339,7 +342,11 @@ export function Layer({
   };
 
   return (
-    <View style={[StyleSheet.absoluteFill, !phone && styles.scrim]} {...hiddenBehind(covered)}>
+    <View
+      style={[StyleSheet.absoluteFill, !phone && styles.scrim, away && styles.away]}
+      pointerEvents={away ? 'none' : 'auto'}
+      {...hiddenBehind(covered || away)}
+    >
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <View
           style={[
@@ -353,7 +360,7 @@ export function Layer({
               phone ? [styles.fill, { paddingTop: insets.top }] : [styles.sheet, sheet],
               { transform: [{ translateY: rise }] },
             ]}
-            accessibilityViewIsModal
+            accessibilityViewIsModal={!away}
             onAccessibilityEscape={onEscape}
             testID={testID}
           >
@@ -448,6 +455,7 @@ const styles = StyleSheet.create({
   shrink: { flexGrow: 0, flexShrink: 1 },
   page: { backgroundColor: LOOK.page },
   scrim: { backgroundColor: tokens.scrimDialog },
+  away: { opacity: 0 },
   centred: { alignItems: 'center', justifyContent: 'center' },
   docked: { justifyContent: 'flex-end' },
   sheet: {

@@ -57,6 +57,7 @@ const ACCESS = [
 export function AddGuestForm({
   refused,
   covered,
+  away,
   arrives,
   onCancel,
   onContacts,
@@ -65,6 +66,7 @@ export function AddGuestForm({
   /** Access to contacts was refused on an older Android: one person at a time. */
   refused: boolean;
   covered: boolean;
+  away: boolean;
   arrives: boolean;
   onCancel: () => void;
   onContacts: () => void;
@@ -73,7 +75,7 @@ export function AddGuestForm({
   const { t } = useSpeech();
   const { layout, tell } = useShell();
   const beside = layout === 'landscape';
-  const title = useArrival(covered);
+  const title = useArrival(covered || away);
   const [name, setName] = useState('');
   const [greet, setGreet] = useState('');
   const [email, setEmail] = useState('');
@@ -191,6 +193,7 @@ export function AddGuestForm({
     <Layer
       size="form"
       covered={covered}
+      away={away}
       arrives={arrives}
       onEscape={onCancel}
       testID="demo.addingGuests.form"
