@@ -312,6 +312,21 @@ describe('the check', () => {
     expect(document.activeElement?.textContent).toBe('Table 9');
   });
 
+  it('goes back to the table someone was last left out of, even one they returned to', async () => {
+    await open('/list');
+    paste('Table 9\nInês Duarte\nLucía Ortega\nTomás Ferreira');
+    moveTo('Tomás Ferreira', 't1');
+    moveTo('Tomás Ferreira', 't9');
+    fireEvent.click(card('Table 9').getByRole('button', { name: 'Leave out: Tomás Ferreira' }));
+    expect(leftOut()).toEqual(['Tomás Ferreira']);
+    press('Undo: Tomás Ferreira');
+    expect(document.activeElement?.textContent).toBe('Table 9');
+    expect(
+      card('Table 9').getByRole<HTMLSelectElement>('combobox', { name: 'Table for Tomás Ferreira' })
+        .value,
+    ).toBe('t9');
+  });
+
   it('says access needs only to someone allowed to see them', async () => {
     await open('/list?state=broken');
     expect(screen.getByText(/^Marta Silva: Needs a seat near an exit/u)).toBeTruthy();

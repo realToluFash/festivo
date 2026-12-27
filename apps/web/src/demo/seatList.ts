@@ -665,7 +665,8 @@ export function peopleOff(check: Check, choices: Choices, table: string): string
 
 export function offTable(choices: Choices, pid: string, table: string): readonly string[] {
   const from = choices.move[pid]?.from ?? [];
-  return from.includes(table) ? from : [...from, table];
+  const at = from.indexOf(table);
+  return [...(at < 0 ? from : from.slice(0, at)), table];
 }
 
 /** Puts these people back at a table they were taken off: the one the list gives them, or a later one they were moved to. */
