@@ -241,6 +241,25 @@ const LOCALES: Readonly<Record<Language, string>> = {
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
+type WithoutForm<Key> = Key extends `${infer Base}_${'one' | 'other' | 'many'}` ? Base : Key;
+
+/** The story's words and the email's have lookups of their own: `t` is for words the app already has. */
+export function story(
+  t: Say,
+  key: WithoutForm<keyof typeof STORY.en>,
+  values?: Record<string, unknown>,
+): string {
+  return t(`writing.${key}`, values);
+}
+
+export function noticeWord(
+  t: Say,
+  key: keyof typeof NOTICE.en,
+  values?: Record<string, unknown>,
+): string {
+  return t(`notice.${key}`, values);
+}
+
 export interface Speech {
   language: Language;
   locale: string;

@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
-import { Text, type TextHandle } from '../../components/Text.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -25,8 +25,17 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { MessageField } from './WriteField.tsx';
-import { LayerBody, hiddenBehind, useKeysAtFoot } from './WriteLayer.tsx';
-import { BarPill, ErrorLine, HelpLine, PillWords, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import { LayerBody, useKeysAtFoot } from './WriteLayer.tsx';
+import {
+  BarPill,
+  ErrorLine,
+  FieldHint,
+  HelpLine,
+  PillWords,
+  RULE,
+  SheetBar,
+  TickBox,
+} from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';
@@ -40,6 +49,7 @@ import {
   plannedLines,
 } from './writeLines.ts';
 import { type Channel, CHANNELS, excludedFrom, isBlank, planOf } from './writeRules.ts';
+import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
@@ -170,7 +180,7 @@ export function Composer({
               <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
               {problem === 'title' && (
                 <ErrorLine
-                  words={t('writing.titleTooLong', { count: SUBJECT_MAXIMUM })}
+                  words={story(t, 'titleTooLong', { count: SUBJECT_MAXIMUM })}
                   testID="demo.write.title.error"
                 />
               )}
@@ -314,7 +324,7 @@ function ToRow({
       </View>
       {all && (
         <Words size={13} line={1.4} ink={INK2} accessible style={styles.scope}>
-          {t('writing.allScope')}
+          {story(t, 'allScope')}
         </Words>
       )}
       {(problem === 'nobody' || problem === 'choose') && (
@@ -356,7 +366,7 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
     <Row>
       <View style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
         <Words size={15} line={1.3} ink={INK2}>
-          {t('writing.by')}
+          {story(t, 'by')}
         </Words>
         {CHANNELS.map((channel) => {
           const on = channels.includes(channel);
@@ -439,15 +449,11 @@ function TitleField({
       style={[styles.line, styles.titleLine, stacked && styles.lineStacked]}
     >
       <Words size={15} line={1.3} ink={INK2}>
-        {t('writing.title')}
+        {story(t, 'title')}
       </Words>
       <View style={stacked ? styles.titleStacked : styles.grow}>
         {empty && (
-          <View style={styles.optional} pointerEvents="none" {...hiddenBehind(true)}>
-            <Text size={size} maxFontSizeMultiplier={1} style={styles.optionalWord}>
-              {t('eventForm.optional')}
-            </Text>
-          </View>
+          <FieldHint size={size} ink={tokens.colorInkTertiary} words={t('eventForm.optional')} />
         )}
         <TextField
           ref={field}
@@ -459,7 +465,7 @@ function TitleField({
           submitBehavior="submit"
           onSubmitEditing={() => bodyRef.current?.focus()}
           allowFontScaling={false}
-          accessibilityLabel={`${t('writing.title')}, ${t('eventForm.optional')}`}
+          accessibilityLabel={`${story(t, 'title')}, ${t('eventForm.optional')}`}
           style={[styles.title, { fontSize: size }, !empty && styles.titleWritten]}
           testID="demo.write.title"
         />
@@ -523,8 +529,6 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     backgroundColor: 'transparent',
   },
-  optional: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
-  optionalWord: { color: tokens.colorInkTertiary },
   titleStacked: { alignSelf: 'stretch' },
   titleWritten: { fontWeight: '600' },
   body: { flexGrow: 1, paddingHorizontal: SIDE, minHeight: 66, paddingTop: 9 },

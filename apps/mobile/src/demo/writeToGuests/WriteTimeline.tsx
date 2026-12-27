@@ -14,6 +14,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { OnMark } from './WriteList.tsx';
 import { Card, HelpLine, LinkButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { laterDate } from './writeLines.ts';
 import { AUTOMATIC, MOMENTS, type Moment, NEXT_TO } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -124,17 +125,24 @@ function AutomaticMessage({
   sends: boolean;
   onElse: (what: string) => void;
 }) {
-  const { t } = useSpeech();
+  const speech = useSpeech();
+  const { t } = speech;
   const [on, setOn] = useState(true);
   const clock = useMarkSize(15);
   const name = t(`eventMessages.automatic.${which}`);
   const reminders = which === 'reminders';
+  const next = NEXT_TO[which];
   const lines = [
     {
       words: reminders ? AUTOMATIC.remindersLine : AUTOMATIC.beforeLine,
-      act: AUTOMATIC.preview,
+      act: t('eventMessages.preview'),
+      id: 'preview',
     },
-    { words: reminders ? AUTOMATIC.remindersBy : AUTOMATIC.beforeBy, act: AUTOMATIC.channels },
+    {
+      words: reminders ? AUTOMATIC.remindersBy : AUTOMATIC.beforeBy,
+      act: AUTOMATIC.channels,
+      id: 'channels',
+    },
   ];
 
   return (
@@ -163,7 +171,7 @@ function AutomaticMessage({
         )}
       </View>
       {lines.map((line) => (
-        <View key={line.act} style={styles.messageLine}>
+        <View key={line.id} style={styles.messageLine}>
           <Words size={15} line={1.4} ink={INK2} accessible style={styles.grow}>
             {line.words}
           </Words>
@@ -173,7 +181,7 @@ function AutomaticMessage({
             chevron
             onPress={() => onElse(line.act)}
             style={styles.act}
-            testID={`demo.write.automatic.${which}.${line.act.toLowerCase()}`}
+            testID={`demo.write.automatic.${which}.${line.id}`}
           />
         </View>
       ))}
@@ -182,7 +190,10 @@ function AutomaticMessage({
           <MessageGlyph name="clock" size={clock} ink={INK2} weight={2} />
         </AtFirstLine>
         <Words size={13.5} line={1.4} ink={INK2} figures accessible style={styles.grow}>
-          {t('eventMessages.automatic.next', NEXT_TO[which])}
+          {t('eventMessages.automatic.next', {
+            count: next.count,
+            date: laterDate(speech, next.at),
+          })}
         </Words>
       </View>
     </Card>

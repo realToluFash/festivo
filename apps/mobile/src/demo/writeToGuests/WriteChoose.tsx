@@ -16,7 +16,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
-import { Between, ErrorLine, LinkButton, TickBox } from './WriteParts.tsx';
+import { Between, ErrorLine, FieldHint, LinkButton, TickBox } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { guestCount } from './writeLines.ts';
 import { type Person, found, toggled, withPages } from './writeRules.ts';
@@ -172,7 +172,7 @@ function Search({ typed, onTyped }: { typed: string; onTyped: (typed: string) =>
   const field = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const watch = useFocusedFieldWatch(box);
-  const scale = Math.min(useTextScale(), 1.6);
+  const size = 17 * Math.min(useTextScale(), 1.6);
 
   return (
     <View
@@ -182,22 +182,23 @@ function Search({ typed, onTyped }: { typed: string; onTyped: (typed: string) =>
       accessibilityRole="search"
     >
       <Glyph name="search" size={20} ink={INK2} weight={2.2} />
-      <TextField
-        ref={field}
-        value={typed}
-        onChangeText={onTyped}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder={t('eventMessages.find')}
-        placeholderTextColor={INK2}
-        autoCorrect={false}
-        autoCapitalize="none"
-        returnKeyType="search"
-        allowFontScaling={false}
-        style={[styles.searchField, { fontSize: 17 * scale }]}
-        accessibilityLabel={t('eventMessages.find')}
-        testID="demo.write.choose.search"
-      />
+      <View style={styles.grow}>
+        {typed === '' && <FieldHint size={size} ink={INK2} words={t('eventMessages.find')} />}
+        <TextField
+          ref={field}
+          value={typed}
+          onChangeText={onTyped}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          allowFontScaling={false}
+          style={[styles.searchField, { fontSize: size }]}
+          accessibilityLabel={t('eventMessages.find')}
+          testID="demo.write.choose.search"
+        />
+      </View>
       {typed !== '' && (
         <Pressable
           onPress={() => {
@@ -227,6 +228,7 @@ const styles = StyleSheet.create({
   counts: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 },
   countsStacked: { flexDirection: 'column', gap: 2 },
   search: {
+    flexShrink: 0,
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
@@ -239,7 +241,6 @@ const styles = StyleSheet.create({
   },
   searchFocused: { borderColor: tokens.colorAccent },
   searchField: {
-    flex: 1,
     minHeight: 45,
     paddingVertical: 0,
     paddingHorizontal: 0,

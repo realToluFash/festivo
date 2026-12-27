@@ -27,7 +27,14 @@ import {
   planOf,
 } from './writeRules.ts';
 import { ADDED, CHOSEN, NOW, SAVED, TITLE, WIRE, byName } from './writeSample.ts';
-import { type Language, LANGUAGES, NOTICE_WORDS, STORY_WORDS, speechIn } from './writeWords.ts';
+import {
+  type Language,
+  LANGUAGES,
+  NOTICE_WORDS,
+  STORY_WORDS,
+  speechIn,
+  story,
+} from './writeWords.ts';
 
 const NB = '\u00a0';
 const EVENT = byName(ADDED);
@@ -70,7 +77,7 @@ describe('the words', () => {
 
   it('picks the plural of none, one, two and a million', () => {
     const at = (language: Language) =>
-      [0, 1, 2, 1_000_000].map((count) => speechIn(language).t('writing.sendTo', { count }));
+      [0, 1, 2, 1_000_000].map((count) => story(speechIn(language).t, 'sendTo', { count }));
 
     expect(at('en')).toEqual([
       'Send to 0 guests',

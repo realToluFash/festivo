@@ -15,6 +15,7 @@ import { MessageWords } from './WriteWords.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
 import { goesLines, headLine, laterTime, titleOr } from './writeLines.ts';
 import { WRITER } from './writeSample.ts';
+import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SECONDS = 10;
@@ -37,6 +38,7 @@ export function MessagePage({
   const speech = useSpeech();
   const { t } = speech;
   const phone = useShellLayout() === 'phone';
+  const stacked = useStacked();
   const { state, written } = message;
   const head = headLine(speech, message, flow.saved);
 
@@ -66,7 +68,7 @@ export function MessagePage({
       <View
         style={[
           styles.bubble,
-          !phone && styles.bubblePad,
+          !phone && !stacked && styles.bubblePad,
           state === 'sent' ? styles.bubbleSent : styles.bubbleWaits,
         ]}
       >
@@ -142,7 +144,7 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
           {words}
         </Words>
         <Words size={13} line={1.4} ink={INK2} accessible>
-          {t('writing.nothingSent')}
+          {story(t, 'nothingSent')}
         </Words>
       </View>
       <WideButton

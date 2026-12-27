@@ -14,7 +14,7 @@ import { laterDate, laterTime, noticeWords, reasonWord } from './writeLines.ts';
 import { greetingOf, paragraphsFor } from './writePreviewed.ts';
 import { type Person, type Previewed, isBlank, previewOf } from './writeRules.ts';
 import { EVENT, ORGANISATION } from './writeSample.ts';
-import { type Say, speechIn } from './writeWords.ts';
+import { type Say, speechIn, story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const HEAD = 'linear-gradient(115deg, #5A3DF0 0%, #8F6DF3 100%)';
@@ -215,7 +215,7 @@ function WhatGoes({ person, what }: { person: Person; what: Previewed }) {
     what.kind === 'pageOnly'
       ? null
       : what.reason === 'noEmail'
-        ? t('writing.noAddress', { name: person.name })
+        ? story(t, 'noAddress', { name: person.name })
         : reasonWord(t, what.reason);
 
   return (
@@ -224,7 +224,7 @@ function WhatGoes({ person, what }: { person: Person; what: Previewed }) {
       <View style={styles.grow}>
         {alone && (
           <Words size={17} line={1.3} weight="semibold" accessible>
-            {t('writing.pageOnlyAlone')}
+            {story(t, 'pageOnlyAlone')}
           </Words>
         )}
         {why != null && (

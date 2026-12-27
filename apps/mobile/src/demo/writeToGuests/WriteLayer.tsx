@@ -37,6 +37,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 
 const DISMISS_PULL = 90;
@@ -290,8 +291,9 @@ const DIALOG = 520;
 const EDGE = 16;
 /** The box's own foot stays in sight under a popover: Insert, Preview and the page's edge. */
 const OVER_TOOLS = 72;
-/** Room a popover keeps above the keys, over its chip if it must: its bar, its field and a few rows. */
+/** Room a popover keeps over its chip if it must, above the keys or at larger text: its bar, its field and a few rows. */
 const TYPED_IN = 340;
+const READ_LARGE = 640;
 
 export type Form = 'page' | 'popover' | 'menu' | 'panel';
 
@@ -307,6 +309,7 @@ function useStand(
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const large = useStacked();
   const top = insets.top + SHEET_TOP + drop;
   if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
   if (layout === 'phone') {
@@ -336,10 +339,12 @@ function useStand(
   }
   const foot = height - Math.max(keys + EDGE, OVER_TOOLS);
   const below = at.y + at.height + 1;
-  const under = keys > 0 ? Math.max(insets.top + EDGE, Math.min(below, foot - TYPED_IN)) : below;
-  const room = Math.min(most, foot - under);
+  const needs = large ? READ_LARGE : keys > 0 ? TYPED_IN : 0;
+  const under = Math.max(insets.top + EDGE, Math.min(below, foot - needs));
+  const room = large ? foot - under : Math.min(most, foot - under);
+  const across = large ? Math.max(POPOVER, width - at.x - EDGE) : POPOVER;
 
-  return [styles.floating, { width: POPOVER, left: at.x, top: under, maxHeight: room }];
+  return [styles.floating, { width: across, left: at.x, top: under, maxHeight: room }];
 }
 
 /** What slides holds its size while the keys move: iOS eases every size the keys change, and would put a sheet still rising back where it began. */

@@ -5,7 +5,6 @@ export const AUTOMATIC = {
   whenLive: 'On when the event goes live.',
   nothingYet: 'Something to tell your guests?',
   rules: 'Delivery rules',
-  preview: 'Preview',
   channels: 'Channels',
   remindersLine: 'Reminders about what’s due',
   beforeLine: 'For guests who are coming',
@@ -52,6 +51,6 @@ export const MOMENTS: readonly Moment[] = [
 
 /** The next one's guests: everybody who owes a reply, and everybody coming. */
 export const NEXT_TO = {
-  reminders: { date: 'Wed 28 Oct', count: 26 },
-  before: { date: 'Wed 4 Nov', count: 64 },
+  reminders: { at: '2026-10-28T10:00:00Z', count: 26 },
+  before: { at: '2026-11-04T10:00:00Z', count: 64 },
 } as const;

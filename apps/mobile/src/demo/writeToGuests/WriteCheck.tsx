@@ -22,6 +22,7 @@ import {
 } from './writeLines.ts';
 import { type PageOnly, excludedFrom, namesShown } from './writeRules.ts';
 import { NAMED_FIRST } from './writeSample.ts';
+import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const WORDS_AT = 48;
@@ -117,7 +118,7 @@ export function CheckSheet({
             accessibilityRole="header"
             style={styles.heading}
           >
-            {t('writing.cannotUndo', { count: check.people })}
+            {story(t, 'cannotUndo', { count: check.people })}
           </Words>
           <Words size={15} line={1.45} ink={INK2} accessible style={styles.explains}>
             {at == null
@@ -145,7 +146,7 @@ export function CheckSheet({
                 accessible
                 style={styles.total}
               >
-                {t('writing.total', { count: check.people })}
+                {story(t, 'total', { count: check.people })}
               </Words>
             </Card>
           )}
@@ -193,7 +194,7 @@ export function CheckSheet({
           )}
           <View style={styles.actions}>
             <WideButton
-              label={t('writing.sendTo', { count: check.people })}
+              label={story(t, 'sendTo', { count: check.people })}
               kind="main"
               tall
               onPress={() => act({ do: 'confirm', at: sentAt, without: null })}

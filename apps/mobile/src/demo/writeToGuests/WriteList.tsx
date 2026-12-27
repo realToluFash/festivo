@@ -31,7 +31,7 @@ import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import type { Say } from './writeWords.ts';
+import { type Say, story } from './writeWords.ts';
 import { totalsOf } from './writeRules.ts';
 import { AUTOMATIC } from './writeTimeline.ts';
 
@@ -140,7 +140,7 @@ export function MessagesList({
   const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
-    ? { label: t('writing.write'), glyph: 'edit' as const }
+    ? { label: story(t, 'write'), glyph: 'edit' as const }
     : { label: t('eventMessages.new'), glyph: 'plus' as const };
 
   useEffect(() => {
@@ -343,7 +343,7 @@ export function MessagesList({
             <StartCard
               live={live}
               line={first}
-              button={t('writing.write')}
+              button={story(t, 'write')}
               glyph="edit"
               sends={sends}
               acts={acts}
@@ -535,7 +535,7 @@ function Row({
             size={17}
             line={1.3}
             weight={bold ? 'semibold' : 'medium'}
-            numberOfLines={stacked ? undefined : 1}
+            numberOfLines={stacked ? undefined : disc === 'coin' ? 2 : 1}
             style={styles.shrink}
           >
             {title}
@@ -689,7 +689,7 @@ export function StartCard({
         accessibilityRole="header"
         style={styles.centredWords}
       >
-        {live ? AUTOMATIC.nothingYet : t('writing.makeLive')}
+        {live ? AUTOMATIC.nothingYet : story(t, 'makeLive')}
       </Words>
       {live && (
         <Words

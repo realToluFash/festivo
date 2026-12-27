@@ -51,6 +51,7 @@ import {
   withoutCondition,
 } from './writeRules.ts';
 import { GROUPS } from './writeSample.ts';
+import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const WORDS_AT = 42;
@@ -222,8 +223,8 @@ export function ToPicker({
                 <PickRow
                   tall
                   on={to.kind === 'filter'}
-                  word={t('writing.filter')}
-                  line={to.kind === 'filter' ? null : t('writing.filterLine')}
+                  word={story(t, 'filter')}
+                  line={to.kind === 'filter' ? null : story(t, 'filterLine')}
                   chevron={to.kind !== 'filter'}
                   onPress={() => {
                     filter(filtered);
@@ -310,7 +311,7 @@ function PickRow({
             )}
           </View>
           {end != null && (
-            <Words size={17} line={1.3} ink={INK2} figures>
+            <Words size={17} line={1.3} ink={INK2} figures style={!stacked && styles.whole}>
               {end}
             </Words>
           )}
@@ -752,6 +753,7 @@ const styles = StyleSheet.create({
   },
   pickTall: { minHeight: 53 },
   tick: { width: 20, marginRight: 0, alignItems: 'center' },
+  whole: { flexShrink: 0 },
   pickWords: {
     flexDirection: 'row',
     alignItems: 'center',

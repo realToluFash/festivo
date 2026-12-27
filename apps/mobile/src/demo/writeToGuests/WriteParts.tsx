@@ -11,6 +11,7 @@ import {
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { Text } from '../../components/Text.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
@@ -378,6 +379,22 @@ export function SheetBar({
 }
 
 /** Between two rows of a card, from the words to the card's own padding. */
+/** What an empty field asks for, on the field's own line: iOS sets its own a few points low once the text grows. */
+export function FieldHint({ size, ink, words }: { size: number; ink: string; words: string }) {
+  return (
+    <View
+      style={styles.fieldHint}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text size={size} maxFontSizeMultiplier={1} numberOfLines={1} style={{ color: ink }}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
   return (
     <View style={{ marginRight: end }}>
@@ -389,6 +406,7 @@ export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
 export { BarWords, Words };
 
 const styles = StyleSheet.create({
+  fieldHint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
   shrink: { flexShrink: 1, minWidth: 0 },
   card: {

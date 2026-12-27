@@ -9,7 +9,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -23,6 +29,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
+import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
@@ -96,6 +103,7 @@ function Page({ state }: { state: StateKey }) {
   const title = useRef<TextHandle>(null);
   const newButton = useRef<ViewInstance>(null);
   const phone = layout === 'phone';
+  const listWidth = useSideListWidth(layout === 'portrait' ? 318 : 330);
   const [box, setBox] = useState({
     opened: 0,
     typing: start.typing && (phone || start.flow.cancelled > 0),
@@ -225,7 +233,7 @@ function Page({ state }: { state: StateKey }) {
             <View style={styles.columns}>
               <View
                 style={[
-                  phone ? styles.fill : styles.list,
+                  phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
                   phone && detail != null && styles.behind,
                 ]}
@@ -250,7 +258,7 @@ function Page({ state }: { state: StateKey }) {
                   {!phone && composing ? (
                     composer
                   ) : !phone && !begun && page.kind === 'list' ? (
-                    <View style={styles.centred}>
+                    <ScrollView contentContainerStyle={styles.centred}>
                       <View style={styles.startCard}>
                         <StartCard
                           live={start.stage === 'planning'}
@@ -261,7 +269,7 @@ function Page({ state }: { state: StateKey }) {
                           acts={acts}
                         />
                       </View>
-                    </View>
+                    </ScrollView>
                   ) : (
                     <Detail key={page.kind === 'message' ? page.id : page.kind}>{detail}</Detail>
                   )}
@@ -391,10 +399,9 @@ function useReturns(
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   columns: { flex: 1, flexDirection: 'row' },
-  list: { width: 330 },
-  listUpright: { width: 318, paddingTop: 8 },
+  listUpright: { paddingTop: 8 },
   behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
   pane: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
-  centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  centred: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   startCard: { width: 400, maxWidth: '100%' },
 });

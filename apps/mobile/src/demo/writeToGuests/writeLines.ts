@@ -27,7 +27,7 @@ import {
   isBlank,
 } from './writeRules.ts';
 import { EVENT, GROUPS } from './writeSample.ts';
-import { type Language, type Say, type Speech, speechIn } from './writeWords.ts';
+import { type Language, type Say, type Speech, noticeWord, speechIn, story } from './writeWords.ts';
 
 export const DOT = ' · ';
 
@@ -82,7 +82,7 @@ export function guestCount(t: Say, count: number): string {
 }
 
 export function totalsLine(t: Say, totals: Totals): string {
-  return `${guestCount(t, totals.guests)}, ${t('writing.people', { count: totals.people })}`;
+  return `${guestCount(t, totals.guests)}, ${story(t, 'people', { count: totals.people })}`;
 }
 
 export function conditionLine(t: Say, condition: Condition): string {
@@ -100,20 +100,19 @@ export function chipWord(t: Say, to: To, saved: readonly Saved[]): string {
   if (to.kind === 'chosen') return t('eventMessages.chooseGuests');
 
   return (
-    (to.kind === 'saved' ? saved.find((one) => one.id === to.id)?.name : null) ??
-    t('writing.filter')
+    (to.kind === 'saved' ? saved.find((one) => one.id === to.id)?.name : null) ?? story(t, 'filter')
   );
 }
 
 /** Who a message is to, in full: a chosen or filtered audience has no name, so it says how many or which conditions. */
 export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
-  if (to.kind === 'chosen') return paused(t('writing.toSelected', { count: new Set(to.ids).size }));
+  if (to.kind === 'chosen') return paused(story(t, 'toSelected', { count: new Set(to.ids).size }));
   if (to.kind === 'filter') {
     const { shown, said } = joined(to.conditions.map((one) => conditionLine(t, one)));
 
     return {
-      shown: t('writing.toMatching', { conditions: shown }),
-      said: t('writing.toMatching', { conditions: said }),
+      shown: story(t, 'toMatching', { conditions: shown }),
+      said: story(t, 'toMatching', { conditions: said }),
     };
   }
 
@@ -137,10 +136,10 @@ function list(locale: string, words: readonly string[]): string {
 }
 
 export function deliveryLine({ t, locale }: Speech, channels: readonly Channel[]): string {
-  if (channels.length === 0) return t('writing.onPage');
+  if (channels.length === 0) return story(t, 'onPage');
   const named = { email: 'Email', sms: 'Sms', whatsapp: 'WhatsApp' } as const;
 
-  return t('writing.onPageWith', {
+  return story(t, 'onPageWith', {
     channels: list(
       locale,
       channelsInOrder(channels).map((one) => t(`eventMessages.answerChannel${named[one]}`)),
@@ -173,14 +172,14 @@ export function plannedLines(
   if (sms && whatsApp)
     return [
       paused(
-        t('writing.byBoth', {
+        story(t, 'byBoth', {
           smsCount: plan.sms.length,
           whatsAppCount: plan.whatsapp.length,
         }),
       ),
       ...(why == null ? [] : [paused(why)]),
     ];
-  const planned = t(sms ? 'writing.bySms' : 'writing.byWhatsApp', {
+  const planned = story(t, sms ? 'bySms' : 'byWhatsApp', {
     count: sms ? plan.sms.length : plan.whatsapp.length,
     total: plan.people,
   });
@@ -189,7 +188,7 @@ export function plannedLines(
 }
 
 export function explanation({ t, locale }: Speech, channels: readonly Channel[], check: Check) {
-  if (check.nobodyYet) return t('writing.onPage');
+  if (check.nobodyYet) return story(t, 'onPage');
   const by = { email: 'byEmail', sms: 'bySms', whatsapp: 'byWhatsApp' } as const;
   const told =
     channels.length === 0
@@ -234,11 +233,11 @@ export function checkRows(
   if (channels.length === 0) return [];
   const pageOnly =
     plan.pageOnly.length > 0
-      ? [counted('page', t('writing.pageOnly', { count: plan.pageOnly.length }), null)]
+      ? [counted('page', story(t, 'pageOnly', { count: plan.pageOnly.length }), null)]
       : [];
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return [
-      counted('email', t('writing.pageAndEmail', { count: plan.email.length }), null),
+      counted('email', story(t, 'pageAndEmail', { count: plan.email.length }), null),
       ...pageOnly,
     ];
   const figure = new Intl.NumberFormat(locale);
@@ -305,7 +304,7 @@ export function creditWords(t: Say, check: Check, channels: readonly Channel[]):
   const waits = [
     whatsAppWaits > 0 ? t('eventMessages.whatsAppHeld', { count: whatsAppWaits }) : null,
     smsWaits > 0 ? t('eventMessages.smsHeld', { count: smsWaits }) : null,
-    check.nobodyYet ? t('writing.nobodyYet') : null,
+    check.nobodyYet ? story(t, 'nobodyYet') : null,
   ].filter((part) => part != null);
 
   return {
@@ -346,7 +345,7 @@ export function goesLines(speech: Speech, at: string, channels: readonly Channel
   const { t } = speech;
 
   return {
-    when: t('writing.goes', { when: goesWhen(speech, at) }),
+    when: story(t, 'goes', { when: goesWhen(speech, at) }),
     then: againLine(t, channels),
   };
 }
@@ -354,7 +353,7 @@ export function goesLines(speech: Speech, at: string, channels: readonly Channel
 export function againLine(t: Say, channels: readonly Channel[]): string {
   return channels.includes('sms') || channels.includes('whatsapp')
     ? t('eventMessages.laterWorkedOut')
-    : t('writing.checksAgain');
+    : story(t, 'checksAgain');
 }
 
 /** Who a message in the list is to. How many were ticked is said in the check alone, as the count stands beside it here. */
@@ -369,11 +368,12 @@ export function headLine({ t, locale }: Speech, message: Message, saved: readonl
   if (state === 'counting') {
     const lead = t('eventMessages.toAudience', { audience: '' }).trim();
     const values = { audience: '', guestCount: guestCount(t, people) };
-    const rest = (key: string) => t(key, values).slice(lead.length).trimStart();
+    const rest = (key: 'counting' | 'countingSaid') =>
+      story(t, key, values).slice(lead.length).trimStart();
 
     return {
-      shown: `${to.shown} ${rest('writing.counting')}`,
-      said: `${to.said}${rest('writing.countingSaid')}`,
+      shown: `${to.shown} ${rest('counting')}`,
+      said: `${to.said}${rest('countingSaid')}`,
     };
   }
   const page =
@@ -416,9 +416,9 @@ export function noticeWords(language: Language, greeting: string, organisation: 
   };
 
   return {
-    subject: t('notice.subject', values),
-    dear: t('notice.dear', values),
-    body: t('notice.body', values),
-    button: t('notice.button'),
+    subject: noticeWord(t, 'subject', values),
+    dear: noticeWord(t, 'dear', values),
+    body: noticeWord(t, 'body', values),
+    button: noticeWord(t, 'button'),
   };
 }
