@@ -15,6 +15,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { breakableEmail } from '../../kit/addressBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
@@ -171,7 +172,7 @@ function GuestRow({
             {person.name}
           </Words>
           <Words size={13} line={1.4} ink={INK2}>
-            {email}
+            {breakableEmail(email)}
           </Words>
         </View>
       </View>

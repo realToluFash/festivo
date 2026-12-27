@@ -30,7 +30,12 @@ import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import {
+  TOLD,
+  VIEWER_LOOKING,
+  shownSample,
+  wentLive,
+} from '../overviewStages/overviewStagesSample.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
@@ -134,6 +139,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const own = useMemo(() => guestsOf(start), [start]);
   const guests = within?.guests ?? own;
   const [stage, setStage] = useState(start.stage);
+  const [told, setTold] = useState(TOLD[TOLD_AT[start.stage]]);
   const [choice, setChoice] = useState(start.choice);
   const [typed, setTyped] = useState(start.typed);
   const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
@@ -152,10 +158,11 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   });
   const [read, setRead] = useState(start.read);
   const [refreshing, setRefreshing] = useState(start.refreshing);
-  const [changedFailed, setChangedFailed] = useState(start.changedFails);
+  const [changed, setChanged] = useState({ fails: start.changedFails, reading: false });
   const [returned, setReturned] = useState<Returned | null>(null);
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ask = useCallback((then?: () => void) => {
     if (answer.current != null) clearTimeout(answer.current);
     answer.current = setTimeout(() => {
@@ -174,9 +181,23 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     else setRead('loading');
     ask(() => moveScreenReaderFocus(title.current));
   };
+  const askChangedAgain = () => {
+    const fails = changed.fails - 1;
+    setChanged({ ...changed, reading: true });
+    changedAnswer.current = setTimeout(() => {
+      if (fails > 0) {
+        setChanged({ fails, reading: false });
+
+        return;
+      }
+      choose('changed');
+      moveScreenReaderFocus(title.current);
+    }, ANSWERS_MS);
+  };
   useEffect(
     () => () => {
       if (answer.current != null) clearTimeout(answer.current);
+      if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     },
     [],
   );
@@ -195,10 +216,11 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const [startView] = useState(view);
   const startAt = rowAt(startView, start.at);
   const [besideStart, setBesideStart] = useState(startAt);
-  const shown = useMemo(() => shownSample(TOLD[TOLD_AT[stage]]), [stage]);
-  const now = useMemo(() => new Date(TOLD[TOLD_AT[stage]].now), [stage]);
+  const shown = useMemo(() => shownSample(told), [told]);
+  const now = useMemo(() => new Date(told.now), [told.now]);
   const live = useMakeLive(null, SENDS_NOTHING, () => {
     setStage('planning');
+    setTold(wentLive);
     tell(WORDS.madeLive);
   });
 
@@ -236,7 +258,8 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     return () => back.remove();
   }, [inHand, close]);
   const choose = (next: Choice) => {
-    setChangedFailed(false);
+    if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
+    setChanged({ fails: 0, reading: false });
     setChoice(next);
     narrow();
   };
@@ -262,7 +285,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     pull,
     titleRef: title,
     returned,
-    onChangedAgain: changedFailed ? () => choose('changed') : null,
+    onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);
       narrow();

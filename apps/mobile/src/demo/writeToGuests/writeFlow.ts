@@ -345,7 +345,7 @@ export function reduce(flow: Flow, act: Act): Flow {
     case 'keep': {
       if (flow.scheduled == null || !maySend(flow.written)) return flow;
       const problem = problemOf(flow);
-      if (problem != null) return { ...flow, problem };
+      if (problem != null) return { ...flow, problem, sheet: null, previewing: false };
       const { written, scheduled } = flow;
 
       return gone(flow, { ...scheduled, written });
