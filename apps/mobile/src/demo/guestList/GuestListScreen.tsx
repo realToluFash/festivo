@@ -1,5 +1,12 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import {
+  BackHandler,
+  Keyboard,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -161,10 +168,20 @@ function Page({ state }: { state: StateKey }) {
     setResets((times) => times + 1);
   };
   const open = guests.find((guest) => guest.id === inHand?.guest) ?? null;
-  const close = () => {
+  const close = useCallback(() => {
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
-  };
+  }, [inHand]);
+  useEffect(() => {
+    if (inHand == null) return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+
+      return true;
+    });
+
+    return () => back.remove();
+  }, [inHand, close]);
   const choose = (next: Choice) => {
     setChangedFailed(false);
     setChoice(next);

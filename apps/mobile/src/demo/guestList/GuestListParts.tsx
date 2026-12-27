@@ -1,10 +1,12 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
+  type StyleProp,
   StyleSheet,
   type TextInputInstance,
   View,
   type ViewInstance,
+  type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
@@ -60,6 +62,51 @@ export const LOOK = {
 } as const;
 
 const SECONDARY = tokens.colorInkSecondary;
+
+/** Drawn over a RowPress: seen, never pressed and never read out, since the press says it all. */
+export const OVER_PRESS = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
+/** A row whose press lies under what it draws, so a fold in the row is a button beside it and not one inside it. */
+export function RowPress({
+  opener,
+  said,
+  selected,
+  onPress,
+  style,
+  testID,
+  children,
+}: {
+  opener: RefObject<ViewInstance | null> | undefined;
+  said: string;
+  selected?: boolean;
+  onPress: () => void;
+  style: StyleProp<ViewStyle>;
+  testID: string;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+
+  return (
+    <View style={[style, pressed && styles.pressed]}>
+      <Pressable
+        ref={opener}
+        onPress={onPress}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        style={StyleSheet.absoluteFill}
+        accessibilityRole="button"
+        accessibilityLabel={said}
+        accessibilityState={selected == null ? {} : { selected }}
+        testID={testID}
+      />
+      {children}
+    </View>
+  );
+}
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   return (

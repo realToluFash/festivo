@@ -1,18 +1,18 @@
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EventBar, EventSidebar, MoreSheet, areaTrack } from '../events/EventFrame.tsx';
+import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import { AREAS, type AreaKey, areaOf } from '../events/EventsSample.ts';
+import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
-import { BarWords, Dots, Mark, type StageGlyph } from '../overviewStages/StageMarks.tsx';
+import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
+import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
@@ -168,7 +168,9 @@ export function GuestListFrame({
           </View>
         </View>
       </View>
-      {layout === 'portrait' && <AreaStrip onArea={onArea} />}
+      {layout === 'portrait' && (
+        <AreaStrip chosen="guests" onArea={onArea} testID="demo.guestList.area" />
+      )}
       {offlineAsOf != null && <OfflineBand asOf={offlineAsOf} side={side} onRetry={onRetry} />}
       <View style={styles.grow}>{children}</View>
       {phone && (
@@ -212,43 +214,6 @@ export function GuestListFrame({
     >
       {page}
     </Landscape>
-  );
-}
-
-const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
-
-function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
-  return (
-    <View style={styles.strip}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.stripRow}
-        accessibilityRole="tablist"
-      >
-        {AREAS.map((area) => {
-          const on = area === 'guests';
-          const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
-
-          return (
-            <Pressable
-              key={area}
-              onPress={() => onArea(areaOf(area) ?? 'guests')}
-              style={[areaTrack.tab, on && styles.stripOn]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={AREA_WORDS[area]}
-              testID={`demo.guestList.area.${area}`}
-            >
-              <Mark name={STRIP_GLYPH[area] ?? AREA_GLYPH[area]} size={18} ink={ink} />
-              <BarWords size={15} weight="semibold" ink={ink}>
-                {AREA_WORDS[area]}
-              </BarWords>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -346,19 +311,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  strip: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: tokens.space5xl,
-    marginBottom: tokens.spaceSm,
-    padding: tokens.spaceXxs,
-    borderRadius: 26,
-    backgroundColor: BOARD.colorTrackStrip,
-    overflow: 'hidden',
-  },
-  stripRow: { alignItems: 'center', gap: tokens.spaceHair },
-  stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
   bandRoom: { paddingBottom: tokens.spaceXs },
   band: {
     minHeight: 44,

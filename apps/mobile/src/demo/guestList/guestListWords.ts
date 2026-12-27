@@ -1,5 +1,5 @@
-import type { Choice, Counts, Guest, Standing, Totals } from './guestListRules.ts';
-import { allergicCompanions } from './guestListRules.ts';
+import type { Choice, Companion, Counts, Guest, Standing, Totals } from './guestListRules.ts';
+import { allergicCompanions, companionName, standingOf } from './guestListRules.ts';
 
 const FIGURES = new Intl.NumberFormat('en');
 
@@ -136,8 +136,14 @@ export function guestOf(host: string): string {
   return `Guest of ${host}`;
 }
 
-export function aloneSaid(name: string, host: string): string {
-  return `${name}. ${STANDING.held}. ${guestOf(host)}. ${WORDS.heldLine} Opens ${host}`;
+/** A companion found by their own name: their guest's row is not there to say the allergy. */
+export function aloneSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
+  const standing = standingOf(guest);
+  const allergies =
+    readsNeeds && companion.allergies.length > 0 ? ` ${companion.allergies.join(', ')}.` : '';
+  const held = standing === 'held' ? ` ${WORDS.heldLine}` : '';
+
+  return `${companionName(guest, companion)}. ${STANDING[standing]}.${allergies} ${guestOf(guest.name)}.${held} Opens ${guest.name}`;
 }
 
 export function offlineWords(asOf: string): string {

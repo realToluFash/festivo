@@ -36,6 +36,14 @@ function guest(name: string): Guest {
   return found;
 }
 
+function aloneSaidOf(host: string, name: string, readsNeeds: boolean): string {
+  const of = guest(host);
+  const companion = of.companions.find((one) => one.name === name);
+  if (companion == null) throw new Error(`${name} is not with ${host}`);
+
+  return aloneSaid(of, companion, readsNeeds);
+}
+
 describe('the top line', () => {
   it('gives both totals, then the guests still to invite', () => {
     expect(totalsWords(totals)).toBe('1,000 guests, 1,186 people');
@@ -112,8 +120,17 @@ describe('a fold’s words', () => {
   });
 
   it('says a companion found alone, and whose guest they are', () => {
-    expect(aloneSaid('Adanna Nwosu', 'Dr Emeka Nwosu')).toBe(
+    expect(aloneSaidOf('Dr Emeka Nwosu', 'Adanna Nwosu', true)).toBe(
       'Adanna Nwosu. Held. Guest of Dr Emeka Nwosu. Comes only if their host accepts. Opens Dr Emeka Nwosu',
+    );
+  });
+
+  it('says the allergies of a companion found alone, to a member who reads needs', () => {
+    expect(aloneSaidOf('Jamal Idris', 'Layla Idris', true)).toBe(
+      'Layla Idris. Coming. Milk. Guest of Jamal Idris. Opens Jamal Idris',
+    );
+    expect(aloneSaidOf('Jamal Idris', 'Layla Idris', false)).toBe(
+      'Layla Idris. Coming. Guest of Jamal Idris. Opens Jamal Idris',
     );
   });
 });

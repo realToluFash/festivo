@@ -128,6 +128,7 @@ export function GuestStandIn({
             const on = marked === companion.id;
             const name = companionName(guest, companion);
             const standing = standingOf(guest);
+            const allergic = caps.readsNeeds && companion.allergies.length > 0;
 
             return (
               <View key={companion.id}>
@@ -135,7 +136,7 @@ export function GuestStandIn({
                 <View
                   style={[styles.line, on && styles.marked]}
                   accessible
-                  accessibilityLabel={`${name}. ${STANDING[standing]}.${held ? ` ${WORDS.heldLine}` : ''}`}
+                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${companion.allergies.join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
                   accessibilityState={{ selected: on }}
                   testID={`demo.guestList.page.companion.${companion.id}`}
                 >
@@ -144,7 +145,7 @@ export function GuestStandIn({
                     <Words size={17} weight={on ? 'semibold' : 'regular'}>
                       {name}
                     </Words>
-                    {caps.readsNeeds && companion.allergies.length > 0 && (
+                    {allergic && (
                       <View style={styles.lineChips}>
                         {companion.allergies.map((allergy) => (
                           <AllergyChip key={allergy} word={allergy} />
@@ -184,6 +185,14 @@ export function MessageStandIn({
 }) {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (open) {
+      setTitle('');
+      setMessage('');
+    }
+  }
 
   return (
     <Sheet

@@ -25,7 +25,9 @@ import {
   LOOK,
   NeedTag,
   NoMatch,
+  OVER_PRESS,
   ReminderButton,
+  RowPress,
   SearchField,
   StatusWord,
   Summary,
@@ -42,7 +44,7 @@ import {
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import { COLUMNS, STANDING, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -52,6 +54,8 @@ const PIN_FOOT = 10;
 const PINNED = PIN_TOP + SEARCH + PIN_FOOT;
 const NAMES = 44;
 const SIDE = tokens.space5xl;
+
+const BESIDE_PRESS = { pointerEvents: 'box-none' } as const;
 
 type Column = keyof typeof COLUMNS;
 
@@ -72,15 +76,24 @@ function sharesOf(
 function Cell({
   share,
   first = false,
+  overPress = false,
   children,
 }: {
   share: number | undefined;
   first?: boolean;
+  overPress?: boolean;
   children?: React.ReactNode;
 }) {
   if (share == null) return null;
 
-  return <View style={[styles.cell, first && styles.cellFirst, { flex: share }]}>{children}</View>;
+  return (
+    <View
+      style={[styles.cell, first && styles.cellFirst, { flex: share }]}
+      {...(overPress ? OVER_PRESS : BESIDE_PRESS)}
+    >
+      {children}
+    </View>
+  );
 }
 
 function Names({ shares }: { shares: Partial<Record<Column, number>> }) {
@@ -133,15 +146,14 @@ function TableRow({
       testID={`demo.guestList.row.${guest.id}`}
     >
       {row.own && (
-        <Pressable
-          ref={pressable}
+        <RowPress
+          opener={pressable}
+          said={guestSaid(guest, caps.readsNeeds, true)}
           onPress={() => onOpen(guest, null)}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={guestSaid(guest, caps.readsNeeds, true)}
+          style={styles.row}
           testID={`demo.guestList.guest.${guest.id}`}
         >
-          <Cell share={shares.name} first>
+          <Cell share={shares.name} first overPress>
             <View style={styles.who}>
               <Avatar name={guest.name} />
               <Words size={17} style={styles.grow}>
@@ -149,17 +161,17 @@ function TableRow({
               </Words>
             </View>
           </Cell>
-          <Cell share={shares.status}>
+          <Cell share={shares.status} overPress>
             <StatusWord standing={stateOf(guest)} />
           </Cell>
-          <Cell share={shares.group}>
+          <Cell share={shares.group} overPress>
             {guest.group != null && (
               <Words size={15} line={1.35}>
                 {guest.group}
               </Words>
             )}
           </Cell>
-          <Cell share={shares.needs}>
+          <Cell share={shares.needs} overPress>
             <View style={styles.needs}>
               {guest.allergies.map((allergy) => (
                 <AllergyChip key={allergy} word={allergy} />
@@ -171,7 +183,7 @@ function TableRow({
           </Cell>
           <Cell share={shares.companions}>
             {caps.folds && guest.companions.length > 0 && (
-              <View style={styles.foldCell}>
+              <View style={styles.foldCell} pointerEvents="box-none">
                 <Fold
                   guest={guest}
                   open={open}
@@ -182,7 +194,7 @@ function TableRow({
               </View>
             )}
           </Cell>
-        </Pressable>
+        </RowPress>
       )}
       {shown.map((companion) => {
         const name = companionName(guest, companion);
@@ -201,9 +213,7 @@ function TableRow({
             accessibilityLabel={
               row.own
                 ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
-                : held
-                  ? aloneSaid(name, guest.name)
-                  : `${name}. ${STANDING[standingOf(guest)]}. ${guestOf(guest.name)}. Opens ${guest.name}`
+                : aloneSaid(guest, companion, caps.readsNeeds)
             }
             testID={`demo.guestList.${row.own ? 'companion' : 'alone'}.${companion.id}`}
           >
@@ -287,6 +297,14 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const back = useReturnsToRow(list, placing, props.returned, (guest) =>
     view.rows.findIndex((row) => row.guest.id === guest),
   );
+  const onOpen: ListProps['onOpen'] = (guest, companion) => {
+    starts.onTouched();
+    props.onOpen(guest, companion);
+  };
+  const onFold: ListProps['onFold'] = (row, open) => {
+    starts.onTouched();
+    props.onFold(row, open);
+  };
   const watched = useRef(false);
   const narrowedAt = useRef(props.resets);
   useEffect(() => {
@@ -430,8 +448,8 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             last={index === view.rows.length - 1}
             anchor={item.guest.id === opensAt.key ? target : undefined}
             pressable={item.guest.id === props.returned?.guest ? back : undefined}
-            onOpen={props.onOpen}
-            onFold={props.onFold}
+            onOpen={onOpen}
+            onFold={onFold}
           />
         )}
         refreshControl={<RefreshControl {...props.pull} />}
