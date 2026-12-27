@@ -3649,6 +3649,11 @@
     "unsynced_one": "{{count, number}} offline arrival could not be confirmed as synced",
     "unsynced_other": "{{count, number}} offline arrivals could not be confirmed as synced",
     "unsyncedAsk": "Ask the organiser to check the arrival count.",
+    "refused_one": "{{count, number}} offline arrival was not recorded",
+    "refused_other": "{{count, number}} offline arrivals were not recorded",
+    "refusedWhy_one": "The guest’s details were erased before it could sync. Your other arrivals are not affected.",
+    "refusedWhy_other": "The guests’ details were erased before they could sync. Your other arrivals are not affected.",
+    "gotIt": "Got it",
     "scan": {
       "title": "Scan a code",
       "pointAtCode": "Point at the code",
