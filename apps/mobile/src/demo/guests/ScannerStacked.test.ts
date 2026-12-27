@@ -39,6 +39,22 @@ describe('the demo scanner’s top at the accessibility text sizes (sc-213264, s
     expect(scanner).toMatch(/fits=\{layout === 'portrait' && !stacked\}/u);
   });
 
+  it('scrolls the strip, the warning and the hint on a phone, above the viewfinder', () => {
+    const under =
+      /<ScrollView(?:(?!<\/ScrollView>)[\s\S])*?testID="scan\.stackedUnder"\s*>([\s\S]*?)<\/ScrollView>/u;
+    const scrolled = under.exec(scanner)?.[1] ?? '';
+    expect(scrolled).toMatch(/\{strip\}\s*\{warning\}\s*\{hint != null && [\s\S]*?\{hint\}/u);
+    expect(scanner).toMatch(/phoneUnder: \{ flexGrow: 0, flexShrink: 1, /u);
+  });
+
+  it('keeps a phone’s viewfinder at its least height, clear of the bottom inset', () => {
+    expect(scanner).toMatch(/const phoneFoot = Math\.max\(insets\.bottom, tokens\.spaceMd\);/u);
+    expect(scanner).toMatch(
+      /phoneStacked && \{\s*flexBasis: 0,\s*minHeight: PHONE_FINDER_LEAST \+ tokens\.spaceMd \+ phoneFoot,\s*paddingBottom: phoneFoot,\s*\}/u,
+    );
+    expect(scanner).toMatch(/phoneStackedFinder\(phoneRoom - tokens\.spaceMd - phoneFoot\)/u);
+  });
+
   it('sizes the viewfinder and starts the result under the stacked top', () => {
     expect(scanner).toMatch(/: stacked\s*\? stackedFinder\(height\)\s*: /u);
     expect(scanner).toMatch(/phoneStacked\s*\? phoneStackedFinder\(phoneRoom - /u);

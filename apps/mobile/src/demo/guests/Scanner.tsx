@@ -715,6 +715,7 @@ export function ScannerScreen({
 
   const portrait = layout === 'portrait';
   const phoneStacked = stacked && !portrait;
+  const phoneFoot = Math.max(insets.bottom, tokens.spaceMd);
   return (
     <View
       style={[styles.camera, camera ? null : styles.closed, { paddingTop: insets.top }]}
@@ -774,14 +775,18 @@ export function ScannerScreen({
           style={[
             styles.room,
             stacked && styles.stackedRoom,
-            phoneStacked && { flexBasis: 0, minHeight: PHONE_FINDER_LEAST + 2 * tokens.spaceMd },
+            phoneStacked && {
+              flexBasis: 0,
+              minHeight: PHONE_FINDER_LEAST + tokens.spaceMd + phoneFoot,
+              paddingBottom: phoneFoot,
+            },
           ]}
           onLayout={({ nativeEvent }) => setPhoneRoom(nativeEvent.layout.height)}
         >
           <Viewfinder
             side={
               phoneStacked
-                ? phoneStackedFinder(phoneRoom - 2 * tokens.spaceMd)
+                ? phoneStackedFinder(phoneRoom - tokens.spaceMd - phoneFoot)
                 : stacked
                   ? stackedFinder(height)
                   : portrait
