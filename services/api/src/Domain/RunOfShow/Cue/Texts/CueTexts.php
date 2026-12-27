@@ -71,6 +71,7 @@ final readonly class CueTexts
         private CueCodeCharges $cueCodeCharges,
         private CueTextUses $cueTextUses,
         private CueTextRefusals $cueTextRefusals,
+        private CueTextQueue $cueTextQueue,
         private UsageMeter $usageMeter,
         private UnitPricer $unitPricer,
         private OwnerCues $ownerCues,
@@ -90,10 +91,16 @@ final readonly class CueTexts
         $pending = $this->cueTextNumberRepository->findPendingFor($link);
         $newest = $this->cueTextCodeRepository->findNewestFor($link);
         $texts = null === $on ? [] : Vec\filter($this->cueTextRepository->findFor($on), static fn (CueText $text): bool => null !== $text->getItem());
+        $waiting = null === $on ? [] : $this->cueTextQueue->waiting($on);
         $byItem = [];
 
         foreach ($texts as $text) {
-            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = $text;
+            $wait = $waiting[$text->getId()->toRfc4122()] ?? null;
+            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = match (true) {
+                null === $wait => self::textState($text),
+                $wait['tooLate'] => 'none',
+                default => 'waiting',
+            };
         }
 
         $cues = Vec\map(
@@ -102,7 +109,7 @@ final readonly class CueTexts
                 'id' => $cue['item']->getId()->toRfc4122(),
                 'title' => $cue['item']->getTitle(),
                 'startsAt' => $cue['startsAt']->format(\DATE_ATOM),
-                'text' => self::textState($byItem[$cue['item']->getId()->toRfc4122()] ?? null),
+                'text' => $byItem[$cue['item']->getId()->toRfc4122()] ?? null,
             ],
         );
         $event = $link->getEvent();
@@ -579,10 +586,9 @@ final readonly class CueTexts
             && $code->isSmsFailed();
     }
 
-    private static function textState(?CueText $text): ?string
+    private static function textState(CueText $text): string
     {
         return match (true) {
-            null === $text => null,
             $text->wasSent() => 'sent',
             $text->isOpen() => 'held',
             $text->isUncovered() => 'uncovered',

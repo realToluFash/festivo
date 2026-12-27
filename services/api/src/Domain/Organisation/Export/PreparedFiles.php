@@ -10,6 +10,7 @@ use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Storage\ObjectStore;
 use App\Storage\ReadProgress;
+use AsyncAws\Core\Exception\Exception as StoreException;
 use AsyncAws\S3\Exception\NoSuchKeyException;
 use Psl\Filesystem;
 use Psl\Str;
@@ -18,12 +19,18 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Throwable;
 
 /** How a PreparedFile is written, kept, refused and handed over; neither the file nor its download is ever held in memory whole. */
 final readonly class PreparedFiles
 {
     private const array REFUSED = ['/' => '-', '\\' => '-', ':' => '-', '*' => '-', '?' => '-', '<' => '-', '>' => '-', '|' => '-', '"' => ''];
+
+    /** Inside the 60 seconds deploy/Caddyfile waits for an answer to begin. */
+    private const int FETCH_SECONDS = 50;
+
+    private const int CHUNK = 16 * 1024;
 
     public function __construct(
         private ObjectStore $objectStore,
@@ -121,32 +128,59 @@ final readonly class PreparedFiles
         }
     }
 
-    /** @return iterable<string> the kept file in pieces; asking for it is already refused as expired for a file no longer kept */
-    public function chunks(PreparedFile $file, string $expired): iterable
+    /**
+     * Call before recording the download or sending anything: a store that fails must leave the link usable, never a short file under a 200.
+     *
+     * @return resource
+     */
+    public function fetched(PreparedFile $file, string $expired)
     {
+        $key = $file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.');
+
+        if (0 !== (int) \ini_get('max_execution_time')) {
+            \set_time_limit(self::FETCH_SECONDS);
+        }
+
         try {
-            return $this->objectStore->streamKept($file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.'));
+            return $this->objectStore->fetchKept($key);
         } catch (NoSuchKeyException) {
             throw new ApiException(ErrorCode::ExportExpired, $expired);
+        } catch (StoreException|TransportExceptionInterface $e) {
+            throw new ApiException(ErrorCode::ServiceUnavailable, previous: $e);
         }
     }
 
-    /** @param iterable<string> $chunks */
-    public function response(iterable $chunks, string $contentType, string $name, string $fallback): StreamedResponse
+    /**
+     * @param resource          $file from fetched()
+     * @param ?callable(): void $sent told once the last byte is handed over, and never for a download broken off before it
+     */
+    public function response($file, string $contentType, string $name, string $fallback, ?callable $sent = null): StreamedResponse
     {
-        $response = new StreamedResponse(static function () use ($chunks): void {
+        $size = \fstat($file)['size'] ?? throw new RuntimeException('The prepared file has no size.');
+        $response = new StreamedResponse(static function () use ($file, $sent): void {
             // The request's max_execution_time counts the wait on a slow reader, and would cut the file short under a 200 already sent.
             \set_time_limit(0);
             $output = \fopen('php://output', 'wb') ?: throw new RuntimeException('No output for a prepared file.');
 
-            foreach ($chunks as $chunk) {
+            while (!\feof($file)) {
+                $chunk = \fread($file, self::CHUNK);
+
+                if (false === $chunk) {
+                    throw new RuntimeException('The prepared file could not be read back.');
+                }
+
                 \fwrite($output, $chunk);
                 \flush();
             }
 
             \fclose($output);
+            \fclose($file);
+
+            if (null !== $sent) {
+                $sent();
+            }
         });
-        $response->headers->add(self::headers($contentType, $name, $fallback));
+        $response->headers->add([...self::headers($contentType, $name, $fallback), 'Content-Length' => (string) $size]);
 
         return $response;
     }

@@ -7,7 +7,7 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
+import { FocusedScreen } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -42,7 +42,9 @@ import {
   editorDiscarded,
   editorKept,
   framed,
+  guestWarning,
   guestsMayOpen,
+  notSaved,
   opened,
   partCancelled,
   partChanged,
@@ -58,6 +60,7 @@ import {
   uploadAnswered,
 } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
+import { PartScroll, partSight } from './PartScroll.tsx';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
@@ -98,6 +101,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
       : { flow: first, toast: false };
   });
   const [asLinked] = useState(flow);
+  const [sight] = useState(partSight);
+  const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -169,7 +174,10 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
       putKeysAway();
       change(adjusting);
     },
-    onRemove: () => change(removed),
+    onRemove: () => {
+      putKeysAway();
+      change(removed);
+    },
     onDescribe: (typed) => change((now) => describedAs(now, typed)),
     onGuests: (on) => change((now) => guestsMayOpen(now, on)),
   };
@@ -286,52 +294,25 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         {hidesBody ? (
           <View />
         ) : (
-          <PartScroll phone={device === 'phone'} atEnd={atEnd && flow === asLinked}>
-            <CoverPartBody flow={flow} actions={actions} />
+          <PartScroll
+            phone={device === 'phone'}
+            atEnd={atEnd && flow === asLinked}
+            warning={guestWarning(flow)}
+            broughtRef={brought}
+            failed={notSaved(flow)}
+            noticed={flow.noticed}
+            sight={sight}
+          >
+            <CoverPartBody
+              flow={flow}
+              actions={actions}
+              sight={sight}
+              answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
+            />
           </PartScroll>
         )}
       </FocusedScreen>
     </>
-  );
-}
-
-/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn; after that it stays where it is. */
-function PartScroll({
-  phone,
-  atEnd,
-  children,
-}: {
-  phone: boolean;
-  atEnd: boolean;
-  children: React.ReactNode;
-}) {
-  const insets = useSafeAreaInsets();
-  const sizes = useRef({ box: 0, content: 0 });
-  const [end, setEnd] = useState(0);
-  const foot = phone ? insets.bottom : 0;
-  const measured = (part: Partial<{ box: number; content: number }>) => {
-    sizes.current = { ...sizes.current, ...part };
-    const { box, content } = sizes.current;
-    if (atEnd && box > 0) setEnd(Math.max(0, content - box));
-  };
-
-  return (
-    <View
-      style={[styles.partPage, phone ? styles.fill : styles.sheetFill, { marginBottom: -foot }]}
-      onLayout={(event) => measured({ box: event.nativeEvent.layout.height })}
-    >
-      <FocusedBodyScroll
-        style={styles.partScroll}
-        contentContainerStyle={[styles.partBody, { paddingBottom: 24 + foot }]}
-        contentOffset={{ x: 0, y: end }}
-        onContentSizeChange={(_, height) => measured({ content: height })}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        testID="demo.coverEditor.part.scroll"
-      >
-        {children}
-      </FocusedBodyScroll>
-    </View>
   );
 }
 
@@ -542,11 +523,7 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sheetFill: { flexShrink: 1, minHeight: 0 },
   page: { flex: 1, backgroundColor: LOOK.page },
-  partPage: { backgroundColor: LOOK.page },
-  partScroll: { flexGrow: 1, flexShrink: 1 },
-  partBody: { gap: 16, paddingTop: 8, paddingHorizontal: 20 },
   dimmed: { backgroundColor: tokens.scrimDialog },
   askScrim: {
     alignItems: 'center',

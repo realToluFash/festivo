@@ -28,6 +28,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Every minute (sc-14611): each text due goes, and each correction due (sc-14700), each one a cue no longer needs is given back, a cue that came to the name later is set aside, and every number with nothing left to text for is erased. A text is due when its cue's expected start, as it stands then, is 10 minutes away; none goes while another of the owner's cues is running.
@@ -138,6 +139,7 @@ final readonly class CueTextRun
 
         $running = Iter\any($cues, static fn (array $cue): bool => $cue['running']);
         $texts = $this->cueTextRepository->findFor($number);
+        $waiting = $this->cueTextQueue->waiting($number);
         $known = [];
         $changed = false;
         $sent = 0;
@@ -147,7 +149,7 @@ final readonly class CueTextRun
             $item = $text->getItem();
 
             if (null !== $item) {
-                $known[$item->getId()->toRfc4122()] = true;
+                $known[$item->getId()->toRfc4122()] = $text;
             }
 
             if (!$text->isOpen()) {
@@ -180,11 +182,23 @@ final readonly class CueTextRun
         }
 
         foreach ($texts as $text) {
+            if ($waiting[$text->getId()->toRfc4122()]['queued'] ?? false) {
+                $this->follow($text, $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] ?? null, $now);
+
+                continue;
+            }
+
             $changed = $this->correct($text, $number, $byItem, $running, $name, $now) || $changed;
         }
 
         foreach ($cues as $cue) {
-            if ($cue['running'] || isset($known[$cue['item']->getId()->toRfc4122()])) {
+            $text = $known[$cue['item']->getId()->toRfc4122()] ?? null;
+
+            if (null !== $text && $text->isOpen() && isset($waiting[$text->getId()->toRfc4122()])) {
+                $changed = $this->holdAgain($text, $number) || $changed;
+            }
+
+            if ($cue['running'] || null !== $text) {
                 continue;
             }
 
@@ -199,6 +213,35 @@ final readonly class CueTextRun
         }
 
         return ['sent' => $sent, 'erased' => false];
+    }
+
+    /**
+     * A queued text waiting for credits (sc-201663) gives its cue's start as it moves, until the cue starts, is skipped or leaves the name.
+     *
+     * @param array{item: ScheduleItem, startsAt: DateTimeImmutable, running: bool}|null $cue
+     */
+    private function follow(CueText $text, ?array $cue, DateTimeImmutable $now): void
+    {
+        if (null !== $cue && !$cue['running'] && $this->cueTextQueue->startsAt($text, $cue['startsAt'], $now)) {
+            $text->startMoved();
+        }
+    }
+
+    /** A text whose credits a refund or a reversal took (sc-201663), set aside on others once there are enough: the soonest cue's first. */
+    private function holdAgain(CueText $text, CueTextNumber $number): bool
+    {
+        try {
+            $text->heldAgain($this->setAside($number));
+        } catch (ReservationRefused|Unpriced) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function setAside(CueTextNumber $number): Uuid
+    {
+        return $this->usageMeter->reserve($number->getLink()->getEvent()->getOrganisation()->getId(), $this->cueTextUses->text($number->getChannel() ?? GuestChannel::Texts, $number->getCountryCode()), untilDue: true)->reservationId;
     }
 
     /**
@@ -256,14 +299,12 @@ final readonly class CueTextRun
         }
 
         try {
-            $hold = $this->usageMeter->reserve($number->getLink()->getEvent()->getOrganisation()->getId(), $this->cueTextUses->text($number->getChannel() ?? GuestChannel::Texts, $number->getCountryCode()), untilDue: true);
+            return new CueText($number, $item, $this->setAside($number));
         } catch (ReservationRefused) {
             return new CueText($number, $item, null);
         } catch (Unpriced) {
             return CueText::withoutText($number, $item, $this->clock->now());
         }
-
-        return new CueText($number, $item, $hold->reservationId);
     }
 
     /** An owner left with no items has no link (sc-3896), and its number goes. */

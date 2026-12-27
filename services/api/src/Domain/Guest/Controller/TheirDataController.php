@@ -80,7 +80,7 @@ final readonly class TheirDataController
     {
         $archive = $this->theirDataExports->download($this->organisation($organisationId), $exportId, $this->user());
 
-        return $this->preparedFiles->response($archive->chunks, TheirDataExports::CONTENT_TYPE, $archive->name, 'their-data.zip');
+        return $this->preparedFiles->response($archive->file, TheirDataExports::CONTENT_TYPE, $archive->name, 'their-data.zip');
     }
 
     /** 202 with the page, Erasing… over the records it covers until it has run; refused as an export is. */
