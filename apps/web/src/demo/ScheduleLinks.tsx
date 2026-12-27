@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
-import { CREW_WORDS, crewLinkOf, crewPreviewAt } from './crewLinks.ts';
+import { crewLinkOf, crewPreviewAt } from './crewLinks.ts';
 import {
   CUE_CLOCK,
   type CueLang,
@@ -18,7 +18,7 @@ import {
 import { type CuesStart, HOME_READER, type Item } from './schedule.ts';
 import { useLoad } from './useDataControl.ts';
 import './showOnScreen.css';
-import './crewLinks.css';
+import '../routes/app/events/scheduleLinks.css';
 
 interface Said {
   words: string;
@@ -31,16 +31,15 @@ const SAMPLE_NAME = 'Kemi Adebayo';
 
 function opensOn(start: CuesStart, lang: CueLang): Said | null {
   const t = i18next.getFixedT(lang);
-  const w = CREW_WORDS[lang];
   const name = SAMPLE_NAME;
   const opens: Partial<Record<CuesStart, Said>> = {
     replaced: { words: t('cueLinks.replacedSaid', { name }), copied: true },
     refused: { words: t('cueLinks.copyRefused', { name }), copied: false },
     replaceFailed: { words: t('cueLinks.replaceFailed', { name }), copied: false },
-    crewCopied: { words: w.copied, copied: true },
-    crewReplaced: { words: w.replacedSaid, copied: true },
-    crewRefused: { words: w.copyRefused, copied: false },
-    crewReplaceFailed: { words: w.notReplaced, copied: false },
+    crewCopied: { words: t('crewLink.copied'), copied: true },
+    crewReplaced: { words: t('crewLink.replacedSaid'), copied: true },
+    crewRefused: { words: t('crewLink.copyRefused'), copied: false },
+    crewReplaceFailed: { words: t('crewLink.replaceFailed'), copied: false },
   };
 
   return opens[start] ?? null;
@@ -61,7 +60,6 @@ export function ScheduleLinks({
   const lang = langOf(locale);
   const previewLocale = locale === HOME_READER.locale ? undefined : locale;
   const t = i18next.getFixedT(lang);
-  const w = CREW_WORDS[lang];
   const dialog = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const owners = ownersOf(items);
@@ -136,7 +134,7 @@ export function ScheduleLinks({
       >
         <div className="dialog-heading">
           <h2 id="cl-title" ref={title} tabIndex={-1}>
-            {w.open}
+            {t('scheduleLinks.open')}
           </h2>
         </div>
         {load === 'loading' && (
@@ -154,11 +152,11 @@ export function ScheduleLinks({
         {load === 'loaded' && (
           <section className="cr-section" aria-labelledby={idOf(CREW)}>
             <h3 id={idOf(CREW)} className="cr-heading">
-              {w.crew}
+              {t('crewLink.title')}
             </h3>
             <p id="cr-warning" className="cr-warning">
               <Glyph name="alert" size={18} weight={2.2} />
-              {w.warning}
+              {t('crewLink.warning')}
             </p>
             <div className="ss-rows">
               <div className="ss-row">
@@ -167,11 +165,11 @@ export function ScheduleLinks({
                   <ReplaceAsk
                     id={idOf(CREW)}
                     lang={lang}
-                    title={w.replaceTitle}
-                    body={w.replaceBody}
+                    title={t('crewLink.replaceTitle')}
+                    body={t('crewLink.replaceBody')}
                     keep={keep}
                     onKeep={() => setAsking(null)}
-                    onReplace={() => replace(CREW, w.replacedSaid)}
+                    onReplace={() => replace(CREW, t('crewLink.replacedSaid'))}
                   />
                 ) : (
                   <div className="ss-acts cr-acts">
@@ -179,17 +177,19 @@ export function ScheduleLinks({
                       type="button"
                       className="gs-pill is-secondary"
                       aria-describedby="cr-warning"
-                      onClick={() => copy(CREW, crewLink, w.copied, w.copyRefused)}
+                      onClick={() =>
+                        copy(CREW, crewLink, t('crewLink.copied'), t('crewLink.copyRefused'))
+                      }
                     >
                       <Glyph name="copy" size={16} weight={2.2} />
-                      {w.copy}
+                      {t('crewLink.copy')}
                     </button>
                     <Link
                       className="gs-pill is-secondary"
                       to={crewPreviewAt(previewLocale == null ? '' : `locale=${previewLocale}`)}
                     >
                       <Glyph name="eye" size={16} weight={2.2} />
-                      {w.preview}
+                      {t('crewLink.preview')}
                     </Link>
                     <button
                       type="button"
@@ -197,7 +197,7 @@ export function ScheduleLinks({
                       className="gs-pill is-secondary"
                       onClick={() => ask(CREW)}
                     >
-                      {w.replace}
+                      {t('cueLinks.replace')}
                     </button>
                   </div>
                 )}
@@ -283,8 +283,8 @@ export function ScheduleLinks({
         <div className="cr-foot">
           <div className="ss-status cr-status">
             <p className={saidClass(load, said)} role="status">
-              {load === 'loading' && w.loading}
-              {load === 'failed' && w.notLoaded}
+              {load === 'loading' && t('scheduleLinks.loading')}
+              {load === 'failed' && t('scheduleLinks.failed')}
               {load === 'loaded' && said != null && (
                 <>
                   {said.copied && <Glyph name="tick" size={17} weight={2.6} />}
