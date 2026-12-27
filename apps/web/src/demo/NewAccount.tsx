@@ -9,7 +9,9 @@ import { NEW_ORG } from './createOrg.ts';
 import { NO_TEXT, US_NUMBER, closedCountry, codeCase, isCodeCase } from './numberNoText.ts';
 import { useWhatsAppFails } from './useWhatsAppFails.ts';
 import './numberNoText.css';
-import { legalPath, legalWords } from './legal.ts';
+import en from '../i18n/locales/en.json';
+import { ExternalMark } from './ExternalMark.tsx';
+import { legalPath } from './legal.ts';
 import { ManagedBanner } from './managed.tsx';
 import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
@@ -274,9 +276,16 @@ function CreateAccount({ state, flow }: { state: string; flow: Flow }) {
           />
         </div>
 
-        <Link className="link-button demo-form-privacy" to={legalPath('privacy')}>
-          {legalWords('en').privacy}
-        </Link>
+        <a
+          className="link-button demo-form-privacy"
+          href={legalPath('privacy')}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={en.legal.privacyNewTab}
+        >
+          {en.legal.privacy}
+          <ExternalMark />
+        </a>
 
         <button
           className="button button-primary demo-wide"

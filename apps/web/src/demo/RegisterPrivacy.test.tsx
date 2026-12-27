@@ -7,6 +7,7 @@ import { routes } from '../routes/index.tsx';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
+const PRIVACY = 'Privacy, opens in a new tab';
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
@@ -22,7 +23,7 @@ async function open(state: string) {
 }
 
 const form = () => screen.getByLabelText('Full name').closest('form')!;
-const privacy = () => within(form()).getByRole('link', { name: 'Privacy' });
+const privacy = () => within(form()).getByRole('link', { name: PRIVACY });
 const submit = () => within(form()).getByRole('button', { name: 'Create account' });
 
 describe('Privacy on Create your account (sc-23907)', () => {
@@ -45,15 +46,45 @@ describe('Privacy on Create your account (sc-23907)', () => {
     expect(privacy().nextElementSibling).toBe(submit());
   });
 
-  it('opens the notice in the same tab, and the footer keeps its own link', async () => {
-    const router = await open('');
+  it('says it opens a new tab, in its name and by its mark', async () => {
+    await open('');
+
+    expect(privacy().textContent).toBe('Privacy');
+    expect(privacy().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('opens the notice in a new tab with no opener and no referrer, and the footer keeps its own link', async () => {
+    await open('');
     const footer = within(screen.getByRole('contentinfo'));
 
-    expect(footer.getByRole('link', { name: 'Privacy' })).toBeDefined();
-    expect(privacy().getAttribute('target')).toBeNull();
+    expect(privacy().getAttribute('href')).toBe('/demo/privacy');
+    expect(privacy().getAttribute('target')).toBe('_blank');
+    expect(privacy().getAttribute('rel')).toBe('noopener noreferrer');
+    expect(footer.getByRole('link', { name: 'Privacy' }).getAttribute('target')).toBeNull();
+  });
 
+  it('keeps what was typed, and checks and sends nothing', async () => {
+    const router = await open('');
+    const name = screen.getByLabelText('Full name') as HTMLInputElement;
+
+    fireEvent.change(name, { target: { value: 'Kemi Adebayo' } });
     fireEvent.click(privacy());
-    await screen.findByRole('heading', { level: 1, name: 'Privacy notice' });
-    expect(router.state.location.pathname).toBe('/demo/privacy');
+
+    expect(name.value).toBe('Kemi Adebayo');
+    expect(name.getAttribute('aria-invalid')).toBe('false');
+    expect(submit().getAttribute('aria-busy')).toBe('false');
+    expect(router.state.location.search).toBe('?page=register');
+  });
+
+  it('keeps the entries and the errors a check left', async () => {
+    await open('');
+    const name = screen.getByLabelText('Full name') as HTMLInputElement;
+
+    fireEvent.change(name, { target: { value: 'Kemi Adebayo' } });
+    fireEvent.click(submit());
+    fireEvent.click(privacy());
+
+    expect(name.value).toBe('Kemi Adebayo');
+    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
   });
 });
