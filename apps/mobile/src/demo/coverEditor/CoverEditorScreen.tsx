@@ -9,6 +9,7 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
@@ -16,6 +17,7 @@ import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
@@ -346,6 +348,7 @@ function EventPage({
   onElse: () => void;
 }) {
   const shell = useShell();
+  const insets = useSafeAreaInsets();
   const now = useMemo(() => new Date(NOW), []);
   const event = useMemo(() => {
     const wedding = sampleEvent('evt-wed-4');
@@ -369,29 +372,45 @@ function EventPage({
   };
 
   return (
-    <EventFrame
-      event={event}
-      now={now}
-      area="overview"
-      onArea={onArea}
-      more={more}
-      onMore={onMore}
-      fill
-      toast={toast ? { words: W.saved, onClose: onToastClose } : null}
-      phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
-    >
-      <View style={styles.page}>
-        <AboutPage
-          saved={flow.saved}
+    <View style={styles.fill}>
+      <EventFrame
+        event={event}
+        now={now}
+        area="overview"
+        onArea={onArea}
+        more={more}
+        onMore={onMore}
+        fill
+        phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
+      >
+        <View style={styles.page}>
+          <AboutPage
+            saved={flow.saved}
+            wide={device !== 'phone'}
+            atEnd={atEnd}
+            coverRow={coverRow}
+            onCover={onCover}
+            onBack={toEvent}
+            onElse={onElse}
+          />
+        </View>
+      </EventFrame>
+      {toast && (
+        <StageToast
+          words={W.saved}
+          good
+          onUndo={null}
+          onClose={onToastClose}
+          onHeight={() => undefined}
+          bottom={
+            device === 'phone'
+              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
+              : Math.max(insets.bottom, tokens.space3xl)
+          }
           wide={device !== 'phone'}
-          atEnd={atEnd}
-          coverRow={coverRow}
-          onCover={onCover}
-          onBack={toEvent}
-          onElse={onElse}
         />
-      </View>
-    </EventFrame>
+      )}
+    </View>
   );
 }
 
