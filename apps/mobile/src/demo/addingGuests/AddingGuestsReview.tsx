@@ -25,9 +25,10 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { NextButton, WholeLine, useReviewColumn } from './AddingGuestsColumn.tsx';
+import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
@@ -379,6 +380,7 @@ function Opening({
             kind="fail"
             words={t(trouble === 'offline' ? 'guestList.offlineRefused' : 'guestList.notAdded')}
             answer={answer}
+            whole
             testID="demo.addingGuests.review.trouble"
           />
           <View style={styles.kept}>
@@ -398,6 +400,7 @@ function Opening({
               : story(t, 'noRetry')
           }
           answer={answer}
+          whole
           testID="demo.addingGuests.review.unconfirmed"
         />
       )}

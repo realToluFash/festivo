@@ -20,7 +20,8 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { NextButton, WholeLine } from './AddingGuestsColumn.tsx';
+import { WholeLine } from '../WholeLine.tsx';
+import { NextButton } from './AddingGuestsColumn.tsx';
 import {
   Box,
   Card,
@@ -287,7 +288,7 @@ function Heading({ one, count, heading }: RowProps & { heading?: RefObject<TextH
   ].filter((part) => part != null);
 
   return (
-    <View style={styles.headingWords}>
+    <View style={[styles.headingWords, useStacked() && styles.headingWhole]}>
       <Words
         ref={heading ?? null}
         size={13}
@@ -404,31 +405,33 @@ function OpenRow(
 
   return (
     <View style={styles.open}>
-      <View style={styles.heading}>
+      <View style={[styles.heading, stacked && styles.headingWraps]}>
         <Heading {...props} heading={heading} />
-        <LinkButton
-          label={t('guestList.remove')}
-          spoken={removeWords(t, removal)}
-          onPress={() => actions.onRemove(row.key)}
-          testID={`${id}.remove`}
-        />
-        {match == null && !fix && (
-          <Pressable
-            onPress={() => change({ open: false })}
-            hitSlop={{ top: 0, bottom: 0, left: 8, right: 12 }}
-            style={({ pressed }) => [styles.shutBy, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('fromContacts.rowSays', {
-              name: row.name.trim(),
-              index: place,
-              count: props.count,
-            })}
-            accessibilityState={{ expanded: true }}
-            testID={`${id}.close`}
-          >
-            <Glyph name="up" size={chevron} ink={tokens.colorInkTertiary} weight={2.2} />
-          </Pressable>
-        )}
+        <View style={styles.headingEnd}>
+          <LinkButton
+            label={t('guestList.remove')}
+            spoken={removeWords(t, removal)}
+            onPress={() => actions.onRemove(row.key)}
+            testID={`${id}.remove`}
+          />
+          {match == null && !fix && (
+            <Pressable
+              onPress={() => change({ open: false })}
+              hitSlop={{ top: 0, bottom: 0, left: 8, right: 12 }}
+              style={({ pressed }) => [styles.shutBy, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t('fromContacts.rowSays', {
+                name: row.name.trim(),
+                index: place,
+                count: props.count,
+              })}
+              accessibilityState={{ expanded: true }}
+              testID={`${id}.close`}
+            >
+              <Glyph name="up" size={chevron} ink={tokens.colorInkTertiary} weight={2.2} />
+            </Pressable>
+          )}
+        </View>
       </View>
       {match != null && (
         <View style={styles.match}>
@@ -607,8 +610,12 @@ const styles = StyleSheet.create({
   placesUnder: { alignSelf: 'flex-start', marginTop: 6 },
   open: { paddingHorizontal: 15, paddingTop: 2, paddingBottom: 15 },
   heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headingWraps: { flexWrap: 'wrap', rowGap: 0 },
+  headingEnd: { flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' },
   headingWords: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
     minWidth: 0,
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -616,6 +623,8 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
+  // It must not shrink: Yoga takes an only child that grows and shrinks as 0 wide, and then nothing wraps.
+  headingWhole: { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%' },
   shutBy: { minHeight: 44, justifyContent: 'center', marginLeft: 10 },
   match: { gap: 4, paddingBottom: 6 },
   entries: { gap: 4 },

@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -6,15 +6,11 @@ import {
   StyleSheet,
   View,
   type ViewStyle,
-  useWindowDimensions,
 } from 'react-native';
 
-import type { TextHandle } from '../../components/Text.tsx';
-import { WholeWords } from '../../components/Title.tsx';
-import type { WeightName } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
-import { Mark, PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Mark, PillWords, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { useSheetRoom } from './AddingGuestsLayer.tsx';
 import { inOneColumn } from './addingGuestsRules.ts';
 import { story } from './addingGuestsWords.ts';
@@ -38,55 +34,6 @@ export function useReviewColumn(bar: ReactNode, foot: ReactNode) {
       </View>
     ),
   };
-}
-
-/** Every word whole: where the longest is wider than the line, all of it is drawn at the largest size that word fits, and never under `least`. */
-export function WholeLine({
-  size,
-  least = size,
-  weight = 'regular',
-  ink = tokens.colorInk,
-  figures = false,
-  style,
-  ref,
-  children,
-}: {
-  size: number;
-  least?: number;
-  weight?: WeightName;
-  ink?: string;
-  figures?: boolean;
-  style?: StyleProp<ViewStyle>;
-  ref?: RefObject<TextHandle | null>;
-  children: string;
-}) {
-  const { fontScale } = useWindowDimensions();
-  const [room, setRoom] = useState(0);
-  const start = size * fontScale;
-
-  return (
-    <View style={style} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      {start <= least ? (
-        <Words {...(ref == null ? {} : { ref })} {...{ size, weight, ink, figures }} accessible>
-          {children}
-        </Words>
-      ) : (
-        <WholeWords
-          {...(ref == null ? {} : { ref })}
-          size={least}
-          start={start}
-          room={room}
-          titleStart
-          line={1.3}
-          weight={weight}
-          accessible
-          style={[{ color: ink }, figures && styles.figures]}
-        >
-          {children}
-        </WholeWords>
-      )}
-    </View>
-  );
 }
 
 export function NextButton({
@@ -119,7 +66,6 @@ export function NextButton({
 
 const styles = StyleSheet.create({
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
-  figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   next: {
     minHeight: 44,

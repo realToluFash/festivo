@@ -22,6 +22,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -227,6 +228,7 @@ export function Notice({
   wordsRef,
   answer,
   quiet = false,
+  whole = false,
   testID,
 }: {
   kind: NoticeKind;
@@ -238,9 +240,12 @@ export function Notice({
   answer?: unknown;
   /** Already heard, and only drawn again: it is not read out and takes no focus. */
   quiet?: boolean;
+  /** At the largest text its words step down rather than break inside one. */
+  whole?: boolean;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
+  const Line = whole ? WholeLine : Words;
   const [deep] = JEWELS[jewel];
   const said = title == null ? words : `${title}. ${words}`;
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
@@ -258,11 +263,11 @@ export function Notice({
       </View>
       <View ref={wordsRef} style={styles.noticeWords}>
         {title != null && (
-          <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
+          <Line size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
             {title}
-          </Words>
+          </Line>
         )}
-        <Words
+        <Line
           ref={read}
           size={NOTICE_TEXT}
           line={NOTICE_LINE}
@@ -272,7 +277,7 @@ export function Notice({
           style={title != null && styles.underTitle}
         >
           {words}
-        </Words>
+        </Line>
         {actions != null && (
           <View style={styles.noticeActions}>
             {actions.map((action) => (

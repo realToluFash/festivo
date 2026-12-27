@@ -100,9 +100,9 @@ vi.mock('./AddingGuestsLayer.tsx', () => ({
     return <div data-testid="body">{children}</div>;
   },
 }));
+vi.mock('../WholeLine.tsx', () => ({ WholeLine: Drawn }));
 vi.mock('./AddingGuestsColumn.tsx', () => ({
   useReviewColumn: () => ({ column: seen.column, measure: null }),
-  WholeLine: Drawn,
   NextButton: ({ onPress, testID }: { onPress: () => void; testID: string }) => (
     <button data-testid={testID} onClick={onPress} />
   ),
