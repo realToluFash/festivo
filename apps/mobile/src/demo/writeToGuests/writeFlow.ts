@@ -111,6 +111,10 @@ export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 
   };
 }
 
+export function nextSavedId(flow: Flow): string {
+  return `saved-${flow.made + 1}`;
+}
+
 export function hasWords(written: Written): boolean {
   return !isBlank(written.title) || !isBlank(written.wire);
 }
@@ -336,7 +340,7 @@ export function reduce(flow: Flow, act: Act): Flow {
     }
     case 'edit':
       return flow.page.kind === 'compose'
-        ? { ...flow, sheet: null, refused: false }
+        ? { ...flow, sheet: null, previewing: false, refused: false }
         : { ...flow, sheet: null, refused: false, written: FRESH, scheduled: null };
     case 'keep': {
       if (flow.scheduled == null || !maySend(flow.written)) return flow;
@@ -379,7 +383,7 @@ export function reduce(flow: Flow, act: Act): Flow {
       return {
         ...flow,
         saved: [...flow.saved, { id: act.id, name: act.name, conditions: act.conditions }],
-        written: { ...flow.written, to: { kind: 'saved', id: act.id } },
+        made: flow.made + 1,
       };
     case 'rename':
       return {

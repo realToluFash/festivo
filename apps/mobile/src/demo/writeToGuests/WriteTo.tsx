@@ -23,8 +23,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { ReplyMark } from '../guestList/GuestListParts.tsx';
 import { Chevron, Dots, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { ChooseGuests } from './WriteChoose.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { ChooseGuests } from './WriteChoose.tsx';
 import { type BodyHandle, LayerBody, Over, type Spot } from './WriteLayer.tsx';
 import {
   BarPill,
@@ -36,7 +36,7 @@ import {
   WideButton,
 } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import type { Act, Flow } from './writeFlow.ts';
+import { type Act, type Flow, nextSavedId } from './writeFlow.ts';
 import { conditionLine, conditionsOfSaved, guestCount, presetWord } from './writeLines.ts';
 import {
   type Condition,
@@ -197,7 +197,7 @@ export function ToPicker({
           >
             <View style={[styles.cards, phone ? styles.cardsPhone : styles.cardsPad]}>
               {saved.length > 0 && (
-                <SavedCard flow={flow} act={act} to={to} onPick={pickOne} onGone={keep} />
+                <SavedCard flow={flow} act={act} to={to} onPick={pickOne} onGone={filter} />
               )}
               <Card style={styles.clipped}>
                 {(['all', ...STANDINGS] as const).map((preset, index) => (
@@ -251,7 +251,7 @@ export function ToPicker({
               act={act}
               conditions={to.conditions}
               matches={matches}
-              onSaved={setPicked}
+              onSaved={keep}
               bottom={phone ? bottom : 0}
             />
           )}
@@ -337,7 +337,7 @@ function SavedCard({
   to: To;
   onPick: (to: To) => void;
   /** The message was to an audience just deleted: it keeps that audience's conditions. */
-  onGone: (to: To) => void;
+  onGone: (conditions: readonly Condition[]) => void;
 }) {
   const { t, locale } = useSpeech();
   const { tell } = useShell();
@@ -358,8 +358,7 @@ function SavedCard({
   };
   const forget = (one: Saved) => {
     setOpen(null);
-    if (sameTo(to, { kind: 'saved', id: one.id }))
-      onGone({ kind: 'filter', conditions: conditionsOf(to, flow.saved) });
+    if (sameTo(to, { kind: 'saved', id: one.id })) onGone(conditionsOf(to, flow.saved));
     act({ do: 'forget', id: one.id });
     tell(t('eventMessages.deletedSaid', { name: one.name }));
   };
@@ -648,7 +647,7 @@ function FilterFoot({
       setProblem(nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction));
       return;
     }
-    const id = `saved-${flow.saved.length + 1}`;
+    const id = nextSavedId(flow);
     const kept = (name ?? '').trim();
     act({
       do: 'save',

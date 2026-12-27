@@ -8,6 +8,7 @@ import {
   checkFor,
   heldNotices,
   maySend,
+  nextSavedId,
   problemOf,
   reduce,
   startFlow,
@@ -286,6 +287,31 @@ describe('a scheduled message', () => {
 
     expect(first(gone).people).toBe(63);
   });
+});
+
+describe('saving an audience', () => {
+  const save = (flow: Flow, name: string, type: 'coming' | 'notComing') =>
+    run(flow, { do: 'save', id: nextSavedId(flow), name, conditions: [{ type }] });
+
+  it('gives each its own id, after one is deleted too', () => {
+    const one = save(START, 'A', 'coming');
+    const both = save(run(one, { do: 'forget', id: 'evening' }), 'B', 'notComing');
+
+    expect(both.saved.map(({ name }) => name)).toEqual(['A', 'B']);
+    expect(new Set(both.saved.map(({ id }) => id)).size).toBe(2);
+  });
+
+  it('leaves who the message is to for the picker to say', () => {
+    const flow = save(wrote(), 'A', 'coming');
+
+    expect(flow.written.to).toEqual(SHUTTLES.to);
+  });
+});
+
+it('goes back to the box from the check, where Send was pressed in Preview', () => {
+  const back = run(wrote(), { do: 'preview', on: true }, { do: 'send' }, { do: 'edit' });
+
+  expect(back).toMatchObject({ sheet: null, previewing: false, written: SHUTTLES });
 });
 
 it('keeps a deleted audience’s conditions on the messages that used it', () => {
