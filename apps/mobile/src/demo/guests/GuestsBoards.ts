@@ -441,6 +441,25 @@ const GUESTS: Record<GuestsState, Board> = {
   add: ['Add guest', 'From contacts first, the keys up'],
   addRefused: ['Add guest refused', 'A blank name, a number too short'],
   addDuplicate: ['Add guest, a name on the list', 'Add anyway or Change the name'],
+  addNameOne: [
+    'Add guest, one person with the name',
+    'sc-202199: View guest details opens Marta Silva; ‹ Add guest comes back to the warning and the whole draft',
+  ],
+  addNameCompanion: [
+    'Add guest, one companion with the name',
+    'sc-202199: Rui Duarte comes with Inês Duarte; View guest details opens hers',
+  ],
+  addNameSeveral: [
+    'Add guest, two people with the name',
+    'sc-202199: a guest and a companion are both Marta Silva; no way to open either',
+  ],
+  addNameRemoved: [
+    'Add guest, the person with the name removed since',
+    'sc-202199: View guest details finds This guest is not on this list; back to the draft with no warning',
+  ],
+  addNameEs: ['Add guest, a name on the list, in Spanish', 'sc-202199: the warning alone'],
+  addNameFr: ['Add guest, a name on the list, in French', 'sc-202199: the warning alone'],
+  addNamePt: ['Add guest, a name on the list, in Portuguese', 'sc-202199: the warning alone'],
   addMatchEmail: [
     'Add guest, an email address on the list',
     'sc-202200: Adjoa Mensah with an address already there; Back to editing or Add anyway',

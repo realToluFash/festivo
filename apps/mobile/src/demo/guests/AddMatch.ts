@@ -1,6 +1,6 @@
 import { phoneE164 } from '@soirely/domain';
 
-import { NO_NEEDS, type Needs, needsOf } from './GuestNeeds.ts';
+import { NO_NEEDS, type Needs, foldedName, needsOf } from './GuestNeeds.ts';
 import type { SampleGuest } from './GuestsSample.ts';
 
 /** sc-202200: Add guest pressed with an email address or a mobile number already on this event's list. */
@@ -17,6 +17,17 @@ export const ADD_MATCH_STATES = [
   'addMatchPt',
 ] as const;
 
+/** sc-202199: Add guest pressed with nothing but the full name already on the list. */
+export const ADD_NAME_STATES = [
+  'addNameOne',
+  'addNameCompanion',
+  'addNameSeveral',
+  'addNameRemoved',
+  'addNameEs',
+  'addNameFr',
+  'addNamePt',
+] as const;
+
 export type AddMatchState = (typeof ADD_MATCH_STATES)[number];
 
 /** In the form's order, as the warning lists them and as focus looks for the first. */
@@ -25,6 +36,46 @@ const FIELDS = ['name', 'email', 'mobile'] as const;
 export type MatchField = (typeof FIELDS)[number];
 
 type MatchLocale = 'en' | 'es' | 'fr' | 'pt';
+
+interface NameWords {
+  title: (name: string) => string;
+  line: string;
+  change: string;
+  view: string;
+  anyway: string;
+}
+
+/** The product's name warning in each language, with the linguist's label for the third action (sc-202199, Copy). */
+export const NAME_WORDS: Record<MatchLocale, NameWords> = {
+  en: {
+    title: (name) => `${name} is already on the list`,
+    line: 'Two guests can share a name. Save them both, or change this one.',
+    change: 'Change the name',
+    view: 'View guest details',
+    anyway: 'Add anyway',
+  },
+  es: {
+    title: (name) => `${name} ya está en la lista`,
+    line: 'Dos invitados pueden tener el mismo nombre. Guarde los dos o cambie este nombre.',
+    change: 'Cambiar el nombre',
+    view: 'Ver ficha',
+    anyway: 'Añadir de todos modos',
+  },
+  fr: {
+    title: (name) => `${name} est déjà sur la liste`,
+    line: 'Deux invités peuvent porter le même nom. Enregistrez les deux, ou modifiez ce nom.',
+    change: 'Modifier le nom',
+    view: 'Voir la fiche',
+    anyway: 'Ajouter quand même',
+  },
+  pt: {
+    title: (name) => `${name} já está na lista`,
+    line: 'Dois convidados podem ter o mesmo nome. Guarde os dois ou altere este nome.',
+    change: 'Alterar o nome',
+    view: 'Ver ficha',
+    anyway: 'Adicionar mesmo assim',
+  },
+};
 
 interface MatchWords {
   title: string;
@@ -90,6 +141,28 @@ export function matchedFields(contacts: readonly MatchField[], nameMatches: bool
 export const nameOnly = (fields: readonly MatchField[]): boolean =>
   fields.length === 1 && fields[0] === 'name';
 
+/** Everyone on the list with this name, guest or companion, each as the guest whose details they open: a companion's are the guest they come with. */
+export function peopleNamed(guests: readonly SampleGuest[], name: string): SampleGuest[] {
+  const typed = foldedName(name);
+  if (typed === '') return [];
+
+  return guests.flatMap((g) =>
+    [g.name, ...g.companions.map((c) => c.name)]
+      .filter((one) => foldedName(one) === typed)
+      .map(() => g),
+  );
+}
+
+/** The guest the warning can open: only when the name is all that matches, and it is one person's. */
+export function guestToView(
+  fields: readonly MatchField[],
+  named: readonly SampleGuest[],
+): SampleGuest | null {
+  const [one, ...others] = named;
+
+  return nameOnly(fields) && others.length === 0 ? (one ?? null) : null;
+}
+
 export interface MatchDraft {
   name: string;
   email: string;
@@ -112,6 +185,7 @@ const ADJOA: MatchDraft = {
 };
 const KWAME_EMAIL = 'kwame.mensah@outlook.com';
 const KWAME_NUMBER = '07700 900412';
+const MARTA = 'Marta Silva';
 const MARTA_EMAIL = 'marta.silva@gmail.com';
 
 export interface MatchStart {
@@ -142,6 +216,18 @@ export function matchStartOf(state: string | null): MatchStart | null {
       return start({ name: 'Marta Silva', email: MARTA_EMAIL });
     case 'addMatchReturned':
       return start({ email: KWAME_EMAIL, number: KWAME_NUMBER }, { open: false });
+    case 'addNameOne':
+    case 'addNameSeveral':
+    case 'addNameRemoved':
+      return start({ name: MARTA });
+    case 'addNameCompanion':
+      return start({ name: 'Rui Duarte' });
+    case 'addNameEs':
+      return start({ name: MARTA }, { locale: 'es' });
+    case 'addNameFr':
+      return start({ name: MARTA }, { locale: 'fr' });
+    case 'addNamePt':
+      return start({ name: MARTA }, { locale: 'pt' });
     case 'addMatchEs':
       return start(all, { locale: 'es' });
     case 'addMatchFr':
@@ -153,10 +239,14 @@ export function matchStartOf(state: string | null): MatchStart | null {
   }
 }
 
-/** addMatchShared: Efua Mensah is on the list with Kwame Mensah's number too. */
+/** addMatchShared: Efua Mensah is on the list with Kwame Mensah's number too. addNameSeveral: she brings a second Marta Silva. */
 export function matchList(state: string | null, guests: readonly SampleGuest[]): SampleGuest[] {
   const kwame = guests.find((g) => g.key === 'kwame');
-  if (state !== 'addMatchShared' || kwame == null) return [...guests];
+  if (kwame == null) return [...guests];
+  const efua = { ...kwame, key: 'efua', name: 'Efua Mensah', email: null };
+  if (state === 'addNameSeveral')
+    return [...guests, { ...efua, phone: null, companions: [{ name: MARTA, kind: 'coming' }] }];
+  if (state !== 'addMatchShared') return [...guests];
 
-  return [...guests, { ...kwame, key: 'efua', name: 'Efua Mensah', email: null }];
+  return [...guests, efua];
 }

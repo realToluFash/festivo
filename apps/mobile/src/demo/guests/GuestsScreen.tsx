@@ -37,6 +37,8 @@ import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { Back } from '../../components/SettingsParts.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
@@ -45,6 +47,7 @@ import { addedLine } from '../addGuest/addGuestRules.ts';
 import { RefinedAddGuest } from '../addGuest/refinedAdd.ts';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
+import { MATCH_WORDS } from './AddMatch.ts';
 import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
@@ -145,6 +148,8 @@ const SEARCH_PAUSE_MS = 300;
 const FOCUS_AFTER_MS = 450;
 // As the product's Guests list on a tablet on its side, widened at the accessibility sizes (sc-67659).
 const LIST_WIDTH = 400;
+/** Where focus goes as Add guest closes over the details it opened: their name. */
+const VIEWED = 'viewed';
 
 /** Where the door opens from each day state: before 16:00 it says when it opens; from then it checks in. */
 function doorFrom(state: GuestsState | null): string {
@@ -262,6 +267,13 @@ export function GuestsScreen({
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
+  /** Add guest's own: Edit or Record a reply over the details must not start the held form again. */
+  const [addRound, setAddRound] = useState(0);
+  /** sc-202199: Add guest, closed with its draft while the matched guest's details are open. */
+  const [held, setHeld] = useState<{ name: string; from: string; open: string | null } | null>(
+    null,
+  );
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [pastedList, setPastedList] = useState(() => ({ text: pastedTextOf(state), at: 0 }));
   const [empty, setEmpty] = useState(start.empty);
   const [expanded, setExpanded] = useState<GroupKey[]>([]);
@@ -313,7 +325,7 @@ export function GuestsScreen({
   const opener = useMemo(
     () => ({
       get current(): ScreenReaderTarget | null {
-        return refs.current[from.current] ?? null;
+        return from.current === VIEWED ? nameRef.current : (refs.current[from.current] ?? null);
       },
     }),
     [],
@@ -387,7 +399,32 @@ export function GuestsScreen({
     setOpen(null);
     setTimeout(() => moveScreenReaderFocus(refs.current[back] ?? null), FOCUS_AFTER_MS);
   };
+  const viewMatch = (g: SampleGuest, name: string) => {
+    setHeld({ name, from: from.current, open });
+    setOverlay(null);
+    openGuest(g.key, VIEWED);
+    if (state !== 'addNameRemoved') return;
+    setGuests((all) => all.filter((one) => one.key !== g.key));
+    setGuestPhase('notFound');
+  };
+  const backToForm = () => {
+    if (held == null) return;
+    from.current = held.from;
+    setLeaving(null);
+    setPaste(null);
+    setExporting(false);
+    setGuestPhase('ok');
+    setOpen(held.open);
+    setHeld(null);
+    setOverlay('add');
+  };
+  /** Anything that leaves Guests while a draft is held asks first, as Cancel on the form does. */
+  const leave = (go: () => void) => (held == null ? go() : setLeaving({ go }));
+  const leaveTo = (area: AreaKey) => leave(() => onArea(area));
+  useSystemBack(held != null && overlay == null && leaving == null, backToForm);
   const show = (next: typeof overlay, opened: string) => {
+    if (next === 'add' && held != null) return backToForm();
+    if (next === 'add') setAddRound((count) => count + 1);
     from.current = opened;
     setRound((count) => count + 1);
     setOverlay(next);
@@ -689,11 +726,12 @@ export function GuestsScreen({
             if (!recordOffered(event.phase, owner))
               setTimeout(() => moveScreenReaderFocus(nameRef.current), FOCUS_AFTER_MS);
           },
-          onConversation: () => onConversation(open ?? ''),
+          onConversation: () => leave(() => onConversation(open ?? '')),
           onRemind: () => {
-            if (guest != null) onRemind(guest);
+            if (guest != null) leave(() => onRemind(guest));
           },
-          onBack: closeGuest,
+          onBack: held == null ? closeGuest : backToForm,
+          backWord: held == null ? undefined : MATCH_WORDS.en.back,
         }}
       />
     ) : null;
@@ -863,12 +901,29 @@ export function GuestsScreen({
           />
         </>
       )}
-      {(adding || round > 0) && (
+      <Ask
+        open={leaving != null}
+        opener={opener}
+        title={W.discardTitle}
+        line={say.discardLine(held?.name ?? '')}
+        keep={{ label: W.keepEditing, testID: 'guests.held.keep' }}
+        confirm={{ label: W.discardChanges, removes: true, testID: 'guests.held.discard' }}
+        onKeep={backToForm}
+        onConfirm={() => {
+          setLeaving(null);
+          setHeld(null);
+          setAddRound((count) => count + 1);
+          leaving?.go();
+        }}
+        width={340}
+      />
+      {(adding || round > 0 || held != null) && (
         <>
           {refined == null && (
             <AddGuest
-              key={`add:${round}`}
-              start={first != null && isIn(ADD_STATES, first) ? first : null}
+              key={`add:${addRound}`}
+              start={addRound === 0 && state != null && isIn(ADD_STATES, state) ? state : null}
+              onView={viewMatch}
               onAdded={(g) => {
                 setEmpty(false);
                 setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
@@ -941,7 +996,7 @@ export function GuestsScreen({
           event={event}
           now={now}
           area="guests"
-          onArea={onArea}
+          onArea={leaveTo}
           more={more}
           onMore={onMore}
           fill
@@ -970,6 +1025,11 @@ export function GuestsScreen({
                 contentContainerStyle={styles.guestBody}
                 showsVerticalScrollIndicator={false}
               >
+                {held != null && (
+                  <View style={styles.backToForm}>
+                    <Back label={W.addGuest} onPress={backToForm} testID="guests.held.back" />
+                  </View>
+                )}
                 {whose ?? page ?? <Nobody />}
               </ScrollView>
             )}
@@ -985,7 +1045,7 @@ export function GuestsScreen({
         event={event}
         now={now}
         area="guests"
-        onArea={onArea}
+        onArea={leaveTo}
         more={more}
         onMore={onMore}
         badge={badge}
@@ -994,7 +1054,9 @@ export function GuestsScreen({
           whose != null
             ? { label: W.guests, onPress: closeWhose }
             : page != null
-              ? { label: W.guests, onPress: closeGuest }
+              ? held == null
+                ? { label: W.guests, onPress: closeGuest }
+                : { label: W.addGuest, onPress: backToForm }
               : null
         }
         behind={behind}
@@ -1057,6 +1119,7 @@ const styles = StyleSheet.create({
   guestBody: { paddingTop: 22, paddingHorizontal: 32, paddingBottom: tokens.space6xl * 2, gap: 18 },
   bandPhone: { marginHorizontal: -tokens.spaceXxl },
   bandWide: { marginHorizontal: -tokens.space5xl },
+  backToForm: { alignItems: 'flex-start' },
   nobody: { paddingTop: 120, alignItems: 'center' },
   pasteBelow: { gap: tokens.spaceSm },
 });

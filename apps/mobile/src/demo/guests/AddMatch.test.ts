@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ADD_MATCH_STATES,
+  ADD_NAME_STATES,
   MATCH_WORDS,
+  NAME_WORDS,
   contactMatches,
+  guestToView,
   matchList,
   matchStartOf,
   matchedFields,
   nameOnly,
+  peopleNamed,
 } from './AddMatch.ts';
 import { addNeedsStart } from './GuestNeedsStart.ts';
 import { GUESTS_BOARDS } from './GuestsBoards.ts';
@@ -95,5 +99,68 @@ describe('Add guest with contact details already on the list (sc-202200)', () =>
     expect(Object.keys(MATCH_WORDS).sort()).toEqual(LOCALES.map((one) => one.code).sort());
     for (const words of Object.values(MATCH_WORDS))
       expect([words.title, words.back, words.anyway].join(' ')).not.toMatch(/\{|\d/u);
+  });
+});
+
+describe('Add guest with only the name already on the list (sc-202199)', () => {
+  const viewedIn = (state: string) => {
+    const draft = matchStartOf(state)?.draft;
+    if (draft == null) throw new Error(`${state} has no draft`);
+    const list = matchList(state, GUESTS);
+    const named = peopleNamed(list, draft.name);
+    const fields = matchedFields(
+      contactMatches(list, { ...draft, country: 'GB' }),
+      named.length > 0,
+    );
+
+    return { fields, named: named.length, opens: guestToView(fields, named)?.key ?? null };
+  };
+
+  it('opens the one guest, or the guest the one companion comes with', () => {
+    expect(viewedIn('addNameOne')).toEqual({ fields: ['name'], named: 1, opens: 'marta' });
+    expect(viewedIn('addNameCompanion')).toEqual({ fields: ['name'], named: 1, opens: 'ines' });
+  });
+
+  it('opens nobody for several people or a contact match, and warns all the same', () => {
+    expect(viewedIn('addNameSeveral')).toEqual({ fields: ['name'], named: 2, opens: null });
+    expect(viewedIn('addMatchName')).toEqual({
+      fields: ['name', 'email'],
+      named: 1,
+      opens: null,
+    });
+  });
+
+  it('counts a guest and their own companion of the same name as two people', () => {
+    const [marta] = peopleNamed(GUESTS, 'Marta Silva');
+    if (marta == null) throw new Error('Marta Silva is not in the sample');
+    const both = { ...marta, companions: [{ name: 'marta  silva', kind: 'coming' as const }] };
+    expect(guestToView(['name'], peopleNamed([both], 'Marta Silva'))).toBeNull();
+  });
+
+  it('matches nobody once they are removed, or while the name is blank', () => {
+    const left = GUESTS.filter((g) => g.key !== 'marta');
+    expect(peopleNamed(left, 'Marta Silva')).toEqual([]);
+    expect(peopleNamed(GUESTS, '  ')).toEqual([]);
+  });
+
+  it('opens each state on the warning over a whole draft, from the demo’s list', () => {
+    for (const state of ADD_NAME_STATES) {
+      expect(ADD_STATES).toContain(state);
+      expect(areaStart(state).overlay).toBe('add');
+      expect(GUESTS_BOARDS.map((board) => board.href)).toContain(`/demo/guests?state=${state}`);
+      expect(matchStartOf(state)?.open).toBe(true);
+      expect(addNeedsStart(state, GUESTS).needs.note).not.toBe('');
+      expect(matchStartOf(state)?.draft.companions).toHaveLength(2);
+    }
+  });
+
+  it('has the third action in every language, as the linguist settled it', () => {
+    expect(Object.keys(NAME_WORDS).sort()).toEqual(LOCALES.map((one) => one.code).sort());
+    expect(Object.values(NAME_WORDS).map((words) => words.view)).toEqual([
+      'View guest details',
+      'Ver ficha',
+      'Voir la fiche',
+      'Ver ficha',
+    ]);
   });
 });
