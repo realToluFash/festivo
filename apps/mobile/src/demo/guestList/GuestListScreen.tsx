@@ -23,6 +23,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
+import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
@@ -93,8 +94,10 @@ export interface OpenGuest {
   companion: string | null;
   /** New at every press of a row, the same row's too. */
   press: object;
-  /** Beside the list, on an iPad on its side. */
+  /** On an iPad on its side, where its own bar stands over the page. */
   pane: boolean;
+  /** From the second accessibility size the list beside it would show nobody whole, so the page has its room. */
+  alone: boolean;
   side: number;
   foot: number;
   onClose: () => void;
@@ -335,7 +338,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   };
 
   const phone = layout === 'phone';
-  const beside = layout === 'landscape' && open != null;
+  const pane = layout === 'landscape' && open != null;
+  const alone = pane && fromNinthStep(fontScale);
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;
   const besideAt =
     open == null
@@ -384,7 +388,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
         </View>
         {open != null && (
           <View style={styles.row} testID="demo.guestList.open">
-            {beside && (
+            {pane && !alone && (
               <View style={styles.beside}>
                 <PhoneList
                   props={{
@@ -408,7 +412,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                 guest={open}
                 marked={inHand?.companion ?? null}
                 caps={caps}
-                pane={beside}
+                pane={pane}
+                alone={alone}
                 side={sideOf(layout)}
                 foot={foot}
                 onClose={close}
@@ -419,7 +424,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                 guest: open,
                 companion: inHand?.companion ?? null,
                 press: inHand ?? open,
-                pane: beside,
+                pane,
+                alone,
                 side: sideOf(layout),
                 foot,
                 onClose: close,

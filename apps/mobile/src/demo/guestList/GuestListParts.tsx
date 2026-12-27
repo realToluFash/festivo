@@ -20,6 +20,7 @@ import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx'
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
+  BarWords,
   Mark,
   Words,
   useMarkSize,
@@ -988,7 +989,37 @@ export function RoundControl({
   );
 }
 
+/** The way back over a guest's page on an iPad on its side, where the page has the list's room. */
+export function ToGuests({ onPress }: { onPress: () => void }) {
+  const { WORDS } = useListWords();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.toGuests, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={WORDS.backToGuests}
+      testID="demo.guestList.back"
+    >
+      <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
+      <BarWords size={15} weight="semibold">
+        {WORDS.title}
+      </BarWords>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  toGuests: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXxs,
+    paddingLeft: tokens.spaceMd,
+    paddingRight: tokens.spaceXl,
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+  },
   pressed: { opacity: tokens.opacityPressed },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },

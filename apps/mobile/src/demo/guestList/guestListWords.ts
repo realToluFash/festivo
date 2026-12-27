@@ -100,6 +100,7 @@ function wordsIn(language: Language) {
 
   const WORDS = {
     title: t('eventNav.guests'),
+    backToGuests: t('guestList.backToGuests'),
     find: t('guestList.find'),
     clearSearch: t('search.clear'),
     add: t('guestList.addGuest'),
