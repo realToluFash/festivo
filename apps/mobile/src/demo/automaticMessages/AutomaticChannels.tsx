@@ -127,7 +127,7 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
         accessibilityLabel={`${said}, ${t(`eventMessages.automatic.${on ? 'on' : 'off'}`)}`}
         testID={`demo.automatic.channels.${paid}`}
       >
-        <View style={[styles.words, !stacked && styles.grow]}>
+        <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
           {word}
           {under}
         </View>
@@ -145,7 +145,7 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
       accessibilityState={{ checked: on, disabled: off, busy: live.saving[paid] != null }}
       testID={`demo.automatic.channels.${paid}`}
     >
-      <View style={[styles.words, !stacked && styles.grow]}>
+      <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
         {word}
         {under}
       </View>
@@ -199,6 +199,7 @@ const styles = StyleSheet.create({
   },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
   words: { gap: 2 },
+  wide: { alignSelf: 'stretch' },
   estimate: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   trouble: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingTop: 2 },
 });
