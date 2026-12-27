@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
+import { leaveThen } from '../leaveHeld.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { BellButton } from './BellButton.tsx';
@@ -19,7 +20,7 @@ export function SearchButton() {
     <RoundButton
       glyph="search"
       label={t('search.row')}
-      onPress={() => router.push(SEARCH_HREF)}
+      onPress={() => leaveThen(() => router.push(SEARCH_HREF))}
       testID="frame.search"
     />
   );

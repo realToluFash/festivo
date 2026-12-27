@@ -1,8 +1,10 @@
-import type {
-  MeasurementSystem,
-  SeatingArrangement,
-  SeatingPlan,
-  SeatingTable,
+import {
+  type MeasurementSystem,
+  type SeatingArrangement,
+  type SeatingPlan,
+  type SeatingTable,
+  TABLE_DEFAULTS,
+  type TableShape,
 } from '@soirely/api-client';
 import {
   type FloorItem,
@@ -10,12 +12,15 @@ import {
   feetAndInchesOf,
   footprintOf,
   insideRoom,
+  isRoundShape,
   numberFormat,
   placementOf,
   readFloorPosition,
   readRoomSide,
   readTableSide,
+  shiftWithin,
   snapToGrid,
+  tableExtent,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -162,6 +167,27 @@ export function chairChosen(now: ArrangeChoice, id: string, seat: number): Arran
 
 export function snapper(system: MeasurementSystem, on: boolean): (cm: number) => number {
   return (cm) => snapToGrid(cm, system, on);
+}
+
+/** Where a tap puts a new table: its grid point, or at the wall where that is past it. A tap where the table does not fit is left to the server. */
+export function tappedAt(
+  plan: Pick<SeatingPlan, 'widthCm' | 'lengthCm'>,
+  shape: TableShape,
+  [x, y]: readonly [number, number],
+  snap: (cm: number) => number,
+): { xCm: number; yCm: number } {
+  const table = {
+    xCm: Math.round(x),
+    yCm: Math.round(y),
+    rotation: 0,
+    round: isRoundShape(shape),
+    half: tableExtent({ ...TABLE_DEFAULTS[shape], shape, endSeats: 0 }),
+  };
+  const put = { xCm: snap(x), yCm: snap(y) };
+  if (!insideRoom(table, plan)) return put;
+  const [dx, dy] = shiftWithin([table], plan, [put.xCm - table.xCm, put.yCm - table.yCm]);
+
+  return { xCm: table.xCm + dx, yCm: table.yCm + dy };
 }
 
 /** A table side as the room writes it: "180 cm", or feet and inches in US units. */

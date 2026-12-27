@@ -78,6 +78,7 @@ import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoard
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { SEATING_ROOM_BOARDS } from '../../src/demo/seatingRoom/SeatingRoomBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -3685,6 +3686,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The guest list (sc-190518) · phone, tablet portrait and landscape',
     boards: GUEST_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A guest’s page (sc-190519) · phone, tablet portrait and landscape',
+    boards: GUEST_PAGE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -15,7 +15,7 @@ describe('An outside event held over a screen (sc-113614)', () => {
 
   it('opens a chosen event by chosenHref from the switcher and the not-found way back (sc-68438)', () => {
     expect(frame).toMatch(
-      /onEvent=\{\(eventId\) => \{\s*closeSwitcher\(\);\s*router\.push\(chosenHref\(eventId\)\);/u,
+      /onEvent=\{\(eventId\) => \{\s*closeSwitcher\(\);\s*leaveThen\(\(\) => router\.push\(chosenHref\(eventId\)\)\);/u,
     );
     expect(screen).toMatch(/router\.replace\(chosenHref\(away\.event\.id\)\)/u);
   });

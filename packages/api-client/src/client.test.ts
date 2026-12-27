@@ -14,7 +14,7 @@ import {
   phoneAwaitingCode,
   primaryEmailAddress,
 } from './client.ts';
-import { asGuestList, guestMatchFields } from './guests.ts';
+import { asGuestList, guestMatchFields, guestToOpen } from './guests.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
@@ -104,6 +104,14 @@ describe('guest add contact warnings', () => {
     ]);
     expect(guestMatchFields('email')).toEqual([]);
     expect(guestMatchFields({ email: true })).toEqual([]);
+  });
+
+  test('reads the one guest to open, and nobody from anything else', () => {
+    expect(guestToOpen({ id: 'g1' })).toBe('g1');
+    expect(guestToOpen(undefined)).toBeNull();
+    expect(guestToOpen(null)).toBeNull();
+    expect(guestToOpen({ id: 7 })).toBeNull();
+    expect(guestToOpen('g1')).toBeNull();
   });
 
   test('sends the add key in the header and reads the contact warning', async () => {

@@ -56,7 +56,7 @@ describe('the phone Staff top (sc-198028)', () => {
 
   it('uses the phone guest opened from Search when choosing the area Back action and label', () => {
     expect(screen).toContain('areaBack(area, phone ? opensGuest : undefined, top.inEvent)');
-    expect(screen).toContain("backPlace === 'overview' ? () => chooseArea('overview') : leave");
+    expect(screen).toContain("backPlace === 'overview' ? () => toArea('overview') : leave");
     expect(screen).toContain("const fromSearch = backPlace === 'search'");
     expect(screen).toContain("fromSearch ? t('todayScreen.search') : t('eventNav.overview')");
   });

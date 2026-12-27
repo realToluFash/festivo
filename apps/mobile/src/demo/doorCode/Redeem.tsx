@@ -191,7 +191,7 @@ function RedeemFlow({ start }: { start: Flow }) {
                 onPress={() => go({ step: 'inside' })}
                 testID="redeem.in.open"
               />
-              <You who={flow.who} onSignOut={signOut} />
+              <You who={flow.who} onSignOut={signOut} joining />
             </View>
           }
         >
