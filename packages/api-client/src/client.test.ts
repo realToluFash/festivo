@@ -3097,6 +3097,41 @@ describe('invitations and members', () => {
     ]);
   });
 
+  test('a request nobody answered keeps its step, on the channel that says so', async () => {
+    const step = {
+      from: 'pending_approval',
+      to: 'left_or_removed',
+      channel: 'expiry',
+      by: null,
+      at: '2026-11-11T08:40:00+00:00',
+    };
+    const { api } = client(
+      json({
+        ...PAGE_REST,
+        members: [
+          {
+            id: 'm_ada',
+            user: { id: 'u3', name: 'Ada Okeke', email: 'ada@okeke.ng' },
+            role: { id: 'role_5', seededAs: 'member', name: null },
+            status: 'left_or_removed',
+            former: 'removed',
+            channel: 'request',
+            message: null,
+            since: '2026-11-11T08:40:00+00:00',
+            removesAt: null,
+            invitedBy: null,
+            invitedAt: null,
+            self: false,
+            history: [step],
+          },
+        ],
+        invitations: [],
+      }),
+    );
+
+    expect((await api.members('org_1')).members[0]?.history).toEqual([step]);
+  });
+
   test('somebody awaiting approval carries the instant they are removed, as the server wrote it', async () => {
     const { api } = client(
       json({

@@ -399,16 +399,40 @@ type Pane =
   /** A guest's or a sender's conversation (sc-3976), by its key. */
   | { kind: 'conversation'; key: string };
 
-type ListLoad =
-  | { kind: 'loading' }
-  | { kind: 'failed' }
-  | {
-      kind: 'loaded';
-      messages: GuestMessageRow[];
-      automatic: AutomaticSendRow[];
-      /** When the read that found them started, so a message a conversation read later stands in for its row. */
-      readAt: number;
-    };
+interface MessagesFound {
+  messages: GuestMessageRow[];
+  automatic: AutomaticSendRow[];
+  /** When the read that found them started, so a message a conversation read later stands in for its row. */
+  readAt: number;
+}
+
+/** One of the list's two reads. Try again waits for a new answer and keeps what was found, so an open pane keeps it too. */
+interface ListRead<T> {
+  kind: 'loading' | 'failed' | 'loaded';
+  found: T | null;
+}
+
+const UNREAD = { kind: 'loading', found: null } as const;
+
+function readFailed<T>(was: ListRead<T>): ListRead<T> {
+  return was.kind === 'loaded' ? was : { ...was, kind: 'failed' };
+}
+
+function askedAgain<T>(was: ListRead<T>): ListRead<T> {
+  return { ...was, kind: 'loading' };
+}
+
+/** The list is one list to the host: in once both reads are, and failed if either did (sc-214964). */
+function listOf(
+  messages: ListRead<unknown>,
+  conversations: ListRead<unknown>,
+): ListRead<unknown>['kind'] {
+  const kinds = [messages.kind, conversations.kind];
+
+  if (kinds.includes('failed')) return 'failed';
+
+  return kinds.includes('loading') ? 'loading' : 'loaded';
+}
 
 interface Desk {
   event: OrganisationEvent;
@@ -471,7 +495,9 @@ export function MessagesArea({
     sessionState.session.organisation?.id === event.organisationId &&
     can(sessionState.session, 'billing.manage');
   const { state: arriving, search } = useLocation();
-  const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [messagesRead, setMessagesRead] = useState<ListRead<MessagesFound>>(UNREAD);
+  const [peopleRead, setPeopleRead] = useState<ListRead<ConversationList>>(UNREAD);
+  const list = listOf(messagesRead, peopleRead);
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<ReadonlyMap<string, Missed>>(() => new Map());
   const cancels = useOpenCancels<Sent>(event.id);
@@ -483,7 +509,6 @@ export function MessagesArea({
   /** A message's pane goes while New is open, so the late yes and a reread that both confirm one Cancel are told apart here. */
   const backInTheBoxOnce = useRef(new Set<string>());
   const [held, setHeld] = useState<HeldMessage[]>([]);
-  const [people, setPeople] = useState<ConversationList | null>(null);
   const [keys, setKeys] = useState(singleKeysOn);
   const [keysSaid, setKeysSaid] = useState('');
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
@@ -588,8 +613,8 @@ export function MessagesArea({
       },
       () => !current,
     ).then(
-      (found) => current && setList({ kind: 'loaded', ...found }),
-      () => current && setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+      (found) => current && setMessagesRead({ kind: 'loaded', found }),
+      () => current && setMessagesRead(readFailed),
     );
 
     return () => {
@@ -620,8 +645,8 @@ export function MessagesArea({
       (signal) => api.conversations(event.id, { signal }),
       () => !current,
     ).then(
-      (found) => current && setPeople(found),
-      () => undefined,
+      (found) => current && setPeopleRead({ kind: 'loaded', found }),
+      () => current && setPeopleRead(readFailed),
     );
 
     return () => {
@@ -630,7 +655,7 @@ export function MessagesArea({
   }, [event.id, ask]);
 
   // With nothing waiting there is no list to stay on.
-  if (pane.kind === 'held' && held.length === 0 && list.kind === 'loaded')
+  if (pane.kind === 'held' && held.length === 0 && messagesRead.kind === 'loaded')
     setPane({ kind: 'idle' });
 
   useEffect(() => {
@@ -686,7 +711,8 @@ export function MessagesArea({
   );
   const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
   const reload = useCallback(() => {
-    setList({ kind: 'loading' });
+    setMessagesRead(askedAgain);
+    setPeopleRead(askedAgain);
     again();
   }, [again]);
   const hubbed = useAtMostEvery(again, HUB_READS_APART);
@@ -1269,25 +1295,23 @@ export function MessagesArea({
               ? pane.key
               : null;
   const rows =
-    list.kind === 'loaded'
-      ? withCancels(withStream(list.messages, list.readAt, stream), cancels, asked).filter(
-          (one) => !gone.has(one.id),
-        )
-      : [];
+    messagesRead.found == null
+      ? []
+      : withCancels(
+          withStream(messagesRead.found.messages, messagesRead.found.readAt, stream),
+          cancels,
+          asked,
+        ).filter((one) => !gone.has(one.id));
+  const automaticSends = messagesRead.found?.automatic ?? [];
   const conversations = conversationsOf(rows);
-  const inboxRows = people?.conversations ?? [];
+  const inboxRows = peopleRead.found?.conversations ?? [];
   const personList = personRows(inboxRows);
   const manyRows = messageConversationRows(inboxRows);
-  const order = rowOrder(
-    conversations,
-    list.kind === 'loaded' ? list.automatic : [],
-    personList,
-    manyRows,
-  );
+  const order = rowOrder(conversations, automaticSends, personList, manyRows);
   const nothing =
-    list.kind === 'loaded' &&
+    list === 'loaded' &&
     rows.length === 0 &&
-    list.automatic.length === 0 &&
+    automaticSends.length === 0 &&
     personList.length === 0;
   useLayoutEffect(() => {
     const draftSeed = waitingNewFocus.current;
@@ -1420,7 +1444,7 @@ export function MessagesArea({
     const inMessages = root.current?.contains(active) === true;
 
     if (asked === 'next' || asked === 'previous') {
-      if (!inList) return;
+      if (!inList || list !== 'loaded') return;
       key.preventDefault();
       const here =
         active instanceof HTMLElement
@@ -1431,7 +1455,7 @@ export function MessagesArea({
       if (next == null) return;
       if (isPersonKey(next)) openPerson(next, false);
       else if (next.startsWith('automatic:')) {
-        const row = list.kind === 'loaded' && list.automatic.find((one) => sentKey(one) === next);
+        const row = automaticSends.find((one) => sentKey(one) === next);
         if (row) openAutomaticSend(row, false);
       } else {
         openMessage(next, false);
@@ -1679,9 +1703,9 @@ export function MessagesArea({
               }}
             />
           )}
-          {list.kind === 'loading' ? (
+          {list === 'loading' ? (
             <ListBones words={t('eventMessages.loading')} />
-          ) : list.kind === 'failed' ? (
+          ) : list === 'failed' ? (
             <div className="mg-empty" role="alert">
               <p>{t('eventMessages.loadFailed')}</p>
               <button type="button" className="desk-text" onClick={reload}>
@@ -1702,7 +1726,7 @@ export function MessagesArea({
               people={personList}
               manyRows={manyRows}
               onPerson={openPerson}
-              automatic={list.automatic}
+              automatic={automaticSends}
               cancels={cancels}
               drafts={drafts}
               onDraft={(id) => {
@@ -1909,7 +1933,7 @@ export function MessagesArea({
             <HeldPane
               event={event}
               held={held}
-              titleOf={(one) => heldTitle(one, list.kind === 'loaded' ? list.messages : [], t)}
+              titleOf={(one) => heldTitle(one, messagesRead.found?.messages ?? [], t)}
             />
           ) : pane.kind === 'reached' ? (
             <ReachedPane
@@ -1927,7 +1951,7 @@ export function MessagesArea({
                 focus('check');
               }}
             />
-          ) : list.kind === 'loading' ? (
+          ) : list === 'loading' ? (
             <Bones bubbles={4} />
           ) : (
             <Idle
@@ -6524,6 +6548,7 @@ function HeldPane({
 }
 
 function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
+  if (one.cue != null) return one.cue;
   if (one.automatic != null)
     return t('eventMessages.held.fromAutomatic', {
       name:

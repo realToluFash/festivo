@@ -1610,7 +1610,14 @@ export interface InvitationPreview {
 export type MemberStatus = 'pending_approval' | 'active' | 'suspended' | 'left_or_removed';
 
 export type MemberChannel =
-  'invitation' | 'self_created' | 'join_code' | 'domain' | 'request' | 'directory' | 'settings';
+  | 'invitation'
+  | 'self_created'
+  | 'join_code'
+  | 'domain'
+  | 'request'
+  | 'directory'
+  | 'settings'
+  | 'expiry';
 
 export interface MemberPerson {
   id: string;
@@ -11866,6 +11873,7 @@ const CHANNELS: readonly MemberChannel[] = [
   'request',
   'directory',
   'settings',
+  'expiry',
 ];
 const SENT_STATUSES: readonly SentInvitationStatus[] = [
   'pending',

@@ -10,7 +10,7 @@ import { titleSize } from '../../layout/textSize.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
-import { NAME_AS_TITLE } from './overviewStagesFit.ts';
+import { COVER_NAME, COVER_TOP, NAME_AS_TITLE } from './overviewStagesFit.ts';
 import { coverIsStacked } from './overviewStagesRules.ts';
 import type { Pill, PillMark, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -94,8 +94,8 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
     </View>
   ) : (
     <Words
-      size={across ? 26 : 24}
-      line={1.15}
+      size={across ? 26 : COVER_NAME.size}
+      line={COVER_NAME.line}
       weight="bold"
       ink={ON_COVER}
       tracking={-0.02}
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.coverParty,
     backgroundImage: BOARD.coverFill,
   },
-  phone: { paddingVertical: tokens.spaceXl, paddingHorizontal: 18, gap: tokens.spaceLg },
+  phone: { paddingVertical: COVER_TOP, paddingHorizontal: 18, gap: tokens.spaceLg },
   phoneDay: { paddingVertical: tokens.spacePillEnd, paddingHorizontal: 18, gap: tokens.spaceMd },
   upright: {
     paddingVertical: tokens.spaceXl,

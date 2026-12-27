@@ -17,6 +17,7 @@ final readonly class PackPayments
         private EntityManagerInterface $entityManager,
         private CreditLedger $creditLedger,
         private HeldForCredits $heldForCredits,
+        private PackAdjustments $packAdjustments,
         private LoggerInterface $logger,
     ) {
     }
@@ -28,6 +29,7 @@ final readonly class PackPayments
      */
     public function paid(string $transactionId, DateTimeImmutable $at): bool
     {
+        $this->packAdjustments->lock($transactionId);
         $purchase = $this->entityManager->find(CreditPackPurchase::class, $transactionId);
 
         if (null === $purchase) {
@@ -40,6 +42,8 @@ final readonly class PackPayments
         $accountId = $purchase->getBillingAccount()->getId();
         $added = $this->creditLedger->write($accountId, $purchase->getOrganisation()->getId(), CreditLedgerKind::Bought, $purchase->getCredits(), 'bought/' . $transactionId, $at);
         $this->entityManager->flush();
+        // Refunded or reversed before it was recorded as paid.
+        $this->packAdjustments->settle($purchase);
 
         if ($added) {
             $this->heldForCredits->release($accountId);

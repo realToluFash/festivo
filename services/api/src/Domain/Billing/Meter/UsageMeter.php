@@ -284,6 +284,62 @@ final readonly class UsageMeter
         });
     }
 
+    /** Whether its hold went because its credits were taken back, not because it ran out of time (sc-201663). */
+    public function isUnfunded(Uuid $reservationId): bool
+    {
+        return false !== $this->connection()->fetchOne('SELECT 1 FROM usage_reservations WHERE id = :id AND unfunded_at IS NOT NULL', ['id' => $reservationId->toRfc4122()]);
+    }
+
+    /** Credits held for what is already under way: a message handed to its channel, or anything held that is not a message. The caller holds the account's row lock. */
+    public function spokenFor(Uuid $accountId): int
+    {
+        return Type\int()->coerce($this->connection()->fetchOne(
+            <<<'SQL'
+                SELECT COALESCE(SUM(credit_units_held * credits_per_unit), 0)::int
+                FROM usage_reservations
+                WHERE billing_account_id = :account AND released_at IS NULL AND (handed_off_at IS NOT NULL OR kind NOT IN (:messages))
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'messages' => self::messages()],
+            ['messages' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /** Once credits are taken back (sc-201663), the messages the balance no longer covers lose their holds, the last set aside first, so the earliest keep their credits. The caller holds the account's row lock. */
+    public function unfund(Uuid $accountId): void
+    {
+        $holds = Type\vec(Type\string())->coerce($this->connection()->fetchFirstColumn(
+            <<<'SQL'
+                SELECT id
+                FROM usage_reservations
+                WHERE billing_account_id = :account AND released_at IS NULL AND handed_off_at IS NULL AND credit_units_held > 0 AND credits_per_unit > 0 AND kind IN (:messages)
+                ORDER BY reserved_at DESC, id DESC
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'messages' => self::messages()],
+            ['messages' => ArrayParameterType::STRING],
+        ));
+
+        foreach ($holds as $id) {
+            $balance = $this->lockAccount($accountId);
+
+            if ($balance['credits_held'] <= $balance['credit_balance']) {
+                return;
+            }
+
+            $reservation = $this->locked(['organisation' => $accountId, 'account' => $accountId], Uuid::fromString($id));
+            $this->giveBack($reservation, \PHP_INT_MAX);
+            $reservation->setReleasedAt($this->now());
+            $reservation->setUnfundedAt($this->now());
+            $this->entityManager->flush();
+            $this->logger->info('A usage reservation lost its credits to a refund or a reversal, and its message waits for others.', ['reservationId' => $id]);
+        }
+    }
+
+    /** @return list<string> */
+    private static function messages(): array
+    {
+        return Vec\map(Vec\filter(UsageKind::cases(), static fn (UsageKind $kind): bool => $kind->isMessage()), static fn (UsageKind $kind): string => $kind->value);
+    }
+
     /** A cue text's hold whose text is now due: its 24 hours start, and the 24-hour release takes it if it is not handed off by then. */
     public function fallsDue(Uuid $reservationId): void
     {

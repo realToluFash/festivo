@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { changeLanguage, init } from 'i18next';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 import {
   CANADA_PHONE,
   CODE_CASES,
@@ -14,6 +17,15 @@ import {
 } from './numberNoText.ts';
 import { SAMPLE } from './samples.ts';
 import { SECOND_PHONE } from './settings/AccountSample.ts';
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en }, fr: { translation: fr } },
+    interpolation: { escapeValue: false },
+  }),
+);
+afterEach(() => changeLanguage('en'));
 
 describe('where a code can go', () => {
   it('is closed to the United States and open to Canada, both +1', () => {
@@ -53,11 +65,24 @@ describe('the code screen', () => {
 });
 
 describe('the words', () => {
-  it('name saved numbers only when there are some', () => {
-    expect(NO_TEXT.settings('the United States', true)).toMatch(
-      /saved numbers have not changed\.$/u,
+  const country = 'the United States';
+  const said = (words: string, values: Record<string, string> = {}) =>
+    Object.entries(values).reduce((line, [key, value]) => line.replace(`{{${key}}}`, value), words);
+
+  it.each(['en', 'fr'])('are the product’s own in English, read in %s', async (language) => {
+    await changeLanguage(language);
+
+    expect(NO_TEXT.signUp(country)).toBe(said(en.verifyPhone.noText, { country }));
+    expect(NO_TEXT.settings(country, true)).toBe(said(en.contacts.noTextSaved, { country }));
+    expect(NO_TEXT.settings(country, false)).toBe(said(en.contacts.noTextFirst, { country }));
+    expect(NO_TEXT.failed(NIGERIA_PHONE)).toBe(
+      said(en.verifyPhone.undelivered, { number: NIGERIA_PHONE }),
     );
-    expect(NO_TEXT.settings('the United States', false)).toMatch(/Use a different number\.$/u);
+    expect(NO_TEXT.text).toBe(en.verifyPhone.textRefused);
+    expect(NO_TEXT.resend).toBe(en.verifyPhone.resendRefused);
+    expect(NO_TEXT.spent).toBe(en.verifyPhone.cannotText);
+    expect(NO_TEXT.useAnother).toBe(en.verifyPhone.useAnother);
+    expect(NO_TEXT.carryOn).toBe(en.verifyPhone.carryOnWithout);
   });
 });
 

@@ -443,14 +443,15 @@ export interface GuestMessageSent {
   message?: GuestMessageDetails;
 }
 
-/** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */
+/** One row of Waiting for credits (sc-3932): a host's message by its id, an automatic send by its name, or the text before a cue by the cue's title, for the cue's owner and with no guest (sc-201663). */
 export interface HeldMessage {
   id: string;
-  guestId: string;
+  guestId: string | null;
   guestName: string | null;
   channel: 'sms' | 'whatsapp';
   messageId: string | null;
   automatic: string | null;
+  cue: string | null;
 }
 
 /** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */

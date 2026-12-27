@@ -7,8 +7,8 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { PATHS, shared } from './HowItsGoingParts.tsx';
-import { OFFLINE_LINE } from './ServiceFireModel.ts';
-import { ELSEWHERE } from './ServiceRoomFire.ts';
+import { NO_NEXT_COURSE, OFFLINE_LINE } from './ServiceFireModel.ts';
+import { NO_FIRING } from './ServiceRoomFire.ts';
 import type { View as RoomView } from './ServiceRoomModel.ts';
 import { fireParts, viewsA11y, viewsFor } from './serviceUprightLayout.ts';
 
@@ -83,7 +83,7 @@ export function FireControls({
   wide: boolean;
   testPrefix: string;
   line?: { of: number; since: string } | undefined;
-  /** Opens the Fire sheet where the room's sample has one; elsewhere both buttons name sc-4009's demo. */
+  /** Opens the Fire sheet where the room's sample has one; elsewhere Fire says that firing is not part of this demo. */
   onFire?: (() => void) | undefined;
   fireRef?: RefObject<ViewInstance | null> | undefined;
   /** What the room's last fire answered, shown until a button here says something else. */
@@ -92,7 +92,7 @@ export function FireControls({
   const [said, setSaid] = useState<{ words: string; times: number } | null>(null);
   const press = (words: string) => setSaid((last) => ({ words, times: (last?.times ?? 0) + 1 }));
   const fire = () => {
-    if (onFire == null) return press(ELSEWHERE);
+    if (onFire == null) return press(NO_FIRING);
     setSaid(null);
     onFire();
   };
@@ -121,7 +121,7 @@ export function FireControls({
             label="Next course"
             off={!online}
             grow={!wide}
-            onPress={() => press(ELSEWHERE)}
+            onPress={() => press(NO_NEXT_COURSE)}
             testID={`${testPrefix}.next`}
           />
         </View>

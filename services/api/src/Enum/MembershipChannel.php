@@ -14,4 +14,5 @@ enum MembershipChannel: string
     case Request = 'request';
     case Directory = 'directory';
     case Settings = 'settings';
+    case Expiry = 'expiry';
 }

@@ -23,6 +23,11 @@ describe('Seating’s header on an Android tablet on its side, the keys up (sc-2
     expect(headGivesWay(209, 80 + 48, 105)).toBe(true);
   });
 
+  it('gives way at 150% text and density 420 once a three-line refusal is under Name (sc-209767)', () => {
+    expect(headGivesWay(216, 72, 82)).toBe(false);
+    expect(headGivesWay(216, 72, 179)).toBe(true);
+  });
+
   it('stays while the keys are down, and until the field is measured', () => {
     expect(headGivesWay(null, 187, 105)).toBe(false);
     expect(headGivesWay(209, 187, 0)).toBe(false);
@@ -39,9 +44,15 @@ describe('the tablet screen on its side on Android, the keys up (sc-202774)', ()
 
   it('watches the keys for the header on Android, and docks on iOS only', () => {
     expect(tablet).toContain(
-      "const seatingKeyboard = useSeatingKeyboard(seatingFrame, adds && Platform.OS === 'android');",
+      "const seatingKeyboard = useSeatingKeyboard(seatingFrame, names && Platform.OS === 'android');",
     );
     expect(tablet).toContain("const docks = adds && Platform.OS === 'ios';");
+  });
+
+  it('watches them for a section being edited as for one being added (sc-209767)', () => {
+    expect(tablet).toContain(
+      "const names = adds || (layout === 'landscape' && panelKey === 'sectionEdit');",
+    );
   });
 
   it('puts the panel in the scroll that follows the focused field, and the dock’s panel on iOS', () => {

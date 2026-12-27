@@ -95,7 +95,7 @@ import {
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import { FireSheet } from './ServiceFireScreen.tsx';
-import { fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
+import { NO_START, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import {
   type Block,
@@ -509,7 +509,7 @@ function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
           <PrimaryButton
             label="Start service"
             off={!online}
-            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            onPress={() => setNote(NO_START)}
             testID="room.start"
           />
         </View>

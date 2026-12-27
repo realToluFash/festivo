@@ -1,5 +1,6 @@
 import type { CueTexts } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
@@ -547,6 +548,118 @@ describe('Text me before each cue (sc-14611)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop texts' }));
 
     await waitFor(() => expect(asked).toContain('/api/cue-links/texts/stop {"token":"tok_tunde"}'));
+  });
+
+  describe('when a refund or a reversal takes the credits for a text (sc-201663)', () => {
+    type State = CueTexts['cues'][number]['text'];
+    const SPEECHES = 'The text for Speeches is waiting for credits, so it may not arrive.';
+    const TOASTS = 'The text for Toasts is waiting for credits, so it may not arrive.';
+    const at = (speeches: State, toasts: State): CueTexts => ({
+      ...OFF,
+      cues: [cue('19:40', 'Speeches', speeches), cue('20:15', 'Toasts', toasts)],
+      on: { number: '+234 •••• 4567', channel: 'whatsapp' },
+    });
+    const live = (texts: CueTexts, offline = false) => (
+      <TextMeCard
+        token="tok_tunde"
+        texts={texts}
+        at={AT}
+        askedAt={0}
+        offline={offline}
+        onChanged={() => {}}
+      />
+    );
+    const said = () => screen.getAllByRole('status')[0]?.textContent;
+    const lines = () => [...document.querySelectorAll('.tm-aside')].map((line) => line.textContent);
+
+    it('shows the line for each cue, keeps texts on, and announces none already there', () => {
+      render(live(at('waiting', 'waiting')));
+
+      expect(lines()).toEqual([SPEECHES, TOASTS]);
+      expect(said()).toBe('');
+      expect(screen.getByRole('heading', { name: 'Texts on' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Change number' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Stop texts' })).toBeDefined();
+    });
+
+    it('announces every cue at once in running order, as the lines come and as they go', () => {
+      const { rerender } = render(live(at('held', 'held')));
+      screen.getByRole('button', { name: 'Change number' }).focus();
+
+      rerender(live(at('waiting', 'waiting')));
+      expect(said()).toBe(`${SPEECHES} ${TOASTS}`);
+
+      rerender(live(at('held', 'waiting')));
+      expect(lines()).toEqual([TOASTS]);
+      expect(said()).toBe('The text for Speeches is no longer waiting for credits.');
+
+      rerender(live(at('sent', 'held')));
+      expect(lines()).toEqual([]);
+      expect(said()).toBe('The text for Toasts is no longer waiting for credits.');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change number' }));
+    });
+
+    it('empties the announcement once a cue starts or is skipped', () => {
+      const { rerender } = render(live(at('held', 'held')));
+      rerender(live(at('waiting', 'held')));
+      expect(said()).toBe(SPEECHES);
+
+      const started = at('waiting', 'held');
+      rerender(live({ ...started, cues: started.cues.slice(1) }));
+
+      expect(lines()).toEqual([]);
+      expect(said()).toBe('');
+    });
+
+    it('keeps the lines while offline, and announces what changed once back', () => {
+      const waits = at('waiting', 'held');
+      const { rerender } = render(live(waits));
+      rerender(live(waits, true));
+      expect(lines()).toEqual([SPEECHES]);
+      expect(said()).toBe('');
+
+      rerender(live(at('held', 'waiting')));
+
+      expect(said()).toBe(`The text for Speeches is no longer waiting for credits. ${TOASTS}`);
+    });
+
+    it('says a cue waits or has no credits, never both', () => {
+      render(live(at('waiting', 'uncovered')));
+
+      expect(lines()).toEqual(['There’s no text for Toasts: the credits have run out.', SPEECHES]);
+    });
+
+    it('says only that texts are on once Change number sets their credits aside', async () => {
+      answering({ '/api/cue-links/texts/verify': () => json(null, 204) });
+      const waits = at('waiting', 'waiting');
+      const number = '+234 •••• 0677';
+      const { rerender } = render(live({ ...waits, code: { ...CODE, number, changing: true } }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Code from WhatsApp' }), {
+        target: { value: '123456' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Use this number' }));
+      const onSaid = `Texts on. We’ll text ${number} about 10 minutes before each cue.`;
+      await waitFor(() => expect(said()).toBe(onSaid));
+
+      rerender(live({ ...at('held', 'held'), on: { number, channel: 'whatsapp' } }));
+
+      expect(said()).toBe(onSaid);
+      expect(lines()).toEqual([]);
+    });
+
+    it.each([
+      ['es', 'El aviso para Speeches está a la espera de créditos y puede que no llegue.'],
+      ['fr', 'Le message pour Speeches est en attente de crédits et risque de ne pas arriver.'],
+      ['pt', 'O aviso para Speeches está à espera de créditos e pode não chegar.'],
+    ])('reads in %s', async (locale, line) => {
+      await i18next.changeLanguage(locale);
+      try {
+        render(live(at('waiting', 'held')));
+        expect(lines()).toEqual([line]);
+      } finally {
+        await i18next.changeLanguage('en');
+      }
+    });
   });
 
   describe('when a STOP sent from the number turns texts off (sc-206843)', () => {
