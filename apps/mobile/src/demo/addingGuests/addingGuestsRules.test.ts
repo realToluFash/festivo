@@ -22,6 +22,7 @@ import {
   fieldsOf,
   judged,
   leaving,
+  leftFor,
   listedOf,
   locked,
   madeFrom,
@@ -435,6 +436,13 @@ describe('the save', () => {
     expect(leaving(adding(), 6)).toBe('wait');
     expect(leaving(answered(adding(), 'lost'), 6)).toBe('unconfirmed');
     expect(leaving(answered(adding(), 'spent'), 6)).toBe('unconfirmed');
+  });
+
+  it('goes back to where the review was opened, and to Guests from an unconfirmed save', () => {
+    for (const from of ['form', 'list'] as const) {
+      expect([leftFor('discard', from), leftFor('close', from)]).toEqual([from, from]);
+      expect(leftFor('unconfirmed', from)).toBe('list');
+    }
   });
 });
 

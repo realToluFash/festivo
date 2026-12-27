@@ -21,6 +21,7 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
@@ -82,6 +83,39 @@ final class SeatingTablesTest extends ApiTestCase
         self::assertSame([1200, 900], [$table['xCm'], $table['yCm']]);
         self::assertSame([], $table['unusableSeats']);
         self::assertNull($table['sectionId']);
+    }
+
+    #[Test]
+    public function aTableAddedAtAPointIsThereAtOnceWhateverItStandsOver(): void
+    {
+        $this->addTable('round');
+
+        foreach ([[437, 391], [1200, 900]] as [$xCm, $yCm]) {
+            $added = $this->addTable('round', ['xCm' => $xCm, 'yCm' => $yCm]);
+
+            self::assertSame(201, $this->statusCode());
+            self::assertSame([$xCm, $yCm], [$added['xCm'], $added['yCm']]);
+        }
+    }
+
+    #[Test]
+    #[TestWith([10, 300])]
+    #[TestWith([-500, 300])]
+    #[TestWith([2400, 1800])]
+    public function aTableThatWouldLeaveTheRoomAtItsPointTakesTheDefaultPlace(int $xCm, int $yCm): void
+    {
+        $added = $this->addTable('round', ['xCm' => $xCm, 'yCm' => $yCm]);
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([1200, 900], [$added['xCm'], $added['yCm']]);
+    }
+
+    #[Test]
+    public function halfAPointIsRefused(): void
+    {
+        $this->as($this->owner, 'POST', $this->tables(), ['shape' => 'round', 'at' => ['xCm' => 300]]);
+
+        self::assertSame(422, $this->statusCode());
     }
 
     #[Test]
@@ -482,10 +516,14 @@ final class SeatingTablesTest extends ApiTestCase
         self::assertSame(404, $this->statusCode());
     }
 
-    /** @return array<string, mixed> */
-    private function addTable(string $shape): array
+    /**
+     * @param array{xCm: int, yCm: int}|null $at
+     *
+     * @return array<string, mixed>
+     */
+    private function addTable(string $shape, ?array $at = null): array
     {
-        return $this->tableOf($this->as($this->owner, 'POST', $this->tables(), ['shape' => $shape]));
+        return $this->tableOf($this->as($this->owner, 'POST', $this->tables(), ['shape' => $shape, ...null === $at ? [] : ['at' => $at]]));
     }
 
     private function addSection(string $name): string

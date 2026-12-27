@@ -1,0 +1,451 @@
+import type { GuestDetails } from '@soirely/api-client';
+import { shownReply } from '@soirely/domain';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { MarkInvited } from '../../components/GuestInvitation.tsx';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
+import { PageToast } from '../../components/Summary.tsx';
+import { type TextHandle, TitleCap } from '../../components/Text.tsx';
+import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
+import { tokens } from '../../theme/tokens.ts';
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { EventsShell } from '../events/Route.tsx';
+import { sideOf } from '../guestList/GuestListFrame.tsx';
+import { GuestListPage, type Within } from '../guestList/GuestListScreen.tsx';
+import { asDraft, startOf } from '../guestList/guestListRules.ts';
+import { named } from '../guestList/guestListSample.ts';
+import { hiddenBehind } from '../layerHooks.ts';
+import { Grown } from '../overviewStages/StageMarks.tsx';
+import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
+import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
+import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
+import { type Act, GuestPage, type Visit } from './GuestPage.tsx';
+import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
+import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
+import {
+  type Action,
+  agreed,
+  invited,
+  menuOf,
+  notInvited,
+  offers,
+  recorded,
+  relinked,
+  reopened,
+} from './guestPageRules.ts';
+import {
+  AFTER_CLOSE,
+  EVENT_NAME,
+  HOST,
+  LISTED,
+  TODAY,
+  detailsOf,
+  listedAs,
+} from './guestPageSample.ts';
+import { MessageSheet, ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
+import { SpeechProvider, useSpeech } from './GuestPageSpeech.tsx';
+import { type Over, STARTS, type StateKey, listStartOf, standsOf } from './guestPageStates.ts';
+import { actionWords, story } from './guestPageWords.ts';
+
+/** How long a send takes here to answer, so its waiting can be seen. */
+const ANSWERS_MS = 900;
+
+export function GuestPageScreen({ state, language }: { state: StateKey; language: Language }) {
+  const page = (
+    <SpeechProvider language={language}>
+      <Guests state={state} />
+    </SpeechProvider>
+  );
+
+  return STARTS[state].member === 'viewer' ? (
+    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+  ) : (
+    <EventsShell>{page}</EventsShell>
+  );
+}
+
+const OPENS = {
+  edit: 'edit',
+  markInvited: 'mark',
+  record: 'record',
+  remind: 'message',
+  replace: 'replace',
+  agree: 'agree',
+} as const satisfies Partial<Record<Action, Over>>;
+
+const NO_WAYS = {};
+
+type ListPage = NonNullable<Within['page']>;
+
+const visiting = (guest: string): Visit => ({ guest, read: 'read', over: null, said: null });
+
+function Guests({ state }: { state: StateKey }) {
+  const { layout, tell } = useShell();
+  const { t } = useSpeech();
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [start] = useState(() => STARTS[state]);
+  const [stands] = useState(() => standsOf(start));
+  const draft = start.phase === 'draft';
+  const now = start.closed ? AFTER_CLOSE : TODAY;
+  const [listed] = useState(() => (draft ? asDraft(LISTED) : LISTED));
+  const [first] = useState(() => {
+    const guest = named(start.guest, listed);
+    if (guest == null) throw new Error(`${start.guest} is not on the list`);
+
+    return guest;
+  });
+  const [changed, setChanged] = useState<ReadonlyMap<string, GuestDetails>>(
+    () => new Map([[first.id, start.told(detailsOf(first, draft))]]),
+  );
+  const [reported, setReported] = useState<ReadonlySet<string>>(
+    () => new Set(start.reported ? [first.id] : []),
+  );
+  const [visit, setVisit] = useState<Visit>(() => ({
+    guest: first.id,
+    read: start.read,
+    over: start.over,
+    said: start.said,
+  }));
+  const [sending, setSending] = useState(false);
+  const [offline, setOffline] = useState(start.offlineAsOf != null);
+  const [refused, setRefused] = useState(false);
+  const [round, setRound] = useState(0);
+  const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
+  const [startsMenu] = useState(start.over === 'menu');
+  const gone = start.read === 'gone' ? first : null;
+  const guests = useMemo(
+    () =>
+      listed
+        .filter((guest) => guest !== gone)
+        .map((guest) => {
+          const details = changed.get(guest.id);
+
+          return details == null ? guest : listedAs(guest, details);
+        }),
+    [listed, changed, gone],
+  );
+  const detailsFor = (id: string): GuestDetails | null => {
+    const guest = listed.find((one) => one.id === id);
+
+    return changed.get(id) ?? (guest == null ? null : detailsOf(guest, draft));
+  };
+
+  const dots = useRef<ViewInstance>(null);
+  const name = useRef<TextHandle>(null);
+  const opener = useRef<ScreenReaderTarget | null>(null);
+  const waiting = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = waiting.current;
+
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  const later = (then: () => void) => {
+    const timer = setTimeout(() => {
+      waiting.current.delete(timer);
+      then();
+    }, ANSWERS_MS);
+    waiting.current.add(timer);
+  };
+  const answers = (then: () => void, refuses: () => void) => {
+    setSending(true);
+    setRefused(false);
+    later(() => {
+      setSending(false);
+      if (offline) refuses();
+      else then();
+    });
+  };
+
+  const visitOf = (id: string) => (visit.guest === id ? visit : visiting(id));
+  const put = (id: string, part: Partial<Visit>) =>
+    setVisit((was) => ({ ...(was.guest === id ? was : visiting(id)), ...part }));
+  const landed = (id: string, part: Partial<Visit>) =>
+    setVisit((was) => (was.guest === id ? { ...was, ...part } : was));
+  const change = (id: string, to: (guest: GuestDetails) => GuestDetails) =>
+    setChanged((was) => {
+      const guest = was.get(id) ?? detailsFor(id);
+
+      return guest == null ? was : new Map(was).set(id, to(guest));
+    });
+  const onLeft = useCallback((id: string) => {
+    setToast(null);
+    setVisit((was) => (was.guest === id ? visiting('') : was));
+  }, []);
+  const show = (id: string, over: Over, from: ScreenReaderTarget | null) => {
+    if (over !== 'menu') {
+      opener.current = from ?? name.current;
+      setRound((times) => times + 1);
+      setRefused(false);
+    }
+    put(id, { over });
+  };
+
+  const act =
+    (id: string): Act =>
+    (action, from) => {
+      if (sending) return;
+      put(id, { said: null, over: null });
+      setToast(null);
+      if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
+      else if (action === 'copy' && offline) later(() => landed(id, { said: 'notCopied' }));
+      else if (action === 'copy') {
+        const guest = detailsFor(id);
+        const marks =
+          guest != null &&
+          shownReply(guest) === 'notYetInvited' &&
+          offers(menuOf(guest, stands), 'markInvited');
+        setToast({ words: t('guestList.linkCopied'), marks: marks ? id : null });
+      } else
+        answers(
+          () => {
+            change(id, action === 'unmark' ? notInvited : (guest) => reopened(guest, HOST, now));
+            landed(id, action === 'unmark' ? { said: 'unmarked' } : {});
+            moveScreenReaderFocus(name.current);
+          },
+          () => landed(id, { said: action === 'unmark' ? 'offline' : 'notReopened' }),
+        );
+    };
+
+  const at = visit.guest;
+  const guest = detailsFor(at);
+  const showing = (which: Over) => visit.over === which && guest != null;
+  const close = () => landed(at, { over: null });
+  const done = (part: Partial<Visit>) => {
+    opener.current = name.current;
+    landed(at, { over: null, ...part });
+  };
+  const stays = () => setRefused(true);
+  const growth = start.largerText ? largerTextGrowth(fontScale) : 1;
+  const cap = capUnderName(fontScale);
+  const asking = showing('replace');
+  useSystemBack(asking, () => {
+    if (!sending) close();
+  });
+  const barDots: ListPage['dots'] = (open) => {
+    if (open == null)
+      return (
+        <BarDots
+          label={story(t, 'listActions')}
+          open={false}
+          onPress={() => tell(`${story(t, 'listActions')} is not part of this demo.`)}
+          testID="demo.guestPage.listActions"
+        />
+      );
+    const details = detailsFor(open.id);
+    const seen = visitOf(open.id);
+    if (details == null || seen.read !== 'read' || menuOf(details, stands).length === 0)
+      return null;
+
+    return (
+      <BarDots
+        opener={dots}
+        label={story(t, 'guestActions')}
+        open={seen.over === 'menu'}
+        onPress={() => show(open.id, 'menu', dots.current)}
+        testID="demo.guestPage.actions"
+      />
+    );
+  };
+  const drawn: ListPage['draw'] = (open) => {
+    const { id } = open.guest;
+    const details = detailsFor(id);
+    if (details == null) return null;
+
+    return (
+      <TitleCap.Provider key={id} value={cap}>
+        <GuestPage
+          open={open}
+          upright={layout === 'portrait'}
+          guest={details}
+          stands={stands}
+          reported={reported.has(id)}
+          visit={visitOf(id)}
+          further={start.further && id === first.id}
+          refs={{ dots, name }}
+          onAction={act(id)}
+          onOver={(over, from) => show(id, over, from)}
+          onRetry={() => {
+            put(id, { read: 'loading' });
+            later(() => landed(id, { read: 'read' }));
+          }}
+          onLeft={onLeft}
+        />
+      </TitleCap.Provider>
+    );
+  };
+
+  return (
+    <View style={styles.fill}>
+      <View style={styles.fill} {...hiddenBehind(asking)}>
+        <GuestListPage
+          state="top"
+          within={{
+            start: listStartOf(start, startOf('top', layout)),
+            guests,
+            ways: NO_WAYS,
+            page: {
+              from:
+                start.companion == null ? null : (first.companions[start.companion]?.id ?? null),
+              gone,
+              onOffline: setOffline,
+              dots: barDots,
+              draw: drawn,
+            },
+          }}
+        />
+      </View>
+      {guest != null && (
+        <Grown.Provider value={growth}>
+          <TitleCap.Provider value={cap}>
+            <GuestMenu
+              open={showing('menu')}
+              startsOpen={startsMenu}
+              opener={dots}
+              name={guest.fullName}
+              menu={menuOf(guest, stands)}
+              side={sideOf(layout)}
+              pane={layout === 'landscape'}
+              onChoose={(action) => act(at)(action, dots.current)}
+              onClose={close}
+            />
+            <RecordSheet
+              key={`record.${at}.${round}`}
+              open={showing('record')}
+              guest={guest}
+              sending={sending}
+              refused={refused}
+              opener={opener}
+              onClose={close}
+              onSave={(told) =>
+                answers(() => {
+                  change(at, (was) => recorded(was, told, HOST, now));
+                  done({ said: 'recorded' });
+                }, stays)
+              }
+            />
+            <AgreeSheet
+              key={`agree.${at}.${round}`}
+              open={showing('agree')}
+              guest={guest}
+              sending={sending}
+              refused={refused}
+              opener={opener}
+              onClose={close}
+              onSave={(how) =>
+                answers(() => {
+                  change(at, (was) => agreed(was, how, HOST, now));
+                  done({ said: 'saved' });
+                }, stays)
+              }
+            />
+            <MarkInvited
+              key={`mark.${at}.${round}`}
+              open={showing('mark')}
+              sending={sending}
+              refusal={refused ? 'offline' : null}
+              opener={opener}
+              onClose={close}
+              onMark={(how) =>
+                answers(() => {
+                  change(at, (was) => invited(was, how, HOST, now));
+                  done({});
+                }, stays)
+              }
+            />
+            <TellSheet
+              key={`tell.${at}.${round}`}
+              open={showing('tell')}
+              name={guest.fullName}
+              event={EVENT_NAME}
+              email={guest.email != null && guest.optOuts?.email == null}
+              whatsApp={guest.whatsAppConsent != null}
+              sending={sending}
+              opener={opener}
+              onSend={() =>
+                answers(
+                  () => {
+                    done({});
+                    setToast({
+                      words: t('tellGuests.sendingToName', { name: guest.fullName }),
+                      marks: null,
+                    });
+                  },
+                  () => landed(at, { over: null, said: 'offline' }),
+                )
+              }
+              onClose={close}
+            />
+            <MessageSheet
+              key={`message.${at}.${round}`}
+              open={showing('message')}
+              name={guest.fullName}
+              opener={opener}
+              onClose={close}
+            />
+            <StandInSheet
+              open={showing('edit') || showing('seat') || showing('conversation')}
+              title={
+                visit.over === 'seat'
+                  ? t('seating.seatBlock')
+                  : visit.over === 'conversation'
+                    ? t('guestList.theirConversation')
+                    : actionWords(t, 'edit')
+              }
+              opener={opener}
+              onClose={close}
+            />
+            {asking && (
+              <ReplaceAsk
+                name={guest.fullName}
+                sending={sending}
+                onKeep={close}
+                onReplace={() =>
+                  answers(
+                    () => {
+                      change(at, (was) => relinked(was, now));
+                      setReported((was) => new Set([...was].filter((id) => id !== at)));
+                      show(at, 'tell', dots.current);
+                    },
+                    () => landed(at, { over: null, said: 'notReplaced' }),
+                  )
+                }
+              />
+            )}
+          </TitleCap.Provider>
+        </Grown.Provider>
+      )}
+      {toast != null && (
+        <PageToast
+          words={toast.words}
+          action={
+            toast.marks == null
+              ? null
+              : {
+                  label: actionWords(t, 'markInvited'),
+                  onPress: () => {
+                    const { marks } = toast;
+                    if (marks != null) act(marks)('markInvited', dots.current);
+                  },
+                }
+          }
+          onClose={() => setToast(null)}
+          bottom={
+            layout === 'phone'
+              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
+              : Math.max(insets.bottom, tokens.spaceLg)
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

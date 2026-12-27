@@ -281,6 +281,21 @@ describe('a scheduled message', () => {
     expect([left.drafts.length, left.page]).toEqual([0, { kind: 'message', id }]);
   });
 
+  it('leaves Preview for the title that stops a Save pressed there', () => {
+    const title = 'a'.repeat(151);
+    const stopped = run(
+      planned,
+      { do: 'change', id },
+      { do: 'write', part: { title } },
+      { do: 'preview', on: true },
+      { do: 'keep' },
+    );
+
+    expect(stopped).toMatchObject({ problem: 'title', previewing: false, sheet: null });
+    expect(stopped.written).toEqual({ ...first(planned).written, title });
+    expect(first(stopped)).toEqual(first(planned));
+  });
+
   it('works out who matches again when it goes', () => {
     const fewer = { ...planned, people: planned.people.filter((one) => one.id !== CHOSEN[0]) };
     const gone = run(fewer, { do: 'sendNow', id }, CONFIRM, ...seconds(10));
