@@ -47,6 +47,7 @@ import {
 import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
 import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
+import { type Shape, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -256,6 +257,27 @@ function TableRow({
   );
 }
 
+const LIST_TOP = tokens.spaceSm;
+const TALL = { row: 53, opened: 40, held: 34 };
+
+function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
+  const { guest } = row;
+  const { length } = guest.companions;
+  const standing = standingOf(guest);
+  const each = standing === 'held' ? TALL.held : 0;
+  if (!row.own)
+    return {
+      shape: `alone ${row.companions.length} ${standing}`,
+      guess: row.companions.length * (TALL.row + each),
+    };
+  const chips = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
+
+  return {
+    shape: `own ${chips}${open ? ` open ${length} ${standing}` : ''}`,
+    guess: TALL.row + (open ? length * (TALL.opened + each) : 0),
+  };
+}
+
 /** The table on an iPad: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
 export function GuestTable({ props, upright }: { props: ListProps; upright: boolean }) {
   const { view, counts, totals, caps, stage, pressed } = props;
@@ -265,7 +287,8 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const [y] = useState(() => new Animated.Value(0));
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
-  const grown = useTextScale() >= 1.2;
+  const scale = useTextScale();
+  const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
@@ -312,6 +335,16 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const shaped = useMemo(
+    () =>
+      view.rows.map((row) => {
+        const { shape, guess } = shapeOf(row, foldOpen(row, view.choice, pressed), caps);
+
+        return { key: row.guest.id, shape, guess: guessedAt(guess, scale) };
+      }),
+    [view, pressed, caps, scale],
+  );
+  const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(
     list,
     placing,
@@ -386,7 +419,9 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const namesAt = Math.max(PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
 
   const head = (
-    <View>
+    <View
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
+    >
       <GuestsTitle
         phone={false}
         size={34}
@@ -450,18 +485,27 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
+        getItemLayout={(_: unknown, index: number) => heights.layout(shaped, index)}
         renderItem={({ item, index }: { item: Found; index: number }) => (
-          <TableRow
-            row={item}
-            open={foldOpen(item, view.choice, pressed)}
-            caps={caps}
-            shares={shares}
-            last={index === view.rows.length - 1}
-            anchor={item.guest.id === opensAt.key ? target : undefined}
-            pressable={item.guest.id === props.returned?.guest ? back : undefined}
-            onOpen={props.onOpen}
-            onFold={props.onFold}
-          />
+          <View
+            key={scale}
+            onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+              const row = shaped[index];
+              if (row != null) heights.measured(row, layout.height, layout.width, scale);
+            }}
+          >
+            <TableRow
+              row={item}
+              open={foldOpen(item, view.choice, pressed)}
+              caps={caps}
+              shares={shares}
+              last={index === view.rows.length - 1}
+              anchor={item.guest.id === opensAt.key ? target : undefined}
+              pressable={item.guest.id === props.returned?.guest ? back : undefined}
+              onOpen={props.onOpen}
+              onFold={props.onFold}
+            />
+          </View>
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
@@ -480,16 +524,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             ? opensAt.index
             : undefined
         }
-        onScrollToIndexFailed={({
-          index,
-          averageItemLength,
-        }: {
-          index: number;
-          averageItemLength: number;
-        }) => {
-          scrolled.scrolls.asked();
-          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
-        }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={16}
@@ -556,7 +590,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
-  content: { paddingTop: tokens.spaceSm, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
+  content: { paddingTop: LIST_TOP, paddingHorizontal: SIDE, paddingBottom: tokens.space6xl },
   summary: { alignSelf: 'stretch' },
   draft: { marginTop: tokens.spaceLg },
   searchRoom: { height: SEARCH, marginTop: tokens.spaceXl },
