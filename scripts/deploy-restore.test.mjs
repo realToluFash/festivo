@@ -118,6 +118,15 @@ describe('the restore (sc-30204)', () => {
     expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(erase);
   });
 
+  it('erases overdue event update and guest reply deliveries before the API serves (sc-207432)', () => {
+    const { status, calls } = restore(['postgres', 'api']);
+    const erase = calls.indexOf('php bin/console app:erase-member-deliveries --no-interaction');
+
+    expect(status).toBe(0);
+    expect(erase).toBeGreaterThan(-1);
+    expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(erase);
+  });
+
   it.each(['app:erase-run-of-show-card-links', 'app:replay-staffing-erasures'])(
     'keeps the API closed when %s fails (sc-210734)',
     (failing) => {
