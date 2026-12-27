@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\AI\Evaluation\Price;
 use App\Enum\AssistantContext;
 use App\Enum\Effort;
 use App\Enum\PromptSection;
@@ -107,6 +108,19 @@ final class AssistantContextTest extends TestCase
             $tier = static fn (string $model): string => Str\split($model, '-')[1] ?? $model;
 
             self::assertNotSame($tier($models['primary'][0]), $tier($models['fallback'][0]), $context->value);
+        }
+    }
+
+    /** The spend check prices a model with no rate as Opus 5.5 (sc-80909). */
+    #[Test]
+    public function everyModelAContextUsesHasARate(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            $models = $context->models();
+
+            foreach ([$models['primary'][0], $models['fallback'][0]] as $model) {
+                self::assertNotNull(Price::of($model), "{$context->value} uses {$model}, which has no rate in Price");
+            }
         }
     }
 

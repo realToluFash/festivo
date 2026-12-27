@@ -72,6 +72,18 @@ final class CrontabTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function theAssistantsSpendIsCheckedEveryHour(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:assistant-spend:check'));
+        self::assertContains(
+            '55 * * * * php /app/bin/console app:assistant-spend:check --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
     public function aSilentWhatsAppCodeIsTextedEveryMinuteWithoutAScreenOpen(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
