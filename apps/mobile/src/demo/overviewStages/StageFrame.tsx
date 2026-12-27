@@ -53,6 +53,7 @@ import {
 } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
+import { placeKept } from './placeKept.ts';
 import { useAssistantWord } from './useAssistantWord.ts';
 
 const LINE_SHOWS_AFTER = 96;
@@ -132,6 +133,7 @@ export function StageFrame({
   const under = useRef<ViewInstance | null>(null);
   const sized = useRef(false);
   const placed = useRef(atEnd);
+  const [spot] = useState(placeKept);
   const line = useLine();
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
@@ -140,6 +142,7 @@ export function StageFrame({
 
   useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
+  useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
   useEffect(() => {
     if (!atEnd) return undefined;
     const later = setTimeout(
@@ -222,14 +225,20 @@ export function StageFrame({
                 paddingHorizontal: side,
                 paddingBottom: held,
               }}
-              onScroll={({ nativeEvent }) =>
-                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)
+              onScroll={({ nativeEvent }) => {
+                spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
+                setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER);
+              }}
+              onLayout={({ nativeEvent }) =>
+                spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
               }
               onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
               onTouchStart={() => {
+                spot.touched();
                 placed.current = true;
               }}
-              onContentSizeChange={() => {
+              onContentSizeChange={(_width, tall) => {
+                spot.grew(tall);
                 sized.current = true;
                 place();
               }}
