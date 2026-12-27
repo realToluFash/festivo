@@ -1445,7 +1445,12 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   away: { display: 'none' },
-  viewOnlySide: { paddingHorizontal: tokens.space3xl },
+  viewOnlySide: {
+    paddingHorizontal: tokens.space3xl,
+    paddingVertical: tokens.spaceSm,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },

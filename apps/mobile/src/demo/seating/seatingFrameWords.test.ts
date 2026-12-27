@@ -236,6 +236,18 @@ describe('each section’s row follows the frame’s locale (sc-209767)', () => 
     expect(read('SeatingPanel.tsx')).not.toContain('W.readOnly');
   });
 
+  it('spaces and rules off the view-only line on its side as the app does', () => {
+    const lines = (file: string, name: string) =>
+      new RegExp(`\\n {2}${name}: \\{([^}]*)\\}`, 'u')
+        .exec(readFileSync(join(__dirname, file), 'utf8'))?.[1]
+        ?.trim()
+        .split(/\n\s*/u) ?? [];
+    const app = lines('../../components/seating/SeatingTablet.tsx', 'sideSummary');
+
+    expect(app).toContain('borderBottomWidth: 1,');
+    expect(lines('SeatingTablet.tsx', 'viewOnlySide')).toEqual(expect.arrayContaining(app));
+  });
+
   it('opens on the names the story checks, each within what the product saves', () => {
     const { sections, readOnly } = startOf('sectionNames', 'landscape');
 
