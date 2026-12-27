@@ -1,6 +1,12 @@
 import { MOST_COMPANIONS, savedAs, stepPlaces } from '@soirely/domain';
 import { type RefObject, memo, useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -14,6 +20,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { NextButton, WholeLine } from './AddingGuestsColumn.tsx';
 import {
   Box,
   Card,
@@ -24,12 +31,14 @@ import {
   QUIET,
   Round,
   StatePill,
+  WideButton,
 } from './AddingGuestsParts.tsx';
 import {
   type Judged,
   type Match,
   type RemoveSaid,
   type Row,
+  type RowEnd,
   offeredAt,
 } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
@@ -37,22 +46,34 @@ import {
   entryOf,
   noticeOf,
   numberLine,
+  placeOf,
   problemLines,
   removeWords,
   story,
 } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
+interface FieldRefs {
+  input: RefObject<TextInputInstance | null>;
+  /** The field with its label and its reason. */
+  block: RefObject<ViewInstance | null>;
+  /** The number under its country's code. */
+  row?: RefObject<ViewInstance | null>;
+}
+
 export interface RowHandle {
+  card: RefObject<ViewInstance | null>;
   heading: RefObject<TextHandle | null>;
   /** The first field that holds the row up. */
-  field: () => RefObject<TextInputInstance | null> | null;
+  field: () => FieldRefs | null;
 }
 
 export interface RowActions {
   onRow: (key: string, next: Partial<Omit<Row, 'key'>>) => void;
   onRemove: (key: string) => void;
   onNumbers: (key: string) => void;
+  onNext: (key: string) => void;
+  onSkip: () => void;
   register: (key: string, handle: RowHandle | null) => void;
   onAt: (key: string, y: number) => void;
 }
@@ -64,6 +85,9 @@ interface RowProps {
   removal: RemoveSaid;
   /** Frozen under an unconfirmed save: nothing in it can be pressed. */
   frozen: boolean;
+  /** The review is one column: the row's fields say whose they are. */
+  column: boolean;
+  end: RowEnd;
   actions: RowActions;
 }
 
@@ -76,10 +100,12 @@ export const ReviewRow = memo(
   function ReviewRow(props: RowProps) {
     const { one, actions } = props;
     const { row, match, fix } = one;
+    const card = useRef<ViewInstance>(null);
     const heading = useRef<TextHandle>(null);
-    const name = useRef<TextInputInstance>(null);
-    const number = useRef<TextInputInstance>(null);
-    const email = useRef<TextInputInstance>(null);
+    const name = useFieldRefs();
+    const number = { ...useFieldRefs(), row: useRef<ViewInstance>(null) };
+    const email = useFieldRefs();
+    const fields = useRef({ name, number, email });
     const problems = useRef(one.problems);
     const { register, onAt } = actions;
     const shut = !props.frozen && !row.open && match == null && !fix;
@@ -89,7 +115,9 @@ export const ReviewRow = memo(
     }, [one.problems]);
 
     useEffect(() => {
+      const { name, number, email } = fields.current;
       register(row.key, {
+        card,
         heading,
         field: () =>
           problems.current.name != null
@@ -106,6 +134,7 @@ export const ReviewRow = memo(
 
     return (
       <View
+        ref={card}
         onLayout={(event) => onAt(row.key, event.nativeEvent.layout.y)}
         testID={`demo.addingGuests.row.${one.place}`}
       >
@@ -128,10 +157,16 @@ export const ReviewRow = memo(
     a.count === b.count &&
     a.source === b.source &&
     a.frozen === b.frozen &&
+    a.column === b.column &&
+    a.end === b.end &&
     a.actions === b.actions &&
     a.removal.kind === b.removal.kind &&
     sameMatch(a.one.match, b.one.match),
 );
+
+function useFieldRefs() {
+  return { input: useRef<TextInputInstance>(null), block: useRef<ViewInstance>(null) };
+}
 
 function contactOf(row: Row): string[] {
   const number = savedAs(row) ?? row.number.trim();
@@ -346,10 +381,10 @@ function FrozenRow(props: RowProps) {
 function OpenRow(
   props: RowProps & {
     heading: RefObject<TextHandle | null>;
-    fields: Record<'name' | 'number' | 'email', RefObject<TextInputInstance | null>>;
+    fields: Record<'name' | 'number' | 'email', FieldRefs>;
   },
 ) {
-  const { one, source, removal, actions, heading, fields } = props;
+  const { one, source, removal, actions, heading, fields, column, end } = props;
   const { row, match, fix, included, place } = one;
   const { t, countryName } = useSpeech();
   const chevron = useMarkSize(18);
@@ -358,10 +393,14 @@ function OpenRow(
   const line = useNumberLine(row, source);
   const lines = problemLines(t, included ? one.problems : NO_PROBLEMS, countryName, row.country);
   const several = row.numbers.length > 1;
+  const stacked = useStacked();
   const placesNow = t('fromContacts.placesNow', { count: row.places });
   const named = row.name.trim() === '' ? t('account.fullName') : row.name.trim();
   useReadOut(placesNow, { quietAtMount: true, interrupts: true });
   const change = (next: Partial<Omit<Row, 'key'>>) => actions.onRow(row.key, next);
+  const whose = column ? placeOf(t, row.name, place, props.count) : null;
+  const shown = whose == null ? {} : { place: whose.shown };
+  const said = (label: string) => whose?.said(label) ?? label;
 
   return (
     <View style={styles.open}>
@@ -401,32 +440,42 @@ function OpenRow(
         </View>
       )}
       <View style={styles.fields}>
-        <Labelled label={t('account.fullName')} required error={lines.name} typed={row.name}>
+        <Labelled
+          label={t('account.fullName')}
+          {...shown}
+          blockRef={fields.name.block}
+          required
+          error={lines.name}
+          typed={row.name}
+        >
           <Box
-            label={t('account.fullName')}
+            label={said(t('account.fullName'))}
             required
             value={row.name}
             onChangeText={(name) => change({ name })}
             autoCapitalize="words"
             autoCorrect={false}
             error={lines.name}
-            fieldRef={fields.name}
+            fieldRef={fields.name.input}
             testID={`${id}.name`}
           />
         </Labelled>
         <View>
           <Labelled
             label={t('guestList.mobileNumber')}
+            {...shown}
+            blockRef={fields.number.block}
             error={lines.number}
             typed={row.number}
             help={saved == null ? null : t('fromContacts.savedAs', { number: saved })}
           >
             <NumberFields
-              label={t('guestList.mobileNumber')}
+              label={said(t('guestList.mobileNumber'))}
               country={row.country}
               number={row.number}
               error={lines.number}
-              fieldRef={fields.number}
+              fieldRef={fields.number.input}
+              {...(fields.number.row == null ? {} : { rowRef: fields.number.row })}
               onCountry={(country) => change({ country })}
               onNumber={(number) => change({ number })}
               testID={id}
@@ -455,16 +504,22 @@ function OpenRow(
           )}
         </View>
         <View>
-          <Labelled label={t('guestList.emailAddress')} error={lines.email} typed={row.email}>
+          <Labelled
+            label={t('guestList.emailAddress')}
+            {...shown}
+            blockRef={fields.email.block}
+            error={lines.email}
+            typed={row.email}
+          >
             <Box
-              label={t('guestList.emailAddress')}
+              label={said(t('guestList.emailAddress'))}
               value={row.email}
               onChangeText={(email) => change({ email })}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               error={lines.email}
-              fieldRef={fields.email}
+              fieldRef={fields.email.input}
               testID={`${id}.email`}
             />
           </Labelled>
@@ -478,9 +533,15 @@ function OpenRow(
           )}
         </View>
         <View style={styles.places}>
-          <Words size={15} weight="semibold" style={styles.placesWords}>
-            {t('fromContacts.places')}
-          </Words>
+          {stacked ? (
+            <WholeLine size={15} weight="semibold" style={styles.placesLine}>
+              {t('fromContacts.places')}
+            </WholeLine>
+          ) : (
+            <Words size={15} weight="semibold" style={styles.placesWords}>
+              {t('fromContacts.places')}
+            </Words>
+          )}
           <View style={styles.stepper}>
             <Round
               glyph="minus"
@@ -503,6 +564,18 @@ function OpenRow(
             />
           </View>
         </View>
+        {end === 'next' && (
+          <NextButton onPress={() => actions.onNext(row.key)} testID={`${id}.next`} />
+        )}
+        {end === 'skip' && (
+          <WideButton
+            label={story(t, 'skip')}
+            kind="tint"
+            style={styles.skip}
+            onPress={actions.onSkip}
+            testID={`${id}.skip`}
+          />
+        )}
       </View>
     </View>
   );
@@ -560,6 +633,8 @@ const styles = StyleSheet.create({
     rowGap: 8,
   },
   placesWords: { flexShrink: 1 },
+  placesLine: { width: '100%' },
+  skip: { paddingHorizontal: 12 },
   stepper: { flexDirection: 'row', alignItems: 'center' },
   placesNow: { minWidth: 44, alignItems: 'center' },
   frozenMatch: { paddingHorizontal: 15, paddingTop: 11, paddingBottom: 6, gap: 4 },

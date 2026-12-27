@@ -1,5 +1,5 @@
 import { callingCode, countryChoices } from '@soirely/domain';
-import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -23,6 +23,8 @@ import {
   type StageGlyph,
   Words,
   useMarkSize,
+  useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -63,6 +65,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  style,
   ref,
   testID,
 }: {
@@ -74,6 +77,7 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  style?: StyleProp<ViewStyle>;
   ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
 }) {
@@ -93,6 +97,7 @@ export function WideButton({
         kind === 'tint' && styles.buttonTint,
         kind === 'off' && styles.buttonOff,
         (sending || pressed) && styles.sending,
+        style,
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
@@ -226,8 +231,23 @@ export function TickBox({ on, locked = false }: { on: boolean; locked?: boolean 
   );
 }
 
+/** At the accessibility sizes the reason runs on under its mark, which would otherwise take a column of its own. */
 export function ErrorLine({ words }: { words: string }) {
   const mark = useMarkSize(15);
+  const stacked = useStacked();
+  if (stacked)
+    return (
+      <Words
+        size={13}
+        weight="semibold"
+        ink={tokens.colorBrokenText}
+        accessible
+        accessibilityLabel={words}
+      >
+        <Mark name="warn" size={mark} ink={tokens.colorBrokenText} weight={2.4} />
+        {` ${words}`}
+      </Words>
+    );
 
   return (
     <View style={styles.error}>
@@ -253,9 +273,14 @@ export function Labelled({
   error = null,
   typed,
   help,
+  place = '',
+  blockRef,
   children,
 }: {
   label: string;
+  /** Whose field it is, after its label. */
+  place?: string;
+  blockRef?: RefObject<ViewInstance | null>;
   required?: boolean;
   error?: string | null;
   /** What the field holds: its line is read out once the typing stops. */
@@ -264,15 +289,17 @@ export function Labelled({
   children: ReactNode;
 }) {
   const { t } = useSpeech();
-  const field = useRef<ViewInstance>(null);
+  const own = useRef<ViewInstance>(null);
+  const field = blockRef ?? own;
+  const stacked = useStacked();
   const watch = useFocusedFieldWatch(field);
   useReadOut(error, { quietAtMount: true, afterTyping: typed });
 
   return (
-    <View ref={field} {...watch} style={styles.labelled}>
+    <View ref={field} {...(stacked ? {} : watch)} style={styles.labelled}>
       <View style={styles.labelRow}>
         <Words size={15} weight="semibold" style={styles.shrink}>
-          {label}
+          {label + place}
         </Words>
         {required && (
           <View style={styles.required}>
@@ -308,18 +335,24 @@ export function Box({
 }) {
   const { t } = useSpeech();
   const hint = [required ? t('sso.requiredWord') : null, error].filter((part) => part != null);
+  const box = useRef<ViewInstance>(null);
+  // With its label and its reason a field can be taller than the room over the keys, and the reason's end would then be kept in view, not what is typed.
+  const watch = useFocusedFieldWatch(box);
+  const stacked = useStacked();
 
   return (
-    <TextField
-      {...rest}
-      ref={fieldRef}
-      wrong={error != null}
-      returnKeyType="done"
-      accessibilityLabel={label}
-      {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
-      style={[styles.box, error != null && styles.boxWrong]}
-      testID={testID}
-    />
+    <View ref={box} {...(stacked ? watch : {})}>
+      <TextField
+        {...rest}
+        ref={fieldRef}
+        wrong={error != null}
+        returnKeyType="done"
+        accessibilityLabel={label}
+        {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
+        style={[styles.box, error != null && styles.boxWrong]}
+        testID={testID}
+      />
+    </View>
   );
 }
 
@@ -330,6 +363,7 @@ export function NumberFields({
   number,
   error = null,
   fieldRef,
+  rowRef,
   onCountry,
   onNumber,
   testID,
@@ -339,17 +373,29 @@ export function NumberFields({
   number: string;
   error?: string | null;
   fieldRef?: RefObject<TextInputInstance | null>;
+  rowRef?: RefObject<ViewInstance | null>;
   onCountry: (code: string) => void;
   onNumber: (typed: string) => void;
   testID: string;
 }) {
   const { t, language } = useSpeech();
   const chevron = useMarkSize(17);
+  const scale = useTextScale();
+  const [room, setRoom] = useState(0);
+  const [codeWide, setCodeWide] = useState(0);
+  const under = room > 0 && codeWide + 8 + NUMBER_ROOM * scale > room;
   const choices = useMemo(() => dialled(language), [language]);
 
   return (
-    <View style={styles.numberRow}>
-      <View style={[styles.country, error != null && styles.boxWrong]}>
+    <View
+      {...(rowRef == null ? {} : { ref: rowRef })}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      style={[styles.numberRow, under && styles.numberUnder]}
+    >
+      <View
+        onLayout={(event) => setCodeWide(event.nativeEvent.layout.width)}
+        style={[styles.country, error != null && styles.boxWrong]}
+      >
         <View
           style={styles.countryDrawn}
           accessibilityElementsHidden
@@ -375,7 +421,7 @@ export function NumberFields({
           />
         </View>
       </View>
-      <View style={styles.number}>
+      <View style={under ? undefined : styles.number}>
         <Box
           label={label}
           value={number}
@@ -389,6 +435,8 @@ export function NumberFields({
     </View>
   );
 }
+
+const NUMBER_ROOM = 150;
 
 function dialled(language: string) {
   return countryChoices(language).flatMap(({ code, name }) => {
@@ -507,8 +555,10 @@ const styles = StyleSheet.create({
   box: { minHeight: 48 },
   boxWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
   numberRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  numberUnder: { flexDirection: 'column', flexWrap: 'nowrap' },
   number: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
   country: {
+    alignSelf: 'flex-start',
     minHeight: 48,
     justifyContent: 'center',
     paddingLeft: 12,
