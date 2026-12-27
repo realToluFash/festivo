@@ -52,7 +52,7 @@ export const CW = {
   steps: ['Paste', 'Check the rows'],
   stepDone: 'done',
   intro:
-    'Paste the crew’s names and numbers from a message. You check every row next, and nobody is added until you do.',
+    'Paste the crew’s names and contact details from a message. Check the rows before adding anyone.',
   label: 'The crew list',
   hint: 'One person on each line: their name, then a mobile number or an email address. The list is read in this browser and is not kept. While you check the rows, each mobile and email is sent to Soirely to look for members of your organisation. They are kept only for the people you add.',
   nothing: 'Nothing to read. Paste one person on each line.',
@@ -167,9 +167,9 @@ export const CW = {
   went: (what: string, names: readonly string[]) =>
     `${what} was removed from this event. ${names.length === 1 ? `${names[0] ?? ''} was` : `${names.length} people were`} set to it.`,
   joined: (number: string, n: number) => `${number}, on row ${n}, is now on the roster.`,
-  failedTitle: 'We can’t tell whether they were added',
+  failedTitle: 'Could not confirm the addition',
   failed:
-    'The connection dropped before an answer came back. Press Add again without changing anything: nobody is added twice.',
+    'The connection dropped before we received a response. Press Add again without changing anything. Nobody will be added twice.',
   readSaid: (n: number, open: number, shared: boolean) =>
     `${n === 1 ? '1 row' : `${n} rows`} read. ${stillOpen(open, shared) ?? 'Nothing needs a look.'}`,
   settled: (open: number, shared: boolean) =>
