@@ -17,13 +17,16 @@ export function useReturnsToRow(
   list: RefObject<FlatListInstance | null>,
   placing: Placing,
   returned: Returned | null,
+  onReturning: () => void,
   indexOf: (guest: string) => number,
 ): RefObject<ViewInstance | null> {
   const row = useRef<ViewInstance | null>(null);
   const seen = useRef(returned);
   const find = useRef(indexOf);
+  const returning = useRef(onReturning);
   useEffect(() => {
     find.current = indexOf;
+    returning.current = onReturning;
   });
 
   useEffect(() => {
@@ -31,6 +34,7 @@ export function useReturnsToRow(
     seen.current = returned;
     const index = find.current(returned.guest);
     if (index < 0) return undefined;
+    returning.current();
     let wait: ReturnType<typeof setTimeout> | null = null;
     let tries = 0;
     const step = () => {

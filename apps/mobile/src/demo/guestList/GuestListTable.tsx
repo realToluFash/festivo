@@ -294,17 +294,9 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
-  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+  const back = useReturnsToRow(list, placing, props.returned, starts.onTouched, (guest) =>
     view.rows.findIndex((row) => row.guest.id === guest),
   );
-  const onOpen: ListProps['onOpen'] = (guest, companion) => {
-    starts.onTouched();
-    props.onOpen(guest, companion);
-  };
-  const onFold: ListProps['onFold'] = (row, open) => {
-    starts.onTouched();
-    props.onFold(row, open);
-  };
   const watched = useRef(false);
   const narrowedAt = useRef(props.resets);
   useEffect(() => {
@@ -448,8 +440,8 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             last={index === view.rows.length - 1}
             anchor={item.guest.id === opensAt.key ? target : undefined}
             pressable={item.guest.id === props.returned?.guest ? back : undefined}
-            onOpen={onOpen}
-            onFold={onFold}
+            onOpen={props.onOpen}
+            onFold={props.onFold}
           />
         )}
         refreshControl={<RefreshControl {...props.pull} />}

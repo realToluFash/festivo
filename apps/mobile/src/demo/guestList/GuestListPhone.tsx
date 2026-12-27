@@ -657,16 +657,8 @@ export function PhoneList({
     };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
-  const onOpen: ListProps['onOpen'] = (guest, companion) => {
-    starts.onTouched();
-    props.onOpen(guest, companion);
-  };
-  const onFold: ListProps['onFold'] = (row, open) => {
-    starts.onTouched();
-    props.onFold(row, open);
-  };
   const [current, setCurrent] = useState(opensAt.section);
-  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+  const back = useReturnsToRow(list, placing, props.returned, starts.onTouched, (guest) =>
     items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
   );
 
@@ -861,8 +853,8 @@ export function PhoneList({
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}
                   pressable={item.key === props.returned?.guest ? back : undefined}
-                  onOpen={onOpen}
-                  onFold={onFold}
+                  onOpen={props.onOpen}
+                  onFold={props.onFold}
                 />
               )}
             </Drawn>
