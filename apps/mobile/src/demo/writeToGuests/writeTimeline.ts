@@ -49,8 +49,8 @@ export const MOMENTS: readonly Moment[] = [
   { day: 'Thu 5 Nov', what: 'The event, 18:00', mark: 'event' },
 ];
 
-/** The next one's guests: everybody who owes a reply, and everybody coming. */
+/** The next one's guests: everybody who owes a reply, and everybody coming it can reach. */
 export const NEXT_TO = {
   reminders: { at: '2026-10-28T10:00:00Z', count: 26 },
-  before: { at: '2026-11-04T10:00:00Z', count: 64 },
+  before: { at: '2026-11-04T10:00:00Z', count: 63 },
 } as const;

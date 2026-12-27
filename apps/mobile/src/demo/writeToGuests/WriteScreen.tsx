@@ -12,6 +12,7 @@ import {
 import {
   ScrollView,
   StyleSheet,
+  TextInput,
   type TextInputInstance,
   View,
   type ViewInstance,
@@ -123,9 +124,11 @@ function Page({ state }: { state: StateKey }) {
   const { fontScale } = useWindowDimensions();
   const listCap =
     titleSize(TITLE, fontScale) * (layout === 'portrait' && stacks(fontScale) ? NARROW : 1);
+  /** The notice of a cancelled send stands where the keys would, so the caret waits for it to go. */
+  const waits = phone && stacks(fontScale);
   const [box, setBox] = useState({
     opened: 0,
-    typing: start.typing && (phone || start.flow.cancelled > 0),
+    typing: start.typing && (start.flow.cancelled > 0 ? !waits : phone),
   });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
@@ -140,7 +143,7 @@ function Page({ state }: { state: StateKey }) {
       caretRef.current = { at: AT_THE_END, next: null };
       setBox(({ opened }) => ({
         opened: opened + 1,
-        typing: one.do === 'cancel' || (one.do === 'new' && phone),
+        typing: (one.do === 'cancel' && !waits) || (one.do === 'new' && phone),
       }));
     }
     if (one.do === 'schedule')
@@ -173,6 +176,13 @@ function Page({ state }: { state: StateKey }) {
     readOut(t(composing ? 'eventMessages.cancelledBack' : 'eventMessages.cancelledSaid'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.cancelled]);
+
+  useEffect(() => {
+    const free = TextInput.State.currentlyFocusedInput() == null;
+    if (toldOf > 0 && waits && composing && sheet == null && !flow.previewing && free)
+      body.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toldOf]);
 
   const insert = (token: MessageToken) => {
     const names = tokenNames(t);

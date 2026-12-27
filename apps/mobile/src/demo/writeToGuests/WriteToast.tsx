@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { JewelDisc, Words } from '../overviewStages/StageMarks.tsx';
+import { JewelDisc, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { useKeysAtFoot } from './WriteLayer.tsx';
 
-/** What Cancel did, over the top of the box: with the keys up a toast at the foot would be under them. */
+const EDGE = 8;
+
+/** What Cancel did, over the top of the box. At the accessibility sizes it would hide the bar there, so it stands at the foot, and goes as the keys come up. */
 export function BackInTheBox({ words, onGone }: { words: string; onGone: () => void }) {
   const [shown] = useState(() => new Animated.Value(0));
+  const stacked = useStacked();
+  const { bottom } = useSafeAreaInsets();
+  const typing = useKeysAtFoot() > 0;
 
   useReadOut(words);
+  useEffect(() => {
+    if (stacked && typing) onGone();
+  }, [stacked, typing, onGone]);
   useEffect(() => {
     const run = glide(shown, 1, tokens.motionBase);
     run.start();
@@ -25,7 +35,7 @@ export function BackInTheBox({ words, onGone }: { words: string; onGone: () => v
 
   return (
     <Animated.View
-      style={[styles.toast, { opacity: shown }]}
+      style={[styles.toast, stacked ? { bottom: bottom + EDGE } : styles.atTop, { opacity: shown }]}
       onTouchEnd={onGone}
       testID="demo.write.cancelled"
     >
@@ -42,7 +52,6 @@ export function BackInTheBox({ words, onGone }: { words: string; onGone: () => v
 const styles = StyleSheet.create({
   toast: {
     position: 'absolute',
-    top: 4,
     left: 16,
     right: 16,
     minHeight: 64,
@@ -55,5 +64,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInk,
     boxShadow: '0 10px 30px rgba(13,13,18,0.18)',
   },
+  atTop: { top: 4 },
   words: { flex: 1, minWidth: 0 },
 });
