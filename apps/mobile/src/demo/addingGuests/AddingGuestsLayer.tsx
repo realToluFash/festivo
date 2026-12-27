@@ -53,7 +53,11 @@ export type SheetSize = keyof typeof SHEET;
 export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
   /** To the highest of `tops` that leaves all of `whole` in view, and again as the keys come and go, until the body is touched. */
-  land: (tops: readonly (ViewInstance | null)[], whole: ViewInstance | null) => void;
+  land: (
+    tops: readonly (ViewInstance | null)[],
+    whole: ViewInstance | null,
+    toFoot?: boolean,
+  ) => void;
   toStart: () => void;
   toEnd: () => void;
 }
@@ -174,6 +178,7 @@ async function landingOf(
   scroll: ScrollViewInstance | null,
   tops: readonly (ViewInstance | null)[],
   whole: ViewInstance | null,
+  toFoot: boolean,
 ): Promise<number | null> {
   const content = scroll?.getInnerViewRef();
   const host = scroll?.getNativeScrollRef();
@@ -190,6 +195,7 @@ async function landingOf(
         spans.flatMap((span) => (span == null ? [] : [span.top])),
         end.foot,
         room - 2 * ABOVE_ROW,
+        toFoot,
       );
 }
 
@@ -255,9 +261,9 @@ export function LayerBody({
         hold();
         scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated });
       },
-      land: (tops, whole) =>
+      land: (tops, whole, toFoot = false) =>
         goAndStay(() => {
-          void landingOf(scroll.current, tops, whole).then((y) => {
+          void landingOf(scroll.current, tops, whole, toFoot).then((y) => {
             if (y != null)
               scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated: false });
           });

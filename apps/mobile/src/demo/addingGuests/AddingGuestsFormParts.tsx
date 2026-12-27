@@ -18,10 +18,12 @@ import { WholeLine, Wording } from '../WholeLine.tsx';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
 
 export function FormCard({
+  cardRef,
   glyph,
   title,
   children,
 }: {
+  cardRef: Ref<ViewInstance>;
   glyph: StageGlyph;
   title: string;
   children: ReactNode;
@@ -29,7 +31,7 @@ export function FormCard({
   const phone = useShellLayout() === 'phone';
 
   return (
-    <PlainCard>
+    <PlainCard cardRef={cardRef}>
       <FormHeading glyph={glyph} title={title} />
       <View style={[styles.fields, !phone && styles.fieldsPad]}>{children}</View>
     </PlainCard>
@@ -37,8 +39,20 @@ export function FormCard({
 }
 
 /** `rows` for a card whose last line has room of its own under it. */
-export function PlainCard({ rows = false, children }: { rows?: boolean; children: ReactNode }) {
-  return <Card style={[styles.card, rows && styles.cardOfRows]}>{children}</Card>;
+export function PlainCard({
+  cardRef,
+  rows = false,
+  children,
+}: {
+  cardRef?: Ref<ViewInstance>;
+  rows?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Card ref={cardRef} style={[styles.card, rows && styles.cardOfRows]}>
+      {children}
+    </Card>
+  );
 }
 
 export function FormHeading({

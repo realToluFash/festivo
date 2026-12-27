@@ -568,4 +568,8 @@ describe('the review at the largest text sizes (AG-01)', () => {
     ]);
     expect(landsAt([], 780, 700)).toBeNull();
   });
+
+  it('shows a refused card from its top where its field fits, and else ends with the field’s reason', () => {
+    expect([460, 459].map((room) => landsAt([320], 780, room, true))).toEqual([320, 321]);
+  });
 });

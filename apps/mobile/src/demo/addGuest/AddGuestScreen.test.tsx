@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ComponentProps, act, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { totalsOf } from '../guestList/guestListRules.ts';
@@ -13,6 +14,7 @@ import { AddGuestScreen } from './AddGuestScreen.tsx';
 import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
@@ -49,11 +51,32 @@ vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
   PickerStandIn: () => null,
 }));
 vi.mock('../addingGuests/AddingGuestsReview.tsx', () => ({ Review: () => null }));
+vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
+  useFormColumn: () => ({ column: page.column, measure: null }),
+}));
+vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
+  ...(await actual<typeof import('../addingGuests/AddingGuestsLayer.tsx')>()),
+  LayerBody: ({ handle, children, testID }: ComponentProps<typeof LayerBody>) => {
+    useImperativeHandle(handle, () => ({
+      toRow: () => undefined,
+      land: (tops, _whole, toFoot = false) => {
+        page.landed.push([...(tops as unknown as (HTMLElement | null)[]).map(nameOf), toFoot]);
+      },
+      toStart: () => undefined,
+      toEnd: () => undefined,
+    }));
+
+    return <div data-testid={testID}>{children}</div>;
+  },
+}));
+
+const nameOf = (view: HTMLElement | null) => view?.dataset.testid ?? view?.textContent ?? '';
 
 const { WORDS } = listWords('en');
 const FORM = 'demo.addingGuests.form';
 const SHEET = 'demo.addingGuests.companion';
 const ASK = `${FORM}.ask`;
+const NOTE = `${FORM}.note`;
 const ONE_ANSWER_MS = 1700;
 const OPENED_WAIT_MS = 12_100;
 
@@ -64,7 +87,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
-  shell.layout = 'phone';
+  Object.assign(shell, { layout: 'phone', stacked: false });
+  Object.assign(page, { column: false, landed: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -494,5 +518,84 @@ describe('the fields', () => {
     press('demo.addingGuests.language.fr');
 
     expect(get(`${FORM}.language`).textContent).toBe('Français');
+  });
+});
+
+describe('a refused press', () => {
+  it('goes to the card of the first field it marks, on a phone and not on an iPad', () => {
+    draw('wrong');
+    press(`${FORM}.add`);
+    expect(page.landed).toHaveLength(2);
+    expect(page.landed[1]).toEqual([expect.stringMatching(/^ContactEmail address/u), true]);
+
+    shell.layout = 'portrait';
+    draw('allergyRefused');
+    expect(page.landed).toHaveLength(2);
+  });
+
+  it('goes to the field itself at the accessibility sizes, where its reason leaves no room for more', () => {
+    shell.stacked = true;
+    draw('otherRefused');
+
+    expect(page.landed).toEqual([
+      [
+        expect.stringMatching(/^Needs/u),
+        expect.stringMatching(/^What else do they need\? Say which/u),
+        `${FORM}.access.which`,
+        false,
+      ],
+    ]);
+  });
+});
+
+describe('at the accessibility sizes', () => {
+  const isBefore = (one: string, other: string) =>
+    (get(one).compareDocumentPosition(get(other)) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('leaves Cancel alone over the form in one column, with the title first and Add last', () => {
+    Object.assign(page, { column: true });
+    draw('filled');
+    const body = get(`${FORM}.body`);
+
+    expect(body.contains(get(`${FORM}.cancel`))).toBe(false);
+    expect(body.textContent).toMatch(/^Add guestWho/u);
+    expect(body.contains(get(`${FORM}.add`))).toBe(true);
+    expect(isBefore(NOTE, `${FORM}.add`)).toBe(true);
+    press(`${FORM}.companion.1`);
+    expect(get(`${SHEET}.body`).textContent).toMatch(/^CompanionWho/u);
+    expect(isBefore(`${SHEET}.note`, `${SHEET}.done`)).toBe(true);
+    press(`${SHEET}.done`);
+
+    expect(find(SHEET)).toBeNull();
+  });
+
+  it('has no Add in the column while a save has no answer', () => {
+    Object.assign(page, { column: true });
+    draw('unconfirmed');
+
+    expect(find(`${FORM}.add`)).toBeNull();
+    expect(find(`${FORM}.retry`)).not.toBeNull();
+  });
+
+  it('keeps Add in the bar where the form has its room', () => {
+    draw('filled');
+
+    expect(get(`${FORM}.body`).contains(get(`${FORM}.add`))).toBe(false);
+  });
+
+  it('says beside the box what one line of a placeholder would cut', () => {
+    shell.stacked = true;
+    draw('companionBlank');
+    const listed = 'Guest of Kelechi Nwosu';
+    expect(get(`${SHEET}.name`).getAttribute('placeholder')).toBe('');
+    expect(get(SHEET).textContent).toContain(listed);
+    type(`${SHEET}.name`, 'Obi');
+    expect(get(SHEET).textContent).not.toContain(listed);
+
+    draw('blank');
+    press(`${FORM}.group`);
+    expect(get('demo.addingGuests.group.typed').getAttribute('placeholder')).toBe('');
+    type('demo.addingGuests.group.typed', 'x'.repeat(200));
+    expect(page.landed.at(-1)?.at(0)).toMatch(/^ A group name/u);
   });
 });

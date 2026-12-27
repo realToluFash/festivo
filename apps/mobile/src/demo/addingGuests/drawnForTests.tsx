@@ -13,6 +13,7 @@ import type { Layout } from '../guestList/guestListRules.ts';
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
+  stacked: false,
   systemBack: [] as (() => boolean)[],
 };
 
@@ -108,7 +109,11 @@ export function Typed({
 function Scrolls({ ref, ...props }: DrawnProps) {
   const drawn = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () =>
-    Object.assign(drawn.current as HTMLDivElement, { scrollTo: () => undefined }),
+    Object.assign(drawn.current as HTMLDivElement, {
+      scrollTo: () => undefined,
+      getInnerViewRef: () => null,
+      getNativeScrollRef: () => null,
+    }),
   );
 
   return <Drawn {...props} ref={drawn} />;
@@ -226,7 +231,7 @@ export const MARKS = {
   TintDisc: () => null,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
+  useStacked: () => shell.stacked,
   useTextScale: () => 1,
 };
 

@@ -254,9 +254,14 @@ export function inOneColumn({ room, bar, foot }: Record<'room' | 'bar' | 'foot',
   return room - bar - foot < LIST_KEEPS;
 }
 
-/** The first of `tops`, from the highest, with room for everything down to `foot`; the last where none has. */
-export function landsAt(tops: readonly number[], foot: number, room: number): number | null {
-  return tops.find((top) => foot - top <= room) ?? tops.at(-1) ?? null;
+/** The first of `tops`, from the highest, with room for everything down to `foot`. Where none has: the last, or `foot` itself at the room's end. */
+export function landsAt(
+  tops: readonly number[],
+  foot: number,
+  room: number,
+  toFoot = false,
+): number | null {
+  return tops.find((top) => foot - top <= room) ?? (toFoot ? foot - room : tops.at(-1)) ?? null;
 }
 
 /** What a row ends with in one column. The last row left to fix keeps its way to the end once it is fixed, for as long as it is open. */

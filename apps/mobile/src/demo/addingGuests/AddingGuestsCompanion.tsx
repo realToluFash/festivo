@@ -84,7 +84,7 @@ export function CompanionSheet({
         docked
         testID={SHEET}
       >
-        <FormCard glyph="person" title={formSays(t, 'who')}>
+        <FormCard cardRef={marked.cards.who} glyph="person" title={formSays(t, 'who')}>
           <Labelled
             label={label}
             error={marked.lineOf('fullName')}
@@ -127,6 +127,7 @@ export function CompanionSheet({
           error={marked.lineOf('note')}
           fieldRef={marked.refs.note}
           blockRef={marked.blocks.note}
+          cardRef={marked.cards.note}
           onNote={(note) => typed({ needs: { ...edit.needs, note } })}
           onLeft={() => left('note')}
           testID={SHEET}

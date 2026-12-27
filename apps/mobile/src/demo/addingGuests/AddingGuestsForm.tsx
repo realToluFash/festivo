@@ -176,6 +176,7 @@ function FormSheet({
                 error={marked.lineOf('note')}
                 fieldRef={marked.refs.note}
                 blockRef={marked.blocks.note}
+                cardRef={marked.cards.note}
                 onNote={(note) => form.typed({ needs: { ...draft.needs, note } })}
                 onLeft={() => form.left('note')}
                 testID={FORM}

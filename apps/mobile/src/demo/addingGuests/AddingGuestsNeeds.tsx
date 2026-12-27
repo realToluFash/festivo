@@ -51,11 +51,11 @@ export function NeedsCard({
   ...person
 }: NeedsProps & { title: string; startsAll?: boolean }) {
   const { t } = useSpeech();
-  const { needs, testID } = person;
+  const { needs, marked, testID } = person;
   const [all, setAll] = useState(startsAll);
 
   return (
-    <PlainCard rows>
+    <PlainCard cardRef={marked.cards.needs} rows>
       <FormHeading
         glyph="clipboard"
         title={title}

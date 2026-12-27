@@ -62,7 +62,7 @@ export function WhoCard({
   const both = `${formSays(t, 'nameEnough')} ${formSays(t, 'sendsNothing')}`;
 
   return (
-    <FormCard glyph="person" title={formSays(t, 'who')}>
+    <FormCard cardRef={marked.cards.who} glyph="person" title={formSays(t, 'who')}>
       <Labelled
         label={t('account.fullName')}
         required
@@ -196,7 +196,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
   const language = useRef<ViewInstance>(null);
 
   return (
-    <FormCard glyph="mail" title={formSays(t, 'contact')}>
+    <FormCard cardRef={marked.cards.contact} glyph="mail" title={formSays(t, 'contact')}>
       <Labelled
         label={t('guestList.emailAddress')}
         blockRef={marked.blocks.email}
@@ -256,6 +256,7 @@ export function PrivateNote({
   error,
   fieldRef,
   blockRef,
+  cardRef,
   onNote,
   onLeft,
   testID,
@@ -264,6 +265,7 @@ export function PrivateNote({
   error: string | null;
   fieldRef: RefObject<TextInputInstance | null>;
   blockRef: RefObject<ViewInstance | null>;
+  cardRef: RefObject<ViewInstance | null>;
   onNote: (typed: string) => void;
   onLeft: () => void;
   testID: string;
@@ -276,7 +278,7 @@ export function PrivateNote({
   useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
-    <PlainCard>
+    <PlainCard cardRef={cardRef}>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
       <View ref={box} {...watch} {...(stacked && UNWATCHED)} style={styles.note}>
         <View ref={blockRef} style={styles.noteBlock}>

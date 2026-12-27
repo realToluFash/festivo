@@ -4,17 +4,19 @@ import type { TextInputInstance, ViewInstance } from 'react-native';
 import { focusChecked } from '../../components/Field.tsx';
 import { type ShownErrors, afterLeave, firstRefused } from '../requiredFields/formErrorRules.ts';
 import {
+  FORM_CARDS,
   FORM_ORDER,
+  type FormCardName,
   type FormField,
   errorsAfterPress,
   errorsAfterTyping,
 } from './guestFormRules.ts';
 
-export type FieldRefs<View> = Readonly<Record<FormField, RefObject<View | null>>>;
+type Refs<Name extends string, View> = Readonly<Record<Name, RefObject<View | null>>>;
 
-function fieldRefs<View>(): FieldRefs<View> {
-  return Object.fromEntries(FORM_ORDER.map((field) => [field, { current: null }])) as Record<
-    FormField,
+function refsOf<Name extends string, View>(names: readonly Name[]): Refs<Name, View> {
+  return Object.fromEntries(names.map((name) => [name, { current: null }])) as Record<
+    Name,
     RefObject<View | null>
   >;
 }
@@ -27,8 +29,9 @@ function firstOf(errors: ShownErrors): { first: FormField } | null {
 
 /** What is marked wrong, in the form or in a companion's sheet. `now` is always every error there is; only some of them are shown. */
 export function useShownErrors(start: ShownErrors) {
-  const [refs] = useState(fieldRefs<TextInputInstance>);
-  const [blocks] = useState(fieldRefs<ViewInstance>);
+  const [refs] = useState(() => refsOf<FormField, TextInputInstance>(FORM_ORDER));
+  const [blocks] = useState(() => refsOf<FormField, ViewInstance>(FORM_ORDER));
+  const [cards] = useState(() => refsOf<FormCardName, ViewInstance>(FORM_CARDS));
   const [shown, setShown] = useState({ errors: start, refused: true });
   const [pressed, setPressed] = useState(() => firstOf(start));
   const settle = (next: (was: ShownErrors) => ShownErrors) =>
@@ -42,6 +45,7 @@ export function useShownErrors(start: ShownErrors) {
     refs,
     /** Each field with its reason. */
     blocks,
+    cards,
     /** What the last refused press goes to. */
     refusedAt: pressed,
     errors: shown.errors,

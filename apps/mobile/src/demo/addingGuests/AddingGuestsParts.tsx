@@ -1,5 +1,5 @@
 import { callingCode, countryChoices } from '@soirely/domain';
-import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -37,15 +37,17 @@ export function Card({
   children,
   wrong = false,
   style,
+  ref,
   testID,
 }: {
   children: ReactNode;
+  ref?: Ref<ViewInstance> | undefined;
   wrong?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   return (
-    <View style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
+    <View ref={ref} style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
       {children}
     </View>
   );

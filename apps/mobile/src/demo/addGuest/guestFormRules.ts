@@ -218,6 +218,16 @@ export function companionRemoved(
 export const FORM_ORDER = ['fullName', 'greetAs', 'email', 'mobile', ...NEEDS_FIELDS] as const;
 export type FormField = (typeof FORM_ORDER)[number];
 
+export const FORM_CARDS = ['who', 'contact', 'needs', 'note'] as const;
+export type FormCardName = (typeof FORM_CARDS)[number];
+
+export function cardOf(field: FormField): FormCardName {
+  if (field === 'fullName' || field === 'greetAs') return 'who';
+  if (field === 'email' || field === 'mobile') return 'contact';
+
+  return field === 'note' ? 'note' : 'needs';
+}
+
 function needsErrors(t: Say, needs: NeedsTyped): ShownErrors {
   const problems = needsProblemsOf(needs);
 

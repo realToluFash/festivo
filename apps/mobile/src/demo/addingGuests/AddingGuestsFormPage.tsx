@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
+import { cardOf } from '../addGuest/guestFormRules.ts';
 import type { Marked } from '../addGuest/useShownErrors.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -112,16 +113,20 @@ function EndVerb({ label, busyLabel, onPress, testID }: Verb) {
   );
 }
 
-/** At the accessibility sizes a refused press brings the first field it marks into view with its reason, which can be taller than what the keys leave. */
+/** A refused press shows the card of the first field it marks from its top, where the field and its reason still fit over the keys. */
 function useLanding(marked: Marked | undefined, body: RefObject<BodyHandle | null>) {
   const stacked = useStacked();
-  const { refusedAt, refs, blocks } = marked ?? {};
+  const phone = useShellLayout() === 'phone';
+  const { refusedAt, refs, blocks, cards } = marked ?? {};
 
   useEffect(() => {
-    if (!stacked || refusedAt == null) return;
-    const block = blocks?.[refusedAt.first].current ?? null;
-    body.current?.land([block, refs?.[refusedAt.first].current ?? null], block);
-  }, [stacked, refusedAt, refs, blocks, body]);
+    if (refusedAt == null || (!phone && !stacked)) return;
+    const { first } = refusedAt;
+    const block = blocks?.[first].current ?? null;
+    const card = cards?.[cardOf(first)].current ?? null;
+    if (stacked) body.current?.land([card, block, refs?.[first].current ?? null], block);
+    else body.current?.land([card], block, true);
+  }, [stacked, phone, refusedAt, refs, blocks, cards, body]);
 }
 
 const styles = StyleSheet.create({
