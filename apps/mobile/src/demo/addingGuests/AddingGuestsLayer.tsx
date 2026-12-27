@@ -26,7 +26,7 @@ import {
   usePullToClose,
   useRise,
 } from '../layerHooks.ts';
-import { PillWords, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;
@@ -67,12 +67,8 @@ interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, measured again when the text size changes, except where the title has a line of its own. */
-export function Bar(props: BarProps) {
-  return <BarAtSize key={useTextScale()} {...props} />;
-}
-
-function BarAtSize({
+/** The title is centred while it fits there; then it takes the room between the ends, as the app's own bars do. */
+export function Bar({
   title,
   titleRef,
   onCancel,
@@ -86,9 +82,8 @@ function BarAtSize({
   const inSheet = useShellLayout() !== 'phone' && !small;
   const { t } = useSpeech();
   const stacked = useStacked();
-  const [side, setSide] = useState(0);
-  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
-  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const [cancelled, setCancelled] = useState(0);
+  const [ended, setEnded] = useState(0);
   const heading = (
     <PillWords
       ref={titleRef}
@@ -112,29 +107,31 @@ function BarAtSize({
       ]}
     >
       <View style={styles.barRow}>
-        <View style={[styles.side, even]}>
-          <Pressable
-            onPress={onCancel}
-            disabled={waits}
-            onLayout={(event) => wider(event.nativeEvent.layout.width)}
-            style={({ pressed }) => [
-              styles.cancel,
-              waits && styles.cancelWaits,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={t('guestList.cancel')}
-            accessibilityState={{ disabled: waits }}
-            testID={`${testID}.cancel`}
-          >
-            <PillWords size={17} ink={waits ? tokens.colorInkSecondary : tokens.colorAccent}>
-              {t('guestList.cancel')}
-            </PillWords>
-          </Pressable>
+        <Pressable
+          onPress={onCancel}
+          disabled={waits}
+          onLayout={(event) => setCancelled(event.nativeEvent.layout.width)}
+          style={({ pressed }) => [
+            styles.cancel,
+            waits && styles.cancelWaits,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('guestList.cancel')}
+          accessibilityState={{ disabled: waits }}
+          testID={`${testID}.cancel`}
+        >
+          <PillWords size={17} ink={waits ? tokens.colorInkSecondary : tokens.colorAccent}>
+            {t('guestList.cancel')}
+          </PillWords>
+        </Pressable>
+        <View style={styles.between}>
+          <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
+          {!stacked && heading}
+          <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
         </View>
-        {!stacked && heading}
-        <View style={[styles.side, styles.sideEnd, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+        <View style={styles.end} onLayout={(event) => setEnded(event.nativeEvent.layout.width)}>
+          {end}
         </View>
       </View>
       {stacked && heading}
@@ -456,11 +453,11 @@ const styles = StyleSheet.create({
   barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
-  sideEven: { flexBasis: 0 },
-  sideEnd: { alignItems: 'flex-end' },
-  title: { flexShrink: 1, textAlign: 'center' },
-  cancel: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
+  evens: { flexShrink: 1 },
+  end: { flexShrink: 0 },
+  title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
+  cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
   cancelWaits: { opacity: 0.55 },
   pressed: { opacity: tokens.opacityPressed },
   body: { paddingTop: 8 },

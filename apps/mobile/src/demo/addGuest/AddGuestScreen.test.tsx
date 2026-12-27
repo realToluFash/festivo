@@ -3,6 +3,7 @@ import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
@@ -74,8 +75,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draw = (state: StateKey) =>
-  act(() => root.render(<AddGuestScreen key={state} state={state} language="en" />));
+const draw = (state: StateKey, language: Language = 'en') =>
+  act(() =>
+    root.render(<AddGuestScreen key={`${state}.${language}`} state={state} language={language} />),
+  );
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
 
 function get(testID: string): HTMLElement {
@@ -114,6 +117,35 @@ describe('each state a link opens', () => {
     expect(find(SHEET) != null).toBe(open != null && typeof open === 'object');
     expect(find(ASK) != null).toBe(['duplicate', 'discard', 'leaving'].includes(String(open)));
     expect(totals().guests).toBe(added == null ? 999 : 1000);
+  });
+});
+
+describe('in each language', () => {
+  it.each(LANGUAGES)(
+    'draws every state in %s, with no key and no blank left in a sentence',
+    (language) => {
+      for (const state of STATE_KEYS) {
+        draw(state, language);
+        const said = [...host.querySelectorAll('[aria-label]')].map((one) =>
+          one.getAttribute('aria-label'),
+        );
+        expect([host.textContent, ...said].join('\n'), state).not.toMatch(
+          /\{\{|\b(?:account|form|guest[A-Z]\w+|story|toast)\.[a-z]/u,
+        );
+      }
+    },
+  );
+
+  it('waits, asks and thanks in the language shown', () => {
+    draw('filled', 'fr');
+    press(`${FORM}.add`);
+    expect(get(`${FORM}.add`).textContent).toBe('Ajout en cours…');
+    wait(ONE_ANSWER_MS);
+    expect(toast()).toBe('Vous avez ajouté Kelechi Nwosu et 2 accompagnants.');
+    draw('duplicate', 'es');
+    expect(get(ASK).textContent).toContain('Dr Emeka Nwosu ya está en la lista');
+    draw('discard', 'pt');
+    expect(get(`${ASK}.keep`).textContent).toBe('Continuar a editar');
   });
 });
 

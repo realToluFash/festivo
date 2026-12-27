@@ -12,6 +12,7 @@ import {
   Tile,
   Words,
   useMarkSize,
+  useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
@@ -49,19 +50,23 @@ export function FormHeading({
   title: string;
   end?: ReactNode;
 }) {
+  const stacked = useStacked();
+
   return (
-    <View style={styles.heading}>
+    <View style={[styles.heading, stacked && styles.wraps]}>
       <Tile glyph={glyph} colour={BOARD.colorGuests} />
-      <Words
-        size={17}
-        weight="bold"
-        accessible
-        accessibilityRole="header"
-        style={styles.headingWords}
-      >
-        {title}
-      </Words>
-      {end}
+      <View style={[styles.headingWords, styles.wraps]}>
+        <Words
+          size={17}
+          weight="bold"
+          accessible
+          accessibilityRole="header"
+          style={styles.headingTitle}
+        >
+          {title}
+        </Words>
+        {end}
+      </View>
     </View>
   );
 }
@@ -200,13 +205,20 @@ const styles = StyleSheet.create({
   heading: {
     minHeight: 28,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: 10,
     rowGap: 4,
     paddingLeft: 3,
   },
-  headingWords: { flexGrow: 1, flexShrink: 1 },
+  wraps: { flexWrap: 'wrap' },
+  headingWords: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    columnGap: 10,
+  },
+  headingTitle: { flexGrow: 1, flexShrink: 1 },
   fields: { gap: 20, paddingTop: 15 },
   fieldsPad: { gap: 18 },
   verbArea: {
