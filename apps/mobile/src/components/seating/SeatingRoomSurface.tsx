@@ -71,6 +71,8 @@ export interface RoomTouch {
   onMoved: (row: ListRow, at: [number, number]) => Answer;
   onResized: (row: ListRow, size: { widthCm: number; lengthCm: number }) => Answer;
   onTurned: (row: ListRow, rotation: number) => Answer;
+  /** What was under the finger left the plan before the finger lifted. */
+  onGone: () => void;
 }
 
 interface Resize {
@@ -256,7 +258,7 @@ export function SeatingRoomSurface({
       awaitStep(row.id, to, touch.onResized(row, to));
     } else {
       const row = rowOf(done.id);
-      if (row == null) return;
+      if (row == null) return touch.onGone();
       if (done.kind === 'moved') {
         const [xCm, yCm] = done.at;
         awaitStep(row.id, { xCm, yCm }, touch.onMoved(row, done.at));
