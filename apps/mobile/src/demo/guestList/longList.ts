@@ -24,7 +24,7 @@ export function longListAt(stage: Stage, member: Member): Seen {
     told: {
       ...told,
       event: { ...told.event, ...LONG_LIST },
-      reader: member === 'viewer' ? VIEWER : told.reader,
+      reader: member === 'viewer' ? VIEWER : { ...told.reader, messages: member !== 'noMessages' },
     },
     bar: null,
     allOpen: false,

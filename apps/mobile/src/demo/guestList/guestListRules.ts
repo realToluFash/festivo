@@ -11,7 +11,6 @@ export interface Companion {
   id: string;
   name: string | null;
   allergies: readonly string[];
-  /** Said not to come, by a guest who does. */
   away?: true;
 }
 
@@ -59,10 +58,10 @@ export function stateOf(guest: Guest): GuestState {
   return !guest.invited && guest.reply === 'noReply' ? 'notYetInvited' : guest.reply;
 }
 
-/** A companion waits with their guest, and is Held until their guest is Coming. */
+/** A companion waits with their guest, and is Held until their guest is Coming, unless they were said not to come. */
 export function standingOf(guest: Guest, companion?: Companion): Standing {
   const state = stateOf(guest);
-  if (state === 'coming' && companion?.away === true) return 'notComing';
+  if (companion?.away === true) return 'notComing';
 
   return state === 'coming' || state === 'notYetInvited' ? state : 'held';
 }
@@ -407,7 +406,7 @@ export const STARTS: Record<StateKey, Start> = {
 };
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */
-export function startFor({ event, now, reader, offlineAsOf }: Told): Start {
+export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {
   const at = stageOf({ draft: event.status === 'draft', ...event }, now);
 
   return {
@@ -415,6 +414,7 @@ export function startFor({ event, now, reader, offlineAsOf }: Told): Start {
     stage: at === 'setup' ? 'draft' : at === 'day' ? 'day' : 'planning',
     member: !reader.edits ? 'viewer' : reader.messages ? 'manager' : 'noMessages',
     offlineAsOf,
+    largerText,
   };
 }
 

@@ -582,7 +582,11 @@ export function seatWords(
       seat == null
         ? t('seating.notSeatedYet')
         : t('seating.tableSeat', { table: seat.table, seat: seat.seat }),
-    help: seatHelp(guest, seat, t('seating.shapeRound')),
+    help: seatHelp(
+      guest,
+      seat == null ? null : { section: seat.section ?? t('seating.noSection') },
+      t('seating.shapeRound'),
+    ),
   };
 }
 

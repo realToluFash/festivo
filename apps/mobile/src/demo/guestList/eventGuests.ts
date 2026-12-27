@@ -58,6 +58,27 @@ export function guestsAlone(guests: readonly Guest[]): GuestCounts {
   return peopleOf(guests.map((guest) => ({ ...guest, companions: [] })));
 }
 
+const AT_A_TABLE = 8;
+
+/** Who sits where, for an event with some of those coming still to seat: the guests the boards draw, who are drawn without a seat, are the first of them. */
+export function seatsFrom(
+  guests: readonly Guest[],
+  unseated: number,
+): ReadonlyMap<string, { table: string; seat: number }> {
+  const nth = ({ id }: Guest) => Number(id.slice(id.lastIndexOf('g') + 1));
+  const seated = guests
+    .filter((guest) => stateOf(guest) === 'coming')
+    .sort((a, b) => nth(a) - nth(b))
+    .slice(unseated);
+
+  return new Map(
+    seated.map(({ id }, at) => [
+      id,
+      { table: `Table ${Math.floor(at / AT_A_TABLE) + 1}`, seat: (at % AT_A_TABLE) + 1 },
+    ]),
+  );
+}
+
 /** Shares no factor with the count of names, so every name comes once, far from the one before it in the alphabet. */
 const STEP = 577;
 /** Past every name a wedding of 156 takes, so that two events of one day do not share their guests. */

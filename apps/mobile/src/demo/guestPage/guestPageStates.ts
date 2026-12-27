@@ -3,6 +3,7 @@ import type { GuestDetails } from '@soirely/api-client';
 import type { Start } from '../guestList/guestListRules.ts';
 import type { Phase, Stands } from './guestPageRules.ts';
 import {
+  ADDED,
   AFTER_CLOSE,
   BISI,
   CAMILLE,
@@ -213,7 +214,11 @@ export const STARTS: Record<StateKey, PageStart> = {
   household: on(SOPHIE),
   seated: on('Isabel Carvalho'),
   'not-replaced': on(INES, { said: 'notReplaced' }),
-  draft: on(INES, { phase: 'draft', over: 'menu' }),
+  draft: on(INES, {
+    phase: 'draft',
+    over: 'menu',
+    told: (guest) => ({ ...guest, email: null, added: ADDED }),
+  }),
   'closed-view': on(EMEKA, { closed: true, member: 'viewer' }),
   'record-reply': on(EMEKA, { over: 'record' }),
   'mark-invited': on(BISI, { over: 'mark' }),

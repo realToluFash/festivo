@@ -27,29 +27,21 @@ import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
-import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import {
-  VIEWER,
-  VIEWER_LOOKING,
-  shownSample,
-  wentLive,
-} from '../overviewStages/overviewStagesSample.ts';
+import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
   keepVisit,
   kept,
   keepPlace,
-  openEvent,
   placeIn,
   relisted,
   startVisit,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { useEventWays } from '../overviewStages/useEventWays.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
@@ -61,7 +53,6 @@ import {
   type Found,
   type Guest,
   type Start,
-  type StateKey,
   capabilitiesOf,
   countsOf,
   menuLines,
@@ -71,12 +62,10 @@ import {
   rowAt,
   rowOf,
   sectionsOf,
-  startFor,
-  startOf,
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
-import { SORTED, SORTED_ALL_INVITED, SORTED_DRAFT, named } from './guestListSample.ts';
+import { named } from './guestListSample.ts';
 import { WORDS } from './guestListWords.ts';
 import { longListAt } from './longList.ts';
 import type { Returned } from './returnsToRow.ts';
@@ -96,44 +85,6 @@ const SENDS_NOTHING: Reach = {
   whatsApp: [],
 };
 
-/** One of the long list's states, or, where an event is named, that event's own list as the visit has it. */
-export function GuestListScreen({
-  state,
-  event,
-  filter,
-}: {
-  state: StateKey;
-  event: string | null;
-  filter: Choice | null;
-}) {
-  const [seen] = useState(() => (event == null ? null : openEvent(event)));
-  const page =
-    seen == null ? (
-      <GuestListPage state={state} />
-    ) : (
-      <EventsGuests state={state} seen={seen} filter={filter} />
-    );
-
-  return state === 'view' || seen?.told.reader === VIEWER ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
-  ) : (
-    <EventsShell>{page}</EventsShell>
-  );
-}
-
-function EventsGuests(props: { state: StateKey; seen: Seen; filter: Choice | null }) {
-  const ways = useEventWays(props.seen);
-
-  return <GuestListPage {...props} within={{ ways }} />;
-}
-
-function guestsOf(start: Start): readonly Guest[] {
-  if (start.empty) return NOBODY;
-  if (start.stage === 'draft') return SORTED_DRAFT;
-
-  return start.allInvited ? SORTED_ALL_INVITED : SORTED;
-}
-
 export interface OpenGuest {
   guest: Guest;
   companion: string | null;
@@ -148,7 +99,8 @@ export interface OpenGuest {
 
 /** What a demo that adds to this list gives it: who is on it, how it opens, and where its ways in go. */
 export interface Within {
-  start?: Start;
+  start: Start;
+  /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
@@ -164,13 +116,11 @@ export interface Within {
 }
 
 export function GuestListPage({
-  state,
   within,
   seen = null,
   filter = null,
 }: {
-  state: StateKey;
-  within?: Within;
+  within: Within;
   seen?: Seen | null;
   /** The filter a link asked for: the list then opens on it, and not as it was left. */
   filter?: Choice | null;
@@ -178,19 +128,16 @@ export function GuestListPage({
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const [start] = useState(
-    () => within?.start ?? (seen == null ? startOf(state, layout) : startFor(seen.told)),
-  );
+  const [start] = useState(within.start);
   const [first] = useState(
-    () =>
-      seen ?? startVisit(longListAt(start.stage, start.member), within?.guests ?? guestsOf(start)),
+    () => seen ?? startVisit(longListAt(start.stage, start.member), within.guests ?? NOBODY),
   );
   const { id } = first.told.event;
   const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
   const visit = useVisit();
   const { told } = visit.events[id] ?? first;
-  const guests = within?.guests ?? guestsIn(visit, id) ?? NOBODY;
-  const given = within?.guests;
+  const guests = within.guests ?? guestsIn(visit, id) ?? NOBODY;
+  const given = within.guests;
   useEffect(() => {
     if (given != null) keepVisit(relisted(visitNow(), id, given));
   }, [id, given]);
@@ -205,9 +152,9 @@ export function GuestListPage({
   );
   const [inHand, setInHand] = useState<InHand | null>(() => {
     const guest =
-      start.guest == null ? null : (named(start.guest, guests) ?? within?.page?.gone ?? null);
+      start.guest == null ? null : (named(start.guest, guests) ?? within.page?.gone ?? null);
     if (guest == null) return null;
-    if (within?.page != null) return { guest: guest.id, companion: within.page.from };
+    if (within.page != null) return { guest: guest.id, companion: within.page.from };
     const companion = guest.companions.find((one) => one.name === start.companion);
 
     return { guest: guest.id, companion: companion?.id ?? null };
@@ -288,10 +235,10 @@ export function GuestListPage({
     tell(WORDS.madeLive);
   });
 
-  const ways = within?.ways;
+  const { ways } = within;
   const onElse = useCallback(
     (what: string) => {
-      const way = ways?.[what];
+      const way = ways[what];
       if (way == null) tell(`${what} is not part of this demo.`);
       else way();
     },
@@ -302,7 +249,7 @@ export function GuestListPage({
     setPressed(pressedAfterNarrowing);
     setResets((times) => times + 1);
   };
-  const ownPage = within?.page ?? null;
+  const ownPage = within.page ?? null;
   const onOffline = ownPage?.onOffline;
   useEffect(() => onOffline?.(offlineAsOf != null), [onOffline, offlineAsOf]);
   const open =

@@ -181,7 +181,7 @@ function plain(word: string): string {
     .toLowerCase();
 }
 
-function emailOf(name: string): string {
+export function emailOf(name: string): string {
   return `${name
     .split(' ')
     .filter((part) => !TITLES.includes(part))

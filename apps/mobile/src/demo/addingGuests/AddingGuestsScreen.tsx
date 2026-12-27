@@ -158,7 +158,6 @@ function Adding({ state }: { state: StateKey }) {
       <View style={styles.fill} {...hiddenBehind(at !== 'list' || picking)}>
         <GuestListPage
           key={list.id}
-          state="top"
           within={{
             start: list.start,
             guests,

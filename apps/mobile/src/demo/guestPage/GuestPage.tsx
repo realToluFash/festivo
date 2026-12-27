@@ -33,6 +33,7 @@ import { LoadingGuest, NoGuest } from './GuestPageRead.tsx';
 import {
   type Action,
   type Menu,
+  type Seat,
   type Stands,
   type Standing,
   columnsOf,
@@ -41,7 +42,7 @@ import {
   sectionsOf,
   shortcutOf,
 } from './guestPageRules.ts';
-import { CONVERSATIONS, SEATS, ZONE } from './guestPageSample.ts';
+import { CONVERSATIONS, ZONE } from './guestPageSample.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import type { Over, Read, Said } from './guestPageStates.ts';
 import {
@@ -73,6 +74,7 @@ export function GuestPage({
   open,
   upright,
   guest,
+  seat,
   stands,
   reported,
   visit,
@@ -86,6 +88,7 @@ export function GuestPage({
   open: OpenGuest;
   upright: boolean;
   guest: GuestDetails;
+  seat: Seat | null;
   stands: Stands;
   reported: boolean;
   visit: Visit;
@@ -216,7 +219,7 @@ export function GuestPage({
                           section={section}
                           guest={guest}
                           stands={stands}
-                          seat={SEATS[guest.fullName] ?? null}
+                          seat={seat}
                           conversation={conversation}
                           from={open.companion}
                           marked={marked}

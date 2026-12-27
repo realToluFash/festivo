@@ -12,13 +12,12 @@ import {
 
 import { type Guest as Listed, byName, standingOf } from '../guestList/guestListRules.ts';
 import { GROUPS, SORTED } from '../guestList/guestListSample.ts';
-import { LONG_LIST } from '../guestList/longList.ts';
+import { emailOf } from '../writeToGuests/writeSample.ts';
 import type { Conversation, Seat } from './guestPageRules.ts';
 
 export const ZONE = 'Europe/London';
 export const REPLY_BY = '2026-11-04';
 export const HOST = 'Folake Adeyemi';
-export const EVENT_NAME = LONG_LIST.name;
 
 /** The clock of the boards: the Saturday they open on, and the day after replies close. */
 export const TODAY = '2026-10-24T09:41:00+01:00';
@@ -31,9 +30,15 @@ export const BISI = 'Bisi Adewale';
 export const FOLASADE = 'Chief Mrs Folasade Okonkwo-Williams';
 export const SOPHIE = 'Sophie Laurent';
 export const CAMILLE = 'Camille Dubois';
+const ISABEL = 'Isabel Carvalho';
+/** The boards draw these two with no way to reach them. */
+const NO_CONTACT = [BISI, ISABEL];
 
 const day = (date: number, time = '10:00') =>
   `2026-10-${String(date).padStart(2, '0')}T${time}:00+01:00`;
+export const ADDED = { at: day(2), by: HOST };
+/** The Overview's draft is seen on 12 September, so its guests were added before then. */
+const ADDED_EARLY = { at: '2026-09-07T10:00:00+01:00', by: HOST };
 
 function needs(part: Partial<GuestNeeds>): GuestNeeds {
   return {
@@ -128,14 +133,16 @@ function withSophie(guests: readonly Listed[]): readonly Listed[] {
 export const LISTED: readonly Listed[] = withSophie(SORTED);
 
 function companionsOf(guest: Listed): Companion[] {
-  const standing = standingOf(guest);
-  const state =
-    standing === 'coming' || standing === 'notYetInvited' ? standing : ('held' as const);
+  const stateOf = (one: Listed['companions'][number]) => {
+    const standing = standingOf(guest, one);
+
+    return standing === 'maybe' || standing === 'noReply' ? 'held' : standing;
+  };
 
   return guest.companions.map((one) => ({
     id: one.id,
     fullName: one.name,
-    state,
+    state: stateOf(one),
     // As the API sends it: true until the guest says otherwise, so Record a reply starts with them ticked.
     coming: true,
     namedByGuest: false,
@@ -143,7 +150,7 @@ function companionsOf(guest: Listed): Companion[] {
   }));
 }
 
-function plain(guest: Listed): GuestDetails {
+function plain(guest: Listed, unasked: boolean): GuestDetails {
   const replied = guest.reply !== 'noReply';
 
   return {
@@ -151,7 +158,7 @@ function plain(guest: Listed): GuestDetails {
     fullName: guest.name,
     greetAs: null,
     group: guest.group == null ? null : { id: guest.group, name: guest.group },
-    email: null,
+    email: NO_CONTACT.includes(guest.name) ? null : emailOf(guest.name),
     mobile: null,
     language: null,
     chosenLanguage: null,
@@ -162,7 +169,7 @@ function plain(guest: Listed): GuestDetails {
     invitation: guest.invited ? { at: day(10), how: 'soirelyMessage', by: null } : null,
     needs: needsOf(guest.allergies, guest.needs),
     companions: companionsOf(guest),
-    added: { at: day(2), by: HOST },
+    added: unasked ? ADDED_EARLY : ADDED,
     optOuts: { email: null, texts: null, whatsApp: null },
     whatsAppConsent: null,
     replyReceipts: [],
@@ -246,15 +253,40 @@ const DRAWN: Readonly<Record<string, (guest: GuestDetails) => Partial<GuestDetai
   }),
 };
 
-/** In a draft nobody has been asked anything, and nothing is recorded of them yet. */
-export function detailsOf(guest: Listed, draft = false): GuestDetails {
-  const told = plain(guest);
+/** Before anybody is invited nobody has been asked anything, and nothing is recorded of them yet. */
+export function detailsOf(guest: Listed, unasked = false): GuestDetails {
+  const told = plain(guest, unasked);
 
-  return draft ? told : { ...told, ...DRAWN[guest.name]?.(told) };
+  return unasked ? told : agreeing(guest, { ...told, ...DRAWN[guest.name]?.(told) });
+}
+
+/** On another event a guest of the boards may have been invited and nothing more, or not even that: what is drawn of their answer then goes. */
+function agreeing(guest: Listed, told: GuestDetails): GuestDetails {
+  if (guest.reply !== 'noReply') return told;
+  const { fromEmailLink: _, whatsAppReplySource: __, ...rest } = told;
+
+  return {
+    ...rest,
+    repliedAt: null,
+    replyReceipts: [],
+    invitation: guest.invited ? told.invitation : null,
+    whatsAppConsent: told.whatsAppConsent?.by === 'host' ? told.whatsAppConsent : null,
+  };
 }
 
 export function listedAs(guest: Listed, details: GuestDetails): Listed {
-  return { ...guest, reply: details.reply, invited: details.invitation != null };
+  const away = new Set(
+    details.companions.filter((one) => one.state === 'notComing').map((one) => one.id),
+  );
+
+  return {
+    ...guest,
+    reply: details.reply,
+    invited: details.invitation != null,
+    companions: guest.companions.map(({ away: _, ...one }) =>
+      away.has(one.id) ? { ...one, away: true } : one,
+    ),
+  };
 }
 
 export function repliedByPhone(guest: GuestDetails): GuestDetails {
@@ -268,7 +300,7 @@ export function repliedByPhone(guest: GuestDetails): GuestDetails {
 }
 
 export const SEATS: Readonly<Record<string, Seat>> = {
-  'Isabel Carvalho': { table: 'Table 3', seat: 5, section: 'Near the stage' },
+  [ISABEL]: { table: 'Table 3', seat: 5, section: 'Near the stage' },
   [SOPHIE]: { table: 'Table 3', seat: 5, section: 'Near the stage' },
 };
 

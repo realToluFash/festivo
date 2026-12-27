@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
 import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
-import { begun, eventOf, keepVisit } from '../overviewStages/overviewStagesVisit.ts';
+import {
+  begun,
+  eventOf,
+  keepVisit,
+  listGuests,
+  listedIn,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import type { GuestPage } from '../guestPage/GuestPage.tsx';
+import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
+import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
-import { GuestListScreen } from './GuestListScreen.tsx';
-import type { Choice, Layout, StateKey } from './guestListRules.ts';
+import { GuestListRoute } from './Route.tsx';
+import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
 import { longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
@@ -17,6 +27,8 @@ const drawn = vi.hoisted(() => ({
   frame: null as FrameProps | null,
   list: null as ListProps | null,
   saw: null as ((list: ListProps) => void) | null,
+  page: null as ComponentProps<typeof GuestPage> | null,
+  record: null as ComponentProps<typeof RecordSheet> | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -57,6 +69,41 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
 
   return { Grown: createContext(1) };
 });
+vi.mock('../../components/GuestInvitation.tsx', () => ({ MarkInvited: () => null }));
+vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { TitleCap: createContext(1) };
+});
+vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../guestPage/GuestPage.tsx', () => ({
+  GuestPage: (props: ComponentProps<typeof GuestPage>) => {
+    drawn.page = props;
+
+    return null;
+  },
+}));
+vi.mock('../guestPage/GuestPageMenu.tsx', () => ({
+  BarDots: () => null,
+  GuestMenu: () => null,
+}));
+vi.mock('../guestPage/GuestPageRecord.tsx', () => ({
+  AgreeSheet: () => null,
+  RecordSheet: (props: ComponentProps<typeof RecordSheet>) => {
+    drawn.record = props;
+
+    return null;
+  },
+}));
+vi.mock('../guestPage/GuestPageSheets.tsx', () => ({
+  MessageSheet: () => null,
+  ReplaceAsk: () => null,
+  StandInSheet: () => null,
+  TellSheet: () => null,
+}));
 vi.mock('./GuestListFrame.tsx', () => ({
   phoneFoot: () => 0,
   sideOf: () => 0,
@@ -103,12 +150,18 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout) => {
   drawn.layout = layout;
-  act(() => root.render(<GuestListScreen state={state} event={null} filter={null} />));
+  act(() => root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />));
 };
 const link = (event: string, filter: Choice | null = null) => {
   act(() =>
     root.render(
-      <GuestListScreen key={`${event}.${filter}`} state="top" event={event} filter={filter} />,
+      <GuestListRoute
+        key={`${event}.${filter}`}
+        state="top"
+        event={event}
+        filter={filter}
+        language="en"
+      />,
     ),
   );
 
@@ -241,6 +294,133 @@ describe('an event’s own list, opened and gone back to (sc-190518)', () => {
 
     expect(first.length).toBeGreaterThan(0);
     expect(first.every((id) => id.startsWith(`${WEDDING}.`))).toBe(true);
+  });
+});
+
+describe('a guest’s page, opened from the list (sc-190519)', () => {
+  const WEDDING = eventOf('planning');
+  const page = () => {
+    if (drawn.page == null) throw new Error('no page is drawn');
+
+    return drawn.page;
+  };
+  const told = () => {
+    const seen = visitNow().events[WEDDING];
+    if (seen == null) throw new Error('the wedding is not in the visit');
+
+    return seen.told;
+  };
+  const opens = (which: (guest: Guest) => boolean) => {
+    const row = seen().list.view.rows.find(({ guest }) => which(guest));
+    if (row == null) throw new Error('nobody on the list is like that');
+    act(() => seen().list.onOpen(row.guest, null));
+
+    return row.guest;
+  };
+  const figures = () => {
+    const { list } = seen();
+    const { guests, unseated } = told();
+
+    return {
+      list: [list.counts.coming, list.counts.noReply],
+      overview: [guests.coming, guests.noReply, unseated],
+      events: listGuests(listedIn(visitNow()))[WEDDING],
+    };
+  };
+
+  beforeEach(() => {
+    drawn.page = null;
+    drawn.record = null;
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'records a reply there, and the list, the Overview and Events all count it, %s',
+    (layout) => {
+      drawn.layout = layout;
+      keepVisit(begun('planning'));
+      link(WEDDING, 'noReply');
+      const guest = opens((one) => stateOf(one) === 'noReply' && one.companions.length === 0);
+      const before = figures();
+      expect(page().guest).toMatchObject({ id: guest.id, fullName: guest.name, repliedAt: null });
+      act(() => page().onAction('record', null));
+      expect(drawn.record?.open).toBe(true);
+      act(() =>
+        drawn.record?.onSave({
+          answer: 'coming',
+          how: 'phone',
+          companions: new Set(),
+          holder: true,
+        }),
+      );
+      expect(figures()).toEqual(before);
+      act(() => vi.runAllTimers());
+
+      const [coming = 0, noReply = 0] = before.list;
+      expect(figures()).toEqual({
+        list: [coming + 1, noReply - 1],
+        overview: [
+          (before.overview[0] ?? 0) + 1,
+          (before.overview[1] ?? 0) - 1,
+          (before.overview[2] ?? 0) + 1,
+        ],
+        events: {
+          ...before.events,
+          coming: (before.events?.coming ?? 0) + 1,
+          replied: (before.events?.replied ?? 0) + 1,
+        },
+      });
+      expect(page().guest).toMatchObject({ reply: 'coming', replyRecorded: { how: 'phone' } });
+      link(WEDDING, 'coming');
+      opens((one) => one.id === guest.id);
+      expect(page().guest).toMatchObject({ reply: 'coming', replyRecorded: { how: 'phone' } });
+    },
+  );
+
+  it('keeps needs and access requests from a member who only views, and refuses them every change', () => {
+    const sections = () => {
+      const { guest, stands } = page();
+
+      return sectionsOf(guest, stands, { conversation: false });
+    };
+    keepVisit(begun('canView'));
+    link(WEDDING);
+    opens((one) => stateOf(one) === 'coming');
+    expect(sections()).not.toContain('needs');
+    expect(menuOf(page().guest, page().stands)).toEqual([]);
+
+    keepVisit(begun('planning'));
+    link(WEDDING, 'coming');
+    opens((one) => one.needs.length + one.allergies.length > 0);
+    expect(sections()).toContain('needs');
+    const needs = page().guest.needs ?? { allergies: [], diet: [], access: [] };
+    expect(needs.allergies.length + needs.diet.length + needs.access.length).toBeGreaterThan(0);
+  });
+
+  it('changes nothing while offline, and takes the change once Try again has read', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING, 'noReply');
+    const { frame } = seen();
+    expect(frame.offlineAsOf).toBe(told().offlineAsOf);
+    expect(frame.offlineAsOf).not.toBeNull();
+    const guest = opens(() => true);
+    act(() => page().onAction('reopenFirst', null));
+    act(() => vi.runAllTimers());
+    expect(page().guest.repliesReopened ?? null).toBeNull();
+    expect(page().visit.said).toBe('notReopened');
+
+    act(() => frame.onRetry());
+    act(() => vi.runAllTimers());
+    expect([seen().frame.offlineAsOf, told().offlineAsOf]).toEqual([null, null]);
+    act(() => page().onAction('reopenFirst', null));
+    act(() => vi.runAllTimers());
+    expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('opens on the long list too, with a page of its own for each guest', () => {
+    draw('top', 'phone');
+    opens((one) => one.name === 'Dr Emeka Nwosu');
+
+    expect(page().guest).toMatchObject({ greetAs: 'Dr Nwosu', email: 'emeka.nwosu@example.com' });
   });
 });
 
