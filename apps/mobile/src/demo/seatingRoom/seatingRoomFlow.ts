@@ -459,7 +459,7 @@ function served(
   const { desk, answer } = received(server, key, (plan, newId) => {
     switch (save.kind) {
       case 'table':
-        return addTable(plan, save.shape, { id: newId, named, mustFit: true });
+        return addTable(plan, save.shape, { id: newId, named, mustFit: true, on: 'phone' });
       case 'seat':
         return seatGuest(plan, save.placement);
       case 'swap': {

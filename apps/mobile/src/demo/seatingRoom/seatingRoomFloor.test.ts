@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { cutByWalls, featureBox, nearestFree } from './seatingRoomFloor.ts';
 import { type Answer, startedPlan } from './seatingRoomRules.ts';
-import { WEDDING, onPhone, phonePlan } from './seatingRoomSample.ts';
+import { WEDDING, onIPad, onPhone, phonePlan } from './seatingRoomSample.ts';
 import { addTable, duplicateTable } from './seatingRoomTables.ts';
 import { ok } from './seatingRoomTesting.ts';
 
@@ -40,7 +40,7 @@ describe('where the API’s own tests put things', () => {
   });
 
   it('keeps a table and its copy thirty centimetres off a stage', () => {
-    const added = planOf(addTable(withStage, 'round', onPhone('a')));
+    const added = planOf(addTable(withStage, 'round', onIPad('a')));
     expect(added.tables[0]).toMatchObject({ xCm: 1200, yCm: 1220 });
 
     const moved = { ...added, tables: [{ ...added.tables[0]!, xCm: 1200, yCm: 300 }] };
@@ -50,28 +50,25 @@ describe('where the API’s own tests put things', () => {
 });
 
 describe('a table on a phone', () => {
-  it('lands in the middle, then below, above and to the right', () => {
-    const at = phonePlan(4).tables.map((one) => [one.xCm, one.yCm]);
-
-    expect(at).toEqual([
-      [500, 750],
-      [500, 1080],
-      [500, 420],
-      [830, 750],
+  it('lands in the room’s top left corner, then as near to it as there is room', () => {
+    expect(phonePlan(4).tables.map((one) => [one.xCm, one.yCm])).toEqual([
+      [140, 140],
+      [140, 470],
+      [470, 140],
+      [470, 470],
     ]);
   });
 
-  it('takes one starting point, so a corner can stand in for the middle', () => {
-    const corner = { ...onPhone('a'), startsAt: () => [140, 140] as const };
-    const one = planOf(addTable(phonePlan(0, SMALLEST), 'round', corner));
-    const two = planOf(addTable(one, 'round', { ...corner, id: 'b' }));
+  it('starts from the corner on a plan made elsewhere too', () => {
+    const made = planOf(addTable(phonePlan(0), 'round', onIPad('middle')));
+    const next = planOf(addTable(made, 'round', onPhone('corner')));
 
-    expect(one.tables[0]).toMatchObject({ xCm: 140, yCm: 140 });
-    expect(two.tables).toHaveLength(2);
+    expect(next.tables.map((one) => [one.xCm, one.yCm])).toEqual([
+      [500, 750],
+      [140, 140],
+    ]);
   });
 });
-
-const SMALLEST = { roomName: null, widthCm: 600, lengthCm: 800 };
 
 describe('walls and landmarks', () => {
   it('cuts what a wall moving in would cross, and nothing for one moving out', () => {

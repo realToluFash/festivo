@@ -72,6 +72,13 @@ const SETTLED = {
   privateDining: 'Private dining room',
   restaurant: 'Restaurant',
   banquetHall: 'Banquet hall',
+  tablesShowHere: 'Your tables and who sits at each will appear here.',
+  startingNeeds: 'Only members who can manage seating can start the plan.',
+  startedFirst: 'A seating plan already exists. You are viewing it now.',
+  heldCount_one: '{{count, number}} held',
+  heldCount_other: '{{count, number}} held',
+  unusableCount_one: '{{count, number}} unusable',
+  unusableCount_other: '{{count, number}} unusable',
 } as const;
 
 /** Settled in all four already: the API names a new table, and the website a landmark. */
@@ -114,13 +121,8 @@ const ELSEWHERE: Record<Language, { table: string } & Record<RoomFeature['kind']
   },
 };
 
-/** The boards' English, which the linguist has still to settle. */
+/** On the boards alone: the linguist has still to settle it. */
 const UNSETTLED = {
-  tablesShowHere: 'Your tables will show here, with who sits at each.',
-  startingNeeds: 'Starting the plan needs permission to manage seating.',
-  startedFirst: '{{name}} already started a plan. You are in it now.',
-  heldCount: '{{count, number}} held',
-  unusableCount: '{{count, number}} unusable',
   roomNameHint: 'Main hall',
 } as const;
 

@@ -11,9 +11,15 @@ export const COPY_OFFSET_CM = [60, 420] as const;
 export type Spot = readonly [number, number];
 export type Room = Pick<SeatingPlan, 'widthCm' | 'lengthCm'>;
 
-export function middleOf({ widthCm, lengthCm }: Room): Spot {
-  return [Math.floor(widthCm / 2), Math.floor(lengthCm / 2)];
-}
+/** Where the search for free floor starts. A phone cannot move a table, and one left in the middle of a small room would block it for good. */
+export const STARTS_AT = {
+  phone: (): Spot => [0, 0],
+  tablet: ({ widthCm, lengthCm }: Room): Spot => [
+    Math.floor(widthCm / 2),
+    Math.floor(lengthCm / 2),
+  ],
+};
+export type Device = keyof typeof STARTS_AT;
 
 export function featureBox(feature: RoomFeature): FloorBox {
   const angle = (feature.rotation * Math.PI) / 180;

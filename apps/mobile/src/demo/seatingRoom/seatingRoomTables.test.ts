@@ -1,18 +1,26 @@
 import { TABLE_SHAPES } from '@soirely/api-client';
+import { floorItems, footprintOf, insideRoom, overlappingIds } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { PRESETS, clearSeats, countsOf } from './seatingRoomRules.ts';
+import { PRESETS, clearSeats, countsOf, startedPlan } from './seatingRoomRules.ts';
 import {
   FULL_ROOM,
   SMALL_ROOM,
   TOP,
   WEDDING,
   guestId,
+  onIPad,
   onPhone,
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
-import { addTable, changeTable, deleteTable, duplicateTable } from './seatingRoomTables.ts';
+import {
+  type Adding,
+  addTable,
+  changeTable,
+  deleteTable,
+  duplicateTable,
+} from './seatingRoomTables.ts';
 import { ok, seat, seatOf } from './seatingRoomTesting.ts';
 
 describe('tables', () => {
@@ -22,16 +30,28 @@ describe('tables', () => {
       expect(addTable(snug, shape, onPhone('a'))).toEqual({ kind: 'noFit' });
 
     expect(addTable(FULL_ROOM, 'round', onPhone('a'))).toEqual({ kind: 'noFit' });
-    expect(addTable(FULL_ROOM, 'head', onPhone('a')).kind).toBe('done');
-    const forced = ok(addTable(FULL_ROOM, 'round', { ...onPhone('a'), mustFit: false }));
+    const forced = ok(addTable(FULL_ROOM, 'round', onIPad('a')));
     expect(forced.plan.tables.at(-1)).toMatchObject({ xCm: 300, yCm: 400 });
   });
 
-  it('takes one round table in the smallest preset, since the first stands in the middle', () => {
-    const { widthCm, lengthCm } = PRESETS[0];
-    const plan = phonePlan(1, { roomName: null, widthCm, lengthCm });
+  it.each([
+    ['privateDining', 4, 1],
+    ['restaurant', 12, 15],
+    ['banquetHall', 35, 35],
+  ] as const)('fills %s with %i round tables on a phone, %i on an iPad', (key, phone, tablet) => {
+    const { widthCm, lengthCm } = PRESETS.find((preset) => preset.key === key)!;
+    const most = (adding: (id: string) => Adding) => {
+      let plan = startedPlan('p', { roomName: null, widthCm, lengthCm }, []);
+      for (let n = 1; ; n += 1) {
+        const added = addTable(plan, 'round', { ...adding(`t${n}`), mustFit: true });
+        if (added.kind !== 'done') return plan.tables.length;
+        plan = added.plan;
+        expect(overlappingIds(plan)).toEqual(new Set());
+        expect(floorItems(plan).every((item) => insideRoom(footprintOf(item), plan))).toBe(true);
+      }
+    };
 
-    expect(addTable(plan, 'round', onPhone('a'))).toEqual({ kind: 'noFit' });
+    expect([most(onPhone), most(onIPad)]).toEqual([phone, tablet]);
   });
 
   it('gives the lowest free number, whatever its case', () => {

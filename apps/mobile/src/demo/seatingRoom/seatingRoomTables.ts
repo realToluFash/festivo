@@ -10,9 +10,9 @@ import { type FloorItem, isRoundShape, nameKey } from '@soirely/domain';
 
 import {
   COPY_OFFSET_CM,
-  type Room,
+  type Device,
+  STARTS_AT,
   type Spot,
-  middleOf,
   nearestFree,
   pulledIn,
 } from './seatingRoomFloor.ts';
@@ -31,7 +31,7 @@ export interface Adding {
   id: string;
   named: (n: number) => string;
   mustFit: boolean;
-  startsAt?: (room: Room) => Spot;
+  on: Device;
 }
 
 function laid(
@@ -56,7 +56,7 @@ function laid(
 }
 
 export function addTable(plan: SeatingPlan, shape: TableShape, adding: Adding): Answer {
-  const [xCm, yCm] = (adding.startsAt ?? middleOf)(plan);
+  const [xCm, yCm] = STARTS_AT[adding.on](plan);
 
   return laid(plan, adding, {
     ...TABLE_DEFAULTS[shape],

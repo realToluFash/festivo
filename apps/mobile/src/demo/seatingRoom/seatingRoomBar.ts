@@ -4,7 +4,6 @@ import { guestOf, pickedParty, seatingName } from '@soirely/domain';
 import { listRows } from '../../kit/seatingList.ts';
 import type { Floor, Said } from './seatingRoomFlow.ts';
 import { lastFreeChair } from './seatingRoomRules.ts';
-import { COLLEAGUE } from './seatingRoomSample.ts';
 import {
   type Speech,
   chairList,
@@ -85,7 +84,7 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
     case 'added':
       return t('seating.addedNearest', { name: placeCalled(speech.t, plan, said.tableId) });
     case 'startedFirst':
-      return story(t, 'startedFirst', { name: COLLEAGUE });
+      return story(t, 'startedFirst');
     case 'race': {
       const guest = guestOf(plan, said.guestId);
       const name = nameOf(speech, plan, said.guestId);

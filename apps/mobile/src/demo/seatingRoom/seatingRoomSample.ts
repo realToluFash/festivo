@@ -15,7 +15,6 @@ import { type Adding, addTable } from './seatingRoomTables.ts';
 const { bride: BS, groom: GS, work: WK, school: OS } = GROUPS;
 
 export const GROUP_ORDER: readonly string[] = [BS, GS, WK, OS];
-export const COLLEAGUE = 'Tobi Ajayi';
 export const ALL_RIGHTS: Rights = { manageSeating: true, manageGuests: true };
 
 interface Party {
@@ -441,12 +440,17 @@ export const WEDDING: SeatingPlan = wedding(sitting(SITTING));
 export const EVERYONE_SEATED: SeatingPlan = wedding(sitting(SITTING, LAST_IN));
 
 export const PHONE_ROOM = { roomName: 'Main hall', widthCm: 1000, lengthCm: 1500 };
+export const PRIVATE_ROOM = { roomName: 'Private dining room', widthCm: 600, lengthCm: 800 };
 export const SMALL_ROOM = { roomName: 'Snug', widthCm: 300, lengthCm: 400 };
 export const COLLEAGUES_ROOM = { roomName: 'Garden room', widthCm: 2000, lengthCm: 800 };
 
 /** English only: a screen passes its own words, so the table is named in the reader's language. */
 export function onPhone(id: string): Adding {
-  return { id, named: (n) => `Table ${n}`, mustFit: true };
+  return { id, named: (n) => `Table ${n}`, mustFit: true, on: 'phone' };
+}
+
+export function onIPad(id: string): Adding {
+  return { ...onPhone(id), mustFit: false, on: 'tablet' };
 }
 
 export function phonePlan(
@@ -464,18 +468,7 @@ export function phonePlan(
   );
 }
 
-/** Made on an iPad: a phone's own rule puts the first table in the middle, and a second round one then has nowhere to go. */
-export const FULL_ROOM: SeatingPlan = settled({
-  ...startedPlan('full', { roomName: 'Private dining room', widthCm: 600, lengthCm: 800 }, GUESTS),
-  tables: Array.from({ length: 4 }, (_, index) =>
-    furnished({
-      id: table(index + 1),
-      name: `Table ${index + 1}`,
-      xCm: 150 + (index % 2) * 300,
-      yCm: 160 + Math.floor(index / 2) * 300,
-    }),
-  ),
-});
+export const FULL_ROOM = phonePlan(4, PRIVATE_ROOM);
 
 const ACROSS = 10;
 const MOST_PARTIES = 800;
