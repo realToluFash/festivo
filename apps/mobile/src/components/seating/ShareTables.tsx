@@ -1,8 +1,9 @@
-import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
+import { unsureBeside } from '../../kit/shareCardRoom.ts';
 import { type ShareAct, type ShareStanding, shareByPassed } from '../../kit/tableSharing.ts';
 import { dayWords } from '../../kit/todayMoment.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -15,6 +16,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Ask } from '../Summary.tsx';
 import { type TextHandle, Text } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 
 /** A phone's card in the page, which a tablet on its side also takes under its pinned strip; the band across a tablet on its side; and the band over the room upright. */
@@ -22,6 +24,12 @@ export type SharePlace = 'phone' | 'side' | 'upright';
 
 const SHARE_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
 const ASK_WIDTH = 400;
+
+/** What each place's padding and edge take from the card's width, as its style below draws them. */
+const AROUND: Record<Exclude<SharePlace, 'phone'>, number> = {
+  side: 2 * tokens.space3xl,
+  upright: 2 * (tokens.spaceXl + 1),
+};
 
 const SAID = {
   shared: 'seating.share.shared',
@@ -40,6 +48,7 @@ export function ShareTablesCard({
   readOnly,
   offline,
   place,
+  locale = dateLocale(),
   arriving,
   onArrived,
   setAction,
@@ -56,6 +65,7 @@ export function ShareTablesCard({
   readOnly: boolean;
   offline: boolean;
   place: SharePlace;
+  locale?: string;
   /** Opened from Overview's row: a screen reader lands on the card. */
   arriving: boolean;
   onArrived: () => void;
@@ -69,10 +79,21 @@ export function ShareTablesCard({
   const { stage, missed, refused, said } = standing;
   const heading = useRef<TextHandle>(null);
   const phone = place === 'phone';
-  const beside = !atAccessibilitySizes(useWindowDimensions().fontScale) && !phone;
   const known = stage === 'known' || stage === 'sending';
+  const [card, setCard] = useState(0);
+  const [title, setTitle] = useState(0);
+  const [act, setAct] = useState(0);
+  const [check, setCheck] = useState(0);
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const beside =
+    !phone &&
+    ((known || readOnly
+      ? null
+      : unsureBeside({ room: Math.max(0, card - AROUND[place]), title, act, check })) ??
+      !large);
+  const titleSize = phone ? 17 : 16;
   const on = sharedOn != null;
-  const day = (date: string) => dayWords(date, dateLocale(), SHARE_DAY);
+  const day = (date: string) => dayWords(date, locale, SHARE_DAY);
   const size = {
     full: phone,
     grows: true,
@@ -92,11 +113,16 @@ export function ShareTablesCard({
     return () => clearTimeout(timer);
   }, [arriving]);
 
-  const check = !known && (
+  const actWords = on ? t('seating.share.stop') : t('seating.share.share');
+  const checkLook = {
+    ...size,
+    label: t('seating.share.check'),
+    busyLabel: t('seating.share.checking'),
+    steady: true,
+  };
+  const checkStatus = !known && (
     <Pill
-      {...size}
-      label={t('seating.share.check')}
-      busyLabel={t('seating.share.checking')}
+      {...checkLook}
       busy={stage === 'checking'}
       onPress={onCheck}
       testID="seating.share.check"
@@ -106,9 +132,33 @@ export function ShareTablesCard({
   return (
     <View
       style={[styles.card, beside && styles.beside, styles[place]]}
-      onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setCard(width);
+        onHeight?.(height);
+      }}
       testID="seating.share"
     >
+      {/* Measured while the state is still known, so the arrangement is settled before an answer is lost. */}
+      {!phone && !readOnly && (
+        <>
+          <MeasuredWords
+            words={[t('seating.share.title')]}
+            size={titleSize}
+            weight="bold"
+            onWidth={(_, width) => setTitle(width)}
+          />
+          <View
+            style={styles.measure}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Pill {...size} label={actWords} kind="off" onWidth={setAct} />
+            <Pill {...checkLook} kind="off" onWidth={setCheck} />
+          </View>
+        </>
+      )}
       <View style={[styles.says, beside && styles.saysBeside]}>
         <View style={styles.status}>
           {known && (
@@ -123,7 +173,7 @@ export function ShareTablesCard({
               heading.current = node;
               if (readOnly) setAction(node);
             }}
-            size={phone ? 17 : 16}
+            size={titleSize}
             weight="bold"
             accessibilityRole="header"
             accessibilityLabel={
@@ -168,16 +218,16 @@ export function ShareTablesCard({
       </View>
       {!readOnly && (
         <View style={phone ? styles.actions : styles.actionsBeside}>
-          {phone && check}
+          {phone && checkStatus}
           <Pill
             {...size}
             ref={setAction as (node: ViewInstance | null) => void}
-            label={on ? t('seating.share.stop') : t('seating.share.share')}
+            label={actWords}
             kind={offline || !known ? 'off' : on ? 'secondary' : 'primary'}
             onPress={() => onAsk(on ? 'stop' : 'share')}
             testID={on ? 'seating.share.stop' : 'seating.share.share'}
           />
-          {!phone && check}
+          {!phone && checkStatus}
         </View>
       )}
     </View>
@@ -295,6 +345,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   beside: { flexDirection: 'row', alignItems: 'center' },
+  measure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 10000,
+    alignItems: 'flex-start',
+    opacity: 0,
+  },
   side: {
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceMd,

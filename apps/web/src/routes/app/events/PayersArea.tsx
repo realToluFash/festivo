@@ -606,7 +606,7 @@ export function PayersScreen({
 
   const columns = (open: Payer, costs: boolean) =>
     payers != null && (
-      <div className="ev-columns">
+      <div className="ev-columns py-columns">
         <div className="ev-left">
           {costs && (
             <PayersCard

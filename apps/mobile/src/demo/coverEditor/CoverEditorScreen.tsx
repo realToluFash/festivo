@@ -451,7 +451,7 @@ function FormHost({
     </View>
   );
 
-  if (device !== 'side')
+  if (device === 'phone')
     return (
       <View style={styles.fill}>
         {form}
@@ -460,7 +460,14 @@ function FormHost({
     );
 
   return (
-    <Landscape column={null} at="Today" search={false} events={[]} overlay={over}>
+    <Landscape
+      column={null}
+      at="Today"
+      search={false}
+      events={[]}
+      overlay={over}
+      uprightTop={device === 'upright' ? <></> : undefined}
+    >
       {form}
     </Landscape>
   );

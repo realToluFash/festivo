@@ -321,6 +321,19 @@ describe('a stray mark at the end of a name (sc-171839, #173874)', () => {
   });
 });
 
+describe('a line with no number or email (sc-210740)', () => {
+  it.each([
+    ['Waiters:', 'Waiters:', 0],
+    ['  Tunde   Ade -  ', 'Tunde Ade -', 0],
+    ['• Tunde Ade, + 2', 'Tunde Ade,', 2],
+    ['Waiters: 0803 111 2222', 'Waiters', 0],
+  ])('reads "%s" as %s', (text, name, companions) => {
+    const [row] = readLines(text);
+
+    expect([row?.name, row?.companions]).toEqual([name, companions]);
+  });
+});
+
 describe('Twice in the list by mobile, on a row with two numbers (sc-171854, review of PR #6919)', () => {
   const rows = pasteRows('Ada +234 803 111 2222\nBola 0803 111 2222 / 0705 333 4444', NIGERIA);
   const bola = rows[1];

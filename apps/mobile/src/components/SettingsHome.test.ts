@@ -49,8 +49,9 @@ describe('Sign out at the largest text sizes (sc-66900)', () => {
   });
 
   it('grows the pill from main’s height, a capsule 12 above and below its words, which wrap rather than cut', () => {
+    expect(parts).toContain('const pad = grownPad(height, textSize, ring);');
     expect(parts).toMatch(
-      /styles\.pillGrows,\s+\{ minHeight: height, paddingVertical: grownPad\(height, textSize, ring\) \}/u,
+      /styles\.pillGrows,\s+\{\s+minHeight: Math\.max\(height, held\.height \+ 2 \* \(pad \+ ring\)\),\s+paddingVertical: pad,\s+\}/u,
     );
     expect(parts).toMatch(/pillGrows: \{ borderRadius: tokens\.radiusPill \}/u);
     expect(parts).toMatch(/numberOfLines=\{grows \? undefined : 1\}/u);

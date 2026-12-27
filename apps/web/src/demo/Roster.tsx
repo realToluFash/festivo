@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { focusWhenFree } from '../layers.ts';
+import { useLater } from '../useLater.ts';
 import { useMatches } from '../phoneWidth.ts';
 import { Dialog, type Tell } from '../components/SettingsParts.tsx';
 import { BriefingRefused, useBriefing } from './Briefing.tsx';
@@ -50,6 +51,7 @@ import {
   shiftLines,
   sorted,
 } from './roster.ts';
+import { UPDATE_MS, UPDATE_WORDS, draftChanged } from './rosterErasure.ts';
 import { COUNTRIES, codeChoice } from './rules.ts';
 import {
   type CopyOutcome,
@@ -87,6 +89,7 @@ import { staffLangOf } from './staffTabs.ts';
 import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
 import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
 import { RefusedPanel } from './SaveRefused.tsx';
+import { DemoOnly } from './SingleSignOnParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -124,6 +127,10 @@ function RosterAt({
     ...fromPaste(location.state),
   }));
   const [staffErased, setStaffErased] = useState(first.staffErased);
+  const [lost, setLost] = useState<Lost | null>(
+    first.draftLost ? { title: ROSTER_WORDS[first.lang].rw.add, focused: true } : null,
+  );
+  const toHeading = () => focusWhenFree(() => document.getElementById('staffing-erased'));
 
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== STATIONS_EVENT)
@@ -152,7 +159,15 @@ function RosterAt({
             {first.briefing?.access === 'none' ? (
               <BriefingRefused event={event} />
             ) : staffErased ? (
-              <RosterErased event={event} tell={tell} />
+              <RosterErased
+                event={event}
+                tell={tell}
+                lost={lost}
+                onClose={() => {
+                  setLost(null);
+                  toHeading();
+                }}
+              />
             ) : (
               <RosterView
                 first={first}
@@ -160,7 +175,12 @@ function RosterAt({
                 tell={tell}
                 onErased={() => {
                   setStaffErased(true);
-                  focusWhenFree(() => document.getElementById('staffing-erased'));
+                  toHeading();
+                }}
+                onUpdate={(title, focused) => {
+                  setLost(title == null ? null : { title, focused });
+                  setStaffErased(true);
+                  if (title == null && focused) toHeading();
                 }}
               />
             )}
@@ -222,15 +242,45 @@ function RosterHead({
   );
 }
 
-function RosterErased({ event, tell }: { event: SampleEvent; tell: Tell }) {
+/** The form an update took a changed draft from, and whether the focus was on what it took away. */
+interface Lost {
+  title: string;
+  focused: boolean;
+}
+
+function RosterErased({
+  event,
+  tell,
+  lost,
+  onClose,
+}: {
+  event: SampleEvent;
+  tell: Tell;
+  lost: Lost | null;
+  onClose: () => void;
+}) {
+  const { gone, close } = useRosterWords();
+
   return (
     <div className="desk-page ev-page gs mn sn rs">
       <div className="ev-wide mn-page">
         <KeptHere />
         <RosterHead event={event} tell={tell} sub={false} />
-        <StaffingErased>
-          <HoursLink />
-        </StaffingErased>
+        {lost == null ? (
+          <StaffingErased title={gone.title} line={gone.line}>
+            <HoursLink words={gone.hours} />
+          </StaffingErased>
+        ) : (
+          <div className="mn-split">
+            <RefusedPanel
+              title={lost.title}
+              words={gone.notSaved}
+              close={close}
+              focused={lost.focused}
+              onClose={onClose}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -261,14 +311,17 @@ function RosterView({
   event,
   tell,
   onErased,
+  onUpdate,
 }: {
   first: RosterStart;
   event: SampleEvent;
   tell: Tell;
   onErased: () => void;
+  /** The erased event reached the page: the title of the form whose draft it took, if any, and whether the focus was on this page. */
+  onUpdate: (title: string | null, focused: boolean) => void;
 }) {
   const [refused, setRefused] = useState(false);
-  const { rw: RW, lw: LW, lang } = useRosterWords();
+  const { rw: RW, lw: LW, lang, gone, close: closeWord } = useRosterWords();
   const TW = TEXT_WORDS[lang];
   const navigate = useNavigate();
   const [entries, setEntries] = useState<Entry[]>(first.entries);
@@ -288,6 +341,10 @@ function RosterView({
   const [pressing, setPressing] = useState(false);
   const [checkFailed, setCheckFailed] = useState(first.checkFailed);
   const [stopRefused, setStopRefused] = useState<{ at: string; n: number } | null>(null);
+  const [sending, setSending] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
+  const arrives = useRef<() => void>(() => {});
+  const updateLater = useLater();
   const focusAfter = useRef<string | null>(null);
   const textTimers = useRef(new Set<number>());
   useEffect(() => {
@@ -381,9 +438,21 @@ function RosterView({
   const rows = sorted(entries);
   const shown = (id: string) => entries.find((one) => one.id === id) as Entry;
   const editing = panel?.kind === 'edit' ? shown(panel.id) : null;
-  const contact = !erased;
+  const contact = !erased || editing == null;
   const problems: Problems = pressed ? problemsOf(draft, contact, RW) : {};
   const lit = panel != null && panel.kind !== 'add' ? panel.id : null;
+
+  function update() {
+    const title = editing == null ? RW.add : RW.edit;
+    const drafting = panel?.kind === 'add' || panel?.kind === 'edit';
+    const lost = refused || (drafting && draftChanged(draft, draftOf(editing)));
+
+    onUpdate(lost ? title : null, page.current?.contains(document.activeElement) === true);
+  }
+
+  useEffect(() => {
+    arrives.current = update;
+  });
 
   function open(next: Panel) {
     bf.dismiss();
@@ -434,7 +503,7 @@ function RosterView({
       return;
     }
 
-    if (first.stale) {
+    if (first.stale || sending) {
       setRefused(true);
       return;
     }
@@ -617,11 +686,28 @@ function RosterView({
 
   return (
     <div
+      ref={page}
       className={`desk-page ev-page gs mn sn rs${bf.on ? ' bf' : ''}${bf.side ? ' is-side' : ''}`}
     >
       <div className="ev-wide mn-page">
         <KeptHere />
         <RosterHead event={event} tell={tell} />
+        {first.erasing && (
+          <DemoOnly>
+            <p>{UPDATE_WORDS.line}</p>
+            <button
+              type="button"
+              className="desk-text"
+              onClick={() => {
+                setSending(true);
+                updateLater(UPDATE_MS, () => arrives.current());
+              }}
+            >
+              {UPDATE_WORDS.send}
+            </button>
+            <p role="status">{sending && UPDATE_WORDS.coming}</p>
+          </DemoOnly>
+        )}
         {!manage && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />
@@ -831,7 +917,12 @@ function RosterView({
             </section>
           </div>
           {refused && (
-            <RefusedPanel title={editing == null ? RW.add : RW.edit} onClose={onErased} />
+            <RefusedPanel
+              title={editing == null ? RW.add : RW.edit}
+              words={gone.notSaved}
+              close={closeWord}
+              onClose={onErased}
+            />
           )}
           {!refused && panel != null && (manage || panel.kind === 'details') && (
             <aside className="mn-panel" aria-labelledby="sn-panel-title">

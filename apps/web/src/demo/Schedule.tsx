@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import {
   type Dispatch,
   type DragEvent,
@@ -113,7 +114,6 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CREW_WORDS } from './crewLinks.ts';
 import { langOf } from './cueLinks.ts';
 import { ERASED_CLOCK } from './staffingErased.ts';
 import { RefusedPanel } from './SaveRefused.tsx';
@@ -843,7 +843,7 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CREW_WORDS[langOf(reader.locale)].open}
+              {i18next.getFixedT(langOf(reader.locale))('scheduleLinks.open')}
             </button>
           )}
           {acts && (
