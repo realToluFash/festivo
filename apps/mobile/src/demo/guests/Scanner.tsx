@@ -2,7 +2,14 @@ import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -16,6 +23,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { RowList, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DoorQr } from '../doorCode/DoorQr.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
@@ -29,11 +37,27 @@ import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import {
+  CAMERA_TOP,
+  FINDER_GAP,
+  HINT,
+  UPRIGHT_FINDER,
+  UPRIGHT_HEAD_TOP,
+  phoneWarningMost,
+  stackedFinder,
+  uprightHeadMost,
+} from '../../kit/scanLayout.ts';
+import type { ErasedList } from './DoorErased.ts';
+import { useRefusedArrivals } from './DoorRefusals.ts';
+import { ShownRefusedArrivals } from './RefusedArrivals.tsx';
+import {
+  PHONE_FINDER,
+  PHONE_FINDER_LEAST,
   NOW_AT,
   OFFLINE_SINCE,
   type ScanResult,
   type ScanState,
   type Scanned,
+  erasedIn,
   isClosed,
   isOffline,
   isRefused,
@@ -44,6 +68,7 @@ import {
   resultOf,
   scannedOf,
   searchHref,
+  phoneStackedFinder,
   tell,
   type DoorFrom,
   doorHref,
@@ -53,18 +78,17 @@ import {
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
-const CAMERA_TOP = 56;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
 
-function leave(from: DoorFrom): void {
+function leave(from: DoorFrom, erased: ErasedList | null): void {
   if (router.canGoBack()) router.back();
-  else router.replace(doorHref(from) as Href);
+  else router.replace(doorHref(from, erased) as Href);
 }
 
 /** Search by name: back on Check-in, in its search, as sc-1301's not-on-list answer says; each tap a new ask. */
-function toSearch(from: DoorFrom): void {
-  router.dismissTo(searchHref(Date.now(), from) as Href);
+function toSearch(from: DoorFrom, erased: ErasedList | null): void {
+  router.dismissTo(searchHref(Date.now(), from, erased) as Href);
 }
 
 function saidOf(result: ScanResult, locale: string, seating: Seating, offline: boolean): string {
@@ -148,12 +172,14 @@ function Result({
   onNext: () => void;
   onSearch: () => void;
 }) {
+  const grown = useAccessibilitySizes();
   const buttonHeight = big ? tokens.sizeHitPhoneHero : 48;
   const next = (
     <Pill
       label={W.scanNext}
       kind="secondary"
       height={buttonHeight}
+      grows={grown}
       onPress={onNext}
       testID="scan.next"
     />
@@ -177,6 +203,7 @@ function Result({
           label={W.searchByName}
           glyph="search"
           height={buttonHeight}
+          grows={grown}
           onPress={onSearch}
           testID="scan.searchByName"
         />
@@ -220,6 +247,7 @@ function Result({
             <Pill
               label={W.openSettings}
               height={buttonHeight}
+              grows={grown}
               onPress={() => void Linking.openSettings()}
               testID="scan.openSettings"
             />
@@ -228,6 +256,7 @@ function Result({
               kind="secondary"
               glyph="search"
               height={buttonHeight}
+              grows={grown}
               onPress={onSearch}
               testID="scan.searchByName"
             />
@@ -240,17 +269,23 @@ function Result({
   const [host, ...companions] = result.people;
   if (host == null) return null;
   const trailOf = (p: Scanned): ReactNode => {
+    if (p.erased) return null;
     if (p.arrivedAt == null)
-      return <ArrivedButton name={p.name} big={big} onPress={() => onArrive(p.key)} />;
+      return (
+        <ArrivedButton name={p.name} big={big} under={grown} onPress={() => onArrive(p.key)} />
+      );
     if (result.twice) return null;
     return (
-      <TextAction
-        label={W.undoArrival}
-        plain
-        onPress={() => onUndo(p.key)}
-        accessibilityLabel={`${W.undoArrival}, ${p.name}`}
-        testID={`scan.undo.${p.key}`}
-      />
+      <View style={grown && styles.undoUnder}>
+        <TextAction
+          label={W.undoArrival}
+          plain
+          wraps={grown}
+          onPress={() => onUndo(p.key)}
+          accessibilityLabel={`${W.undoArrival}, ${p.name}`}
+          testID={`scan.undo.${p.key}`}
+        />
+      </View>
     );
   };
   const seatOf = (p: Scanned, size: number) => {
@@ -283,8 +318,9 @@ function Result({
                   <Text size={15} weight="medium" style={[styles.secondary, styles.figures]}>
                     {lineOf(host, locale, result.twice)}
                   </Text>
+                  {grown && trailOf(host)}
                 </View>
-                {trailOf(host)}
+                {!grown && trailOf(host)}
               </View>
             ),
           },
@@ -292,7 +328,7 @@ function Result({
             key: p.key,
             inset: 80,
             row: (
-              <View style={[styles.indent, styles.compRow]}>
+              <View style={[styles.indent, styles.compRow, grown && styles.compRowGrown]}>
                 {lead(p)}
                 <View style={styles.grow}>
                   <Text size={16} weight="semibold" style={styles.compName}>
@@ -302,8 +338,9 @@ function Result({
                   <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
                     {lineOf(p, locale, false)}
                   </Text>
+                  {grown && trailOf(p)}
                 </View>
-                {trailOf(p)}
+                {!grown && trailOf(p)}
               </View>
             ),
           })),
@@ -338,10 +375,23 @@ function OfflineStrip({ waiting, fits }: { waiting: number; fits: boolean }) {
   );
 }
 
-function CountChip({ arrived, expected }: { arrived: number; expected: number }) {
+function CountChip({
+  arrived,
+  expected,
+  grows = false,
+}: {
+  arrived: number;
+  expected: number;
+  grows?: boolean;
+}) {
   return (
-    <View accessible accessibilityLabel={say.arrivedSaid(arrived, expected)} testID="scan.count">
-      <Glass height={36} style={styles.chip}>
+    <View
+      accessible
+      accessibilityLabel={say.arrivedSaid(arrived, expected)}
+      style={grows && styles.fits}
+      testID="scan.count"
+    >
+      <Glass height={36} grows={grows} style={styles.chip}>
         <DoorGlyph side={16} ink={tokens.colorInkOnDark} />
         <Text size={15} weight="semibold" accessible={false} style={[styles.white, styles.figures]}>
           {`${say.arrivedOf(arrived, expected)} ${W.arrived}`}
@@ -375,9 +425,9 @@ function Viewfinder({ side, onRead, open }: { side: number; onRead: () => void; 
   );
 }
 
-function Hint() {
+function Hint({ grows = false }: { grows?: boolean }) {
   return (
-    <Glass height={36} style={styles.hint}>
+    <Glass height={HINT} grows={grows} style={[styles.hint, grows && styles.fits]}>
       <Text size={15} weight="semibold" accessible={false} style={styles.white}>
         {W.pointAtCode}
       </Text>
@@ -386,18 +436,18 @@ function Hint() {
 }
 
 /** ‹ Check-in on the camera: the house's back, in glass and white. */
-function GlassBack({ from }: { from: DoorFrom }) {
+function GlassBack({ onBack, grows = false }: { onBack: () => void; grows?: boolean }) {
   const { t } = useTranslation();
 
   return (
     <Pressable
-      onPress={() => leave(from)}
+      onPress={onBack}
       style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={t('frame.backTo', { place: W.checkIn })}
       testID="scan.back"
     >
-      <Glass height={44} style={styles.backGlass}>
+      <Glass height={44} grows={grows} style={styles.backGlass}>
         <Glyph name="back" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
         <Text size={15} weight="semibold" accessible={false} style={styles.white}>
           {W.checkIn}
@@ -407,16 +457,105 @@ function GlassBack({ from }: { from: DoorFrom }) {
   );
 }
 
-function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom | null }) {
+function CameraTop({ landscape, onBack }: { landscape: boolean; onBack: (() => void) | null }) {
   return (
     <View style={[styles.top, landscape && styles.topWide]}>
-      {from != null && <GlassBack from={from} />}
+      {onBack != null && <GlassBack onBack={onBack} />}
       <View style={styles.title} pointerEvents="none">
         <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
           {W.scanCode}
         </Text>
       </View>
     </View>
+  );
+}
+
+function StackedTop({
+  onBack,
+  count = null,
+  strip = null,
+  warning = null,
+  onBottom,
+}: {
+  onBack: (() => void) | null;
+  count?: ReactNode;
+  strip?: ReactNode;
+  warning?: ReactNode;
+  onBottom?: (bottom: number) => void;
+}) {
+  return (
+    <View
+      style={styles.stacked}
+      onLayout={({ nativeEvent: { layout } }) => onBottom?.(layout.y + layout.height)}
+      testID="scan.stackedTop"
+    >
+      <View style={styles.stackedRow}>
+        <StackedNames onBack={onBack} />
+        {count}
+      </View>
+      {strip}
+      {warning != null && (
+        <ScrollView style={styles.stackedWarn} alwaysBounceVertical={false}>
+          {warning}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+function StackedNames({ onBack }: { onBack: (() => void) | null }) {
+  return (
+    <>
+      {onBack != null && <GlassBack onBack={onBack} grows />}
+      <Text
+        size={17}
+        weight="bold"
+        accessibilityRole="header"
+        style={[styles.white, styles.stackedTitle]}
+      >
+        {W.scanCode}
+      </Text>
+    </>
+  );
+}
+
+/** The stacked top on a phone: the header stays, and all that is under it scrolls in the height the viewfinder leaves. */
+function PhoneStackedTop({
+  onBack,
+  count,
+  strip,
+  warning,
+  hint,
+  onNamesBottom,
+}: {
+  onBack: (() => void) | null;
+  count: ReactNode;
+  strip: ReactNode;
+  warning: ReactNode;
+  hint: ReactNode;
+  onNamesBottom: (bottom: number) => void;
+}) {
+  return (
+    <>
+      <View
+        style={[styles.stackedRow, styles.phoneNames]}
+        onLayout={({ nativeEvent: { layout } }) => onNamesBottom(layout.y + layout.height)}
+        testID="scan.stackedTop"
+      >
+        <StackedNames onBack={onBack} />
+      </View>
+      {count != null && <View style={styles.phoneCount}>{count}</View>}
+      <ScrollView
+        style={styles.phoneUnder}
+        contentContainerStyle={styles.phoneUnderBody}
+        alwaysBounceVertical={false}
+        testID="scan.stackedUnder"
+      >
+        {strip}
+        {warning}
+        {hint != null && <View style={styles.phoneHint}>{hint}</View>}
+      </ScrollView>
+    </>
   );
 }
 
@@ -437,6 +576,10 @@ export function ScannerScreen({
   useCoverStatusBar('light', false);
   const { layout } = useShell();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const stacked = useAccessibilitySizes();
+  const [stackedBottom, setStackedBottom] = useState(0);
+  const [phoneRoom, setPhoneRoom] = useState(0);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(() => clockOf('door'), []);
   const event = useMemo(() => {
@@ -460,7 +603,10 @@ export function ScannerScreen({
   });
   useReadOut(told?.words ?? null, { answer: told?.tap });
   const closed = isClosed(state);
-  const backTo = isRefused(state) ? null : from;
+  const erased = erasedIn(state);
+  const back = isRefused(state) ? null : () => leave(from, erased);
+  const refusedArrivals = useRefusedArrivals();
+  const warning = refusedArrivals > 0 && !isRefused(state) ? <ShownRefusedArrivals /> : null;
   const camera = !closed && state !== 'cameraOff';
   const big = layout === 'phone';
 
@@ -482,7 +628,7 @@ export function ScannerScreen({
   };
   const onRead = () => {
     const key = nextRead(last);
-    const read = readOf(key);
+    const read = readOf(key, erased);
     setLast(key);
     setResult(read);
     setTold(tell(told, saidOf(read, locale, seating, offline)));
@@ -501,14 +647,31 @@ export function ScannerScreen({
         onArrive={(key) => change(key, 1)}
         onUndo={(key) => change(key, -1)}
         onNext={onNext}
-        onSearch={() => toSearch(from)}
+        onSearch={() => toSearch(from, erased)}
       />
     );
   const strip =
-    offline && !closed ? <OfflineStrip waiting={kept} fits={layout === 'portrait'} /> : null;
+    offline && !closed ? (
+      <OfflineStrip waiting={kept} fits={layout === 'portrait' && !stacked} />
+    ) : null;
   const showChip = !closed;
 
-  if (layout === 'landscape')
+  if (layout === 'landscape') {
+    const card = !closed && (
+      <GuestsCard
+        event={event}
+        words={{
+          tags: [{ word: 'Happening now', mark: 'now' }, { word: 'Day 1 of 3' }],
+          says: '',
+          count,
+          line: W.doorOpenedLine,
+          step: null,
+        }}
+        layout="landscape"
+        onStep={() => undefined}
+        stepLabel={null}
+      />
+    );
     return (
       <View style={styles.side}>
         <View
@@ -519,11 +682,15 @@ export function ScannerScreen({
             { paddingTop: insets.top },
           ]}
         >
-          <CameraTop landscape from={backTo} />
+          {stacked ? (
+            <StackedTop onBack={back} count={showChip && <CountChip {...count} grows />} />
+          ) : (
+            <CameraTop landscape onBack={back} />
+          )}
           {camera && (
             <View style={styles.room}>
               <Viewfinder side={360} onRead={onRead} open={result == null} />
-              {result == null && <Hint />}
+              {result == null && <Hint grows={stacked} />}
             </View>
           )}
           {result != null && camera && <View style={styles.dim} pointerEvents="none" />}
@@ -532,46 +699,104 @@ export function ScannerScreen({
           style={styles.sidePanel}
           contentContainerStyle={[styles.sideBody, { paddingTop: insets.top + 22 }]}
         >
-          {!closed && (
-            <GuestsCard
-              event={event}
-              words={{
-                tags: [{ word: 'Happening now', mark: 'now' }, { word: 'Day 1 of 3' }],
-                says: '',
-                count,
-                line: W.doorOpenedLine,
-                step: null,
-              }}
-              layout="landscape"
-              onStep={() => undefined}
-              stepLabel={null}
-            />
-          )}
+          {!stacked && card}
           {strip}
+          {warning}
           {panel ?? (
             <Text size={20} weight="bold" style={styles.head}>
               {W.pointAtCode}
             </Text>
           )}
+          {stacked && card}
         </ScrollView>
       </View>
     );
+  }
 
   const portrait = layout === 'portrait';
+  const phoneStacked = stacked && !portrait;
+  const phoneFoot = Math.max(insets.bottom, tokens.spaceMd);
   return (
     <View
       style={[styles.camera, camera ? null : styles.closed, { paddingTop: insets.top }]}
       testID="scan.screen"
     >
-      <CameraTop landscape={false} from={backTo} />
-      <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
-        {showChip && <CountChip {...count} />}
-        {strip}
-      </View>
+      {phoneStacked ? (
+        <PhoneStackedTop
+          onBack={back}
+          count={showChip ? <CountChip {...count} grows /> : null}
+          strip={strip}
+          warning={panel == null ? warning : null}
+          hint={camera && result == null ? <Hint grows /> : null}
+          onNamesBottom={setStackedBottom}
+        />
+      ) : stacked ? (
+        <StackedTop
+          onBack={back}
+          count={showChip && <CountChip {...count} grows />}
+          strip={strip}
+          warning={panel == null ? warning : null}
+          onBottom={setStackedBottom}
+        />
+      ) : (
+        <>
+          <CameraTop landscape={false} onBack={back} />
+          <View
+            style={[
+              styles.under,
+              portrait && [
+                styles.underWide,
+                {
+                  top: insets.top + UPRIGHT_HEAD_TOP,
+                  maxHeight: uprightHeadMost(height, insets.top),
+                },
+              ],
+            ]}
+          >
+            {showChip && <CountChip {...count} />}
+            {strip}
+            {panel == null && warning != null && (
+              <ScrollView
+                style={
+                  portrait
+                    ? styles.warnWide
+                    : [styles.warn, { maxHeight: phoneWarningMost(height) }]
+                }
+                alwaysBounceVertical={false}
+              >
+                {warning}
+              </ScrollView>
+            )}
+          </View>
+        </>
+      )}
       {camera && (
-        <View style={styles.room}>
-          <Viewfinder side={portrait ? 340 : 248} onRead={onRead} open={result == null} />
-          {result == null && <Hint />}
+        <View
+          style={[
+            styles.room,
+            stacked && styles.stackedRoom,
+            phoneStacked && {
+              flexBasis: 0,
+              minHeight: PHONE_FINDER_LEAST + tokens.spaceMd + phoneFoot,
+              paddingBottom: phoneFoot,
+            },
+          ]}
+          onLayout={({ nativeEvent }) => setPhoneRoom(nativeEvent.layout.height)}
+        >
+          <Viewfinder
+            side={
+              phoneStacked
+                ? phoneStackedFinder(phoneRoom - tokens.spaceMd - phoneFoot)
+                : stacked
+                  ? stackedFinder(height)
+                  : portrait
+                    ? UPRIGHT_FINDER
+                    : PHONE_FINDER
+            }
+            onRead={onRead}
+            open={result == null}
+          />
+          {result == null && !phoneStacked && <Hint grows={stacked} />}
         </View>
       )}
       {result != null && camera && <View style={styles.dim} pointerEvents="none" />}
@@ -580,7 +805,7 @@ export function ScannerScreen({
           style={[
             styles.panelRoom,
             {
-              top: insets.top + CAMERA_TOP + tokens.spaceMd,
+              top: (stacked ? stackedBottom : insets.top + CAMERA_TOP) + tokens.spaceMd,
               paddingBottom: portrait ? Math.max(insets.bottom, 36) : 0,
             },
           ]}
@@ -598,6 +823,7 @@ export function ScannerScreen({
               alwaysBounceVertical={false}
               testID="scan.panel"
             >
+              {warning}
               {panel}
             </ScrollView>
           </View>
@@ -658,9 +884,36 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
+  warn: { alignSelf: 'stretch', flexGrow: 0 },
+  warnWide: { width: 380, flexGrow: 0, flexShrink: 1 },
+  stacked: {
+    flexShrink: 1,
+    gap: tokens.spaceMd,
+    paddingTop: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceXxl,
+  },
+  stackedRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  stackedTitle: { flexGrow: 1, flexShrink: 0 },
+  stackedWarn: { flexGrow: 0, flexShrink: 1 },
+  phoneNames: { paddingTop: tokens.spaceXs, paddingHorizontal: tokens.spaceLg },
+  phoneCount: {
+    flexDirection: 'row',
+    paddingTop: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+  },
+  phoneUnder: { flexGrow: 0, flexShrink: 1, marginTop: tokens.spaceMd },
+  phoneUnderBody: { gap: tokens.spaceMd, paddingHorizontal: tokens.spaceLg },
+  phoneHint: { flexDirection: 'row' },
+  undoUnder: { alignSelf: 'flex-start' },
+  stackedRoom: { flex: 0, flexGrow: 1, paddingVertical: tokens.spaceMd },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
-  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
+  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
   finder: { alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: 42, height: 42, borderColor: tokens.colorInkOnDark },
   held: {
@@ -695,7 +948,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
-  sheetBody: { paddingHorizontal: tokens.spaceXxl },
+  sheetBody: { gap: 18, paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -712,6 +965,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   floatBody: {
+    gap: 18,
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,
@@ -763,6 +1017,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
   },
+  compRowGrown: { alignItems: 'flex-start' },
   compName: { lineHeight: 16 * 1.3, marginBottom: 3 },
   indent: { paddingLeft: 40 },
   info: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },

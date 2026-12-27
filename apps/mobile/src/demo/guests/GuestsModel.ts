@@ -440,6 +440,8 @@ export const DOOR_STATES = [
   'beforeOpen',
   'ended',
   'doorEmpty',
+  'mixedErased',
+  'allErased',
   'accessEnded',
   'accessEndedOther',
   'accessEndedMember',
@@ -1396,6 +1398,7 @@ export interface DoorPerson {
   arrivedAt: string | null;
   by: string | null;
   failed: boolean;
+  erased?: boolean;
 }
 
 export function doorPeople(): DoorPerson[] {
@@ -1436,10 +1439,11 @@ export function doorMatches(name: string, typed: string): boolean {
   return wanted.every((want) => words.some((word) => word.startsWith(want)));
 }
 
+/** Erased guest is a label, not a name, so no search finds it. */
 export function doorShown(people: readonly DoorPerson[], typed: string): DoorPerson[] {
   if (typed.trim() === '') return [...people];
   const hostOf = (p: DoorPerson) => p.key.split('.')[0];
-  const hit = new Set(people.filter((p) => doorMatches(p.name, typed)).map(hostOf));
+  const hit = new Set(people.filter((p) => !p.erased && doorMatches(p.name, typed)).map(hostOf));
   return people.filter((p) => hit.has(hostOf(p)));
 }
 

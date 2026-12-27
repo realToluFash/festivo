@@ -42,6 +42,7 @@ import {
   redeemKey,
   redeemStateOf,
   refusalOf,
+  refusedOnArrival,
   sendCheck,
   areasFor,
   isServiceLevel,
@@ -453,6 +454,12 @@ describe('two-factor on the way in, back to the same door code (sc-209382)', () 
     expect(openedBy(flowAt('enter'), BAR.code)).toEqual(BAR);
   });
 
+  it('keeps the keys down on arriving refused, and up on a code refused where it was typed', () => {
+    expect(refusedOnArrival(flowAt('two-factor-refused'))).toBe(true);
+    expect(refusedOnArrival(flowAt('refused'))).toBe(false);
+    expect(refusedOnArrival(flowAt('enter'))).toBe(false);
+  });
+
   it('refuses Join as on a code stopped once it shows', () => {
     expect(flowAt('join-as')).toMatchObject({ stops: null, joinRefused: false });
     expect(flowAt('join-as-stopped')).toMatchObject({ stops: 'joining', joinRefused: false });
@@ -518,7 +525,7 @@ describe('the words around it', () => {
     expect(memberTitle('Lumen Feiras')).toBe('You’re already a member of Lumen Feiras');
     expect(joinAs('Kemi Okafor')).toBe('Join as Kemi Okafor');
     expect(tryAgainAt('13:32')).toBe('Try again at 13:32');
-    expect(W.endsLine).toBe('Access ends when the event concludes.');
+    expect(W.endsLine).toBe('Your access ends when the event does.');
   });
 });
 

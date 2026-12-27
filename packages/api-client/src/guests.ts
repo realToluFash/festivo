@@ -1369,6 +1369,8 @@ export type CheckInSeat =
 export interface CheckInCompanion {
   id: string;
   fullName: string | null;
+  /** Erased (sc-30193): `fullName` is the API's Erased guest; absent reads as false. */
+  erased?: boolean;
   state: CompanionState;
   arrival: Arrival | null;
   /** Their own taken seat (sc-60684); null for none. */
@@ -1379,6 +1381,8 @@ export interface CheckInCompanion {
 export interface CheckInGuest {
   id: string;
   fullName: string;
+  /** Erased (sc-30193): `fullName` is the API's Erased guest; absent reads as false. */
+  erased?: boolean;
   reply: GuestReply;
   /** When the reply was recorded, in the event's zone. */
   repliedAt: string | null;
@@ -1422,6 +1426,7 @@ function asCheckInCompanion(value: unknown): CheckInCompanion | null {
     : {
         id,
         fullName: text(row.fullName),
+        erased: row.erased === true,
         state,
         arrival: asArrival(row.arrival),
         seat: asCheckInSeat(row.seat),
@@ -1442,6 +1447,7 @@ function asCheckInGuest(value: unknown): CheckInGuest | null {
   return {
     id,
     fullName,
+    erased: row.erased === true,
     reply,
     repliedAt: text(row.repliedAt),
     code: text(row.code),

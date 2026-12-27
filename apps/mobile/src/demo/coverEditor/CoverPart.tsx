@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverFrame } from './CoverArt.tsx';
 import {
   Card,
@@ -175,7 +175,7 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
       {loses && (
         <Notice
           kind="heed"
-          words={`${W.noViewer} ${W.onWeb}`}
+          words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
           testID="demo.coverEditor.part.loses"
         />
       )}
@@ -218,6 +218,8 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
 
 /** New event's Cover photo card: the default cover beside the app's sentence until a photo is in, then the crop with the part's own buttons and field. */
 export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActions }) {
+  const stacked = useStacked();
+
   if (!hasPhoto(flow))
     return (
       <>
@@ -226,14 +228,14 @@ export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActi
             <Notice kind="fail" words={PART_LINE.notOpened} testID="demo.coverEditor.part.line" />
           </View>
         )}
-        <View style={styles.formTop}>
+        <View style={[styles.formTop, stacked && styles.formTopStacked]}>
           <View style={styles.formThumb} />
           <Words
             size={15}
             line={1.35}
             ink={tokens.colorInkSecondary}
             accessible
-            style={styles.shrink}
+            style={!stacked && styles.shrink}
           >
             {W.meshLine}
           </Words>
@@ -286,6 +288,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
   },
+  formTopStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   formThumb: {
     width: 112,
     height: 63,

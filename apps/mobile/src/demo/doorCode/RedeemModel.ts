@@ -495,6 +495,11 @@ export function openedBy(flow: Pick<Flow, 'stops' | 'code'>, typed: string): Red
   return stopped ? null : redeemed(typed);
 }
 
+/** Sent back to a refused code rather than refused on Continue: the keys stay down over the refusal (sc-209382). */
+export function refusedOnArrival(flow: Pick<Flow, 'said' | 'tries'>): boolean {
+  return flow.said === W.refused && flow.tries === 0;
+}
+
 export function phoneTitle(texted: boolean): string {
   return texted ? W.checkMessages : W.checkWhatsApp;
 }

@@ -3818,6 +3818,13 @@
     "unsynced_other": "Não foi possível confirmar a sincronização de {{count, number}} chegadas registadas sem ligação",
     "unsynced_many": "Não foi possível confirmar a sincronização de {{count, number}} de chegadas registadas sem ligação",
     "unsyncedAsk": "Peça ao organizador que confirme a contagem de chegadas.",
+    "refused_one": "Não foi registada {{count, number}} chegada sem ligação",
+    "refused_other": "Não foram registadas {{count, number}} chegadas sem ligação",
+    "refused_many": "Não foram registadas {{count, number}} de chegadas sem ligação",
+    "refusedWhy_one": "Os dados do convidado foram apagados antes de a chegada ser sincronizada. As outras chegadas não são afetadas.",
+    "refusedWhy_other": "Os dados dos convidados foram apagados antes de as chegadas serem sincronizadas. As outras chegadas não são afetadas.",
+    "refusedWhy_many": "Os dados dos convidados foram apagados antes de as chegadas serem sincronizadas. As outras chegadas não são afetadas.",
+    "gotIt": "Percebi",
     "scan": {
       "title": "Ler um código",
       "pointAtCode": "Aponte para o código",

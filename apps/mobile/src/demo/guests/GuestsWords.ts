@@ -251,6 +251,8 @@ export const W = {
   eventUnavailable: 'This event is not available',
   backToEvents: 'Back to Events',
   askCheckCount: 'Ask the organiser to check the arrival count.',
+  // erased at the door (sc-213108): the API's own label, as sc-212911's browser list
+  erased: 'Erased guest',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -483,7 +485,8 @@ export const say = {
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,
-  arrivedAt: (time: string, who: string) => `Arrived at ${time} · ${who}`,
+  arrivedAt: (time: string, who: string | null) =>
+    who == null ? `Arrived at ${time}` : `Arrived at ${time} · ${who}`,
   arrivedName: (name: string) => `${name} arrived`,
   arrivedButton: (name: string) => `${name} arrived`,
   arrivedTime: (time: string) => `Arrived ${time}`,

@@ -9,6 +9,8 @@ import { visibleLength } from './visibleText.ts';
 export interface DoorRow {
   id: string;
   name: string;
+  /** Named only by the API's Erased guest: no search finds them and no arrival of theirs changes (sc-212911). */
+  erased: boolean;
   hostId: string;
   companion: boolean;
   reply: ReplyWord;
@@ -78,6 +80,7 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
     {
       id: guest.id,
       name: guest.fullName,
+      erased: guest.erased === true,
       hostId: guest.id,
       companion: false,
       reply: guest.walkIn ? 'walkIn' : guest.reply,
@@ -87,6 +90,7 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
     ...guest.companions.map((one, at) => ({
       id: one.id,
       name: companionShown(t, guest.fullName, names, at),
+      erased: one.erased === true,
       hostId: guest.id,
       companion: true,
       reply: one.state,
@@ -94,6 +98,18 @@ function rowsOf(t: Translate, checkIn: CheckIn, guest: CheckInGuest): DoorRow[] 
       seat: doorSeatLine(t, checkIn, one.seat),
     })),
   ];
+}
+
+/** doorMatch, except that Erased guest is a label and not a name, so only an empty search lists it. */
+function personMatch(
+  person: { fullName: string | null; erased?: boolean },
+  typed: string,
+): DoorMatch | null {
+  if (person.fullName == null) return null;
+
+  return person.erased === true && words(typed).length > 0
+    ? null
+    : doorMatch(person.fullName, typed);
 }
 
 interface DoorBlock {
@@ -111,13 +127,13 @@ function blockOf(
 ): DoorBlock | null {
   const [host, ...companions] = rowsOf(t, checkIn, guest);
   if (host == null) return null;
-  const own = doorMatch(guest.fullName, typed);
+  const own = personMatch(guest, typed);
   const hits = companions.flatMap((row, at) => {
-    const name = guest.companions[at]?.fullName;
-    if (name == null) return [];
-    const match = doorMatch(name, typed);
+    const one = guest.companions[at];
+    if (one?.fullName == null) return [];
+    const match = personMatch(one, typed);
 
-    return match == null ? [] : [{ row, name, match }];
+    return match == null ? [] : [{ row, name: one.fullName, match }];
   });
   const matches = [own, ...hits.map((hit) => hit.match)];
   const match = matches.includes('start') ? 'start' : matches.includes('inside') ? 'inside' : null;
@@ -180,10 +196,11 @@ export function listedAs(
 export function sameName(t: Translate, checkIn: CheckIn, name: string): DoorRow | null {
   const wanted = nameKey(name);
   for (const guest of checkIn.guests) {
-    if (nameKey(guest.fullName) === wanted)
+    if (guest.erased !== true && nameKey(guest.fullName) === wanted)
       return {
         id: guest.id,
         name: guest.fullName,
+        erased: false,
         hostId: guest.id,
         companion: false,
         reply: guest.walkIn ? 'walkIn' : guest.reply,
@@ -191,10 +208,11 @@ export function sameName(t: Translate, checkIn: CheckIn, name: string): DoorRow 
         seat: doorSeatLine(t, checkIn, guest.seat),
       };
     for (const one of guest.companions)
-      if (one.fullName != null && nameKey(one.fullName) === wanted)
+      if (one.erased !== true && one.fullName != null && nameKey(one.fullName) === wanted)
         return {
           id: one.id,
           name: one.fullName,
+          erased: false,
           hostId: guest.id,
           companion: true,
           reply: one.state,
