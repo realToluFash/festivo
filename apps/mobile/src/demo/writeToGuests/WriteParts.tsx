@@ -1,0 +1,482 @@
+import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
+
+import { MessageGlyph } from '../../components/MessageMarks.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { Text } from '../../components/Text.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import {
+  AtFirstLine,
+  Hairline,
+  Mark,
+  PillWords,
+  Words,
+  useMarkSize,
+} from '../overviewStages/StageMarks.tsx';
+import type { CheckRow } from './writeLines.ts';
+
+export const RULE = '#E3E3EA';
+const INK2 = tokens.colorInkSecondary;
+
+export function Card({
+  children,
+  style,
+  testID,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.card, style]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+const BUTTON = {
+  main: tokens.colorInkOnDark,
+  tint: tokens.colorAccent,
+  off: tokens.colorInkTertiary,
+} as const;
+
+export function WideButton({
+  label,
+  kind,
+  glyph,
+  hugs = false,
+  tall = false,
+  low = false,
+  shares = false,
+  onPress,
+  onFocus,
+  ref,
+  testID,
+}: {
+  label: string;
+  kind: keyof typeof BUTTON;
+  glyph?: KitGlyph;
+  hugs?: boolean;
+  tall?: boolean;
+  low?: boolean;
+  /** Half of a row it has with another. */
+  shares?: boolean;
+  onPress: () => void;
+  onFocus?: () => void;
+  ref?: Ref<ViewInstance>;
+  testID: string;
+}) {
+  const ink = BUTTON[kind];
+  const mark = useMarkSize(18);
+  const off = kind === 'off';
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      onFocus={onFocus}
+      disabled={off}
+      style={({ pressed }) => [
+        styles.button,
+        tall && styles.buttonTall,
+        low && styles.buttonLow,
+        hugs && styles.buttonHugs,
+        shares && styles.buttonShares,
+        kind === 'main' && jewelled('violet', 18),
+        kind === 'tint' && styles.buttonTint,
+        off && styles.buttonOff,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
+      <PillWords
+        size={hugs || low ? 15 : 16}
+        line={1.25}
+        weight="semibold"
+        ink={ink}
+        style={styles.buttonWords}
+      >
+        {label}
+      </PillWords>
+    </Pressable>
+  );
+}
+
+/** A bar's own pill: Send, Done. Off, it stays where it is and says that it cannot be pressed yet. */
+export function BarPill({
+  label,
+  off = false,
+  onPress,
+  testID,
+}: {
+  label: string;
+  off?: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [
+        styles.barPill,
+        off ? styles.buttonOff : jewelled('violet', 10),
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      <PillWords
+        size={15}
+        line={1.25}
+        weight="semibold"
+        ink={off ? tokens.colorInkTertiary : tokens.colorInkOnDark}
+      >
+        {label}
+      </PillWords>
+    </Pressable>
+  );
+}
+
+export function LinkButton({
+  label,
+  spoken = label,
+  size = 15,
+  weight = 'semibold',
+  chevron = false,
+  onPress,
+  onFocus,
+  ref,
+  style,
+  testID,
+}: {
+  label: string;
+  spoken?: string;
+  size?: number;
+  weight?: 'regular' | 'semibold';
+  chevron?: boolean;
+  onPress: () => void;
+  onFocus?: () => void;
+  ref?: Ref<ViewInstance>;
+  style?: StyleProp<ViewStyle>;
+  testID: string;
+}) {
+  const mark = useMarkSize(15);
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      onFocus={onFocus}
+      hitSlop={6}
+      style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      testID={testID}
+    >
+      <PillWords
+        size={size}
+        line={1.25}
+        weight={weight}
+        ink={tokens.colorAccent}
+        style={styles.shrink}
+      >
+        {label}
+      </PillWords>
+      {chevron && <Mark name="chevron" size={mark} ink={tokens.colorAccent} weight={2.6} />}
+    </Pressable>
+  );
+}
+
+export function TickBox({ on, small = false }: { on: boolean; small?: boolean }) {
+  const side = useMarkSize(small ? 17 : 22);
+
+  return (
+    <View
+      style={[
+        styles.tick,
+        { width: side, height: side },
+        small && styles.tickSmall,
+        on && styles.tickOn,
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {on && (
+        <KitMark
+          name="tick"
+          size={Math.round(side * 0.62)}
+          ink={tokens.colorInkOnDark}
+          weight={3.2}
+        />
+      )}
+    </View>
+  );
+}
+
+/** An error beside what it is about, read out as it comes. */
+export function ErrorLine({ words, testID }: { words: string; testID?: string }) {
+  const mark = useMarkSize(15);
+  useReadOut(words, { quietAtMount: true });
+
+  return (
+    <View style={styles.help} testID={testID}>
+      <AtFirstLine on words={13} line={1.4} mark={mark}>
+        <Mark name="warn" size={mark} ink={tokens.colorBrokenText} weight={2.4} />
+      </AtFirstLine>
+      <Words
+        size={13}
+        line={1.4}
+        weight="semibold"
+        ink={tokens.colorBrokenText}
+        accessible
+        accessibilityRole="alert"
+        style={styles.shrink}
+      >
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+export type HelpGlyph = KitGlyph | CheckRow['mark'];
+
+export function MessageMark({
+  name,
+  size,
+  ink = INK2,
+  weight = 2,
+}: {
+  name: HelpGlyph;
+  size: number;
+  ink?: string;
+  weight?: number;
+}) {
+  if (name === 'email') return <KitMark name="mail" size={size} ink={ink} weight={weight} />;
+  if (name === 'page' || name === 'sms')
+    return <MessageGlyph name={name} size={size} ink={ink} weight={weight} />;
+  if (name === 'whatsapp') return <MessageGlyph name="wa" size={size} ink={ink} weight={weight} />;
+
+  return <KitMark name={name} size={size} ink={ink} weight={weight} />;
+}
+
+export function HelpLine({
+  words,
+  glyph,
+  size = 13,
+  testID,
+}: {
+  words: string;
+  glyph?: HelpGlyph;
+  size?: number;
+  testID?: string;
+}) {
+  const mark = useMarkSize(14);
+
+  return (
+    <View style={styles.help} testID={testID}>
+      {glyph != null && (
+        <AtFirstLine on words={size} line={1.4} mark={mark}>
+          <MessageMark name={glyph} size={mark} />
+        </AtFirstLine>
+      )}
+      <Words size={size} line={1.4} ink={INK2} accessible style={styles.shrink}>
+        {words}
+      </Words>
+    </View>
+  );
+}
+
+export function SectionWord({ children, count }: { children: string; count?: string | undefined }) {
+  return (
+    <Words size={15} weight="bold" accessible accessibilityRole="header" style={styles.section}>
+      {children}
+      {count != null && (
+        <Words size={15} weight="semibold" ink={INK2}>
+          {` · ${count}`}
+        </Words>
+      )}
+    </Words>
+  );
+}
+
+export interface BarProps {
+  title: string;
+  titleRef?: ComponentProps<typeof Words>['ref'];
+  /** False where the title is the first line of what scrolls. */
+  titled?: boolean;
+  /** For a title a host wrote, which its own field has whole. */
+  titleLines?: number;
+  back: string;
+  onBack: () => void;
+  end?: ReactNode;
+  stacked: boolean;
+  gutter: number;
+  testID: string;
+}
+
+/** Both ends take the wider one's width, except where the title has a line of its own. */
+export function SheetBar({
+  title,
+  titleRef,
+  titled = true,
+  titleLines,
+  back,
+  onBack,
+  end,
+  stacked,
+  gutter,
+  testID,
+}: BarProps) {
+  const [side, setSide] = useState(0);
+  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
+  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const heading = (
+    <PillWords
+      ref={titleRef}
+      size={17}
+      weight="bold"
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={title}
+      numberOfLines={titleLines}
+      style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
+    >
+      {title}
+    </PillWords>
+  );
+
+  return (
+    <View style={{ paddingHorizontal: gutter }}>
+      <View style={styles.barRow}>
+        <View style={[styles.side, even]}>
+          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
+            <LinkButton
+              label={back}
+              size={17}
+              weight="regular"
+              onPress={onBack}
+              testID={`${testID}.back`}
+            />
+          </View>
+        </View>
+        {titled && !stacked && heading}
+        <View style={[styles.side, styles.sideEnd, even]}>
+          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+        </View>
+      </View>
+      {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
+    </View>
+  );
+}
+
+/** What an empty field asks for, on the field's own line: iOS sets its own a few points low once the text grows. */
+export function FieldHint({ size, ink, words }: { size: number; ink: string; words: string }) {
+  return (
+    <View
+      style={styles.fieldHint}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        size={size}
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        accessible={false}
+        style={{ color: ink }}
+      >
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** Between two rows of a card, from the words to the card's own padding. */
+export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
+  return (
+    <View style={{ marginRight: end }}>
+      <Hairline inset={inset} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fieldHint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
+  pressed: { opacity: tokens.opacityPressed },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  card: {
+    borderWidth: 1,
+    borderColor: LOOK.hair,
+    borderRadius: LOOK.radiusCard,
+    backgroundColor: tokens.colorCard,
+    boxShadow: LOOK.raised,
+  },
+  button: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 26,
+  },
+  buttonTall: { minHeight: 52 },
+  buttonLow: { minHeight: 44 },
+  buttonHugs: { minHeight: 44, alignSelf: 'flex-start' },
+  buttonShares: { flex: 1, paddingHorizontal: 12 },
+  buttonTint: { backgroundColor: tokens.colorAccentTint },
+  buttonOff: { backgroundColor: '#EDEDF2' },
+  buttonWords: { flexShrink: 1, textAlign: 'center' },
+  barPill: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+  },
+  link: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tick: {
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: 6,
+    backgroundColor: tokens.colorCard,
+  },
+  tickSmall: { borderRadius: 5 },
+  tickOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  help: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  section: { paddingLeft: 4 },
+  barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barTitle: { flexShrink: 1, textAlign: 'center' },
+  /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
+  barTitleCut: { paddingHorizontal: 6 },
+  barUnder: { paddingBottom: 12 },
+  side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
+  sideEven: { flexBasis: 0 },
+  sideEnd: { alignItems: 'flex-end' },
+});

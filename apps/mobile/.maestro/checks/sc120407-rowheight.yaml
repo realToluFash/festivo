@@ -1,0 +1,9 @@
+# sc-120407: row height while the Ask checks, as sc120407/rowheight.yaml says.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc120407/rowheight.yaml

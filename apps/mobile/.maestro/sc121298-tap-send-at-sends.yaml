@@ -1,0 +1,12 @@
+# sc-121298: tap the docked Send code at a point (POINT) with a good number; the code step must follow. Screenshot: sent-at.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: ${POINT}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.code'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: sent-at

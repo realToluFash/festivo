@@ -1,0 +1,63 @@
+# sc-137720: the Design demo's Floor table with two open requests at ${Q} (such as requests=2&size=ax5), in English then in French: the top, then the Requests part, then its cards. Vars: ORIENT, METRO_URL, Q.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/floor?state=table&${Q}
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: en-a-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- scrollUntilVisible:
+    { element: { id: 'floor.requests' }, direction: UP, timeout: 10000, visibilityPercentage: 30 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.requests' }
+- takeScreenshot: en-b-requests
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'floor.requests.add' }
+- takeScreenshot: en-c-add
+- scroll
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 5000 }
+- takeScreenshot: en-d-cards
+- openLink: ${METRO_URL}/--/demo/floor?state=table&${Q}&lang=fr
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: fr-a-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- scrollUntilVisible:
+    { element: { id: 'floor.requests' }, direction: UP, timeout: 10000, visibilityPercentage: 30 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.requests' }
+- takeScreenshot: fr-b-requests
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'floor.requests.add' }
+- takeScreenshot: fr-c-add
+- scroll
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 5000 }
+- takeScreenshot: fr-d-cards

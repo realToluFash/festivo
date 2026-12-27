@@ -1,0 +1,27 @@
+# sc-163997 (qa3): a figure of 0 is not shown on the row. Needs ${L3} (a live event with 0 credits, signed in as an editor), ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${L3}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- assertNotVisible:
+    id: 'auto.remindersSms.credits'
+- takeScreenshot: automatic-${LAYOUT}-zero-product

@@ -1,0 +1,82 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange, table ${TABLE} chosen: Across ${OVER} onto a neighbour (overlap), Across ${WALL} past the room's edge (refused), then Across ${BACK} with the API stopped (not saved), and the API back. Each value is applied by Return on iOS and on Android by tapping Down and hiding the keyboard (Enter can type into the field there, sc-18648). Vars: METRO_URL, EV, ORIENT, TABLE, OVER, WALL, BACK.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${OVER}'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
+- extendedWaitUntil: { visible: '{{t:seating.overlaps}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: overlap
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${WALL}'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
+- extendedWaitUntil: { visible: '{{t:seating.outside}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: wall
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${BACK}'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
+- extendedWaitUntil: { visible: { id: 'seating\.tryAgain' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: not-saved

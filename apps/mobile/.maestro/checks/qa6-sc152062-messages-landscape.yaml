@@ -1,0 +1,7 @@
+# sc-152062 (qa6): qa7's Messages check on a tablet turned to landscape. ${EV} as there.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa7-sc152062-messages.yaml
+- setOrientation: PORTRAIT

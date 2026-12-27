@@ -1,0 +1,272 @@
+import {
+  type Draft,
+  type Flow,
+  type Message,
+  type Written,
+  FRESH,
+  sent,
+  startFlow,
+} from './writeFlow.ts';
+import type { Condition, To } from './writeRules.ts';
+import { ADDED, BALANCE, CHOSEN, SAVED, TITLE, WALK_IN, WIRE, byName } from './writeSample.ts';
+
+/** Each state's name in the link, with the number of its board. */
+export const BOARD_OF = {
+  messages: '01',
+  new: '02',
+  to: '03',
+  filter: '04',
+  choose: '05',
+  written: '06',
+  'no-channel': '07',
+  insert: '08',
+  preview: '09',
+  'preview-no-email': '10',
+  check: '11',
+  later: '12',
+  scheduled: '13',
+  counting: '14',
+  sms: '15',
+  'check-few-credits': '16',
+  'check-no-credits': '17',
+  'check-three': '18',
+  'check-no-channel': '19',
+  'not-sent': '20',
+  unfinished: '21',
+  'draft-event': '22',
+  'no-conversations': '23',
+  'cannot-send': '24',
+  scrolled: '25',
+  'same-guests': '26',
+  'check-three-small': '27',
+  'check-ask-owner': '28',
+  'check-texts-alone': '29',
+  'sent-waiting': '30',
+  'waiting-in-list': '31',
+  waiting: '32',
+  'check-chosen': '33',
+  'check-filter': '34',
+  cancelled: '35',
+  'choose-search': '36',
+  'new-with-draft': '37',
+  'first-opened-again': '38',
+  'check-whatsapp-alone': '39',
+  'both-paid': '40',
+  whatsapp: '41',
+  'check-one': '42',
+  'later-paid': '43',
+  'scheduled-paid': '44',
+  'walk-in': null,
+} as const;
+export type StateKey = keyof typeof BOARD_OF;
+export const STATE_KEYS = Object.keys(BOARD_OF) as readonly StateKey[];
+
+export function stateKeyOf(value: string | undefined): StateKey {
+  return STATE_KEYS.find((key) => key === value) ?? 'messages';
+}
+
+export function stateHref(state: StateKey): string {
+  return `/demo/write-to-guests?state=${state}`;
+}
+
+export interface Start {
+  flow: Flow;
+  stage: 'planning' | 'draft';
+  /** Set up as the team does before anyone has written: Monday 14 September. */
+  conversations: boolean;
+  sends: boolean;
+  billing: boolean;
+  area: 'messages' | 'guests';
+  /** The Messages list opens part-way down. */
+  scrolled: boolean;
+  /** The box's words have the caret, with the keyboard up. */
+  typing: boolean;
+  /** To opens at the guests to tick, with these words in its search. */
+  choosing: string | null;
+  goesAt: string;
+}
+
+export const COMING: To = { kind: 'preset', preset: 'coming' };
+const CONDITIONS: readonly Condition[] = [
+  { type: 'inGroup', groupId: 'bride' },
+  { type: 'hasMobile' },
+];
+/** Saturday 31 October, 10:00 in London. */
+export const GOES_AT = '2026-10-31T10:00:00Z';
+const SENT_AT = '2026-10-24T08:40:00Z';
+
+const SHUTTLES: Written = { to: COMING, title: TITLE, wire: WIRE, channels: ['email'] };
+const EMPTY = startFlow({
+  people: byName(ADDED),
+  added: ADDED,
+  saved: SAVED,
+  balance: BALANCE,
+});
+const BASE: Start = {
+  flow: EMPTY,
+  stage: 'planning',
+  conversations: true,
+  sends: true,
+  billing: true,
+  area: 'messages',
+  scrolled: false,
+  typing: false,
+  choosing: null,
+  goesAt: GOES_AT,
+};
+
+const composing = (part: Partial<Written> = {}, more: Partial<Flow> = {}): Flow => ({
+  ...EMPTY,
+  page: { kind: 'compose' },
+  written: { ...SHUTTLES, ...part },
+  ...more,
+});
+const checking = (part: Partial<Written> = {}, more: Partial<Flow> = {}): Flow =>
+  composing(part, { sheet: 'check', ...more });
+
+const BLANK: Message = {
+  id: 'shuttles',
+  state: 'counting',
+  written: SHUTTLES,
+  left: 10,
+  goesAt: null,
+  sentAt: SENT_AT,
+  people: 64,
+  reached: 0,
+  told: [],
+  waits: [],
+  cameFrom: { written: SHUTTLES, draft: null, scheduled: null },
+};
+const opened = (message: Message, more: Partial<Flow> = {}): Flow => ({
+  ...EMPTY,
+  page: { kind: 'message', id: message.id },
+  messages: [message],
+  ...more,
+});
+const scheduled = (channels: Written['channels']): Message => ({
+  ...BLANK,
+  state: 'scheduled',
+  left: 0,
+  goesAt: GOES_AT,
+  sentAt: null,
+  written: { ...SHUTTLES, channels },
+});
+const GOES_LATER: Flow = { ...EMPTY, messages: [scheduled(['email'])] };
+const TEXTED: Written = { ...SHUTTLES, channels: ['sms'] };
+const NO_CREDITS: Flow = { ...EMPTY, balance: 0 };
+const HELD = sent(NO_CREDITS, { ...BLANK, written: TEXTED }).message;
+const UNFINISHED: Draft = {
+  id: 'draft-1',
+  written: { ...FRESH, wire: WIRE },
+};
+const FIRST: Draft = { id: 'draft-1', written: SHUTTLES };
+const TICKED: To = { kind: 'chosen', ids: CHOSEN };
+
+/** Built when it is opened, as each holds the whole event. */
+export const STARTS: Readonly<Record<StateKey, () => Start>> = {
+  messages: () => BASE,
+  new: () => ({ ...BASE, flow: composing(FRESH), typing: true }),
+  to: () => ({ ...BASE, flow: composing(FRESH, { sheet: 'to' }) }),
+  filter: () => ({
+    ...BASE,
+    flow: composing({ ...FRESH, to: { kind: 'filter', conditions: CONDITIONS } }, { sheet: 'to' }),
+  }),
+  choose: () => ({
+    ...BASE,
+    flow: composing({ ...FRESH, to: TICKED }, { sheet: 'to' }),
+    choosing: '',
+  }),
+  written: () => ({ ...BASE, flow: composing() }),
+  'no-channel': () => ({ ...BASE, flow: composing({ channels: [] }) }),
+  insert: () => ({ ...BASE, flow: composing({}, { sheet: 'insert' }) }),
+  preview: () => ({ ...BASE, flow: composing({}, { previewing: true }) }),
+  'preview-no-email': () => ({
+    ...BASE,
+    flow: composing({}, { previewing: true, previewAs: 'jide-akintola' }),
+  }),
+  check: () => ({ ...BASE, flow: checking() }),
+  later: () => ({ ...BASE, flow: checking({}, { sheet: 'when' }) }),
+  scheduled: () => ({ ...BASE, flow: opened(scheduled(['email'])) }),
+  counting: () => ({ ...BASE, flow: opened(BLANK) }),
+  sms: () => ({ ...BASE, flow: composing({ channels: ['email', 'sms'] }) }),
+  'check-few-credits': () => ({ ...BASE, flow: checking({ channels: ['email', 'sms'] }) }),
+  'check-no-credits': () => ({
+    ...BASE,
+    flow: checking({ channels: ['email', 'sms'] }, { balance: 0 }),
+  }),
+  'check-three': () => ({
+    ...BASE,
+    flow: checking({ channels: ['email', 'sms', 'whatsapp'] }),
+  }),
+  'check-no-channel': () => ({ ...BASE, flow: checking({ channels: [] }) }),
+  'not-sent': () => ({ ...BASE, flow: checking({}, { refused: true }) }),
+  unfinished: () => ({ ...BASE, flow: { ...GOES_LATER, made: 1, drafts: [UNFINISHED] } }),
+  'draft-event': () => ({ ...BASE, stage: 'draft', conversations: false }),
+  'no-conversations': () => ({ ...BASE, conversations: false }),
+  'cannot-send': () => ({ ...BASE, flow: GOES_LATER, sends: false }),
+  scrolled: () => ({ ...BASE, flow: GOES_LATER, scrolled: true }),
+  'same-guests': () => ({ ...BASE, area: 'guests' }),
+  'check-three-small': () => ({
+    ...BASE,
+    flow: checking({ channels: ['email', 'sms', 'whatsapp'] }),
+  }),
+  'check-ask-owner': () => ({
+    ...BASE,
+    billing: false,
+    flow: checking({ channels: ['email', 'sms'] }),
+  }),
+  'check-texts-alone': () => ({ ...BASE, flow: checking({ channels: ['sms'] }, { balance: 0 }) }),
+  'sent-waiting': () => ({ ...BASE, flow: opened(HELD, { balance: 0 }) }),
+  'waiting-in-list': () => ({
+    ...BASE,
+    flow: opened(HELD, { balance: 0, page: { kind: 'list' } }),
+  }),
+  waiting: () => ({ ...BASE, flow: opened(HELD, { balance: 0, page: { kind: 'waiting' } }) }),
+  'check-chosen': () => ({
+    ...BASE,
+    flow: checking({ to: TICKED, channels: ['email', 'sms'] }),
+  }),
+  'check-filter': () => ({
+    ...BASE,
+    flow: checking({ to: { kind: 'filter', conditions: CONDITIONS }, title: '' }),
+  }),
+  cancelled: () => ({ ...BASE, flow: composing({}, { cancelled: 1 }), typing: true }),
+  'choose-search': () => ({
+    ...BASE,
+    flow: composing({ ...FRESH, to: TICKED }, { sheet: 'to' }),
+    choosing: 'Bello',
+  }),
+  'new-with-draft': () => ({
+    ...BASE,
+    flow: composing(FRESH, { made: 1, drafts: [FIRST] }),
+    typing: true,
+  }),
+  'first-opened-again': () => ({
+    ...BASE,
+    flow: composing({}, { made: 1, drafts: [FIRST], draft: FIRST.id }),
+  }),
+  'check-whatsapp-alone': () => ({ ...BASE, flow: checking({ channels: ['whatsapp'] }) }),
+  'both-paid': () => ({
+    ...BASE,
+    flow: composing({ channels: ['email', 'sms', 'whatsapp'] }),
+  }),
+  whatsapp: () => ({ ...BASE, flow: composing({ channels: ['whatsapp'] }) }),
+  'check-one': () => ({
+    ...BASE,
+    flow: checking({ to: { kind: 'chosen', ids: CHOSEN.slice(0, 1) } }),
+  }),
+  'later-paid': () => ({
+    ...BASE,
+    flow: checking({ channels: ['email', 'sms'] }, { sheet: 'when' }),
+  }),
+  'scheduled-paid': () => ({ ...BASE, flow: opened(scheduled(['email', 'sms'])) }),
+  'walk-in': () => ({
+    ...BASE,
+    flow: composing(FRESH, {
+      people: byName(WALK_IN),
+      added: WALK_IN,
+      saved: [],
+      sheet: 'to',
+    }),
+  }),
+};

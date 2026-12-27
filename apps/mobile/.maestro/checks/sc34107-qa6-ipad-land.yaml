@@ -1,0 +1,15 @@
+# sc-34107 (qa6): How it's going on the iPad on its side, top and after a scroll. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor?tab=service
+- extendedWaitUntil:
+    visible:
+      id: 'going.course'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: land-0
+- scroll
+- waitForAnimationToEnd
+- assertVisible: 'Alerts.*'
+- takeScreenshot: land-1

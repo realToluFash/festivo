@@ -1,0 +1,21 @@
+# sc-31556: an event's Messages, the composer opened, then To open: saved audiences first, then the quick picks. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: 'messages.mini' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: messages
+- tapOn: { id: 'messages.mini' }
+- extendedWaitUntil: { visible: { id: 'messages.body' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- waitForAnimationToEnd
+- tapOn: { id: 'messages.to' }
+- extendedWaitUntil: { visible: { id: 'messages.to.all' }, timeout: 4000, optional: true }
+- runFlow:
+    when: { notVisible: { id: 'messages.to.all' } }
+    commands:
+      - tapOn: { id: 'messages.to' }
+- extendedWaitUntil: { visible: { id: 'messages.to.all' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: to

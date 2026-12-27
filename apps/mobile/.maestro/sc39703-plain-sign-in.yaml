@@ -1,0 +1,13 @@
+# sc-39703 (regression): from the welcome screen, a plain Sign in with email for an account owing its details lands on Your organisation. Pass METRO_URL, EMAIL, PASSWORD.
+appId: host.exp.Exponent
+---
+- stopApp
+- openLink: ${METRO_URL}
+- runFlow: batch/sign-out.yaml
+- extendedWaitUntil: { visible: { id: 'welcome.email' }, timeout: 120000 }
+- takeScreenshot: plain-01-welcome
+- runFlow: batch/sign-in-form.yaml
+- extendedWaitUntil: { visible: { id: 'completeProfile.left' }, timeout: 30000 }
+- takeScreenshot: plain-02-your-organisation
+- assertNotVisible: { id: 'welcome.email' }
+- runFlow: sign-out-from-complete-profile.yaml

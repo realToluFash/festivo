@@ -1,0 +1,37 @@
+# sc-147449 (qa3): tablet on its side with a proposal pending and the assistant closed: Floor plan, Tables and List each with the Proposed look, then TABLE's sheet from the List. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.banner
+    timeout: 40000
+- tapOn:
+    id: seating.view.plan
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-floor
+- tapOn:
+    id: seating.view.tables
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-tables
+- tapOn:
+    id: seating.view.list
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.row\.${TABLE}'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-list
+- tapOn:
+    id: 'seating\.row\.${TABLE}'
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'seating\.row\.${TABLE}'
+- takeScreenshot: ${SHOT}-list-row

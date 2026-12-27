@@ -1,0 +1,77 @@
+# sc-3983: Busy (503), Busy after a 429, Refused, Could not answer, each with the question kept; then close by the dimmed area keeps a typed question. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- inputText: '!busy 15'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.notice
+    timeout: 20000
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: busy
+- tapOn:
+    id: assistant.input
+- eraseText: 30
+- inputText: '!refuse'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      text: '{{t:assistant.refused}}'
+    timeout: 20000
+- assertNotVisible:
+    id: assistant.tryAgain
+- takeScreenshot: refused
+- tapOn:
+    id: assistant.input
+- eraseText: 30
+- inputText: '!fail'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      text: '{{t:assistant.failed}}'
+    timeout: 20000
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: failed
+- tapOn:
+    id: assistant.input
+- eraseText: 30
+- inputText: 'kept while closed'
+- tapOn:
+    id: assistant.aiLine
+- tapOn:
+    point: 50%,5%
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.sheet
+    timeout: 10000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed-scrim
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      text: 'kept while closed'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: reopened-kept

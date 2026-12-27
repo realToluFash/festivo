@@ -1,0 +1,20 @@
+# sc-3894: on EVENT's night, move ITEM to PLACE (start, end or after.<id>), wait while something else changes the schedule or cuts the API, press Undo, and screenshot where it was pressed: the Not undone line must be in sight without scrolling.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/night
+- extendedWaitUntil: { visible: { id: 'night.next' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'night.later.${ITEM}' }, timeout: 10000 }
+- tapOn: { id: 'night.later.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.chosen.move.${ITEM}' }, timeout: 8000 }
+- tapOn: { id: 'night.chosen.move.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.move.place.${PLACE}' }, timeout: 8000 }
+- tapOn: { id: 'night.move.place.${PLACE}' }
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 8000 }
+- tapOn: { id: 'night.move.confirm' }
+- extendedWaitUntil: { notVisible: { id: 'night.move.confirm' }, timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 5000 }
+- takeScreenshot: undo-moved
+- tapOn: '{{t:toast.undo}}'
+- extendedWaitUntil: { visible: { id: 'night.move.notUndone' }, timeout: 8000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: undo-refused-where-pressed

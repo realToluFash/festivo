@@ -1,0 +1,15 @@
+# Ubuntu 24.04 refuses user namespaces to programs with no profile of their own
+# (kernel.apparmor_restrict_unprivileged_userns). Codex's sandbox is /usr/bin/bwrap, which
+# needs one, so a Codex worker's every command fails until this is installed:
+#
+#   sudo install -m 644 tools/queue/apparmor/bwrap /etc/apparmor.d/bwrap
+#   sudo apparmor_parser -r /etc/apparmor.d/bwrap
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/bwrap>
+}

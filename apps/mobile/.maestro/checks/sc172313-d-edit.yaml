@@ -1,0 +1,14 @@
+# qa3 sc-172313: the app demo's editHousehold, scrolled to its last companion's Remove; needs ${DLAST}, the last companion's index.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../sc172313-demo-state.yaml
+    env:
+      STATE: editHousehold
+- scrollUntilVisible:
+    element:
+      id: 'guest.edit.remove.${DLAST}'
+    direction: DOWN
+- assertVisible:
+    id: 'guest.edit.remove.${DLAST}'
+- takeScreenshot: companions

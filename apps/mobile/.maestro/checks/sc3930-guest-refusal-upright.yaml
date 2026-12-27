@@ -1,0 +1,31 @@
+# sc-3930: Add guest past people per event or the 10,000 ceiling, upright on the tablet: the refusal over the form, then Back to the form with the name kept. Needs ${METRO_URL}, ${EVENT_ID} an event at its limit.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /portrait
+- waitForAnimationToEnd:
+    timeout: 3000
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fullName' }
+- inputText: 'Folake Adeyemi'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: 'guest.form.save' }, direction: DOWN, timeout: 5000 }
+- tapOn: { id: 'guest.form.save' }
+- extendedWaitUntil: { visible: { id: 'guest.form.limit.title' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- scrollUntilVisible: { element: { id: 'guest.form.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.form.limit.back' }
+- takeScreenshot: refusal-end
+- tapOn: { id: 'guest.form.limit.back' }
+- waitForAnimationToEnd
+- assertVisible: 'Folake Adeyemi'
+- takeScreenshot: after-back
