@@ -79,6 +79,7 @@ import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoard
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
+import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -3700,6 +3701,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · Write to guests (sc-190522) · phone, tablet portrait and landscape',
     boards: WRITE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone',
+    boards: AUTOMATIC_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
