@@ -8,6 +8,7 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -358,6 +359,7 @@ function EventPage({
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
+  const [toastTall, setToastTall] = useState(0);
   const now = useMemo(() => new Date(NOW), []);
   const event = useMemo(() => {
     const wedding = sampleEvent('evt-wed-4');
@@ -397,6 +399,8 @@ function EventPage({
             saved={flow.saved}
             wide={device !== 'phone'}
             atEnd={atEnd}
+            confirming={toast}
+            foot={toastTall}
             coverRow={coverRow}
             onCover={onCover}
             onBack={toEvent}
@@ -410,7 +414,7 @@ function EventPage({
           good
           onUndo={null}
           onClose={onToastClose}
-          onHeight={() => undefined}
+          onHeight={setToastTall}
           bottom={
             device === 'phone'
               ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
@@ -435,6 +439,7 @@ function FormHost({
   onEscape: () => void;
   children: React.ReactNode;
 }) {
+  useSystemBack(editing != null, onEscape);
   const over = editing != null && (
     <View
       style={[StyleSheet.absoluteFill, device !== 'phone' && styles.dimmed]}
