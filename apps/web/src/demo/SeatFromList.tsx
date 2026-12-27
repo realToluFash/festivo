@@ -20,6 +20,7 @@ import {
   checkList,
   choicesMade,
   readList,
+  settled,
 } from './seatList.ts';
 import type { PlanChange } from './seatListPlan.ts';
 import {
@@ -167,8 +168,9 @@ function SeatFromList({
     focusAfter.current = firstToSettle(checked);
   }
 
-  const settle: SettleChoice = (next, focus, words = '') => {
+  const settle: SettleChoice = (chosen, focus, words = '') => {
     if (read == null) return;
+    const next = settled(read, world, choices, chosen);
     setChoices(next);
     const open = checkList(read, next, world).open;
     say(`${words} ${open > 0 ? L.many('left', open) : W.checkSub}`.trim());

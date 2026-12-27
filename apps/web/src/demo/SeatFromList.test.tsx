@@ -219,6 +219,35 @@ describe('the check', () => {
     },
   );
 
+  it.each(['move', 'leave out'])(
+    'seats a person at the line last chosen for them after a %s',
+    async (how) => {
+      await open('/list');
+      paste('Table 9\nInês Duarte\nRui Duarte\nLucy O\n\nTable 10\nLu Ortega');
+      const choose = (at: number) => {
+        const who = screen.getAllByRole('combobox', { name: 'Who is it?' })[at] as HTMLElement;
+        fireEvent.change(who, { target: { value: 'Lucía Ortega' } });
+        fireEvent.keyDown(who, { key: 'Enter' });
+      };
+      choose(0);
+      const table9 = screen.getByLabelText('Table for Lucía Ortega');
+      if (how === 'move') fireEvent.change(table9, { target: { value: 't8' } });
+      else
+        fireEvent.click(
+          within(table9.closest('li') as HTMLElement).getByRole('button', {
+            name: 'Leave out: Lucía Ortega',
+          }),
+        );
+      expect(screen.getByText('1 person moved or left out.')).toBeTruthy();
+      press('Leave out: Lucy O');
+      expect(screen.queryByText('1 person moved or left out.')).toBeNull();
+      choose(0);
+      const table10 = screen.getByRole('region', { name: 'Table 10' });
+      expect(within(table10).getByText('Lucía Ortega')).toBeTruthy();
+      expect(leftOut()).toEqual(['Lucy O']);
+    },
+  );
+
   it('gives a companion a row when their guest already sits at the full table', async () => {
     await open('/list', inesAtFullTable9());
     paste('Table 9\nInês Duarte');

@@ -7,10 +7,9 @@ import {
   OUT,
   boxWrong,
   checkList,
-  chooseHead,
-  chooseTwice,
   choicesMade,
   readList,
+  settled,
 } from './seatList.ts';
 import { LISTS, doneWords, exampleUi, listStart, worldIn } from './seatListSample.ts';
 
@@ -99,7 +98,7 @@ describe('lines left out', () => {
     expect(left(LISTS.header, wedding, { header: OUT })).toEqual(['Name · Table']);
     expect(left(LISTS.twice, wedding, { twice: { lucia: OUT } })).toEqual(['Lucía Ortega']);
     const zoe = wedding.people.find((one) => one.name === 'Zoe Martin')?.id ?? '';
-    expect(left(LISTS.moves, wedding, { out: { [zoe]: { from: '' } } })).toEqual([
+    expect(left(LISTS.moves, wedding, { out: { [zoe]: { from: '', given: 't10' } } })).toEqual([
       'Yusuf Danjuma',
       'Zoe Martin',
     ]);
@@ -237,7 +236,7 @@ describe('the check', () => {
     const full = check(LISTS.over, wedding);
     expect(full.issues).toMatchObject([{ kind: 'over', over: 2, open: true }]);
     const fixed = check(LISTS.over, wedding, {
-      out: { lucia: { from: 't9' }, tomas: { from: 't9' } },
+      out: { lucia: { from: 't9', given: 't9' }, tomas: { from: 't9', given: 't9' } },
     });
     expect(fixed.issues).toMatchObject([{ kind: 'over', open: false }]);
   });
@@ -250,57 +249,127 @@ describe('the check', () => {
   });
 });
 
-describe('the last table chosen', () => {
+describe('the last choice made', () => {
+  const lucia = { from: 't9', given: 't9' };
   const off = {
-    moved: { move: { lucia: { from: 't9', to: 't8' } } },
-    'left out': { out: { lucia: { from: 't9' } } },
+    moved: { move: { lucia: { ...lucia, to: 't8' } } },
+    'left out': { out: { lucia } },
   };
-  const again = (
-    text: string,
-    first: Partial<Choices>,
-    next: (choices: Choices, was: ReturnType<typeof check>) => Choices,
-    world = wedding,
-  ) =>
-    checkList(
-      readList(text, world),
-      next({ ...NO_CHOICES, ...first }, check(text, world, first)),
-      world,
-    );
-  const twoTables =
-    'Table 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira\n\nTable 10\nLucía Ortega';
-  const heading = 'Mesa 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira';
+  const each = Object.entries(off);
+  const after = (text: string, first: Partial<Choices>, ...steps: Partial<Choices>[]) => {
+    const read = readList(text, wedding);
+    let choices: Choices = { ...NO_CHOICES, ...first };
+    for (const step of steps) choices = settled(read, wedding, choices, { ...choices, ...step });
 
-  it.each(Object.entries(off))('seats someone at two tables once %s', (_, choice) => {
-    const first = { twice: { lucia: 't9' }, ...choice };
-    expect(check(twoTables, wedding, first).places.get('lucia')?.to).not.toBe('t10');
-    const done = again(twoTables, first, (was, now) => chooseTwice(was, now, 'lucia', 't10'));
+    return { choices, done: checkList(read, choices, wedding) };
+  };
+  const three = 'Inês Duarte\nRui Duarte\nTomás Ferreira';
+  const twoTables = `Table 9\n${three}\nLucía Ortega\n\nTable 10\nLucía Ortega`;
+  const heading = `Mesa 9\n${three}\nLucía Ortega`;
+  const twoLines = `Table 9\nInês Duarte\nRui Duarte\nLucy O\n\nTable 10\nLu Ortega`;
+  const lucy = line(twoLines, wedding, 'Lucy O');
+  const lu = line(twoLines, wedding, 'Lu Ortega');
+
+  it.each(each)('seats someone at two tables once %s', (_, choice) => {
+    const { done } = after(
+      twoTables,
+      { twice: { lucia: 't9' }, ...choice },
+      { twice: { lucia: 't10' } },
+    );
 
     expect(done.places.get('lucia')?.to).toBe('t10');
     expect(done.left).toEqual([]);
   });
 
-  it.each(Object.entries(off))('seats everyone under a heading once one was %s', (_, choice) => {
-    const first = { head: { 'c:mesa 9': 't9' }, ...choice };
-    expect(check(heading, wedding, first).places.get('lucia')?.to).not.toBe('t10');
-    const done = again(heading, first, (was, now) => chooseHead(was, now, 'c:mesa 9', 't10'));
+  it.each(each)('seats everyone under a heading once one was %s', (_, choice) => {
+    const { done } = after(
+      heading,
+      { head: { 'c:mesa 9': 't9' }, ...choice },
+      { head: { 'c:mesa 9': 't10' } },
+    );
 
     for (const pid of ['ines', 'lucia', 'tomas']) expect(done.places.get(pid)?.to).toBe('t10');
     expect(done.left).toEqual([]);
   });
 
-  it('brings a companion the list does not name along', () => {
-    const rui = wedding.people.find((one) => one.name === 'Rui Duarte')?.id ?? '';
-    const first = { head: { 'c:mesa 9': 't9' }, move: { [rui]: { from: 't9', to: 't8' } } };
-    const done = again('Mesa 9\nInês Duarte', first, (was, now) =>
-      chooseHead(was, now, 'c:mesa 9', 't10'),
+  it.each(each)('seats someone %s on one line where their next line is', (_, choice) => {
+    const first = { person: { [lucy]: 'lucia' }, ...choice };
+    const wrong = after(twoLines, first, { person: { [lucy]: OUT } });
+    expect(wrong.choices).toMatchObject({ out: {}, move: {} });
+    expect(wrong.done.issues.map((one) => one.kind)).toEqual(['nobody', 'nobody']);
+
+    const { done } = after(
+      twoLines,
+      first,
+      { person: { [lucy]: OUT } },
+      { person: { [lucy]: OUT, [lu]: 'lucia' } },
+    );
+    expect(done.places.get('lucia')?.to).toBe('t10');
+    expect(done.left.map((one) => one.name)).toEqual(['Lucy O']);
+  });
+
+  it.each(each)('does the same when the next line is chosen first, once %s', (_, choice) => {
+    const { choices, done } = after(
+      twoLines,
+      { person: { [lucy]: 'lucia' }, ...choice },
+      { person: { [lucy]: 'lucia', [lu]: 'lucia' } },
+      { person: { [lucy]: OUT, [lu]: 'lucia' } },
     );
 
-    expect(done.places.get(rui)).toEqual({ to: 't10', follows: 'ines' });
+    expect(choices).toMatchObject({ out: {}, move: {} });
+    expect(done.places.get('lucia')?.to).toBe('t10');
+  });
+
+  it.each(each)('keeps someone %s when another line was theirs by mistake', (_, choice) => {
+    const { choices } = after(
+      twoLines,
+      { person: { [lucy]: 'lucia' }, ...choice },
+      { person: { [lucy]: 'lucia', [lu]: 'lucia' } },
+      { person: { [lucy]: 'lucia', [lu]: OUT } },
+    );
+
+    expect(choices).toMatchObject(choice);
+  });
+
+  it.each(['t9', OUT])('asks again when a line comes back to someone put at %s', (pick) => {
+    const both = { [lucy]: 'lucia', [lu]: 'lucia' };
+    const { done } = after(
+      twoLines,
+      { person: both, twice: { lucia: pick } },
+      { person: { [lucy]: 'lucia' } },
+      { person: both },
+    );
+
+    expect(done.issues).toMatchObject([
+      { kind: 'nobody' },
+      { kind: 'twice', open: true },
+      { kind: 'nobody' },
+    ]);
+  });
+
+  describe('for a companion', () => {
+    const rui = wedding.people.find((one) => one.name === 'Rui Duarte')?.id ?? '';
+    const text = 'Mesa 9\nInês Duarte\nR D';
+    const rd = line(text, wedding, 'R D');
+    const first = {
+      head: { 'c:mesa 9': 't9' },
+      move: { [rui]: { from: 't9', given: 'with t9', to: 't8' } },
+    };
+
+    it('brings them along with their guest', () => {
+      const { done } = after(text, first, { head: { 'c:mesa 9': 't10' } });
+      expect(done.places.get(rui)).toEqual({ to: 't10', follows: 'ines' });
+    });
+
+    it('seats them at the table of a line chosen for them', () => {
+      const { done } = after(text, first, { person: { [rd]: rui } });
+      expect(done.places.get(rui)).toEqual({ to: 't9', follows: null });
+    });
   });
 
   it('leaves a move alone when another heading gives that person their table', () => {
     const text = 'Table 9\nLucía Ortega\n\nMesa 10\nLucía Ortega\nTomás Ferreira';
-    const done = again(text, off.moved, (was, now) => chooseHead(was, now, 'c:mesa 10', OUT));
+    const { done } = after(text, off.moved, { head: { 'c:mesa 10': OUT } });
 
     expect(done.places.get('lucia')?.to).toBe('t8');
   });

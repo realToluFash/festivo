@@ -17,8 +17,6 @@ import {
   peopleUnder,
   plain,
   without,
-  chooseHead,
-  chooseTwice,
 } from './seatList.ts';
 import { brokenByList, seatedFromList } from './seatListPlan.ts';
 import type { ListWords } from './seatListWords.ts';
@@ -42,6 +40,8 @@ const NONE_CHOSEN = '';
 const placeName = ({ world }: Checking, id: string): string => world.places[id] ?? '';
 const quoted = (words: string): string => `“${words}”`;
 const personOf = ({ check }: Checking, pid: string): string => check.people.get(pid)?.name ?? '';
+
+const givenTo = ({ check }: Checking, pid: string): string | null => check.given.get(pid) ?? null;
 
 function aboutPerson(on: Checking, person: ListPerson): string {
   const { L, world } = on;
@@ -637,11 +637,11 @@ function WhoIsIt({
 }
 
 function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
-  const { L, check, choices, onSettle } = on;
+  const { L, choices, onSettle } = on;
   const W = L.words;
   const name = personOf(on, issue.pid);
   const pick = (to: string, focus: string | null, words?: string) =>
-    onSettle(chooseTwice(choices, check, issue.pid, to), focus, words);
+    onSettle({ ...choices, twice: { ...choices.twice, [issue.pid]: to } }, focus, words);
 
   return (
     <Frame on={on} issue={issue} title={name} why={W.twiceT}>
@@ -748,7 +748,10 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
                   onSettle(
                     {
                       ...choices,
-                      move: { ...choices.move, [pid]: { from: table, to } },
+                      move: {
+                        ...choices.move,
+                        [pid]: { from: table, given: givenTo(on, pid), to },
+                      },
                     },
                     `sl-${issue.id}`,
                   )
@@ -762,7 +765,7 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
                   onSettle(
                     {
                       ...choices,
-                      out: { ...choices.out, [pid]: { from: table } },
+                      out: { ...choices.out, [pid]: { from: table, given: givenTo(on, pid) } },
                       move: without(choices.move, [pid]),
                     },
                     `sl-${issue.id}`,
@@ -793,9 +796,9 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
       (one) => one.pid != null && (one.pid === pid || check.places.get(pid)?.follows === one.pid),
     );
   const pick = (to: string, focus: string | null, words?: string) =>
-    onSettle(chooseHead(choices, check, head.key, to), focus, words);
+    onSettle({ ...choices, head: { ...choices.head, [head.key]: to } }, focus, words);
   const drop = (focus: string | null) =>
-    onSettle(chooseHead(choices, check, head.key, null), focus);
+    onSettle({ ...choices, head: without(choices.head, [head.key]) }, focus);
   const chosen = choices.head[head.key] ?? NONE_CHOSEN;
   const options = tableOptions(on, mine);
   const known = options.some((one) => one.value === chosen) ? chosen : NONE_CHOSEN;
@@ -875,7 +878,8 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
                 onPress={() =>
                   onSettle(
                     {
-                      ...chooseHead(choices, check, head.key, null),
+                      ...choices,
+                      head: without(choices.head, [head.key]),
                       asHead: without(choices.asHead, [head.from ?? '']),
                     },
                     `sl-${head.from ?? ''}`,
@@ -1019,7 +1023,10 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
           aria-label={`${W.leaveOne}: ${person.name}`}
           onClick={() =>
             onSettle(
-              { ...choices, out: { ...choices.out, [pid]: { from: '' } } },
+              {
+                ...choices,
+                out: { ...choices.out, [pid]: { from: '', given: givenTo(on, pid) } },
+              },
               `sl-left-out-${pid}`,
               W.outLine,
             )

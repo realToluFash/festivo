@@ -227,13 +227,19 @@ export function boxWrong(read: ListRead): BoxWrong | null {
   return read.people > MOST_PEOPLE ? { why: 'tooMany', count: read.people } : null;
 }
 
+interface Off {
+  /** The full table they were taken off, or empty when they only stay where they are. */
+  from: string;
+  /** What the list gave them then, as `Check.given` has it. */
+  given: string | null;
+}
+
 export interface Choices {
   person: Readonly<Record<string, string>>;
   head: Readonly<Record<string, string>>;
   twice: Readonly<Record<string, string>>;
-  /** `from` is the full table they were taken off, or empty when they only stay where they are. */
-  out: Readonly<Record<string, { from: string }>>;
-  move: Readonly<Record<string, { from: string; to: string }>>;
+  out: Readonly<Record<string, Off>>;
+  move: Readonly<Record<string, Off & { to: string }>>;
   asHead: Readonly<Record<string, true>>;
   header: 'out' | 'person' | null;
 }
@@ -329,7 +335,7 @@ export interface Check {
   left: readonly LeftOut[];
   splits: readonly Split[];
   listed: ReadonlySet<string>;
-  /** The table the list gives each person, before any move off a full one; null while two are written. */
+  /** The table the list gives each person, before any move off a full one; null while two are written. Someone who only follows their guest has `with` before it. */
   given: ReadonlyMap<string, string | null>;
   usedTables: readonly string[];
 }
@@ -456,9 +462,16 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       : null;
   };
 
-  const given = new Map(
+  const given = new Map<string, string | null>(
     [...at].map(([pid, to]) => [pid, to.length > 1 ? pickedOf(pid) : (to[0] ?? null)] as const),
   );
+
+  const follows = new Map<string, string | null>();
+
+  for (const { id, host, seat } of world.people) {
+    const to = host == null || seat != null || named.has(id) ? undefined : given.get(host);
+    if (to !== undefined) follows.set(id, to === null ? null : `with ${to}`);
+  }
 
   for (const [pid, one] of given) {
     const name = nameOf(pid);
@@ -617,40 +630,37 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     left: leftOnce,
     splits,
     listed,
-    given,
+    given: new Map([...given, ...follows]),
     usedTables: [...new Set(changed.map((pid) => places.get(pid)?.to ?? ''))],
   };
 }
 
-function backWithList(choices: Choices, check: Check, pids: readonly string[]): Choices {
-  const back = new Set(pids);
+/** The planner's choices after one more: an earlier pick, move or leave-out goes once the list no longer gives what it was made for. */
+export function settled(read: ListRead, world: ListWorld, was: Choices, next: Choices): Choices {
+  const askedIn = (choices: Choices) =>
+    new Map(
+      checkList(read, choices, world).issues.flatMap((issue) =>
+        issue.kind === 'twice' ? [[issue.pid, issue.tables.join()] as const] : [],
+      ),
+    );
+  const before = askedIn(was);
+  const now = askedIn(next);
+  const twice = Object.fromEntries(
+    Object.entries(next.twice).filter(([pid]) => now.has(pid) && now.get(pid) === before.get(pid)),
+  );
+  const { people, listed, given } = checkList(read, { ...next, twice }, world);
+  const stands = ([pid, one]: [string, Off]): boolean => {
+    const asked = listed.has(pid) ? pid : (people.get(pid)?.host ?? pid);
+    const to = given.get(pid);
 
-  for (const { id, host } of check.people.values())
-    if (host != null && back.has(host) && !check.listed.has(id)) back.add(id);
-  return {
-    ...choices,
-    out: without(choices.out, [...back]),
-    move: without(choices.move, [...back]),
+    if (to === undefined || twice[asked] !== was.twice[asked]) return false;
+    return to === null || to === one.given;
   };
-}
 
-export function chooseTwice(choices: Choices, check: Check, pid: string, to: string): Choices {
-  return backWithList({ ...choices, twice: { ...choices.twice, [pid]: to } }, check, [pid]);
-}
-
-export function chooseHead(
-  choices: Choices,
-  check: Check,
-  key: string,
-  to: string | null,
-): Choices {
-  const was = choices.head[key] ?? null;
-  const under = (check.heads.get(key)?.names ?? []).flatMap(({ pid }) => {
-    const given = pid == null ? null : (check.given.get(pid) ?? null);
-
-    return pid != null && (given == null || given === was) ? [pid] : [];
-  });
-  const head = to == null ? without(choices.head, [key]) : { ...choices.head, [key]: to };
-
-  return backWithList({ ...choices, head }, check, under);
+  return {
+    ...next,
+    twice,
+    out: Object.fromEntries(Object.entries(next.out).filter(stands)),
+    move: Object.fromEntries(Object.entries(next.move).filter(stands)),
+  };
 }
