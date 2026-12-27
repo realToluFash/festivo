@@ -7,19 +7,25 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { messagesWay } from '../writeToGuests/writeForEvent.ts';
 import { type Route, pagesBack, wayTo } from './overviewStagesLinks.ts';
 import { eventHref } from './overviewStagesRules.ts';
-import type { Seen } from './overviewStagesVisit.ts';
+import { type Seen, visitNow } from './overviewStagesVisit.ts';
 
 /** From one of an event's areas to the others that are drawn. Its Overview is gone back to where it is behind this page, so it stands where it was left. */
-export function useEventWays({ told, listOnly }: Seen): Readonly<Record<string, () => void>> {
+export function useEventWays(
+  { told, listOnly }: Seen,
+  language = 'en',
+): Readonly<Record<string, () => void>> {
   const navigation = useNavigation<{ getState: () => { routes: Route[] } | undefined }>();
 
   return useMemo<Readonly<Record<string, () => void>>>(() => {
     const { id } = told.event;
-    if (listOnly) return {};
+    const messages = () => router.push(messagesWay(visitNow(), told, language) as Href);
+    if (listOnly) return { [AREA_WORDS.messages]: messages };
 
     return {
+      [AREA_WORDS.messages]: messages,
       [AREA_WORDS.overview]: () => {
         const back = pagesBack(navigation.getState()?.routes ?? [], id);
         if (back == null) router.dismissTo(eventHref(id) as Href);
@@ -27,7 +33,7 @@ export function useEventWays({ told, listOnly }: Seen): Readonly<Record<string, 
       },
       [AREA_WORDS.people]: () => router.push(wayTo('people', told) as Href),
     };
-  }, [navigation, told, listOnly]);
+  }, [navigation, told, listOnly, language]);
 }
 
 /** Opens a page over this one. Back from it, the screen reader is where it left from. */

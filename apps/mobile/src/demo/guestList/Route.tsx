@@ -5,7 +5,6 @@ import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { Guests, GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
 import { type Seen, openEvent, startVisit } from '../overviewStages/overviewStagesVisit.ts';
-import { useEventWays } from '../overviewStages/useEventWays.ts';
 import {
   type Choice,
   type Guest,
@@ -40,13 +39,11 @@ export function GuestListRoute({
 
 function EventsGuests({ seen, filter }: { seen: Seen; filter: Choice | null }) {
   const [list] = useState(() => startFor(seen.told));
-  const ways = useEventWays(seen);
 
-  return <Guests seen={seen} list={list} filter={filter} ways={ways} />;
+  return <Guests seen={seen} list={list} filter={filter} />;
 }
 
 const NOBODY: readonly Guest[] = [];
-const NO_WAYS = {};
 
 function guestsOf(start: Start): readonly Guest[] {
   if (start.empty) return NOBODY;
@@ -63,5 +60,5 @@ function LongList({ state }: { state: StateKey }) {
     return { list, seen: startVisit(longListAt(list.stage, list.member), guestsOf(list)) };
   });
 
-  return <Guests {...opened} filter={null} ways={NO_WAYS} />;
+  return <Guests {...opened} filter={null} />;
 }

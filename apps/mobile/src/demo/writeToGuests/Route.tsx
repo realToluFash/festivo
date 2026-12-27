@@ -27,7 +27,7 @@ export function WriteForEvent({
     return { seen, flow, facts: factsOf(seen.told, flow.people) };
   });
   const { told } = opened.seen;
-  const ways = useEventWays(opened.seen);
+  const ways = useEventWays(opened.seen, language);
 
   return (
     <WriteShell

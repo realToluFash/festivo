@@ -42,7 +42,7 @@ import {
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { useOpensOver } from '../overviewStages/useEventWays.ts';
+import { useEventWays, useOpensOver } from '../overviewStages/useEventWays.ts';
 import { writeHref } from '../writeToGuests/writeForEvent.ts';
 import { type Act, GuestPage, type Visit } from './GuestPage.tsx';
 import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
@@ -119,7 +119,7 @@ function PageState({ start }: { start: PageStart }) {
     return { seen, list, page: { start, first, gone } };
   });
 
-  return <Guests {...opened} filter={null} ways={NO_WAYS} />;
+  return <Guests {...opened} filter={null} />;
 }
 
 const OPENS = {
@@ -129,8 +129,6 @@ const OPENS = {
   replace: 'replace',
   agree: 'agree',
 } as const satisfies Partial<Record<Action, Over>>;
-
-const NO_WAYS = {};
 
 type ListPage = NonNullable<Within['page']>;
 
@@ -142,16 +140,15 @@ export function Guests({
   list,
   filter,
   page = null,
-  ways,
 }: {
   seen: Seen;
   list: Start;
   filter: Choice | null;
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
-  ways: Within['ways'];
 }) {
   const { layout, tell } = useShell();
   const { t, language } = useSpeech();
+  const ways = useEventWays(seen, language);
   const opensOver = useOpensOver();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();

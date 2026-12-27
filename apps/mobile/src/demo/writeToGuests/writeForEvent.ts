@@ -1,5 +1,6 @@
 import { type Guest, stateOf } from '../guestList/guestListRules.ts';
 import { detailsIn } from '../guestPage/guestsKept.ts';
+import { hrefOf } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
 import { type Visit, guestsIn } from '../overviewStages/overviewStagesVisit.ts';
 import { type Flow, reduce, startFlow } from './writeFlow.ts';
@@ -13,6 +14,16 @@ export function writeHref(id: string, asked: string | null, language: string): s
   const to = asked == null ? '' : `&to=${encodeURIComponent(asked)}`;
 
   return `/demo/write-to-guests?event=${encodeURIComponent(id)}${to}&words=${language}`;
+}
+
+/** Messages, from the event's other areas: its box once something was written in it. The conversations an event has are not drawn, so until then it is explained. */
+export function messagesWay(visit: Visit, told: Told, language: string): string {
+  const { id } = told.event;
+  const { drafts = [], messages = [] } = visit.letters[id] ?? {};
+
+  return drafts.length + messages.length > 0
+    ? writeHref(id, null, language)
+    : hrefOf('messages', null);
 }
 
 const GROUP_IDS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { recorded } from '../guestPage/guestPageRules.ts';
 import { HOST } from '../guestPage/guestPageSample.ts';
 import { changedIn } from '../guestPage/guestsKept.ts';
-import type { StageState } from '../overviewStages/overviewStagesRules.ts';
+import { type StageState, hrefOf } from '../overviewStages/overviewStagesRules.ts';
 import {
   type Visit,
   begun,
@@ -15,7 +15,7 @@ import {
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import { reduce, shut } from './writeFlow.ts';
-import { NOT_REPLIED, factsOf, flowIn, writeHref } from './writeForEvent.ts';
+import { NOT_REPLIED, factsOf, flowIn, messagesWay, writeHref } from './writeForEvent.ts';
 import { noticeWords } from './writeLines.ts';
 import { audienceOf } from './writeRules.ts';
 import { EVENT } from './writeSample.ts';
@@ -99,6 +99,22 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
     const again = flowIn(visitNow(), first, NOT_REPLIED);
     expect([again.written.title, again.drafts.length]).toEqual(['', 1]);
     expect(flowIn(visitNow(), second, null).drafts).toEqual([]);
+  });
+
+  it('can be found again from Messages, which is explained until something is written', () => {
+    const visit = begun('planning');
+    const told = toldOf(visit, WEDDING);
+    const written = reduce(flowIn(visit, WEDDING, NOT_REPLIED), {
+      do: 'write',
+      part: { title: 'Please reply' },
+    });
+    const left = (flow: typeof written) => ({ ...visit, letters: { [WEDDING]: shut(flow) } });
+
+    expect(messagesWay(visit, told, 'en')).toBe(hrefOf('messages', null));
+    expect(messagesWay(left(flowIn(visit, WEDDING, NOT_REPLIED)), told, 'en')).toBe(
+      hrefOf('messages', null),
+    );
+    expect(messagesWay(left(written), told, 'es')).toBe(writeHref(WEDDING, null, 'es'));
   });
 
   it('keeps nothing of a box that was opened and left blank', () => {
