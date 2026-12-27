@@ -1254,6 +1254,102 @@ describe('Schedule links (sc-212706, sc-3896)', () => {
     expect(document.activeElement).toBe(within(crew).getByRole('button', { name: 'Replace link' }));
   });
 
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  it.each([
+    ['the answer was lost', lost],
+    ['a proxy answered for the API', () => new Response('Gateway Timeout', { status: 504 })],
+  ])('shows the new crew link when it was replaced but %s', async (_, answer) => {
+    let token = 'tok_crew';
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link': () => json({ token, replacedAt: null }),
+        'POST /api/events/ev_1/crew-link/replace': () => {
+          token = 'tok_new';
+
+          return answer();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('Crew link replaced.'));
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_new`)).toBeDefined();
+    expect(document.activeElement).toBe(within(crew).getByRole('button', { name: 'Replace link' }));
+  });
+
+  it('shows an owner’s new cue link when it was replaced but the answer was lost', async () => {
+    let links = LINKS.links;
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/cue-links': () => json({ links }),
+        'POST /api/events/ev_1/cue-links/replace': () => {
+          links = [LINKS.links[0]!, { owner: 'Tunde', token: 'tok_new', replacedAt: null }];
+
+          return lost();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const row = (await rowsOf())[1]!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(row).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('Cue link for Tunde replaced.'));
+    expect(within(row).getByText(`${window.location.origin}/c/tok_new`)).toBeDefined();
+  });
+
+  it('says the old crew link still works when the request never reached the API', async () => {
+    await onSchedule(withLinks({ 'POST /api/events/ev_1/crew-link/replace': lost }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toBe('Could not replace the crew link. The old link still works. Try again.'),
+    );
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_crew`)).toBeDefined();
+  });
+
+  it('claims nothing of the old link when the links cannot be read again, and offers Try again', async () => {
+    let online = true;
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link': () =>
+          online ? json({ token: 'tok_crew', replacedAt: null }) : lost(),
+        'POST /api/events/ev_1/crew-link/replace': () => {
+          online = false;
+
+          return lost();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('The schedule links did not load.'));
+    expect(screen.queryByRole('button', { name: 'Copy crew link' })).toBeNull();
+    expect(document.activeElement?.id).toBe('cl-title');
+    online = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await crewOf()).toBeDefined();
+  });
+
   it('says the links did not load when either kind fails, and Try again loads both', async () => {
     let asks = 0;
     await onSchedule(

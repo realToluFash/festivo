@@ -1,4 +1,4 @@
-import { type CrewLink, type CueLink } from '@soirely/api-client';
+import { ApiError, type CrewLink, type CueLink } from '@soirely/api-client';
 import { formatWallClock, wallOfZoned } from '@soirely/domain';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,8 +16,12 @@ interface Said {
   done: boolean;
 }
 
-type Load =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; crew: CrewLink; cues: CueLink[] };
+interface Links {
+  crew: CrewLink;
+  cues: CueLink[];
+}
+
+type Load = { kind: 'loading' } | { kind: 'failed' } | ({ kind: 'loaded' } & Links);
 
 const CREW = 'cl-crew';
 
@@ -42,9 +46,9 @@ export function ScheduleLinks({ eventId, onClose }: { eventId: string; onClose: 
   useEffect(() => {
     let current = true;
 
-    Promise.all([api.crewLink(eventId), api.cueLinks(eventId)]).then(
-      ([crew, cues]) => {
-        if (current) setLoad({ kind: 'loaded', crew, cues });
+    readLinks(eventId).then(
+      (links) => {
+        if (current) setLoad({ kind: 'loaded', ...links });
       },
       () => {
         if (current) setLoad({ kind: 'failed' });
@@ -83,13 +87,14 @@ export function ScheduleLinks({ eventId, onClose }: { eventId: string; onClose: 
         .then(() => setSaid({ words: copied, done: true }), refused);
   }
 
-  function replace<T>(
-    ask: Promise<T>,
-    take: (answer: T) => Partial<Extract<Load, { kind: 'loaded' }>>,
+  function replace(
+    ask: Promise<Partial<Links>>,
+    tokenOf: (links: Links) => string | undefined,
     replaced: string,
     refusal: string,
   ) {
-    const settle = (said: Said) => {
+    const before = load.kind === 'loaded' ? tokenOf(load) : undefined;
+    const settle = (said: Said | null) => {
       setReplacing(false);
       setAsking(null);
       setSaid(said);
@@ -98,10 +103,30 @@ export function ScheduleLinks({ eventId, onClose }: { eventId: string; onClose: 
     setReplacing(true);
     ask.then(
       (answer) => {
-        setLoad((was) => (was.kind === 'loaded' ? { ...was, ...take(answer) } : was));
+        setLoad((was) => (was.kind === 'loaded' ? { ...was, ...answer } : was));
         settle({ words: replaced, done: true });
       },
-      () => settle({ words: refusal, done: false }),
+      (error: unknown) => {
+        if (refusedByApi(error)) {
+          settle({ words: refusal, done: false });
+          return;
+        }
+
+        readLinks(eventId).then(
+          (links) => {
+            const now = tokenOf(links);
+            const done = now != null && now !== before;
+
+            setLoad({ kind: 'loaded', ...links });
+            settle({ words: done ? replaced : refusal, done });
+          },
+          () => {
+            setLoad({ kind: 'failed' });
+            settle(null);
+            title.current?.focus();
+          },
+        );
+      },
     );
   }
 
@@ -174,8 +199,8 @@ export function ScheduleLinks({ eventId, onClose }: { eventId: string; onClose: 
                   }
                   onReplace={() =>
                     replace(
-                      api.replaceCrewLink(eventId),
-                      (crew) => ({ crew }),
+                      api.replaceCrewLink(eventId).then((crew) => ({ crew })),
+                      ({ crew }) => crew.token,
                       t('crewLink.replacedSaid'),
                       t('crewLink.replaceFailed'),
                     )
@@ -216,8 +241,8 @@ export function ScheduleLinks({ eventId, onClose }: { eventId: string; onClose: 
                       }
                       onReplace={() =>
                         replace(
-                          api.replaceCueLink(eventId, name),
-                          (cues) => ({ cues }),
+                          api.replaceCueLink(eventId, name).then((cues) => ({ cues })),
+                          ({ cues }) => cues.find(({ owner }) => owner === name)?.token,
                           t('cueLinks.replacedSaid', { name }),
                           t('cueLinks.replaceFailed', { name }),
                         )
@@ -363,6 +388,17 @@ function LinkRow({
       )}
     </>
   );
+}
+
+async function readLinks(eventId: string): Promise<Links> {
+  const [crew, cues] = await Promise.all([api.crewLink(eventId), api.cueLinks(eventId)]);
+
+  return { crew, cues };
+}
+
+/** A lost answer or a 5xx, which a proxy may send, does not say whether the link was replaced. */
+function refusedByApi(error: unknown): boolean {
+  return error instanceof ApiError && error.status < 500;
 }
 
 /** The address its reader opens in their own browser, on this web's own origin. */
