@@ -275,10 +275,10 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
     unanswered.current.add(tap);
     const out = tapsOut(accountId, eventId);
     out.add(personId);
-    // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
-    await keepUnsettled();
-    if (refused.current) return 'refused';
     try {
+      // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
+      await keepUnsettled();
+      if (refused.current) return 'refused';
       const checkIn = await api.arrive(eventId, personId);
       for (const one of unanswered.current) if (one.guestId === personId) answered(one);
       if (accepts() && waitingNow.current.some((one) => one.guestId === personId))

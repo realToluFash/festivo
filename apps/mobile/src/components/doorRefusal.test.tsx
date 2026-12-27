@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../api.ts';
 import { showRefused } from '../kit/doorRefused.ts';
-import { keepWaiting, keptWaiting } from '../kit/doorStore.ts';
+import { keepList, keepWaiting, keptList, keptWaiting } from '../kit/doorStore.ts';
 import { showUnsynced } from '../kit/doorUnsynced.ts';
 import { CheckInView } from './CheckInView.tsx';
 import { CheckInUnavailable, useDoorWayOn } from './DoorUnavailable.tsx';
@@ -26,6 +26,8 @@ const device = vi.hoisted(() => ({
   scan: undefined as Scan | undefined,
   signal: undefined as (() => void) | undefined,
   said: [] as string[],
+  checkInFocused: true,
+  storing: undefined as Promise<void> | undefined,
 }));
 const session = vi.hoisted(() => ({
   account: { id: 'ama', name: 'Ama' },
@@ -36,7 +38,10 @@ const session = vi.hoisted(() => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (key: string) => device.kept.get(key) ?? null,
-    setItem: async (key: string, value: string) => void device.kept.set(key, value),
+    setItem: async (key: string, value: string) => {
+      await device.storing;
+      device.kept.set(key, value);
+    },
     removeItem: async (key: string) => void device.kept.delete(key),
     multiSet: async (pairs: [string, string][]) =>
       pairs.forEach(([key, value]) => device.kept.set(key, value)),
@@ -79,7 +84,7 @@ vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Pa
 vi.mock('expo-router', () => ({
   router: { dismissTo: vi.fn() },
   Stack: { Screen: () => null },
-  useIsFocused: () => true,
+  useIsFocused: () => device.checkInFocused,
 }));
 vi.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
@@ -253,6 +258,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   device.kept.clear();
   device.said.length = 0;
+  device.checkInFocused = true;
+  device.storing = undefined;
   showRefused('ama', 'party', { count: 0, said: 0 });
   showUnsynced('ama', 'party', 0);
   vi.mocked(api.checkIn).mockResolvedValue(LIST);
@@ -550,4 +557,75 @@ it('leaves an Arrived still out from the scanner to its own answer when Check-in
   await doorAnswers(ARRIVED);
   expect(api.arrive).toHaveBeenCalledOnce();
   expect(await keptWaiting('ama', 'party')).toEqual([]);
+});
+
+it('sends each arrival once when the scanner opens over a Check-in send still out', async () => {
+  const sent = Promise.withResolvers<CheckIn>();
+  vi.mocked(api.checkIn).mockResolvedValue(ERASED);
+  vi.mocked(api.arrive).mockReturnValueOnce(sent.promise).mockResolvedValue(ERASED);
+  await keepWaiting('ama', 'party', [INES, RUI]);
+  const draw = (scanning: boolean) =>
+    act(() =>
+      root.render([
+        <CheckInScreen key="checkIn" unavailable={false} refused={vi.fn()} />,
+        scanning && (
+          <ScannerView
+            key="scanner"
+            eventId="party"
+            kind="phone"
+            onBack={vi.fn()}
+            onSearch={vi.fn()}
+          />
+        ),
+      ]),
+    );
+  draw(false);
+  await settle();
+  device.checkInFocused = false;
+  draw(true);
+  await settle();
+  expect(sentAt()).toEqual([['ines', INES.at]]);
+
+  await act(async () => sent.reject(refusal(409, 'guest_erased')));
+  await settle();
+  await settle();
+  expect(sentAt()).toEqual([
+    ['ines', INES.at],
+    ['rui', RUI.at],
+  ]);
+  expect(await keptWaiting('ama', 'party')).toEqual([]);
+  expect(host.textContent).toContain('checkIn.refused 1');
+});
+
+it('leaves a tap to Check-in when signing in was asked for while it was being stored', async () => {
+  await openScanner();
+  await act(async () => device.scan?.({ data: 'q'.repeat(43) }));
+  await settle();
+  const stored = Promise.withResolvers<void>();
+  device.storing = stored.promise;
+  await act(async () => tapArrived());
+  await doorAnswers(refusal(401));
+  await act(async () => stored.resolve());
+  await settle();
+  expect(api.arrive).not.toHaveBeenCalled();
+  expect(await keptWaiting('ama', 'party')).toHaveLength(1);
+
+  vi.mocked(api.checkIn).mockResolvedValue(LIST);
+  vi.mocked(api.arrive).mockResolvedValue(ARRIVED);
+  await openCheckIn();
+  await settle();
+  expect(sentAt()).toEqual([['ines', expect.any(String)]]);
+  expect(await keptWaiting('ama', 'party')).toEqual([]);
+});
+
+it('keeps the list without the former name once Check-in took the refusal', async () => {
+  await keepList('party', { checkIn: LIST, savedAt: INES.at });
+  vi.mocked(api.checkIn).mockResolvedValue(ERASED);
+  refusesErased('ines');
+  await keepWaiting('ama', 'party', [INES]);
+  await openCheckIn();
+  await settle();
+
+  const kept = await keptList('party');
+  expect(kept?.checkIn.guests.map((guest) => guest.fullName)).toEqual(['Erased guest']);
 });
