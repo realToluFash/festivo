@@ -284,7 +284,6 @@ export interface SavedAsk {
   count: number;
 }
 
-/** Follow-ups a guest asked for, which no switch cancels. */
 export function savedAsksOf(setup: Setup): SavedAsk[] {
   return remindersAhead(setup).flatMap(({ day, sends }) => {
     const count = sends.filter((send) => send.dues.includes('requested')).length;
