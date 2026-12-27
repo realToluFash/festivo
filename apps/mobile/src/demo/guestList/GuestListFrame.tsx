@@ -15,6 +15,7 @@ import { AREA_WORDS } from '../events/EventsWords.ts';
 import { BarWords, Dots, Mark, type StageGlyph } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
 import { WORDS, offlineWords } from './guestListWords.ts';
@@ -71,6 +72,7 @@ export function GuestListFrame({
 }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
+  const { worded, widthOf } = useAssistantWord();
   const phone = layout === 'phone';
   const side = sideOf(layout);
   const onArea = (area: AreaKey) => {
@@ -86,12 +88,13 @@ export function GuestListFrame({
           paddingHorizontal: side,
         }}
       >
-        <View style={styles.bar}>
+        <View style={styles.bar} onLayout={widthOf('bar')}>
           {layout === 'landscape' ? (
             <View />
           ) : (
             <Pressable
               onPress={backToList ?? toEvents}
+              onLayout={widthOf('back')}
               style={({ pressed }) => [styles.back, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={backToList == null ? 'Back to Events' : 'Back to Guests'}
@@ -126,16 +129,23 @@ export function GuestListFrame({
               </Pressable>
             )}
             <Pressable
+              key={worded ? 'word' : 'mark'}
               onPress={() => onElse('Assistant')}
-              style={({ pressed }) => [styles.assistant, pressed && styles.pressed]}
+              onLayout={worded ? widthOf('word') : undefined}
+              style={({ pressed }) => [
+                worded ? styles.assistant : styles.round,
+                pressed && styles.pressed,
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Assistant"
               testID="demo.guestList.assistant"
             >
               <Mark name="star" size={18} ink={tokens.colorInk} />
-              <BarWords size={14} weight="semibold">
-                Assistant
-              </BarWords>
+              {worded && (
+                <BarWords size={14} weight="semibold">
+                  Assistant
+                </BarWords>
+              )}
             </Pressable>
             <Pressable
               onPress={() => onElse('Page actions')}

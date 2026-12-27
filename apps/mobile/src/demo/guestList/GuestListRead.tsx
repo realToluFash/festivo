@@ -4,7 +4,6 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
-import { FailedBlock } from '../../components/Summary.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -129,19 +128,25 @@ export function NotRead({
       testID="demo.guestList.notRead"
     >
       <GuestsTitle phone={phone} size={phone ? 28 : 34} refreshing={false} titleRef={titleRef} />
-      {failed ? (
-        <View style={styles.failed} accessibilityRole="alert">
-          <FailedBlock
-            title={WORDS.loadFailed}
-            line={WORDS.loadFailedLine}
-            onRetry={onRetry}
-            testID="demo.guestList.failed.retry"
-          />
-        </View>
-      ) : (
-        <Loading phone={phone} />
-      )}
+      {failed ? <Failed onRetry={onRetry} /> : <Loading phone={phone} />}
     </ScrollView>
+  );
+}
+
+/** The app's FailedBlock in the demo's words: the app's own takes its button from the device's language. */
+function Failed({ onRetry }: { onRetry: () => void }) {
+  useReadOut(`${WORDS.loadFailed} ${WORDS.loadFailedLine}`);
+
+  return (
+    <View style={styles.failed} accessibilityRole="alert">
+      <Words size={18} weight="bold" accessible accessibilityRole="header">
+        {WORDS.loadFailed}
+      </Words>
+      <Words size={15} weight="medium" accessible ink={tokens.colorInkSecondary}>
+        {WORDS.loadFailedLine}
+      </Words>
+      <TextAction label={WORDS.tryAgain} onPress={onRetry} testID="demo.guestList.failed.retry" />
+    </View>
   );
 }
 
@@ -222,7 +227,7 @@ const styles = StyleSheet.create({
   nameBar: { flex: 22 },
   statusBar: { flex: 16 },
   rest: { flex: 57 },
-  failed: { marginTop: tokens.spaceXl },
+  failed: { gap: tokens.spaceSm, marginTop: tokens.spaceXl, paddingTop: tokens.spaceXs },
   changedFailed: { alignItems: 'flex-start', gap: tokens.spaceXxs, marginTop: tokens.spaceSm },
   changedWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
 });
