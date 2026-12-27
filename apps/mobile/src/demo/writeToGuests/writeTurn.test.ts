@@ -24,6 +24,12 @@ describe('an iPad turned while a message is written keeps what is open and typed
     );
   });
 
+  it('keeps the view around the page a native one, so the field in use stays in the window', () => {
+    const frame = readFileSync(join('src', 'demo', 'settings', 'Frame.tsx'), 'utf8');
+
+    expect(frame).toMatch(/collapsable=\{false\}\s+style=\{\[styles\.main, !upright/u);
+  });
+
   it('writes the box in one place, in a sheet on a phone and in the pane on an iPad', () => {
     expect(screen.match(/<Composer\b/gu)).toHaveLength(1);
   });
