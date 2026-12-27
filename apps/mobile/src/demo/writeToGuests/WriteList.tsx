@@ -20,13 +20,14 @@ import {
   Hairline,
   JewelDisc,
   Mark,
+  PillWords,
   Words,
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useFoot } from './WriteFrame.tsx';
-import { Card, HelpLine, PillWords, SectionWord, WideButton } from './WriteParts.tsx';
+import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';

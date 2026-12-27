@@ -25,8 +25,7 @@ import {
   usePullToClose,
   useRise,
 } from '../layerHooks.ts';
-import { useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
-import { PillWords } from './AddingGuestsParts.tsx';
+import { PillWords, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;

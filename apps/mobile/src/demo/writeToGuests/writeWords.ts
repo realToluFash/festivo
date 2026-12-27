@@ -50,9 +50,6 @@ const STORY = {
     byBoth: '{{smsCount, number}} planned by SMS · {{whatsAppCount, number}} planned by WhatsApp',
     nobodyYet: 'Nobody will get a notice yet.',
     goes: 'Goes {{when}}.',
-    notYet: '{{count, number}} not yet invited',
-    notYetSaid_one: '{{count, number}} guest not yet invited',
-    notYetSaid_other: '{{count, number}} guests not yet invited',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -97,10 +94,6 @@ const STORY = {
       '{{smsCount, number}} con aviso previsto por SMS · {{whatsAppCount, number}} con aviso previsto por WhatsApp',
     nobodyYet: 'Nadie recibirá un aviso por ahora.',
     goes: 'Se enviará el {{when}}.',
-    notYet: '{{count, number}} sin invitar',
-    notYetSaid_one: '{{count, number}} invitado sin invitar',
-    notYetSaid_other: '{{count, number}} invitados sin invitar',
-    notYetSaid_many: '{{count, number}} de invitados sin invitar',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -146,10 +139,6 @@ const STORY = {
       '{{smsCount, number}} avec notification prévue par SMS · {{whatsAppCount, number}} avec notification prévue par WhatsApp',
     nobodyYet: 'Personne ne recevra de notification pour le moment.',
     goes: 'Envoi prévu le {{when}}.',
-    notYet: '{{count, number}} sans invitation',
-    notYetSaid_one: '{{count, number}} invité sans invitation',
-    notYetSaid_other: '{{count, number}} invités sans invitation',
-    notYetSaid_many: '{{count, number}} d’invités sans invitation',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -193,10 +182,6 @@ const STORY = {
       '{{smsCount, number}} com aviso previsto por SMS · {{whatsAppCount, number}} com aviso previsto por WhatsApp',
     nobodyYet: 'Por agora, ninguém receberá um aviso.',
     goes: 'Envio previsto para {{when}}.',
-    notYet: '{{count, number}} sem convite',
-    notYetSaid_one: '{{count, number}} convidado sem convite',
-    notYetSaid_other: '{{count, number}} convidados sem convite',
-    notYetSaid_many: '{{count, number}} de convidados sem convite',
   },
 } as const;
 

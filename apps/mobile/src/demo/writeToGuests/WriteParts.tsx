@@ -1,6 +1,5 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
-  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -12,22 +11,20 @@ import {
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
-import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { AtFirstLine, Hairline, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Hairline,
+  Mark,
+  PillWords,
+  Words,
+  useMarkSize,
+} from '../overviewStages/StageMarks.tsx';
 import type { CheckRow } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
 const INK2 = tokens.colorInkSecondary;
-
-/** Words that give their pill or button its width, with the room Android needs for its last letter. */
-export function PillWords({
-  children,
-  ...rest
-}: Omit<ComponentProps<typeof Words>, 'children'> & { children: string }) {
-  return <Words {...rest}>{titleWithInkRoom(children, Platform.OS)}</Words>;
-}
 
 export function Card({
   children,
