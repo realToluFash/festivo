@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { type Account, ApiError, type OpenedDoorCode } from '@soirely/api-client';
-import { act, type ReactNode, useSyncExternalStore } from 'react';
+import { act, type ReactNode, useInsertionEffect, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -30,6 +30,7 @@ const seen = vi.hoisted(() => ({
 const stack = vi.hoisted(() => {
   const drawn = new Set<() => void>();
   let routes: { key: string; name: string }[] = [];
+  let committed: typeof routes = [];
   let made = 0;
   const show = (next: typeof routes) => {
     routes = next;
@@ -39,6 +40,11 @@ const stack = vi.hoisted(() => {
 
   return {
     routes: () => routes,
+    commit: (shown: typeof routes) => {
+      committed = shown;
+    },
+    /** As expo-router answers: a screen's own first draw comes before the stack that holds it is committed. */
+    state: () => ({ routes: committed, index: committed.length - 1 }),
     names: () => routes.map(({ name }) => name),
     open: (...names: string[]) => show(names.map(route)),
     push: (href: string) => show([...routes, route(href.slice(1))]),
@@ -49,6 +55,7 @@ const stack = vi.hoisted(() => {
     },
   };
 });
+const navigation = vi.hoisted(() => ({ getState: stack.state }));
 const headings = vi.hoisted(() => [] as { title: string; answer: unknown }[]);
 
 vi.mock('expo-router', () => ({
@@ -71,9 +78,7 @@ vi.mock('expo-router', () => ({
   },
   Redirect: ({ href }: { href: string }) => <p>redirected {href}</p>,
   useIsFocused: () => useSyncExternalStore(stack.watch, () => stack.names().at(-1) === DOOR),
-  useNavigation: () => ({
-    getState: () => ({ routes: stack.routes(), index: stack.routes().length - 1 }),
-  }),
+  useNavigation: () => navigation,
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -264,7 +269,10 @@ async function press(testID: string): Promise<void> {
 
 /** The code screens the stack holds, each drawn while it is there. */
 function CodeScreens() {
-  return useSyncExternalStore(stack.watch, stack.routes).map(({ key, name }) =>
+  const routes = useSyncExternalStore(stack.watch, stack.routes);
+  useInsertionEffect(() => stack.commit(routes), [routes]);
+
+  return routes.map(({ key, name }) =>
     name === 'sign-in-code' || name === 'sign-in-recovery' ? (
       <SignInSecondFactor key={key} recovery={name === 'sign-in-recovery'} />
     ) : null,
