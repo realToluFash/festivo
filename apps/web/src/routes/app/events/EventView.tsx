@@ -256,6 +256,26 @@ function ofOrganisation(event: OrganisationEvent, organisationId: string): boole
   return organisationId === OUTSIDE || event.organisationId === organisationId;
 }
 
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+interface Tagged {
+  event: OrganisationEvent;
+  tag: string;
+}
+
+/** A start or an end that passes changes the phase and not the version. A tag that names no version changes nothing. */
+function changes(shown: Tagged, read: Tagged): boolean {
+  try {
+    const by = eventVersion(read.tag) - eventVersion(shown.tag);
+
+    return by > 0 || (by === 0 && read.event.phase !== shown.event.phase);
+  } catch {
+    return false;
+  }
+}
+
 function Withheld() {
   return (
     <div className="event-page">
@@ -292,8 +312,10 @@ function EventOf({
     null,
   );
   const moves = useRef(movesInto);
+  const keepsShown = useRef(page === 'schedule');
   useEffect(() => {
     moves.current = movesInto;
+    keepsShown.current = page === 'schedule';
   });
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -332,7 +354,7 @@ function EventOf({
               ? was
               : { kind: 'loaded', event, tag };
           } catch {
-            return { kind: 'failed' };
+            return keepsShown.current && was.kind === 'loaded' ? was : { kind: 'failed' };
           }
         });
       },
@@ -346,11 +368,12 @@ function EventOf({
 
         if (kept != null) keep(kept.at);
         setLoad((was) =>
-          was.kind === 'loaded' && keepsWhatLoaded(error)
+          was.kind === 'loaded' &&
+          (keepsWhatLoaded(error) || (keepsShown.current && !isNotFound(error)))
             ? was
             : kept != null
               ? { kind: 'loaded', ...kept.value }
-              : error instanceof ApiError && error.status === 404
+              : isNotFound(error)
                 ? { kind: 'notFound' }
                 : { kind: 'failed', offline: keepsWhatLoaded(error) },
         );
@@ -466,7 +489,16 @@ function EventOf({
   if (page === 'schedule' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.schedule) ? (
-        <ScheduleOrNight event={load.event} />
+        <ScheduleOrNight
+          event={load.event}
+          onReread={(event, tag) =>
+            setLoad((was) =>
+              was.kind === 'loaded' && changes(was, { event, tag })
+                ? { kind: 'loaded', event, tag }
+                : was,
+            )
+          }
+        />
       ) : (
         <Withheld />
       ),

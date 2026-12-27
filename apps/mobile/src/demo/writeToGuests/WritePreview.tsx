@@ -82,10 +82,12 @@ export function MessagePreview({
             <Words size={15} line={1.3} ink={INK2}>
               {label}
             </Words>
-            <Words size={17} line={1.3} style={stacked ? styles.shrink : styles.grow}>
-              {chosen}
-            </Words>
-            <KitMark name="down" size={chevron} ink={INK2} weight={2.2} />
+            <View style={[styles.asName, stacked ? styles.wide : styles.grow]}>
+              <Words size={17} line={1.3} style={styles.grow}>
+                {chosen}
+              </Words>
+              <KitMark name="down" size={chevron} ink={INK2} weight={2.2} />
+            </View>
           </Pressable>
           <View style={[styles.halves, across && styles.across]}>
             <View style={across && styles.pageHalf}>
@@ -358,6 +360,8 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   asStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
+  asName: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wide: { alignSelf: 'stretch' },
   halves: { gap: 0 },
   across: { flexDirection: 'row', gap: 18 },
   pageHalf: { flex: 1.09, minWidth: 0 },

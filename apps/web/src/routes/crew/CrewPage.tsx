@@ -10,6 +10,7 @@ import { dateLocale, showLanguage } from '../../i18n/index.ts';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 import { AsOf, LinkGone } from '../cue/CuePage.tsx';
 import { cueLanguage } from '../cue/cuePage.ts';
+import { useOfflineFace } from '../cue/useOfflineFace.ts';
 import { screenTime } from '../screen/roomScreen.ts';
 import { useLinkAnswer } from '../screen/useLinkAnswer.ts';
 import { crewDayName, crewTime, underTitle } from './crew.ts';
@@ -35,6 +36,7 @@ function CrewLive({ token }: { token: string }) {
   );
   const { load, ask } = useLinkAnswer(fetchPage, prepare, neverOver);
   const shown = load.kind === 'shown' && load.answer.kind === 'order' ? load.answer : null;
+  useOfflineFace();
 
   useEffect(() => () => void showLanguage(null), []);
 
@@ -140,9 +142,13 @@ function CrewRow({
       <p className="crew-when">
         <time className="crew-time" dateTime={item.startsAt}>
           {crewTime(item, day, locale)}
+          <WordGap />
         </time>
         {item.lengthMinutes != null && (
-          <span>{t('schedule.minutes', { count: item.lengthMinutes })}</span>
+          <span>
+            {t('schedule.minutes', { count: item.lengthMinutes })}
+            <WordGap />
+          </span>
         )}
       </p>
       {item.state !== 'ahead' && (
@@ -152,12 +158,16 @@ function CrewRow({
           ) : (
             <Glyph name={item.state === 'done' ? 'tick' : 'slash'} size={20} weight={2.6} />
           )}
-          {t(STATE_WORDS[item.state])}
+          <span>
+            {t(STATE_WORDS[item.state])}
+            <WordGap />
+          </span>
         </p>
       )}
       <div className="crew-what">
         <p className="crew-title" dir="auto">
           {item.title}
+          {under !== '' && <WordGap />}
         </p>
         {under !== '' && (
           <p className="crew-under" dir="auto">
@@ -167,6 +177,11 @@ function CrewRow({
       </div>
     </li>
   );
+}
+
+/** Neighbouring boxes reach a braille display as one word ("120 minDone"). No-break, since a lone plain space collapses to nothing. */
+function WordGap() {
+  return <span className="crew-gap">{'\u00a0'}</span>;
 }
 
 const STATE_WORDS = {

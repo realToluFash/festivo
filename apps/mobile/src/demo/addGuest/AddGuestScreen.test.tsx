@@ -42,6 +42,7 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       <button key={way} data-testid={way} onClick={open} />
     )),
 }));
+vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
   ChoosePeople: () => null,
   NumberSheet: () => null,

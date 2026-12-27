@@ -44,7 +44,7 @@ import {
 import { useListWords } from './GuestListSpeech.tsx';
 
 export const LOOK = {
-  selected: '#F7F5FE',
+  selected: tokens.colorRowSelected,
   tableHead: '#FAFAFC',
   fieldBorder: tokens.colorFieldBorder,
   held: '#454B6B',

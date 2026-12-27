@@ -215,7 +215,7 @@ function OpensAt({
     <View
       ref={card}
       onLayout={() => {
-        if (waits.current) body.current?.toCard(card.current);
+        if (waits.current) body.current?.land([card.current], card.current);
         waits.current = false;
       }}
     >

@@ -1,4 +1,11 @@
-import { type ReactNode, type RefObject, useImperativeHandle, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   Animated,
   KeyboardAvoidingView,
@@ -13,6 +20,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SETTLED_MS } from '../../components/intoView.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -27,6 +35,7 @@ import {
   useRise,
 } from '../layerHooks.ts';
 import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
+import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;
@@ -42,7 +51,10 @@ export type SheetSize = keyof typeof SHEET;
 
 export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
-  toCard: (card: ViewInstance | null) => void;
+  /** To the highest of `tops` that leaves all of `whole` in view, and again as the keys come and go, until the body is touched. */
+  land: (tops: readonly (ViewInstance | null)[], whole: ViewInstance | null) => void;
+  toStart: () => void;
+  toEnd: () => void;
 }
 
 /** What a form ends on: a phone's last card stands clear of the home indicator. */
@@ -55,7 +67,8 @@ export function useGutter(): { paddingHorizontal: number } {
 }
 
 interface BarProps {
-  title: string;
+  /** Null where the title goes with the page. */
+  title: string | null;
   titleRef: RefObject<TextHandle | null>;
   onCancel: () => void;
   end?: ReactNode;
@@ -84,7 +97,7 @@ export function Bar({
   const stacked = useStacked();
   const [cancelled, setCancelled] = useState(0);
   const [ended, setEnded] = useState(0);
-  const heading = (
+  const heading = title != null && (
     <PillWords
       ref={titleRef}
       size={17}
@@ -92,7 +105,7 @@ export function Bar({
       accessible
       accessibilityRole="header"
       accessibilityLabel={title}
-      style={styles.title}
+      style={[styles.title, stacked && styles.titleUnder]}
     >
       {title}
     </PillWords>
@@ -139,16 +152,59 @@ export function Bar({
   );
 }
 
+interface Span {
+  top: number;
+  foot: number;
+}
+
+function spanIn(content: ViewInstance, view: ViewInstance | null): Promise<Span | null> {
+  return new Promise((found) => {
+    if (view == null) found(null);
+    else
+      view.measureLayout(
+        content,
+        (_x, y, _width, height) => found({ top: y, foot: y + height }),
+        () => found(null),
+      );
+  });
+}
+
+async function landingOf(
+  scroll: ScrollViewInstance | null,
+  tops: readonly (ViewInstance | null)[],
+  whole: ViewInstance | null,
+): Promise<number | null> {
+  const content = scroll?.getInnerViewRef();
+  const host = scroll?.getNativeScrollRef();
+  if (content == null || host == null) return null;
+  const room = await new Promise<number>((found) => {
+    host.measureInWindow((_x, _y, _width, height) => found(height));
+  });
+  const end = await spanIn(content, whole);
+  const spans = await Promise.all(tops.map((view) => spanIn(content, view)));
+
+  return end == null
+    ? null
+    : landsAt(
+        spans.flatMap((span) => (span == null ? [] : [span.top])),
+        end.foot,
+        room - 2 * ABOVE_ROW,
+      );
+}
+
 /** A body that keeps the field being typed in above the keys, as the app's own forms do. */
 export function LayerBody({
   handle,
   foot,
+  fades = false,
   onTouched,
   children,
   testID,
 }: {
   handle?: RefObject<BodyHandle | null>;
   foot: number;
+  /** With no foot under it, it fades at its own lower edge while there is more. */
+  fades?: boolean;
   onTouched?: () => void;
   children: ReactNode;
   testID?: string;
@@ -156,58 +212,106 @@ export function LayerBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
   const gutter = useGutter();
+  const going = useRef<{ go: () => void; settles: ReturnType<typeof setTimeout> } | null>(null);
+  const stop = () => {
+    if (going.current != null) clearTimeout(going.current.settles);
+    going.current = null;
+  };
+  const [more, setMore] = useState(false);
+  const sizes = useRef({ content: 0, room: 0 });
+  const seeMore = () =>
+    setMore(offset.current + sizes.current.room + ABOVE_ROW < sizes.current.content);
   const { offset, hold, laidOut, resized, screenScroll, handlers } = useLayerScroll(scroll, {
-    onTouched,
+    onScrolled: () => seeMore(),
+    onTouched: () => {
+      stop();
+      onTouched?.();
+    },
   });
+  useEffect(
+    () => () => {
+      if (going.current != null) clearTimeout(going.current.settles);
+    },
+    [],
+  );
 
-  useImperativeHandle(
-    handle,
-    () => ({
+  useImperativeHandle(handle, () => {
+    // Again once focus and the keys have settled, and each time the body is laid out until it is touched.
+    const goAndStay = (go: () => void) => {
+      stop();
+      const settles = setTimeout(() => {
+        hold();
+        go();
+      }, SETTLED_MS);
+      going.current = { go, settles };
+      hold();
+      go();
+    };
+
+    return {
       toRow: (y, animated) => {
+        stop();
         hold();
         scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated });
       },
-      toCard: (card) => {
-        const body = scroll.current as unknown as ViewInstance | null;
-        body?.measureInWindow((_left, top) => {
-          card?.measureInWindow((_x, y) => {
-            const down = offset.current + y - top - ABOVE_ROW;
-            scroll.current?.scrollTo({ y: Math.max(0, down), animated: false });
+      land: (tops, whole) =>
+        goAndStay(() => {
+          void landingOf(scroll.current, tops, whole).then((y) => {
+            if (y != null)
+              scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated: false });
           });
-        });
-      },
-    }),
-    [hold, offset],
-  );
+        }),
+      toStart: () => goAndStay(() => scroll.current?.scrollTo({ y: 0, animated: false })),
+      toEnd: () => goAndStay(() => scroll.current?.scrollToEnd({ animated: false })),
+    };
+  }, [hold]);
 
   return (
-    <ScrollView
-      ref={scroll}
-      style={styles.fill}
-      contentContainerStyle={[styles.body, gutter, { paddingBottom: foot }]}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      scrollEventThrottle={16}
-      // On an iPad with the keys up, iOS takes a press on Add or Done for its own way to the top.
-      scrollsToTop={phone}
-      onContentSizeChange={laidOut}
-      onLayout={() => {
-        laidOut();
-        resized();
-      }}
-      {...handlers}
-      testID={testID}
-    >
-      <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
-    </ScrollView>
+    <>
+      <ScrollView
+        ref={scroll}
+        style={styles.fill}
+        contentContainerStyle={[styles.body, gutter, { paddingBottom: foot }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        // On an iPad with the keys up, iOS takes a press on Add or Done for its own way to the top.
+        scrollsToTop={phone}
+        onContentSizeChange={(_width, height) => {
+          sizes.current.content = height;
+          seeMore();
+          laidOut();
+        }}
+        onLayout={(event) => {
+          sizes.current.room = event.nativeEvent.layout.height;
+          seeMore();
+          laidOut();
+          resized();
+          going.current?.go();
+        }}
+        {...handlers}
+        testID={testID}
+      >
+        <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
+      </ScrollView>
+      {fades && more && <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />}
+    </>
   );
 }
 
 /** What stays under the body and rises with the keys, which leave no room for the body's end to fade over a field's own error. */
-export function Foot({ children }: { children: ReactNode }) {
+export function Foot({
+  measured = false,
+  children,
+}: {
+  /** Laid out only to be measured: as it is with the keys down. */
+  measured?: boolean;
+  children: ReactNode;
+}) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
-  const keysUp = useKeysUp();
+  const keys = useKeysUp();
+  const keysUp = keys && !measured;
   const gutter = useGutter();
   const under = keysUp
     ? tokens.spaceLg
@@ -221,6 +325,15 @@ export function Foot({ children }: { children: ReactNode }) {
       {children}
     </View>
   );
+}
+
+/** How tall a layer is with the keys down. */
+export function useSheetRoom(size: SheetSize): number {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+
+  return phone ? height - insets.top : Math.min(SHEET[size].tallest, height - 2 * EDGE);
 }
 
 export function Layer({
@@ -250,12 +363,12 @@ export function Layer({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keysUp = useKeysUp();
-  const { landscape, portrait, tallest } = SHEET[size];
-  const room = height - 2 * EDGE;
+  const { landscape, portrait } = SHEET[size];
+  const room = useSheetRoom(size);
   const rise = useRise(!arrives ? 0 : phone ? height : tokens.motionRise);
   const sheet: ViewStyle = {
     width: layout === 'landscape' ? landscape : portrait,
-    height: Math.min(tallest, room),
+    height: room,
   };
 
   return (
@@ -469,6 +582,7 @@ const styles = StyleSheet.create({
   evens: { flexShrink: 1 },
   end: { flexShrink: 0 },
   title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
+  titleUnder: { textAlign: 'left' },
   cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
   cancelWaits: { opacity: 0.55 },
   pressed: { opacity: tokens.opacityPressed },
@@ -487,4 +601,5 @@ const styles = StyleSheet.create({
     height: 24,
     backgroundImage: 'linear-gradient(180deg, rgba(244,244,247,0) 0%, #F4F4F7 100%)',
   },
+  fadeEnd: { top: undefined, bottom: 0, height: 32 },
 });

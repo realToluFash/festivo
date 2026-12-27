@@ -13,6 +13,7 @@ import { useLinkAnswer } from '../screen/useLinkAnswer.ts';
 import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
 import { cueLanguage } from './cuePage.ts';
 import { textLine } from './textMe.ts';
+import { useOfflineFace } from './useOfflineFace.ts';
 import { type Wake, useWakeLock } from './useWakeLock.ts';
 import './cuePage.css';
 
@@ -35,6 +36,7 @@ function CueLive({ token }: { token: string }) {
   const eventId = shown != null && 'eventId' in shown ? shown.eventId : null;
   const over = shown != null && ended(shown);
   const wake = useWakeLock(shown?.kind === 'cues');
+  useOfflineFace();
 
   useEffect(() => () => void showLanguage(null), []);
 

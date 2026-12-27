@@ -36,11 +36,15 @@ import { FocusedScreen } from '../../components/SummaryOverlays.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { markOf } from '../../kit/guestRows.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { BringRefused, type Refusal } from '../requiredFields/RequiredParts.tsx';
 import type { Told } from './guestPageRules.ts';
 import { ZONE } from './guestPageSample.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
+
+/** A question is brought into sight on its own, with no summary over it. */
+const NOTHING: Refusal['keep'] = { current: null };
 
 function focusSoon(ref: Opener) {
   setTimeout(() => moveScreenReaderFocus(ref.current), SETTLED_MS);
@@ -73,6 +77,9 @@ export function RecordSheet({
   const [nobody, setNobody] = useState(false);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const answers = useRef<ViewInstance>(null);
+  const hows = useRef<ViewInstance>(null);
   const firstAnswer = useRef<ViewInstance>(null);
   const firstHow = useRef<ViewInstance>(null);
   const replace = useRef<TextHandle>(null);
@@ -86,8 +93,10 @@ export function RecordSheet({
   };
   const save = () => {
     setTried(true);
-    if (answer == null || how == null) focusSoon(answer == null ? firstAnswer : firstHow);
-    else if (household && nobodyTicked(answer, coming)) setNobody(true);
+    if (answer == null || how == null) {
+      const [shown, first] = answer == null ? [answers, firstAnswer] : [hows, firstHow];
+      setRefusal({ shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) });
+    } else if (household && nobodyTicked(answer, coming)) setNobody(true);
     else if (repliedThemselves(guest)) {
       setAsking(true);
       focusSoon(replace);
@@ -121,6 +130,7 @@ export function RecordSheet({
       gap={18}
       testID="demo.guestPage.record"
     >
+      <BringRefused refusal={refusal} />
       <GuestRecordHeading
         name={guest.fullName}
         holderLabel={guest.companions.length > 0 ? t('guestList.invitationHolder') : undefined}
@@ -167,7 +177,7 @@ export function RecordSheet({
       <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
         {t('guestList.recordCounts')}
       </Text>
-      <View style={styles.tight} accessibilityRole="radiogroup">
+      <View ref={answers} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />
         {GUEST_ANSWERS.map((one, at) => (
           <Pressable
@@ -211,6 +221,7 @@ export function RecordSheet({
         choices={GUEST_REPLY_HOWS.map((one) => [one, t(`guestList.toldHow.${one}`)] as const)}
         value={how}
         wrong={tried && how == null ? t('guestList.chooseHow') : null}
+        whole={hows}
         first={firstHow}
         onChoose={setHow}
         testID="demo.guestPage.record.how"
@@ -339,6 +350,7 @@ function HowChips<How extends string>({
   choices,
   value,
   wrong,
+  whole,
   first,
   onChoose,
   testID,
@@ -347,12 +359,13 @@ function HowChips<How extends string>({
   choices: readonly (readonly [How, string])[];
   value: How | null;
   wrong: string | null;
+  whole?: Ref<ViewInstance>;
   first: Ref<ViewInstance>;
   onChoose: (how: How) => void;
   testID: string;
 }) {
   return (
-    <View style={styles.tight} accessibilityRole="radiogroup">
+    <View ref={whole} style={styles.tight} accessibilityRole="radiogroup">
       <Legend text={legend} />
       <View style={styles.chips}>
         {choices.map(([one, word], at) => {

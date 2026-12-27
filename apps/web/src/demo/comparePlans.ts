@@ -1,4 +1,9 @@
-import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
+import {
+  BUYER_FEATURES,
+  PLAN_FEATURE_ORDER,
+  type PlanFeature,
+  isShownToBuyers,
+} from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
 import { shortDate } from '../routes/app/settings/planAndBilling.ts';
@@ -20,7 +25,7 @@ type Amount = number | 'unlimited';
 export type LimitKey =
   'liveEvents' | 'peoplePerEvent' | 'seats' | 'emails' | 'assistant' | 'storageGb' | 'credits';
 
-export type Feature = (typeof PLAN_FEATURE_ORDER)[number];
+export type Feature = PlanFeature;
 
 export interface PlanTerms {
   key: PlanKey;
@@ -145,15 +150,8 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
 ];
 export { PLAN_FEATURE_ORDER as FEATURE_ORDER };
 
-/** In the catalogue and not built yet, so no buyer is shown them; each comes off this list with the story that ships it (sc-215001). */
-const NOT_BUILT: readonly Feature[] = ['branding', 'api'];
-
-function isShown(feature: Feature): boolean {
-  return !NOT_BUILT.includes(feature);
-}
-
 /** The features Pricing and Compare plans list. Support's overrides keep FEATURE_ORDER. */
-export const SHOWN_FEATURES: readonly Feature[] = PLAN_FEATURE_ORDER.filter(isShown);
+export const SHOWN_FEATURES: readonly Feature[] = BUYER_FEATURES;
 
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 
@@ -602,7 +600,7 @@ export function changesFor(
   const events = limitOf(target, 'liveEvents');
   const people = limitOf(target, 'peoplePerEvent');
   const seats = limitOf(target, 'seats');
-  const settings = meter.settings.filter(isShown);
+  const settings = meter.settings.filter(isShownToBuyers);
   const lines: string[] = [];
 
   if (down) {
@@ -650,7 +648,7 @@ export function changesFor(
     const back = settings.filter((one) => includes(target, one) && !includes(current, one));
     if (back.length > 0) lines.push(w.settingsBack(back.map((one) => w.features[one]).join(', ')));
     const gained = target.features.filter(
-      (one) => isShown(one) && !includes(current, one) && !back.includes(one),
+      (one) => isShownToBuyers(one) && !includes(current, one) && !back.includes(one),
     );
     if (gained.length > 0)
       lines.push(

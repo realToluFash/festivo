@@ -1,22 +1,34 @@
 import { MOST_PICKED } from '@soirely/domain';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Keyboard,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
 
 import { focusChecked } from '../../components/Field.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import {
-  Chevron,
-  Mark,
-  PillWords,
-  Words,
-  useMarkSize,
-  useStacked,
-} from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
+import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
@@ -28,6 +40,7 @@ import {
   type Visited,
   nextToFix,
   removeSaid,
+  rowEnd,
   sharedNames,
   stillToPick,
   visit,
@@ -73,6 +86,33 @@ export function Review(props: ReviewProps) {
   const [opensAt] = useState(() => (startAt == null ? null : (all[startAt - 1]?.row.key ?? null)));
   const settling = useRef(opensAt != null);
   const latest = useRef(props);
+  const stacked = useStacked();
+  const [opened] = useState(() => Math.max(1, all.length));
+  const { column, measure } = useReviewColumn(
+    <Bar title={titleOf(t, source)} titleRef={useRef(null)} onCancel={() => {}} testID={UNSEEN} />,
+    <Foot measured>
+      <FixBar fix={opened} quiet onNext={() => {}} testID={UNSEEN} />
+      <WideButton
+        label={addLabel(t, opened)}
+        kind="main"
+        onPress={() => {}}
+        testID={`${UNSEEN}.add`}
+      />
+    </Foot>,
+  );
+  const count = useRef<TextHandle>(null);
+  const button = useRef<ViewInstance>(null);
+  const left = all.filter((one) => one.fix).map((one) => one.row.key);
+  const [lastLeft, setLastLeft] = useState<string | null>(null);
+  if (left.length === 1 && left[0] !== lastLeft) setLastLeft(left[0] ?? null);
+  const answered =
+    saving.at === 'unconfirmed' || (saving.at === 'review' && saving.trouble != null);
+  const [told, setTold] = useState({ answered, times: 0 });
+  if (told.answered !== answered)
+    setTold({ answered, times: answered ? told.times + 1 : told.times });
+  useEffect(() => {
+    if (told.times > 0) body.current?.toStart();
+  }, [told.times]);
 
   useEffect(() => {
     latest.current = props;
@@ -97,26 +137,40 @@ export function Review(props: ReviewProps) {
   };
 
   const goTo = useCallback(
-    (key: string | null) => {
+    (key: string | null, toField = Keyboard.isVisible()) => {
       settling.current = false;
       if (key == null) return;
       visited.current = visit(latest.current.all, key);
       const handle = handles.current.get(key);
-      const field = Keyboard.isVisible() ? handle?.field() : null;
+      const field = toField ? handle?.field() : null;
       const top = tops.current.get(key);
       if (top != null) body.current?.toRow(rowsTop.current + top, !reduced && field == null);
-      if (field != null) focusChecked(field);
-      else moveScreenReaderFocus(handle?.heading.current ?? null);
+      if (field == null) {
+        moveScreenReaderFocus(handle?.heading.current ?? null);
+        return;
+      }
+      focusChecked(field.input);
+      if (stacked)
+        body.current?.land(
+          [handle?.card, field.block, field.row, field.input].map((view) => view?.current ?? null),
+          field.block.current,
+        );
     },
-    [reduced],
+    [reduced, stacked],
   );
   const next = () => goTo(nextToFix(all, visited.current));
+  const skip = useCallback(() => {
+    settling.current = false;
+    Keyboard.dismiss();
+    body.current?.toEnd();
+    requestAnimationFrame(() => moveScreenReaderFocus(count.current ?? button.current));
+  }, []);
   const toFirst = () =>
     goTo(nextToFix(all, null) ?? all.find((one) => one.match != null)?.row.key ?? null);
   const add = () => {
     if (saving.at === 'review' && summary.fix > 0) {
       props.onTried();
-      goTo(nextToFix(all, null));
+      goTo(nextToFix(all, null), true);
       return;
     }
     Keyboard.dismiss();
@@ -133,6 +187,11 @@ export function Review(props: ReviewProps) {
         Keyboard.dismiss();
         latest.current.onNumbers(key);
       },
+      onNext: (key) => {
+        const rows = latest.current.all;
+        goTo(nextToFix(rows, visit(rows, key)));
+      },
+      onSkip: skip,
       onRemove: (key) => {
         settling.current = false;
         const rows = latest.current.all;
@@ -156,7 +215,7 @@ export function Review(props: ReviewProps) {
         if (key === opensAt) settle();
       },
     }),
-    [opensAt, settle, title],
+    [opensAt, settle, title, goTo, skip],
   );
 
   const shared = useMemo(() => sharedNames(all.map((one) => one.row)), [all]);
@@ -164,6 +223,20 @@ export function Review(props: ReviewProps) {
   const frozen = saving.at === 'unconfirmed' || (saving.at === 'adding' && saving.again);
   const sending = saving.at === 'adding';
   const empty = all.length === 0;
+  const editable = !frozen && !empty;
+  const foot = !empty && (
+    <ReviewFoot
+      summary={summary}
+      saving={saving}
+      tried={props.tried}
+      column={column === true}
+      countRef={count}
+      buttonRef={button}
+      onNext={next}
+      onAdd={add}
+      onLeave={props.onLeave}
+    />
+  );
 
   return (
     <Layer
@@ -173,23 +246,57 @@ export function Review(props: ReviewProps) {
       onEscape={props.onCancel}
       testID="demo.addingGuests.review"
     >
+      {measure}
       <Bar
-        title={titleOf(t, source)}
+        title={column ? null : titleOf(t, source)}
         titleRef={title}
         onCancel={props.onCancel}
+        ruled={column === true}
         testID="demo.addingGuests.review"
       />
       <LayerBody
         handle={body}
-        foot={FOOT_CLEAR}
+        foot={column ? COLUMN_CLEAR : FOOT_CLEAR}
+        fades={column === true}
         onTouched={letGo}
         testID="demo.addingGuests.review.body"
       >
+        {column && (
+          <Words
+            ref={title}
+            size={17}
+            line={1.35}
+            weight="bold"
+            accessible
+            accessibilityRole="header"
+            style={styles.columnTitle}
+          >
+            {titleOf(t, source)}
+          </Words>
+        )}
         {empty ? (
           <NobodyLeft source={source} onPickAgain={props.onPickAgain} />
         ) : (
           <>
-            <Opening {...props} frozen={frozen} dimmed={sending && !frozen} onSummary={toFirst} />
+            <Opening
+              {...props}
+              frozen={frozen}
+              dimmed={sending && !frozen}
+              answer={told.times === 0 ? undefined : told.times}
+              underNotice={column && frozen && foot}
+              onSummary={toFirst}
+            />
+            {column && editable && (
+              <View style={sending && styles.dimmed} pointerEvents={sending ? 'none' : 'auto'}>
+                <WideButton
+                  label={story(t, 'skip')}
+                  kind="tint"
+                  style={styles.jump}
+                  onPress={skip}
+                  testID="demo.addingGuests.review.skip"
+                />
+              </View>
+            )}
             <View
               style={[styles.rows, sending && !frozen && styles.dimmed]}
               pointerEvents={sending ? 'none' : 'auto'}
@@ -206,28 +313,24 @@ export function Review(props: ReviewProps) {
                   source={source}
                   removal={removeSaid(rows, at, shared)}
                   frozen={frozen}
+                  column={column === true}
+                  end={column ? rowEnd(one, left.length, lastLeft) : null}
                   actions={actions}
                 />
               ))}
             </View>
+            {column && !frozen && <View style={styles.columnEnd}>{foot}</View>}
           </>
         )}
       </LayerBody>
-      {!empty && (
-        <ReviewFoot
-          summary={summary}
-          saving={saving}
-          tried={props.tried}
-          onNext={next}
-          onAdd={add}
-          onLeave={props.onLeave}
-        />
-      )}
+      {!column && foot && <Foot>{foot}</Foot>}
     </Layer>
   );
 }
 
 const OPENS_WITHIN_MS = 1500;
+const COLUMN_CLEAR = 24;
+const UNSEEN = 'demo.addingGuests.measured';
 
 function Opening({
   source,
@@ -238,8 +341,17 @@ function Opening({
   saving,
   frozen,
   dimmed,
+  answer,
+  underNotice,
   onSummary,
-}: ReviewProps & { frozen: boolean; dimmed: boolean; onSummary: () => void }) {
+}: ReviewProps & {
+  frozen: boolean;
+  dimmed: boolean;
+  /** Changes with each answer a save gets, whose notice then takes focus. */
+  answer: number | undefined;
+  underNotice: ReactNode;
+  onSummary: () => void;
+}) {
   const { t } = useSpeech();
   const looks = summaryLine(t, summary);
   const trouble = saving.at === 'review' ? saving.trouble : null;
@@ -267,6 +379,8 @@ function Opening({
           <Notice
             kind="fail"
             words={t(trouble === 'offline' ? 'guestList.offlineRefused' : 'guestList.notAdded')}
+            answer={answer}
+            whole
             testID="demo.addingGuests.review.trouble"
           />
           <View style={styles.kept}>
@@ -285,9 +399,12 @@ function Opening({
               ? story(t, 'retry', { addLabel: addLabel(t, summary.guests) })
               : story(t, 'noRetry')
           }
+          answer={answer}
+          whole
           testID="demo.addingGuests.review.unconfirmed"
         />
       )}
+      {underNotice}
       {over > 0 && !frozen && (
         <View style={styles.afterIntro}>
           <Notice
@@ -370,10 +487,17 @@ function ReviewFoot({
   summary,
   saving,
   tried,
+  column,
+  countRef,
+  buttonRef,
   onNext,
   onAdd,
   onLeave,
 }: Pick<ReviewProps, 'summary' | 'saving' | 'tried' | 'onAdd' | 'onLeave'> & {
+  /** In one column it goes with the page: the count stays with the line on what to fix, and Next is in the rows. */
+  column: boolean;
+  countRef: RefObject<TextHandle | null>;
+  buttonRef: RefObject<ViewInstance | null>;
   onNext: () => void;
 }) {
   const { t } = useSpeech();
@@ -381,88 +505,130 @@ function ReviewFoot({
   const holding = tried && summary.fix > 0 && saving.at === 'review';
   const sending = saving.at === 'adding';
 
+  const under = saving.at === 'unconfirmed' || (saving.at === 'adding' && saving.again);
+
   if (saving.at === 'unconfirmed' && !saving.replay)
     return (
-      <Foot>
-        <WideButton
-          label={story(t, 'returnToGuests')}
-          kind="tint"
-          onPress={onLeave}
-          testID="demo.addingGuests.review.return"
-        />
-      </Foot>
+      <WideButton
+        label={story(t, 'returnToGuests')}
+        kind="tint"
+        style={column && styles.underNotice}
+        onPress={onLeave}
+        testID="demo.addingGuests.review.return"
+      />
     );
 
+  const counted = people != null && (column || !holding) && (
+    <WholeLine
+      ref={countRef}
+      size={13}
+      least={2 * 13}
+      ink={tokens.colorInkSecondary}
+      figures
+      style={column ? under && styles.countUnder : styles.people}
+    >
+      {people}
+    </WholeLine>
+  );
+  const button = (
+    <WideButton
+      ref={buttonRef}
+      label={
+        sending ? t('fromContacts.adding', { count: summary.guests }) : addLabel(t, summary.guests)
+      }
+      kind={summary.guests === 0 ? 'off' : 'main'}
+      sending={sending}
+      style={column && (under ? styles.underNotice : styles.columnButton)}
+      onPress={onAdd}
+      testID="demo.addingGuests.review.add"
+    />
+  );
+
   return (
-    <Foot>
-      {holding ? (
-        <FixBar fix={summary.fix} onNext={onNext} />
+    <>
+      {holding &&
+        (column ? (
+          <FixLine words={t('fromContacts.fixRows', { count: summary.fix })} />
+        ) : (
+          <FixBar fix={summary.fix} onNext={onNext} testID="demo.addingGuests.review" />
+        ))}
+      {column && under ? (
+        <>
+          {button}
+          {counted}
+        </>
       ) : (
-        people != null && (
-          <Words size={13} ink={tokens.colorInkSecondary} figures accessible style={styles.people}>
-            {people}
-          </Words>
-        )
+        <>
+          {counted}
+          {button}
+        </>
       )}
-      <WideButton
-        label={
-          sending
-            ? t('fromContacts.adding', { count: summary.guests })
-            : addLabel(t, summary.guests)
-        }
-        kind={summary.guests === 0 ? 'off' : 'main'}
-        sending={sending}
-        onPress={onAdd}
-        testID="demo.addingGuests.review.add"
-      />
-    </Foot>
+    </>
   );
 }
 
-function FixBar({ fix, onNext }: { fix: number; onNext: () => void }) {
+function FixBar({
+  fix,
+  quiet = false,
+  onNext,
+  testID,
+}: {
+  fix: number;
+  quiet?: boolean;
+  onNext: () => void;
+  testID: string;
+}) {
   const { t } = useSpeech();
-  const words = t('fromContacts.fixRows', { count: fix });
-  const mark = useMarkSize(16);
-  const chevron = useMarkSize(18);
   const stacked = useStacked();
 
   return (
     <View style={[styles.fixRow, stacked && styles.fixStacked]}>
-      <ReadOut
-        words={words}
-        interrupts
-        style={[styles.fix, !stacked && styles.fixBeside, jewelled('ruby', 18, 0.22)]}
-        testID="demo.addingGuests.review.fix"
-      >
-        <View style={styles.fixInside}>
-          <View style={styles.fixMark}>
-            <KitMark name="x" size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
-          </View>
-          <Words
-            size={13}
-            line={1.35}
-            weight="semibold"
-            ink={tokens.colorInkOnDark}
-            accessible
-            style={styles.grow}
-          >
-            {words}
-          </Words>
-        </View>
-      </ReadOut>
-      <Pressable
-        onPress={onNext}
-        style={({ pressed }) => [styles.next, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={story(t, 'nextSaid')}
-        testID="demo.addingGuests.review.next"
-      >
-        <Mark name="down" size={chevron} ink={tokens.colorAccent} weight={2.4} />
-        <PillWords size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-          {story(t, 'next')}
-        </PillWords>
-      </Pressable>
+      <FixLine
+        words={t('fromContacts.fixRows', { count: fix })}
+        quiet={quiet}
+        style={!stacked && styles.fixBeside}
+      />
+      <NextButton onPress={onNext} testID={`${testID}.next`} />
     </View>
+  );
+}
+
+function FixLine({
+  words,
+  quiet = false,
+  style,
+}: {
+  words: string;
+  /** Laid out only to be measured. */
+  quiet?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const mark = useMarkSize(16);
+  const drawn = [styles.fix, style, jewelled('ruby', 18, 0.22)];
+  const inside = (
+    <View style={styles.fixInside}>
+      <View style={styles.fixMark}>
+        <KitMark name="x" size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
+      </View>
+      <Words
+        size={13}
+        line={1.35}
+        weight="semibold"
+        ink={tokens.colorInkOnDark}
+        accessible
+        style={styles.grow}
+      >
+        {words}
+      </Words>
+    </View>
+  );
+
+  return quiet ? (
+    <View style={drawn}>{inside}</View>
+  ) : (
+    <ReadOut words={words} interrupts style={drawn} testID="demo.addingGuests.review.fix">
+      {inside}
+    </ReadOut>
   );
 }
 
@@ -485,6 +651,12 @@ const styles = StyleSheet.create({
     paddingRight: 13,
   },
   rows: { gap: 8.5 },
+  columnTitle: { paddingTop: 4, paddingBottom: 6 },
+  columnEnd: { gap: 10, paddingTop: 14 },
+  columnButton: { paddingHorizontal: 12 },
+  underNotice: { marginTop: 8, paddingHorizontal: 12 },
+  countUnder: { paddingTop: 10, paddingBottom: 4 },
+  jump: { marginBottom: 8, paddingHorizontal: 12 },
   nobody: { gap: 10, paddingTop: 8, paddingHorizontal: 4 },
   people: { paddingHorizontal: 4, paddingBottom: 10 },
   fixRow: {
@@ -503,15 +675,4 @@ const styles = StyleSheet.create({
   },
   fixInside: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   fixMark: { paddingTop: 1 },
-  next: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingLeft: 18,
-    paddingRight: 20,
-    borderRadius: 22,
-    backgroundColor: tokens.colorAccentTint,
-  },
 });

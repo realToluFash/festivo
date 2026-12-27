@@ -132,7 +132,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
 
     expect(page).toContain('followUpRecipientCount(conversation, followPeople)');
-    expect(opened).toContain('followRecipients={followRecipients}');
+    expect(opened).toMatch(
+      /followRecipients=\{\s*footing === 'off' && followRefusal == null \? undefined : followRecipients\s*\}/u,
+    );
     expect(mini).toContain("followRecipients === 0 ? t('eventMessages.noRecipientsLeft')");
     expect(mini).toContain('const off = held || reason != null || unavailable != null;');
     expect(mini).toContain('disabled={off}');

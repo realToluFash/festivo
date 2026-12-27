@@ -25,6 +25,8 @@ import {
   listedOf,
   locked,
   madeFrom,
+  inOneColumn,
+  landsAt,
   matchesOf,
   nextToFix,
   numberChosen,
@@ -35,6 +37,7 @@ import {
   received,
   removeSaid,
   removed,
+  rowEnd,
   sent,
   stillToPick,
   summaryOf,
@@ -535,5 +538,34 @@ describe('a pasted list', () => {
       places: 2,
       people: 8,
     });
+  });
+});
+
+describe('the review at the largest text sizes (AG-01)', () => {
+  it('is one column once the list would keep less than 240', () => {
+    expect(inOneColumn({ room: 647, bar: 90, foot: 317 })).toBe(false);
+    expect(inOneColumn({ room: 647, bar: 90, foot: 318 })).toBe(true);
+  });
+
+  it('ends a row to fix with Next, and the last with the way to the end for as long as it is open', () => {
+    const all = judged(rowsOf(SIX), LISTED);
+    const hannah = all[2] as (typeof all)[number];
+    const fixed = { ...hannah, fix: false };
+    const shut = { ...fixed, row: { ...fixed.row, open: false } };
+
+    expect([rowEnd(hannah, 3, null), rowEnd(hannah, 1, null)]).toEqual(['next', 'skip']);
+    expect(rowEnd(fixed, 0, hannah.row.key)).toBe('skip');
+    expect(rowEnd(fixed, 0, null)).toBeNull();
+    expect(rowEnd(fixed, 1, hannah.row.key)).toBeNull();
+    expect(rowEnd(shut, 0, hannah.row.key)).toBeNull();
+  });
+
+  it('lands on the row where all of the reason fits under it, and else as near the field as it takes', () => {
+    const tops = [100, 340, 480, 585];
+
+    expect([700, 400, 300, 210, 90].map((room) => landsAt(tops, 780, room))).toEqual([
+      100, 480, 480, 585, 585,
+    ]);
+    expect(landsAt([], 780, 700)).toBeNull();
   });
 });

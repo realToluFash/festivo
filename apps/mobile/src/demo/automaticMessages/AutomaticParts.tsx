@@ -27,7 +27,6 @@ import { useWords } from './AutomaticSpeech.tsx';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
-export const CHOSEN = '#F7F5FE';
 
 /** What a layer opens from, so that the focus and the place go back to it. */
 export type Way =
@@ -225,11 +224,14 @@ const FADES = {
   card: 'linear-gradient(180deg, rgba(255,255,255,0) 0px, #FFFFFF 40px)',
 };
 
-/** Over the foot of a body for as long as more of it follows. */
-export function MoreFade({ on }: { on: keyof typeof FADES }) {
+/** Over the foot of a body for as long as more of it follows. It is always there: iOS leaves a gradient made during a turn blank. */
+export function MoreFade({ on, shown }: { on: keyof typeof FADES; shown: boolean }) {
   return (
     <View
-      style={[styles.fade, { height: on === 'page' ? 64 : 48, backgroundImage: FADES[on] }]}
+      style={[
+        styles.fade,
+        { height: on === 'page' ? 64 : 48, backgroundImage: FADES[on], opacity: shown ? 1 : 0 },
+      ]}
       pointerEvents="none"
     />
   );

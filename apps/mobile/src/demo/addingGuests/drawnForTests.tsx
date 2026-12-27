@@ -232,4 +232,6 @@ export const MARKS = {
 
 const Chip = ({ word }: { word: string }) => <span>{word}</span>;
 
+export const WHOLE_LINE = { WholeLine: Drawn };
+
 export const LIST_PARTS = { AllergyChip: Chip, GroupChip: Chip };
