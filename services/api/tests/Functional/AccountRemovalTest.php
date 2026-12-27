@@ -461,10 +461,7 @@ final class AccountRemovalTest extends ApiTestCase
         self::service(AfterResponse::class)->run();
         $told = $this->told();
 
-        foreach ($asked ? $after : $before as [$table, $row]) {
-            $this->db()->executeStatement(Str\format('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, :row)', $table), ['row' => $row]);
-        }
-
+        $this->restore($asked ? $after : $before);
         $this->db()->executeStatement('UPDATE event_changes SET actor_id = :me, actor_name = :name WHERE id = :id', ['me' => $this->me, 'name' => self::NAME, 'id' => $kept['event_changes']]);
         self::em()->clear();
         self::service(DeletionReplay::class)->run();
@@ -473,6 +470,35 @@ final class AccountRemovalTest extends ApiTestCase
         self::assertSame(['actor_id' => null, 'actor_name' => ''], $this->db()->fetchAssociative('SELECT actor_id, actor_name FROM event_changes WHERE id = :id', ['id' => $kept['event_changes']]));
         self::assertSame([], $this->tablesHolding(self::SECOND));
         self::assertSame($told, $this->told());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function organisations(): iterable
+    {
+        yield 'still live' => [false];
+        yield 'deleted before the backup' => [true];
+    }
+
+    #[Test]
+    #[DataProvider('organisations')]
+    public function aBackupHoldingTheirMembershipIsReplayedToTheEnd(bool $deleted): void
+    {
+        if ($deleted) {
+            $this->db()->executeStatement('UPDATE organisations SET deleted_at = :at WHERE id = :id', ['at' => '2027-01-16 12:00:00', 'id' => $this->organisation->getId()->toRfc4122()]);
+        }
+
+        $backup = $this->backUp(['users', 'email_addresses', 'phone_numbers', 'memberships']);
+        self::assertContains('memberships', Vec\map($backup, static fn (array $row): string => $row[0]));
+        $this->remove();
+        self::service(AfterResponse::class)->run();
+        $this->orderForeignKeysAsARestoreDoes();
+        $this->restore($backup);
+
+        self::service(DeletionReplay::class)->run();
+
+        self::assertFalse($this->isThere('users', $this->me));
+        self::assertSame(0, $this->numberOf('SELECT COUNT(*) FROM memberships WHERE user_id = :me', ['me' => $this->me]));
+        self::assertSame([], $this->tablesHolding(self::SECOND));
     }
 
     private function remove(): void
@@ -566,6 +592,33 @@ final class AccountRemovalTest extends ApiTestCase
         }
 
         return $rows;
+    }
+
+    /** pg_restore adds foreign keys by name, and Postgres acts on a deleted row's in the order they were added (sc-206806 #214804). */
+    private function orderForeignKeysAsARestoreDoes(): void
+    {
+        $keys = Type\vec(Type\shape(['holder' => Type\string(), 'name' => Type\string(), 'definition' => Type\string()]))->coerce($this->db()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT conrelid::regclass::text AS holder, quote_ident(conname) AS name, pg_get_constraintdef(oid) AS definition
+                FROM   pg_constraint
+                WHERE  contype = 'f' AND connamespace = current_schema()::regnamespace
+                ORDER  BY conname COLLATE "C", 1
+                SQL,
+        ));
+
+        foreach ($keys as $key) {
+            $this->db()->executeStatement(Str\format('ALTER TABLE %1$s DROP CONSTRAINT %2$s, ADD CONSTRAINT %2$s %3$s', $key['holder'], $key['name'], $key['definition']));
+        }
+    }
+
+    /** @param list<array{string, string}> $backup */
+    private function restore(array $backup): void
+    {
+        foreach ($backup as [$table, $row]) {
+            $this->db()->executeStatement(Str\format('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, :row)', $table), ['row' => $row]);
+        }
+
+        self::em()->clear();
     }
 
     private function statusOf(string $delivery): string
