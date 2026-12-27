@@ -14,6 +14,7 @@ import {
   batchOf,
   changed,
   judged,
+  locked,
   numberChosen,
   readContacts,
   readPasted,
@@ -126,10 +127,12 @@ export function useReview(
       ticked: null,
     });
   };
-  const change = (next: (rows: readonly Row[]) => Row[]) =>
+  const change = (next: (rows: readonly Row[]) => Row[]) => {
+    if (locked(saving)) return;
     setReview((was) =>
       was == null ? was : { ...was, reading: { ...was.reading, rows: next(was.reading.rows) } },
     );
+  };
   const alter = (next: Partial<InReview>) =>
     setReview((was) => (was == null ? was : { ...was, ...next }));
 
@@ -145,7 +148,9 @@ export function useReview(
       change((was) => changed(was, key, next, listed)),
     onRemove: (key: string) => change((was) => removed(was, key, listed)),
     onTried: () => alter({ tried: true }),
-    onNumbers: (key: string | null) => alter({ numbersOf: key, ticked: null }),
+    onNumbers: (key: string | null) => {
+      if (key == null || !locked(saving)) alter({ numbersOf: key, ticked: null });
+    },
     onUse: (row: Row, at: number) => {
       alter({ numbersOf: null, ticked: null });
       change((was) => changed(was, row.key, numberChosen(row, at), listed));

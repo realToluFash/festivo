@@ -394,6 +394,11 @@ describe('the save', () => {
     }
   });
 
+  it('holds the rows from the press of Add until the answer', () => {
+    expect(locked(REVIEWING)).toBe(false);
+    expect(locked(adding())).toBe(true);
+  });
+
   it('freezes the rows with no answer, and sends the same save again', () => {
     const lost = answered(adding(), 'lost');
     expect(lost).toMatchObject({ at: 'unconfirmed', replay: true, batch: { key: 'one' } });
