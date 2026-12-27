@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
-import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
+import { BUYER_FEATURES, PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 import { startCountry } from './pricing.ts';
@@ -953,15 +953,25 @@ describe('Pricing (sc-131639)', () => {
     await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
-    expect(before[0]?.rows.slice(-7)).toEqual([
-      'Guest data deletion',
-      'Margin',
-      'Enquiries',
-      'Branding',
-      'Email domains',
-      'Audit log',
-      'API',
-    ]);
+    for (const card of before) {
+      expect(card.rows.slice(-14)).toEqual([
+        'Service floor',
+        'Guest list',
+        'Seating',
+        'Invitations',
+        'Budget',
+        'Vendors',
+        'SMS',
+        'WhatsApp',
+        'Assistant',
+        'Guest data deletion',
+        'Margin',
+        'Enquiries',
+        'Email domains',
+        'Audit log',
+      ]);
+      expect(card.rows).toHaveLength(21);
+    }
     expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
     expect(before[2]?.lines).toEqual(['pr-month', 'pr-year', 'pr-tax']);
     expect(before.map((card) => card.offer)).toEqual([false, false, false, true]);
@@ -978,7 +988,7 @@ describe('Pricing (sc-131639)', () => {
     open(['en-GB']);
     await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(whileLoading).toHaveLength(4 * PLAN_FEATURE_ORDER.length);
+    expect(whileLoading).toHaveLength(4 * BUYER_FEATURES.length);
     for (const words of whileLoading) {
       expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
     }

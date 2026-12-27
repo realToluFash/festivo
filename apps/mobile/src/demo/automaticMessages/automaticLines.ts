@@ -60,8 +60,8 @@ const dated =
 export const nextWords = dated('eventMessages.automatic.next');
 export const savedWords = dated('eventMessages.automatic.savedAsk');
 
-export const sentWords = (speech: Speech, { day, total }: Reach): string =>
-  speech.t('eventMessages.automatic.gone', { count: total, date: dayWords(speech, day) });
+export const sentWords = (speech: Speech, { day, reached }: Reach): string =>
+  speech.t('eventMessages.automatic.gone', { count: reached, date: dayWords(speech, day) });
 
 export const reachWords = (t: Say, { reached, total }: Reach): string =>
   t('eventMessages.reached', { count: reached, total });

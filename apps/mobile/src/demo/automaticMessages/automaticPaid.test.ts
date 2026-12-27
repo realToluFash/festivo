@@ -6,7 +6,6 @@ import {
   beforeSent,
   canPress,
   cardOf,
-  channelsTo,
   estimateOf,
   figureOf,
   notesEstimates,
@@ -20,7 +19,7 @@ import {
   summaryOf,
   warningsOf,
 } from './automaticPaid.ts';
-import { type Paid, type Setup, aheadOf, waitingOf } from './automaticRules.ts';
+import { type Paid, type Setup, aheadOf, channelsTo, waitingOf } from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -42,6 +41,18 @@ describe('the estimates', () => {
 
   it('count a guest once where WhatsApp takes the place of their text', () => {
     expect(figures(switched(BASE, { remindersWhatsApp: true }))).toEqual([19, 14, 58]);
+  });
+
+  it('count a coming guest whom only a text reaches, while the texts are still off', () => {
+    const texted = GUESTS.find(
+      ({ standing, email, mobile }) => standing === 'coming' && email != null && mobile,
+    );
+    if (texted == null) throw new Error('nobody coming has both an email and a mobile');
+    const guests = GUESTS.map((guest) => (guest === texted ? { ...guest, email: null } : guest));
+    const on = { ...BASE, guests };
+
+    expect(figureOf(estimateOf(on, 'beforeTexts'))).toBe(58);
+    expect(figureOf(estimateOf(switched(on, { beforeTexts: false }), 'beforeTexts'))).toBe(58);
   });
 
   it('count only what is left once the first has gone (board 30)', () => {
@@ -165,7 +176,7 @@ describe('the Messages tab', () => {
     expect(line('before-sent', 'before').line).toEqual({
       kind: 'sent',
       day: '2026-11-04',
-      count: 66,
+      count: 65,
     });
   });
 });
@@ -210,7 +221,7 @@ describe('a switch', () => {
     ]);
     const done = settle(turning, 'reminders');
     expect(done.setup.switches).toEqual({ ...BASE.switches, reminders: false });
-    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 64]);
+    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 63]);
   });
 
   it('turns off at once where nothing would be cancelled', () => {
