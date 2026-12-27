@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestReplies;
 
+use App\Domain\Messaging\Interfaces\ForgetsSendsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Enum\NotificationAudienceKind;
@@ -13,7 +14,7 @@ use DateTimeImmutable;
 use Psl\Type;
 
 /** What the three Guest replies types share: the category, its member audience, and the event the payload names. */
-abstract readonly class GuestRepliesType implements NotificationTypeInterface
+abstract readonly class GuestRepliesType implements NotificationTypeInterface, ForgetsSendsInterface
 {
     public function audienceKind(): NotificationAudienceKind
     {
