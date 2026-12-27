@@ -60,10 +60,15 @@ export function useLayer(): boolean {
   return stack.length > 0 && stack.at(-1) !== id;
 }
 
+/** A focus timer can outlive its page: a test's document is torn down while one is still due. */
+function pageGone(): boolean {
+  return typeof document === 'undefined';
+}
+
 let pressed: Element | null = null;
 
 // Safari does not focus a button it clicks, so the opener falls back to the control the click landed on.
-if (typeof document !== 'undefined') {
+if (!pageGone()) {
   document.addEventListener(
     'click',
     (event) => {
@@ -120,6 +125,7 @@ export function useDeskDialog(
     opener.current ??= closing ?? openerNow();
     open.current = true;
     const back = (tries: number): void => {
+      if (pageGone()) return;
       const to = opener.current;
       if (open.current) return;
       if (!focusLost()) return;
@@ -153,6 +159,7 @@ export function useDeskDialog(
 /** Focus once the closing layer's inert has lifted from the page, waiting a few frames at most. */
 export function focusWhenFree(target: () => HTMLElement | SVGElement | null): void {
   const attempt = (tries: number): void => {
+    if (pageGone()) return;
     const to = target();
     if (to?.isConnected === true && to.closest('[inert]') == null) to.focus();
     else if (tries > 0) window.requestAnimationFrame(() => attempt(tries - 1));
@@ -197,7 +204,7 @@ export function useHandOver(): (
     }
     handOff.current = to;
     const attempt = (tries: number): void => {
-      if (handOff.current !== to) return;
+      if (pageGone() || handOff.current !== to) return;
       if (takeFocus(to)) handOff.current = null;
       else if (tries > 0) window.requestAnimationFrame(() => attempt(tries - 1));
       else handOff.current = null;
