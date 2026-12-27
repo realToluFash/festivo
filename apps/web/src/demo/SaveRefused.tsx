@@ -7,7 +7,7 @@ import { PanelTop } from './Stations.tsx';
 import { STAFF_ERASED } from './staffingErased.ts';
 import './menu.css';
 
-/** sc-210538: a save from a page left open across the staffing erasure. It takes the place of the form's fields, so no name or pay stays in it. */
+/** sc-210538: a save from a page left open across the staffing erasure. It takes the place of the form's fields, so no name or pay stays in it; Hours worked keeps its fields and says so in its own words. */
 export function SaveRefused({
   words = STAFF_ERASED.notSaved,
   focused = true,

@@ -27,6 +27,7 @@ const device = vi.hoisted(() => ({
   signal: undefined as (() => void) | undefined,
   said: [] as string[],
   checkInFocused: true,
+  largeText: false,
   storing: undefined as Promise<void> | undefined,
 }));
 const session = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ vi.mock('../signedIn.ts', () => ({
 vi.mock('../i18n/index.ts', () => ({ currentLocale: () => 'en' }));
 vi.mock('../kit/serverNow.ts', () => ({ useServerNow: () => new Date('2026-12-23T18:00:00Z') }));
 vi.mock('../layout/textSize.ts', () => ({ wordsIn: () => [] }));
+vi.mock('../layout/useLayout.ts', () => ({ useAccessibilitySizes: () => device.largeText }));
 vi.mock('react-i18next', () => {
   const t = (key: string, values?: { count?: number }) =>
     values?.count == null ? key : `${key} ${values.count}`;
@@ -134,7 +136,7 @@ vi.mock('./Amber.tsx', () => ({ Amber: () => null, AmberChoices: () => null }));
 vi.mock('./EventsSearch.tsx', () => ({ SearchField: () => null }));
 vi.mock('./Field.tsx', () => ({ Field: () => null, TextField: () => null, focusChecked: vi.fn() }));
 vi.mock('./FormLayers.tsx', () => ({ SheetBody: () => null, SheetLayer: () => null }));
-vi.mock('./Glass.tsx', () => ({ Glass: () => null }));
+vi.mock('./Glass.tsx', () => ({ Glass: ({ children }: Drawn) => children }));
 vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./GuestsCard.tsx', () => ({ GuestsCard: () => null }));
 vi.mock('./ReadOut.tsx', () => ({
@@ -227,9 +229,9 @@ async function openCheckIn() {
   return refused;
 }
 
-async function openScanner() {
+async function openScanner(kind: 'phone' | 'tabletPortrait' = 'phone') {
   act(() =>
-    root.render(<ScannerView eventId="party" kind="phone" onBack={vi.fn()} onSearch={vi.fn()} />),
+    root.render(<ScannerView eventId="party" kind={kind} onBack={vi.fn()} onSearch={vi.fn()} />),
   );
   await settle();
 }
@@ -259,6 +261,7 @@ beforeEach(() => {
   device.kept.clear();
   device.said.length = 0;
   device.checkInFocused = true;
+  device.largeText = false;
   device.storing = undefined;
   showRefused('ama', 'party', { count: 0, said: 0 });
   showUnsynced('ama', 'party', 0);
@@ -628,4 +631,36 @@ it('keeps the list without the former name once Check-in took the refusal', asyn
 
   const kept = await keptList('party');
   expect(kept?.checkIn.guests.map((guest) => guest.fullName)).toEqual(['Erased guest']);
+});
+
+describe('Scan a code on an upright iPad at the accessibility text sizes (sc-213264)', () => {
+  beforeEach(() => {
+    device.largeText = true;
+  });
+
+  it('takes Check-in away once the door is refused', async () => {
+    await openScanner('tabletPortrait');
+    expect(onScreen('scan.back')).not.toBeNull();
+    await doorAnswers(refusal(403));
+
+    expect(onScreen('scan.accessEnded.back')).not.toBeNull();
+    expect(onScreen('scan.back')).toBeNull();
+  });
+
+  it('warns of refused arrivals once, and drops the hint, while a result is up', async () => {
+    const shown = (words: string) => host.textContent.split(words).length - 1;
+    vi.mocked(api.checkIn).mockResolvedValue(ERASED);
+    refusesErased('ines');
+    await keepWaiting('ama', 'party', [INES]);
+    await openScanner('tabletPortrait');
+    await settle();
+    expect(shown('checkIn.refused 1')).toBe(1);
+    expect(shown('checkIn.scan.pointAtCode')).toBe(1);
+
+    await act(async () => device.scan?.({ data: 'not a code' }));
+    await settle();
+    expect(shown('checkIn.scan.notOnList')).toBe(1);
+    expect(shown('checkIn.refused 1')).toBe(1);
+    expect(shown('checkIn.scan.pointAtCode')).toBe(0);
+  });
 });
