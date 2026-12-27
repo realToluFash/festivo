@@ -91,7 +91,7 @@ import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
-import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
+import { type Said, TypedDraftsContext, useSeatingArrange } from './useSeatingArrange.ts';
 import { useSeatingKeyboard } from './useSeatingKeyboard.ts';
 
 const PANEL_WIDTH = 300;
@@ -136,6 +136,7 @@ export function SeatingTablet({
   tab,
   onTab,
   editable,
+  arrangeable,
   manages,
   filter,
   onFilter,
@@ -173,6 +174,8 @@ export function SeatingTablet({
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   editable: boolean;
+  /** Whether a finger still builds the room: also while a plan just returned to is read again (sc-215610). */
+  arrangeable: boolean;
   manages: boolean;
   filter: TrayFilter;
   onFilter: (filter: TrayFilter) => void;
@@ -339,7 +342,7 @@ export function SeatingTablet({
   useEffect(() => setRefused(null), [setRefused, arrange.chosen, arrange.chair]);
 
   const builds = building({
-    editable,
+    editable: arrangeable,
     arrangeTab: tab === 'arrange',
     floorPlan: view === 'plan',
     picking: party != null,
@@ -395,6 +398,7 @@ export function SeatingTablet({
 
   const tapPlace = (row: ListRow) => {
     if (builds) {
+      if (arrange.keepsForm()) return;
       arrange.choose(arrange.chosen === row.id ? null : row.id);
       return;
     }
@@ -403,6 +407,7 @@ export function SeatingTablet({
 
   const tapChair = (row: ListRow, seat: number) => {
     if (builds) {
+      if (arrange.keepsForm()) return;
       if (row.item.kind !== 'seat') arrange.chooseChair(row.id, seat);
       else arrange.choose(row.id);
       return;
@@ -690,21 +695,23 @@ export function SeatingTablet({
         />
       ) : null
     ) : tab === 'arrange' ? (
-      <SeatingArrangePanel
-        key={arrange.chosen ?? 'room'}
-        event={event}
-        seating={seating}
-        plan={plan}
-        arrange={arrange}
-        manages={manages}
-        editable={editable}
-        refused={refused}
-        colleagues={presence.rings}
-        onMark={onMark}
-        onDeletePlan={() => setDeleting(true)}
-        layoutSection={canDockSection ? layoutSection : undefined}
-        manageSectionFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}
-      />
+      <TypedDraftsContext value={arrange.drafts}>
+        <SeatingArrangePanel
+          key={arrange.chosen ?? 'room'}
+          event={event}
+          seating={seating}
+          plan={plan}
+          arrange={arrange}
+          manages={manages}
+          editable={editable}
+          refused={refused}
+          colleagues={presence.rings}
+          onMark={onMark}
+          onDeletePlan={() => setDeleting(true)}
+          layoutSection={canDockSection ? layoutSection : undefined}
+          manageSectionFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}
+        />
+      </TypedDraftsContext>
     ) : (
       <SeatingTray
         plan={plan}
@@ -738,6 +745,7 @@ export function SeatingTablet({
       {t('eventNav.seating')}
     </BodyTitle>
   );
+  const savesShown = plan != null && (editable || arrange.save !== 'saved');
   const headBeside = (
     <>
       {offlineAt != null && <OfflinePill words={offlineAt} />}
@@ -748,7 +756,7 @@ export function SeatingTablet({
           onMore={() => setPeopleOpen((was) => !was)}
         />
       )}
-      {plan != null && editable && <SaveLineView arrange={arrange} />}
+      {savesShown && <SaveLineView arrange={arrange} />}
     </>
   );
   const head = (
@@ -779,7 +787,7 @@ export function SeatingTablet({
             rowStyle={styles.headRow}
             testID="seating.titleRow"
           />
-          {plan != null && editable && <ReadOut words={saveWords(t, arrange.save)} />}
+          {savesShown && <ReadOut words={saveWords(t, arrange.save)} />}
         </>
       )}
     </View>
@@ -801,6 +809,7 @@ export function SeatingTablet({
           onDelete={() => {
             setDeleting(false);
             arrange.write(() => api.deleteSeatingPlan(event.id), {
+              deletes: () => true,
               done: () => {
                 arrange.choose(null);
                 arrange.setShows({ kind: 'room' });
@@ -1043,12 +1052,13 @@ function RoomPlan({
       onTapChair,
       onTapFloor: (at: [number, number]) => {
         if (arrange.placing != null) arrange.placeAt(at);
-        else if (builds) arrange.choose(null);
+        else if (builds && !arrange.keepsForm()) arrange.choose(null);
       },
       onView: setView,
       onMoved: arrange.move,
       onResized: arrange.resize,
       onTurned: arrange.turn,
+      onGone: arrange.gone,
     }),
     [onTapPlace, onTapChair, arrange, builds],
   );
