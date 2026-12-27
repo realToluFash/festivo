@@ -91,7 +91,7 @@ import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
-import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
+import { type Said, TypedDraftsContext, useSeatingArrange } from './useSeatingArrange.ts';
 import { useSeatingKeyboard } from './useSeatingKeyboard.ts';
 
 const PANEL_WIDTH = 300;
@@ -398,6 +398,7 @@ export function SeatingTablet({
 
   const tapPlace = (row: ListRow) => {
     if (builds) {
+      if (arrange.keepsForm()) return;
       arrange.choose(arrange.chosen === row.id ? null : row.id);
       return;
     }
@@ -406,6 +407,7 @@ export function SeatingTablet({
 
   const tapChair = (row: ListRow, seat: number) => {
     if (builds) {
+      if (arrange.keepsForm()) return;
       if (row.item.kind !== 'seat') arrange.chooseChair(row.id, seat);
       else arrange.choose(row.id);
       return;
@@ -693,21 +695,23 @@ export function SeatingTablet({
         />
       ) : null
     ) : tab === 'arrange' ? (
-      <SeatingArrangePanel
-        key={arrange.chosen ?? 'room'}
-        event={event}
-        seating={seating}
-        plan={plan}
-        arrange={arrange}
-        manages={manages}
-        editable={editable}
-        refused={refused}
-        colleagues={presence.rings}
-        onMark={onMark}
-        onDeletePlan={() => setDeleting(true)}
-        layoutSection={canDockSection ? layoutSection : undefined}
-        manageSectionFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}
-      />
+      <TypedDraftsContext value={arrange.drafts}>
+        <SeatingArrangePanel
+          key={arrange.chosen ?? 'room'}
+          event={event}
+          seating={seating}
+          plan={plan}
+          arrange={arrange}
+          manages={manages}
+          editable={editable}
+          refused={refused}
+          colleagues={presence.rings}
+          onMark={onMark}
+          onDeletePlan={() => setDeleting(true)}
+          layoutSection={canDockSection ? layoutSection : undefined}
+          manageSectionFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}
+        />
+      </TypedDraftsContext>
     ) : (
       <SeatingTray
         plan={plan}
@@ -1047,7 +1051,7 @@ function RoomPlan({
       onTapChair,
       onTapFloor: (at: [number, number]) => {
         if (arrange.placing != null) arrange.placeAt(at);
-        else if (builds) arrange.choose(null);
+        else if (builds && !arrange.keepsForm()) arrange.choose(null);
       },
       onView: setView,
       onMoved: arrange.move,

@@ -102,8 +102,8 @@ describe("The tablet's writes", () => {
       const said = hooks();
       const writer = seatingWriter(said);
       await Promise.all([
-        writer.write(step('first'), { sets: 't1.xCm' }),
-        writer.write(step('second'), { sets: 't2.xCm' }),
+        writer.write(step('first'), { sets: { id: 't1', change: { xCm: 1 } } }),
+        writer.write(step('second'), { sets: { id: 't2', change: { xCm: 1 } } }),
       ]);
       expect(sent).toEqual(['first', 'first', 'first', 'second']);
       expect(lines(said).at(-1)).toBe('notSaved');
@@ -119,9 +119,9 @@ describe("The tablet's writes", () => {
       async (when) => {
         const said = hooks();
         const writer = seatingWriter(said);
-        const first = writer.write(step('first'), { sets: 't1.xCm' });
+        const first = writer.write(step('first'), { sets: { id: 't1', change: { xCm: 1 } } });
         if (when === 'after') await first;
-        await writer.write(step('second'), { sets: 't1.xCm' });
+        await writer.write(step('second'), { sets: { id: 't1', change: { xCm: 1 } } });
         expect(lines(said).at(-1)).toBe('saved');
 
         sent.length = 0;
@@ -130,5 +130,25 @@ describe("The tablet's writes", () => {
         expect(sent).toEqual(['third']);
       },
     );
+
+    it('sends again only the fields no newer write has set', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      const changes: object[] = [];
+      let connected = false;
+      const send = (_: Seating | null, change: object) => {
+        if (!connected) return Promise.reject(new TypeError('Network request failed'));
+        changes.push(change);
+        return Promise.resolve(seatingWith(tableAt(1)));
+      };
+      await writer.write(send, { sets: { id: 't1', change: { widthCm: 90, lengthCm: 200 } } });
+      connected = true;
+      await writer.write(send, { sets: { id: 't1', change: { widthCm: 100 } } });
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(changes).toEqual([{ widthCm: 100 }, { lengthCm: 200 }]);
+    });
   });
 });

@@ -936,7 +936,9 @@ export function EventSeating({
     offline && kind !== 'phone'
       ? { tone: 'done', words: t('seating.changesNeedConnection'), mark: 'offline' }
       : null;
+  const refusedWhileArranging = arrangeable && message?.tone === 'amber' ? message : null;
   const bar: Message | null =
+    refusedWhileArranging ??
     offlineLine ??
     message ??
     (party == null || !pickBar(open).shown
