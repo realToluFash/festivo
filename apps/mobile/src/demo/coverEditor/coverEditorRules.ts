@@ -1,3 +1,10 @@
+import {
+  type HeaderForm,
+  buttonWidth,
+  fitsOneRow,
+  headerForm,
+} from '../../layout/focusedHeader.ts';
+
 export const FRAME_RATIO = 9 / 16;
 export const ZOOM_MOST = 4;
 export const SHARP_ACROSS = 1200;
@@ -260,6 +267,35 @@ export type Device = 'phone' | 'side' | 'upright';
 
 export const LAYER_ACROSS = 720;
 export const LAYER_BAR = 56;
+export const DONE_LEAST = 72;
+export const DONE_SIDE = 16;
+
+export function doneAcross(word: number): number {
+  return Math.max(DONE_LEAST, word + 2 * DONE_SIDE);
+}
+
+/** The app's focused header with Done's pill for its verb. `even` keeps the title at the bar's own middle, while it fits there on one line. */
+export function editorBar({
+  width,
+  cancel,
+  done,
+  words,
+  space,
+}: {
+  width: number;
+  cancel: number;
+  done: number;
+  words: readonly number[];
+  space: number;
+}): { form: HeaderForm; even: boolean } {
+  const left = buttonWidth(cancel);
+  const verb = buttonWidth(done);
+  const wider = Math.max(left, verb);
+  const { form } = headerForm({ width, lefts: [left], verb, words, space });
+
+  return { form, even: fitsOneRow({ width, left: wider, verb: wider, words, space }, 1) };
+}
+
 export const LAYER_CONTROLS = 104;
 export const LAYER_TALLEST: Record<Exclude<Device, 'phone'>, number> = { side: 730, upright: 910 };
 const FRAME_MOST = 640;
@@ -551,7 +587,7 @@ export function saysWebsiteUnderChange(flow: Flow): boolean {
 }
 
 export function saysWhatGuestsLose(flow: Flow): boolean {
-  return flow.shown === 'pending' && flow.pending != null && sharedWhole(flow);
+  return (flow.shown === 'removed' || flow.pending != null) && isDraft(flow) && sharedWhole(flow);
 }
 
 export function partChanged(flow: Flow): boolean {
@@ -689,7 +725,9 @@ export type CoverState =
   | 'stale'
   | 'replaced'
   | 'firstNotSaved'
-  | 'cardNotSaved';
+  | 'cardNotSaved'
+  | 'cardRemoved'
+  | 'cardRemovedNotSaved';
 
 export interface StateStart {
   board: string;
@@ -968,6 +1006,24 @@ export const STATES: Record<CoverState, StateStart> = {
       saves: 1,
       noticed: 1,
     }),
+    hands: 'card',
+  },
+  cardRemoved: {
+    board: '14, a shared card',
+    title: 'A card guests can open, removed',
+    what: 'The default cover as a preview, and what guests lose once it is saved',
+    group: 'card',
+    host: 'event',
+    flow: removed(flowOf(CARD)),
+    hands: 'card',
+  },
+  cardRemovedNotSaved: {
+    board: '14, a shared card not saved',
+    title: 'A card guests can open, removed and not saved',
+    what: 'The app’s line first; what guests lose stays under the preview',
+    group: 'card',
+    host: 'event',
+    flow: { ...removed(flowOf(CARD)), line: 'notSaved', saves: 1, noticed: 1 },
     hands: 'card',
   },
 };

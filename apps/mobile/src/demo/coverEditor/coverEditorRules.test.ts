@@ -77,6 +77,8 @@ import {
   zoomed,
   zoomsIn,
   zoomsOut,
+  doneAcross,
+  editorBar,
 } from './coverEditorRules.ts';
 
 const { wide, tall, square, tiny, card } = PHOTOS;
@@ -787,9 +789,45 @@ describe('a picture guests can open', () => {
   });
 });
 
+describe('the bar over Crop photo', () => {
+  const at = (width: number, scale: number) =>
+    editorBar({
+      width,
+      cancel: 54 * scale,
+      done: doneAcross(37 * scale),
+      words: [42 * scale, 51 * scale],
+      space: 5 * scale,
+    });
+
+  it('keeps Done its least width until its word needs more', () => {
+    expect(doneAcross(37)).toBe(72);
+    expect(doneAcross(132)).toBe(164);
+  });
+
+  it('is one row at the usual size with the title at its middle', () => {
+    for (const width of [360, 375, 393, 720])
+      expect(at(width, 1)).toEqual({ form: 'row', even: true });
+  });
+
+  it('gives the title a row of its own as the words grow, then each of the three', () => {
+    expect([1.353, 1.786, 2.143, 2.643, 3.143, 3.571].map((scale) => at(375, scale).form)).toEqual([
+      'row',
+      'row',
+      'under',
+      'under',
+      'stacked',
+      'stacked',
+    ]);
+  });
+
+  it('stays one row on an iPad at every size', () => {
+    for (const scale of [1, 1.786, 2.643, 3.571]) expect(at(720, scale).form).toBe('row');
+  });
+});
+
 describe('the states and their links', () => {
   it('starts every state as its board draws it', () => {
-    expect(STATE_ORDER).toHaveLength(26);
+    expect(STATE_ORDER).toHaveLength(28);
     expect(STATES.moved.flow.editor?.framing).toEqual(MOVED);
     expect(STATES.sending.flow.editor?.sending).toBe(1);
     expect(STATES.leaving.flow.editor?.asking).toBe(true);
@@ -800,6 +838,18 @@ describe('the states and their links', () => {
     expect(blurLine(PHOTOS.wide, STATES.far.flow.editor?.framing.zoom ?? 1)).toBe('zoom');
     expect(blurLine(PHOTOS.square, 1)).toBe('small');
     expect(saysWhatGuestsLose(STATES.cardNotSaved.flow)).toBe(true);
+  });
+
+  it('says what guests lose when a card they can open is removed, before Save and after one that failed', () => {
+    expect(saysWhatGuestsLose(STATES.cardRemoved.flow)).toBe(true);
+    expect(STATES.cardRemovedNotSaved.flow.line).toBe('notSaved');
+    expect(saysWhatGuestsLose(STATES.cardRemovedNotSaved.flow)).toBe(true);
+    expect(saysWhatGuestsLose(STATES.removed.flow)).toBe(false);
+
+    const { flow } = STATES.cardRemoved;
+    const unshared = { ...flow, saved: { ...flow.saved, guestsCanOpen: false } };
+    expect(saysWhatGuestsLose(unshared)).toBe(false);
+    expect(isDraft(unshared)).toBe(true);
   });
 
   it('retries a state’s failed save with the upload it already has', () => {

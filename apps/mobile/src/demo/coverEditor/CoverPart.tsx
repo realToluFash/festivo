@@ -175,7 +175,7 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
       {loses && (
         <Notice
           kind="heed"
-          words={`${W.noViewer} ${W.onWeb}`}
+          words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
           testID="demo.coverEditor.part.loses"
         />
       )}

@@ -16,9 +16,10 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { BarWords, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PhotoArt } from './CoverArt.tsx';
-import { KitMark, LOOK, StageLine, jewelled } from './CoverEditorKit.tsx';
+import { KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
+import { EditorBar } from './EditorBar.tsx';
 import {
   type Device,
   type Editor,
@@ -59,7 +60,6 @@ const SIDE = 20;
 const LAYER_CLEAR = 30;
 const KNOB = 28;
 const ROUND = 44;
-const DONE_ACROSS = 72;
 const FOOT = 12;
 const LAYER_FOOT = 20;
 const FADE = 24;
@@ -297,68 +297,6 @@ function UnderPhoto({
         {children}
       </ScrollView>
       {content - box - offset > foot && <View style={styles.fade} pointerEvents="none" />}
-    </View>
-  );
-}
-
-function EditorBar({
-  live,
-  sending,
-  onDone,
-  onCancel,
-  hidden,
-}: {
-  live: boolean;
-  sending: boolean;
-  onDone: () => void;
-  onCancel: () => void;
-  hidden: boolean;
-}) {
-  return (
-    <View
-      style={styles.bar}
-      accessibilityElementsHidden={hidden}
-      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-    >
-      <View style={styles.title} pointerEvents="none">
-        <BarWords size={17} weight="bold" accessible accessibilityRole="header">
-          {W.editor}
-        </BarWords>
-      </View>
-      <Pressable
-        onPress={onCancel}
-        style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={W.cancel}
-        testID="demo.coverEditor.editor.cancel"
-      >
-        <BarWords size={17} ink={tokens.colorAccent}>
-          {W.cancel}
-        </BarWords>
-      </Pressable>
-      <Pressable
-        onPress={onDone}
-        disabled={!live || sending}
-        style={({ pressed }) => [styles.doneTarget, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={sending ? W.uploading : W.done}
-        accessibilityState={{ disabled: !live || sending, busy: sending }}
-        testID="demo.coverEditor.editor.done"
-      >
-        <View style={[styles.done, live && !sending ? jewelled('violet', 12) : styles.doneOff]}>
-          {sending ? (
-            <TurningMark side={16} />
-          ) : (
-            <BarWords
-              size={15}
-              weight="semibold"
-              ink={live ? tokens.colorInkOnDark : tokens.colorInkSecondary}
-            >
-              {W.done}
-            </BarWords>
-          )}
-        </View>
-      </Pressable>
     </View>
   );
 }
@@ -713,33 +651,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   rests: { opacity: 0.5 },
   pressed: { opacity: 0.6 },
-  bar: {
-    height: LAYER_BAR,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SIDE,
-    backgroundColor: LOOK.page,
-  },
-  title: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancel: { minHeight: tokens.sizeHit, justifyContent: 'center' },
-  doneTarget: { height: tokens.sizeHit, justifyContent: 'center' },
-  done: {
-    width: DONE_ACROSS,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-  },
-  doneOff: { backgroundColor: LOOK.soft },
   stage: { overflow: 'hidden', backgroundColor: tokens.colorInk },
   veil: { position: 'absolute', backgroundColor: LOOK.veil },
   frame: { position: 'absolute', borderWidth: 2, borderColor: '#FFFFFF' },
