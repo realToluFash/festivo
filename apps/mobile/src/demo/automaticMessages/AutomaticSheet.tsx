@@ -35,7 +35,8 @@ export function AutomaticSheet({
   testID: string;
 }) {
   const { t } = useWords();
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
   const stacked = useStacked();
   const { top, bottom } = useSafeAreaInsets();
   const heading = useArrival(false);
@@ -63,14 +64,14 @@ export function AutomaticSheet({
       <LayerBody
         {...(body == null ? {} : { handle: body })}
         foot={(phone ? Math.max(bottom - 6, 0) : 0) + FOOT}
-        hugs={!tall}
+        hugs={!tall || layout === 'portrait'}
         startsAtEnd={startsAtEnd}
         onMore={setMore}
         testID={`${testID}.body`}
       >
         <View style={styles.inside}>{children}</View>
       </LayerBody>
-      {more && <MoreFade on="page" />}
+      <MoreFade on="page" shown={more} />
     </Over>
   );
 }

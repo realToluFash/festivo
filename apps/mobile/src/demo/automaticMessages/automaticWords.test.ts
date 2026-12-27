@@ -172,6 +172,7 @@ describe('what a screen reader hears', () => {
       'Preview, Reminders to answer',
       'Preview, Before you come',
     ]);
+    expect(sentWords(speechIn('en'), { day: DAY, reached: 65, total: 66 })).toContain('65 guests');
     expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 63)]).toEqual([
       'Channels, Reminders to answer, 61 sends waiting',
       'Channels, Before you come, 63 sends waiting',

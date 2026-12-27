@@ -9,10 +9,11 @@ import type { TextHandle } from '../components/Text.tsx';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { type Cut, TURNED_MS, cutFrom, placeLeft } from './turnedPlace.ts';
 
 const DISMISS_PULL = 90;
 const PULLS_FROM = 8;
-export const TURNED_MS = 600;
+export { TURNED_MS };
 
 export function hiddenBehind(covered: boolean) {
   return {
@@ -72,14 +73,16 @@ export function usePullToClose(rise: Animated.Value, on: boolean, onClose: () =>
 function usePlaceByLayout(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
-): { laidOut: () => void; touched: () => void } {
+): { laidOut: () => void; touched: () => void; scrolledIn: (room: number) => void } {
   const layout = useShellLayout();
+  const room = useRef<number | null>(null);
+  const cut = useRef<Cut | null>(null);
   const left = useRef(new Map<string, number>());
   const back = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const places = left.current;
-    const now = () => offset.current;
+    const now = () => placeLeft(offset.current, cut.current, Date.now());
     back.current = places.get(layout) ?? null;
     const landed = setTimeout(() => {
       back.current = null;
@@ -88,6 +91,7 @@ function usePlaceByLayout(
     return () => {
       clearTimeout(landed);
       places.set(layout, now());
+      cut.current = null;
     };
   }, [layout, offset]);
 
@@ -98,7 +102,13 @@ function usePlaceByLayout(
     },
     touched: () => {
       back.current = null;
+      cut.current = null;
       left.current.clear();
+    },
+    scrolledIn: (height) => {
+      if (room.current != null && room.current !== height)
+        cut.current = cutFrom(offset.current, cut.current, Date.now());
+      room.current = height;
     },
   };
 }
@@ -132,8 +142,13 @@ export function useLayerScroll(
       screenScroll.resized.forEach((follow) => follow());
     },
     handlers: {
-      onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
-        offset.current = event.nativeEvent.contentOffset.y;
+      onScroll: ({
+        nativeEvent: { contentOffset, layoutMeasurement },
+      }: {
+        nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+      }) => {
+        place.scrolledIn(layoutMeasurement.height);
+        offset.current = contentOffset.y;
         sight.scrolled();
         screenScroll.scrolled.forEach((landed) => landed(offset.current));
         onScrolled?.(offset.current);

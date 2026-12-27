@@ -21,7 +21,9 @@ interface ScrollProps {
   testID: string;
   onLayout: (event: { nativeEvent: { layout: { y: number; height: number } } }) => void;
   onContentSizeChange: (width: number, height: number) => void;
-  onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
+  onScroll: (event: {
+    nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+  }) => void;
   onTouchStart: () => void;
 }
 
@@ -218,7 +220,7 @@ const laidOut = (room: number, content: number) =>
 const scrolledBy = (y: number) =>
   act(() => {
     body().onTouchStart();
-    body().onScroll({ nativeEvent: { contentOffset: { y } } });
+    body().onScroll({ nativeEvent: { contentOffset: { y }, layoutMeasurement: { height: 600 } } });
   });
 const type = (words: string) =>
   act(() => {
@@ -259,7 +261,11 @@ describe('naming an audience at the largest text', () => {
     press(SAVE_THIS);
     expect(inList('name')).toBe(true);
     laidOut(700, 1400);
-    act(() => body().onScroll({ nativeEvent: { contentOffset: { y: 700 } } }));
+    act(() =>
+      body().onScroll({
+        nativeEvent: { contentOffset: { y: 700 }, layoutMeasurement: { height: 600 } },
+      }),
+    );
     expect(window.scrolledTo).toEqual([]);
 
     press('cancel');

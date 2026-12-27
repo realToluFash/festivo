@@ -19,7 +19,14 @@ import {
   summaryOf,
   warningsOf,
 } from './automaticPaid.ts';
-import { type Paid, type Setup, aheadOf, channelsTo, waitingOf } from './automaticRules.ts';
+import {
+  type Paid,
+  type Setup,
+  aheadOf,
+  channelsTo,
+  offQuestion,
+  waitingOf,
+} from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -121,6 +128,33 @@ describe('Channels', () => {
       expect(texts).toHaveLength(guest.mobile ? 1 : 0);
       if (guest.mobile) expect(texts).toEqual([guest.whatsApp ? 'whatsapp' : 'sms']);
     }
+  });
+});
+
+describe('Before you come', () => {
+  const counts = (of: Setup) => [
+    waitingOf(of, 'before'),
+    cardOf(of, 'before').next?.count,
+    offQuestion(of, 'before')?.sends[0]?.count,
+    aheadOf(of, 'before')[0]?.sends.length,
+  ];
+
+  it('counts the guests it can reach, 63 of the 64 who are coming', () => {
+    expect(GUESTS.filter(({ standing }) => standing === 'coming')).toHaveLength(64);
+    expect(counts(BASE)).toEqual([63, 63, 63, 63]);
+    expect(summaryOf(BASE, 'before').line).toEqual({ kind: 'next', day: '2026-11-04', count: 63 });
+  });
+
+  it('counts a guest only a text can reach while the text option is on (board 34)', () => {
+    const live = startLive(setup('before-text-alone'));
+    const off = settle(press(live, 'beforeTexts'), 'beforeTexts');
+
+    expect(counts(live.setup)).toEqual([63, 63, 63, 63]);
+    expect(counts(off.setup)).toEqual([62, 62, 62, 62]);
+    expect(counts(settle(press(off, 'beforeTexts'), 'beforeTexts').setup)).toEqual([
+      63, 63, 63, 63,
+    ]);
+    expect(figureOf(estimateOf(off.setup, 'beforeTexts'))).toBe(58);
   });
 });
 
