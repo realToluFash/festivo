@@ -57,6 +57,13 @@ export function unsyncedOf(value: string | undefined): number {
 export const NOW_AT = '18:41';
 export const OFFLINE_SINCE = '18:31';
 
+export const UPRIGHT_FINDER = 340;
+
+/** The viewfinder under a stacked top: whole on an iPad mini, and smaller in a shorter window, so the strip above it never reaches it. */
+export function stackedFinder(height: number): number {
+  return Math.min(UPRIGHT_FINDER, Math.round(height * 0.3));
+}
+
 export interface Scanned {
   key: string;
   name: string;
