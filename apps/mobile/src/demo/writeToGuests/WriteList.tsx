@@ -39,7 +39,7 @@ import { AUTOMATIC } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
-const CHOSEN = '#F7F5FE';
+const CHOSEN = tokens.colorRowSelected;
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
