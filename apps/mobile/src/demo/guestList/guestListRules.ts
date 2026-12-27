@@ -340,7 +340,11 @@ export const STARTS: Record<StateKey, Start> = {
   top: START,
   scrolled: { ...START, at: 'Ifeanyi Obi', opened: ['Inês Duarte', 'Jamal Idris'] },
   end: { ...START, atEnd: true },
-  between: { ...START, at: 'Zainab Bello' },
+  between: {
+    ...START,
+    at: 'Zainab Bello',
+    opened: ['Chief Mrs Folasade Okonkwo-Williams'],
+  },
   found: { ...START, typed: 'nwosu' },
   companion: { ...START, typed: 'adanna' },
   filter: { ...START, menuOpen: true },
