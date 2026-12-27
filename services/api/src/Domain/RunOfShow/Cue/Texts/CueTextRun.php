@@ -216,13 +216,13 @@ final readonly class CueTextRun
     }
 
     /**
-     * A queued text waiting for credits (sc-201663) is too late once its cue has started, been skipped or left the name.
+     * A queued text waiting for credits (sc-201663) gives its cue's start as it moves, until the cue starts, is skipped or leaves the name.
      *
      * @param array{item: ScheduleItem, startsAt: DateTimeImmutable, running: bool}|null $cue
      */
     private function follow(CueText $text, ?array $cue, DateTimeImmutable $now): void
     {
-        if ($this->cueTextQueue->startsAt($text, null === $cue || $cue['running'] ? $now->modify('-1 second') : $cue['startsAt'], $now)) {
+        if (null !== $cue && !$cue['running'] && $this->cueTextQueue->startsAt($text, $cue['startsAt'], $now)) {
             $text->startMoved();
         }
     }

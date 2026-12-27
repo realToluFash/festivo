@@ -12,9 +12,9 @@ interface SetAsideBeforeInterface extends UsageLineInterface
     /**
      * @param array<string, mixed> $payload
      *
-     * @return DateTimeImmutable after which it is too late to send
+     * @return bool whether what it was for has begun or been called off by now, so it waits for credits no longer
      */
-    public function goesBy(array $payload): DateTimeImmutable;
+    public function isTooLate(array $payload, DateTimeImmutable $now): bool;
 
     /**
      * @param array<string, mixed> $payload

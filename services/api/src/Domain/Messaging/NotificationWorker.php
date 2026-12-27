@@ -773,10 +773,17 @@ final class NotificationWorker implements StopsReleasedInterface
         $setAside = \is_string($row['usage_reservation_id'] ?? null) ? Uuid::fromString($row['usage_reservation_id']) : null;
 
         if (null !== $setAside && $type instanceof SetAsideBeforeInterface && $this->usageMeter->isUnfunded($setAside)) {
-            $this->unfunded($id, $type, $row);
+            $this->unfunded($id);
             $setAside = null;
         }
 
+        if (null === $setAside && $type instanceof SetAsideBeforeInterface && $type->isTooLate(self::dict($row['payload']), $now)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
+
+            return;
+        }
+
+        $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
         $needsCredits = $type->isGuestMessage() || $type instanceof PaidTextInterface || ($type instanceof SetAsideBeforeInterface && null === $setAside);
 
         if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $needsCredits && null !== $organisation) {
@@ -805,8 +812,6 @@ final class NotificationWorker implements StopsReleasedInterface
                 default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress, $type instanceof GuestMessageNotice && $type->goesAtOnce(self::dict($row['payload']), $recipient->id, $now)),
             };
 
-            $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
-
             if (null !== $morning) {
                 $forecast = $this->usageMeter->forecast($organisation, [$use]);
 
@@ -827,13 +832,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
 
                 if (!$subsidised) {
-                    if ($type instanceof WhatsAppTapNotice) {
-                        $type->markTapRead(self::dict($row['payload']));
-                    }
-
-                    $waits
-                        ? $this->waitForCredits($id, $row, $now)
-                        : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+                    $this->withoutCredits($id, $type, $row, $waits, $now);
 
                     return;
                 }
@@ -853,8 +852,8 @@ final class NotificationWorker implements StopsReleasedInterface
         // A paid message goes only on credits still set aside for it (sc-127811).
         if (null !== $hold && !$this->usageMeter->handOff($hold)) {
             if ($this->usageMeter->isUnfunded($hold)) {
-                $this->unfunded($id, $type, $row);
-                $this->waitForCredits($id, $row, $now);
+                $this->unfunded($id);
+                $this->withoutCredits($id, $type, $row, $waits, $now);
                 $this->release($collapsed);
 
                 return;
@@ -1056,6 +1055,18 @@ final class NotificationWorker implements StopsReleasedInterface
         }
     }
 
+    /** @param array<string, mixed> $row */
+    private function withoutCredits(string $id, NotificationTypeInterface $type, array $row, bool $waits, DateTimeImmutable $now): void
+    {
+        if ($type instanceof WhatsAppTapNotice) {
+            $type->markTapRead(self::dict($row['payload']));
+        }
+
+        $waits
+            ? $this->waitForCredits($id, $row, $now)
+            : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+    }
+
     /**
      * The credits do not cover it now: it waits and is tried again at the next whole minute, with everything else waiting for credits, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
@@ -1089,25 +1100,16 @@ final class NotificationWorker implements StopsReleasedInterface
         }
     }
 
-    /**
-     * A refund or a reversal took back the credits set aside for it (sc-201663): it needs others, and one set aside before it was queued goes no later than its moment.
-     *
-     * @param array<string, mixed> $row
-     */
-    private function unfunded(string $id, NotificationTypeInterface $type, array $row): void
+    /** A refund or a reversal took back the credits set aside for it (sc-201663): it needs others. */
+    private function unfunded(string $id): void
     {
-        $by = $type instanceof SetAsideBeforeInterface ? $type->goesBy(self::dict($row['payload'])) : null;
-        $this->connection->executeStatement(
-            'UPDATE notification_deliveries SET usage_reservation_id = NULL, send_by = COALESCE(:by, send_by) WHERE id = :id',
-            ['by' => $by?->setTimezone(new DateTimeZone('UTC')), 'id' => $id],
-            ['by' => Types::DATETIME_IMMUTABLE],
-        );
+        $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL, waited_for_credits = TRUE WHERE id = :id', ['id' => $id]);
     }
 
     /** @param array<string, mixed> $row */
     private function creditsWaitExpired(array $row, DateTimeImmutable $now): bool
     {
-        // It has its own moment to go by, which can be after its event starts.
+        // It has its own end to the wait, which can be after its event starts.
         if ($this->notificationRegistry->type(Type\string()->coerce($row['type'])) instanceof SetAsideBeforeInterface) {
             return false;
         }

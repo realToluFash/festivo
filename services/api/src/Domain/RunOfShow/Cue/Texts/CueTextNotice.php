@@ -15,6 +15,7 @@ use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\RunOfShow\Cue\OwnerCues;
 use App\Domain\RunOfShow\EventLinks;
 use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\EventLink;
@@ -33,6 +34,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -50,6 +52,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface, NamesPe
         private ScheduleItemRepository $scheduleItemRepository,
         private EventLinkRepository $eventLinkRepository,
         private EventLinks $eventLinks,
+        private OwnerCues $ownerCues,
         private TranslatorInterface $translator,
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
@@ -147,9 +150,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface, NamesPe
         return UsageLine::Cues;
     }
 
-    public function goesBy(array $payload): DateTimeImmutable
+    public function isTooLate(array $payload, DateTimeImmutable $now): bool
     {
-        return new DateTimeImmutable(Type\string()->coerce($payload['startsAt']));
+        $link = $this->link($payload);
+
+        return null === $link || !Iter\any($this->ownerCues->of($link, $now), static fn (array $cue): bool => !$cue['running'] && $cue['item']->getId()->toRfc4122() === $payload['itemId']);
     }
 
     public function waitingAs(array $payload): array

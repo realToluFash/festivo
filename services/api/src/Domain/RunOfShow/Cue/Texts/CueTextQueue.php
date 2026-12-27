@@ -115,7 +115,6 @@ final readonly class CueTextQueue
      */
     public function waiting(CueTextNumber $number): array
     {
-        // Only a queued text whose credits were taken has a time to go by.
         $rows = Type\vec(Type\shape(['id' => Type\string(), 'queued' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT t.id, d.id IS NOT NULL AS queued
@@ -123,7 +122,7 @@ final readonly class CueTextQueue
                 LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
                 LEFT JOIN usage_reservations r ON r.id = COALESCE(t.hold, d.usage_reservation_id)
                 WHERE t.number_id = :number
-                  AND (r.unfunded_at IS NOT NULL OR d.send_by IS NOT NULL)
+                  AND (r.unfunded_at IS NOT NULL OR d.waited_for_credits)
                   AND (d.id IS NULL OR d.status IN (:unsent))
                 SQL,
             [
@@ -137,28 +136,23 @@ final readonly class CueTextQueue
         return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['id'], $row['queued']]));
     }
 
-    /** A queued text still waiting for credits gives its cue's expected start as it now stands, and goes no later. False once the worker has it, or it is over. */
+    /** A queued text still waiting for credits gives its cue's expected start as it now stands. False once the worker has it, or it is over. */
     public function startsAt(CueText $text, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
     {
-        return $this->connection->transactional(function () use ($text, $startsAt, $now): bool {
-            $named = ['type' => CueTextNotice::NAME, 'text' => $text->getId()->toRfc4122()];
-            $moved = $this->connection->executeStatement(
-                'UPDATE notification_deliveries SET send_by = :by WHERE type = :type AND source_id = :text AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)',
-                [...$named, 'by' => $startsAt->setTimezone(new DateTimeZone('UTC')), 'pending' => NotificationDeliveryStatus::Pending->value, 'now' => $now],
-                ['by' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
-            );
-
-            if (0 === $moved) {
-                return false;
-            }
-
-            $this->connection->executeStatement(
-                "UPDATE scheduled_notifications SET payload = jsonb_set(payload, '{startsAt}', to_jsonb(CAST(:startsAt AS text))) WHERE type = :type AND source_id = :text",
-                [...$named, 'startsAt' => $startsAt->format(\DATE_ATOM)],
-            );
-
-            return true;
-        });
+        return 0 < $this->connection->executeStatement(
+            <<<'SQL'
+                WITH waiting AS (
+                    SELECT scheduled_notification_id FROM notification_deliveries
+                    WHERE type = :type AND source_id = :text AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
+                    FOR UPDATE
+                )
+                UPDATE scheduled_notifications s
+                SET payload = jsonb_set(s.payload, '{startsAt}', to_jsonb(CAST(:startsAt AS text)))
+                FROM waiting WHERE s.id = waiting.scheduled_notification_id
+                SQL,
+            ['type' => CueTextNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value, 'now' => $now, 'startsAt' => $startsAt->format(\DATE_ATOM)],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        );
     }
 
     private function insert(string $type, CueText $text, ?Uuid $hold, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now, ?DateTimeImmutable $sendBy): void

@@ -386,12 +386,14 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   for a reinstated payment: what its reversal took, less what a refund still covers.
 - **Holds.** A message handed to its channel, and an assistant draft under way, keep their credits.
   A message not yet handed over loses its hold when the balance no longer covers it, the last set
-  aside first (`usage_reservations.unfunded_at`), and waits for credits like any other. The hand-off
-  and the taking back both hold the account's row, so one goes first.
+  aside first (`usage_reservations.unfunded_at`), and waits for credits like any other; a type that
+  never waits, such as a clock-out reminder, is Not sent at once. The hand-off and the taking back
+  both hold the account's row, so one goes first.
 - **A cue text** has its credits set aside when its owner turns texts on, days before it goes. One
   that loses them goes by its cue, not by the event (`SetAsideBeforeInterface`): it keeps up with a
-  start that moves, and is too late once the cue starts. `CueTextRun`, every minute, sets it aside
-  again as soon as the balance covers it, the soonest cue first, and it then goes at its usual time.
+  start that moves or runs late, and is too late once the cue has started, been skipped or changed
+  hands. `CueTextRun`, every minute, sets it aside again as soon as the balance covers it, the
+  soonest cue first, and it then goes at its usual time.
   The cue page says `waiting` meanwhile. From its usual time it is in `messages/waiting` and the
   event's count too, by the cue owner's name and the cue's title. The guest replies email counts
   guests only.
