@@ -34,6 +34,7 @@ import {
   SOPHIE,
   detailsOf,
 } from './guestPageSample.ts';
+import { STARTS, standsOf } from './guestPageStates.ts';
 
 const guest = (name: string, draft = false): GuestDetails => {
   const listed = named(name, LISTED);
@@ -287,6 +288,14 @@ describe('a change that did not go through', () => {
     expect(unmarkFailure(menuOf(guest(EMEKA), MANAGER))).toEqual(['stillInvited', 'selectAgain']);
     expect(unmarkFailure(menuOf(guest(EMEKA), PAUSED))).toEqual(['stillInvited', 'selectAgain']);
     expect(unmarkFailure(menuOf(guest(INES), MANAGER))).toEqual(['stillInvited']);
+  });
+
+  it('has a state where the guest is still invited and the menu’s row has gone', () => {
+    const start = STARTS['not-saved-no-retry'];
+    const sent = start.told(guest(start.guest));
+
+    expect(shownReply(sent)).toBe('noReply');
+    expect(unmarkFailure(menuOf(sent, standsOf(start)))).toEqual(['stillInvited']);
   });
 });
 

@@ -40,6 +40,7 @@ export const STATE_KEYS = [
   'offline',
   'saved',
   'not-saved',
+  'not-saved-no-retry',
   'paused',
   'larger-text',
   'larger-text-long-name',
@@ -136,6 +137,10 @@ const reopenedByHost = (guest: GuestDetails): GuestDetails => ({
   ...guest,
   repliesReopened: { by: HOST, at: AFTER_CLOSE },
 });
+const invitedBySoirely = (guest: GuestDetails): GuestDetails => ({
+  ...guest,
+  invitation: { at: TODAY, how: 'soirelyMessage', by: null },
+});
 const relinkedToday = (guest: GuestDetails): GuestDetails => ({
   ...guest,
   linkReplacement: { at: TODAY, notice: 'unsent' },
@@ -164,6 +169,7 @@ export const STARTS: Record<StateKey, PageStart> = {
   offline: on(INES, { offlineAsOf: '09:36' }),
   saved: on(INES, { said: 'saved' }),
   'not-saved': on(EMEKA, { said: 'unmarkFailed' }),
+  'not-saved-no-retry': on(EMEKA, { said: 'unmarkFailed', told: invitedBySoirely }),
   paused: on(EMEKA, { phase: 'paused' }),
   'larger-text': on(INES, { largerText: true }),
   'larger-text-long-name': on(FOLASADE, { largerText: true }),

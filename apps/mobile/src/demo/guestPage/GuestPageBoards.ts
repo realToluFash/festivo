@@ -62,6 +62,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A change did not go through',
     'Mark as not invited was refused; the same action works the second time (board 22)',
   ],
+  'not-saved-no-retry': [
+    'A change did not go through, and cannot be tried again',
+    'Soirely has since sent the invitation, so the menu has no Mark as not invited and the notice does not name it',
+  ],
   paused: ['While the event is paused', 'No Record a reply and no link to copy (board 23)'],
   'larger-text': ['Larger text', 'Board 24'],
   'larger-text-long-name': ['Larger text, a long name', 'Board 25'],
