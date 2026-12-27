@@ -10,6 +10,7 @@ import {
   choicesMade,
   readList,
   settled,
+  undoTable,
 } from './seatList.ts';
 import { LISTS, doneWords, exampleUi, listStart, worldIn } from './seatListSample.ts';
 
@@ -98,7 +99,7 @@ describe('lines left out', () => {
     expect(left(LISTS.header, wedding, { header: OUT })).toEqual(['Name · Table']);
     expect(left(LISTS.twice, wedding, { twice: { lucia: OUT } })).toEqual(['Lucía Ortega']);
     const zoe = wedding.people.find((one) => one.name === 'Zoe Martin')?.id ?? '';
-    expect(left(LISTS.moves, wedding, { out: { [zoe]: { from: '', given: 't10' } } })).toEqual([
+    expect(left(LISTS.moves, wedding, { out: { [zoe]: { from: [], given: 't10' } } })).toEqual([
       'Yusuf Danjuma',
       'Zoe Martin',
     ]);
@@ -236,9 +237,24 @@ describe('the check', () => {
     const full = check(LISTS.over, wedding);
     expect(full.issues).toMatchObject([{ kind: 'over', over: 2, open: true }]);
     const fixed = check(LISTS.over, wedding, {
-      out: { lucia: { from: 't9', given: 't9' }, tomas: { from: 't9', given: 't9' } },
+      out: { lucia: { from: ['t9'], given: 't9' }, tomas: { from: ['t9'], given: 't9' } },
     });
     expect(fixed.issues).toMatchObject([{ kind: 'over', open: false }]);
+  });
+
+  it('puts someone moved twice, then left out, back at the table undone', () => {
+    const lucia = { from: ['t9', 't1'], given: 't9' };
+    const choices = {
+      ...NO_CHOICES,
+      out: { lucia: { from: [], given: 't9' } },
+      move: { lucia: { ...lucia, to: 't10' } },
+    };
+
+    expect(undoTable(choices, 't1')).toMatchObject({
+      out: {},
+      move: { lucia: { from: ['t9'], given: 't9', to: 't1' } },
+    });
+    expect(undoTable(choices, 't9')).toEqual(NO_CHOICES);
   });
 
   it('counts the choices made', () => {
@@ -250,7 +266,7 @@ describe('the check', () => {
 });
 
 describe('the last choice made', () => {
-  const lucia = { from: 't9', given: 't9' };
+  const lucia = { from: ['t9'], given: 't9' };
   const off = {
     moved: { move: { lucia: { ...lucia, to: 't8' } } },
     'left out': { out: { lucia } },
@@ -368,7 +384,7 @@ describe('the last choice made', () => {
     const rd = line(text, wedding, 'R D');
     const first = {
       head: { 'c:mesa 9': 't9' },
-      move: { [rui]: { from: 't9', given: 'with t9', to: 't8' } },
+      move: { [rui]: { from: ['t9'], given: 'with t9', to: 't8' } },
     };
 
     it('brings them along with their guest', () => {

@@ -170,7 +170,7 @@ describe('the plan changed since the review', () => {
       {
         ...NO_CHOICES,
         person: { l1: zoe, l2: OUT, l3: 'tomas' },
-        out: { [zoe]: { from: '', given: 't10' }, tomas: { from: 't9', given: 't9' } },
+        out: { [zoe]: { from: [], given: 't10' }, tomas: { from: ['t9'], given: 't9' } },
       },
       was,
       now,
@@ -178,7 +178,7 @@ describe('the plan changed since the review', () => {
 
     expect(idIn(now, 'Zoe Martin')).not.toBe(zoe);
     expect(kept.person).toEqual({ l1: idIn(now, 'Zoe Martin'), l2: OUT });
-    expect(kept.out).toEqual({ [idIn(now, 'Zoe Martin')]: { from: '', given: 't10' } });
+    expect(kept.out).toEqual({ [idIn(now, 'Zoe Martin')]: { from: [], given: 't10' } });
   });
 });
 

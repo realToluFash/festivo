@@ -228,8 +228,8 @@ export function boxWrong(read: ListRead): BoxWrong | null {
 }
 
 interface Off {
-  /** The full table they were taken off, or empty when they only stay where they are. */
-  from: string;
+  /** The full tables they were taken off, first to last; empty when they only stay where they are. */
+  from: readonly string[];
   given: string | null;
 }
 
@@ -291,7 +291,8 @@ export type HeadingIssue = Base & { kind: 'heading' | 'same' | 'before'; head: H
 export type NameIssue = Base & { kind: 'nobody' | 'shared'; name: Named };
 export type TwiceIssue = Base & { kind: 'twice'; pid: string; tables: readonly string[] };
 export type OverIssue = Base & { kind: 'over'; table: string; over: number };
-export type Issue = (Base & { kind: 'header' }) | HeadingIssue | NameIssue | TwiceIssue | OverIssue;
+export type HeaderIssue = Base & { kind: 'header'; line: NameLine };
+export type Issue = HeaderIssue | HeadingIssue | NameIssue | TwiceIssue | OverIssue;
 
 export interface LeftOut {
   key: string;
@@ -372,7 +373,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   const tables = new Map(world.tables.map((table) => [table.id, table]));
   const heads = new Map<string, Heading>();
   const names: Named[] = [];
-  const order: ({ head: Heading } | { name: Named } | { headerNo: number })[] = [];
+  const order: ({ head: Heading } | { name: Named } | { header: NameLine })[] = [];
   const headAt = (key: string, make: () => Omit<Heading, 'key' | 'names'>): Heading => {
     const was = heads.get(key);
 
@@ -385,10 +386,8 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   let current: string | null = null;
 
   for (const line of read.lines) {
-    if (line.header && choices.header !== 'person') {
-      if (line.kind === 'name') order.push({ headerNo: line.no });
-      continue;
-    }
+    if (line.header && line.kind === 'name') order.unshift({ header: line });
+    if (line.header && choices.header !== 'person') continue;
     if (line.kind === 'head' || choices.asHead[line.id] === true) {
       const key = line.kind === 'head' ? line.key : headKey(line.written);
 
@@ -546,8 +545,15 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   const asked = new Set<string>();
 
   for (const one of order) {
-    if ('headerNo' in one) {
-      issues.push({ kind: 'header', id: 'header', no: one.headerNo, open: choices.header == null });
+    if ('header' in one) {
+      const { header: line } = one;
+      issues.push({
+        kind: 'header',
+        id: 'header',
+        no: line.no,
+        open: choices.header == null,
+        line,
+      });
     } else if ('head' in one) {
       const { head } = one;
       if (head.tables.length === 1) continue;
@@ -583,9 +589,10 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       }
     }
   }
-  const takenOff = new Set(
-    [...Object.values(choices.out), ...Object.values(choices.move)].map((one) => one.from),
-  );
+  const takenOff = new Set([
+    ...Object.values(choices.out).flatMap((one) => one.from),
+    ...Object.values(choices.move).flatMap((one) => one.from.filter((id) => id !== one.to)),
+  ]);
   for (const table of world.tables) {
     const { need, cap } = room.get(table.id) ?? { need: 0, cap: 0 };
     const adds = changed.some((pid) => places.get(pid)?.to === table.id);
@@ -630,6 +637,68 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     listed,
     given: new Map([...given, ...follows]),
     usedTables: [...new Set(changed.map((pid) => places.get(pid)?.to ?? ''))],
+  };
+}
+
+const chosenOff = (choices: Choices, table: string): string[] => [
+  ...new Set([
+    ...Object.keys(choices.out).filter((pid) => choices.out[pid]?.from.includes(table)),
+    ...Object.keys(choices.move).filter((pid) => {
+      const move = choices.move[pid];
+      return move != null && move.to !== table && move.from.includes(table);
+    }),
+  ]),
+];
+
+/** Everyone who left a full table, with the companions who went along. */
+export function peopleOff(check: Check, choices: Choices, table: string): string[] {
+  const off = new Set(chosenOff(choices, table));
+
+  for (const { id, host, reply } of check.people.values())
+    if (
+      host != null &&
+      off.has(host) &&
+      reply !== 'notComing' &&
+      check.given.get(id)?.startsWith('with ') === true &&
+      check.places.get(id)?.to !== table
+    )
+      off.add(id);
+  return [...off];
+}
+
+export function offTable(choices: Choices, pid: string, table: string): readonly string[] {
+  const from = choices.move[pid]?.from ?? [];
+  return from.includes(table) ? from : [...from, table];
+}
+
+/** Puts these people back at a table they were taken off: the one the list gives them, or a later one they were moved to. */
+export function putBack(choices: Choices, pids: readonly string[], table: string): Choices {
+  const move = { ...without(choices.move, pids) };
+
+  for (const pid of pids) {
+    const off = [choices.out[pid], choices.move[pid]].find((one) => one?.from.includes(table));
+    const before = off?.from.slice(0, off.from.indexOf(table)) ?? [];
+    if (off != null && before.length > 0) move[pid] = { from: before, given: off.given, to: table };
+  }
+  return { ...choices, out: without(choices.out, pids), move };
+}
+
+export function undoTable(choices: Choices, table: string): Choices {
+  return putBack(choices, chosenOff(choices, table), table);
+}
+
+/** Asks about the column heading row again, dropping what was chosen for the heading and name it became. */
+export function askHeaderAgain(choices: Choices, line: NameLine, check: Check): Choices {
+  const keys = [...check.heads.values()]
+    .filter((head) => head.key === line.head || head.from === line.id)
+    .map((head) => head.key);
+
+  return {
+    ...choices,
+    header: null,
+    head: without(choices.head, keys),
+    person: without(choices.person, [line.id]),
+    asHead: without(choices.asHead, [line.id]),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   BEFORE,
   type Check,
   type Choices,
+  type HeaderIssue,
   type HeadingIssue,
   type Issue,
   type LeftOut,
@@ -14,8 +15,13 @@ import {
   OUT,
   type OverIssue,
   type TwiceIssue,
+  askHeaderAgain,
+  offTable,
+  peopleOff,
   peopleUnder,
   plain,
+  putBack,
+  undoTable,
   without,
 } from './seatList.ts';
 import { brokenByList, seatedFromList } from './seatListPlan.ts';
@@ -401,20 +407,20 @@ function Card({
   }
 }
 
-function HeaderCard({ on, issue }: { on: Checking; issue: Issue }) {
-  const { L, choices, onSettle } = on;
+function HeaderCard({ on, issue }: { on: Checking; issue: HeaderIssue }) {
+  const { L, check, choices, onSettle } = on;
   const W = L.words;
   const title = quoted(on.header ?? '');
 
   return (
     <Frame on={on} issue={issue} title={title} why={W.headerT}>
-      {choices.header === OUT ? (
+      {choices.header != null ? (
         <Settled
           on={on}
           issue={issue}
           title={title}
-          words={W.outHeader}
-          onUndo={() => onSettle({ ...choices, header: null }, 'sl-header')}
+          words={choices.header === OUT ? W.outHeader : W.headerPerson}
+          onUndo={() => onSettle(askHeaderAgain(choices, issue.line, check), 'sl-header')}
         />
       ) : (
         <>
@@ -428,7 +434,9 @@ function HeaderCard({ on, issue }: { on: Checking; issue: Issue }) {
             <Fix
               words={W.headerPerson}
               about={title}
-              onPress={() => onSettle({ ...choices, header: 'person' }, 'sl-title')}
+              onPress={() =>
+                onSettle({ ...choices, header: 'person' }, 'sl-header-undo', `${W.headerPerson}.`)
+              }
             />
           </div>
         </>
@@ -689,9 +697,6 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
   const name = placeName(on, table);
   const added = check.changed.filter((pid) => check.places.get(pid)?.to === table);
   const rows = added.filter((pid) => !added.includes(check.places.get(pid)?.follows ?? ''));
-  const mine = (part: Readonly<Record<string, { from: string }>>) =>
-    Object.keys(part).filter((pid) => part[pid]?.from === table);
-  const fixed = mine(choices.out).length + mine(choices.move).length;
 
   if (!issue.open)
     return (
@@ -700,17 +705,8 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
           on={on}
           issue={issue}
           title={name}
-          words={L.many('overFixed', fixed)}
-          onUndo={() =>
-            onSettle(
-              {
-                ...choices,
-                out: without(choices.out, mine(choices.out)),
-                move: without(choices.move, mine(choices.move)),
-              },
-              `sl-${issue.id}`,
-            )
-          }
+          words={L.many('overFixed', peopleOff(check, choices, table).length)}
+          onUndo={() => onSettle(undoTable(choices, table), `sl-${issue.id}`)}
         />
       </Frame>
     );
@@ -750,7 +746,7 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
                       ...choices,
                       move: {
                         ...choices.move,
-                        [pid]: { from: table, given: givenTo(on, pid), to },
+                        [pid]: { from: offTable(choices, pid, table), given: givenTo(on, pid), to },
                       },
                     },
                     `sl-${issue.id}`,
@@ -765,7 +761,10 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
                   onSettle(
                     {
                       ...choices,
-                      out: { ...choices.out, [pid]: { from: table, given: givenTo(on, pid) } },
+                      out: {
+                        ...choices.out,
+                        [pid]: { from: offTable(choices, pid, table), given: givenTo(on, pid) },
+                      },
                       move: without(choices.move, [pid]),
                     },
                     `sl-${issue.id}`,
@@ -1025,7 +1024,7 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
             onSettle(
               {
                 ...choices,
-                out: { ...choices.out, [pid]: { from: '', given: givenTo(on, pid) } },
+                out: { ...choices.out, [pid]: { from: [], given: givenTo(on, pid) } },
               },
               `sl-left-out-${pid}`,
               W.outLine,
@@ -1089,11 +1088,10 @@ function LeftRow({ on, one }: { on: Checking; one: LeftOut }) {
     else if (pid != null && one.why === 'twice')
       onSettle({ ...choices, twice: without(choices.twice, [pid]) }, `sl-two${pid}`);
     else if (pid != null) {
-      const from = choices.out[pid]?.from ?? '';
-      onSettle(
-        { ...choices, out: without(choices.out, [pid]) },
-        from === '' ? `sl-move-${pid}` : `sl-over${from}`,
-      );
+      const last = choices.out[pid]?.from.at(-1);
+      if (last == null)
+        onSettle({ ...choices, out: without(choices.out, [pid]) }, `sl-move-${pid}`);
+      else onSettle(putBack(choices, [pid], last), `sl-over${last}`);
     }
   }
 

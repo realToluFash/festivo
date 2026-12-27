@@ -194,6 +194,51 @@ describe('the check', () => {
     expect(screen.getByText('2 people too many')).toBeTruthy();
   });
 
+  const moveTo = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(`Table for ${name}`), { target: { value } });
+  const card = (name: string) =>
+    within(
+      within(screen.getByRole('region', { name: /^Needs a look/u }))
+        .getByRole('heading', { name })
+        .closest('li') as HTMLElement,
+    );
+
+  it('counts the companion who goes along with a moved or left-out guest', async () => {
+    await open('/list');
+    paste('Table 9\nInês Duarte\nLucía Ortega\nTomás Ferreira');
+    moveTo('Inês Duarte', 't10');
+    expect(screen.getByText('2 people moved or left out.')).toBeTruthy();
+    press('Undo: Table 9');
+    press('Leave out: Inês Duarte');
+    expect(screen.getByText('2 people moved or left out.')).toBeTruthy();
+  });
+
+  it('keeps both full tables settled when people are moved on from the second', async () => {
+    await open('/list');
+    paste('Table 9\nInês Duarte\nRui Duarte\nLucía Ortega\nTomás Ferreira');
+    for (const table of ['t1', 't10'])
+      for (const name of ['Lucía Ortega', 'Tomás Ferreira']) moveTo(name, table);
+    expect(card('Table 9').getByText('2 people moved or left out.')).toBeTruthy();
+    expect(card('Table 1').getByText('2 people moved or left out.')).toBeTruthy();
+    press('Undo: Table 1');
+    expect(card('Table 1').getByText('2 people too many')).toBeTruthy();
+    expect(card('Table 9').getByText('2 people moved or left out.')).toBeTruthy();
+    press('Undo: Table 9');
+    expect(card('Table 9').getByText('2 people too many')).toBeTruthy();
+    expect(screen.queryByText('Settled')).toBeNull();
+  });
+
+  it('takes back “It is a person and a table” with what was chosen for them', async () => {
+    await open('/list?state=header');
+    press(/^It is a person and a table: /u);
+    expect(document.activeElement).toBe(button('Undo: “Name · Table”'));
+    press('Leave out: Name');
+    press('Undo: “Name · Table”');
+    expect(document.activeElement?.textContent).toBe('“Name · Table”');
+    press(/^It is a person and a table: /u);
+    expect(button('Leave out: Name')).toBeTruthy();
+  });
+
   it.each(['move', 'leave out'])(
     'seats a person where they were last put after a %s',
     async (how) => {
