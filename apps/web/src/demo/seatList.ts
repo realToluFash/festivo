@@ -75,7 +75,6 @@ export function plain(text: string): string {
     .toLowerCase();
 }
 
-/** sc-171839's cleaning: the message header, list marker, numbers, email and "+N" come off. */
 function clean(text: string): string {
   return readPastedGuestRows(text, COUNTRY)[0]?.name ?? '';
 }
@@ -306,7 +305,6 @@ export interface LeftOut {
 
 export interface Place {
   to: string;
-  /** The guest they sit with, when the list does not name them. */
   follows: string | null;
 }
 
@@ -650,7 +648,6 @@ const chosenOff = (choices: Choices, table: string): string[] => [
   ]),
 ];
 
-/** Everyone who left a full table, with the companions who went along. */
 export function peopleOff(check: Check, choices: Choices, table: string): string[] {
   const off = new Set(chosenOff(choices, table));
 
@@ -687,7 +684,6 @@ export function undoTable(choices: Choices, table: string): Choices {
   return putBack(choices, chosenOff(choices, table), table);
 }
 
-/** Asks about the column heading row again, dropping what was chosen for the heading and name it became. */
 export function askHeaderAgain(choices: Choices, line: NameLine, check: Check): Choices {
   const keys = [...check.heads.values()]
     .filter((head) => head.key === line.head || head.from === line.id)
