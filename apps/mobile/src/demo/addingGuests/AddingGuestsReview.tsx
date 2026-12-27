@@ -8,9 +8,17 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { Bar, type BodyHandle, Foot, Layer, LayerBody, useArrival } from './AddingGuestsLayer.tsx';
-import { Card, PillWords, WideButton } from './AddingGuestsParts.tsx';
+import {
+  Chevron,
+  Mark,
+  PillWords,
+  Words,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
+import { Card, WideButton } from './AddingGuestsParts.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
 import {
   type Judged,

@@ -6,6 +6,7 @@ import {
   failedReadKeepsPage,
   holdLeaving,
   keptEditing,
+  leaveInFront,
   leaveThen,
   leaveWithoutAsking,
 } from './leaveHeld.ts';
@@ -205,6 +206,73 @@ describe('one ask at a time (sc-82245)', () => {
 
     expect(dropped).toEqual(['dropped']);
     expect(went).toEqual(['/welcome']);
+  });
+});
+
+describe('a form over a draft held under it (sc-202199)', () => {
+  function heldTwice() {
+    const order: string[] = [];
+    const asked: (() => void)[] = [];
+    const hold = (name: string) =>
+      holdLeaving(
+        (go) => {
+          order.push(`${name} asked`);
+          asked.push(go);
+        },
+        () => order.push(`${name} dropped`),
+        () => order.push(`${name} closed`),
+      );
+
+    return { order, asked, releaseDraft: hold('draft'), releaseForm: hold('form') };
+  }
+
+  it('asks about the form in front, then the draft, before going', () => {
+    const { order, asked } = heldTwice();
+
+    leaveThen(() => order.push('went'), undefined, true);
+    asked[0]?.();
+    asked[1]?.();
+
+    expect(order).toEqual([
+      'form asked',
+      'form dropped',
+      'form closed',
+      'draft asked',
+      'draft dropped',
+      'went',
+    ]);
+  });
+
+  it('still holds the draft once the form in front lets go', () => {
+    const { order, releaseDraft, releaseForm } = heldTwice();
+
+    releaseForm();
+    leaveThen(() => order.push('went'));
+
+    expect(order).toEqual(['draft asked']);
+    releaseDraft();
+  });
+
+  it('asks nothing about the draft on the form’s own Cancel, changed or not', () => {
+    const { order, asked, releaseDraft } = heldTwice();
+
+    leaveInFront(false, () => order.push('unchanged form closed'));
+    leaveInFront(true, () => undefined);
+    asked[0]?.();
+
+    expect(order).toEqual(['unchanged form closed', 'form asked', 'form dropped', 'form closed']);
+    leaveThen(() => order.push('went'));
+    expect(order.at(-1)).toBe('draft asked');
+    releaseDraft();
+  });
+
+  it('lets every hold go when the session ends', () => {
+    const { order } = heldTwice();
+
+    leaveWithoutAsking();
+    leaveThen(() => order.push('went'));
+
+    expect(order).toEqual(['draft dropped', 'form dropped', 'went']);
   });
 });
 

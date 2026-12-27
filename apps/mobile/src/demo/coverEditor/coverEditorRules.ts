@@ -263,33 +263,42 @@ export function atPosition(photo: Photo, position: number): Framing {
   return held(photo, { zoom: 1, x: 0, y: (0.5 - position / 100) * reach(photo, 1).y * 2 });
 }
 
+/** The zoom the blurry line speaks of. In the column the line takes room from the photo and pushes the slider down, so it waits there until every finger has lifted. */
+export function zoomSpokenOf(
+  zoom: number,
+  { heldFrom, inColumn }: { heldFrom: number | null; inColumn: boolean },
+): number {
+  return inColumn && heldFrom != null ? heldFrom : zoom;
+}
+
 export type Device = 'phone' | 'side' | 'upright';
 
 export const LAYER_ACROSS = 720;
 export const LAYER_BAR = 56;
+export const PART_BAR = 55;
 export const DONE_LEAST = 72;
-export const DONE_SIDE = 16;
+export const PILL_SIDE = 16;
 
-export function doneAcross(word: number): number {
-  return Math.max(DONE_LEAST, word + 2 * DONE_SIDE);
+export function pillAcross(word: number, least = 0): number {
+  return Math.max(least, word + 2 * PILL_SIDE);
 }
 
-/** The app's focused header with Done's pill for its verb. `even` keeps the title at the bar's own middle, while it fits there on one line. */
+/** The app's focused header with a pill for its verb. `even` keeps the title at the bar's own middle, while it fits there on one line. */
 export function editorBar({
   width,
   cancel,
-  done,
+  pill,
   words,
   space,
 }: {
   width: number;
   cancel: number;
-  done: number;
+  pill: number;
   words: readonly number[];
   space: number;
 }): { form: HeaderForm; even: boolean } {
   const left = buttonWidth(cancel);
-  const verb = buttonWidth(done);
+  const verb = buttonWidth(pill);
   const wider = Math.max(left, verb);
   const { form } = headerForm({ width, lefts: [left], verb, words, space });
 

@@ -36,6 +36,8 @@ export interface Problem {
   correlationId?: string;
   violations?: Violation[];
   matchedFields?: unknown;
+  /** On `guest_already_listed`: who already has the name. */
+  guest?: unknown;
   /** On a menu Cost refused 422 (sc-100): the event's currency now, which a form opened before it changed shows as the field's prefix. */
   currency?: string;
   /** On a 429 that names its instant for the reader, such as "Sunday, Oct 18 at 17:09 WAT". */
