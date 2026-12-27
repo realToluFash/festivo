@@ -32,6 +32,7 @@ import {
   typedOf,
 } from './hoursWorked.ts';
 import { PanelFoot, When } from './JobsShiftsArea.tsx';
+import { SaveRefused } from './SaveRefused.tsx';
 import { PanelTop } from './StaffPanelTop.tsx';
 import { STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
@@ -556,10 +557,7 @@ function CorrectPanel({
           />
         </div>
         {refused ? (
-          <p className="mn-failed" role="alert">
-            <Glyph name="alert" size={17} weight={2.2} />
-            {t('staffErased.refused')}
-          </p>
+          <SaveRefused words={t('staffErased.refused')} />
         ) : (
           <p className="desk-help">{t('hours.keepsOriginal')}</p>
         )}

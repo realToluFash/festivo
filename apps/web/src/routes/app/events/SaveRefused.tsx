@@ -7,8 +7,14 @@ import { PanelTop } from './StaffPanelTop.tsx';
 
 export const SAVE_REFUSED = 'save-refused';
 
-/** A save from a page left open across the staffing erasure (sc-210538). It takes the place of the form's fields, so no name or pay stays in it. */
-export function SaveRefused({ takesFocus = true }: { takesFocus?: boolean }) {
+/** A save from a page left open across the staffing erasure (sc-210538). It takes the place of the form's fields, so no name or pay stays in it; Hours worked keeps its fields and says so in its own words. */
+export function SaveRefused({
+  words,
+  takesFocus = true,
+}: {
+  words?: string;
+  takesFocus?: boolean;
+}) {
   const { t } = useTranslation();
   const line = useRef<HTMLParagraphElement>(null);
   const handOver = useHandOver();
@@ -19,7 +25,7 @@ export function SaveRefused({ takesFocus = true }: { takesFocus?: boolean }) {
   return (
     <p ref={line} id={SAVE_REFUSED} className="mn-failed" role="alert" tabIndex={-1}>
       <Glyph name="alert" size={17} weight={2.2} />
-      {t('staffErased.notSaved')}
+      {words ?? t('staffErased.notSaved')}
     </p>
   );
 }
