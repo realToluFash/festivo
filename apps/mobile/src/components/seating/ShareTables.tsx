@@ -155,7 +155,7 @@ export function ShareTablesCard({
             importantForAccessibility="no-hide-descendants"
           >
             <Pill {...size} label={actWords} kind="off" onWidth={setAct} />
-            <Pill {...checkLook} onWidth={setCheck} />
+            <Pill {...checkLook} kind="off" onWidth={setCheck} />
           </View>
         </>
       )}

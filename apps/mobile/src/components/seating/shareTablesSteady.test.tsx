@@ -10,6 +10,7 @@ interface Drawn {
   style?: unknown;
   children?: ReactNode;
   testID?: string;
+  importantForAccessibility?: string;
   onLayout?: (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
 }
 
@@ -44,15 +45,33 @@ vi.mock('react-native', () => {
       if (props.testID != null) native.styles[props.testID] = flat(props.style);
       if (card) native.cards.push(flat(props.style).flexDirection);
       useLaid(props, card ? native.card : 0, native.faceHeight);
-      return <div data-testid={props.testID}>{props.children}</div>;
+      return (
+        <div
+          data-testid={props.testID}
+          data-hidden={props.importantForAccessibility === 'no-hide-descendants' || undefined}
+        >
+          {props.children}
+        </div>
+      );
     },
     Pressable: function Pressable(
-      props: Omit<Drawn, 'style'> & { style: (state: { pressed: boolean }) => unknown },
+      props: Omit<Drawn, 'style'> & {
+        disabled?: boolean;
+        focusable?: boolean;
+        style: (state: { pressed: boolean }) => unknown;
+      },
     ) {
       const style = flat(props.style({ pressed: false }));
       if (props.testID != null) native.styles[props.testID] = style;
       useLaid(props, typeof style.width === 'number' ? style.width : 150, 44);
-      return <button data-testid={props.testID}>{props.children}</button>;
+      return (
+        <button
+          data-testid={props.testID}
+          data-tab-stop={props.disabled !== true && props.focusable !== false}
+        >
+          {props.children}
+        </button>
+      );
     },
   };
 });
@@ -199,3 +218,17 @@ it('leaves a confirmed state beside its action where the unconfirmed title would
 
   expect(draw('known', 'upright').beside).toBe(true);
 });
+
+it.each<ShareStanding['stage']>(['known', 'unsure', 'checking'])(
+  'gives a keyboard no stop on the hidden buttons it measures while %s',
+  (stage) => {
+    draw(stage, 'upright');
+    const hidden = [...document.querySelectorAll('[data-hidden] button')];
+
+    expect(hidden).toHaveLength(2);
+    expect(hidden.map((button) => button.getAttribute('data-tab-stop'))).toEqual([
+      'false',
+      'false',
+    ]);
+  },
+);
