@@ -5,19 +5,18 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useReducer,
 } from 'react';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import {
-  type SharePlace,
-  ShareTablesAsk,
-  ShareTablesCard,
-} from '../../components/seating/ShareTables.tsx';
+import { type SharePlace, ShareTablesAsk } from '../../components/seating/ShareTables.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Seating } from '../seating/SeatingModel.ts';
 import { startOf } from '../seating/SeatingStart.ts';
@@ -30,6 +29,7 @@ import {
   shareStart,
   sharingOf,
 } from './shareTables.ts';
+import { SteadyShareCard } from './SteadyShareCard.tsx';
 
 const ANSWER_MS = 900;
 
@@ -63,7 +63,9 @@ export function useSharing(
     return () => clearTimeout(timer);
   }, [waits, s.stage]);
 
-  return { s, go, today, oneLeft: shareStart(state).oneLeft === true };
+  const { oneLeft = false, lng = null } = shareStart(state);
+
+  return { s, go, today, oneLeft, lng };
 }
 
 export interface SharingHere extends ReturnType<typeof useSharing> {
@@ -80,6 +82,17 @@ export interface SharingHere extends ReturnType<typeof useSharing> {
 }
 
 export const SharingContext = createContext<SharingHere | null>(null);
+
+/** The card and its questions in the state's own language, in the app's words. */
+function InLanguage({ lng, children }: { lng: string | null; children: ReactNode }) {
+  const { i18n } = useTranslation();
+  const words = useMemo(
+    () => (lng == null ? i18n : i18n.cloneInstance({ lng, initAsync: false })),
+    [i18n, lng],
+  );
+
+  return <I18nextProvider i18n={words}>{children}</I18nextProvider>;
+}
 
 /** sc-209020: share and stop at the top of Seating. Nothing while the plan is loading, failed or not started. */
 export function ShareCard({
@@ -98,28 +111,31 @@ export function ShareCard({
     if (m.refreshing) refreshed();
   }, [m.refreshing]);
   if (share == null || m.load !== 'ready') return null;
-  const { s, today, arriving, onArrived, setAction, onAsk } = share;
+  const { s, today, lng, arriving, onArrived, setAction, onAsk } = share;
 
   return (
-    <ShareTablesCard
-      standing={s}
-      sharedOn={s.sharedOn}
-      by={s.by}
-      today={today}
-      unseated={shareCounts(m).unseated}
-      readOnly={m.readOnly || s.refused}
-      offline={m.offline}
-      place={place}
-      arriving={arriving}
-      onArrived={onArrived}
-      setAction={setAction}
-      onAsk={(act) => {
-        onAsk();
-        share.go({ type: 'ask', act });
-      }}
-      onCheck={() => share.go({ type: 'check' })}
-      onHeight={onHeight}
-    />
+    <InLanguage lng={lng}>
+      <SteadyShareCard
+        standing={s}
+        sharedOn={s.sharedOn}
+        by={s.by}
+        today={today}
+        unseated={shareCounts(m).unseated}
+        readOnly={m.readOnly || s.refused}
+        offline={m.offline}
+        place={place}
+        locale={lng ?? dateLocale()}
+        arriving={arriving}
+        onArrived={onArrived}
+        setAction={setAction}
+        onAsk={(act) => {
+          onAsk();
+          share.go({ type: 'ask', act });
+        }}
+        onCheck={() => share.go({ type: 'check' })}
+        onHeight={onHeight}
+      />
+    </InLanguage>
   );
 }
 
@@ -129,21 +145,23 @@ export function ShareOverlays({ m }: { m: Seating }) {
   const { layout } = useShell();
   const insets = useSafeAreaInsets();
   if (share == null) return null;
-  const { s, go, opener, tell, told, onToldClose } = share;
+  const { s, go, lng, opener, tell, told, onToldClose } = share;
   const { seated, unseated } = shareCounts(m);
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
 
   return (
     <>
-      <ShareTablesAsk
-        standing={m.load === 'ready' ? s : { ...s, asking: null }}
-        seated={seated}
-        unseated={unseated}
-        offline={m.offline}
-        opener={opener}
-        onKeep={() => go({ type: 'keep' })}
-        onConfirm={() => go({ type: 'send', seated })}
-      />
+      <InLanguage lng={lng}>
+        <ShareTablesAsk
+          standing={m.load === 'ready' ? s : { ...s, asking: null }}
+          seated={seated}
+          unseated={unseated}
+          offline={m.offline}
+          opener={opener}
+          onKeep={() => go({ type: 'keep' })}
+          onConfirm={() => go({ type: 'send', seated })}
+        />
+      </InLanguage>
       {tell}
       {told != null && (
         <PageToast
