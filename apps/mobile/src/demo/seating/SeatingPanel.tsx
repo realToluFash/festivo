@@ -302,9 +302,7 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
           {roomLine(m)}
         </Text>
       </View>
-      {m.readOnly ? (
-        <Small text={W.readOnly} />
-      ) : (
+      {!m.readOnly && (
         <SnapRow
           words={words}
           on={m.snap}
@@ -945,7 +943,6 @@ export function ArrangePanel({ m, go, docked = false }: { m: Seating; go: Go; do
       <>
         <Title title={it.name} line={titleLine(m, it)} />
         <Facts m={m} it={it} />
-        <Small text={W.readOnly} />
       </>
     );
   if (it.kind === 'row') return <RowFields m={m} go={go} it={it} />;
