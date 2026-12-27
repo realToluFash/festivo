@@ -752,7 +752,7 @@ export function SeatingTablet({
     <View
       style={[
         styles.head,
-        kind !== 'tabletLandscape' && styles.uprightHead,
+        kind === 'tabletLandscape' ? styles.sideHead : styles.uprightHead,
         seatingKeyboard.hideHeader && styles.hidden,
       ]}
       onLayout={kind === 'tabletLandscape' ? seatingKeyboard.measureHeader : undefined}
@@ -817,7 +817,7 @@ export function SeatingTablet({
         style={[styles.grow, seatingKeyboard.cover > 0 && { paddingBottom: seatingKeyboard.cover }]}
       >
         {head}
-        {summary}
+        {summary != null && <View style={styles.sideSummary}>{summary}</View>}
         {!strip && <View style={seatingKeyboard.cover > 0 && styles.hidden}>{share('side')}</View>}
         <View onLayout={seatingKeyboard.measureBanner}>
           <SeatBanner />
@@ -1768,9 +1768,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceSm,
   },
+  sideHead: {
+    rowGap: tokens.spaceSm,
+    paddingRight: tokens.spaceXl,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  sideSummary: {
+    paddingVertical: tokens.spaceSm,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   uprightHead: { minHeight: 52, gap: tokens.spaceLg, paddingVertical: 0 },
   hidden: { display: 'none' },
-  side: { flex: 1, flexDirection: 'row', borderTopWidth: 1, borderTopColor: tokens.colorBorder },
+  side: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: {
     width: PANEL_WIDTH,
