@@ -9,16 +9,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type HostInstance, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type HostInstance, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
-import { FocusedBodyScroll } from '../../components/Summary.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
 import { FADE, FootFade, LOOK, NOTICE_ROW } from './CoverEditorKit.tsx';
 import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
+import type { PartBody } from './PartWindow.tsx';
 
 const UNDER = 24;
 
@@ -61,6 +61,7 @@ export function PartScroll({
   failed,
   noticed,
   sight,
+  body,
   children,
 }: {
   phone: boolean;
@@ -71,6 +72,7 @@ export function PartScroll({
   /** Counts the saves that failed: each takes the page to its top, and ends any move to the sentence. */
   noticed: number;
   sight: PartSight;
+  body: PartBody;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -190,7 +192,8 @@ export function PartScroll({
         owed.current = null;
       }}
     >
-      <FocusedBodyScroll
+      <ScrollView
+        {...body}
         style={styles.scroll}
         contentContainerStyle={[styles.body, { paddingBottom: UNDER + foot }]}
         contentOffset={{ x: 0, y: end }}
@@ -199,7 +202,7 @@ export function PartScroll({
         testID="demo.coverEditor.part.scroll"
       >
         {children}
-      </FocusedBodyScroll>
+      </ScrollView>
       {more && <FootFade testID="demo.coverEditor.part.more" />}
     </View>
   );

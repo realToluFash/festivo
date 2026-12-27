@@ -21,6 +21,7 @@ import { PhotoArt } from './CoverArt.tsx';
 import { FootFade, KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
 import {
+  DONE_LEAST,
   type Device,
   type Editor,
   FRAME_RATIO,
@@ -211,11 +212,19 @@ function Body({
   return (
     <>
       <EditorBar
-        live={!editor.opening}
-        sending={sending}
-        onDone={onDone}
+        title={W.editor}
+        verb={{
+          label: W.done,
+          least: DONE_LEAST,
+          on: !editor.opening,
+          busy: sending ? W.uploading : null,
+          onPress: onDone,
+          testID: 'demo.coverEditor.editor.done',
+        }}
+        least={LAYER_BAR}
         onCancel={onCancel}
         hidden={editor.asking}
+        testID="demo.coverEditor.editor"
       />
       <Stage
         photo={photo}
