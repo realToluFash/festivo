@@ -6,6 +6,7 @@ interface ScreenReaderFocus {
   hasTabCycleView?: boolean;
   hasSheetTurnFocusView?: boolean;
   hasHeaderExitView?: boolean;
+  hasUnofferedFocusView?: boolean;
   /** Whether VoiceOver's or TalkBack's focus is on the view with this tag, or inside it. */
   holds(viewTag: number): Promise<boolean>;
   /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
@@ -53,6 +54,11 @@ export const TabCycleView: ComponentType<
 export const HeaderExitView: ComponentType<ViewProps> | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasHeaderExitView === true
     ? requireNativeView('ScreenReaderFocus', 'HeaderExitView')
+    : null;
+
+export const UnofferedFocusView: ComponentType<ViewProps> | null =
+  Platform.OS === 'android' && screenReaderFocusModule?.hasUnofferedFocusView === true
+    ? requireNativeView('ScreenReaderFocus', 'UnofferedFocusView')
     : null;
 
 export const SheetTurnFocusView: ComponentType<
