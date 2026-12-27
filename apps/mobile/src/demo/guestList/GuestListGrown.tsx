@@ -32,8 +32,6 @@ import {
   RowPress,
   SearchField,
   Summary,
-  companionSaid,
-  guestSaid,
 } from './GuestListParts.tsx';
 import { Filter, type ListProps } from './GuestListPhone.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
@@ -43,20 +41,11 @@ import {
   type Companion,
   type Found,
   type Standing,
-  companionName,
   foldOpen,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import {
-  COLUMNS,
-  STANDING,
-  WORDS,
-  aloneSaid,
-  guestOf,
-  pillWords,
-  shownWords,
-} from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 import type { Shape } from './rowHeights.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
@@ -134,14 +123,15 @@ function Needs({
   allergies: readonly string[];
   needs: readonly string[];
 }) {
+  const { COLUMNS, allergyWords, needWords } = useListWords();
   if (allergies.length + needs.length === 0) return null;
 
   return (
     <Value names={names} name={COLUMNS.needs} first={12 * names.scale * 1.25 + 6}>
-      {allergies.map((allergy) => (
+      {allergyWords(allergies).map((allergy) => (
         <AllergyChip key={allergy} word={allergy} />
       ))}
-      {needs.map((need) => (
+      {needWords(needs).map((need) => (
         <NeedTag key={need} word={need} />
       ))}
     </Value>
@@ -149,6 +139,7 @@ function Needs({
 }
 
 function Reply({ standing }: { standing: Standing }) {
+  const { STANDING } = useListWords();
   return (
     <View style={styles.reply}>
       <ReplyMark standing={standing} size={18} />
@@ -174,6 +165,7 @@ function CompanionRow({
   opener: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
 }) {
+  const { companionName, companionSaid, aloneSaid, guestOf, WORDS, opensGuest } = useListWords();
   const { guest, own } = row;
   const name = companionName(guest, companion);
   const standing = standingOf(guest, companion);
@@ -190,7 +182,7 @@ function CompanionRow({
       accessibilityRole="button"
       accessibilityLabel={
         own
-          ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
+          ? `${companionSaid(guest, companion, caps.readsNeeds)}.${opensGuest(guest)}`
           : aloneSaid(guest, companion, caps.readsNeeds)
       }
       testID={`demo.guestList.${own ? 'companion' : 'alone'}.${companion.id}`}
@@ -247,6 +239,7 @@ function GrownRow({
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
+  const { guestSaid, COLUMNS } = useListWords();
   const { guest } = row;
   const companions = row.own
     ? open
@@ -325,6 +318,7 @@ function GrownRow({
 
 /** The iPad's list once its text is too large for a table: the same run by name, in rows as tall as their words. */
 export function GuestRows({ props, upright }: { props: ListProps; upright: boolean }) {
+  const { pillWords, WORDS, shownWords, COLUMNS } = useListWords();
   const { view, counts, totals, caps, stage, pressed } = props;
   const insets = useSafeAreaInsets();
   const field = useRef<TextInputInstance>(null);

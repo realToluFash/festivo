@@ -22,7 +22,9 @@ import {
   SORTED_DRAFT,
   named,
 } from './guestListSample.ts';
-import { notYetWords, totalsSaid } from './guestListWords.ts';
+import { listWords } from './guestListWords.ts';
+
+const { notYetWords, totalsSaid } = listWords('en');
 
 const counts = countsOf(SORTED);
 

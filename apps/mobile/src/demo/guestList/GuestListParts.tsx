@@ -36,26 +36,12 @@ import {
   REPLIES,
   type Standing,
   type Totals,
-  companionName,
+  allergicCompanions,
   initialsOf,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import {
-  CHOICE,
-  STANDING,
-  WORDS,
-  barSaid,
-  figure,
-  foldSaid,
-  foldWords,
-  notYetWords,
-  reminderSaid,
-  reminderWords,
-  shownWords,
-  totalsSaid,
-  totalsWords,
-} from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 export const LOOK = {
   selected: '#F7F5FE',
@@ -196,6 +182,7 @@ export function ReplyMark({ standing, size = 16 }: { standing: Standing; size?: 
 }
 
 export function StatusWord({ standing, size = 13 }: { standing: Standing; size?: number }) {
+  const { STANDING } = useListWords();
   return (
     <View style={styles.status}>
       <ReplyMark standing={standing} size={size + 3} />
@@ -258,6 +245,7 @@ export function Fold({
   onPress: () => void;
   testID: string;
 }) {
+  const { foldWords, foldSaid } = useListWords();
   const words = foldWords(guest, readsNeeds);
   const filled = words.includes('·');
   const ink = filled ? tokens.colorInkOnDark : tokens.colorInk;
@@ -286,7 +274,7 @@ export function Fold({
 }
 
 export function hasFilledFold(guest: Guest, readsNeeds: boolean): boolean {
-  return foldWords(guest, readsNeeds).includes('·');
+  return readsNeeds && allergicCompanions(guest) > 0;
 }
 
 /** A companion's lines: the name, what they are allergic to, and Held with the app's line while their guest has not accepted. */
@@ -304,6 +292,7 @@ export function CompanionLines({
   /** A table says the standing in its own column. */
   says: boolean;
 }) {
+  const { companionName, WORDS, allergyWords } = useListWords();
   const standing = standingOf(guest, companion);
   const held = standing === 'held';
   const apart = standing !== stateOf(guest);
@@ -317,7 +306,9 @@ export function CompanionLines({
         <View style={styles.chips}>
           {says && apart && <StatusWord standing={standing} />}
           {readsNeeds &&
-            companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
+            allergyWords(companion.allergies).map((allergy) => (
+              <AllergyChip key={allergy} word={allergy} />
+            ))}
         </View>
       )}
       {held && (
@@ -327,32 +318,6 @@ export function CompanionLines({
       )}
     </View>
   );
-}
-
-export function companionSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const standing = standingOf(guest, companion);
-  const held = standing === 'held';
-
-  return [
-    companionName(guest, companion),
-    standing === stateOf(guest) ? null : STANDING[standing],
-    readsNeeds && companion.allergies.length > 0 ? companion.allergies.join(', ') : null,
-    held ? WORDS.heldLine : null,
-  ]
-    .filter((part) => part != null)
-    .join('. ');
-}
-
-export function guestSaid(guest: Guest, readsNeeds: boolean, says: boolean): string {
-  return [
-    guest.name,
-    says ? STANDING[stateOf(guest)] : null,
-    readsNeeds && guest.allergies.length > 0 ? guest.allergies.join(', ') : null,
-    readsNeeds && guest.needs.length > 0 ? guest.needs.join(', ') : null,
-    guest.group,
-  ]
-    .filter((part) => part != null)
-    .join('. ');
 }
 
 const SHARE = StyleSheet.create({
@@ -385,6 +350,7 @@ export function Summary({
   expanded: boolean;
   onPress: () => void;
 }) {
+  const { notYetWords, totalsSaid, barSaid, totalsWords } = useListWords();
   const notYet = notYetWords(totals);
   const phone = useShellLayout() === 'phone';
   const onOwnLine = useStacked() && phone;
@@ -440,6 +406,7 @@ export function SearchField({
   /** In an iPad's rows at larger text: the width it needs beside the filter, and its words then grow as all others do. */
   fits?: number;
 }) {
+  const { WORDS } = useListWords();
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
@@ -500,6 +467,7 @@ export function PlusButton({
   onPress: () => void;
   testID: string;
 }) {
+  const { WORDS } = useListWords();
   return (
     <Pressable
       onPress={onPress}
@@ -535,6 +503,7 @@ export function FilterPill({
   grows?: boolean;
   testID: string;
 }) {
+  const { WORDS } = useListWords();
   const chevron = useMarkSize(18);
 
   return (
@@ -577,6 +546,7 @@ export function FilterMenu({
   onChoose: (choice: Choice) => void;
   onClose: () => void;
 }) {
+  const { CHOICE, figure } = useListWords();
   const first = useRef<ViewInstance>(null);
 
   return (
@@ -636,6 +606,7 @@ export function CountLine({
   wraps?: boolean;
   onClear: () => void;
 }) {
+  const { shownWords, WORDS } = useListWords();
   return (
     <View style={[styles.countLine, wraps && styles.countWraps]}>
       <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
@@ -718,6 +689,7 @@ export function ReminderButton({
   onPress: () => void;
   opener: RefObject<ViewInstance | null>;
 }) {
+  const { reminderWords, reminderSaid } = useListWords();
   return (
     <FilledButton
       label={reminderWords(count)}
@@ -741,6 +713,7 @@ export function DraftCard({
   onMakeLive: () => void;
   opener: RefObject<ViewInstance | null>;
 }) {
+  const { WORDS } = useListWords();
   return (
     <View style={[styles.draft, inRow && styles.draftRow]} testID="demo.guestList.draft">
       <View style={inRow ? styles.grow : undefined}>
@@ -764,6 +737,7 @@ export function DraftCard({
 }
 
 export function NoMatch({ onClear }: { onClear: () => void }) {
+  const { WORDS } = useListWords();
   return (
     <View style={styles.noMatch} testID="demo.guestList.noMatch">
       <View style={styles.noMatchDisc}>
@@ -895,6 +869,7 @@ export function EmptyCard({
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
+  const { WORDS } = useListWords();
   const mark = useMarkSize(18);
   const small = useMarkSize(14);
 

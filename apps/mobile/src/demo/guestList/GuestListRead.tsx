@@ -10,7 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
-import { WORDS } from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 const ROWS = [58, 46, 64, 50, 54] as const;
 
@@ -32,6 +32,7 @@ export function GuestsTitle({
   refreshing: boolean;
   titleRef: Ref<TextHandle> | undefined;
 }) {
+  const { WORDS } = useListWords();
   return (
     <View style={phone ? undefined : styles.titleRow}>
       <Words
@@ -61,6 +62,7 @@ function Shape({ width, height }: { width: number | `${number}%`; height: number
 
 /** The title stays, and shapes stand where the totals, the search and the rows will. */
 function Loading({ phone }: { phone: boolean }) {
+  const { WORDS } = useListWords();
   useReadOut(WORDS.loading);
 
   return (
@@ -135,6 +137,7 @@ export function NotRead({
 
 /** The app's FailedBlock in the demo's words: the app's own takes its button from the device's language. */
 function Failed({ onRetry }: { onRetry: () => void }) {
+  const { WORDS } = useListWords();
   useReadOut(`${WORDS.loadFailed} ${WORDS.loadFailedLine}`);
 
   return (
@@ -152,6 +155,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
 /** What changed is read when it is chosen; where that fails the list stays as it was, under the app's words. */
 export function ChangedFailed({ onRetry }: { onRetry: () => void }) {
+  const { WORDS } = useListWords();
   useReadOut(WORDS.changedFailed);
 
   return (

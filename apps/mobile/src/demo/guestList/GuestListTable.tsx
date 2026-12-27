@@ -32,21 +32,13 @@ import {
   SearchField,
   StatusWord,
   Summary,
-  companionSaid,
-  guestSaid,
 } from './GuestListParts.tsx';
 import { GuestRows } from './GuestListGrown.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
 import { Filter, type ListProps } from './GuestListPhone.tsx';
-import {
-  type Capabilities,
-  type Found,
-  companionName,
-  foldOpen,
-  standingOf,
-  stateOf,
-} from './guestListRules.ts';
-import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+import { type Capabilities, type Found, foldOpen, standingOf, stateOf } from './guestListRules.ts';
+import { useListWords } from './GuestListSpeech.tsx';
+import type { ListWords } from './guestListWords.ts';
 import { placeOf } from './grownRows.ts';
 import type { Shape } from './rowHeights.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
@@ -61,7 +53,7 @@ const SIDE = tokens.space5xl;
 
 const BESIDE_PRESS = { pointerEvents: 'box-none' } as const;
 
-type Column = keyof typeof COLUMNS;
+type Column = keyof ListWords['COLUMNS'];
 
 /** Each column's share of the table: its side, upright, and for a member who reads no needs. */
 function sharesOf(
@@ -101,6 +93,7 @@ function Cell({
 }
 
 function Names({ shares }: { shares: Partial<Record<Column, number>> }) {
+  const { COLUMNS } = useListWords();
   return (
     <View style={styles.names}>
       {(Object.keys(COLUMNS) as Column[]).map((column) => (
@@ -135,6 +128,17 @@ function TableRow({
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
+  const {
+    guestSaid,
+    companionName,
+    companionSaid,
+    aloneSaid,
+    guestOf,
+    WORDS,
+    allergyWords,
+    needWords,
+    opensGuest,
+  } = useListWords();
   const { guest } = row;
   const held = standingOf(guest) === 'held';
   const shown = row.own
@@ -177,10 +181,10 @@ function TableRow({
           </Cell>
           <Cell share={shares.needs} overPress>
             <View style={styles.needs}>
-              {guest.allergies.map((allergy) => (
+              {allergyWords(guest.allergies).map((allergy) => (
                 <AllergyChip key={allergy} word={allergy} />
               ))}
-              {guest.needs.map((need) => (
+              {needWords(guest.needs).map((need) => (
                 <NeedTag key={need} word={need} />
               ))}
             </View>
@@ -216,7 +220,7 @@ function TableRow({
             accessibilityRole="button"
             accessibilityLabel={
               row.own
-                ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
+                ? `${companionSaid(guest, companion, caps.readsNeeds)}.${opensGuest(guest)}`
                 : aloneSaid(guest, companion, caps.readsNeeds)
             }
             testID={`demo.guestList.${row.own ? 'companion' : 'alone'}.${companion.id}`}
@@ -245,7 +249,7 @@ function TableRow({
             <Cell share={shares.group} />
             <Cell share={shares.needs}>
               <View style={styles.needs}>
-                {companion.allergies.map((allergy) => (
+                {allergyWords(companion.allergies).map((allergy) => (
                   <AllergyChip key={allergy} word={allergy} />
                 ))}
               </View>
@@ -300,6 +304,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 
 /** The table: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
 function Table({ props, upright }: { props: ListProps; upright: boolean }) {
+  const { WORDS, pillWords } = useListWords();
   const { view, counts, totals, caps, stage, pressed } = props;
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);

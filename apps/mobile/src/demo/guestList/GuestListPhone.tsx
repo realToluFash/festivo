@@ -53,8 +53,6 @@ import {
   SearchField,
   StatusWord,
   Summary,
-  companionSaid,
-  guestSaid,
   hasFilledFold,
 } from './GuestListParts.tsx';
 import { ChangedFailed, GuestsTitle, type Pull } from './GuestListRead.tsx';
@@ -72,22 +70,12 @@ import {
   type Stage,
   type Totals,
   type View as Shown,
-  companionName,
   foldOpen,
   rowSaysReply,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import {
-  CHOICE,
-  STANDING,
-  WORDS,
-  aloneSaid,
-  figure,
-  guestOf,
-  pillWords,
-  shownWords,
-} from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
@@ -164,6 +152,7 @@ export function Filter({
   onChoice: (choice: Choice) => void;
   testID: string;
 }) {
+  const { pillWords } = useListWords();
   const opener = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const open = useCallback(() => anchorUnder(opener, setAt), []);
@@ -319,6 +308,7 @@ export function SectionHeading({
   count: number;
   pinned: boolean;
 }) {
+  const { STANDING, figure } = useListWords();
   return (
     <View style={styles.headingWords}>
       <ReplyMark standing={state} size={pinned ? 20 : 22} />
@@ -347,6 +337,7 @@ function Alone({
   pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
 }) {
+  const { companionName, aloneSaid, guestOf, WORDS, allergyWords } = useListWords();
   const name = companionName(guest, companion);
   const standing = standingOf(guest, companion);
 
@@ -365,7 +356,9 @@ function Alone({
         <View style={styles.chips}>
           <StatusWord standing={standing} />
           {readsNeeds &&
-            companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
+            allergyWords(companion.allergies).map((allergy) => (
+              <AllergyChip key={allergy} word={allergy} />
+            ))}
           <Words size={13} ink={SECONDARY}>
             {guestOf(guest.name)}
           </Words>
@@ -409,9 +402,10 @@ export function GuestRow({
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
+  const { guestSaid, companionSaid, allergyWords, opensGuest } = useListWords();
   const { guest } = row;
   const [foldWidth, setFoldWidth] = useState(0);
-  const allergies = caps.readsNeeds ? guest.allergies : [];
+  const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
@@ -493,7 +487,7 @@ export function GuestRow({
                         pressed && styles.pressed,
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`}
+                      accessibilityLabel={`${companionSaid(guest, companion, caps.readsNeeds)}.${opensGuest(guest)}`}
                       accessibilityState={{ selected: on }}
                       testID={`demo.guestList.companion.${companion.id}`}
                     >
@@ -627,6 +621,7 @@ function PinnedLine({
   onSearch: () => void;
   onTall: (tall: number) => void;
 }) {
+  const { STANDING, figure, shownWords, WORDS, CHOICE } = useListWords();
   const { view, counts, lines, caps, totals } = props;
   const [room, setRoom] = useState({ bar: 0, heading: 0, controls: 0 });
   const stacked = room.bar > 0 && room.heading + room.controls + 4 > room.bar - 32;
@@ -710,6 +705,7 @@ export function PhoneList({
   beside: boolean;
   foot: number;
 }) {
+  const { WORDS, pillWords, STANDING, figure } = useListWords();
   const { view, sections, counts, totals, caps, stage, pressed, inHand } = props;
   const list = useRef<FlatListInstance>(null);
   const field = useRef<TextInputInstance>(null);

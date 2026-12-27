@@ -69,7 +69,7 @@ import {
   viewOf,
 } from './guestListRules.ts';
 import { named } from './guestListSample.ts';
-import { WORDS } from './guestListWords.ts';
+import { ListSpeech, useListWords } from './GuestListSpeech.tsx';
 import { longListAt } from './longList.ts';
 import type { Returned } from './returnsToRow.ts';
 
@@ -106,7 +106,6 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
-  /** The words of the pages that open from here; the list itself is in English alone. */
   language: Language;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
@@ -120,16 +119,23 @@ export interface Within {
   };
 }
 
-export function GuestListPage({
-  within,
-  seen = null,
-  filter = null,
-}: {
+interface PageProps {
   within: Within;
   seen?: Seen | null;
   /** The filter a link asked for: the list then opens on it, and not as it was left. */
   filter?: Choice | null;
-}) {
+}
+
+export function GuestListPage(props: PageProps) {
+  return (
+    <ListSpeech language={props.within.language}>
+      <ListPage {...props} />
+    </ListSpeech>
+  );
+}
+
+function ListPage({ within, seen = null, filter = null }: PageProps) {
+  const { WORDS } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();

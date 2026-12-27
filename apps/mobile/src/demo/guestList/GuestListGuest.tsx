@@ -5,14 +5,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { Dots, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord } from './GuestListParts.tsx';
-import {
-  type Capabilities,
-  type Guest,
-  companionName,
-  standingOf,
-  stateOf,
-} from './guestListRules.ts';
-import { STANDING, WORDS } from './guestListWords.ts';
+import { type Capabilities, type Guest, standingOf, stateOf } from './guestListRules.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
 
@@ -37,7 +31,8 @@ export function GuestStandIn({
   onClose: () => void;
   onElse: (what: string) => void;
 }) {
-  const allergies = caps.readsNeeds ? guest.allergies : [];
+  const { WORDS, companionName, STANDING, allergyWords } = useListWords();
+  const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const held = standingOf(guest) === 'held';
 
   return (
@@ -131,7 +126,7 @@ export function GuestStandIn({
                 <View
                   style={[styles.line, on && styles.marked]}
                   accessible
-                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${companion.allergies.join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
+                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${allergyWords(companion.allergies).join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
                   accessibilityState={{ selected: on }}
                   testID={`demo.guestList.page.companion.${companion.id}`}
                 >
@@ -142,7 +137,7 @@ export function GuestStandIn({
                     </Words>
                     {allergic && (
                       <View style={styles.lineChips}>
-                        {companion.allergies.map((allergy) => (
+                        {allergyWords(companion.allergies).map((allergy) => (
                           <AllergyChip key={allergy} word={allergy} />
                         ))}
                       </View>

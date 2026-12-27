@@ -12,7 +12,9 @@ import {
   viewOf,
 } from './guestListRules.ts';
 import { SORTED, SORTED_DRAFT, named } from './guestListSample.ts';
-import {
+import { STORY_WORDS, listWords } from './guestListWords.ts';
+
+const {
   aloneSaid,
   barSaid,
   foldSaid,
@@ -24,7 +26,7 @@ import {
   shownWords,
   totalsSaid,
   totalsWords,
-} from './guestListWords.ts';
+} = listWords('en');
 
 const totals = totalsOf(SORTED);
 const counts = countsOf(SORTED);
@@ -182,5 +184,82 @@ describe('where a state opens', () => {
     expect(foldOpen(row, 'all', new Map())).toBe(false);
     expect(foldOpen(row, 'all', new Map(), true)).toBe(true);
     expect(foldOpen(row, 'all', new Map([[row.guest.id, false]]), true)).toBe(false);
+  });
+});
+
+describe('the list in the other languages (sc-202234)', () => {
+  const jamal = guest('Jamal Idris');
+  const [first] = jamal.companions;
+  if (first == null) throw new Error('Jamal Idris comes with nobody');
+  const milk = { ...first, allergies: ['Milk'] };
+  const two = { ...jamal, companions: [milk, { ...milk, id: 'another' }] };
+
+  it.each([
+    [
+      'es',
+      '1000 invitados, 1186 personas',
+      '60 sin invitar',
+      '+2 · 1 con alergia',
+      '+2 · 2 con alergia',
+    ],
+    [
+      'fr',
+      '1\u202f000 invités, 1\u202f186 personnes',
+      '60 sans invitation',
+      '+2 · dont 1 avec une allergie',
+      '+2 · dont 2 avec des allergies',
+    ],
+    [
+      'pt',
+      '1000 convidados, 1186 pessoas',
+      '60 sem convite',
+      '+2 · 1 com alergia',
+      '+2 · 2 com alergia',
+    ],
+  ] as const)('counts in %s as the linguist settled it', (language, all, notYet, one, both) => {
+    const words = listWords(language);
+
+    expect(words.totalsWords(totals)).toBe(all);
+    expect(words.notYetWords(totals)).toBe(notYet);
+    expect(words.foldWords(jamal, true)).toBe(one);
+    expect(words.foldWords(two, true)).toBe(both);
+    expect(words.foldWords(jamal, false)).toBe('+2');
+  });
+
+  it.each([
+    ['es', 1, 'Preparar recordatorio para 1 invitado'],
+    ['es', 1_000_000, 'Preparar recordatorio para 1.000.000 de invitados'],
+    ['fr', 0, 'Préparer un rappel pour 0 invité'],
+    ['fr', 2, 'Préparer un rappel pour 2 invités'],
+    ['pt', 1_000_000, 'Preparar lembrete para 1\u00a0000\u00a0000 de convidados'],
+  ] as const)('says the reminder in %s for %d', (language, count, said) => {
+    expect(listWords(language).reminderSaid(count)).toBe(said);
+  });
+
+  it('names what a guest needs in the reader’s language', () => {
+    const { allergyWords, needWords } = listWords('pt');
+
+    expect(allergyWords(['Tree nuts', 'Sesame'])).toHaveLength(2);
+    expect(allergyWords(['Tree nuts'])).not.toEqual(['Tree nuts']);
+    expect(needWords(['Step-free access'])).not.toEqual(['Step-free access']);
+    expect(listWords('en').allergyWords(['Tree nuts', 'Sesame'])).toEqual(['Tree nuts', 'Sesame']);
+    expect(listWords('en').needWords(['A seat near an exit', 'Halal'])).toEqual([
+      'A seat near an exit',
+      'Halal',
+    ]);
+  });
+
+  it('leaves no key and no gap in any language', () => {
+    for (const language of ['en', 'es', 'fr', 'pt'] as const) {
+      const words = listWords(language);
+      const all = [words.WORDS, words.COLUMNS, words.STANDING, words.CHOICE].flatMap((one) =>
+        Object.values(one),
+      );
+
+      expect(all.filter((one) => one === '' || /^[a-zA-Z]+\.[a-zA-Z.]+$/u.test(one))).toEqual([]);
+      expect(Object.keys(STORY_WORDS[language]).filter((key) => !key.endsWith('_many'))).toEqual(
+        Object.keys(STORY_WORDS.en),
+      );
+    }
   });
 });

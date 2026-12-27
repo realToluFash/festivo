@@ -33,8 +33,10 @@ import {
   totalsOf,
 } from './guestListRules.ts';
 import { SORTED } from './guestListSample.ts';
-import { barSaid, notYetWords, totalsWords } from './guestListWords.ts';
+import { listWords as guestWords } from './guestListWords.ts';
 import { longListAt } from './longList.ts';
+
+const { barSaid, notYetWords, totalsWords } = guestWords('en');
 
 const WEDDING = eventOf('day');
 const GALA = eventOf('dayLarge');
