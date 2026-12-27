@@ -9,7 +9,7 @@ import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { FocusedScreen } from '../../components/SummaryOverlays.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useArrival } from '../addingGuests/AddingGuestsLayer.tsx';
-import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import { PillWords, WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { FieldBox, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WhatsAppMark } from './GuestPageParts.tsx';
@@ -223,9 +223,9 @@ function Sent({ words, children }: { words: string; children: ReactNode }) {
   return (
     <View style={styles.pill} accessible accessibilityLabel={words}>
       {children}
-      <Words size={13.5} weight="semibold" figures style={styles.shrink}>
+      <PillWords size={13.5} weight="semibold" figures style={styles.shrink}>
         {words}
-      </Words>
+      </PillWords>
     </View>
   );
 }
@@ -297,9 +297,9 @@ export function MessageSheet({
             testID="demo.guestPage.message.to"
           >
             <Glyph name="tick" size={tick} ink={tokens.colorAccent} weight={2.6} />
-            <Words size={15} weight="semibold" ink={tokens.colorAccent} style={styles.shrink}>
+            <PillWords size={15} weight="semibold" ink={tokens.colorAccent} style={styles.shrink}>
               {name}
-            </Words>
+            </PillWords>
           </View>
         </View>
         {(

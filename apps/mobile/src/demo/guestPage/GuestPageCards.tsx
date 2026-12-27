@@ -12,6 +12,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { PillWords } from '../addingGuests/AddingGuestsParts.tsx';
 import { AllergyChip, LOOK, ReplyMark } from '../guestList/GuestListParts.tsx';
 import type { Standing as Mark } from '../guestList/guestListRules.ts';
 import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
@@ -223,9 +224,9 @@ function PartyCard({ guest, stands, from, marked }: CardsProps) {
         title={t(household ? 'guestList.householdTitle' : 'guestList.companionsTitle')}
         end={
           household && (
-            <Words size={15} weight="semibold" ink={SECONDARY} figures accessible>
+            <PillWords size={15} weight="semibold" ink={SECONDARY} figures accessible>
               {t('guestList.householdComing', { count: count.coming, people: count.people })}
-            </Words>
+            </PillWords>
           )
         }
       />
@@ -418,9 +419,9 @@ function ReplyCard({ guest, stands }: CardsProps) {
             testID="demo.guestPage.reply.word"
           >
             <ReplyMark standing={markOf(reply)} size={16} />
-            <Words size={15} weight="semibold" style={styles.shrink}>
+            <PillWords size={15} weight="semibold" style={styles.shrink}>
               {word}
-            </Words>
+            </PillWords>
           </View>
         }
       />

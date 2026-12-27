@@ -69,7 +69,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'reply-by-phone': ['A reply a host recorded', 'Who recorded it, and how they heard (board 28)'],
   'asked-again': ['Not sure yet, to be asked again', 'The day of the next request (board 28)'],
   'not-coming': ['Not coming', 'From the WhatsApp button (board 28)'],
-  'closed-change': ['Replies closed, already answered', 'The notice lets them change their reply'],
+  'closed-change': [
+    'Replies closed, already answered',
+    'The notice lets them change their reply (board 28)',
+  ],
   household: ['Answered as a household', 'The invitation holder first (boards 29 and 30)'],
   seated: ['Seated', 'The table and seat, then its section and kind (board 29)'],
   'not-replaced': ['The link was not replaced', 'Replace link… works the second time (board 29)'],

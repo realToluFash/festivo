@@ -48,7 +48,7 @@ export function Heading({
         <View style={styles.headingTile}>
           <Tile glyph={glyph} colour={BOARD.colorGuests} />
         </View>
-        <Words
+        <PillWords
           size={17}
           weight="bold"
           tracking={-0.01}
@@ -57,7 +57,7 @@ export function Heading({
           style={styles.shrink}
         >
           {title}
-        </Words>
+        </PillWords>
       </View>
       {end}
     </View>
@@ -95,14 +95,14 @@ export function Pair({
 }) {
   return (
     <View style={styles.pair}>
-      <Words size={17} ink={quiet ? SECONDARY : tokens.colorInk} style={styles.label}>
+      <PillWords size={17} ink={quiet ? SECONDARY : tokens.colorInk} style={styles.label}>
         {label}
-      </Words>
+      </PillWords>
       {children ??
         (value != null && value !== '' && (
-          <Words size={17} ink={SECONDARY} figures style={styles.value}>
+          <PillWords size={17} ink={SECONDARY} figures style={styles.value}>
             {whole ? wholeValue(value) : value}
-          </Words>
+          </PillWords>
         ))}
     </View>
   );

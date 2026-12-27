@@ -16,7 +16,7 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import { PillWords, WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
@@ -252,9 +252,9 @@ function Who({
           testID="demo.guestPage.status"
         >
           <ReplyMark standing={markOf(reply)} size={18} />
-          <Words size={17} line={1.25} weight="semibold" style={styles.shrink}>
+          <PillWords size={17} line={1.25} weight="semibold" style={styles.shrink}>
             {word}
-          </Words>
+          </PillWords>
         </View>
       </View>
     </View>
@@ -279,9 +279,9 @@ function Chips({ guest, stands }: { guest: GuestDetails; stands: Stands }) {
       ))}
       {group != null && (
         <View style={styles.group}>
-          <Words size={14} line={1.25} weight="semibold" ink={SECONDARY}>
+          <PillWords size={14} line={1.25} weight="semibold" ink={SECONDARY}>
             {group}
-          </Words>
+          </PillWords>
         </View>
       )}
     </View>
