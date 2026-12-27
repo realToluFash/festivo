@@ -432,21 +432,29 @@ export function SearchField({
   value,
   onChange,
   field,
+  fits,
 }: {
   value: string;
   onChange: (typed: string) => void;
   field?: RefObject<TextInputInstance | null>;
+  /** In an iPad's rows at larger text: the width it needs beside the filter, and its words then grow as all others do. */
+  fits?: number;
 }) {
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
-  const scale = Math.min(useTextScale(), 1.6);
+  const grown = useTextScale();
+  const scale = fits == null ? Math.min(grown, 1.6) : grown;
 
   return (
     <View
       ref={box}
       {...watch}
-      style={[styles.search, focused && styles.searchFocused]}
+      style={[
+        styles.search,
+        focused && styles.searchFocused,
+        fits != null && { flexBasis: fits, minHeight: 17 * scale * 1.3 + 12 },
+      ]}
       accessibilityRole="search"
       testID="demo.guestList.search"
     >
@@ -515,6 +523,7 @@ export function FilterPill({
   open,
   onPress,
   opener,
+  grows = false,
   testID,
 }: {
   words: string;
@@ -522,6 +531,8 @@ export function FilterPill({
   open: boolean;
   onPress: () => void;
   opener: RefObject<ViewInstance | null>;
+  /** Its words take a second line before they leave the screen, with the count beside the last of them. */
+  grows?: boolean;
   testID: string;
 }) {
   const chevron = useMarkSize(18);
@@ -530,14 +541,19 @@ export function FilterPill({
     <Pressable
       ref={opener}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, open && styles.pillOpen, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.pill,
+        grows && styles.pillGrown,
+        open && styles.pillOpen,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${WORDS.show}: ${said}`}
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
       <Words size={15} line={1.25} weight="semibold" figures style={styles.shrink}>
-        {words}
+        {grows ? words.replace(' · ', '\u00A0·\u00A0') : words}
       </Words>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
@@ -612,14 +628,16 @@ export function FilterMenu({
 export function CountLine({
   shown,
   guests,
+  wraps = false,
   onClear,
 }: {
   shown: number;
   guests: number;
+  wraps?: boolean;
   onClear: () => void;
 }) {
   return (
-    <View style={styles.countLine}>
+    <View style={[styles.countLine, wraps && styles.countWraps]}>
       <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
         {shownWords(shown, guests)}
       </Words>
@@ -969,11 +987,13 @@ export function EmptyCard({
 
 export function RoundControl({
   label,
+  size = 44,
   onPress,
   testID,
   children,
 }: {
   label: string;
+  size?: number;
   onPress: () => void;
   testID: string;
   children: ReactNode;
@@ -981,7 +1001,11 @@ export function RoundControl({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.round,
+        { width: size, height: size, borderRadius: size / 2 },
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
@@ -1102,6 +1126,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     flexShrink: 1,
   },
+  pillGrown: { borderRadius: 40 },
   pillOpen: { backgroundColor: tokens.colorAccentTint },
   menuLine: {
     minHeight: 48,
@@ -1114,6 +1139,7 @@ const styles = StyleSheet.create({
   menuTick: { width: 18, alignItems: 'center' },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  countWraps: { flexWrap: 'wrap' },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {
     flexDirection: 'row',
@@ -1217,12 +1243,9 @@ const styles = StyleSheet.create({
   ghostBar: { height: 8, borderRadius: 4, backgroundColor: tokens.colorNeutralFill },
   ghostEnd: { width: 60, height: 24, borderRadius: 12 },
   round: {
-    width: 44,
-    height: 44,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
 });

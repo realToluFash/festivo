@@ -146,6 +146,7 @@ export function Filter({
   counts,
   lines,
   align,
+  grows = false,
   startsOpen,
   asked,
   onChoice,
@@ -156,6 +157,7 @@ export function Filter({
   counts: Counts;
   lines: readonly MenuLine[];
   align: 'start' | 'end';
+  grows?: boolean;
   startsOpen: boolean;
   /** Counts the times something else asked for the menu: the totals and the bar open it too. */
   asked: number;
@@ -188,6 +190,7 @@ export function Filter({
         open={at != null}
         onPress={open}
         opener={opener}
+        grows={grows}
         testID={testID}
       />
       <FilterMenu

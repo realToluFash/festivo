@@ -21,16 +21,17 @@ interface CellProps extends ViewProps {
   children?: ReactNode;
 }
 
-/** An iPad turned keeps the guest under the pinned column names there while the rows above are measured at the new width, and never once the list is touched or the row stands. Another hold still running lets go, and its guest is the one kept. */
+/** An iPad turned, or its text size changed, keeps the guest under what stays at the top there while the rows above are measured anew, and never once the list is touched or the row stands. Another hold still running lets go, and its guest is the one kept. */
 export function useTurnKeepsRow(
   list: RefObject<FlatListInstance | null>,
   placing: Placing,
   y: Animated.Value,
   upright: boolean,
+  scale: number,
   startLetsGo: () => number | null,
 ) {
   const { width } = useWindowDimensions();
-  const turned = useRef({ width, upright });
+  const turned = useRef({ width, upright, scale });
   const held = useRef<number | null>(null);
   const letGo = useRef(startLetsGo);
   useEffect(() => {
@@ -42,6 +43,7 @@ export function useTurnKeepsRow(
     let wide: number | null = null;
     let turning = false;
     let under: number | null = null;
+    let scrolledUnder: number | null = null;
     const look = () => {
       if (!turning) under = rowAtLine(laid, line);
     };
@@ -79,6 +81,7 @@ export function useTurnKeepsRow(
       scrolledTo: (at: number) => {
         line = at;
         look();
+        scrolledUnder = under;
       },
       /** Whoever was under the names before the turn; the rows are looked at afresh from here. */
       turned: () => {
@@ -88,6 +91,8 @@ export function useTurnKeepsRow(
 
         return was;
       },
+      /** A new text size lays the rows out before it is known here, at a width that says nothing: only a scroll told the truth. */
+      grown: () => scrolledUnder,
     };
   });
 
@@ -99,11 +104,12 @@ export function useTurnKeepsRow(
     return () => y.removeListener(heard);
   }, [drawn, placing, y]);
   useEffect(() => {
-    const { width: wasWide, upright: wasUpright } = turned.current;
-    if (wasWide === width && wasUpright === upright) return undefined;
+    const { width: wasWide, upright: wasUpright, scale: wasScale } = turned.current;
+    const turns = wasWide !== width || wasUpright !== upright;
+    if (!turns && wasScale === scale) return undefined;
     // The width can change a moment before the layout does. The wait starts again with the layout: a scroll sent while an iPad lays the page out anew can leave the old page on the screen.
-    turned.current = { width, upright };
-    const was = drawn.turned();
+    turned.current = { width, upright, scale };
+    const was = turns ? drawn.turned() : drawn.grown();
     const starting = letGo.current();
     held.current = placing.returning.letsGo() ?? starting ?? held.current ?? was;
     placing.scrolls.rests();
@@ -148,7 +154,7 @@ export function useTurnKeepsRow(
     return () => {
       if (wait != null) clearTimeout(wait);
     };
-  }, [drawn, list, placing, upright, width]);
+  }, [drawn, list, placing, scale, upright, width]);
 
   const onTouched = useCallback(() => {
     held.current = null;
