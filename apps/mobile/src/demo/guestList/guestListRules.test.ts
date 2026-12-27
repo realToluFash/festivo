@@ -20,6 +20,7 @@ import {
   menuLines,
   pressedAfterNarrowing,
   reminderCount,
+  rowAtLine,
   rowSaysReply,
   sectionsOf,
   standingOf,
@@ -383,6 +384,28 @@ describe('names', () => {
     expect(initialsOf('Chief Mrs Folasade Okonkwo-Williams')).toBe('CO');
     expect(initialsOf('Inês Duarte')).toBe('ID');
     expect(initialsOf('Zoë')).toBe('Z');
+  });
+});
+
+describe('the row an iPad keeps when it turns', () => {
+  const laid = new Map([
+    [7, { top: 500, tall: 52 }],
+    [8, { top: 552, tall: 132 }],
+    [9, { top: 684, tall: 52 }],
+  ]);
+
+  it('is the one under the pinned names, an unfolded one included', () => {
+    expect(rowAtLine(laid, 520)).toBe(7);
+    expect(rowAtLine(laid, 670)).toBe(8);
+  });
+
+  it('is the row that starts at the line, so turning again keeps it', () => {
+    expect(rowAtLine(laid, 552)).toBe(8);
+    expect(rowAtLine(laid, 551.5)).toBe(8);
+  });
+
+  it('is nobody while the top of the page is still in view', () => {
+    expect(rowAtLine(laid, 400)).toBeNull();
   });
 });
 

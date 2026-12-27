@@ -74,6 +74,7 @@ export function GuestListFrame({
   const [more, setMore] = useState(false);
   const { worded, widthOf } = useAssistantWord();
   const phone = layout === 'phone';
+  const landscape = layout === 'landscape';
   const side = sideOf(layout);
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
@@ -84,12 +85,12 @@ export function GuestListFrame({
     <View style={styles.page}>
       <View
         style={{
-          paddingTop: layout === 'landscape' ? tokens.spaceSm : insets.top,
+          paddingTop: phone ? insets.top : landscape ? tokens.spaceSm : 0,
           paddingHorizontal: side,
         }}
       >
         <View style={styles.bar} onLayout={widthOf('bar')}>
-          {layout === 'landscape' ? (
+          {landscape ? (
             <View />
           ) : (
             <Pressable
@@ -194,11 +195,14 @@ export function GuestListFrame({
     </View>
   );
 
-  if (layout !== 'landscape') return page;
+  if (phone) return page;
 
   return (
     <Landscape
       column={null}
+      uprightTop={
+        landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
+      }
       sidebar={
         <EventSidebar
           event={shown}
@@ -257,6 +261,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
+  statusRoom: { backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
   bar: {
     height: 56,

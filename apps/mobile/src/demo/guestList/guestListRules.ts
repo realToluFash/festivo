@@ -428,3 +428,16 @@ export function rowAt(view: View, name: string | null): number | null {
 
   return at < 0 ? null : at;
 }
+
+/** Where a drawn row lies in the list's content. */
+export interface Laid {
+  top: number;
+  tall: number;
+}
+
+export function rowAtLine(laid: ReadonlyMap<number, Laid>, line: number): number | null {
+  for (const [index, { top, tall }] of laid)
+    if (top <= line + 1 && top + tall > line + 1) return index;
+
+  return null;
+}
