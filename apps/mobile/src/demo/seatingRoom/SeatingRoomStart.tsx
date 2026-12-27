@@ -342,7 +342,7 @@ function Presets({
         opener={opener as RefObject<ScreenReaderTarget | null>}
         first={first as RefObject<ScreenReaderTarget | null>}
         onClose={() => setAt(null)}
-        width={Math.min(MENU_WIDE, width - 2 * tokens.spaceLg)}
+        width={Math.min(MENU_WIDE, width - FORM_SIDES)}
         align="start"
         below={8}
         testID="demo.seatingRoom.presets"

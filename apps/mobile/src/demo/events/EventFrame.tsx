@@ -48,6 +48,7 @@ import { TodayShellProvider } from '../../components/todayShell.ts';
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { stripRest } from '../../components/stripRest.ts';
 import { demoShell } from '../demoShell.ts';
+import { useStepsAsideForKeys } from '../underKeys.ts';
 import { Bell, Landscape } from '../settings/Frame.tsx';
 import { PinHost, PinProvider, Pinned, useHoldsRow, usePinStore } from './PanePin.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
@@ -704,9 +705,13 @@ export function EventBar({
   const widths = words.map((word) => measured[`${start}|${word}`]);
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
+  const aside = useStepsAsideForKeys();
 
   return (
-    <View style={[styles.tabBar, tabBarFit(width, insets), { bottom }]} accessibilityRole="tablist">
+    <View
+      style={[styles.tabBar, tabBarFit(width, insets), { bottom }, aside && styles.aside]}
+      accessibilityRole="tablist"
+    >
       <MeasuredWords
         words={words}
         size={start}
@@ -1116,6 +1121,7 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
+  aside: { display: 'none' },
   tab: {
     flex: 1,
     height: 54,

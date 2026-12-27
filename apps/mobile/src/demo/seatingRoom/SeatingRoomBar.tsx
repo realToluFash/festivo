@@ -7,6 +7,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useStepsAsideForKeys } from '../underKeys.ts';
 import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { tied } from './seatingRoomWords.ts';
@@ -101,8 +102,10 @@ function Body({ bar, busy, onPress, onTall }: BodyProps) {
 
 /** In a space of its own over the tabs or a sheet's foot, so no row's button can come to rest under it. */
 export function StayingBar({ bottom, ...body }: BodyProps & { bottom: number }) {
+  const aside = useStepsAsideForKeys();
+
   return (
-    <View style={[styles.space, { paddingBottom: bottom }]}>
+    <View style={[styles.space, { paddingBottom: bottom }, aside && styles.aside]}>
       <Body {...body} />
     </View>
   );
@@ -176,6 +179,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   space: { paddingTop: 8, paddingHorizontal: 16 },
   floats: { position: 'absolute', left: 16, right: 16 },
+  aside: { display: 'none' },
   bar: {
     minHeight: 48,
     flexDirection: 'row',
