@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Domain\Organisation\Deletion\DeletedOrganisationPruner;
-use App\Domain\Organisation\Deletion\OrganisationRestorer;
+use App\Deletion\Pruner;
+use App\Deletion\Restorer;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Membership;
@@ -14,6 +15,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -64,15 +66,31 @@ final class OrganisationDeletionTest extends ApiTestCase
     #[Test]
     public function theConfirmationCountsWhatGoesAndSaysUntilWhenSupportCanRestoreIt(): void
     {
-        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Coordinator);
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
 
         $body = $this->as($this->owner, 'GET', $this->path('/deletion'));
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertSame(
-            ['events' => 0, 'guests' => 0, 'members' => 2, 'restoreClosesAt' => '2026-11-16T13:20:00+00:00', 'restoreCloses' => 'Monday, Nov 16 at 14:20 WAT'],
+            ['events' => 0, 'guests' => 0, 'members' => 2, 'restoreClosesAt' => '2026-11-16T13:20:00+00:00', 'restoreCloses' => 'Monday 16 Nov at 14:20 GMT+1'],
             $body,
         );
+    }
+
+    /** sc-16866: only the members who are in. */
+    #[Test]
+    public function theConfirmationCountsOnlyActiveMembers(): void
+    {
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
+        $this->member('tunde@ire.events', 'Tunde Bakare', SeededRole::Member);
+        $this->member('ada@ire.events', 'Ada Obi', SeededRole::Member, status: MembershipStatus::PendingApproval);
+        $this->member('kemi@ire.events', 'Kemi Ola', SeededRole::Member, status: MembershipStatus::Suspended);
+        $this->member('femi@ire.events', 'Femi Ade', SeededRole::Member, status: MembershipStatus::LeftOrRemoved);
+
+        $body = $this->as($this->owner, 'GET', $this->path('/deletion'));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertSame(3, $body['members']);
     }
 
     /** One instant, written in each reader's zone: London is on GMT by then though the deletion happened in BST. */
@@ -90,12 +108,29 @@ final class OrganisationDeletionTest extends ApiTestCase
         self::assertSame([self::DELETED_AT, '2026-11-16T13:20:00+00:00', $written], [$body['deletedAt'], $body['restoreClosesAt'], $body['restoreCloses']]);
     }
 
+    /** sc-9267: written in the language the request asks for, not the one the owner saved. */
+    #[Test]
+    public function theRestoreDeadlineIsWrittenInTheLanguageTheRequestAsksFor(): void
+    {
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $owner->setLocale('pt');
+        self::em()->flush();
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
+
+        $previewed = $this->as($this->owner, 'GET', $this->path('/deletion'));
+        $deleted = $this->delete($this->owner, 'Ìrè Events');
+
+        $written = static fn (string $locale): string => self::service(UserMailer::class)->deadline(new DateTimeImmutable('2026-11-16T13:20:00+00:00'), $owner, $locale);
+        self::assertSame([$written('es'), $written('es')], [$previewed['restoreCloses'], $deleted['restoreCloses']]);
+        self::assertNotSame($written('pt'), $written('es'));
+    }
+
     /** @return iterable<string, array{?string, string}> */
     public static function readers(): iterable
     {
-        yield 'Lagos' => ['Africa/Lagos', 'Monday, Nov 16 at 14:20 WAT'];
-        yield 'London' => ['Europe/London', 'Monday, Nov 16 at 13:20 GMT'];
-        yield 'no zone' => [null, 'Monday, Nov 16 at 13:20 UTC'];
+        yield 'Lagos' => ['Africa/Lagos', 'Monday 16 Nov at 14:20 GMT+1'];
+        yield 'London' => ['Europe/London', 'Monday 16 Nov at 13:20 GMT'];
+        yield 'no zone' => [null, 'Monday 16 Nov at 13:20 UTC'];
     }
 
     /** @return iterable<string, array{string}> */
@@ -126,10 +161,22 @@ final class OrganisationDeletionTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCurlyApostropheMatchesAStraightOneAndTheAccentsMayBeDecomposed(): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $organisation->setName("Ìrè's Events");
+        self::em()->flush();
+
+        $this->delete($this->owner, "I\u{0300}re\u{0300}\u{2019}s Events");
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
     public function onlyAnOwnerDeletes(): void
     {
-        $admin = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
-        $coordinator = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $admin = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $coordinator = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
 
         $this->delete($admin, 'Ìrè Events');
         self::assertSame(ErrorCode::OwnerRequired->type(), $this->last()['type'] ?? null);
@@ -146,7 +193,7 @@ final class OrganisationDeletionTest extends ApiTestCase
     #[Test]
     public function aDeletedOrganisationIsRefusedToEveryMemberAtOnce(): void
     {
-        $admin = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $admin = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
         $this->found($this->owner, 'Elsewhere');
         $this->found($admin, 'Bisi Events');
 
@@ -186,7 +233,7 @@ final class OrganisationDeletionTest extends ApiTestCase
     #[Test]
     public function everyMemberIsToldInTheirOwnZone(): void
     {
-        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Coordinator, 'Europe/London');
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member, 'Europe/London');
 
         $this->delete($this->owner, 'Ìrè Events');
 
@@ -194,7 +241,7 @@ final class OrganisationDeletionTest extends ApiTestCase
         $to = Vec\sort(Vec\map($mails, static fn (object $mail): string => Type\instance_of(Email::class)->coerce($mail)->getTo()[0]->getAddress()));
         self::assertSame(['bisi@ire.events', 'folake@ire.events'], $to);
         $toBisi = Type\instance_of(Email::class)->coerce(Iter\first(Vec\filter($mails, static fn (object $mail): bool => 'bisi@ire.events' === Type\instance_of(Email::class)->coerce($mail)->getTo()[0]->getAddress())));
-        self::assertStringContainsString('Soirely support can restore it until Monday, Nov 16 at 13:20 GMT; after that it is gone for good.', (string) $toBisi->getTextBody());
+        self::assertStringContainsString('Soirely support can restore it until Monday 16 Nov at 13:20 GMT; after that it is gone for good.', (string) $toBisi->getTextBody());
         self::assertStringContainsString('Folake Adeyemi deleted Ìrè Events', (string) $toBisi->getTextBody());
     }
 
@@ -219,14 +266,14 @@ final class OrganisationDeletionTest extends ApiTestCase
         $this->delete($this->owner, 'Ìrè Events');
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'organisation.deleted', 'subjectId' => $this->organisation->getId()]);
-        self::assertSame([Actor::User, $this->owner->getId()->toRfc4122(), 'Folake Adeyemi'], [$entry?->actorType(), $entry?->actorId()?->toRfc4122(), $entry?->actorLabel()]);
-        self::assertSame(['deletedAt' => [null, self::DELETED_AT]], $entry?->changes());
+        self::assertSame([Actor::User, $this->owner->getId()->toRfc4122(), 'Folake Adeyemi'], [$entry?->getActorType(), $entry?->getActorId()?->toRfc4122(), $entry?->getActorLabel()]);
+        self::assertSame(['deletedAt' => [null, self::DELETED_AT]], $entry?->getChanges());
     }
 
     #[Test]
     public function supportRestoresItWholeInsideTheWindow(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Coordinator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
         $before = $this->as($bisi, 'GET', $this->path('/permissions'));
         $this->delete($this->owner, 'Ìrè Events');
 
@@ -235,12 +282,12 @@ final class OrganisationDeletionTest extends ApiTestCase
 
         self::assertSame($before, $this->as($bisi, 'GET', $this->path('/permissions')));
         self::assertSame(200, $this->permissionsStatus($this->owner));
-        self::assertSame(['owner', 'administrator', 'event_manager', 'coordinator', 'read_only'], Vec\map(
+        self::assertSame(['owner', 'administrator', 'member'], Vec\map(
             Type\vec(Type\shape(['seededAs' => Type\nullable(Type\string())], true))->coerce($this->as($this->owner, 'GET', $this->path('/roles'))['roles']),
             static fn (array $role): ?string => $role['seededAs'],
         ));
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'organisation.restored', 'subjectId' => $this->organisation->getId()]);
-        self::assertSame([Actor::Agent, 'Adaeze from support'], [$entry?->actorType(), $entry?->actorLabel()]);
+        self::assertSame([Actor::Agent, 'Adaeze from support'], [$entry?->getActorType(), $entry?->getActorLabel()]);
     }
 
     #[Test]
@@ -284,9 +331,9 @@ final class OrganisationDeletionTest extends ApiTestCase
     #[Test]
     public function theDeletionCascadesWhenTheWindowClosesAndNotBefore(): void
     {
-        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Coordinator);
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
         $this->delete($this->owner, 'Ìrè Events');
-        $pruner = self::service(DeletedOrganisationPruner::class);
+        $pruner = self::service(Pruner::class);
 
         self::mockTime(new DateTimeImmutable('2026-11-16T13:19:59+00:00'));
         self::assertSame(0, $pruner->prune());
@@ -308,7 +355,7 @@ final class OrganisationDeletionTest extends ApiTestCase
 
     private function restore(string $agent): void
     {
-        self::service(OrganisationRestorer::class)->restore($this->organisation->getId(), $agent);
+        self::service(Restorer::class)->restore(DeletedKind::Organisation, $this->organisation->getId(), $agent);
         self::em()->clear();
     }
 
@@ -329,12 +376,22 @@ final class OrganisationDeletionTest extends ApiTestCase
         return $user;
     }
 
-    private function member(string $address, string $name, SeededRole $seeded, ?string $zone = 'Africa/Lagos'): User
-    {
+    private function member(
+        string $address,
+        string $name,
+        SeededRole $seeded,
+        ?string $zone = 'Africa/Lagos',
+        MembershipStatus $status = MembershipStatus::Active,
+    ): User {
         $user = $this->account($address, $name, $zone);
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
         $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => $seeded]) ?? self::fail('no role');
-        self::em()->persist(new Membership($organisation, $user, $role, MembershipStatus::Active));
+        $membership = new Membership($organisation, $user, $role, $status->isEntry() ? $status : MembershipStatus::Active, new DateTimeImmutable());
+        if (!$status->isEntry()) {
+            $membership->setStatus($status, new DateTimeImmutable());
+        }
+
+        self::em()->persist($membership);
         self::em()->flush();
 
         return $user;

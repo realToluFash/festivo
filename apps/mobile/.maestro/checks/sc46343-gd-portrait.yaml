@@ -1,0 +1,21 @@
+# sc-46343: the host's guest details name a reply from the WhatsApp button, beside the app demo's Guests replyFromWhatsApp, on the tablet in portrait.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/01a28a29-907b-7aaf-8d48-cdb6b19e2278?area=guests&guest=01a28a29-91bd-7a40-b4d4-a619438f16fe
+- extendedWaitUntil:
+    visible:
+      id: 'guest.01a28a29-91bd-7a40-b4d4-a619438f16fe'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: guests-tablet-portrait-replyFromWhatsApp-guest-product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=guests&state=replyFromWhatsApp
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Kwame Mensah'
+- waitForAnimationToEnd
+- assertVisible: 'Kwame Mensah'
+- takeScreenshot: guests-tablet-portrait-replyFromWhatsApp-guest-demo

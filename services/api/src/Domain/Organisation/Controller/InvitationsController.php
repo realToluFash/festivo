@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Controller;
 
+use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\Http\MemberSerialiser;
 use App\Domain\Organisation\Http\OrganisationSerialiser;
 use App\Domain\Organisation\Invitations\InvitationResponder;
+use App\Domain\Organisation\SignInRules\SignInRules;
+use App\Domain\User\PhoneSignIn\PhoneHint;
 use App\Entity\Invitation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -34,7 +37,10 @@ final readonly class InvitationsController
         private Security $security,
         private InvitationRepository $invitationRepository,
         private InvitationResponder $invitationResponder,
+        private ManagedAccounts $managedAccounts,
         private MembershipDirectoryInterface $membershipDirectory,
+        private SignInRules $signInRules,
+        private OrganisationSerialiser $organisationSerialiser,
         private TranslatorInterface $translator,
     ) {
     }
@@ -75,9 +81,11 @@ final readonly class InvitationsController
     {
         $membership = $this->invitationResponder->accept($this->invitation($invitationId), $this->user());
 
-        return new JsonResponse(['organisation' => OrganisationSerialiser::membership(
+        return new JsonResponse(['organisation' => $this->organisationSerialiser->membership(
             $membership,
             $this->membershipDirectory->grantsIn($membership->getUser(), $membership->getOrganisation()->getId()) ?? Grants::only([]),
+            $this->signInRules->twoFactorDue($membership),
+            $this->membershipDirectory->eventScopeIn($membership->getUser(), $membership->getOrganisation()->getId())?->onAnEvent() ?? [],
         )]);
     }
 
@@ -109,6 +117,9 @@ final readonly class InvitationsController
             'refusal' => $this->invitationResponder->refusalOf($invitation)?->value,
             'forYou' => null === $user ? null : $this->invitationResponder->isFor($invitation, $user),
             'signedInAs' => $user?->getPrimaryEmailAddress()?->getAddress(),
+            'signedInAsPhone' => null === $user || null !== $user->getPrimaryEmailAddress() ? null : PhoneHint::of($user->getPrimaryPhoneNumber()),
+            'needsEmail' => null === $user ? null : $this->invitationResponder->needsEmail($user),
+            'managed' => null === $user ? null : $this->managedAccounts->describeFor($user, $invitation->getOrganisation()),
         ];
     }
 
@@ -123,6 +134,6 @@ final readonly class InvitationsController
     {
         $user = $this->security->getUser();
 
-        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'Please sign in to continue.');
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 }

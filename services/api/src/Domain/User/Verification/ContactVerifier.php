@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Verification;
 
+use App\Domain\Messaging\EmailSuppressions;
+use App\Entity\EmailAddress;
 use App\Entity\VerifiableContact;
 use App\Entity\VerificationChallenge;
 use App\Enum\CodeState;
@@ -21,6 +23,7 @@ final readonly class ContactVerifier
     public function __construct(
         private VerificationChallengeRepository $verificationChallengeRepository,
         private EntityManagerInterface $entityManager,
+        private EmailSuppressions $emailSuppressions,
     ) {
     }
 
@@ -61,28 +64,32 @@ final readonly class ContactVerifier
         }
 
         $challenge = $this->verificationChallengeRepository->findLiveFor($contact)
-            ?? throw new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.');
+            ?? throw new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch');
 
         $this->check($challenge, $code);
 
         $contact->setVerifiedAt(new DateTimeImmutable());
         $challenge->setRevokedAt(new DateTimeImmutable());
+
+        if ($contact instanceof EmailAddress) {
+            $this->emailSuppressions->lift($contact->getAddress());
+        }
     }
 
     /** A try against one challenge, counted when wrong but never spent: recovery spends two codes together (sc-509). */
     public function check(VerificationChallenge $challenge, string $code): void
     {
         if ('' === Str\trim($code)) {
-            throw new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.');
+            throw new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch');
         }
 
         if ($challenge->isExpired()) {
-            throw new ApiException(ErrorCode::VerificationCodeExpired, 'That code has expired.');
+            throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
         }
 
         // Stays the live challenge once spent, so every later try hears why, until a resend replaces it.
         if ($challenge->isExhausted()) {
-            throw new ApiException(ErrorCode::VerificationCodeExhausted, 'That code no longer works.');
+            throw new ApiException(ErrorCode::VerificationCodeExhausted, 'code.exhausted');
         }
 
         if (!\hash_equals($challenge->getCodeHash(), VerificationCodeIssuer::hash($code))) {
@@ -96,7 +103,7 @@ final readonly class ContactVerifier
         $this->verificationChallengeRepository->recordWrongAttempt($challenge);
 
         throw $challenge->isExhausted()
-            ? new ApiException(ErrorCode::VerificationCodeExhausted, 'That code no longer works.')
-            : new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.');
+            ? new ApiException(ErrorCode::VerificationCodeExhausted, 'code.exhausted')
+            : new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch');
     }
 }

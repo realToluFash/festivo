@@ -12,13 +12,16 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Http\Exception\ApiException;
 use App\Repository\MembershipRepository;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -72,7 +75,7 @@ final class CreateOrganisationTest extends ApiTestCase
     {
         $this->signedIn('mars@example.com');
 
-        $body = $this->create(['name' => 'Olympus Events', 'countryCode' => 'NG', 'timezone' => 'Mars/Olympus']);
+        $body = $this->create(['name' => 'Olympus Events', 'countryCode' => 'GB', 'timezone' => 'Mars/Olympus']);
 
         self::assertResponseStatusCodeSame(201);
         self::assertSame('UTC', Type\shape(['timezone' => Type\string()], true)->coerce($body['organisation'])['timezone']);
@@ -83,7 +86,7 @@ final class CreateOrganisationTest extends ApiTestCase
     {
         $this->signedIn('no-zone@example.com');
 
-        $body = $this->create(['name' => 'Zoneless', 'countryCode' => 'NG']);
+        $body = $this->create(['name' => 'Zoneless', 'countryCode' => 'GB']);
 
         self::assertResponseStatusCodeSame(201);
         self::assertSame('UTC', Type\shape(['timezone' => Type\string()], true)->coerce($body['organisation'])['timezone']);
@@ -94,7 +97,7 @@ final class CreateOrganisationTest extends ApiTestCase
     {
         $this->signedIn('blank@example.com');
 
-        $body = $this->create(['name' => '   ', 'countryCode' => 'NG', 'timezone' => 'Mars/Olympus']);
+        $body = $this->create(['name' => '   ', 'countryCode' => 'GB', 'timezone' => 'Mars/Olympus']);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame(['name'], $this->refusedFields($body));
@@ -106,10 +109,67 @@ final class CreateOrganisationTest extends ApiTestCase
     {
         $this->signedIn('long@example.com');
 
-        $body = $this->create(['name' => Str\repeat('é', 101), 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->create(['name' => Str\repeat('é', 101), 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame(['name'], $this->refusedFields($body));
+    }
+
+    /**
+     * The clients' own words, so a caller that skips their check reads the same refusal.
+     *
+     * @param positive-int $length
+     */
+    #[Test]
+    #[DataProvider('tooLongInEachLanguage')]
+    public function anOverLongNameIsRefusedWithItsLengthInTheCallersLanguage(string $language, int $length, string $message): void
+    {
+        $this->signedIn('long-' . $language . $length . '@example.com');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $language);
+
+        $body = $this->create(['name' => Str\repeat('é', $length), 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([$message], $this->refusedMessages($body));
+    }
+
+    /** @return iterable<string, array{string, positive-int, string}> */
+    public static function tooLongInEachLanguage(): iterable
+    {
+        yield 'en' => ['en', 101, 'That name is 101 characters. Use 100 or fewer.'];
+        yield 'es' => ['es', 101, 'Ese nombre tiene 101 caracteres. Acórtelo a 100 como máximo.'];
+        yield 'fr' => ['fr', 101, 'Ce nom compte 101 caractères. Raccourcissez-le à 100 caractères maximum.'];
+        yield 'pt' => ['pt', 101, 'Este nome tem 101 caracteres. Encurte-o para um máximo de 100.'];
+        yield 'the length measured' => ['en', 250, 'That name is 250 characters. Use 100 or fewer.'];
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function tooLongInLettersSeen(): iterable
+    {
+        yield 'marked letters' => [Str\repeat("e\u{0323}\u{0300}", 101), 'That name is 101 characters. Use 100 or fewer.'];
+        yield 'one letter of many marks' => ['a' . Str\repeat("\u{0301}", 400), 'That name is 1 characters. Use 100 or fewer.'];
+    }
+
+    #[Test]
+    #[DataProvider('tooLongInLettersSeen')]
+    public function anOverLongNameQuotesTheLettersAPersonSees(string $name, string $message): void
+    {
+        $this->signedIn('long-marks@example.com');
+
+        $body = $this->create(['name' => $name, 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([$message], $this->refusedMessages($body));
+    }
+
+    #[Test]
+    public function aNameOfExactlyOneHundredCharactersIsAccepted(): void
+    {
+        $this->signedIn('hundred@example.com');
+
+        $this->create(['name' => Str\repeat('é', 100), 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
+
+        self::assertResponseStatusCodeSame(201);
     }
 
     /** A country nobody recognises fails its currency too, which the form does not show. */
@@ -125,17 +185,46 @@ final class CreateOrganisationTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCountryNotSoldIsRefusedAndNothingIsCreated(): void
+    {
+        $this->signedIn('havana@example.com');
+
+        $body = $this->create(['name' => 'Havana Events', 'countryCode' => ' cu ', 'timezone' => 'America/Havana']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['countryCode'], $this->refusedFields($body));
+        self::assertSame(['Soirely isn’t available in this country.'], $this->refusedMessages($body));
+        self::assertCount(1, $this->listed(), 'nothing was created');
+    }
+
+    #[Test]
+    public function nigeriaFoundsOnFreeBilledInUsd(): void
+    {
+        $this->signedIn('lagos@example.com');
+
+        $body = $this->create(['name' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+
+        self::assertResponseStatusCodeSame(201);
+        $id = Type\shape(['id' => Type\string()], true)->coerce($body['organisation'])['id'];
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf(Uuid::fromString($id));
+        self::assertSame(
+            ['NG', 'USD', Plan::Free],
+            [$subscription->getBillingAccount()->getCountryCode(), $subscription->getBillingAccount()->getCurrency(), $subscription->getPlan()],
+        );
+    }
+
+    #[Test]
     public function theSixthCreationInAnHourIsRefused(): void
     {
         $user = $this->onboarded('six@example.com');
         $creator = self::service(OrganisationCreator::class);
 
         for ($made = 1; $made <= 5; ++$made) {
-            $creator->create($user, 'Organisation ' . $made, 'NG', 'Africa/Lagos');
+            $creator->create($user, 'Organisation ' . $made, 'GB', 'Africa/Lagos');
         }
 
         try {
-            $creator->create($user, 'One too many', 'NG', 'Africa/Lagos');
+            $creator->create($user, 'One too many', 'GB', 'Africa/Lagos');
             self::fail('a sixth organisation was created within the hour');
         } catch (ApiException $e) {
             self::assertSame(ErrorCode::TooManyAttempts, $e->errorCode);
@@ -153,12 +242,12 @@ final class CreateOrganisationTest extends ApiTestCase
 
         for ($tried = 1; $tried <= 5; ++$tried) {
             try {
-                $creator->create($user, ' ', 'NG', 'Africa/Lagos');
+                $creator->create($user, ' ', 'GB', 'Africa/Lagos');
             } catch (ApiException) {
             }
         }
 
-        $created = $creator->create($user, 'At last', 'NG', 'Africa/Lagos');
+        $created = $creator->create($user, 'At last', 'GB', 'Africa/Lagos');
 
         self::assertSame('At last', $created->getName());
     }
@@ -170,7 +259,7 @@ final class CreateOrganisationTest extends ApiTestCase
         $this->client->disableReboot();
         self::getContainer()->set('limiter.organisation_create_account', new RefusingRateLimiterFactory());
 
-        $body = $this->create(['name' => 'Lagos Supper Club', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->create(['name' => 'Lagos Supper Club', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(429);
         self::assertSame(ErrorCode::TooManyAttempts->type(), $body['type']);
@@ -188,11 +277,11 @@ final class CreateOrganisationTest extends ApiTestCase
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['organisation'])['id'];
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'organisation.created']) ?? self::fail('no audit entry');
-        self::assertSame('Organisation', $entry->subjectType());
-        self::assertSame($id, $entry->subjectId()->toRfc4122());
-        self::assertSame(Actor::User, $entry->actorType());
-        self::assertTrue($user->getId()->equals($entry->actorId()));
-        self::assertSame([null, 'EUR'], $entry->changes()['currency']);
+        self::assertSame('Organisation', $entry->getSubjectType());
+        self::assertSame($id, $entry->getSubjectId()->toRfc4122());
+        self::assertSame(Actor::User, $entry->getActorType());
+        self::assertTrue($user->getId()->equals($entry->getActorId()));
+        self::assertSame([null, 'EUR'], $entry->getChanges()['currency']);
     }
 
     #[Test]
@@ -201,7 +290,7 @@ final class CreateOrganisationTest extends ApiTestCase
         $user = self::service(UserRegistrar::class)->register('unverified@example.com', 'Person', self::PASSWORD)->user;
         $this->bearer($user);
 
-        $body = $this->create(['name' => 'Too soon', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->create(['name' => 'Too soon', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(403);
         self::assertSame(ErrorCode::AccountUnverified->type(), $body['type']);
@@ -210,7 +299,7 @@ final class CreateOrganisationTest extends ApiTestCase
     #[Test]
     public function nobodySignedInCannotCreateOne(): void
     {
-        $this->create(['name' => 'Anonymous', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $this->create(['name' => 'Anonymous', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(401);
     }
@@ -263,6 +352,19 @@ final class CreateOrganisationTest extends ApiTestCase
         return Vec\map(
             Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']),
             static fn (array $violation): string => $violation['propertyPath'] ?? '',
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return list<string>
+     */
+    private function refusedMessages(array $body): array
+    {
+        return Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']),
+            static fn (array $violation): string => $violation['message'] ?? '',
         );
     }
 

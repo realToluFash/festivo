@@ -25,12 +25,16 @@ export default [
       '**/ios/**',
       '**/android/**',
       '.agents/**',
+      // QA pass scratch, gitignored: never in CI, so a local run must skip it too.
+      '.qa/**',
       'services/api/var/**',
       // Vendored by Symfony's `assets:install`, which runs on every composer
       // install. Git already ignores them; eslint does not read .gitignore, so
       // it was linting API Platform's minified Swagger bundle and reporting
       // nine thousand errors in code nobody here wrote.
       '**/public/bundles/**',
+      // xterm.js as published, served by `sq web` for a live session's terminal.
+      'tools/queue/soirely_queue/static/**',
     ],
   },
   js.configs.recommended,
@@ -130,6 +134,9 @@ export default [
   {
     files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
     rules: {
+      // Metro warns about every require cycle at launch, and on Android a
+      // cycle can hand a module an undefined import.
+      'import/no-cycle': 'error',
       // src/theme/fonts.ts states two rules. textGuard.test.ts enforces the
       // second — no Text inside a Text, no onPress on a Text — and nothing
       // enforced the first until now.
@@ -155,9 +162,14 @@ export default [
     },
   },
   {
-    // The file that documents the rule, and the test that enforces it, both
-    // have to name the thing they are about.
-    files: ['apps/mobile/src/theme/fonts.ts', 'apps/mobile/src/components/Text.tsx'],
+    // The mapper, the file that documents the rule, and the tests that hold
+    // them all have to name the thing they are about.
+    files: [
+      'apps/mobile/src/theme/fonts.ts',
+      'apps/mobile/src/theme/faceFor.ts',
+      'apps/mobile/src/theme/faceFor.test.ts',
+      'apps/mobile/src/components/Text.tsx',
+    ],
     rules: { 'no-restricted-syntax': 'off' },
   },
 ];

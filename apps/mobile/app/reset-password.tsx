@@ -1,92 +1,133 @@
-import { type Account, ApiError, awaiting } from '@soirely/api-client';
-import { meetsPasswordLength } from '@soirely/domain';
+import { ApiError, type HeldFactors } from '@soirely/api-client';
+import { PASSWORD_MINIMUM_LENGTH, meetsPasswordLength } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, type TextInput, View } from 'react-native';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
-import { AuthFrame, AuthHeading } from '../src/components/AuthFrame.tsx';
-import { Footnote, PrimaryButton } from '../src/components/Buttons.tsx';
-import { Field } from '../src/components/Field.tsx';
-import { Notice } from '../src/components/Notice.tsx';
-import { PasswordField } from '../src/components/PasswordField.tsx';
-import { PasswordRule } from '../src/components/PasswordRule.tsx';
+import { nextAfterSignIn } from '../src/challenge.ts';
+import { closeReset } from '../src/closeReset.ts';
+import { PrimaryButton } from '../src/components/Buttons.tsx';
+import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
+import { sayOnLanding } from '../src/components/LandingToast.tsx';
+import { Pending } from '../src/components/Pending.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { SecondFactorStep } from '../src/components/SecondFactorStep.tsx';
-import { useFormChecks } from '../src/kit/formChecks.ts';
+import { codeStep, secondStep } from '../src/kit/passkeyFactors.ts';
 import { ruleRefusal, signInRoute } from '../src/kit/signInRules.ts';
-import { landingFor } from '../src/landing.ts';
+import { askPasskey, passkeysHere } from '../src/passkey.ts';
+import { deadFrom, readFailure } from '../src/resetLink.ts';
+import { FieldLine, InsideField } from '../src/steps/InsideField.tsx';
+import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
+import { PasskeyStep } from '../src/steps/PasskeyStep.tsx';
+import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
 import { tokens } from '../src/theme/tokens.ts';
+import { unreachableFrom } from '../src/unreachable.ts';
+import { signInOver } from '../src/steps/signInOver.ts';
 
 type Status =
   | { kind: 'checking' }
-  | { kind: 'ready'; email: string }
+  | { kind: 'unread'; failures: number; trying: boolean }
+  | { kind: 'ready'; email: string; tapped?: boolean }
   | { kind: 'saving'; email: string }
   | { kind: 'failed'; email: string }
-  | { kind: 'done'; email: string; account: Account }
-  | { kind: 'code'; email: string }
-  | { kind: 'used' }
-  | { kind: 'expired' }
-  | { kind: 'invalid' };
+  | { kind: 'code'; email: string; factors: HeldFactors; codeInstead: boolean }
+  | { kind: 'used'; tapped: boolean }
+  | { kind: 'expired'; tapped: boolean }
+  | { kind: 'invalid'; tapped: boolean };
 
 /** "Set a new password", from the emailed link. */
 export default function ResetPassword() {
   const { t } = useTranslation();
   const { token = '' } = useLocalSearchParams<{ token?: string }>();
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
+  const [reads, setReads] = useState(0);
   const [lengthMet, setLengthMet] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [short, setShort, shortAttempt] = useFieldRefusal(false);
+  const [refusal, setRefusal, refusalAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
-  const passwordInput = useRef<TextInput>(null);
-  const checks = useFormChecks(
-    ['password'] as const,
-    (_field, value) => (value === '' ? t('recovery.passwordBlank') : null),
-    () => passwordInput.current?.focus(),
+  const sendingSaid = useSendingWords(
+    status.kind === 'saving'
+      ? t('recovery.saving')
+      : status.kind === 'unread' && status.trying
+        ? t('session.retrying')
+        : undefined,
   );
+  const passwordInput = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     let live = true;
 
     api
       .checkResetLink(token)
-      .then(({ email, twoFactor }) => {
+      .then(async ({ email, twoFactor, factors }) => {
+        // Only a read Try again started has words to wait for.
+        if (reads > 0) await sendingSaid();
+        if (!live) return;
         // With two-factor on the code comes first, and nothing changes until it passes.
-        if (live) setStatus({ kind: twoFactor ? 'code' : 'ready', email });
+        if (twoFactor) setStatus({ kind: 'code', email, factors, codeInstead: false });
+        else setStatus({ kind: 'ready', email, tapped: reads > 0 });
       })
-      .catch((error: unknown) => {
-        if (live) setStatus({ kind: deadFrom(error) ?? 'invalid' });
+      .catch(async (error: unknown) => {
+        const failure = readFailure(error);
+        if (reads > 0 && failure !== 'unread') await sendingSaid();
+        if (!live) return;
+
+        if (failure === 'unreachable') {
+          router.replace(unreachableFrom({ kind: 'reset', token }));
+        } else if (failure === 'unread') {
+          setStatus((was) => ({
+            kind: 'unread',
+            failures: was.kind === 'unread' ? was.failures + 1 : 0,
+            trying: false,
+          }));
+        } else {
+          setStatus({ kind: failure, tapped: reads > 0 });
+        }
       });
 
     return () => {
       live = false;
     };
-  }, [token]);
+  }, [token, reads, sendingSaid]);
+
+  function readAgain(): void {
+    if (status.kind !== 'unread' || status.trying) return;
+    setStatus({ ...status, trying: true });
+    setReads((count) => count + 1);
+  }
 
   async function submit(): Promise<void> {
     if (status.kind !== 'ready' && status.kind !== 'failed') return;
-    if (!checks.passes({ password: typed.current })) return;
-
-    // The rule is stated before submit, so a short password is never sent.
+    // The rule is stated before submit, so a short password is never sent: the line under the field turns.
     if (!meetsPasswordLength(typed.current)) {
-      passwordInput.current?.focus();
+      setShort(true);
+      focusChecked(passwordInput);
       return;
     }
 
     const email = status.email;
+    keysStayDown();
     setStatus({ kind: 'saving', email });
 
     try {
-      const { account } = await api.resetPassword(token, typed.current);
-      setStatus({ kind: 'done', email, account });
+      const next = await nextAfterSignIn(await api.resetPassword(token, typed.current));
+      await sendingSaid();
+      sayOnLanding('recovery.changed');
+      router.replace(next);
     } catch (error) {
       const dead = deadFrom(error);
       const refusal = error instanceof ApiError ? ruleRefusal(error.problem) : null;
 
+      if (refusal != null || dead != null) await sendingSaid();
       // The password is set, but signs in only where a password sign-in would (sc-69).
       if (refusal != null) {
+        signInOver(false);
         router.replace(signInRoute(refusal, false));
       } else if (dead != null) {
-        setStatus({ kind: dead });
+        setStatus({ kind: dead, tapped: true });
       } else if (error instanceof ApiError && error.is('validation_failed')) {
         const violation = error.problem.violations?.find((v) => v.propertyPath === 'password');
         setRefusal(
@@ -101,148 +142,179 @@ export default function ResetPassword() {
     }
   }
 
-  if (status.kind === 'checking') return null;
-
-  if (status.kind === 'used' || status.kind === 'expired' || status.kind === 'invalid') {
+  if (status.kind === 'checking') {
     return (
-      <AuthFrame
-        saying={
-          <AuthHeading
-            title={t(`recovery.${status.kind}Title`)}
-            intro={t(`recovery.${status.kind}Body`)}
+      <StepScreen>
+        <Pending />
+      </StepScreen>
+    );
+  }
+
+  if (status.kind === 'unread') {
+    return (
+      <StepScreen
+        nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
+        foot={
+          <PrimaryButton
+            label={t('status.retry')}
+            busyLabel={t('session.retrying')}
+            onPress={readAgain}
+            busy={status.trying}
+            testID="recovery.tryAgain"
           />
         }
       >
-        <PrimaryButton
-          label={t('recovery.sendNew')}
-          onPress={() => router.replace('/forgot-password')}
-          testID="recovery.sendNew"
+        <Heading
+          title={t('recovery.failedTitle')}
+          intro={t('recovery.failedBody')}
+          answer={status.failures === 0 ? undefined : status.failures}
         />
-        <Footnote
-          {...(status.kind === 'expired' ? { question: t('recovery.rememberedAfterAll') } : {})}
-          action={t('recovery.signIn')}
-          onPress={() => router.replace('/sign-in')}
-          role="link"
-          testID="recovery.signIn"
+      </StepScreen>
+    );
+  }
+
+  if (status.kind === 'used' || status.kind === 'expired' || status.kind === 'invalid') {
+    return (
+      <StepScreen
+        nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
+        foot={
+          <PrimaryButton
+            label={t('recovery.sendNew')}
+            onPress={() => {
+              signInOver(false);
+              router.replace('/forgot-password?from=link');
+            }}
+            testID="recovery.sendNew"
+          />
+        }
+      >
+        <Heading
+          title={t(`recovery.${status.kind}Title`)}
+          intro={t(`recovery.${status.kind}Body`)}
+          answer={status.tapped ? status : undefined}
         />
-      </AuthFrame>
+      </StepScreen>
     );
   }
 
   if (status.kind === 'code') {
-    const email = status.email;
+    const { email, factors } = status;
+
+    if (secondStep(factors, passkeysHere()) === 'passkey' && !status.codeInstead)
+      return (
+        <PasskeyStep
+          title={t('waysCard.proveTitle')}
+          intro={t('passkey.resetLead', { email })}
+          failedTitle={t('recovery.failedTitle')}
+          failedBody={t('recovery.failedBody')}
+          onUse={async () => {
+            try {
+              const answer = await askPasskey(await api.resetPasskeyOptions(token));
+              if (answer == null) return 'closed';
+              await api.passResetCode(token, { passkey: answer });
+            } catch (error) {
+              const dead = deadFrom(error);
+              if (dead == null) return { refusal: error };
+              setStatus({ kind: dead, tapped: true });
+              return 'passed';
+            }
+            setStatus({ kind: 'ready', email, tapped: true });
+            return 'passed';
+          }}
+          onCodeInstead={() => setStatus({ ...status, codeInstead: true })}
+          onExpired={() => setStatus({ kind: 'expired', tapped: false })}
+          onBack={closeReset}
+        />
+      );
 
     return (
       <SecondFactorStep
+        recoveryOnly={codeStep(factors) === 'recovery'}
         intro={t('recovery.codeIntro', { email })}
-        recoveryIntro={t('recovery.codeRecoveryIntro')}
+        recoveryIntro={
+          codeStep(factors) === 'recovery'
+            ? t('passkey.recoveryLead')
+            : t('recovery.codeRecoveryIntro')
+        }
         submitLabel={t('recovery.continueToPassword')}
         pausedNote={t('recovery.nothingChanged')}
+        failedTitle={t('recovery.failedTitle')}
+        failedBody={t('recovery.failedBody')}
         onVerify={async (factor) => {
           try {
             await api.passResetCode(token, factor);
           } catch (error) {
             const dead = deadFrom(error);
             if (dead == null) throw error;
-            setStatus({ kind: dead });
+            setStatus({ kind: dead, tapped: true });
             return;
           }
-          setStatus({ kind: 'ready', email });
+          setStatus({ kind: 'ready', email, tapped: true });
         }}
-        onExpired={() => setStatus({ kind: 'expired' })}
+        onExpired={() => setStatus({ kind: 'expired', tapped: false })}
       />
     );
   }
 
-  if (status.kind === 'done') {
-    return (
-      <AuthFrame
-        atFoot
-        saying={
-          <AuthHeading
-            done
-            title={t('recovery.doneTitle')}
-            intro={t('recovery.doneBody', { email: status.email })}
-          />
-        }
-      >
-        <PrimaryButton
-          label={t('recovery.continue')}
-          onPress={() => router.replace(landingFor(awaiting(status.account)))}
-          testID="recovery.continue"
-        />
-      </AuthFrame>
-    );
-  }
-
   const saving = status.kind === 'saving';
-  const error = checks.errors.password ?? refusal;
+  const rule = t('register.ruleLength', { count: PASSWORD_MINIMUM_LENGTH });
 
   return (
-    <AuthFrame
-      saying={
-        <AuthHeading
-          title={t('recovery.newTitle')}
-          intro={t('recovery.newFor', { email: status.email })}
-        />
-      }
-    >
-      <View style={styles.form}>
-        {status.kind === 'failed' && (
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={t('recovery.failedTitle')}
-            body={t('recovery.failedBody')}
-          />
-        )}
-
-        <Field label={t('recovery.newPassword')} error={error}>
-          <PasswordField
-            ref={passwordInput}
-            wrong={error != null}
-            submitting={saving}
-            editable={!saving}
-            autoComplete="new-password"
-            textContentType="newPassword"
-            onChangeText={(text) => {
-              typed.current = text;
-              setLengthMet(meetsPasswordLength(text));
-              setRefusal(null);
-              checks.edited('password', text);
-            }}
-            onBlur={() => checks.left('password', typed.current)}
-            returnKeyType="done"
-            onSubmitEditing={() => void submit()}
-            accessibilityLabel={t('recovery.newPassword')}
-            testID="recovery.password"
-          />
-        </Field>
-
-        <PasswordRule met={lengthMet} testID="recovery" />
-
-        <Notice tone="quiet" mark="i" body={t('recovery.signsOut')} />
-
+    <StepScreen
+      nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
+      foot={
         <PrimaryButton
-          label={saving ? t('recovery.saving') : t('recovery.save')}
+          label={t('recovery.save')}
+          busyLabel={t('recovery.saving')}
           onPress={() => void submit()}
           busy={saving}
           testID="recovery.save"
         />
+      }
+    >
+      <Heading
+        title={t('recovery.newTitle')}
+        intro={t('recovery.newFor', { email: status.email })}
+        answer={status.kind === 'ready' && status.tapped === true ? status : undefined}
+      />
+      {status.kind === 'failed' && <Says words={t('recovery.failedLine')} />}
+      <View style={styles.first}>
+        <InsideField
+          ref={passwordInput}
+          label={t('recovery.newPassword')}
+          onChangeText={(text) => {
+            typed.current = text;
+            setLengthMet(meetsPasswordLength(text));
+            setShort(false);
+            setRefusal(null);
+          }}
+          password
+          state={short || refusal != null ? 'blank' : 'plain'}
+          line={refusal ?? rule}
+          submitting={saving}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          returnKeyType="go"
+          submitBehavior="submit"
+          onSubmitEditing={() => void submit()}
+          autoFocus
+          testID="recovery.password"
+        />
+        {refusal != null ? (
+          <Says words={refusal} attempt={refusalAttempt} />
+        ) : (
+          <FieldLine
+            words={rule}
+            attempt={shortAttempt}
+            tone={lengthMet ? 'met' : short ? 'wrong' : 'unmet'}
+          />
+        )}
       </View>
-    </AuthFrame>
+      <Plain top={tokens.spaceXl}>{t('recovery.signsOut')}</Plain>
+    </StepScreen>
   );
 }
 
-function deadFrom(error: unknown): 'used' | 'expired' | 'invalid' | null {
-  if (!(error instanceof ApiError)) return null;
-  if (error.is('reset_link_used')) return 'used';
-  if (error.is('reset_link_expired')) return 'expired';
-  if (error.is('reset_link_invalid')) return 'invalid';
-
-  return null;
-}
-
 const styles = StyleSheet.create({
-  form: { gap: tokens.spaceXl },
+  first: { marginTop: tokens.space3xl },
 });

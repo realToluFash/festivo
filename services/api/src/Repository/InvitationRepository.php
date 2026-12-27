@@ -7,10 +7,15 @@ namespace App\Repository;
 use App\Entity\Invitation;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\User;
 use App\Enum\InvitationStatus;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 /** @extends ServiceEntityRepository<Invitation> */
@@ -31,16 +36,67 @@ final class InvitationRepository extends ServiceEntityRepository
         return $this->withOrganisation()->andWhere('i.id = :id')->setParameter('id', $id, 'uuid')->getQuery()->getOneOrNullResult();
     }
 
-    /** The one row the partial index allows, lapsed or not. */
-    public function findPending(Organisation $organisation, string $normalisedEmail): ?Invitation
+    /** Pending and not yet lapsed: each holds a team seat until it is answered (sc-3930). */
+    public function countPendingIn(Organisation $organisation, DateTimeImmutable $now): int
     {
-        return $this->findOneBy(['organisation' => $organisation, 'email' => $normalisedEmail, 'status' => InvitationStatus::Pending]);
+        return Type\int()->coerce($this->createQueryBuilder('i')
+            ->select('COUNT(i.id)')
+            ->andWhere('i.organisation = :organisation')
+            ->andWhere('i.status = :pending')
+            ->andWhere('i.expiresAt > :now')
+            ->setParameter('organisation', $organisation)
+            ->setParameter('pending', InvitationStatus::Pending)
+            ->setParameter('now', $now, 'datetime_immutable')
+            ->getQuery()
+            ->getSingleScalarResult());
+    }
+
+    /** The one row the partial index allows, lapsed or not. Under a lock it is read again, since it may have changed during the wait. */
+    public function findPending(Organisation $organisation, string $normalisedEmail, LockMode $lock = LockMode::NONE): ?Invitation
+    {
+        $query = $this->createQueryBuilder('i')
+            ->andWhere('i.organisation = :organisation')
+            ->andWhere('i.email = :email')
+            ->andWhere('i.status = :pending')
+            ->setParameter('organisation', $organisation)
+            ->setParameter('email', $normalisedEmail)
+            ->setParameter('pending', InvitationStatus::Pending)
+            ->getQuery()
+            ->setLockMode($lock);
+
+        if (LockMode::NONE !== $lock) {
+            $query->setHint(Query::HINT_REFRESH, true);
+        }
+
+        return $query->getOneOrNullResult();
     }
 
     /** @return list<Invitation> newest first */
     public function findForOrganisation(Organisation $organisation): array
     {
         return $this->findBy(['organisation' => $organisation], ['createdAt' => 'DESC', 'id' => 'DESC']);
+    }
+
+    /**
+     * @param list<User> $users
+     *
+     * @return list<Invitation> the organisation's that these people accepted, newest first
+     */
+    public function findAcceptedBy(Organisation $organisation, array $users): array
+    {
+        if ([] === $users) {
+            return [];
+        }
+
+        return Type\vec(Type\instance_of(Invitation::class))->coerce($this->createQueryBuilder('i')
+            ->andWhere('i.organisation = :organisation')
+            ->andWhere('i.acceptedBy IN (:users)')
+            ->setParameter('organisation', $organisation)
+            ->setParameter('users', $users)
+            ->orderBy('i.createdAt', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->getQuery()
+            ->getResult());
     }
 
     /**

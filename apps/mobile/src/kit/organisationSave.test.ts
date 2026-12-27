@@ -1,7 +1,25 @@
 import { ApiError, type Membership } from '@soirely/api-client';
-import { describe, expect, it, vi } from 'vitest';
+import { createInstance } from 'i18next';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { afterEdit, detailsOf, refusalOf, saveOrganisation } from './organisationSave.ts';
+import en from '../i18n/locales/en.json';
+import {
+  afterEdit,
+  cardWords,
+  detailsOf,
+  refusalOf,
+  saveOrganisation,
+  savedWords,
+} from './organisationSave.ts';
+
+const i18n = createInstance();
+beforeAll(() =>
+  i18n.init({
+    resources: { en: { translation: en } },
+    lng: 'en',
+    interpolation: { escapeValue: false },
+  }),
+);
 
 const organisation: Membership = {
   id: 'org_1',
@@ -9,16 +27,23 @@ const organisation: Membership = {
   countryCode: 'NG',
   contactAddress: 'hello@ire.events',
   locale: 'en',
+  plan: 'free',
+  subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+  features: [],
   currency: 'NGN',
   timezone: 'Africa/Lagos',
   role: { id: 'role_1', seededAs: 'owner', name: null },
   permissions: ['organisation.manage'],
   withheldUntilTwoFactor: [],
   readOnlyUntilLinked: false,
+  withheldUntilLinked: [],
+  onAnEvent: [],
+  twoFactorDue: null,
   signInRules: {
     providerOnly: false,
     inactivityTimeoutDays: null,
     administratorsNeedTwoFactor: false,
+    everyoneNeedsTwoFactor: false,
     changedAt: null,
   },
 };
@@ -36,7 +61,14 @@ function refusal(
 
 describe('saving the Organisation page', () => {
   it('sends only what changed, to the API the web’s General uses', async () => {
-    const update = vi.fn(async () => ({ ...detailsOf(organisation), id: 'org_1', name: 'Ìrè' }));
+    const update = vi.fn(async () => ({
+      ...detailsOf(organisation),
+      id: 'org_1',
+      plan: 'free' as const,
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
+      name: 'Ìrè',
+    }));
 
     await saveOrganisation(update, organisation, { ...detailsOf(organisation), name: ' Ìrè ' });
 
@@ -44,7 +76,14 @@ describe('saving the Organisation page', () => {
   });
 
   it('sends a new language on the same PATCH as the other details', async () => {
-    const update = vi.fn(async () => ({ ...detailsOf(organisation), id: 'org_1', locale: 'fr' }));
+    const update = vi.fn(async () => ({
+      ...detailsOf(organisation),
+      id: 'org_1',
+      plan: 'free' as const,
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
+      locale: 'fr',
+    }));
 
     const outcome = await saveOrganisation(update, organisation, {
       ...detailsOf(organisation),
@@ -56,7 +95,14 @@ describe('saving the Organisation page', () => {
   });
 
   it('keeps the role, so the switcher and the page still know who may change it', async () => {
-    const update = vi.fn(async () => ({ ...detailsOf(organisation), id: 'org_1', name: 'Ìrè' }));
+    const update = vi.fn(async () => ({
+      ...detailsOf(organisation),
+      id: 'org_1',
+      plan: 'free' as const,
+      subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
+      name: 'Ìrè',
+    }));
 
     const outcome = await saveOrganisation(update, organisation, {
       ...detailsOf(organisation),
@@ -96,7 +142,20 @@ describe('saving the Organisation page', () => {
 
     expect(
       await saveOrganisation(update, organisation, { ...detailsOf(organisation), locale: 'fr' }),
-    ).toEqual({ kind: 'forbidden' });
+    ).toEqual({ kind: 'forbidden', byRule: false });
+  });
+
+  it('says a sign-in rule refused it, not the role, when one took hold after the page opened', async () => {
+    for (const code of ['oauth_only_unlinked', 'organisation_two_factor_required']) {
+      const problem = { type: `https://soirely.com/errors/${code}`, title: 'No.', status: 403 };
+      const update = vi.fn(async () => {
+        throw new ApiError(problem, new Response(JSON.stringify(problem), { status: 403 }));
+      });
+
+      expect(
+        await saveOrganisation(update, organisation, { ...detailsOf(organisation), locale: 'fr' }),
+      ).toEqual({ kind: 'forbidden', byRule: true });
+    }
   });
 
   it('fails whole on anything else', async () => {
@@ -142,5 +201,40 @@ describe('focus after a refused save', () => {
       expect(edited.focus).toBe(refused.focus);
       expect(edited.errors[field]).toBeUndefined();
     }
+  });
+});
+
+describe('the Organisation card', () => {
+  const details = detailsOf(organisation);
+
+  it('names the organisation and its contact at rest', () => {
+    expect(cardWords(i18n.t, details, null)).toEqual({
+      says: 'Ìrè Events',
+      line: 'hello@ire.events',
+      read: null,
+    });
+  });
+
+  it('says what was saved, or who owns it now, until the page is left', () => {
+    const words = savedWords(i18n.t, details, details);
+    expect(cardWords(i18n.t, details, { kind: 'saved', words })).toEqual({
+      says: 'Saved',
+      line: words,
+      read: words,
+    });
+    expect(cardWords(i18n.t, details, { kind: 'transferred', to: 'Priya Shah' })).toEqual({
+      says: 'Priya Shah is now the owner',
+      line: 'You are an Admin. You both have an email saying so.',
+      read: 'Priya Shah is now the owner. You are an Admin. You both have an email saying so.',
+    });
+  });
+
+  it('names a new invitation language once saved, and otherwise the organisation', () => {
+    expect(savedWords(i18n.t, details, details)).toBe(
+      'Saved. Everyone in Ìrè Events sees the new details on their next screen.',
+    );
+    expect(savedWords(i18n.t, { ...details, locale: 'fr' }, details)).toMatch(
+      /^Saved\. Invitation emails .* go out in French /u,
+    );
   });
 });

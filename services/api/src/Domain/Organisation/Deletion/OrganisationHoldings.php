@@ -5,24 +5,27 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Deletion;
 
 use App\Entity\Organisation;
+use App\Repository\EventRepository;
+use App\Repository\GuestRepository;
 use App\Repository\MembershipRepository;
-use Psl\Iter;
 
 /** What a deletion destroys, counted for the confirmation (sc-68). */
 final readonly class OrganisationHoldings
 {
     public function __construct(
         private MembershipRepository $membershipRepository,
+        private EventRepository $eventRepository,
+        private GuestRepository $guestRepository,
     ) {
     }
 
-    /** @return array{events: int, guests: int, members: int} events and guests are none until the Events epic stores them, as NoEvents answers */
+    /** @return array{events: int, guests: int, members: int} guests counts companions too, as each event's Guests header does */
     public function of(Organisation $organisation): array
     {
         return [
-            'events' => 0,
-            'guests' => 0,
-            'members' => Iter\count($this->membershipRepository->findActiveIn($organisation)),
+            'events' => $this->eventRepository->countInOrganisation($organisation),
+            'guests' => $this->guestRepository->countInOrganisation($organisation),
+            'members' => $this->membershipRepository->countActiveIn($organisation),
         ];
     }
 }

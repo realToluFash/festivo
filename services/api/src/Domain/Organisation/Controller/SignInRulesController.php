@@ -6,6 +6,7 @@ namespace App\Domain\Organisation\Controller;
 
 use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
+use App\Domain\User\Mail\UserMailer;
 use App\Entity\AuditEntry;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -20,19 +21,26 @@ use App\Http\Input;
 use App\Repository\AuditEntryRepository;
 use App\Repository\MembershipRepository;
 use App\Repository\OrganisationRepository;
+use Closure;
+use DateInterval;
 use DateTimeInterface;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Settings > Sign-in rules (sc-69): every member reads them; organisation.manage changes them. */
 final readonly class SignInRulesController
 {
     private const int CHANGES_SHOWN = 20;
+
+    /** Past this many, the page counts who a rule leaves short instead of naming them (sc-18317). */
+    private const int NAMED_UP_TO = 3;
 
     public function __construct(
         private Security $security,
@@ -42,6 +50,9 @@ final readonly class SignInRulesController
         private MembershipDirectoryInterface $membershipDirectory,
         private SignInRulesEditor $signInRulesEditor,
         private SignInRules $signInRules,
+        private UserMailer $userMailer,
+        private ClockInterface $clock,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -61,16 +72,19 @@ final readonly class SignInRulesController
             'providerOnly' => Type\optional(Type\bool()),
             'inactivityTimeoutDays' => Type\optional(Type\nullable(Type\int())),
             'administratorsNeedTwoFactor' => Type\optional(Type\bool()),
+            'everyoneNeedsTwoFactor' => Type\optional(Type\bool()),
         ]));
 
         $days = $body['inactivityTimeoutDays'] ?? null;
 
         if (null !== $days && !Iter\contains(SignInRules::INACTIVITY_DAYS, $days)) {
+            $refusal = $this->translator->trans('sign_in_rules.inactivity_choice');
+
             throw ApiException::validation([[
                 'propertyPath' => 'inactivityTimeoutDays',
-                'message' => 'Choose 7 days, 30 days or no limit.',
+                'message' => $refusal,
                 'code' => 'choice',
-            ]], 'Choose 7 days, 30 days or no limit.');
+            ]], $refusal);
         }
 
         $this->signInRulesEditor->change($organisation, $this->user(), $body, $request);
@@ -78,7 +92,7 @@ final readonly class SignInRulesController
         return new JsonResponse($this->rules($organisation));
     }
 
-    /** @return array<string, mixed> the password-only list only for somebody who can change the rules, and never naming them */
+    /** @return array<string, mixed> who is password-only and who has no two-factor only for somebody who can change the rules, and never the caller themselves */
     private function rules(Organisation $organisation): array
     {
         $grants = $this->membershipDirectory->grantsIn($this->user(), $organisation->getId());
@@ -90,6 +104,7 @@ final readonly class SignInRulesController
             'ownTwoFactor' => $this->signInRules->hasTwoFactor($this->user()),
             'ownProvider' => $this->signInRules->isLinked($this->user()),
             'changedAt' => $organisation->getSignInRulesChangedAt()?->format(DateTimeInterface::ATOM),
+            'twoFactorDeadline' => $this->twoFactorDeadline($organisation),
             'changes' => $this->changes($organisation),
             // The shortest across the caller's organisations, which may be another's (sc-69).
             'inactivityLimit' => null === $limit ? null : [
@@ -98,27 +113,42 @@ final readonly class SignInRulesController
                 'days' => $limit->days,
             ],
             ...(true === $grants?->holds(Permission::OrganisationManage)
-                ? ['passwordOnly' => Vec\map(
-                    Vec\filter(
-                        $this->membershipRepository->findActiveWithoutProviderIn($organisation),
-                        fn (Membership $membership): bool => !$membership->getUser()->getId()->equals($this->user()->getId()),
+                ? [
+                    'passwordOnly' => $this->shortOf(
+                        $this->membershipRepository->countActiveWithoutProviderIn($organisation, $this->user()),
+                        fn (): array => $this->membershipRepository->findActiveWithoutProviderIn($organisation, $this->user(), self::NAMED_UP_TO),
                     ),
-                    self::member(...),
-                )]
+                    'withoutTwoFactor' => $this->shortOf(
+                        $this->membershipRepository->countActiveWithoutTwoFactorIn($organisation, $this->user()),
+                        fn (): array => $this->membershipRepository->findActiveWithoutTwoFactorIn($organisation, $this->user(), self::NAMED_UP_TO),
+                    ),
+                ]
                 : []),
         ];
     }
 
-    /** @return list<array<string, mixed>> one per rule changed, newest first, with what it was */
+    /** @return array{at: string, written: string} from now while off, for the warning before saving */
+    private function twoFactorDeadline(Organisation $organisation): array
+    {
+        $deadline = ($organisation->getTwoFactorRequiredSince() ?? $this->clock->now())->add(new DateInterval(SignInRules::TWO_FACTOR_GRACE));
+
+        return [
+            'at' => $deadline->format(DateTimeInterface::ATOM),
+            'written' => $this->userMailer->deadline($deadline, $this->user(), $this->userMailer->formattingLocaleFor($this->user())),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> one per rule changed, newest first, with what it was and the entry it was saved in */
     private function changes(Organisation $organisation): array
     {
         $entries = $this->auditEntryRepository->findLatest(SignInRulesEditor::SUBJECT, $organisation->getId(), SignInRulesEditor::CHANGED, self::CHANGES_SHOWN);
         $changes = [];
 
         foreach ($entries as $entry) {
-            foreach ($entry->changes() as $rule => [$was, $now]) {
+            foreach ($entry->getChanges() as $rule => [$was, $now]) {
                 $changes[] = [
-                    'at' => $entry->occurredAt()->format(DateTimeInterface::ATOM),
+                    'entry' => $entry->getId()->toRfc4122(),
+                    'at' => $entry->getOccurredAt()->format(DateTimeInterface::ATOM),
                     'by' => $this->by($entry, $organisation),
                     'rule' => $rule,
                     'now' => $now,
@@ -133,10 +163,20 @@ final readonly class SignInRulesController
     /** @return array{name: ?string, role: ?array<string, mixed>} the role they hold now, null once they have left */
     private function by(AuditEntry $entry, Organisation $organisation): array
     {
-        $actor = $entry->actorId();
+        $actor = $entry->getActorId();
         $membership = null === $actor ? null : $this->membershipRepository->findActiveByUserId($actor, $organisation->getId());
 
-        return ['name' => $entry->actorLabel(), 'role' => null === $membership ? null : self::role($membership->getRole())];
+        return ['name' => $entry->getActorLabel(), 'role' => null === $membership ? null : self::role($membership->getRole())];
+    }
+
+    /**
+     * @param Closure(): list<Membership> $named read only when there are few enough to name
+     *
+     * @return array{count: int, named: list<array<string, mixed>>}
+     */
+    private function shortOf(int $count, Closure $named): array
+    {
+        return ['count' => $count, 'named' => $count > self::NAMED_UP_TO ? [] : Vec\map($named(), self::member(...))];
     }
 
     /** @return array<string, mixed> */
@@ -152,18 +192,18 @@ final readonly class SignInRulesController
     /** @return array<string, mixed> a seeded role by its key, which each client words itself */
     private static function role(Role $role): array
     {
-        return ['id' => $role->getId()->toRfc4122(), 'seededAs' => $role->getSeededAs()?->value, 'name' => $role->getName()];
+        return ['id' => $role->getId()->toRfc4122(), 'seededAs' => $role->getSeededAs()->value];
     }
 
     private function organisation(string $id): Organisation
     {
-        return $this->organisationRepository->find($id) ?? throw ApiException::notFound('Not found.');
+        return $this->organisationRepository->find($id) ?? throw ApiException::notFound('access.not_found');
     }
 
     private function user(): User
     {
         $user = $this->security->getUser();
 
-        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'Please sign in to continue.');
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 }

@@ -1,14 +1,17 @@
 import type { Membership } from '@soirely/api-client';
+import { type TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
+  codeTimedOutFromParams,
   limitFromElsewhere,
   providerNames,
   refusalFromParams,
   ruleRefusal,
-  ruleValue,
   rulesNotices,
+  saidOnWelcome,
   signInRoute,
+  timedOutSignIn,
 } from './signInRules.ts';
 
 const TIMED_OUT = {
@@ -38,14 +41,21 @@ function membership(overrides: Partial<Membership> = {}): Membership {
     timezone: 'Africa/Lagos',
     contactAddress: 'hello@ire.events',
     locale: 'en',
+    plan: 'free',
+    subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     role: { id: 'role_2', seededAs: 'administrator', name: null },
     permissions: ['events.read'],
     withheldUntilTwoFactor: [],
     readOnlyUntilLinked: false,
+    withheldUntilLinked: [],
+    onAnEvent: [],
+    twoFactorDue: null,
     signInRules: {
       providerOnly: false,
       inactivityTimeoutDays: null,
       administratorsNeedTwoFactor: false,
+      everyoneNeedsTwoFactor: false,
       changedAt: null,
     },
     ...overrides,
@@ -85,8 +95,10 @@ describe('why a rule sent somebody to sign-in (sc-69)', () => {
     }
   });
 
-  it('says only that the session ended when no rule ended it', () => {
-    expect(signInRoute(null, true)).toBe('/sign-in?signedOut=1');
+  it('says on welcome that the session ended, and on sign-in that a password was turned away (sc-29076)', () => {
+    expect(signInRoute(null, true)).toBe('/welcome?signedOut=1');
+    expect(signInRoute(ruleRefusal(TIMED_OUT), true)).toMatch(/^\/welcome\?/);
+    expect(signInRoute(ruleRefusal(PROVIDER_ONLY), true)).toMatch(/^\/sign-in\?/);
     expect(signInRoute(ruleRefusal(PROVIDER_ONLY), false)).not.toMatch(/signedOut/);
   });
 
@@ -98,9 +110,43 @@ describe('why a rule sent somebody to sign-in (sc-69)', () => {
     expect(refusalFromParams({ signedOut: '1' })).toBeNull();
   });
 
+  it.each([
+    ['nothing', {}, null, null],
+    ['a plain sign-out', { signedOut: '1' }, null, 'signIn.endedTitle'],
+    ['a timed-out rule', TIMED_OUT_QUERY, null, 'signIn.timedOutTitle'],
+    [
+      'a timed-out rule, then Google failing',
+      TIMED_OUT_QUERY,
+      'Google',
+      'signIn.providerFailedTitle',
+    ],
+    [
+      'a plain sign-out, then Apple failing',
+      { signedOut: '1' },
+      'Apple',
+      'signIn.providerFailedTitle',
+    ],
+  ])('says on the welcome, after %s', (_, params, providerFailed, title) => {
+    expect(saidOnWelcome(params, providerFailed, KEYS)?.[0] ?? null).toBe(title);
+  });
+
+  it('says on sign-in that a two-factor sign-in ran out, the address kept (sc-29961)', () => {
+    const { params } = timedOutSignIn('ada@example.com');
+
+    expect(codeTimedOutFromParams(params)).toBe(true);
+    expect(params.email).toBe('ada@example.com');
+    expect(codeTimedOutFromParams({ signedOut: '1' })).toBe(false);
+  });
+
   it('names Google and Apple when the refusal named no provider', () => {
     expect(providerNames([])).toEqual(['Google', 'Apple']);
     expect(providerNames(['apple'])).toEqual(['Apple']);
+  });
+
+  it('names Google first whatever order the API lists them in (sc-96668)', () => {
+    expect(providerNames(['apple', 'google'])).toEqual(['Google', 'Apple']);
+    expect(providerNames(['google', 'apple'])).toEqual(['Google', 'Apple']);
+    expect(providerNames(['google'])).toEqual(['Google']);
   });
 });
 
@@ -113,11 +159,13 @@ describe('what the rules ask of a member, on the home screen', () => {
     const changedAt = '2026-10-15T17:40:00+00:00';
     const held = membership({
       readOnlyUntilLinked: true,
+      twoFactorDue: null,
       withheldUntilTwoFactor: ['members.read'],
       signInRules: {
         providerOnly: true,
         inactivityTimeoutDays: null,
         administratorsNeedTwoFactor: true,
+        everyoneNeedsTwoFactor: false,
         changedAt,
       },
     });
@@ -127,24 +175,14 @@ describe('what the rules ask of a member, on the home screen', () => {
     expect(rulesNotices(held, undefined, true)).toEqual(['readOnly']);
   });
 
-  it('words each rule’s value, a count with its plural', () => {
-    const said: unknown[] = [];
-    const t = ((key: string, options?: unknown) => {
-      said.push(options == null ? key : [key, options]);
-      return key;
-    }) as unknown as Parameters<typeof ruleValue>[0];
+  it('puts the deadline for two-factor of everyone first, and nothing past it (sc-609)', () => {
+    const held = membership({
+      withheldUntilTwoFactor: ['members.read'],
+      twoFactorDue: { at: '2026-10-24T13:20:00+00:00', written: 'Saturday', overdue: false },
+    });
 
-    ruleValue(t, 'providerOnly', true);
-    ruleValue(t, 'inactivityTimeoutDays', 7);
-    ruleValue(t, 'inactivityTimeoutDays', null);
-    ruleValue(t, 'administratorsNeedTwoFactor', false);
-
-    expect(said).toEqual([
-      'signInRules.valueProviderOnly',
-      ['signInRules.valueIdle', { count: 7 }],
-      'signInRules.valueNoLimit',
-      'signInRules.valueNoTwoFactor',
-    ]);
+    expect(rulesNotices(held, null, false, 'due')).toEqual(['due', 'twoFactor']);
+    expect(rulesNotices(held, null, false, 'overdue')).toEqual([]);
   });
 
   it('names another organisation’s shorter limit, and not this one’s own', () => {
@@ -155,3 +193,11 @@ describe('what the rules ask of a member, on the home screen', () => {
     expect(limitFromElsewhere(null, 'org_1')).toBeNull();
   });
 });
+
+const KEYS = ((key: string) => key) as TFunction;
+const TIMED_OUT_QUERY = {
+  signedOut: '1',
+  rule: 'timedOut',
+  organisation: 'Ìrè Events',
+  days: '30',
+};

@@ -1,0 +1,669 @@
+# sc-147449: iPhone SE at the largest text: open Seating's assistant and swipe through the conversation inside the window above the composer, a screenshot per swipe. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-00
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-01
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-02
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-03
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-04
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-05
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-06
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-07
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-08
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-09
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-10
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-11
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-12
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-13
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-14
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-15
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-16
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-17
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-18
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-19
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-20
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-21
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-22
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-23
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-24
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-25
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-26
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-27
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-28
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-29
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-30
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-31
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-32
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-33
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-34
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-35
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-36
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-37
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-38
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-39
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-40
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-41
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-42
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-43
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-44
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-45
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-46
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-47
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-48
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-49
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-50
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-51
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-52
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-53
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-54
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-55
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-56
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-57
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-58
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-59
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-60
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-61
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-62
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-63
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-64
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-65
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-66
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-67
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-68
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-69
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-70
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-71
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-72
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-73
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-74
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-75
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-76
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-77
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-78
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-79
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-80
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-81
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-82
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-83
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-84
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-85
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-86
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-87
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-88
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-89
+- swipe:
+    start: 50%, 34%
+    end: 50%, 13%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-90
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-bar
+- scroll
+- assertVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-bar-scrolled
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-review

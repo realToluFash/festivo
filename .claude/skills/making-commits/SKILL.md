@@ -92,12 +92,12 @@ Verify it, do not assume it:
 
 ```bash
 git checkout <commit>
-# run the suites covering that commit's outcome
+# run the tests covering that commit's outcome
 git checkout <branch>
 ```
 
-Run the narrowest suites that actually cover the change rather than everything, and say
-which ones you ran.
+Run the test files or classes that cover the change, never a whole suite, and say which
+ones you ran. The whole suite is CI's to run on the pushed head.
 
 ## Resolving review comments: fold, do not append
 
@@ -260,7 +260,8 @@ check the same file on `main` — then use `--no-verify` and **say so**, naming 
 was failing on.
 
 Bypassing is also right mid-split: the hook stashes unstaged changes, which is dangerous
-when several commits' worth of work is still in the tree.
+when several commits' worth of work is still in the tree. Split by whole files, never with
+`git add -p`: a hook that fails can lose the half of a file you left unstaged.
 
 ### Running them without committing
 

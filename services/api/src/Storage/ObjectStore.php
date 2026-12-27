@@ -23,7 +23,8 @@ final readonly class ObjectStore
     ) {
     }
 
-    public function signUpload(UploadPurpose $purpose, string $contentType, string $filename): SignedUpload
+    /** A scope, such as an organisation's id, starts the key, so a later request can check the key is its own. */
+    public function signUpload(UploadPurpose $purpose, string $contentType, string $filename, ?string $scope = null): SignedUpload
     {
         if (!$purpose->allows($contentType)) {
             throw new InvalidArgumentException(\sprintf(
@@ -33,10 +34,10 @@ final readonly class ObjectStore
             ));
         }
 
-        $key = $this->key($purpose, $filename);
-        $bucket = $purpose->isPublic() ? $this->publicBucket : $this->privateBucket;
+        $key = $this->key($purpose, $filename, $scope);
+        $bucket = $this->bucketFor($purpose);
 
-        $request = $this->s3->presign(
+        $request = $this->signer()->presign(
             new \AsyncAws\S3\Input\PutObjectRequest([
                 'Bucket' => $bucket,
                 'Key' => $key,
@@ -46,7 +47,7 @@ final readonly class ObjectStore
         );
 
         return new SignedUpload(
-            url: $this->forBrowser($request),
+            url: $request,
             key: $key,
             bucket: $bucket,
             expiresInSeconds: $this->uploadTtlSeconds,
@@ -61,12 +62,10 @@ final readonly class ObjectStore
             return \sprintf('%s/%s/%s', \rtrim($this->publicEndpoint, '/'), $bucket, $key);
         }
 
-        $request = $this->s3->presign(
+        return $this->signer()->presign(
             new \AsyncAws\S3\Input\GetObjectRequest(['Bucket' => $bucket, 'Key' => $key]),
             new DateTimeImmutable(\sprintf('+%d seconds', $this->downloadTtlSeconds)),
         );
-
-        return $this->forBrowser($request);
     }
 
     public function delete(string $bucket, string $key): void
@@ -79,34 +78,148 @@ final readonly class ObjectStore
         return $this->s3->objectExists(['Bucket' => $bucket, 'Key' => $key])->isSuccess();
     }
 
-    private function key(UploadPurpose $purpose, string $filename): string
+    /** A signed upload carries no length, so what arrived is measured before anything reads it. Null when nothing did. */
+    public function uploadSize(UploadPurpose $purpose, string $key): ?int
+    {
+        $bucket = $this->bucketFor($purpose);
+
+        if (!$this->exists($bucket, $key)) {
+            return null;
+        }
+
+        return (int) $this->s3->headObject(['Bucket' => $bucket, 'Key' => $key])->getContentLength();
+    }
+
+    public function readUpload(UploadPurpose $purpose, string $key): string
+    {
+        return $this->s3->getObject(['Bucket' => $this->bucketFor($purpose), 'Key' => $key])->getBody()->getContentAsString();
+    }
+
+    public function deleteUpload(UploadPurpose $purpose, string $key): void
+    {
+        $this->delete($this->bucketFor($purpose), $key);
+    }
+
+    /** Written by the server into the private bucket, and read back only by the server. */
+    public function keep(string $key, string $bytes, string $contentType): void
+    {
+        $this->s3->putObject(['Bucket' => $this->privateBucket, 'Key' => $key, 'Body' => $bytes, 'ContentType' => $contentType]);
+    }
+
+    /** @param resource $file read from where it stands to its end, in pieces, so a file of any size is never held in memory whole */
+    public function keepFile(string $key, $file, string $contentType): void
+    {
+        $this->s3->putObject(['Bucket' => $this->privateBucket, 'Key' => $key, 'Body' => $file, 'ContentType' => $contentType]);
+    }
+
+    /** @return iterable<string> the kept file in pieces, for a response that passes each on as it arrives */
+    public function streamKept(string $key): iterable
+    {
+        return $this->s3->getObject(['Bucket' => $this->privateBucket, 'Key' => $key])->getBody()->getChunks();
+    }
+
+    public function readKept(string $key): string
+    {
+        return $this->s3->getObject(['Bucket' => $this->privateBucket, 'Key' => $key])->getBody()->getContentAsString();
+    }
+
+    /** @return list<string> the keys the private bucket holds under the prefix */
+    public function keptUnder(string $prefix): array
+    {
+        $keys = [];
+
+        foreach ($this->s3->listObjectsV2(['Bucket' => $this->privateBucket, 'Prefix' => $prefix])->getContents() as $object) {
+            $key = $object->getKey();
+
+            if (null !== $key) {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    public function discardKept(string $key): void
+    {
+        $this->delete($this->privateBucket, $key);
+    }
+
+    /** Written by the server, readable by anyone at publicUrl(). */
+    public function publish(string $key, string $bytes, string $contentType): void
+    {
+        $this->s3->putObject(['Bucket' => $this->publicBucket, 'Key' => $key, 'Body' => $bytes, 'ContentType' => $contentType]);
+    }
+
+    public function readPublished(string $key): string
+    {
+        return $this->s3->getObject(['Bucket' => $this->publicBucket, 'Key' => $key])->getBody()->getContentAsString();
+    }
+
+    public function copyPublished(string $from, string $to): void
+    {
+        $this->s3->copyObject(['Bucket' => $this->publicBucket, 'Key' => $to, 'CopySource' => $this->publicBucket . '/' . $from]);
+    }
+
+    /** The bytes the public bucket holds under the prefix, as the store reports them. */
+    public function publishedBytesUnder(string $prefix): int
+    {
+        $bytes = 0;
+
+        foreach ($this->s3->listObjectsV2(['Bucket' => $this->publicBucket, 'Prefix' => $prefix])->getContents() as $object) {
+            $bytes += (int) $object->getSize();
+        }
+
+        return $bytes;
+    }
+
+    public function unpublish(string $key): void
+    {
+        $this->delete($this->publicBucket, $key);
+    }
+
+    public function publicUrl(string $key): string
+    {
+        return $this->urlFor($this->publicBucket, $key);
+    }
+
+    private function bucketFor(UploadPurpose $purpose): string
+    {
+        return $purpose->isPublic() ? $this->publicBucket : $this->privateBucket;
+    }
+
+    private function key(UploadPurpose $purpose, string $filename, ?string $scope): string
     {
         $extension = \strtolower(\pathinfo($filename, \PATHINFO_EXTENSION));
         $extension = 1 === \preg_match('/^[a-z0-9]{1,8}$/', $extension) ? '.' . $extension : '';
 
         return \sprintf(
-            '%s/%s/%s%s',
+            '%s/%s%s/%s%s',
             $purpose->value,
+            null === $scope ? '' : $scope . '/',
             new DateTimeImmutable()->format('Y/m'),
             Uuid::v7()->toRfc4122(),
             $extension,
         );
     }
 
-    private function forBrowser(string $url): string
+    /** A signature covers the host, so a URL a browser will call is signed for the host the browser calls, never signed for the in-network one and rewritten. */
+    private function signer(): S3Client
     {
-        $internal = \parse_url($this->s3->getConfiguration()->get('endpoint') ?: '', \PHP_URL_HOST);
         $public = \rtrim($this->publicEndpoint, '/');
 
-        if (null === $internal || '' === $public) {
-            return $url;
+        if ('' === $public) {
+            return $this->s3;
         }
 
-        $parts = \parse_url($url);
-        if (false === $parts || !isset($parts['path'])) {
-            return $url;
-        }
+        $configuration = $this->s3->getConfiguration();
 
-        return $public . $parts['path'] . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        return new S3Client([
+            'endpoint' => $public,
+            'region' => $configuration->get('region'),
+            'accessKeyId' => $configuration->get('accessKeyId'),
+            'accessKeySecret' => $configuration->get('accessKeySecret'),
+            'sessionToken' => $configuration->get('sessionToken'),
+            'pathStyleEndpoint' => $configuration->get('pathStyleEndpoint'),
+        ]);
     }
 }

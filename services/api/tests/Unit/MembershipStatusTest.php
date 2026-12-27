@@ -11,10 +11,12 @@ use App\Entity\User;
 use App\Enum\AccountOrigin;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psl\Vec;
 
 final class MembershipStatusTest extends TestCase
 {
@@ -48,7 +50,7 @@ final class MembershipStatusTest extends TestCase
         $membership = $this->membership(MembershipStatus::PendingApproval);
 
         $this->expectException(LogicException::class);
-        $membership->setStatus(MembershipStatus::Suspended);
+        $membership->setStatus(MembershipStatus::Suspended, new DateTimeImmutable());
     }
 
     #[Test]
@@ -62,15 +64,49 @@ final class MembershipStatusTest extends TestCase
     public function onlyActiveCountsAsActive(): void
     {
         $membership = $this->membership(MembershipStatus::Active);
-        $membership->setStatus(MembershipStatus::Suspended);
+        $membership->setStatus(MembershipStatus::Suspended, new DateTimeImmutable());
 
         self::assertFalse($membership->isActive());
+    }
+
+    #[Test]
+    public function aRoleIsHeldWhileActiveOrSuspendedAndNoOtherTime(): void
+    {
+        self::assertSame(
+            [MembershipStatus::Active, MembershipStatus::Suspended],
+            Vec\filter(MembershipStatus::cases(), static fn (MembershipStatus $status): bool => $status->holdsRole()),
+        );
+    }
+
+    #[Test]
+    public function reinstatementKeepsWhenTheMemberJoinedAndReturningRestartsIt(): void
+    {
+        $membership = $this->membership(MembershipStatus::PendingApproval);
+        self::assertNull($membership->getJoinedAt());
+
+        $membership->setStatus(MembershipStatus::Active, new DateTimeImmutable('2026-10-01'));
+        $membership->setStatus(MembershipStatus::Suspended, new DateTimeImmutable('2026-10-05'));
+        $membership->setStatus(MembershipStatus::Active, new DateTimeImmutable('2026-10-09'));
+        self::assertEquals(new DateTimeImmutable('2026-10-01'), $membership->getJoinedAt());
+
+        $membership->setStatus(MembershipStatus::LeftOrRemoved, new DateTimeImmutable('2026-10-12'));
+        $membership->setStatus(MembershipStatus::Active, new DateTimeImmutable('2026-10-20'));
+        self::assertEquals(new DateTimeImmutable('2026-10-20'), $membership->getJoinedAt());
+    }
+
+    #[Test]
+    public function somebodyWhoAskedAndWasNeverLetInIsListedOnlyToThoseWhoDecide(): void
+    {
+        $asked = $this->membership(MembershipStatus::PendingApproval);
+
+        self::assertSame([true, false], [$asked->isListedTo(true), $asked->isListedTo(false)]);
+        self::assertSame([true, true], [$this->membership(MembershipStatus::Active)->isListedTo(true), $this->membership(MembershipStatus::Active)->isListedTo(false)]);
     }
 
     private function membership(MembershipStatus $status): Membership
     {
         $organisation = new Organisation('Ìrè Events', 'NG', 'NGN', 'Africa/Lagos', 'hello@ire.events', 'en');
 
-        return new Membership($organisation, new User('Kemi', null, AccountOrigin::SelfRegistered), Role::seeded($organisation, SeededRole::Coordinator), $status);
+        return new Membership($organisation, new User('Kemi', null, AccountOrigin::SelfRegistered), new Role($organisation, SeededRole::Member), $status, new DateTimeImmutable());
     }
 }

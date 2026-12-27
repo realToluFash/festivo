@@ -24,13 +24,17 @@ create table if not exists work (
   pr integer,
   reason text not null,
   priority integer not null,
+  rank integer not null default 0,
   comments text,
   status text not null default 'open',
   claimed_by text,
+  worker text,
   lease_until real,
   first_seen real not null,
   done_at real,
-  note text
+  note text,
+  solo integer not null default 0,
+  reopened integer not null default 0
 );
 create index if not exists work_open on work (status, priority, first_seen);
 create table if not exists runs (role text primary key, last_done real);
@@ -44,11 +48,18 @@ create table if not exists notes (
   id integer primary key autoincrement, role text not null, story_id integer not null,
   note text not null, at real not null
 );
+create table if not exists drawings (
+  story_id integer primary key, name text not null, prompt text not null, at real not null
+);
 create table if not exists claims (
   key text primary key, role text not null, at real not null
 );
 create table if not exists handled (
   role text not null, comment_id integer not null, primary key (role, comment_id)
+);
+create table if not exists places (
+  role text not null, work_id integer not null, place integer not null,
+  primary key (role, work_id)
 );
 create table if not exists moves (
   story_id integer not null, state text not null, moved_at text not null, role text not null,
@@ -57,13 +68,33 @@ create table if not exists moves (
 """
 
 LEASE_MINUTES = 90
+# A review finished while its head still has no verdict was never posted (sc-56909).
+REVIEW_RETRY_MINUTES = 30
+REVIEW_RETRIES = 3
+# A tester that ended a run with a story still In QA under its claim was waiting on someone,
+# and nothing else wakes it for that story once the wait is over.
+HELD_RETRY_MINUTES = 120
+HELD_RETRY_MOST_MINUTES = 24 * 60
+# Work the owner put in a role's queue from `sq web`. No sync derives it, so none retires it.
+OWNER = "owner"
+OWNER_PRIORITY = 0
 
 
-def connect(path):
-    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+def connect(path, threads=False):
+    """`threads`: the caller passes the connection between threads, one at a time."""
+    db = sqlite3.connect(path, timeout=30, isolation_level=None, check_same_thread=not threads)
     db.row_factory = sqlite3.Row
     db.execute("pragma journal_mode = wal")
     db.executescript(SCHEMA)
+    columns = {row["name"] for row in db.execute("pragma table_info(work)")}
+    if "rank" not in columns:
+        db.execute("alter table work add column rank integer not null default 0")
+    if "worker" not in columns:
+        db.execute("alter table work add column worker text")
+    if "solo" not in columns:
+        db.execute("alter table work add column solo integer not null default 0")
+    if "reopened" not in columns:
+        db.execute("alter table work add column reopened integer not null default 0")
     if not get_meta(db, "linguists_merged"):
         db.execute("begin immediate")
         merge_linguists(db)
@@ -140,7 +171,10 @@ def prs_for_story(db, story_id):
 def record(db, items, now=None):
     """Adds new work and retires open work that no longer applies.
 
-    Claimed work is left alone: the run holding it finishes or its lease runs out.
+    Open work follows the roles it is now derived for. Claimed work is left alone: the run
+    holding it finishes or its lease runs out. A finished review still derived comes back
+    up to `REVIEW_RETRIES` times, each wait twice the last. A finished reminder of a story
+    held In QA comes back for as long as it is derived, each wait twice the last up to a day.
     """
     now = now or time.time()
     db.execute("begin immediate")
@@ -149,33 +183,104 @@ def record(db, items, now=None):
         for item in items:
             db.execute(
                 "insert into work (fingerprint, pool, roles, kind, story_id, pr, reason, "
-                "priority, comments, first_seen) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "on conflict (fingerprint) do update set status = 'open' "
-                "where work.status = 'gone'",
+                "priority, rank, comments, first_seen) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "on conflict (fingerprint) do update set priority = excluded.priority, "
+                "rank = excluded.rank, "
+                "roles = case work.status when 'claimed' then work.roles else excluded.roles end, "
+                "status = case work.status when 'gone' then 'open' else work.status end",
                 (item["fingerprint"], item["pool"], ",".join(item["roles"]), item["kind"],
                  item.get("story_id"), item.get("pr"), item["reason"], item["priority"],
-                 ",".join(map(str, item.get("comments") or [])), now))
-        for row in db.execute("select id, fingerprint from work where status = 'open'"):
+                 item.get("rank", 0), ",".join(map(str, item.get("comments") or [])), now))
+        for row in db.execute("select id, fingerprint from work where status = 'open' "
+                              "and kind != ?", (OWNER,)):
             if row["fingerprint"] not in current:
                 db.execute("update work set status = 'gone' where id = ?", (row["id"],))
-        db.execute("update work set status = 'open', claimed_by = null, lease_until = null "
-                   "where status = 'claimed' and lease_until < ?", (now,))
+        db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+                   "lease_until = null where status = 'claimed' and lease_until < ?", (now,))
+        for row in db.execute("select id, fingerprint from work where status = 'done' "
+                              "and kind = 'review' and reopened < ? "
+                              "and done_at <= ? - ? * (1 << reopened)",
+                              (REVIEW_RETRIES, now, REVIEW_RETRY_MINUTES * 60)).fetchall():
+            if row["fingerprint"] in current:
+                db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+                           "done_at = null, reopened = reopened + 1 where id = ?", (row["id"],))
+        for row in db.execute("select id, fingerprint from work where status = 'done' "
+                              "and kind = 'held' and done_at <= ? - min(?, ? * (1 << "
+                              "min(reopened, 20)))", (now, HELD_RETRY_MOST_MINUTES * 60,
+                                                      HELD_RETRY_MINUTES * 60)).fetchall():
+            if row["fingerprint"] in current:
+                db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+                           "done_at = null, reopened = reopened + 1 where id = ?", (row["id"],))
+        db.execute("delete from places where work_id not in "
+                   "(select id from work where status in ('open', 'claimed'))")
         db.execute("commit")
     except BaseException:
         db.execute("rollback")
         raise
 
 
-def held_by(db, role, now=None):
+def held_by(db, role, now=None, worker=None):
+    """The item the role holds; with `worker`, the one that worker holds, the top of its
+    batch. A worker is named for its role, or `pm-2` and on for a role that runs more than
+    one."""
+    rows = held(db, role, now, worker)
+    return rows[0] if rows else None
+
+
+def held(db, role, now=None, worker=None):
+    """Every item the worker holds, in the order `waiting` had them: one, or an inbox
+    batch."""
     now = now or time.time()
-    return db.execute("select * from work where status = 'claimed' and claimed_by = ? "
-                      "and lease_until >= ?", (role, now)).fetchone()
+    return db.execute("select work.*, places.place from work left join places "
+                      "on places.work_id = work.id and places.role = work.claimed_by "
+                      "where status = 'claimed' and claimed_by = ? "
+                      "and lease_until >= ? and coalesce(worker, claimed_by) = "
+                      "coalesce(?, worker, claimed_by) "
+                      "order by places.place is null, places.place, priority, rank, "
+                      "first_seen, id", (role, now, worker)).fetchall()
 
 
 def waiting(db, role):
-    return db.execute("select * from work where status = 'open' "
-                      "and ',' || roles || ',' like ? order by priority, first_seen, id",
-                      (f"%,{role},%",)).fetchall()
+    """The role's open work in the order it is claimed: what the owner placed first, as
+    placed, then the rest in sq's order."""
+    return db.execute("select work.*, places.place from work left join places "
+                      "on places.work_id = work.id and places.role = ? "
+                      "where status = 'open' and ',' || roles || ',' like ? "
+                      "order by places.place is null, places.place, priority, rank, "
+                      "first_seen, id", (role, f"%,{role},%")).fetchall()
+
+
+def place(db, role, ids):
+    """Puts these open items at the top of the role's queue, in this order, ahead of
+    whatever sq derives later; none puts back sq's order. Returns the ids placed."""
+    db.execute("begin immediate")
+    try:
+        open_ids = {row["id"] for row in waiting(db, role)}
+        placed = [work_id for work_id in dict.fromkeys(ids) if work_id in open_ids]
+        db.execute("delete from places where role = ?", (role,))
+        db.executemany("insert into places (role, work_id, place) values (?, ?, ?)",
+                       [(role, work_id, at) for at, work_id in enumerate(placed)])
+        db.execute("commit")
+        return placed
+    except BaseException:
+        db.execute("rollback")
+        raise
+
+
+def add_owned(db, role, reason, story_id=None, now=None):
+    """Work the owner asks of one role, in their own words. Returns its id."""
+    return db.execute(
+        "insert into work (fingerprint, pool, roles, kind, story_id, reason, priority, "
+        "first_seen) values (?, ?, ?, ?, ?, ?, ?, ?)",
+        (f"{role}:{OWNER}:{time.time_ns()}", role, role, OWNER, story_id, reason,
+         OWNER_PRIORITY, now or time.time())).lastrowid
+
+
+def drop_owned(db, role, work_id):
+    """Takes back work the owner added, while nobody holds it. Whether there was any."""
+    return bool(db.execute(
+        "update work set status = 'gone' where id = ? and kind = ? and status = 'open' "
+        "and roles = ?", (work_id, OWNER, role)).rowcount)
 
 
 def claim_key(row):
@@ -183,25 +288,54 @@ def claim_key(row):
     return f"sc-{row['story_id']}" if row["story_id"] else row["kind"]
 
 
-def claim(db, role, now=None, kinds=None, skip=()):
-    """The role's top open item, or None. One claim per role, and one per pool item.
-    `kinds` limits it to some kinds of work; `skip` holds the (pool, claim key) pairs taken
-    on another machine."""
+def claim(db, role, now=None, kinds=None, skip=(), worker=None, workers=1, batch=1,
+          alone=lambda row: False):
+    """The role's top open item, or None. One claim per worker, at most `workers` per role,
+    one per pool item, and never two on one story or one pull request. `kinds` limits it to some kinds of
+    work; `skip` holds the (pool, claim key) pairs taken on another machine.
+
+    With `batch` from 2, a top `inbox` item brings the role's next open `inbox` items with
+    it, up to `batch` in all, each on a story of its own. An item marked solo, or that
+    `alone` picks out, is neither batched nor joins a batch. The batch ends at the first
+    item the owner placed that it cannot take, so nothing is claimed ahead of it."""
     now = now or time.time()
     db.execute("begin immediate")
     try:
-        if held_by(db, role, now):
+        held = db.execute("select coalesce(worker, claimed_by) as worker, story_id, pr from work "
+                          "where status = 'claimed' and claimed_by = ? and lease_until >= ?",
+                          (role, now)).fetchall()
+        holders = {row["worker"] for row in held}
+        if len(holders) >= workers or (worker or role) in holders:
             db.execute("commit")
             return None
+        busy = {row["story_id"] for row in held if row["story_id"]}
+        reviewing = {row["pr"] for row in held if row["pr"]}
         rows = [row for row in waiting(db, role)
                 if (kinds is None or row["kind"] in kinds)
-                and (row["pool"], claim_key(row)) not in skip]
+                and (row["pool"], claim_key(row)) not in skip
+                and row["story_id"] not in busy and row["pr"] not in reviewing]
         if not rows:
             db.execute("commit")
             return None
         top = rows[0]
-        db.execute("update work set status = 'claimed', claimed_by = ?, lease_until = ? "
-                   "where id = ?", (role, now + LEASE_MINUTES * 60, top["id"]))
+        taken = [top]
+
+        def batched(row):
+            return row["kind"] == "inbox" and not row["solo"] and not alone(row)
+
+        if batch > 1 and batched(top):
+            stories = {top["story_id"]}
+            for row in rows[1:]:
+                if len(taken) >= batch:
+                    break
+                if batched(row) and (row["story_id"] is None or row["story_id"] not in stories):
+                    taken.append(row)
+                    stories.add(row["story_id"])
+                elif row["place"] is not None:
+                    break
+        db.executemany("update work set status = 'claimed', claimed_by = ?, worker = ?, "
+                       "lease_until = ? where id = ?",
+                       [(role, worker, now + LEASE_MINUTES * 60, row["id"]) for row in taken])
         db.execute("commit")
         return db.execute("select * from work where id = ?", (top["id"],)).fetchone()
     except BaseException:
@@ -227,8 +361,14 @@ def finish(db, work_id, note=None, now=None):
 
 
 def release(db, work_id):
-    db.execute("update work set status = 'open', claimed_by = null, lease_until = null "
-               "where id = ? and status = 'claimed'", (work_id,))
+    db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+               "lease_until = null where id = ? and status = 'claimed'", (work_id,))
+
+
+def hand_back(db, work_id):
+    """Back to the queue unclaimed, to be claimed by itself until it is done."""
+    db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+               "lease_until = null, solo = 1 where id = ? and status = 'claimed'", (work_id,))
 
 
 def mark_run(db, role, now=None):
@@ -240,6 +380,13 @@ def mark_run(db, role, now=None):
 def last_run(db, role):
     row = db.execute("select last_done from runs where role = ?", (role,)).fetchone()
     return row["last_done"] if row else None
+
+
+def worked_on(db, role):
+    """When the role last finished an item on each story."""
+    return {row["story_id"]: row["at"] for row in db.execute(
+        "select story_id, max(done_at) as at from work where status = 'done' "
+        "and story_id is not null and claimed_by = ? group by story_id", (role,))}
 
 
 def item(db, work_id):
@@ -268,6 +415,20 @@ def moves(db):
 def add_note(db, role, story_id, note, now=None):
     db.execute("insert into notes (role, story_id, note, at) values (?, ?, ?, ?)",
                (role, story_id, note, now or time.time()))
+
+
+def add_drawing(db, story_id, name, prompt, now=None):
+    db.execute("insert or replace into drawings (story_id, name, prompt, at) "
+               "values (?, ?, ?, ?)", (story_id, name, prompt, now or time.time()))
+
+
+def drop_drawing(db, story_id):
+    return db.execute("delete from drawings where story_id = ?", (story_id,)).rowcount
+
+
+def drawings(db):
+    return [dict(r) for r in db.execute("select story_id, name, prompt, at from drawings "
+                                        "order by at")]
 
 
 def notes(db, role, story_id, limit=3):

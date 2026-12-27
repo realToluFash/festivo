@@ -11,7 +11,6 @@ use App\Domain\User\Model\RegistrationResult;
 use App\Domain\User\Password\NewPasswordRules;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\TimeZone\AccountTimeZone;
-use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Domain\User\Verification\VerificationCodeMailer;
 use App\Entity\EmailAddress;
 use App\Entity\Invitation;
@@ -19,8 +18,11 @@ use App\Entity\User;
 use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Enum\RegistrationSource;
+use App\Http\Access\SignupAvailability;
 use App\Http\Exception\ApiException;
 use App\Repository\EmailAddressRepository;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,10 +41,11 @@ final readonly class UserRegistrar
         private NewPasswordRules $newPasswordRules,
         private TokenIssuer $tokenIssuer,
         private KnownDevices $knownDevices,
-        private VerificationCodeIssuer $verificationCodeIssuer,
         private VerificationCodeMailer $verificationCodeMailer,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private AccountName $accountName,
+        private SignupAvailability $signupAvailability,
     ) {
     }
 
@@ -53,6 +56,8 @@ final readonly class UserRegistrar
         string $password,
         ?Request $request = null,
     ): RegistrationResult {
+        $this->signupAvailability->requireOpen();
+
         $user = $this->build($email, $name, $password, AccountOrigin::SelfRegistered);
 
         return $this->persist($user, $request);
@@ -70,6 +75,8 @@ final readonly class UserRegistrar
         string $password,
         ?Request $request = null,
     ): RegistrationResult {
+        $this->signupAvailability->requireOpen();
+
         $user = $this->build($invitation->getEmail(), $name, $password, AccountOrigin::Invitation);
         $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
 
@@ -77,8 +84,10 @@ final readonly class UserRegistrar
     }
 
     /** No password and no code: the provider vouched for the address, and the name is theirs if they gave one. */
-    public function registerFromProvider(string $email, ?string $name, ?Request $request = null, ?IdentityProvider $provider = null): RegistrationResult
+    public function registerFromProvider(string $email, ?string $name, ?Request $request = null, ?IdentityProvider $provider = null, ?RegistrationSource $source = null): RegistrationResult
     {
+        $this->signupAvailability->requireOpen();
+
         $normalised = EmailAddressNormaliser::normalise($email);
 
         if (!\filter_var($normalised, \FILTER_VALIDATE_EMAIL)) {
@@ -87,7 +96,7 @@ final readonly class UserRegistrar
             ]);
         }
 
-        $user = new User(Str\trim($name ?? ''), null, AccountOrigin::SelfRegistered);
+        $user = new User(Str\trim($name ?? ''), null, AccountOrigin::SelfRegistered, $source);
         $address = new EmailAddress($user, Type\non_empty_string()->assert($normalised), isPrimary: true);
         $address->setVerifiedAt(new DateTimeImmutable());
 
@@ -95,11 +104,38 @@ final readonly class UserRegistrar
     }
 
     /**
+     * The organisation's own provider vouched for the address (sc-610). No session: the client starts one with its handle.
+     *
+     * @param Closure(User): void $alongside what commits with the account
+     */
+    public function registerFromSingleSignOn(string $normalisedEmail, string $name, Request $request, Closure $alongside): void
+    {
+        $this->signupAvailability->requireOpen();
+
+        $user = new User(Str\slice(Str\trim($name), 0, User::NAME_MAXIMUM), null, AccountOrigin::SelfRegistered);
+        $address = new EmailAddress($user, Type\non_empty_string()->assert($normalisedEmail), isPrimary: true);
+        $address->setVerifiedAt(new DateTimeImmutable());
+        AccountLanguage::rememberIfNone($user, $request);
+
+        try {
+            $this->entityManager->wrapInTransaction(function () use ($user, $normalisedEmail, $alongside): void {
+                $this->releaseFromUnverifiedHolder($normalisedEmail);
+                $this->entityManager->persist($user);
+                $alongside($user);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw self::taken($e);
+        }
+    }
+
+    /**
      * The account a sign-up's code just proved: its address verified, its password the one typed then.
      */
-    public function registerConfirmed(string $email, string $name, string $passwordHash, ?Request $request = null, ?string $locale = null): RegistrationResult
+    public function registerConfirmed(string $email, string $name, string $passwordHash, ?Request $request = null, ?string $locale = null, ?RegistrationSource $source = null): RegistrationResult
     {
-        $user = new User(Str\trim($name), $passwordHash, AccountOrigin::SelfRegistered);
+        $this->signupAvailability->requireOpen();
+
+        $user = new User(Str\trim($name), $passwordHash, AccountOrigin::SelfRegistered, $source);
         // The language the sign-up was started in, which the code may well be entered from another device.
         $user->setLocale(null === $locale ? null : AccountLanguage::fromRequest($locale));
         $address = new EmailAddress($user, Type\non_empty_string()->assert($email), isPrimary: true);
@@ -117,10 +153,10 @@ final readonly class UserRegistrar
         return $normalised;
     }
 
-    /** Held by an account that has proved an address: an unverified holder holds nothing. */
+    /** Proved by the account that holds it: an address nobody proved is free to whoever proves it (sc-154617). */
     public function isTaken(string $normalisedEmail): bool
     {
-        return true === $this->emailAddressRepository->findOneByAddress($normalisedEmail)?->getUser()->hasVerifiedEmailAddress();
+        return true === $this->emailAddressRepository->findOneByAddress($normalisedEmail)?->isVerified();
     }
 
     private function build(
@@ -156,11 +192,7 @@ final readonly class UserRegistrar
             $violations[] = $this->violation('email', 'validation.email_invalid', ErrorCode::ValidationFailed->value);
         }
 
-        if ('' === Str\trim($name)) {
-            $violations[] = $this->violation('name', 'validation.name_required', ErrorCode::ValidationFailed->value);
-        }
-
-        $violations = [...$violations, ...$this->newPasswordRules->violations($password)];
+        $violations = [...$violations, ...$this->accountName->violations(Str\trim($name)), ...$this->newPasswordRules->violations($password)];
 
         if ([] !== $violations) {
             throw ApiException::validation($violations);
@@ -196,15 +228,13 @@ final readonly class UserRegistrar
         }
 
         if (null !== $address && !$address->isVerified()) {
-            $code = $this->verificationCodeIssuer->issueFor($address);
-            $this->entityManager->flush();
-            $this->verificationCodeMailer->send($address, $code->code);
+            $this->verificationCodeMailer->issue($address);
         }
 
         return new RegistrationResult($user, $tokens);
     }
 
-    /** Any address counts, alternatives included; an account that never verified one owns nothing. */
+    /** Any address counts, alternatives included. Its holder goes with it only when nothing else of theirs was proved. */
     private function releaseFromUnverifiedHolder(string $address): void
     {
         $held = $this->emailAddressRepository->findOneByAddress($address);
@@ -213,19 +243,27 @@ final readonly class UserRegistrar
             return;
         }
 
-        if ($held->getUser()->hasVerifiedEmailAddress()) {
+        if ($held->isVerified()) {
             throw self::taken();
         }
 
+        $holder = $held->getUser();
+
+        if ($holder->hasVerifiedEmailAddress() || $holder->hasVerifiedPhoneNumber()) {
+            $holder->removeEmailAddress($held);
+            $this->entityManager->remove($held);
+        } else {
+            $this->entityManager->remove($holder);
+        }
+
         // Flushed on its own: Doctrine inserts before it deletes, and the new row needs the address free.
-        $this->entityManager->remove($held->getUser());
         $this->entityManager->flush();
     }
 
     private static function taken(?Throwable $previous = null): ApiException
     {
         // Reached only by an invitation or a race: a password sign-up never says an address is taken (sc-512).
-        return new ApiException(ErrorCode::EmailTaken, 'That email address cannot be used.', [], $previous);
+        return new ApiException(ErrorCode::EmailTaken, 'registration.email_taken', [], $previous);
     }
 
     /**

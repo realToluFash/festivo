@@ -1,0 +1,18 @@
+# sc-167966: the app's demo /demo/settings, as Folake Adeyemi (Ire Events), scrolled to its Terms · Privacy line.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings
+- extendedWaitUntil:
+    visible:
+      text: '.+'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'demo.legal.privacy'
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    direction: UP
+- assertVisible:
+    id: 'demo.legal.terms'
+- takeScreenshot: demo-settings-legal

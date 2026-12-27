@@ -2,14 +2,25 @@
  * A throwaway account for QA, registered through the API as a person would be:
  * register, read the code from Mailpit, then the code makes the account and signs in.
  * Addresses are `@soirely.test`, which can never be delivered to.
+ * An account with two-factor on is signed in by `qa-env.mjs batch`, which answers the challenge.
  *
  *   node scripts/qa-account.mjs                      register a new account
  *   node scripts/qa-account.mjs --json               the same, as JSON
- *   node scripts/qa-account.mjs --sign-in <address>  sign an existing one in
+ *   node scripts/qa-account.mjs --sign-in <address>  sign an existing one in, without two-factor
  *   node scripts/qa-account.mjs --mail <address>     what was emailed to it
+ *
+ * On a QA server, SOIRELY_API_URL and MAILPIT_URL point at it, and MAILPIT_PASSWORD is the
+ * inbox's password (INBOX_PASSWORD in deploy/.env; the user is `inbox`, or MAILPIT_USER).
  */
 const API = process.env.SOIRELY_API_URL ?? 'http://localhost:8080';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+
+const MAILPIT_AUTH =
+  process.env.MAILPIT_PASSWORD == null
+    ? {}
+    : {
+        Authorization: `Basic ${Buffer.from(`${process.env.MAILPIT_USER ?? 'inbox'}:${process.env.MAILPIT_PASSWORD}`).toString('base64')}`,
+      };
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
@@ -87,6 +98,7 @@ async function session(email, password) {
 async function mail(address) {
   const response = await fetch(
     `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`,
+    { headers: MAILPIT_AUTH },
   );
 
   if (!response.ok) {
@@ -98,7 +110,9 @@ async function mail(address) {
 
   if (newest == null) return { what: 'nothing was emailed', email: address, inbox: MAILPIT };
 
-  const full = await fetch(`${MAILPIT}/api/v1/message/${newest.ID}`).then((r) => r.json());
+  const full = await fetch(`${MAILPIT}/api/v1/message/${newest.ID}`, {
+    headers: MAILPIT_AUTH,
+  }).then((r) => r.json());
 
   return {
     what: 'emailed',

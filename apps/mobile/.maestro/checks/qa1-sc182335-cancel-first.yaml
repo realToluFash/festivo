@@ -1,0 +1,38 @@
+# sc-182335 (qa1), a step for the checks below: sets the hold-proxy's next countdown DELETE to SPEC (ms to hold its answer, pre<ms> to delay forwarding it, drop to never forward it), then sends TAGA as a follow-up in FIRST and presses Cancel at "Sending in 1…" (CANCEL_AT, 87%,74% on the iPhone 17 Pro). PROXY (QA_API_URL=PROXY on ios) is node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY + '/__qa/holds/' + SPEC)}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAGA}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- takeScreenshot: ${NAME}-check-phone-product
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1…'
+    timeout: 40000
+- tapOn:
+    point: ${CANCEL_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- assertVisible: '.*${TAGA}.*'
+- takeScreenshot: ${NAME}-cancelled-phone-product

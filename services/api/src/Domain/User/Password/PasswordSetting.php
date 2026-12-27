@@ -11,7 +11,6 @@ use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\PasswordSetCode;
 use App\Entity\User;
 use App\Enum\ErrorCode;
-use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Repository\PasswordSetCodeRepository;
 use Doctrine\DBAL\LockMode;
@@ -34,7 +33,6 @@ final readonly class PasswordSetting
         private PasswordResolver $passwordResolver,
         private NewPasswordRules $newPasswordRules,
         private PasswordChangeMailer $passwordChangeMailer,
-        private AfterResponse $afterResponse,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private RateLimiterFactoryInterface $passwordSetAccountLimiter,
@@ -57,14 +55,16 @@ final readonly class PasswordSetting
         $code = VerificationCodeIssuer::generate();
         $hash = VerificationCodeIssuer::hash($code);
 
-        if (null === $held) {
-            $this->entityManager->persist(new PasswordSetCode($user, $hash, $now));
-        } else {
-            $held->newCode($hash, $now);
-        }
+        $this->entityManager->wrapInTransaction(function () use ($user, $held, $hash, $now, $code, $asked): void {
+            if (null === $held) {
+                $this->entityManager->persist(new PasswordSetCode($user, $hash, $now));
+            } else {
+                $held->newCode($hash, $now);
+            }
 
-        $this->entityManager->flush();
-        $this->afterResponse->defer(fn () => $this->passwordChangeMailer->sendCode($user, $code, $asked));
+            $this->entityManager->flush();
+            $this->passwordChangeMailer->sendCode($user, $code, $asked);
+        });
 
         return null;
     }
@@ -76,7 +76,7 @@ final readonly class PasswordSetting
             fn () => $this->entityManager->refresh($user, LockMode::PESSIMISTIC_WRITE),
             fn (): array => [$this->passwordSetAccountLimiter->create($user->getId()->toRfc4122())],
             fn (): string|WrongSecret => $this->check($user, $code),
-            'Too many tries.',
+            'limits.tries',
         );
     }
 
@@ -99,7 +99,7 @@ final readonly class PasswordSetting
             $held = $this->passwordSetCodeRepository->findOneForUser($user);
 
             if (null === $held || !$held->takeStepUp(TokenIssuer::hash($stepUp), $now)) {
-                throw new ApiException(ErrorCode::VerificationCodeExpired, 'Enter the code from the email again.');
+                throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.email_again');
             }
 
             $violations = $this->newPasswordRules->violations($password, 'newPassword');
@@ -111,17 +111,13 @@ final readonly class PasswordSetting
             $user->setPassword($this->passwordResolver->hash($password));
             $this->entityManager->remove($held);
             $this->entityManager->flush();
+            $this->passwordChangeMailer->sendAdded($user, $now, $request?->headers->get('User-Agent'), $request?->getClientIp(), $request?->getLocale());
             $connection->commit();
         } catch (Throwable $e) {
             $connection->rollBack();
 
             throw $e;
         }
-
-        $userAgent = $request?->headers->get('User-Agent');
-        $ipAddress = $request?->getClientIp();
-        $asked = $request?->getLocale();
-        $this->afterResponse->defer(fn () => $this->passwordChangeMailer->sendAdded($user, $now, $userAgent, $ipAddress, $asked));
     }
 
     /** A wrong code counts against the code itself too, which the commit keeps before the refusal is thrown. */
@@ -131,9 +127,9 @@ final readonly class PasswordSetting
         $now = $this->clock->now();
 
         match (true) {
-            null === $held => throw new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.'),
-            $held->isCodeExpiredAt($now) => throw new ApiException(ErrorCode::VerificationCodeExpired, 'That code has expired.'),
-            $held->isExhausted() => throw new ApiException(ErrorCode::VerificationCodeExhausted, 'That code no longer works.'),
+            null === $held => throw new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch'),
+            $held->isCodeExpiredAt($now) => throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired'),
+            $held->isExhausted(), $held->isPassed() => throw new ApiException(ErrorCode::VerificationCodeExhausted, 'code.exhausted'),
             default => null,
         };
 
@@ -141,8 +137,8 @@ final readonly class PasswordSetting
             $held->wrongAttempt();
 
             return new WrongSecret($held->isExhausted()
-                ? new ApiException(ErrorCode::VerificationCodeExhausted, 'That code no longer works.')
-                : new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.'));
+                ? new ApiException(ErrorCode::VerificationCodeExhausted, 'code.exhausted')
+                : new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch'));
         }
 
         $stepUp = \bin2hex(SecureRandom\bytes(self::STEP_UP_BYTES));
@@ -154,7 +150,7 @@ final readonly class PasswordSetting
     private function refuseIfSet(User $user): void
     {
         if (null !== $user->getPassword()) {
-            throw new ApiException(ErrorCode::Conflict, 'This account already has a password.');
+            throw new ApiException(ErrorCode::Conflict, 'password.already_set');
         }
     }
 }

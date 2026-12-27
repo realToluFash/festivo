@@ -2,17 +2,20 @@ import { type SecondFactor } from '@soirely/api-client';
 import { cleanCode, formatTimeOfDay } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, type TextInput, View } from 'react-native';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
-import { currentLocale } from '../i18n/index.ts';
+import { dateLocale } from '../i18n/index.ts';
 import { type CodeMode, codeRefusal, typedCodeProblem } from '../kit/twoFactor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AuthFrame, AuthHeading } from './AuthFrame.tsx';
 import { Footnote, PrimaryButton, QuietButton } from './Buttons.tsx';
-import { CodeField, Field, TextField } from './Field.tsx';
+import { CodeField, Field, focusChecked, keysStayDown, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { AnswerInView } from './Screen.tsx';
 import { Text } from './Text.tsx';
+import { signInOver } from '../steps/signInOver.ts';
 
 type Status =
   | { kind: 'ready' }
@@ -21,33 +24,37 @@ type Status =
   | { kind: 'paused'; time: string; liftsAt: number }
   | { kind: 'failed' };
 
-/** "Enter your code", for any step a second factor guards: a sign-in, or a password reset. */
+/** "Enter your code" in a password reset, until the reset moves onto TwoFactorStep (sc-29071). */
 export function SecondFactorStep({
   title,
   intro,
   recoveryIntro,
   submitLabel,
   pausedNote,
-  onLostBoth,
+  failedTitle,
+  failedBody,
   onVerify,
   onExpired,
+  recoveryOnly = false,
 }: {
+  /** Passkeys and no app: the step takes a recovery code, with no app to switch to (sc-86888). */
+  recoveryOnly?: boolean;
   title?: string;
   intro: string;
   recoveryIntro: string;
   submitLabel: string;
   pausedNote?: string;
-  /** Only where a sign-in asks: the way back in for somebody who has neither (sc-509). */
-  onLostBoth?: () => void;
+  failedTitle: string;
+  failedBody: string;
   onVerify: (factor: SecondFactor) => Promise<void>;
   onExpired: () => void;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<CodeMode>('app');
+  const [mode, setMode] = useState<CodeMode>(recoveryOnly ? 'recovery' : 'app');
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
-  const [blank, setBlank] = useState<string | null>(null);
+  const [blank, setBlank, blankAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
 
   const checking = status.kind === 'checking';
   const liftsAt = status.kind === 'paused' ? status.liftsAt : null;
@@ -82,10 +89,11 @@ export function SecondFactorStep({
     const problem = typedCodeProblem(mode, typed.current);
     setBlank(problem == null ? null : t(problem));
     if (problem != null) {
-      input.current?.focus();
+      focusChecked(input);
       return;
     }
 
+    keysStayDown();
     setStatus({ kind: 'checking' });
 
     try {
@@ -109,7 +117,7 @@ export function SecondFactorStep({
           : refusal.kind === 'paused'
             ? {
                 kind: 'paused',
-                time: formatTimeOfDay(refusal.liftsAt, currentLocale()),
+                time: formatTimeOfDay(refusal.liftsAt, dateLocale()),
                 liftsAt: refusal.liftsAt.getTime(),
               }
             : { kind: 'failed' },
@@ -121,15 +129,15 @@ export function SecondFactorStep({
   const sharedInput = {
     ref: input,
     wrong: error != null,
-    editable: !checking,
+    submitting: checking,
     onChangeText: (text: string) => {
       typed.current = text;
       setBlank(null);
       if (status.kind === 'wrong') setStatus({ kind: 'ready' });
     },
     returnKeyType: 'go' as const,
+    submitBehavior: 'submit' as const,
     onSubmitEditing: () => void submit(),
-    accessibilityLabel: label,
     testID: 'twoFactor.code',
   };
 
@@ -142,29 +150,29 @@ export function SecondFactorStep({
         />
       }
     >
-      <View style={styles.form}>
-        <QuietButton
-          label={t('twoFactor.back')}
-          onPress={() => router.replace('/sign-in')}
-          testID="twoFactor.back"
-        />
-
+      <>
         {status.kind === 'paused' && (
           <View style={styles.paused}>
-            <Notice
-              tone="attention"
-              mark="!"
-              title={t('twoFactor.pausedTitle')}
-              body={
-                pausedNote == null
-                  ? t('twoFactor.pausedBody', { time: status.time })
-                  : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
-              }
-            />
+            <AnswerInView answer={status}>
+              <Notice
+                tone="attention"
+                mark="!"
+                title={t('twoFactor.pausedTitle')}
+                body={
+                  pausedNote == null
+                    ? t('twoFactor.pausedBody', { time: status.time })
+                    : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
+                }
+                answer={status}
+              />
+            </AnswerInView>
             <Footnote
               question={t('twoFactor.notYou')}
               action={t('twoFactor.resetPassword')}
-              onPress={() => router.push('/forgot-password')}
+              onPress={() => {
+                signInOver(false);
+                router.push(`/forgot-password?from=${mode === 'app' ? 'code' : 'recovery'}`);
+              }}
               role="link"
               testID="twoFactor.reset"
             />
@@ -172,20 +180,35 @@ export function SecondFactorStep({
         )}
 
         {status.kind === 'failed' && (
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={t('signIn.failedTitle')}
-            body={t('signIn.failedBody')}
-          />
+          <AnswerInView answer={status}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={failedTitle}
+              body={failedBody}
+              answer={status}
+            />
+          </AnswerInView>
         )}
 
         {/* Keyed by mode, so switching never carries a typed code into the other field. */}
-        <Field key={mode} label={label} error={error}>
+        <Field
+          key={mode}
+          label={label}
+          error={error}
+          errorAttempt={blank == null ? status : blankAttempt}
+          refusal={status.kind === 'wrong' ? status : null}
+        >
           {mode === 'app' ? (
-            <CodeField {...sharedInput} />
+            <CodeField {...sharedInput} accessibilityLabel={label} />
           ) : (
-            <TextField {...sharedInput} autoCapitalize="none" autoComplete="off" />
+            <TextField
+              {...sharedInput}
+              accessibilityLabel={label}
+              autoCapitalize="none"
+              autoComplete="off"
+              style={styles.figures}
+            />
           )}
         </Field>
 
@@ -203,30 +226,33 @@ export function SecondFactorStep({
           testID="twoFactor.verify"
         />
 
-        <QuietButton
-          label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
-          onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
-          testID="twoFactor.switch"
-        />
-
-        {onLostBoth == null ? (
-          <Text size={tokens.typeSmall.size} style={styles.secondary}>
-            {t('twoFactor.lostBoth')}
-          </Text>
-        ) : (
+        {!recoveryOnly && (
           <QuietButton
-            label={t('twoFactor.lostBoth')}
-            onPress={onLostBoth}
-            testID="twoFactor.lostBoth"
+            label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
+            onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
+            testID="twoFactor.switch"
           />
         )}
-      </View>
+
+        <QuietButton
+          label={t('twoFactor.back')}
+          onPress={() => {
+            signInOver(false);
+            router.replace('/sign-in');
+          }}
+          testID="twoFactor.back"
+        />
+
+        <Text size={tokens.typeSmall.size} style={styles.secondary}>
+          {t('twoFactor.lostBoth')}
+        </Text>
+      </>
     </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { gap: tokens.spaceXl },
   paused: { gap: tokens.spaceSm },
+  figures: { fontVariant: ['tabular-nums'] },
   secondary: { color: tokens.colorInkSecondary },
 });

@@ -1,0 +1,209 @@
+/* Message rates (sc-149077): Compare plans' wider dialog, full width at 320. */
+.desk-dialog:has(.mr) {
+  --deskDialog: 600px;
+}
+
+/* At 320 it takes the whole window, its body scrolling under the bar; dvh keeps a phone browser's bar off the foot. */
+@media (width <= 40rem) {
+  .desk-dialog:has(.mr) {
+    inset: 0;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+
+  .desk-dialog:has(.mr) .desk-dialog-body {
+    padding-right: var(--spaceXl);
+    padding-left: var(--spaceXl);
+  }
+}
+
+.mr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  min-width: 0;
+}
+
+/* The demo's country picker (CountryPicker), as wide as the dialog, its list 280 high. */
+.mr-field.pr-country {
+  max-width: none;
+}
+
+.mr-field .pr-combo-list {
+  max-height: 280px;
+}
+
+.mr-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  color: var(--colorInkSecondary);
+  font: var(--deskSmall);
+}
+
+.mr-rates {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--spaceLg);
+  min-height: var(--sizeHit);
+  box-sizing: border-box;
+  padding: var(--spaceMd) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.mr-rate:first-child {
+  border-top: 0;
+}
+
+.mr-rate-name {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.mr-rate-figure {
+  flex: none;
+  color: var(--colorInk);
+  font: 600 15px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-rate-rule {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--colorInk);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mr-rule-mark,
+.mr-change-mark,
+.mr-out-mark {
+  flex: none;
+}
+
+.mr-changes {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-change {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-change-mark {
+  position: relative;
+  top: 2px;
+}
+
+.mr-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font: 400 14px/1.5 var(--fontFamily);
+}
+
+.mr-rule p {
+  margin: 0;
+}
+
+.mr-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.mr-out {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--sizeHit);
+  margin-inline: calc(-1 * var(--spaceXs));
+  padding: 0 var(--spaceXs);
+  border-radius: var(--radiusSmall);
+  color: var(--colorAccent);
+  font: 600 14px/1.3 var(--fontFamily);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mr-out:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.mr-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mr-demo-only {
+  margin-top: var(--spaceLg);
+}
+
+/* The Credits card's line and the packs' note (sc-149077). */
+.mr-on-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spaceLg);
+}
+
+.mr-on-card.is-line {
+  margin-top: var(--spaceSm);
+  padding: var(--spaceXs) var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.mr-on-card.is-line p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 14.5px/1.45 var(--fontFamily);
+}
+
+.mr-on-card .desk-text {
+  margin-inline: calc(-1 * var(--spaceSm));
+}
+
+.mr-on-card > .mr-note {
+  flex: 1 1 100%;
+}

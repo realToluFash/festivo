@@ -35,11 +35,16 @@ the first render, and the container writes that file from its environment at
 start-up. So one built image works in every environment, and pointing it
 somewhere else is a variable rather than a rebuild.
 
-| Variable              | Required | What it is                                                         |
-| --------------------- | -------- | ------------------------------------------------------------------ |
-| `SOIRELY_API_URL`     | yes      | Where the API is **from the browser**, not from inside the network |
-| `SOIRELY_MERCURE_URL` | no       | Where Mercure is, from the browser                                 |
-| `SOIRELY_ENVIRONMENT` | no       | A name, so a support conversation can establish which deployment   |
+| Variable                   | Required | What it is                                                                                                                                                                              |
+| -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SOIRELY_API_URL`          | yes      | Where the API is **from the browser**, not from inside the network                                                                                                                      |
+| `SOIRELY_MERCURE_URL`      | no       | Where Mercure is, from the browser                                                                                                                                                      |
+| `SOIRELY_STORAGE_URL`      | no       | The object store's public origin, which receives uploads and serves uploaded images                                                                                                     |
+| `SOIRELY_ENVIRONMENT`      | no       | A name, so a support conversation can establish which deployment                                                                                                                        |
+| `SOIRELY_SCHEME`           | no       | One of B Confetti's colour schemes, such as `cobalt`; unset draws violet                                                                                                                |
+| `SOIRELY_SUPPORT_EMAIL`    | no       | Soirely support's address, the API's `SUPPORT_EMAIL`; unset is `support@soirely.com`                                                                                                    |
+| `SOIRELY_API_INTERNAL_URL` | no       | Where the API is **from inside the network**, as opposed to `SOIRELY_API_URL`; nginx asks it for a guest link's card. Unset is `http://api`                                             |
+| `SOIRELY_RESOLVER`         | no       | The DNS server nginx resolves that host with. Unset is `127.0.0.11`, Docker's embedded DNS: outside a compose network, set it, or every guest link waits 3 s and is served with no card |
 
 A missing `SOIRELY_API_URL` stops the container. That is deliberate: a default
 would be a browser quietly talking to the wrong host, which looks like an
@@ -50,6 +55,12 @@ the URL as a Vite build argument, so it ended up inside the JavaScript;
 changing it in compose did nothing, with no error and no warning, and cost an
 afternoon. `src/config.ts` says so at the top, and `configIsNotBaked.test.ts`
 fails if an API URL is read through `import.meta.env` again.
+
+**`SOIRELY_SCHEME` is the web's look switch**, as `EXPO_PUBLIC_SCHEME` is the
+app's. `tokens.css` carries every scheme in `docs/design/tokens.mjs` as a
+`:root[data-scheme]` block, and `main.tsx` puts the configured name on `<html>`
+before the first render. With `npm run dev`, add `"scheme": "violet"` to
+`public/config.json`; a name with no block keeps the base.
 
 ## The session, and the headers it depends on
 
@@ -67,8 +78,8 @@ The container also writes `/etc/nginx/soirely-security-headers.conf` at
 start-up, which `nginx.conf` includes in the server block **and in every
 location** — a location that adds a header of its own discards everything
 inherited, so the cache rules would otherwise serve the bundle with no policy.
-It is generated rather than committed because `connect-src` has to name the API
-and Mercure origins. nginx refuses to start if it is missing.
+It is generated rather than committed because the policy has to name the API,
+Mercure and object store origins. nginx refuses to start if it is missing.
 
 **`npm run dev` serves no policy at all**, because there is no nginx in front of
 Vite. So anything the policy forbids works locally and fails in a deployed

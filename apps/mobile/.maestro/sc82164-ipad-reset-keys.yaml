@@ -1,0 +1,47 @@
+# sc-82164: on the iPad with the on-screen keys, Reset your password keeps Send the link whole above the keys:
+# landed with the keys up, tapped, refused twice, keys hidden, turned, then sent. Also the Sign in sheet with keys up (sc-29076).
+#
+#   node .qa/bin/qa-env.mjs maestro sc82164-ipad-reset-keys --ipad EMAIL=… SHOT=…
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: sign-in-screen-english.yaml
+- runFlow: welcome-signed-out.yaml
+- tapOn: { id: 'welcome.email' }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 30000 }
+- tapOn: { id: 'signIn.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-01-signin-sheet-keys-up
+- tapOn: { id: 'signIn.forgot' }
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-02-reset-landed-keys-up
+- pressKey: Enter
+- extendedWaitUntil: { visible: 'Enter your email address.*', timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-03-refused-empty
+- inputText: 'name.example.com'
+- pressKey: Enter
+- extendedWaitUntil: { visible: 'That does not look like an email address.*', timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-04-refused-malformed
+- eraseText: 60
+- inputText: ${EMAIL}
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
+- takeScreenshot: ${SHOT}-05-typed
+- tapOn: { point: '97%,97%' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-06-keys-down
+- tapOn: { id: 'recovery.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-07-tap-email
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-08-landscape-keys-up
+- setOrientation: PORTRAIT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-09-portrait-again-keys-up
+- tapOn: { id: 'recovery.send' }
+- extendedWaitUntil: { visible: { id: 'recovery.sendAgain' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-10-check-email

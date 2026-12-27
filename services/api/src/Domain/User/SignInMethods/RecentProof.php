@@ -6,18 +6,20 @@ namespace App\Domain\User\SignInMethods;
 
 use App\Domain\User\Attempts\GuardedAttempt;
 use App\Domain\User\Attempts\WrongSecret;
+use App\Domain\User\Model\SecondFactorAnswer;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\Provider\ProviderClaims;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecondFactorCheck;
+use App\Domain\User\TwoFactor\SecondFactors;
 use App\Entity\SignInProof;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Enum\PasskeyStep;
 use App\Http\Exception\ApiException;
 use App\Repository\ProviderIdentityRepository;
 use App\Repository\SignInProofRepository;
-use App\Repository\TwoFactorFactorRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
@@ -37,7 +39,7 @@ final readonly class RecentProof
     public function __construct(
         private PasswordResolver $passwordResolver,
         private SecondFactorCheck $secondFactorCheck,
-        private TwoFactorFactorRepository $twoFactorFactorRepository,
+        private SecondFactors $secondFactors,
         private ProviderIdentityRepository $providerIdentityRepository,
         private SignInProofRepository $signInProofRepository,
         private EntityManagerInterface $entityManager,
@@ -55,6 +57,7 @@ final readonly class RecentProof
      * sign-in vouched for, as the provider wrote it.
      *
      * @param array{0: IdentityProvider, 1: ProviderClaims}|null $provider
+     * @param array<string, mixed>|null                          $passkey
      *
      * @return array{0: string, 1: DateTimeImmutable} the proof this client sends with the change, and when it lapses
      */
@@ -67,27 +70,60 @@ final readonly class RecentProof
         ?string $code,
         #[SensitiveParameter]
         ?string $pendingProof = null,
+        ?array $passkey = null,
     ): array {
         $pending = null === $pendingProof || '' === $pendingProof ? null : $this->awaitingCode($user, $pendingProof);
 
         $provedAt = null === $pending ? $this->passFirstFactor($user, $password, $provider) : $pending[1]->provedAt();
         $vouched = null === $pending && null !== $provider && $provider[1]->emailVerified ? $provider[1]->email : null;
 
-        $factor = $this->twoFactorFactorRepository->findActiveFor($user);
+        return $this->finish($user, $provedAt, $vouched, $pending, $code, $passkey);
+    }
 
-        if (null !== $factor) {
+    /**
+     * After a first factor checked elsewhere, as a code to the account's own number: the two-factor code when it is on, then the proof.
+     *
+     * @param array<string, mixed>|null $passkey
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    public function proveWith(User $user, DateTimeImmutable $provedAt, #[SensitiveParameter] ?string $code = null, ?array $passkey = null): array
+    {
+        return $this->finish($user, $provedAt, null, null, $code, $passkey);
+    }
+
+    public function holderOf(#[SensitiveParameter] string $pendingProof): User
+    {
+        $held = $this->signInProofRepository->findOneByHash(TokenIssuer::hash($pendingProof)) ?? throw $this->proofRequired();
+        $this->awaitingCode($held->getUser(), $pendingProof);
+
+        return $held->getUser();
+    }
+
+    /**
+     * @param array{0: string, 1: SignInProof}|null $pending
+     * @param array<string, mixed>|null             $passkey
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    private function finish(User $user, DateTimeImmutable $provedAt, ?string $vouched, ?array $pending, #[SensitiveParameter] ?string $code, ?array $passkey): array
+    {
+        if ($this->secondFactors->isOn($user)) {
             [$plain, $held] = $pending ?? $this->issue($user, $provedAt, awaitingCode: true);
 
             try {
-                if (null === $code || '' === Str\trim($code)) {
-                    throw new ApiException(ErrorCode::TwoFactorRequired, 'Enter a code from your app, or a recovery code.');
+                if (null !== $passkey) {
+                    $this->secondFactorCheck->pass($user, new SecondFactorAnswer(passkey: $passkey), PasskeyStep::Proof);
+                } elseif (null === $code || '' === Str\trim($code)) {
+                    throw new ApiException(ErrorCode::TwoFactorRequired, 'validation.code_app_or_recovery_required');
+                } else {
+                    $this->secondFactorCheck->passEither($user, $code);
                 }
-
-                $this->secondFactorCheck->passEither($factor, $code);
             } catch (ApiException $refusal) {
                 $members = [...$refusal->members, 'pendingProof' => $plain];
-                if (ErrorCode::TwoFactorRequired === $refusal->errorCode && null !== $vouched) {
-                    $members['providerEmail'] = $vouched;
+                if (ErrorCode::TwoFactorRequired === $refusal->errorCode) {
+                    $members['factors'] = $this->secondFactors->askable($user);
+                    $members += null === $vouched ? [] : ['providerEmail' => $vouched];
                 }
 
                 throw new ApiException(
@@ -97,6 +133,7 @@ final readonly class RecentProof
                     $refusal,
                     $refusal->headers,
                     $members,
+                    $refusal->parameters,
                 );
             }
 
@@ -137,7 +174,7 @@ final readonly class RecentProof
 
         throw ApiException::validation([[
             'propertyPath' => null === $user->getPassword() ? 'provider' : 'password',
-            'message' => 'Enter your password, or confirm with Google or Apple.',
+            'message' => 'proof.password_or_provider',
             'code' => ErrorCode::ValidationFailed->value,
         ]]);
     }
@@ -150,22 +187,27 @@ final readonly class RecentProof
             fn (): array => [$this->passwordChangeAccountLimiter->create($user->getId()->toRfc4122())],
             fn (): ?WrongSecret => $this->passwordResolver->verify($user, $password)
                 ? null
-                : new WrongSecret(new ApiException(ErrorCode::InvalidCredentials, 'That is not your password.')),
-            'Too many tries.',
+                : new WrongSecret(new ApiException(ErrorCode::InvalidCredentials, 'proof.password_wrong')),
+            'limits.tries',
         );
     }
 
+    /** Only for an account with no password: one with a password confirms with it, as `confirmWith` asks. */
     private function passProvider(User $user, IdentityProvider $provider, ProviderClaims $claims): DateTimeImmutable
     {
+        if (null !== $user->getPassword()) {
+            throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
+        }
+
         $identity = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
 
         if (null === $identity || !$identity->getUser()->getId()->equals($user->getId())) {
-            throw new ApiException(ErrorCode::InvalidCredentials, 'That account is not linked to this Soirely account.');
+            throw new ApiException(ErrorCode::InvalidCredentials, 'proof.provider_not_linked');
         }
 
-        $since = $claims->authenticatedAt;
+        $since = $claims->issuedAt;
         if (null === $since || $since < $this->clock->now()->modify('-' . SignInProof::MINUTES . ' minutes')) {
-            throw new ApiException(ErrorCode::InvalidCredentials, 'Sign in again to confirm it is you.');
+            throw new ApiException(ErrorCode::InvalidCredentials, 'proof.sign_in_again');
         }
 
         return $since;

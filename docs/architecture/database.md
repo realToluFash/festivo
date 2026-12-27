@@ -15,6 +15,17 @@ decision.
 | Enums        | stored as `VARCHAR` with a check constraint, mapped to a PHP enum |
 | Money        | integer minor units plus a currency column. Never a float         |
 
+**One exception to UTC: an event's start and end** (sc-1486). `events.starts_at` and
+`events.ends_at` are the wall-clock times the host typed, local to `events.time_zone` (an
+IANA name), and are never rewritten: an event at 19:00 stays at 19:00 when its country
+changes its rules before the day (RFC 5545 stores a future time the same way). They are
+read only together with the zone, through `Event::getStartsAt()` and `getEndsAt()`.
+`starts_at_utc` and `ends_at_utc` are **derived** from them, written by the API's save path
+and nothing else, for ordering and indexing; `closes_at` is generated from `ended_at` and
+`ends_at_utc`. PHP does every conversion and SQL none, so one tzdata decides an event's
+instants; when tzdata changes, the derived columns are recomputed (sc-5574). Every other
+timestamp, `created_at` included, is UTC.
+
 **Plural rather than singular.** A table holds many rows, and the plural reads correctly
 in the place it is most often written: `FROM guests`, `JOIN org_members`. It also sidesteps
 a trap — `user` is a reserved word in Postgres, so a singular `user` table has to be
@@ -52,17 +63,21 @@ flag, and that is the only query sign-in may use.
 
 **"Is this address already taken" is a different question** and spans every address:
 `EmailAddressRepository::findOneByAddress()`. Registration asks that one, so registering
-with an address that is already somebody else's alternative is refused with the same clean
+with an address that is somebody else's verified alternative is refused with the same clean
 409 rather than reaching the unique constraint. Collapsing the two queries is what would
 turn an alternative into credentials.
 
-**Taken means taken by an account that proved itself.** An address held only by an account
-that never verified any address is released: the new registration deletes that account and
-takes it. Such an account owns nothing, and refusing would let a typo keep somebody else's
-address hostage. Only an account with at least one verified address gets the 409 — for any
-of its addresses, verified or not. Accounts that stay unverified are deleted a week after
-registering by `bin/console app:prune-unverified-accounts` (`--dry-run` counts them), which
-runs daily with the other prunes (see "Pruning spent sessions" in `sessions.md`).
+**Taken means verified by the account that holds it.** An address nobody proved is released
+to whoever registers with it and proves it: refusing would let a typo keep somebody else's
+address hostage. Its holder loses that address alone when it has a verified mobile number or
+another verified email address, and is deleted when it has neither (sc-154617).
+
+**An account nobody can sign in to is deleted a week after it is made**, by `bin/console
+app:prune-unverified-accounts` (`--dry-run` counts them), which runs daily with the other
+prunes (see "Pruning spent sessions" in `sessions.md`). That is an account with no verified
+email address and no verified mobile number. An old door-code account (sc-72), which has
+neither an address nor a number, is kept while one of its sessions is live and goes at the
+next run after.
 
 ### What is enforced, and where
 
@@ -118,7 +133,113 @@ Anything a user can destroy is soft-deleted and recoverable for a defined period
 cannot help with a hard delete — "it's gone" is the entire conversation — and the people
 who need help most are the ones who deleted something an hour before an event.
 
+**Soirely closes an organisation** (Terms 7.4) with `app:close-organisation <id> --agent
+"<name>" --reason "<text>"` on the API server's console (sc-156089). It is the owner's
+deletion from there on, through `OrganisationDeleter`: the same window, restore, purge and
+replay. Only who did it and the email's first line differ. An event Happening now refuses it
+without `--during-event`.
+
 Hard deletion happens on a schedule after the window, or on an explicit erasure request.
+
+A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
+through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
+export files (`PurgedExportRemover`). Anything new kept in the object store for an
+organisation or an event needs one. A row that holds an organisation's id with no foreign key
+goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecordRemover`).
+
+**A prepared export's file** outlives its download by a minute at most (sc-209171, UK GDPR
+Art. 5(1)(e)). `app:prune-prepared-exports` lists `audit-exports/` and
+`organisation-exports/` every minute and deletes each file that is not a live download or the
+latest try of an export still preparing, so what a refused deletion, a stopped try or a restore
+left behind goes too. A used archive is in the record of deletions, so a restored database has
+it used. A download under way when its file is deleted finishes because
+the private bucket is versioned; the old version is served by no route and expires in a day,
+as a **Their data** export's does under `guest-data-exports/`.
+
+**A team invitation nobody accepted** goes within 30 days of its link expiring, of the
+decline or of the withdrawal, or with its organisation's purge if that comes first
+(sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
+after, so one failed night still leaves a run inside the limit. An accepted one is kept.
+Its stored emails go in the same transaction, and again in a restore's replay
+(`InvitationMailEraser`, sc-207053). Whatever else deletes an invitation calls that eraser too.
+
+### What outlives a purge
+
+**Who accepted Soirely's Terms for an organisation** (sc-154600), in `terms_acceptances`:
+the account's id, its name and its primary email address, or its primary phone number in
+E.164 when it has no email address, as they were when taken (`taken_at`); when it accepted,
+and which Terms. It holds ids and no foreign key, so it outlives the account. The purge of
+the organisation writes the organisation's name and the date on it, through
+`PurgedRecordKeeperInterface`, and the first purge six years after that removes it
+(Limitation Act 1980 s. 5). An organisation still in use keeps its record.
+
+No endpoint returns the contact. To answer a person's access request, look for it as it
+was taken: `SELECT * FROM terms_acceptances WHERE email_address = '…'`, or `phone_number`.
+
+### What outlives a restore
+
+A restore from a backup would bring back whatever a host deleted after it was taken. So each
+deleter calls `DeletionRecorder::deleted()`, and each way back calls `putBack()`, before its
+own flush (sc-156088). The row it writes to `unsent_deletions` commits with the change and
+goes once the private bucket holds the entry. `deploy/restore.sh` replays the entries through
+`app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
+**Restoring**, lists what the record covers.
+
+### Erased guest details
+
+A guest data run erases every guest of an event (sc-30194, sc-150569) and, in the transaction
+that finishes it, sets `events.guest_details_erased_at` (sc-210687). A run's row in
+`guest_erasures` carries `whole_events`; one on a guest's request does not, and never sets the
+mark. A null `asked_by_id` does not tell the two apart, since a removed account leaves one
+too. The restore record keeps the same flag, so a replay sets the mark again.
+
+### Erased staffing
+
+A year after an event ends, the fixed retention run erases who worked it with its guests
+(sc-206777): `StaffingEraser` deletes the roster, attendance and pay, blanks the schedule's
+owners and the names on its presses, clears workers' accounts from its stored staffing notices
+(sc-210718), and sets `events.staffing_erased_at`. The jobs, shifts
+and stations stay. `events.kept_worked_minutes` keeps the hours everyone worked together, and
+is null when one person worked them all.
+
+The stored **Run of show** cards name whoever pressed on a track, on the roster or not, so
+`RunOfShowCardEraser` clears them in the same transaction (sc-210734): each card's audience is
+emptied, its deliveries are deleted, and one still to go is cancelled, since an audience naming
+nobody reaches everybody with the permission. A link left on a card is enough to put an event in
+the run. `app:erase-run-of-show-card-links` does the same every night for events whose
+staffing was already erased, and a restore runs it before the API serves.
+
+Nothing named may come back. A route that would write a name, an hour or a rate carries
+`#[StaffingWrite]`, which answers 409 `staffing_erased`, and `ErasedStaffingListener` refuses
+the row itself. The staff cost is unknown from then on, never 0: a figure that covers it says
+`staffPayExcluded`, or is null when nothing else is in it.
+
+The same run erases who did what during service (sc-207713). `ServiceAttributionEraser` clears
+every link to a person on the event's service records, and every one inside their JSON, the
+copies `service_steps.before` keeps included. It deletes the event's `service_plates_per_trip`
+rows and sets `events.service_attribution_erased_at`. Times, reasons, outcomes and totals stay.
+Each erasure has its own mark, since an event can lose its staffing in one run and this in a
+later one.
+
+A late write is kept here, not refused: `ErasedServiceAttributionListener` clears who did it
+from the row before it is saved, so the action keeps its outcome and time and names nobody. An
+answer `ServiceTaps` kept before the run is replayed with the same names cleared.
+
+A new service table, or a new column on one, that says who did something joins this by hand,
+and nothing fails if it does not:
+
+- its entity implements `ServiceAttributionInterface`, so a late write is cleared;
+- its column joins `LINKS`, or `COPIES` and `cleared()` when the person is inside JSON;
+- it joins `LEFT_TO_ERASE`, so an event with only that left is still due;
+- a statement for it joins `SOURCES` in `ServiceAttributionErasureTest`;
+- a new field naming a person in a service answer joins `ACTORS` or `ROSTERED` in `ServiceTaps`.
+
+It also erases who recorded each arrival and who added each walk-in (sc-210692).
+`DoorAttributionEraser` clears `guests.arrived_by_id`, and `guests.added_by_id` on a walk-in
+alone, and sets `events.door_attribution_erased_at`. The arrival, its time and the walk-in mark
+stay, and so does who added a guest to the list. `ErasedDoorAttributionListener` keeps a late
+arrival or walk-in with nobody on it. No archive holds these names, so a run of them alone
+never mentions **Export all data**.
 
 ## Audit
 
@@ -133,8 +254,26 @@ The actor's name is stored as text, as it was at the time. Resolving it at read 
 answers who that id belongs to _now_, which is a different question, and after the account
 is deleted it answers nothing.
 
-`AuditEntry` has no setters and the application cannot delete one. A trail the application
-can edit answers "who changed this" with "somebody who could also change the answer".
+`AuditEntry` has no setters, and nobody, support included, can edit or delete one. A trail the
+application can edit answers "who changed this" with "somebody who could also change the answer".
+
+There are two exceptions. The first is age (sc-206776, UK GDPR Art. 5(1)(e)).
+`app:prune-audit-entries` runs at 03:45 UTC, before the 04:00 backup, and deletes every entry recorded more than 365 × 24 hours
+before the run started, on every plan and for account entries with no organisation. The Audit
+log reads the same cutoff, `AuditRetention::cutoff()`. The run logs its start, its cutoff and its
+count. `deploy/restore.sh` runs it with the other prunes, so a restored backup serves no expired
+entry. Whatever has to outlive a year is kept in a table of its own, as Terms acceptance is, and
+never only here.
+
+The second is a refund Paddle refused. `PaymentRefunds` writes the entry for the request or its
+approval before it asks Paddle, removes that entry, whatever its age, if Paddle refuses, and
+records the refusal as an entry of its own.
+
+A prepared export holds exactly the entries it counted (sc-211662). One statement counts them and
+keeps their ids in `audit_export_pages`, because entries are stamped to the second and one can be
+saved after a later one, so no instant says which were counted. The ids go once the file is ready
+or the export has failed. An export makes no file when either exception has deleted an entry it
+counted: its tries fail, and the person asks again.
 
 Every state change records who, what, when and from where — **including changes made by a
 support agent**. An agent action that is not audited is indistinguishable from a breach.

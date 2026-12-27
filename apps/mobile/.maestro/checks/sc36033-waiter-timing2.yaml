@@ -1,0 +1,14 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${LEAD_EMAIL}, ${LEAD_PASSWORD}, ${L}, ${TOLD} (the toast's words as a regex in the account's language); the harness supplies ${API_URL}.
+# sc-36033: how soon a waiter's Next shows a lead's Bring forward of Table 10; the screenshot's name carries the milliseconds from the API accepting it to the toast being seen.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 30000 }
+- tapOn: { id: service.tab.next }
+- extendedWaitUntil: { visible: { id: next.offer }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript: { file: ../scripts/sc36033-act.js, env: { TABLE: 'Table 10', MOVE: forward } }
+- extendedWaitUntil: { visible: { text: '${TOLD}' }, timeout: 20000 }
+- runScript: { file: ../scripts/sc36033-since.js }
+- assertVisible: { id: next.offer }
+- takeScreenshot: timing-${L}-2-${output.ms}ms

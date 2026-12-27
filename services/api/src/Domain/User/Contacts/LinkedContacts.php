@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\User\Contacts;
 
 use App\Audit\Auditor;
+use App\Domain\Organisation\DomainJoining\DomainSuspender;
 use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\Phone\ParsedPhone;
 use App\Domain\User\SignInMethods\RecentProof;
-use App\Domain\User\Verification\VerificationCodeIssuer;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\VerificationCodeSender;
 use App\Entity\EmailAddress;
 use App\Entity\PhoneNumber;
@@ -37,7 +38,6 @@ final readonly class LinkedContacts
     public function __construct(
         private EmailAddressRepository $emailAddressRepository,
         private PhoneNumberRepository $phoneNumberRepository,
-        private VerificationCodeIssuer $verificationCodeIssuer,
         private VerificationCodeSender $verificationCodeSender,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -45,6 +45,8 @@ final readonly class LinkedContacts
         private RateLimiterFactoryInterface $contactAddAccountLimiter,
         private RecentProof $recentProof,
         private PhonePromotion $phonePromotion,
+        private DomainSuspender $domainSuspender,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
     }
 
@@ -80,12 +82,24 @@ final readonly class LinkedContacts
         }));
     }
 
-    public function addPhone(User $user, ParsedPhone $phone): PhoneNumber
+    /** `$replaces` names an unverified number whose place the new one takes, kept as it was when the new one is refused (sc-201615). */
+    public function addPhone(User $user, ParsedPhone $phone, ?Uuid $replaces = null): PhoneNumber
     {
         $this->spendAnAdd($user);
 
-        return Type\instance_of(PhoneNumber::class)->coerce($this->adding($user, function () use ($user, $phone): PhoneNumber|ApiException {
-            $linked = Vec\filter($user->getPhoneNumbers(), static fn (PhoneNumber $held): bool => !$held->isPending());
+        return Type\instance_of(PhoneNumber::class)->coerce($this->adding($user, function () use ($user, $phone, $replaces): PhoneNumber|ApiException {
+            $this->reread($user->getPhoneNumbers());
+            $replaced = null === $replaces ? null : Iter\search($user->getPhoneNumbers(), static fn (PhoneNumber $held): bool => $held->getId()->equals($replaces) && !$held->isPending());
+
+            if (null !== $replaces && null === $replaced) {
+                return ApiException::notFound('contacts.number_not_linked');
+            }
+
+            if (true === $replaced?->isVerified()) {
+                return $this->refusal(ErrorCode::Conflict, 'contacts.replaced_verified');
+            }
+
+            $linked = Vec\filter($user->getPhoneNumbers(), static fn (PhoneNumber $held): bool => !$held->isPending() && $held !== $replaced);
 
             if (Iter\count($linked) >= self::MOST) {
                 return $this->refusal(ErrorCode::AddressLimitReached, 'contacts.limit_phone', ['{count}' => (string) self::MOST]);
@@ -95,7 +109,21 @@ final readonly class LinkedContacts
                 return $this->refusal(ErrorCode::AlreadyLinked, 'contacts.already_linked');
             }
 
-            $added = new PhoneNumber($user, $phone->number, false, $phone->countryCode);
+            $undeliverable = $this->phoneCodeChannels->firstCodeRefusal($phone);
+
+            if (null !== $undeliverable) {
+                return $undeliverable;
+            }
+
+            if (null !== $replaced) {
+                $user->removePhoneNumber($replaced);
+                $this->entityManager->remove($replaced);
+                $this->record($user, 'phone.removed', 'phone', $replaced->getNumber(), null);
+                // Gone before the new row: one primary a person is an index.
+                $this->entityManager->flush();
+            }
+
+            $added = new PhoneNumber($user, $phone->number, true === $replaced?->isPrimary(), $phone->countryCode);
             $user->addPhoneNumber($added);
             $this->entityManager->persist($added);
             $this->record($user, 'phone.added', 'phone', null, $phone->number);
@@ -122,6 +150,7 @@ final readonly class LinkedContacts
             $this->entityManager->flush();
             $address->setPrimary(true);
             $this->record($user, 'email.primary', 'primary', $before?->getAddress(), $address->getAddress());
+            $this->domainSuspender->addressChanged($user);
             $this->entityManager->flush();
         });
 
@@ -155,10 +184,13 @@ final readonly class LinkedContacts
             throw $this->refusal(ErrorCode::LastVerifiedAddress, 'contacts.last_verified_email');
         }
 
-        $user->removeEmailAddress($address);
-        $this->entityManager->remove($address);
-        $this->record($user, 'email.removed', 'email', $address->getAddress(), null);
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(function () use ($user, $address): void {
+            $user->removeEmailAddress($address);
+            $this->entityManager->remove($address);
+            $this->record($user, 'email.removed', 'email', $address->getAddress(), null);
+            $this->domainSuspender->addressChanged($user);
+            $this->entityManager->flush();
+        });
     }
 
     public function removePhone(User $user, Uuid $id): void
@@ -185,13 +217,13 @@ final readonly class LinkedContacts
     private function ownEmail(User $user, Uuid $id): EmailAddress
     {
         return Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getId()->equals($id))
-            ?? throw ApiException::notFound('That address is not linked to this account.');
+            ?? throw ApiException::notFound('contacts.address_not_linked');
     }
 
     private function ownPhone(User $user, Uuid $id): PhoneNumber
     {
         return Iter\search($user->getPhoneNumbers(), static fn (PhoneNumber $held): bool => $held->getId()->equals($id) && !$held->isPending())
-            ?? throw ApiException::notFound('That number is not linked to this account.');
+            ?? throw ApiException::notFound('contacts.number_not_linked');
     }
 
     /** @param callable(): (EmailAddress|PhoneNumber|ApiException) $add returned, not thrown: a throw closes the manager */
@@ -207,9 +239,7 @@ final readonly class LinkedContacts
             throw $added;
         }
 
-        $issued = $this->verificationCodeIssuer->issueFor($added);
-        $this->entityManager->flush();
-        $this->verificationCodeSender->send($added, $issued);
+        $this->verificationCodeSender->issue($added);
 
         return $added;
     }
@@ -220,7 +250,7 @@ final readonly class LinkedContacts
         $limit = $this->contactAddAccountLimiter->create($user->getId()->toRfc4122())->consume();
 
         if (!$limit->isAccepted()) {
-            throw ApiException::tooManyAttempts('Too many tries.', $limit->getRetryAfter());
+            throw ApiException::tooManyAttempts('limits.tries', $limit->getRetryAfter());
         }
     }
 

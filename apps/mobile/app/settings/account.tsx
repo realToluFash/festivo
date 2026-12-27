@@ -1,55 +1,76 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppFrame, bodyEdges } from '../../src/components/AppFrame.tsx';
-import { ContactsCards } from '../../src/components/ContactsCard.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { bodyEdges } from '../../src/components/bodyEdges.ts';
+import { SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
+import { AccountPage } from '../../src/components/AccountPage.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
-import { SettingsSplit, backToSettings } from '../../src/components/SettingsList.tsx';
-import { Text } from '../../src/components/Text.tsx';
-import { TimeZoneCard } from '../../src/components/TimeZoneCard.tsx';
-import { type LayoutKind, useLayout } from '../../src/layout/useLayout.ts';
-import { reloadSignedIn, useSignedIn } from '../../src/signedIn.ts';
-import { tokens } from '../../src/theme/tokens.ts';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
+import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
+import type { TextHandle } from '../../src/components/Text.tsx';
+import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
+import { useOffline } from '../../src/offline.ts';
+import { settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
+import { reloadSignedIn, rereadAccount, useSignedIn } from '../../src/signedIn.ts';
 
-/** Settings > Account in the app: the address and phone cards (sc-113), then the time zone (sc-868). */
+/** Settings > Your account in the app, summary first: you, About you, then the addresses and numbers (sc-30411). */
 export default function Account() {
   const { t } = useTranslation();
+  const backToSettings = useBackToSettings();
   const { kind } = useLayout();
   const { account } = useSignedIn();
-  // Set by a verify screen popping back here; a new value starts the cards afresh, to say so.
-  const { verified } = useLocalSearchParams<{ verified?: string }>();
-  const phone = kind === 'phone';
+  const alone = !settingsListBeside(kind);
+  const title = useRef<TextHandle>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const { watch, stale, refreshing } = useOffline({
+    loaded,
+    reload: () => setRefresh((n) => n + 1),
+    focusTitle: () => moveScreenReaderFocus(title.current),
+  });
+
+  // The cards draw the signed-in account; this read is what the offline band dates.
+  useEffect(() => {
+    let live = true;
+
+    watch(rereadAccount()).then(
+      () => live && setLoaded(true),
+      () => {},
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [refresh, watch]);
+
+  const titleRefresh =
+    account != null ? { visible: refreshing, testID: 'account.refreshing' } : undefined;
 
   return (
     <AppFrame
       current="settings"
-      title={phone ? t('account.title') : t('settings.title')}
-      back={phone ? backToSettings(t('settings.title')) : undefined}
+      top="scrolls"
+      listUnderTabs
+      aboutTheAccount
+      offline={stale}
+      titleRefresh={alone ? titleRefresh : undefined}
+      titleRef={alone ? title : undefined}
+      title={alone ? t('account.title') : t('settings.title')}
+      back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="account">
-        <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
-          {!phone && (
-            <Text
-              size={
-                kind === 'tabletLandscape' ? tokens.typeTitlePage.size : tokens.typeTitlePhone.size
-              }
-              weight="bold"
-              accessibilityRole="header"
-            >
+        <Screen edges={bodyEdges(kind)} contentStyle={SETTINGS_PAGE[kind]}>
+          {alone && <FrameTop style={titleFoot(SETTINGS_PAGE[kind])} />}
+          {!alone && (
+            <SettingsPaneTitle ref={title} refresh={titleRefresh}>
               {t('account.title')}
-            </Text>
+            </SettingsPaneTitle>
           )}
           {account != null && (
-            <View style={styles.cards}>
-              <ContactsCards
-                key={verified ?? ''}
-                account={account}
-                kind={kind}
-                verified={verified ?? null}
-                onChanged={reloadSignedIn}
-              />
-              <TimeZoneCard timezone={account.timezone} kind={kind} onSaved={reloadSignedIn} />
+            <View style={styles.blocks}>
+              <AccountPage account={account} onChanged={reloadSignedIn} />
             </View>
           )}
         </Screen>
@@ -59,24 +80,5 @@ export default function Account() {
 }
 
 const styles = StyleSheet.create({
-  phone: {
-    gap: tokens.spaceLg,
-    paddingTop: tokens.spaceXl,
-    paddingHorizontal: tokens.spaceXl,
-    paddingBottom: tokens.space3xl,
-  },
-  portrait: { gap: tokens.spaceXl, padding: tokens.space3xl, paddingBottom: tokens.space6xl },
-  landscape: {
-    gap: tokens.spaceXxl,
-    paddingTop: tokens.space4xl,
-    paddingHorizontal: tokens.space5xl,
-    paddingBottom: tokens.space6xl,
-  },
-  cards: { gap: tokens.spaceLg },
+  blocks: { gap: 18 },
 });
-
-const CONTENT: Record<LayoutKind, object> = {
-  phone: styles.phone,
-  tabletPortrait: styles.portrait,
-  tabletLandscape: styles.landscape,
-};

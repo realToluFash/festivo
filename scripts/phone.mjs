@@ -6,11 +6,14 @@ import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { roleConfig, roleOf, startStack, writeEnv } from './dev-env.mjs';
-import { DEVELOPMENT_PORTS, expoGoApk, stackConfig } from './qa-env.mjs';
-
-const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
-// Docker, VMware, VPN, bridge and Apple peer-to-peer interfaces carry addresses no phone reaches.
-const VIRTUAL = /^(docker|br-|bridge|veth|vmnet|virbr|tun|tap|utun|wg|lo|awdl|llw|anpi)/;
+import {
+  DEVELOPMENT_PORTS,
+  composeServices,
+  expoGoApk,
+  networkAddress,
+  servicesAfterMigrations,
+  stackConfig,
+} from './qa-env.mjs';
 
 export function parseEnv(text) {
   const env = {};
@@ -26,18 +29,6 @@ export function wifiDevices(hardwarePorts) {
   return [...hardwarePorts.matchAll(/Hardware Port: (?:Wi-Fi|AirPort)\nDevice: (\S+)/g)].map(
     (match) => match[1],
   );
-}
-
-export function lanAddress(interfaces, wifi = []) {
-  const candidates = Object.entries(interfaces)
-    .filter(([name]) => !VIRTUAL.test(name))
-    .flatMap(([name, addresses]) =>
-      (addresses ?? [])
-        .filter((a) => a.family === 'IPv4' && !a.internal && PRIVATE.test(a.address))
-        .map((a) => ({ name, address: a.address })),
-    );
-  const wireless = candidates.find(({ name }) => wifi.includes(name) || /^wl/.test(name));
-  return (wireless ?? candidates[0])?.address ?? null;
 }
 
 // Every other override follows the phone, so a key added to stackConfig needs nothing here.
@@ -145,7 +136,7 @@ function address() {
     process.platform === 'darwin'
       ? (spawnSync('networksetup', ['-listallhardwareports'], { encoding: 'utf8' }).stdout ?? '')
       : '';
-  const found = lanAddress(networkInterfaces(), wifiDevices(ports));
+  const found = networkAddress(networkInterfaces(), wifiDevices(ports));
   if (!found)
     throw new Error('no address on a private network: pass one, `just phone 192.168.1.20`');
   return found;
@@ -159,6 +150,19 @@ function stack(config) {
   run('docker', [...console_, 'lexik:jwt:generate-keypair', '--skip-if-exists']);
   run('docker', [...console_, 'doctrine:database:create', '--if-not-exists']);
   run('docker', [...console_, 'doctrine:migrations:migrate', '-n', '--allow-no-migration']);
+  // Recreated, so the workers waiting on the schema start now rather than after their backoff.
+  run(
+    'docker',
+    [
+      'compose',
+      'up',
+      '-d',
+      '--wait',
+      '--force-recreate',
+      ...servicesAfterMigrations(composeServices(ROOT)),
+    ],
+    { env: config.stack },
+  );
 }
 
 async function expoGoLink() {
@@ -215,10 +219,14 @@ async function main() {
     console.log(`    ${line}`);
 
   step('Metro, until Ctrl-C');
-  run('npx', ['expo', 'start', '--lan', '--port', String(config.ports.METRO_PORT), '--clear'], {
-    cwd: join(ROOT, 'apps/mobile'),
-    env: config.expo,
-  });
+  run(
+    'npx',
+    ['expo', 'start', '--go', '--lan', '--port', String(config.ports.METRO_PORT), '--clear'],
+    {
+      cwd: join(ROOT, 'apps/mobile'),
+      env: config.expo,
+    },
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

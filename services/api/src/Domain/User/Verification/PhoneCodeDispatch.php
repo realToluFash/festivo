@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Verification;
 
+use App\Domain\User\Exception\TextMessageRefused;
+use App\Domain\User\Interfaces\PhoneCodeTextGateInterface;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Model\IssuedVerificationCode;
 use App\Domain\User\TwoFactor\SecretBox;
 use App\Entity\PhoneCodeDelivery;
-use App\Entity\PhoneNumber;
+use App\Entity\TextableContact;
 use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
 use App\Enum\PhoneCodeRoute;
+use App\Enum\TextPayer;
 use App\Http\Exception\ApiException;
 use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use libphonenumber\PhoneNumberUtil;
 use Psl\Type;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
@@ -38,37 +40,51 @@ final readonly class PhoneCodeDispatch
         private VerificationChallengeRepository $verificationChallengeRepository,
         private EntityManagerInterface $entityManager,
         private LoggerInterface $logger,
+        private PhoneCodeTextGateInterface $phoneCodeTextGate,
     ) {
     }
 
-    public function send(PhoneNumber $phone, IssuedVerificationCode $issued): void
+    public function send(TextableContact $phone, IssuedVerificationCode $issued): void
     {
-        $country = self::countryOf($phone);
+        $country = PhoneCodeChannels::countryOf($phone);
 
-        if ($phone->wantsCodesByText() || !$this->phoneCodeChannels->whatsAppFirst($country)) {
+        if (!$this->phoneCodeChannels->byWhatsApp($phone)) {
+            if ($this->textsClosed($phone)) {
+                throw PhoneCodeChannels::undeliverable();
+            }
+
             $this->text($phone, $issued->challenge, $issued->code, $phone->wantsCodesByText() ? PhoneCodeRoute::SmsPreferred : PhoneCodeRoute::SmsOnly);
 
             return;
         }
 
         try {
-            $messageId = $this->whatsAppSender->sendCode(Type\non_empty_string()->assert($phone->getNumber()), $issued->code, $this->accountLanguage->of($phone->getUser()));
+            $messageId = $this->whatsAppSender->sendCode(Type\non_empty_string()->assert($phone->getNumber()), $issued->code, $this->accountLanguage->ofContact($phone));
         } catch (Throwable $e) {
             // Refused outright (no WhatsApp account, a bad template): the text goes now, not in 30 seconds.
-            $this->logger->warning('WhatsApp refused a phone code; texting it instead.', ['exception' => $e]);
+            $this->logger->warning('WhatsApp refused a phone code; it is texted instead where texts are open.', ['exception' => $e]);
             $this->record($country, PhoneCodeRoute::WhatsApp);
-            $this->text($phone, $issued->challenge, $issued->code, PhoneCodeRoute::SmsFallback);
+
+            if ($this->textsClosed($phone)) {
+                $issued->challenge->refusedByWhatsApp($this->secretBox->seal($issued->code));
+                $this->entityManager->flush();
+
+                return;
+            }
+
+            $this->text($phone, $issued->challenge, $issued->code, PhoneCodeRoute::SmsFallback, whatsAppFailed: true);
 
             return;
         }
 
         $issued->challenge->sentByWhatsApp($messageId, $this->secretBox->seal($issued->code));
+        $this->phoneCodeTextGate->sentByWhatsApp($phone, $messageId);
         $this->record($country, PhoneCodeRoute::WhatsApp);
         $this->entityManager->flush();
     }
 
     /** @return bool whether the text went now: WhatsApp failed, or 30 seconds passed with no word it arrived */
-    public function fallBackIfDue(PhoneNumber $phone): bool
+    public function fallBackIfDue(TextableContact $phone): bool
     {
         $live = $this->verificationChallengeRepository->findLiveFor($phone);
 
@@ -76,7 +92,7 @@ final readonly class PhoneCodeDispatch
     }
 
     /** "Text it to me instead": the same code once, for as long as it is live, and later codes by text too. */
-    public function textInstead(PhoneNumber $phone): void
+    public function textInstead(TextableContact $phone): void
     {
         $live = $this->verificationChallengeRepository->findLiveFor($phone);
         $sent = null !== $live && $this->underLock($live, function (VerificationChallenge $challenge) use ($phone): bool {
@@ -84,14 +100,21 @@ final readonly class PhoneCodeDispatch
                 return false;
             }
 
+            if ($this->textsClosed($phone)) {
+                throw PhoneCodeChannels::undeliverable();
+            }
+
+            if (!$this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen)) {
+                return false;
+            }
+
             $phone->chooseCodesByText();
-            $this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen);
 
             return true;
         });
 
         if (!$sent) {
-            throw new ApiException(ErrorCode::Conflict, 'This code is not on WhatsApp now. Send a new code.');
+            throw new ApiException(ErrorCode::Conflict, 'code.not_on_whatsapp');
         }
     }
 
@@ -100,19 +123,18 @@ final readonly class PhoneCodeDispatch
     {
         $challenge = $this->verificationChallengeRepository->findOneBy(['whatsAppMessageId' => $messageId]);
 
-        if (null === $challenge) {
-            return;
-        }
-
-        if ('failed' === $status) {
+        if (null !== $challenge && 'failed' === $status) {
             $this->fallBack($challenge, failed: true);
-        } elseif ('delivered' === $status || 'read' === $status) {
+        } elseif (null !== $challenge && ('delivered' === $status || 'read' === $status)) {
             $this->underLock($challenge, static function (VerificationChallenge $locked): bool {
                 $locked->deliveredByWhatsApp();
 
                 return true;
             });
         }
+
+        // Kept after its challenge has gone: a cue link's code is charged by the reports on it (sc-14611).
+        $this->phoneCodeTextGate->whatsAppReported($messageId, $status);
     }
 
     /** @return int how many waiting past the 30 seconds were texted: the backstop when no screen is polling */
@@ -122,7 +144,11 @@ final readonly class PhoneCodeDispatch
         $texted = 0;
 
         foreach ($due as $challenge) {
-            $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            try {
+                $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            } catch (Throwable $e) {
+                $this->logger->error('A silent phone code could not be texted; the rest go on.', ['challenge' => $challenge->getId()->toRfc4122(), 'exception' => $e::class]);
+            }
         }
 
         $this->verificationChallengeRepository->forgetLapsedCodes();
@@ -130,25 +156,40 @@ final readonly class PhoneCodeDispatch
         return $texted;
     }
 
-    public function routeOf(PhoneNumber $phone): ?PhoneCodeRoute
+    public function routeOf(TextableContact $phone): ?PhoneCodeRoute
     {
         return $this->verificationChallengeRepository->findNewestFor($phone)?->getRoute();
+    }
+
+    /** @return array{route: ?string, textAvailable: bool, whatsAppFailed: bool} how the newest code went, and whether a text may still follow it */
+    public function deliveryOf(TextableContact $phone): array
+    {
+        $newest = $this->verificationChallengeRepository->findNewestFor($phone);
+        $onWhatsApp = PhoneCodeRoute::WhatsApp === $newest?->getRoute();
+
+        return [
+            'route' => $newest?->getRoute()?->value,
+            'textAvailable' => !$this->textsClosed($phone) && (!$onWhatsApp || null !== $newest->getSealedCode()),
+            'whatsAppFailed' => $onWhatsApp && $newest->isWhatsAppFailed(),
+        ];
     }
 
     /** Under the challenge's row lock, so a poll, a report and the backstop text it once between them. */
     private function fallBack(VerificationChallenge $challenge, bool $failed): bool
     {
-        $phone = $challenge->getPhoneNumber();
+        $phone = $challenge->getTextable();
         $silentSince = new DateTimeImmutable('-' . self::FALLBACK_SECONDS . ' seconds');
 
         return null !== $phone && $this->underLock($challenge, function (VerificationChallenge $locked) use ($phone, $failed, $silentSince): bool {
-            if (!$locked->fallbackDue($failed, $silentSince)) {
+            if ($failed) {
+                $locked->failedOnWhatsApp();
+            }
+
+            if (!$locked->fallbackDue($failed, $silentSince) || $this->textsClosed($phone)) {
                 return false;
             }
 
-            $this->text($phone, $locked, $this->openCode($locked), PhoneCodeRoute::SmsFallback);
-
-            return true;
+            return $this->text($phone, $locked, $this->openCode($locked), PhoneCodeRoute::SmsFallback, $failed);
         });
     }
 
@@ -172,12 +213,51 @@ final readonly class PhoneCodeDispatch
         }
     }
 
-    private function text(PhoneNumber $phone, VerificationChallenge $challenge, #[SensitiveParameter] string $code, PhoneCodeRoute $route): void
+    /** @return bool false when nothing went: the gate held it back, or the provider refused a WhatsApp code's text for good */
+    private function text(TextableContact $phone, VerificationChallenge $challenge, #[SensitiveParameter] string $code, PhoneCodeRoute $route, bool $whatsAppFailed = false): bool
     {
-        $this->verificationCodeTexter->send($phone, $code);
+        if (!$this->phoneCodeTextGate->mayText($phone, $whatsAppFailed)) {
+            return false;
+        }
+
+        try {
+            $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->payer($phone), $this->phoneCodeTextGate->statusCallback($phone));
+        } catch (TextMessageRefused $refused) {
+            if (!$refused->isFinal()) {
+                throw $refused;
+            }
+
+            if ($this->phoneCodeTextGate->textRefused($phone)) {
+                $challenge->texted($route);
+                $this->record(PhoneCodeChannels::countryOf($phone), $route);
+                $this->entityManager->flush();
+
+                return true;
+            }
+
+            if (!$challenge->mayBeTexted()) {
+                throw $refused;
+            }
+
+            $this->logger->error('The SMS provider refused a phone code for good; it stays on WhatsApp and is not texted again.', ['challenge' => $challenge->getId()->toRfc4122(), 'status' => $refused->status, 'providerCode' => $refused->providerCode]);
+            $challenge->textRefused();
+            $this->entityManager->flush();
+
+            return false;
+        }
+
         $challenge->texted($route);
-        $this->record(self::countryOf($phone), $route);
+        $this->phoneCodeTextGate->texted($phone, $sid);
+        $this->record(PhoneCodeChannels::countryOf($phone), $route);
         $this->entityManager->flush();
+
+        return true;
+    }
+
+    /** Only the account that sends Soirely's own codes: a cue link's code goes from the organisations' (sc-556). */
+    private function textsClosed(TextableContact $phone): bool
+    {
+        return TextPayer::Soirely === $this->phoneCodeTextGate->payer($phone) && !$this->phoneCodeChannels->textsOpen($phone->getNumber());
     }
 
     private function openCode(VerificationChallenge $challenge): string
@@ -188,20 +268,5 @@ final readonly class PhoneCodeDispatch
     private function record(?string $country, PhoneCodeRoute $route): void
     {
         $this->entityManager->persist(new PhoneCodeDelivery($country, $route, new DateTimeImmutable()));
-    }
-
-    private static function countryOf(PhoneNumber $phone): ?string
-    {
-        if (null !== $phone->getCountryCode()) {
-            return $phone->getCountryCode();
-        }
-
-        try {
-            $util = PhoneNumberUtil::getInstance();
-
-            return $util->getRegionCodeForNumber($util->parse($phone->getNumber()));
-        } catch (Throwable) {
-            return null;
-        }
     }
 }

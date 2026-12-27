@@ -3,6 +3,13 @@ import { codeProblem, recoveryFirstStep } from '@soirely/domain';
 
 export type RecoveryField = 'emailCode' | 'phoneCode';
 
+/** The field's label, which is also the name a screen reader reads (sc-11238). */
+export function recoveryCodeLabel(field: RecoveryField, fromWhatsApp: boolean): string {
+  if (field === 'emailCode') return 'lostTwoFactor.emailLabel';
+
+  return fromWhatsApp ? 'lostTwoFactor.phoneLabelWhatsApp' : 'lostTwoFactor.phoneLabel';
+}
+
 /** Both codes checked before asking (sc-509): the message key for each one that is blank or not 6 digits. */
 export function recoveryCodeProblems(
   fields: readonly RecoveryField[],
@@ -40,7 +47,7 @@ export function wrongRecoveryCodes(
     .filter((path): path is RecoveryField => (fields as readonly string[]).includes(path));
 }
 
-export type StartRefusal = 'limited' | 'nobody' | 'signIn' | 'failed';
+export type StartRefusal = 'limited' | 'nobody' | 'timedOut' | 'failed';
 
 /** Why "Send the codes" was refused: the daily limit, nobody to answer, or a sign-in that has lapsed. */
 export function startRefusal(refusal: unknown): StartRefusal {
@@ -48,7 +55,7 @@ export function startRefusal(refusal: unknown): StartRefusal {
   if (refusal.is('too_many_attempts')) return 'limited';
   if (refusal.is('recovery_nobody_to_approve')) return 'nobody';
 
-  return refusal.is('two_factor_challenge_invalid') ? 'signIn' : 'failed';
+  return refusal.is('two_factor_challenge_invalid') ? 'timedOut' : 'failed';
 }
 
 /** A newer request took over on another device: every step says so, and this one starts again (pm #1267). */
@@ -56,13 +63,43 @@ export function replacedElsewhere(refusal: unknown): boolean {
   return refusal instanceof ApiError && refusal.is('recovery_request_replaced');
 }
 
+export type CancelOutcome =
+  | { kind: 'cancelled'; state: RecoveryState }
+  | { kind: 'answered'; state: RecoveryState }
+  | { kind: 'replaced' }
+  | { kind: 'notCancelled' };
+
+export interface RecoveryCancelling {
+  cancel: () => Promise<RecoveryState>;
+  state: () => Promise<RecoveryState>;
+}
+
+/** A request answered before the cancel arrived shows that answer; a cancel that closes nothing says so (sc-30737). */
+export async function cancelRecovery(on: RecoveryCancelling): Promise<CancelOutcome> {
+  try {
+    return { kind: 'cancelled', state: await on.cancel() };
+  } catch (refusal) {
+    if (replacedElsewhere(refusal)) return { kind: 'replaced' };
+    if (!(refusal instanceof ApiError && refusal.is('recovery_request_closed')))
+      return { kind: 'notCancelled' };
+  }
+
+  try {
+    return { kind: 'answered', state: await on.state() };
+  } catch {
+    return { kind: 'notCancelled' };
+  }
+}
+
 export type RecoveryShown =
   | { kind: 'loading' }
   | { kind: 'start'; opening: RecoveryOpening; limitedUntil: string | null; sending: boolean }
-  | { kind: 'nobody'; supportAddress: string }
+  /** `reference` only when Soirely refused a press, never on arriving here (sc-138902). */
+  | { kind: 'nobody'; supportAddress: string; reference: string | null }
   | { kind: 'request'; recovery: string; state: RecoveryState }
   | { kind: 'replaced' }
   | { kind: 'signIn' }
+  | { kind: 'timedOut' }
   | { kind: 'failed' };
 
 export interface RecoveryLoading {
@@ -102,9 +139,9 @@ export async function loadRecovery(on: RecoveryLoading): Promise<RecoveryShown> 
     }
 
     return opening.nobody
-      ? { kind: 'nobody', supportAddress: opening.supportAddress }
+      ? { kind: 'nobody', supportAddress: opening.supportAddress, reference: null }
       : { kind: 'start', opening, limitedUntil: null, sending: false };
   } catch (refusal) {
-    return startRefusal(refusal) === 'signIn' ? { kind: 'signIn' } : { kind: 'failed' };
+    return startRefusal(refusal) === 'timedOut' ? { kind: 'timedOut' } : { kind: 'failed' };
   }
 }

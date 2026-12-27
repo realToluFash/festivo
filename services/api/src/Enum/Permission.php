@@ -12,8 +12,10 @@ enum Permission: string
 {
     case EventsRead = 'events.read';
     case EventsManage = 'events.manage';
+    case EventsCreate = 'events.create';
     case GuestsRead = 'guests.read';
     case GuestsManage = 'guests.manage';
+    case GuestsCheckIn = 'guests.check_in';
     case SeatingRead = 'seating.read';
     case SeatingManage = 'seating.manage';
     case MenuRead = 'menu.read';
@@ -36,6 +38,10 @@ enum Permission: string
     case BillingRead = 'billing.read';
     case BillingManage = 'billing.manage';
     case OrganisationManage = 'organisation.manage';
+    case PeopleRead = 'people.read';
+    case PeopleManage = 'people.manage';
+    case ServiceWork = 'service.work';
+    case ServiceManage = 'service.manage';
 
     public function area(): PermissionArea
     {
@@ -48,29 +54,15 @@ enum Permission: string
         return Iter\contains([PermissionArea::Members, PermissionArea::Billing, PermissionArea::Organisation], $this->area());
     }
 
-    /** A `.manage` permission: what the read-only rule for an unlinked member keeps back (sc-69). */
+    /** A `.manage` permission, Create events, Check guests in or Work the service: what the read-only rule for an unlinked member keeps back (sc-69). */
     public function isChange(): bool
     {
-        return Str\ends_with($this->value, '.manage');
+        return Iter\contains([self::EventsCreate, self::GuestsCheckIn, self::ServiceWork], $this) || Str\ends_with($this->value, '.manage');
     }
 
-    /** @return list<SeededRole> where a new organisation starts it; Owner holds every one regardless */
+    /** @return list<SeededRole> the organisation roles holding it everywhere: a Member holds nothing but what their roles on events give (sc-29912) */
     public function defaultRoles(): array
     {
-        $everyone = [SeededRole::Owner, SeededRole::Administrator, SeededRole::EventManager, SeededRole::Coordinator, SeededRole::ReadOnly];
-        $managers = [SeededRole::Owner, SeededRole::Administrator, SeededRole::EventManager];
-        $running = [...$managers, SeededRole::Coordinator];
-        $admins = [SeededRole::Owner, SeededRole::Administrator];
-
-        return match ($this) {
-            self::EventsRead, self::GuestsRead, self::SeatingRead, self::MenuRead, self::RunOfShowRead, self::StaffRead,
-            self::MessagesRead, self::ReportsRead, self::BudgetRead => $everyone,
-            self::EventsManage, self::GuestsManage, self::SeatingManage, self::MenuManage, self::RunOfShowManage,
-            self::MessagesManage => $running,
-            self::StaffManage, self::ReportsManage, self::BudgetManage => $managers,
-            self::BudgetMargin, self::VendorsRead, self::VendorsManage, self::MembersRead, self::MembersManage,
-            self::BillingRead, self::OrganisationManage => $admins,
-            self::BillingManage => [SeededRole::Owner],
-        };
+        return self::BillingManage === $this ? [SeededRole::Owner] : [SeededRole::Owner, SeededRole::Admin];
     }
 }

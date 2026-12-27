@@ -5,21 +5,29 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Members\MemberActions;
+use App\Domain\Organisation\Members\MembershipMachine;
+use App\Domain\Organisation\Members\MemberSuspension;
 use App\Domain\Organisation\Members\OwnershipTransfer;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\OrganisationDomain;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\Suspension;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
+use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
@@ -49,42 +57,42 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function aDemotedMemberLosesThePermissionOnTheirNextRequest(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
         $token = $this->token($bisi);
         $this->bearing($token, 'GET', $this->path('/members'));
         self::assertSame(200, $this->statusCode());
 
-        $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), ['roleId' => $this->roleId(SeededRole::ReadOnly)]);
+        $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), ['roleId' => $this->roleId(SeededRole::Member)]);
         self::assertSame(204, $this->statusCode());
 
         $body = $this->bearing($token, 'GET', $this->path('/members'));
         self::assertSame(403, $this->statusCode(), Json\encode($body));
-        self::assertSame(SeededRole::ReadOnly, $this->roleOf($bisi));
+        self::assertSame(SeededRole::Member, $this->roleOf($bisi));
         self::assertSame(1, $this->audited(MemberActions::ROLE_CHANGED));
     }
 
     #[Test]
     public function nobodyChangesTheirOwnRoleOrRemovesThemselves(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
         $own = $this->membershipOf($bisi);
 
-        $changed = $this->as($bisi, 'PATCH', $this->path('/members/' . $own), ['roleId' => $this->roleId(SeededRole::Coordinator)]);
+        $changed = $this->as($bisi, 'PATCH', $this->path('/members/' . $own), ['roleId' => $this->roleId(SeededRole::Member)]);
         self::assertSame(409, $this->statusCode(), Json\encode($changed));
         self::assertSame(ErrorCode::Conflict->type(), $changed['type'] ?? null);
 
         $this->as($bisi, 'DELETE', $this->path('/members/' . $own));
         self::assertSame(409, $this->statusCode());
-        self::assertSame(SeededRole::Administrator, $this->roleOf($bisi));
+        self::assertSame(SeededRole::Admin, $this->roleOf($bisi));
     }
 
     #[Test]
     public function onlyAnOwnerChangesAnOwnersRole(): void
     {
         $this->member('kemi@ire.events', 'Kemi Lawal', SeededRole::Owner);
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
 
-        $body = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($this->owner)), ['roleId' => $this->roleId(SeededRole::ReadOnly)]);
+        $body = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($this->owner)), ['roleId' => $this->roleId(SeededRole::Member)]);
 
         self::assertSame(403, $this->statusCode(), Json\encode($body));
         self::assertSame(ErrorCode::GrantNotHeld->type(), $body['type'] ?? null);
@@ -92,9 +100,109 @@ final class MemberActionsTest extends ApiTestCase
     }
 
     #[Test]
+    public function anAdministratorMakesNobodyAnOwner(): void
+    {
+        self::em()->flush();
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+
+        $body = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), ['roleId' => $this->roleId(SeededRole::Owner)]);
+
+        self::assertSame(403, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::GrantNotHeld->type(), $body['type'] ?? null);
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+        self::assertSame(0, $this->audited(MemberActions::ROLE_CHANGED));
+    }
+
+    #[Test]
+    public function anAdministratorWithAProofStillMakesNobodyAnOwner(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $proof = $this->as($bisi, 'POST', '/api/auth/proof', ['password' => self::PASSWORD])['proof'] ?? null;
+
+        $body = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), ['roleId' => $this->roleId(SeededRole::Owner), 'proof' => $proof]);
+
+        self::assertSame(403, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::GrantNotHeld->type(), $body['type'] ?? null);
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+    }
+
+    #[Test]
+    public function anOwnerMakesAnotherOwnerOnlyWithARecentProof(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $toOwner = ['roleId' => $this->roleId(SeededRole::Owner)];
+
+        $refused = $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), $toOwner);
+        self::assertSame(403, $this->statusCode(), Json\encode($refused));
+        self::assertSame(ErrorCode::ProofRequired->type(), $refused['type'] ?? null);
+        self::assertSame(SeededRole::Admin, $this->roleOf($bisi));
+        self::assertSame(0, $this->audited(MemberActions::ROLE_CHANGED));
+
+        $theirs = $this->as($bisi, 'POST', '/api/auth/proof', ['password' => self::PASSWORD])['proof'] ?? null;
+        $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), [...$toOwner, 'proof' => $theirs]);
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(SeededRole::Admin, $this->roleOf($bisi));
+
+        $proof = $this->as($this->owner, 'POST', '/api/auth/proof', ['password' => self::PASSWORD])['proof'] ?? null;
+        $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), [...$toOwner, 'proof' => $proof]);
+        self::assertSame(204, $this->statusCode());
+        $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), [...$toOwner, 'proof' => $proof]);
+        self::assertSame(204, $this->statusCode());
+
+        self::assertSame([SeededRole::Owner, SeededRole::Owner], [$this->roleOf($bisi), $this->roleOf($chidi)]);
+        self::assertSame(2, $this->audited(MemberActions::ROLE_CHANGED));
+    }
+
+    #[Test]
+    public function nobodyChangesSuspendsOrRemovesAMemberWhoseRoleHoldsWhatTheyLack(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Owner);
+        $membership = $this->membershipOf($chidi);
+        $audited = $this->audited(MemberActions::ROLE_CHANGED);
+
+        // An Owner holds billing.manage, which an Admin does not; and no Owner is suspended, by anybody.
+        $refusals = [
+            ['PATCH', '', ['roleId' => $this->roleId(SeededRole::Member)], ErrorCode::GrantNotHeld],
+            ['POST', '/suspend', null, ErrorCode::Forbidden],
+            ['DELETE', '', null, ErrorCode::GrantNotHeld],
+        ];
+
+        foreach ($refusals as [$method, $action, $payload, $code]) {
+            $body = $this->as($bisi, $method, $this->path('/members/' . $membership . $action), $payload);
+
+            self::assertSame(403, $this->statusCode(), $method . $action);
+            self::assertSame($code->type(), $body['type'] ?? null, Json\encode($body));
+        }
+        self::assertTrue($this->membership($chidi)->getRole()->isOwner());
+        self::assertSame(MembershipStatus::Active, $this->membership($chidi)->getStatus());
+        self::assertSame([$audited, 0, 0], [$this->audited(MemberActions::ROLE_CHANGED), $this->audited(MemberSuspension::SUSPENDED), $this->audited(MemberActions::REMOVED)]);
+    }
+
+    #[Test]
+    public function nobodyRestoresAMemberWhoseRoleHoldsWhatTheyLack(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Admin);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+        self::assertSame(204, $this->statusCode());
+        // No Owner is suspended through the API, so the suspended Admin is made an Owner underneath it.
+        self::em()->getConnection()->executeStatement('UPDATE memberships SET role_id = :r WHERE id = :m', ['r' => $this->roleId(SeededRole::Owner), 'm' => $this->membershipOf($chidi)]);
+
+        $body = $this->as($bisi, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+
+        self::assertSame(403, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::GrantNotHeld->type(), $body['type'] ?? null);
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+    }
+
+    #[Test]
     public function aRemovedMembersSessionIsRefusedAtOnceAndTheirHistoryKept(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator, withOwn: true);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member, withOwn: true);
         $token = $this->token($chidi);
         $this->bearing($token, 'GET', $this->path('/permissions'));
         self::assertSame(200, $this->statusCode());
@@ -107,7 +215,7 @@ final class MemberActionsTest extends ApiTestCase
         self::assertCount(1, Type\vec(Type\mixed())->coerce($this->bearing($token, 'GET', '/api/orgs')['organisations'] ?? null), 'their own organisation untouched');
         self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
 
-        $list = $this->as($this->owner, 'GET', $this->path('/members'));
+        $list = $this->as($this->owner, 'GET', $this->path('/members?show=former'));
         $row = Vec\filter(Type\vec(Type\shape(['user' => Type\shape(['name' => Type\string()], true), 'former' => Type\nullable(Type\string())], true))->coerce($list['members']), static fn (array $one): bool => 'Chidi Okoro' === $one['user']['name']);
         self::assertSame('removed', $row[0]['former'] ?? null);
         self::assertSame(1, $this->audited(MemberActions::REMOVED));
@@ -116,7 +224,7 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function anAccountRemovedFromItsOnlyOrganisationStaysComplete(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
 
         $this->as($this->owner, 'DELETE', $this->path('/members/' . $this->membershipOf($chidi)));
         self::assertSame(204, $this->statusCode());
@@ -128,7 +236,7 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function anAccountInNoOrganisationStartsItsOwnAsOwner(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
         $this->as($this->owner, 'DELETE', $this->path('/members/' . $this->membershipOf($chidi)));
 
         $founded = $this->as($chidi, 'POST', '/api/orgs', ['name' => '  Okoro Weddings ', 'countryCode' => 'gh', 'timezone' => 'Africa/Accra']);
@@ -144,7 +252,7 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function startingOneWithNoNameOrCountrySendsNothing(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
         $this->as($this->owner, 'DELETE', $this->path('/members/' . $this->membershipOf($chidi)));
 
         $refused = $this->as($chidi, 'POST', '/api/orgs', ['name' => ' ', 'countryCode' => '', 'timezone' => 'Africa/Lagos']);
@@ -159,7 +267,7 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function aMemberLeavesAndIsListedAsLeft(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
 
         $this->as($chidi, 'POST', $this->path('/leave'));
         self::assertSame(204, $this->statusCode());
@@ -191,7 +299,7 @@ final class MemberActionsTest extends ApiTestCase
         $this->as($this->owner, 'GET', $this->path('/permissions'));
         self::assertSame(404, $this->statusCode());
 
-        $demoted = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), ['roleId' => $this->roleId(SeededRole::ReadOnly)]);
+        $demoted = $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($bisi)), ['roleId' => $this->roleId(SeededRole::Member)]);
         self::assertSame(ErrorCode::Conflict->type(), $demoted['type'] ?? null);
         $this->as($bisi, 'POST', $this->path('/leave'));
         self::assertSame(409, $this->statusCode());
@@ -203,35 +311,35 @@ final class MemberActionsTest extends ApiTestCase
     {
         $kemi = $this->member('kemi@ire.events', 'Kemi Lawal', SeededRole::Owner);
 
-        $this->as($kemi, 'PATCH', $this->path('/members/' . $this->membershipOf($this->owner)), ['roleId' => $this->roleId(SeededRole::Coordinator)]);
+        $this->as($kemi, 'PATCH', $this->path('/members/' . $this->membershipOf($this->owner)), ['roleId' => $this->roleId(SeededRole::Member)]);
         self::assertSame(204, $this->statusCode());
-        self::assertSame([SeededRole::Coordinator, SeededRole::Owner], [$this->roleOf($this->owner), $this->roleOf($kemi)]);
+        self::assertSame([SeededRole::Member, SeededRole::Owner], [$this->roleOf($this->owner), $this->roleOf($kemi)]);
 
-        $body = $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($kemi)), ['roleId' => $this->roleId(SeededRole::Coordinator)]);
+        $body = $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($kemi)), ['roleId' => $this->roleId(SeededRole::Member)]);
         self::assertSame(403, $this->statusCode(), Json\encode($body));
     }
 
     #[Test]
     public function aTransferNeedsTheOwnerToProveItIsThemFirst(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
 
         $body = $this->as($this->owner, 'POST', $this->path('/ownership'), ['membershipId' => $this->membershipOf($bisi)]);
 
         self::assertSame(403, $this->statusCode(), Json\encode($body));
         self::assertSame(ErrorCode::ProofRequired->type(), $body['type'] ?? null);
-        self::assertSame([SeededRole::Owner, SeededRole::Administrator], [$this->roleOf($this->owner), $this->roleOf($bisi)]);
+        self::assertSame([SeededRole::Owner, SeededRole::Admin], [$this->roleOf($this->owner), $this->roleOf($bisi)]);
     }
 
     #[Test]
     public function aTransferLeavesThePreviousOwnerAnAdministratorAndTellsThemBoth(): void
     {
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
 
         $this->transfer($this->membershipOf($chidi));
         self::assertSame(204, $this->statusCode());
 
-        self::assertSame([SeededRole::Administrator, SeededRole::Owner], [$this->roleOf($this->owner), $this->roleOf($chidi)]);
+        self::assertSame([SeededRole::Admin, SeededRole::Owner], [$this->roleOf($this->owner), $this->roleOf($chidi)]);
         $mails = Vec\filter(self::getMailerMessages(), static fn (object $message): bool => $message instanceof Email && 'Ìrè Events has a new owner' === $message->getSubject());
         self::assertSame(
             ['chidi@ire.events', 'folake@ire.events'],
@@ -243,7 +351,7 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function aTransferIsWithheldFromAnOwnerWithoutTheTwoFactorTheOrganisationRequires(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
         $this->organisation->setAdministratorsNeedTwoFactor(true);
         self::em()->flush();
 
@@ -251,7 +359,7 @@ final class MemberActionsTest extends ApiTestCase
 
         self::assertSame(403, $this->statusCode(), Json\encode($body));
         self::assertSame(ErrorCode::OrganisationTwoFactorRequired->type(), $body['type'] ?? null);
-        self::assertSame([SeededRole::Owner, SeededRole::Administrator], [$this->roleOf($this->owner), $this->roleOf($bisi)]);
+        self::assertSame([SeededRole::Owner, SeededRole::Admin], [$this->roleOf($this->owner), $this->roleOf($bisi)]);
     }
 
     #[Test]
@@ -266,8 +374,8 @@ final class MemberActionsTest extends ApiTestCase
     #[Test]
     public function onlyAnOwnerTransfers(): void
     {
-        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Administrator);
-        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Coordinator);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
         $proof = $this->as($bisi, 'POST', '/api/auth/proof', ['password' => self::PASSWORD]);
 
         $body = $this->as($bisi, 'POST', $this->path('/ownership'), ['membershipId' => $this->membershipOf($chidi), 'proof' => $proof['proof'] ?? null]);
@@ -277,12 +385,221 @@ final class MemberActionsTest extends ApiTestCase
         self::assertSame('Only an owner can transfer ownership.', $body['detail'] ?? null);
     }
 
+    #[Test]
+    public function aSuspendedMembersSessionIsRefusedUntilTheyAreRestoredWithTheirRole(): void
+    {
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member, withOwn: true);
+        $token = $this->token($chidi);
+        $this->bearing($token, 'GET', $this->path('/permissions'));
+        self::assertSame(200, $this->statusCode());
+        self::drainNotifications();
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(['Access suspended: Ìrè Events'], $this->subjectsTo('chidi@ire.events'));
+
+        $refused = $this->bearing($token, 'GET', $this->path('/permissions'));
+        self::assertSame(404, $this->statusCode(), Json\encode($refused));
+        self::assertCount(1, Type\vec(Type\mixed())->coerce($this->bearing($token, 'GET', '/api/orgs')['organisations'] ?? null), 'their own organisation untouched');
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(['Access restored: Ìrè Events'], $this->subjectsTo('chidi@ire.events'));
+        self::assertStringNotContainsString('Folake', $this->bodyTo('chidi@ire.events'), 'it does not say who restored them');
+        self::assertStringContainsString('as Member, the role you had', $this->bodyTo('chidi@ire.events'));
+
+        $this->bearing($token, 'GET', $this->path('/permissions'));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+        self::assertSame([1, 1], [$this->audited(MemberSuspension::SUSPENDED), $this->audited(MemberSuspension::RESTORED)]);
+
+        $list = $this->as($this->owner, 'GET', $this->path('/members'));
+        $rows = Vec\filter(Type\vec(Type\shape(['user' => Type\shape(['name' => Type\string()], true), 'history' => Type\vec(Type\shape(['from' => Type\nullable(Type\string()), 'to' => Type\string(), 'channel' => Type\string()], true))], true))->coerce($list['members']), static fn (array $one): bool => 'Chidi Okoro' === $one['user']['name']);
+        self::assertSame(
+            [['active', 'suspended', 'settings'], ['suspended', 'active', 'settings']],
+            Vec\map($rows[0]['history'] ?? [], static fn (array $step): array => [$step['from'], $step['to'], $step['channel']]),
+        );
+    }
+
+    #[Test]
+    public function nobodySuspendsThemselvesOrAnOwnerOrWithoutManagingMembers(): void
+    {
+        $kemi = $this->member('kemi@ire.events', 'Kemi Lawal', SeededRole::Owner);
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+
+        foreach ([[$bisi, $bisi], [$this->owner, $kemi], [$bisi, $this->owner], [$chidi, $bisi]] as [$by, $whom]) {
+            $body = $this->as($by, 'POST', $this->path('/members/' . $this->membershipOf($whom) . '/suspend'));
+            self::assertSame(403, $this->statusCode(), Json\encode($body));
+        }
+
+        self::assertSame(
+            [MembershipStatus::Active, MembershipStatus::Active, MembershipStatus::Active],
+            [$this->membership($this->owner)->getStatus(), $this->membership($kemi)->getStatus(), $this->membership($bisi)->getStatus()],
+        );
+        self::assertSame(0, $this->audited(MemberSuspension::SUSPENDED));
+    }
+
+    #[Test]
+    public function onlyAnActiveMemberIsSuspendedAndOnlyASuspendedOneRestored(): void
+    {
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $restored = $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(409, $this->statusCode(), Json\encode($restored));
+        self::assertSame(ErrorCode::Conflict->type(), $restored['type'] ?? null);
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+        $again = $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+        self::assertSame(409, $this->statusCode(), Json\encode($again));
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+        self::assertSame(1, $this->audited(MemberSuspension::SUSPENDED));
+    }
+
+    #[Test]
+    public function restoringWaitsForAFreeSeatOnThePlanAndSuspendingFreesOne(): void
+    {
+        self::service(ScriptedHardLimits::class)->enforce();
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+        $this->as($this->owner, 'POST', $this->path('/members/invite'), ['email' => 'dayo@example.com', 'roleId' => $this->roleId(SeededRole::Member)]);
+        self::assertSame(201, $this->statusCode(), 'a pending invitation takes the seat Chidi left');
+
+        $refused = $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(403, $this->statusCode(), Json\encode($refused));
+        self::assertSame(ErrorCode::PlanLimitReached->type(), $refused['type'] ?? null);
+        self::assertSame('Not restored. Your Free plan allows 3 team seats.', $refused['detail'] ?? null);
+        self::assertSame(['team_seats', 'free', 3, 3], [$refused['limit'] ?? null, $refused['plan'] ?? null, $refused['used'] ?? null, $refused['allowed'] ?? null]);
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+        self::assertSame(0, $this->audited(MemberSuspension::RESTORED));
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($bisi) . '/suspend'));
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(MembershipStatus::Active, $this->membership($chidi)->getStatus());
+    }
+
+    #[Test]
+    public function aMemberSuspendedByHandKeepsTheirRoleUntilRestored(): void
+    {
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+
+        $refused = $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), ['roleId' => $this->roleId(SeededRole::Admin)]);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame(ErrorCode::Conflict->type(), $refused['type'] ?? null);
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+        self::assertSame(0, $this->audited(MemberActions::ROLE_CHANGED));
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(MembershipStatus::Active, $this->membership($chidi)->getStatus());
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+    }
+
+    #[Test]
+    public function aMemberSuspendedThroughTheDomainKeepsTheirRoleUntilRestored(): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::em()->persist(new OrganisationDomain($organisation, 'ire.events'));
+        $chidi = $this->account('chidi@ire.events', 'Chidi Okoro');
+        self::service(MembershipMachine::class)->join($organisation, $chidi, $this->role(SeededRole::Member), MembershipStatus::Active, MembershipChannel::Domain, $chidi);
+        self::em()->flush();
+        $this->as($this->owner, 'DELETE', $this->path('/domains/ire.events'));
+        self::assertSame(200, $this->statusCode());
+
+        $refused = $this->as($this->owner, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), ['roleId' => $this->roleId(SeededRole::Admin)]);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame(ErrorCode::Conflict->type(), $refused['type'] ?? null);
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+        self::assertSame(Suspension::DomainClosed, $this->membership($chidi)->getSuspension());
+        self::assertSame(0, $this->audited(MemberActions::ROLE_CHANGED));
+
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/restore'));
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(MembershipStatus::Active, $this->membership($chidi)->getStatus());
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+    }
+
+    #[Test]
+    public function aSuspendedMembersRoleChangeIsStillRefusedFirstWithoutTheGrant(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+
+        $this->as($bisi, 'PATCH', $this->path('/members/' . $this->membershipOf($chidi)), ['roleId' => $this->roleId(SeededRole::Member)]);
+        self::assertSame(403, $this->statusCode());
+
+        $theirs = $this->account('kemi@ire.events', 'Kemi Lawal', withOwn: true);
+        $elsewhere = self::em()->getRepository(Membership::class)->findOneBy(['user' => $theirs->getId()]) ?? self::fail('no membership');
+        $this->as($this->owner, 'PATCH', $this->path('/members/' . $elsewhere->getId()->toRfc4122()), ['roleId' => $this->roleId(SeededRole::Member)]);
+        self::assertSame(404, $this->statusCode());
+        self::assertSame(SeededRole::Member, $this->roleOf($chidi));
+    }
+
+    #[Test]
+    public function aSuspendedMemberCannotLeave(): void
+    {
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+
+        $this->as($chidi, 'POST', $this->path('/leave'));
+
+        self::assertSame(404, $this->statusCode());
+        self::assertSame(MembershipStatus::Suspended, $this->membership($chidi)->getStatus());
+    }
+
+    #[Test]
+    public function aSuspensionByHandRunsNoRemovalClockAndIsNotListedAsPaused(): void
+    {
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member, withOwn: true);
+        $this->as($this->owner, 'POST', $this->path('/members/' . $this->membershipOf($chidi) . '/suspend'));
+
+        self::assertSame(Suspension::Manual, $this->membership($chidi)->getSuspension());
+        self::assertNull($this->membership($chidi)->getRemovesAt());
+        self::assertSame([], $this->as($chidi, 'GET', '/api/orgs')['paused'] ?? null);
+    }
+
+    #[Test]
+    public function anotherOrganisationsMemberIsNotFound(): void
+    {
+        $chidi = $this->account('chidi@ire.events', 'Chidi Okoro', withOwn: true);
+        $theirs = self::em()->getRepository(Membership::class)->findOneBy(['user' => $chidi->getId()]) ?? self::fail('no membership');
+
+        foreach (['/suspend', '/restore'] as $action) {
+            $this->as($this->owner, 'POST', $this->path('/members/' . $theirs->getId()->toRfc4122() . $action));
+            self::assertSame(404, $this->statusCode());
+        }
+    }
+
     /** @return array<string, mixed> */
     private function transfer(string $membershipId): array
     {
         $proof = $this->as($this->owner, 'POST', '/api/auth/proof', ['password' => self::PASSWORD]);
 
         return $this->as($this->owner, 'POST', $this->path('/ownership'), ['membershipId' => $membershipId, 'proof' => $proof['proof'] ?? null]);
+    }
+
+    private function bodyTo(string $address): string
+    {
+        $mail = Iter\first(Vec\filter(self::getMailerMessages(), static fn (object $message): bool => $message instanceof Email && $address === $message->getTo()[0]->getAddress()));
+
+        return (string) Type\instance_of(Email::class)->coerce($mail)->getTextBody();
+    }
+
+    /** @return list<string> */
+    private function subjectsTo(string $address): array
+    {
+        return Vec\filter_nulls(Vec\map(
+            self::getMailerMessages(),
+            static fn (object $message): ?string => $message instanceof Email && $address === $message->getTo()[0]->getAddress() ? $message->getSubject() : null,
+        ));
     }
 
     private function audited(string $action): int
@@ -302,12 +619,13 @@ final class MemberActionsTest extends ApiTestCase
     {
         $user = $this->account($address, $name, $withOwn);
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
-        self::em()->persist(new Membership($organisation, $user, $this->role($seeded), MembershipStatus::Active));
+        self::em()->persist(new Membership($organisation, $user, $this->role($seeded), MembershipStatus::Active, new DateTimeImmutable()));
         self::em()->flush();
 
         return $user;
     }
 
+    /** Billing at Change, which only Owner holds in a new organisation, given by the owner as Settings > Roles and the member's page would. */
     private function role(SeededRole $seeded): Role
     {
         return self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation->getId(), 'seededAs' => $seeded]) ?? self::fail('no role');

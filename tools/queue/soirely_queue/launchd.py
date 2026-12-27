@@ -15,7 +15,11 @@ import signal
 import subprocess
 import time
 
+from . import machine, remote
+from .systemd import DAEMON_WAIT_SECONDS, TOKEN, daemon_status
+
 LABEL = "com.soirely.routine"
+WEB_LABEL = "com.soirely.web"
 LOG_LIMIT_BYTES = 10 * 1024 * 1024
 POLL_SECONDS = 5
 GRACE_SECONDS = 10
@@ -25,6 +29,10 @@ UNITS = {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4}
 
 def agent_path():
     return pathlib.Path("~/Library/LaunchAgents").expanduser() / f"{LABEL}.plist"
+
+
+def web_agent_path():
+    return pathlib.Path("~/Library/LaunchAgents").expanduser() / f"{WEB_LABEL}.plist"
 
 
 def log_dir():
@@ -39,9 +47,9 @@ def search_path():
     """The PATH the agent runs with: launchd starts with a short default, which finds
     neither Homebrew's tools nor a version manager's node."""
     found = [str(pathlib.Path(shutil.which(tool)).parent)
-             for tool in ("claude", "gh", "git", "docker", "python3") if shutil.which(tool)]
-    return ":".join(dict.fromkeys(found + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin",
-                                           "/bin", "/usr/sbin", "/sbin"]))
+             for tool in ("claude", "codex", "gh", "git", "docker", "python3") if shutil.which(tool)]
+    return ":".join(dict.fromkeys(machine.tool_folders() + found + [
+        "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]))
 
 
 def stable_python(python):
@@ -62,6 +70,23 @@ def agent(sq, python):
         "RunAtLoad": True,
         # The token is read from the env file by sq itself, never written here.
         "EnvironmentVariables": {"PATH": search_path(), "SOIRELY_TICK": "1"},
+        "StandardOutPath": log,
+        "StandardErrorPath": log,
+    }
+
+
+def web_agent(sq, python, listen):
+    """`sq web`, kept running so the other machines can read this one."""
+    log = str(log_dir() / "web.log")
+    host, port = listen
+    return {
+        "Label": WEB_LABEL,
+        "ProgramArguments": [stable_python(python), str(sq), "web", "--no-open",
+                             "--listen", str(host), "--port", str(port)],
+        "KeepAlive": True,
+        "RunAtLoad": True,
+        "ThrottleInterval": 10,
+        "EnvironmentVariables": {"PATH": search_path()},
         "StandardOutPath": log,
         "StandardErrorPath": log,
     }
@@ -133,6 +158,7 @@ def supervise(command, runtime_seconds, memory_bytes, cwd=None, env=None, poll=P
 
 class Mac:
     name = "launchd"
+    search_path = staticmethod(search_path)
 
     def __init__(self, home):
         self.home = pathlib.Path(home)
@@ -153,10 +179,11 @@ class Mac:
         for log in log_dir().glob("*.log"):
             if log.stat().st_size > LOG_LIMIT_BYTES:
                 log.replace(log.with_suffix(".log.1"))
+        web = self.install_web(sq, python, remote.web(remote.config()))
         target = agent_path()
         text = plistlib.dumps(agent(sq, python))
         if target.exists() and target.read_bytes() == text:
-            return False
+            return web
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(text)
         if self.loaded():
@@ -166,6 +193,31 @@ class Mac:
             else:
                 self.reload(target)
         return True
+
+    def install_web(self, sq, python, listen):
+        """Keeps the web agent loaded while agents.json has `web`, and takes it away once it
+        has not. Says whether anything changed."""
+        target, service = web_agent_path(), f"{domain()}/{WEB_LABEL}"
+        if not listen:
+            if not target.exists():
+                return False
+            self.launchctl("bootout", service)
+            target.unlink()
+            return True
+        text = plistlib.dumps(web_agent(sq, python, listen))
+        changed = not target.exists() or target.read_bytes() != text
+        if changed:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(text)
+            self.launchctl("bootout", service)
+        if changed or self.launchctl("print", service).returncode:
+            self.launchctl("bootstrap", domain(), str(target))
+        return changed
+
+    def restart_web(self):
+        """The page is one long run, so it serves the `sq` it started with until restarted."""
+        if self.launchctl("print", f"{domain()}/{WEB_LABEL}").returncode == 0:
+            self.launchctl("kickstart", "-k", f"{domain()}/{WEB_LABEL}")
 
     def reload(self, target, detached=False):
         steps = f"launchctl bootout {domain()}/{LABEL}; launchctl bootstrap {domain()} '{target}'"
@@ -221,6 +273,25 @@ class Mac:
             child = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=log, start_new_session=True)
         self.pidfile(role).write_text(str(child.pid))
+
+    def claude_daemon(self, env, run=subprocess.run, spawn=subprocess.Popen, sleep=time.sleep):
+        """A background session runs under its account's Claude daemon. Started on demand by
+        `claude --bg` inside a worker, the daemon would sit in the worker's process group,
+        which `supervise` kills at a limit, and every session of the account would go with
+        it: dev and lead share one. So when none runs, one is started in a session of its
+        own."""
+        if "not running" not in daemon_status(env, run):
+            return
+        spawn(["claude", "daemon", "run"],
+              env={"PATH": search_path(),
+                   **{key: env[key] for key in ("CLAUDE_CONFIG_DIR", "HOME", TOKEN)
+                      if key in env}},
+              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              start_new_session=True)
+        for _ in range(DAEMON_WAIT_SECONDS):
+            if "not running" not in daemon_status(env, run):
+                return
+            sleep(1)
 
     def stop_workers(self, wait=60, sleep=time.sleep):
         """Tells each supervisor to stop its worker, and waits for them, as `systemctl stop`

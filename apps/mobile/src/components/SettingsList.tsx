@@ -1,240 +1,310 @@
 import { primaryEmailAddress } from '@soirely/api-client';
-import { router } from 'expo-router';
-import { Fragment, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { initials, roleName } from '@soirely/domain';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { type ReactNode, useContext, useRef } from 'react';
+import {
+  type LayoutRectangle,
+  ScrollView,
+  type ScrollViewInstance,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
+  DATA_AND_CONTROL,
+  DATA_HREF,
   DESTINATION_HREF,
+  listedFor,
+  PLAN,
+  PLAN_HREF,
   SECTION_HREF,
-  type SettingsSection,
-  settingsGroups,
+  type SettingsOpen,
+  settingsListRows,
 } from '../kit/appNav.ts';
-import { type LayoutKind, useLayout } from '../layout/useLayout.ts';
+import { OPENED_IN_PLACE_OF_SETTINGS, sectionTakesBack } from '../kit/systemBack.ts';
+import { demoHere } from '../demo/DemoEntry.tsx';
+import { SettingsDemoRow } from '../demo/settings/SettingsDemoRow.tsx';
+import {
+  type LayoutKind,
+  SETTINGS_LIST_WIDTH,
+  settingsListBeside,
+  useLayout,
+  useSideListWidth,
+} from '../layout/useLayout.ts';
 import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
-import { Text } from './Text.tsx';
-
-const LIST_WIDTH = 320;
+import { FrameTop } from './AppFrame.tsx';
+import { DataTile } from './DataParts.tsx';
+import { LegalLinks } from './LegalLinks.tsx';
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { PlanTile } from './PlanParts.tsx';
+import { SETTINGS_COLUMN } from './listFrame.ts';
+import { Caps } from './SettingsParts.tsx';
+import {
+  PersonCard,
+  type SettingsPerson,
+  type SettingsRow,
+  SettingsGroup,
+  SettingsSignOut,
+  rowSide,
+  settingsHomeStyles,
+  useSectionRows,
+} from './SettingsHome.tsx';
 
 /** The section keeps its place in the tree on every layout, so a rotation keeps what was typed. */
 export function SettingsSplit({
   open,
+  givesWay = false,
   children,
 }: {
-  open: SettingsSection | null;
+  open: SettingsOpen | null;
+  /** The section's own list takes the Settings list's place. */
+  givesWay?: boolean;
   children: ReactNode;
 }) {
   const { kind } = useLayout();
+  const beside = settingsListBeside(kind);
 
   return (
-    <View style={[styles.fill, kind !== 'phone' && styles.row]}>
-      {kind !== 'phone' && <SettingsList kind={kind} open={open} />}
+    <View style={[styles.fill, beside && styles.row]}>
+      {beside && !givesWay && <SettingsList kind={kind} open={open} />}
       <View style={styles.fill}>{children}</View>
     </View>
   );
 }
 
-export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsSection | null }) {
+export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsOpen | null }) {
   const { t } = useTranslation();
-  const { account, organisation } = useSignedIn();
-  const phone = kind === 'phone';
-  const line: Record<SettingsSection, string> = {
-    account: t('settings.accountLine'),
-    security: t('settings.securityLine'),
-    organisation: t('settings.organisationLine', { name: organisation?.name ?? '' }),
-    members: t('settings.membersLine', { name: organisation?.name ?? '' }),
-    signInRules: t('settings.signInRulesLine', { name: organisation?.name ?? '' }),
+  const { account, organisation: inUse, pausedIn } = useSignedIn();
+  // A paused membership holds no role: its group lists what needs no permission, and the person names neither role nor organisation (sc-86077).
+  const member = pausedIn == null ? inUse : null;
+  const organisation = listedFor(inUse, pausedIn);
+  const width = useSideListWidth(SETTINGS_LIST_WIDTH);
+  const alone = !settingsListBeside(kind);
+  const size = kind === 'phone' ? 'phone' : alone ? 'portrait' : 'column';
+  const rowOf = useSectionRows(organisation?.name ?? null);
+  const pathname = usePathname();
+  const person: SettingsPerson = {
+    name: account?.name ?? '',
+    initials: initials(account?.name ?? ''),
+    email: account == null ? '' : (primaryEmailAddress(account) ?? ''),
+    role: member == null ? null : roleName(t, member.role),
+    organisation: member?.name ?? null,
   };
-  const groups = settingsGroups(organisation).map(({ heading, sections }, group) => ({
-    heading: (
-      <Text
-        size={tokens.typeLabel.size}
-        weight="semibold"
-        muted
-        accessibilityRole="header"
-        style={[
-          styles.label,
-          !phone && styles.labelTablet,
-          !phone && group > 0 && styles.labelLater,
-        ]}
-      >
-        {t(`settings.${heading}`)}
-      </Text>
+  const go = (section: SettingsOpen) => {
+    const href =
+      section === DATA_AND_CONTROL
+        ? DATA_HREF.hub
+        : section === PLAN
+          ? PLAN_HREF
+          : SECTION_HREF[section];
+    // Data and control stays lit one level down, where its row goes back up to the hub.
+    if (open === section && (section !== DATA_AND_CONTROL || pathname === href)) return;
+    if (alone) router.push(href);
+    else router.replace({ pathname: href, params: { from: OPENED_IN_PLACE_OF_SETTINGS } });
+  };
+  const side = rowSide(size === 'column');
+  const dataRow: SettingsRow = {
+    key: DATA_AND_CONTROL,
+    title: t('settings.dataAndControl'),
+    line: t('settings.dataAndControlLine'),
+    tile: <DataTile side={side} />,
+  };
+  const planRow: SettingsRow = {
+    key: PLAN,
+    title: t('settings.plan'),
+    line: t('settings.planLine'),
+    tile: <PlanTile side={side} />,
+  };
+  const groups = settingsListRows(organisation).map(({ heading, rows }) => ({
+    heading: t(`settings.${heading}`),
+    rows: rows.map((key) =>
+      key === PLAN ? planRow : key === DATA_AND_CONTROL ? dataRow : rowOf(key, side),
     ),
-    key: heading,
-    rows: sections.map((section, index) => (
-      <View key={section}>
-        {phone && index > 0 && <View style={styles.divider} />}
-        <Pressable
-          style={[
-            styles.section,
-            !phone && styles.sectionTablet,
-            open === section && styles.sectionOpen,
-          ]}
-          onPress={() =>
-            phone ? router.push(SECTION_HREF[section]) : router.replace(SECTION_HREF[section])
-          }
-          accessibilityRole="button"
-          accessibilityState={{ selected: open === section }}
-          testID={`settings.${section}`}
-        >
-          <View style={styles.fill}>
-            <Text size={tokens.typeTitleSection.size} weight="semibold">
-              {t(`settings.${section}`)}
-            </Text>
-            <Text size={tokens.typeBody.size} muted>
-              {line[section]}
-            </Text>
-          </View>
-          <Text
-            size={tokens.typeTitleDialog.size}
-            muted
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            ›
-          </Text>
-        </Pressable>
-      </View>
-    )),
   }));
-  const signOut = (
-    <View style={[styles.foot, !phone && styles.footTablet]}>
-      {kind !== 'tabletLandscape' && account != null && (
-        <Text size={tokens.typeBody.size} muted>
-          {t('settings.signedInAs', { email: primaryEmailAddress(account) ?? '' })}
-        </Text>
-      )}
-      <Pressable
-        style={[styles.signOut, kind === 'tabletLandscape' && styles.signOutDense]}
-        onPress={signOutHere}
-        accessibilityRole="button"
-        testID="settings.signOut"
-      >
-        <Text size={tokens.typeBodyPhone.size} weight="semibold">
-          {t('settings.signOut')}
-        </Text>
-      </Pressable>
-    </View>
-  );
 
-  if (phone) {
+  return (
+    <SettingsListBody
+      size={size}
+      groups={groups}
+      open={open}
+      onOpen={(key) => go(key as SettingsOpen)}
+      renderCard={(cardSize) => (
+        <PersonCard
+          person={person}
+          size={cardSize}
+          open={open === 'account'}
+          onPress={() => go('account')}
+        />
+      )}
+      renderFoot={(height, beside) => (
+        <>
+          {demoHere() && (
+            <SettingsDemoRow dense={size === 'column'} onDemo={() => router.push('/demo')} />
+          )}
+          <SettingsSignOut
+            height={height}
+            onSignOut={signOutHere}
+            under={beside ? undefined : <LegalLinks style={styles.legal} />}
+          />
+        </>
+      )}
+      under={<LegalLinks style={styles.legalUnder} />}
+      top={<FrameTop rowStyle={styles.columnTop} />}
+      columnStyle={[styles.tabletList, { width }]}
+    />
+  );
+}
+
+export interface SettingsListGroup {
+  heading: string;
+  rows: readonly SettingsRow[];
+}
+
+/** The Settings list under its title, one copy for the app and its demo: your card, the groups and the foot; upright your account's group beside the organisation's, on its side a column that scrolls on its own. */
+export function SettingsListBody({
+  size,
+  groups,
+  open,
+  onOpen,
+  renderCard,
+  renderFoot,
+  under,
+  top,
+  columnStyle,
+}: {
+  size: 'phone' | 'portrait' | 'column';
+  groups: readonly SettingsListGroup[];
+  open: string | null;
+  onOpen: (key: string) => void;
+  renderCard: (size: 'phone' | 'portrait' | 'column') => ReactNode;
+  /** Upright with two columns, `beside` is true: what goes under the foot alone goes under both instead. */
+  renderFoot: (height: number, beside: boolean) => ReactNode;
+  /** Under both columns upright, as the demo's Terms · Privacy. */
+  under?: ReactNode;
+  /** The column's title row on its side. */
+  top?: ReactNode;
+  columnStyle?: StyleProp<ViewStyle>;
+}) {
+  const dense = size === 'column';
+  const inset = useContext(OfflineBandMeasure)?.inset;
+  const scroll = useRef<ScrollViewInstance>(null);
+  // Each section mounts the list afresh at its top, so the open row is brought into view once.
+  const seen = useRef<{ viewport?: number; row?: LayoutRectangle; revealed?: boolean }>({});
+  const reveal = (next: { viewport?: number; row?: LayoutRectangle }) => {
+    seen.current = { ...seen.current, ...next };
+    const { viewport, row, revealed } = seen.current;
+    if (viewport == null || row == null || revealed === true) return;
+    seen.current.revealed = true;
+    if (row.y + row.height > viewport) {
+      scroll.current?.scrollTo({
+        y: row.y + row.height - viewport + tokens.spaceXl,
+        animated: false,
+      });
+    }
+  };
+  const group = ({ heading, rows }: SettingsListGroup, headingTop: number) =>
+    rows.length === 0 ? null : (
+      <View
+        key={heading}
+        onLayout={
+          dense && rows.some((row) => row.key === open)
+            ? (event) => reveal({ row: event.nativeEvent.layout })
+            : undefined
+        }
+      >
+        <Caps text={heading} top={headingTop} />
+        <SettingsGroup rows={rows} dense={dense} open={open} onOpen={onOpen} />
+      </View>
+    );
+
+  if (size === 'phone')
     return (
-      <View style={styles.phoneList}>
-        {groups.map(({ key, heading, rows }) => (
-          <Fragment key={key}>
-            {heading}
-            <View style={styles.card}>{rows}</View>
-          </Fragment>
-        ))}
-        {signOut}
+      <View>
+        {renderCard('phone')}
+        {groups.map((each) => group(each, 26))}
+        <View style={settingsHomeStyles.footPhone}>
+          {renderFoot(tokens.sizeHitPhoneHero, false)}
+        </View>
+      </View>
+    );
+
+  if (size === 'portrait') {
+    const [yours, theirs] = groups;
+    const beside = theirs != null;
+    const left = (
+      <>
+        {yours != null && group(yours, tokens.space4xl)}
+        <View style={settingsHomeStyles.footPhone}>
+          {renderFoot(tokens.sizeHitPhoneHero, beside)}
+        </View>
+      </>
+    );
+
+    return (
+      <View>
+        {renderCard('portrait')}
+        {theirs == null ? (
+          <View style={settingsHomeStyles.single}>{left}</View>
+        ) : (
+          <>
+            <View style={settingsHomeStyles.columns}>
+              <View style={styles.fill}>{left}</View>
+              <View style={styles.fill}>{group(theirs, tokens.space4xl)}</View>
+            </View>
+            {under}
+          </>
+        )}
       </View>
     );
   }
 
+  // The column sizes the frame and the list fills it, so a list taller than the card scrolls down to Terms · Privacy (sc-29938).
   return (
-    <View style={styles.tabletList} accessibilityLabel={t('settings.sections')}>
-      {groups.map(({ key, heading, rows }) => (
-        <Fragment key={key}>
-          {heading}
-          {rows}
-        </Fragment>
-      ))}
-      <View style={styles.fill} />
-      {signOut}
+    <View style={[styles.columnFrame, columnStyle, inset != null && { marginTop: inset }]}>
+      <ScrollView
+        ref={scroll}
+        style={styles.columnScroll}
+        contentContainerStyle={settingsHomeStyles.column}
+        onLayout={(event) => reveal({ viewport: event.nativeEvent.layout.height })}
+        showsVerticalScrollIndicator={false}
+      >
+        {top}
+        {renderCard('column')}
+        {groups.map((each, index) => group(each, index === 0 ? tokens.spaceXxl : tokens.spaceXl))}
+        <View style={settingsHomeStyles.footColumn}>{renderFoot(tokens.sizeHit, false)}</View>
+      </ScrollView>
     </View>
   );
 }
 
-/** On a phone a section opens over the list, so its way back is to Settings. */
-export function backToSettings(label: string) {
-  return {
+// A tablet on its side opens a section in place of the last, so a window shrunk to a phone or turned upright may have no Settings under it, for the header's back or Android's (sc-19104).
+export function useBackToSettings() {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const systemBack = sectionTakesBack(from);
+
+  return (label: string) => ({
     label,
-    onPress: () => (router.canGoBack() ? router.back() : router.replace(DESTINATION_HREF.settings)),
-  };
-}
-
-/** What a tablet shows beside the list before a section is chosen. */
-export function ChooseSection() {
-  const { t } = useTranslation();
-  const { organisation } = useSignedIn();
-
-  return (
-    <View style={styles.choose}>
-      <Text size={tokens.typeTitleSection.size} weight="semibold">
-        {t('settings.choose')}
-      </Text>
-      <Text size={tokens.typeBodyPhone.size} muted style={styles.center}>
-        {organisation == null
-          ? t('settings.chooseLine')
-          : t('settings.chooseLineWithOrganisation', { name: organisation.name })}
-      </Text>
-    </View>
-  );
+    onPress: () => router.dismissTo(DESTINATION_HREF.settings),
+    systemBack,
+    pill: true,
+  });
 }
 
 const styles = StyleSheet.create({
+  legal: { marginTop: tokens.spaceXs },
+  legalUnder: { marginTop: tokens.spaceXl },
   fill: { flex: 1, minWidth: 0 },
+  columnFrame: { flexGrow: 1, flexShrink: 1, minHeight: 0 },
+  columnScroll: { flex: 1, minHeight: 0 },
   row: { flexDirection: 'row' },
-  center: { textAlign: 'center' },
-  phoneList: { gap: tokens.spaceLg },
-  label: { paddingHorizontal: tokens.spaceXxs, letterSpacing: 1.2, textTransform: 'uppercase' },
-  labelTablet: { paddingHorizontal: 14, paddingVertical: tokens.spaceXxs },
-  labelLater: { paddingTop: tokens.spaceLg },
-  card: {
-    overflow: 'hidden',
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  divider: {
-    height: 1,
-    marginHorizontal: tokens.spaceXl,
-    backgroundColor: tokens.colorInsetBorder,
-  },
-  section: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-    paddingVertical: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXl,
-  },
-  sectionTablet: {
-    paddingVertical: tokens.spaceSm,
-    paddingHorizontal: 14,
-    borderRadius: tokens.radiusField,
-  },
-  sectionOpen: { backgroundColor: tokens.colorNeutralFill },
-  foot: { gap: tokens.spaceSm, paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxs },
-  footTablet: { paddingTop: 0, paddingHorizontal: tokens.spaceHair },
-  signOut: {
-    height: tokens.sizeHitPhonePrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
-    borderWidth: 1,
-    borderColor: tokens.colorControlBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  signOutDense: { height: tokens.sizeHit, borderRadius: tokens.sizeHit / 2 },
+  columnTop: { minHeight: tokens.sizeHit, marginBottom: tokens.spaceLg },
   tabletList: {
-    width: LIST_WIDTH,
-    gap: tokens.spaceXs,
-    paddingVertical: tokens.spaceXl,
-    paddingHorizontal: tokens.spaceLg,
-    backgroundColor: tokens.colorCard,
-    borderRightWidth: 1,
-    borderRightColor: tokens.colorBorder,
-  },
-  choose: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: tokens.spaceSm,
-    paddingVertical: tokens.space6xl,
-    paddingHorizontal: tokens.spaceXl,
+    flexGrow: 0,
+    flexShrink: 0,
+    ...SETTINGS_COLUMN,
   },
 });

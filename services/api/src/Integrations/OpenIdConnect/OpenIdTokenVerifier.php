@@ -17,7 +17,7 @@ use Lcobucci\JWT\Signer\Rsa\Sha256;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\IssuedBy;
-use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
+use Lcobucci\JWT\Validation\Constraint\PermissiveValidAt;
 use Lcobucci\JWT\Validation\Constraint\PermittedFor;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Lcobucci\JWT\Validation\Validator;
@@ -55,7 +55,7 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
 
         $this->verifySignature($provider, $token, $validator);
 
-        $checked = $validator->validate($token, new IssuedBy(...$issuers), new LooseValidAt($this->clock, new DateInterval(self::LEEWAY)))
+        $checked = $validator->validate($token, new IssuedBy(...$issuers), new PermissiveValidAt($this->clock, new DateInterval(self::LEEWAY)))
             && $token->claims()->has('exp')
             && $this->permittedForOneOf($token, $validator, $audiences);
 
@@ -69,6 +69,7 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
         $subject = $claims->get('sub');
         $email = $claims->get('email');
         $name = $claims->get('name');
+        $issuedAt = $claims->get('iat');
 
         if (!\is_string($subject) || '' === $subject) {
             throw self::refused();
@@ -79,17 +80,8 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
             \is_string($email) ? $email : null,
             true === $claims->get('email_verified') || 'true' === $claims->get('email_verified'),
             \is_string($name) && '' !== Str\trim($name) ? Str\trim($name) : null,
-            self::authenticatedAt($claims->get('auth_time'), $claims->get('iat')),
+            $issuedAt instanceof DateTimeImmutable ? $issuedAt : null,
         );
-    }
-
-    private static function authenticatedAt(mixed $authTime, mixed $issuedAt): ?DateTimeImmutable
-    {
-        if (\is_int($authTime) || (\is_string($authTime) && \ctype_digit($authTime))) {
-            return new DateTimeImmutable('@' . $authTime);
-        }
-
-        return $issuedAt instanceof DateTimeImmutable ? $issuedAt : null;
     }
 
     private function parse(#[SensitiveParameter] string $idToken): UnencryptedToken
@@ -177,6 +169,6 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
 
     private static function refused(): ApiException
     {
-        return new ApiException(ErrorCode::OAuthTokenInvalid, 'That sign-in could not be checked.');
+        return new ApiException(ErrorCode::OAuthTokenInvalid, 'provider.unchecked');
     }
 }

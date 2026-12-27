@@ -1,0 +1,7 @@
+# sc-158854: the app demo's General, an organisation already in Cuba (countryKept), opened cold. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryKept
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: general-${LAYOUT}-kept-demo

@@ -1,0 +1,17 @@
+# sc-170868: Settings › Your account, the second address (two.…) opened, Make primary pressed and its dialog's Make primary, Confirm it's you open with PASSWORD typed, for a TalkBack pass of Continue. Needs: a verified second email beginning two. Vars: METRO_URL, PASSWORD.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: 'two\..*', direction: DOWN, centerElement: true }
+- tapOn: 'two\..*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- tapOn: { id: 'account.promote.confirm' }
+- extendedWaitUntil: { visible: { id: 'account.confirm.password' }, timeout: 10000 }
+- tapOn: { id: 'account.confirm.password' }
+- inputText: ${PASSWORD}
+- extendedWaitUntil: { visible: { id: 'account.confirm.continue' }, timeout: 5000 }
+- takeScreenshot: confirm-typed

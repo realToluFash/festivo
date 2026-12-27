@@ -16,6 +16,14 @@ const HASH = /^\s*#(?!\[)/;
 
 export const EXEMPT = [
   { path: 'services/api/config/reference.php', because: 'generated from the bundle configuration' },
+  {
+    path: 'packages/api-client/src/schema.d.ts',
+    because: 'generated from the API’s OpenAPI document',
+  },
+  {
+    path: 'tools/queue/soirely_queue/static/xterm/xterm.css',
+    because: 'xterm.js as published, with its licence header',
+  },
 ];
 
 export function isChecked(file) {
@@ -66,18 +74,40 @@ export function problemsFor(file, added) {
   return problems;
 }
 
-function changedFiles(ref) {
-  const args = ref
-    ? ['diff', '--name-only', '--diff-filter=ACMR', `${ref}...HEAD`]
-    : ['diff', '--cached', '--name-only', '--diff-filter=ACMR'];
+/** The lines a merge adds to both of its parents: what the merge itself wrote. */
+export function newToBoth(addedToOurs, addedToTheirs) {
+  const left = [...addedToTheirs];
 
-  return git(args).split('\n').filter(Boolean);
+  return addedToOurs.filter((line) => {
+    const at = left.indexOf(line);
+
+    if (at === -1) return false;
+    left.splice(at, 1);
+
+    return true;
+  });
 }
 
-function addedLines(file, ref) {
+/** Each changed file, with the path it was moved from, so a moved file counts only what changed in it. */
+function changedFiles(ref) {
   const args = ref
-    ? ['diff', '-U0', `${ref}...HEAD`, '--', file]
-    : ['diff', '--cached', '-U0', '--', file];
+    ? ['diff', '-M', '--name-status', '--diff-filter=ACMR', `${ref}...HEAD`]
+    : ['diff', '-M', '--cached', '--name-status', '--diff-filter=ACMR'];
+
+  return git(args)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [, ...paths] = line.split('\t');
+
+      return { file: paths.at(-1), paths };
+    });
+}
+
+function addedLines(paths, ref, base = 'HEAD') {
+  const args = ref
+    ? ['diff', '-M', '-U0', `${ref}...HEAD`, '--', ...paths]
+    : ['diff', '-M', '--cached', '-U0', base, '--', ...paths];
 
   return git(args)
     .split('\n')
@@ -113,9 +143,17 @@ if (process.argv[1] != null && import.meta.url.endsWith(process.argv[1].split('/
     process.exit(0);
   }
 
+  const merging = against == null && resolves('MERGE_HEAD');
   const problems = changedFiles(against)
-    .filter(isChecked)
-    .flatMap((file) => problemsFor(file, addedLines(file, against)));
+    .filter(({ file }) => isChecked(file))
+    .flatMap(({ file, paths }) =>
+      problemsFor(
+        file,
+        merging
+          ? newToBoth(addedLines(paths, null), addedLines(paths, null, 'MERGE_HEAD'))
+          : addedLines(paths, against),
+      ),
+    );
 
   if (problems.length > 0) {
     process.stderr.write('\n  ✗ Too much comment in this change.\n\n');

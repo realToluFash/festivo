@@ -10,7 +10,7 @@ again. Either way, **this file carries only what is specific to this epic, and i
 enough on its own.**
 
 - **Epic:** https://app.shortcut.com/soirely/epic/27
-- **Artifact title to use:** `Soirely — Accounts and sign-in`
+- **Page to use:** `27 · Accounts and sign-in` in Soirely — Redesign
 
 ## What this area is
 
@@ -26,9 +26,23 @@ number. Optionally a second factor, after which that becomes the thing they migh
 
 ## Layouts, and why
 
-**All four.** Authentication is the exception to the layout table in the skill: it is the
-one thing a phone browser does besides billing and settings. These are the same design at
-four sizes rather than four different designs.
+**All four**: the desktop web and the app's three.
+
+**Signing in, creating an account and getting back in keep the phone browser layout they
+have**, as does the rest of the signed-out frame, Join and Request to join included (epic
+22091, "Decided, 2 Nov (pm, on ux's #28794)"). The reset-password email links to the web,
+and the app opens none of our links itself, so someone who taps **Forgot your password?**
+in the app finishes in their phone's browser. The owner chose this look on 1 Nov, phone
+layout included, and sc-26511 and sc-26512 built it. Nothing new is drawn for that layout:
+it comes from the frame as built. A tablet's browser shows the desktop card.
+
+**Settings and your account are the signed-in web**, which has no layout for a phone's or a
+tablet's browser (epic 22091, "Decided, 2 Nov (pm, on ux's #28764)"). Down to 320 CSS px a
+page is the desktop page reflowed (WCAG 2.2 §1.4.10), and a 320 frame on a board is that
+check. sc-13348's Settings > General, built for a phone's browser, stays until the owner
+says otherwise.
+
+These are the same design at four sizes rather than four different designs.
 
 ## What these screens must honour
 
@@ -39,8 +53,8 @@ four sizes rather than four different designs.
   completion.
 - A phone field is international by default: a country selector, a dial code, formatting as
   typed.
-- Backup codes are shown once, with a copy and a download, and a confirmation step that
-  proves the second factor works.
+- Backup codes are shown once, with **Copy all** (no download: sc-60), and a confirmation
+  step that proves the second factor works.
 
 ## Traps specific to this epic
 

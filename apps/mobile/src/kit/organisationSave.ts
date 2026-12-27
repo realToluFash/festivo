@@ -5,11 +5,12 @@ import {
   type OrganisationField,
   organisationChanges,
 } from '@soirely/domain';
+import { type TFunction } from 'i18next';
 
 export type SaveOutcome =
   | { kind: 'saved'; organisation: Membership }
   | { kind: 'refused'; errors: Partial<Record<OrganisationField, string>> }
-  | { kind: 'forbidden' }
+  | { kind: 'forbidden'; byRule: boolean }
   | { kind: 'failed' };
 
 export async function saveOrganisation(
@@ -35,7 +36,14 @@ export async function saveOrganisation(
       return { kind: 'refused', errors };
     }
 
-    if (error instanceof ApiError && error.is('permission_required')) return { kind: 'forbidden' };
+    if (error instanceof ApiError && error.is('permission_required'))
+      return { kind: 'forbidden', byRule: false };
+
+    if (
+      error instanceof ApiError &&
+      (error.is('oauth_only_unlinked') || error.is('organisation_two_factor_required'))
+    )
+      return { kind: 'forbidden', byRule: true };
 
     return { kind: 'failed' };
   }
@@ -71,4 +79,35 @@ export function detailsOf(organisation: OrganisationDetails): OrganisationDetail
     timezone: organisation.timezone,
     locale: organisation.locale,
   };
+}
+
+export type CardSaid = { kind: 'saved'; words: string } | { kind: 'transferred'; to: string };
+
+export function cardWords(
+  t: TFunction,
+  details: OrganisationDetails,
+  said: CardSaid | null,
+): { says: string; line: string; read: string | null } {
+  if (said == null) return { says: details.name, line: details.contactAddress, read: null };
+  // The saved line opens with what the card says, so it is read alone: "Saved" once (sc-133512).
+  if (said.kind === 'saved')
+    return { says: t('orgGeneral.savedSays'), line: said.words, read: said.words };
+
+  const says = t('ownership.transferredSays', { name: said.to });
+  const line = t('ownership.transferredLine');
+
+  return { says, line, read: `${says}. ${line}` };
+}
+
+/** A new invitation language is named, since it changes what goes out from now on. */
+export function savedWords(
+  t: TFunction,
+  now: OrganisationDetails,
+  before: OrganisationDetails,
+): string {
+  return now.locale === before.locale
+    ? t('orgGeneral.saved', { name: now.name })
+    : t('orgGeneral.savedLanguage', {
+        language: t(`languageNamesInSentence.${now.locale}`, { defaultValue: now.locale }),
+      });
 }

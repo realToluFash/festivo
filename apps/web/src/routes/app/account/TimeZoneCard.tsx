@@ -1,11 +1,16 @@
 import { ApiError, type TimeZoneOption } from '@soirely/api-client';
-import { exactZone, formerName, matchingZones, zoneLabel } from '@soirely/domain';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { exactZone, formerName, matchingZones, zoneLabel, zoneValue } from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { useComboboxKeys } from '../../../comboboxKeys.ts';
+import { ActionPair } from '../../../components/ActionPair.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
+import { Skeleton } from '../../../components/Skeleton.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { useStepFocus } from '../../../stepFocus.ts';
+import { focusWhereSent, offField } from '../../../offField.ts';
 
 /** How many rows the list shows at once; the search narrows the rest. */
 const SHOWN = 50;
@@ -20,11 +25,13 @@ export function TimeZoneCard({
 }) {
   const { t } = useTranslation();
   const locale = currentLocale();
-  const [zones, setZones] = useState<TimeZoneOption[]>([]);
+  // Null until the first list comes; a failed list is an empty one, so the row stops waiting (sc-27219).
+  const [zones, setZones] = useState<TimeZoneOption[] | null>(null);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<TimeZoneOption | null>(null);
   const [refocus, setRefocus] = useState(false);
   const changeButton = useRef<HTMLButtonElement>(null);
+  const [savedLine, arriveAtSaved] = useStepFocus<HTMLDivElement>();
 
   // Change is back in the page only once the edit has ended (WCAG 2.4.3).
   useEffect(() => {
@@ -40,43 +47,49 @@ export function TimeZoneCard({
       .then((list) => {
         if (live) setZones(list);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setZones((shown) => shown ?? []);
+      });
 
     return () => {
       live = false;
     };
   }, [locale]);
 
-  const current = zones.find((zone) => zone.id === timezone);
-  const label = timezone == null ? null : current == null ? timezone : zoneLabel(current);
-  const savedZone = saved == null ? null : (zones.find((zone) => zone.id === saved.id) ?? saved);
+  const value = zoneValue(timezone, zones);
+  const label = value.kind === 'shown' ? value.name : null;
+  const savedZone = saved == null ? null : (zones?.find((zone) => zone.id === saved.id) ?? saved);
 
   return (
-    <section className="card" aria-labelledby="tz-title">
+    <section className="card account-card" aria-labelledby="tz-title">
       <h2 id="tz-title">{t('timeZone.title')}</h2>
       <p>{t('timeZone.intro')}</p>
 
       {editing ? (
         <Choosing
-          zones={zones}
+          zones={zones ?? []}
           now={label}
           onSaved={async (zone) => {
             await onSaved();
             setEditing(false);
             setSaved(zone);
-            setRefocus(true);
+            arriveAtSaved();
           }}
           onCancel={() => {
             setEditing(false);
             setRefocus(true);
           }}
         />
+      ) : value.kind === 'waiting' ? (
+        <Skeleton words={t('pending.loading')} shape="rows" rowHeight={56} rows={1} inCard />
       ) : (
         <>
-          <div className="tz-current">
-            <div className="tz-current-text">
-              <span className="tz-current-label">{label ?? t('timeZone.unset')}</span>
-              {timezone != null && <span className="muted">{timezone.replace(/_/g, ' ')}</span>}
+          <div className="current-value">
+            <div className="current-value-text">
+              <span className="current-value-label">{label ?? t('timeZone.unset')}</span>
+              {value.kind === 'shown' && value.id != null && (
+                <span className="muted">{value.id}</span>
+              )}
             </div>
             <button
               className="button"
@@ -94,7 +107,7 @@ export function TimeZoneCard({
           </div>
 
           {savedZone != null && (
-            <div className="status-done" role="status">
+            <div className="status-done" tabIndex={-1} ref={savedLine}>
               <span className="mark mark-done" aria-hidden="true">
                 ✓
               </span>
@@ -122,7 +135,6 @@ function Choosing({
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [active, setActive] = useState(-1);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -145,29 +157,22 @@ function Choosing({
       : t('timeZone.countryWas', { country: zone.country, name: was });
   };
   const noneMatch = typed.trim() !== '' && !showingPicked && matches.length === 0;
+  const { active, setActive, close, onKeyDown, pointAt } = useComboboxKeys({
+    count: matches.length,
+    onPick: (index) => {
+      const chosen = matches[index];
+      if (chosen != null) pick(chosen);
+    },
+    onEnter: () => void save(),
+    onEscape: onCancel,
+    optionIdPrefix: 'tz-opt-',
+  });
 
   function pick(zone: TimeZoneOption): void {
     setPickedId(zone.id);
     setTyped(zoneLabel(zone));
-    setActive(-1);
+    close();
     setError(null);
-  }
-
-  function onKey(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'ArrowDown' && matches.length > 0) {
-      event.preventDefault();
-      setActive((index) => Math.min(index + 1, matches.length - 1));
-    } else if (event.key === 'ArrowUp' && matches.length > 0) {
-      event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const chosen = matches[active];
-      if (chosen != null) pick(chosen);
-      else void save();
-    } else if (event.key === 'Escape') {
-      onCancel();
-    }
   }
 
   async function save(): Promise<void> {
@@ -185,6 +190,7 @@ function Choosing({
     }
 
     setSaving(true);
+    const land = focusWhereSent();
 
     try {
       await api.setTimezone(zone.id);
@@ -196,6 +202,7 @@ function Choosing({
           ? t('timeZone.refused')
           : t('timeZone.failed'),
       );
+      land('tz-input');
     }
   }
 
@@ -225,14 +232,14 @@ function Choosing({
           spellCheck={false}
           placeholder={t('timeZone.placeholder')}
           value={shown}
-          disabled={saving}
+          {...offField(saving)}
           onChange={(event) => {
             setTyped(event.target.value);
             setPickedId(null);
             setActive(-1);
             setError(null);
           }}
-          onKeyDown={onKey}
+          onKeyDown={saving ? undefined : onKeyDown}
         />
 
         {matches.length > 0 && (
@@ -244,6 +251,7 @@ function Choosing({
                 className={index === active ? 'tz-option tz-option-active' : 'tz-option'}
                 role="option"
                 aria-selected={index === active}
+                {...pointAt(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => pick(zone)}
                 onKeyDown={(event) => {
@@ -266,19 +274,23 @@ function Choosing({
         {error != null && <FieldError id="tz-err" message={error} />}
       </div>
 
-      <div className="actions">
-        <button
-          className="button button-primary"
-          type="button"
-          aria-busy={saving}
-          onClick={() => void save()}
-        >
-          {saving ? t('timeZone.saving') : t('timeZone.save')}
-        </button>
-        <button className="button" type="button" onClick={onCancel} disabled={saving}>
-          {t('timeZone.cancel')}
-        </button>
-      </div>
+      <ActionPair
+        dismiss={
+          <button className="button" type="button" onClick={onCancel} disabled={saving}>
+            {t('timeZone.cancel')}
+          </button>
+        }
+        confirm={
+          <button
+            className="button button-primary"
+            type="button"
+            aria-busy={saving}
+            onClick={() => void save()}
+          >
+            {saving ? t('timeZone.saving') : t('timeZone.save')}
+          </button>
+        }
+      />
     </>
   );
 }

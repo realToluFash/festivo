@@ -22,6 +22,10 @@ api_platform:
     # The OpenAPI document is how they learn the shape.
     formats:
         json: ['application/json']
+    # The entrypoint at /api can render none of the formats above, and nothing
+    # reads it, so the API's root is the same 404 as any unknown path.
+    enable_entrypoint: false
+
     docs_formats:
         json: ['application/json']
         jsonopenapi: ['application/vnd.openapi+json']
@@ -49,3 +53,8 @@ api_platform:
         include_type: true
 
     use_symfony_listeners: true
+
+    # The resources, each beside the scope that owns it.
+    mapping:
+        paths:
+            - '%kernel.project_dir%/src/Domain/Budget/Http'

@@ -1,6 +1,6 @@
 ---
 name: writing-tests
-description: How tests are written and run in services/api — the three kinds and their base cases, where doubles live, the database routine, and how to tell a guard from an assertion that can never fail. Use when adding or changing a test, or when a suite is green and something is still broken.
+description: How tests are written and run in services/api — the four kinds and their base cases, where doubles live, the database routine, and how to tell a guard from an assertion that can never fail. Use when adding or changing a test, or when a suite is green and something is still broken.
 ---
 
 # Writing tests here
@@ -11,11 +11,14 @@ owns the suite.
 ## Running it
 
 ```bash
-just test-api                 # the whole API suite
-just test-api RequestLocale   # one class
+just test-api RequestLocale   # one class: what you run while you work
 just prepare-database-test    # drop, recreate, migrate
-just check                    # everything CI runs
+just test-api                 # the whole API suite: CI's to run, not yours
+just check                    # everything CI runs: likewise
 ```
+
+**Run the classes for what you changed, then push.** CI runs the whole suite on the pushed
+head, and sq wakes the role whose pull request it fails.
 
 **Never `php bin/phpunit` or `vendor/bin/phpunit` directly.** Without `APP_ENV=test` the
 kernel boots in `dev`, where `framework.test` is off, and 67 of 178 tests fail on
@@ -26,19 +29,26 @@ broken suite rather than a wrong command. `just test-api` and `npm run test:api`
 database migrated in place keeps whatever a since-deleted migration created, and the suite
 then passes against a schema no fresh environment will ever have.
 
-## The three kinds, and the base case for each
+## The four kinds, and the base case for each
 
 | Kind           | Extends                        | What it is for                                          |
 | -------------- | ------------------------------ | ------------------------------------------------------- |
 | **Unit**       | `PHPUnit\...\TestCase`         | a rule, in isolation, with no container and no database |
 | **Functional** | `App\Tests\FunctionalTestCase` | the container: a service against a real database        |
 | **API**        | `App\Tests\ApiTestCase`        | an HTTP request, status code and response body          |
+| **Server**     | `PHPUnit\...\TestCase`         | a real FrankenPHP process, for what kills PHP itself    |
 
 ```php
 final class AddressLookupTest extends TestCase            { ... }   // tests/Unit/
 final class AuditTest extends FunctionalTestCase          { ... }   // tests/Functional/
 final class RequestLocaleTest extends ApiTestCase         { ... }   // tests/Functional/
+final class FatalErrorAnswerTest extends TestCase         { ... }   // tests/Functional/
 ```
+
+A Server test starts `frankenphp php-server` on a free port and drives it over HTTP. It is
+for a fatal error, a memory or time limit, anything that only `public/index.php` and the
+runtime see: `ApiTestCase`'s client never goes through the front controller, so the same
+test moved onto it passes without PHP ever dying.
 
 `FunctionalTestCase` boots the kernel in `setUp`; `ApiTestCase` creates the client there.
 A subclass with its own `setUp` calls `parent::setUp()` first.
@@ -136,6 +146,44 @@ to discriminate. And `ActorReadableTest` only proved it covered four locales onc
 
 Say in the report which assertion you broke and what it printed.
 
+**Test the call site, not only the helper it calls.** A helper with its own test proves
+nothing about the screen or hook that is meant to call it: put the call back the way it was
+and the helper's test stays green. The lead found this twice in one pull request (#4661: a
+10 s timeout tested on `answerWithin` and not where Done and Decline call it, and an
+own-close rule tested on `closedFirstByOther` and not on the card list). Where the
+call site has no test harness, move the wiring itself into a function the screen calls as
+it is, and test that; then break the call and watch it go red.
+
+**A web test of focus after a dialog or an Ask closes has to honour `inert`.** jsdom does
+not: `focus()` on an element inside `[inert]` still moves focus there, so a test that focus
+lands right after a closing layer passes with the fix taken out. The lead found this twice
+in one day (#1841's `SecurityDesk.test.tsx`, #1842's demo `Security.test.tsx`). Make
+`focus()` do nothing inside `[inert]`, as a browser does, then take the fix out and watch
+the test go red:
+
+```ts
+const real = HTMLElement.prototype.focus;
+vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function focusUnlessInert(
+  this: HTMLElement,
+  options?: FocusOptions,
+) {
+  if (this.closest('[inert]') == null) real.call(this, options);
+});
+```
+
+`apps/web/src/demo/General.test.tsx` has it in use.
+
+**A client behaviour test asserts on the rendered tree or the accessible label.** Render
+the component with the state that caused the bug and inspect what the user can see or
+what the screen reader receives. Source-text matches belong in static guards.
+
+## Test which timing signal wins
+
+When multiple callbacks can set a deadline, test the rule that selects the deadline as a pure
+function. Test both arrival orders, whether a fallback can shorten or extend the deadline, and
+what happens when a callback arrives at or after expiry. Tests of the individual offsets leave
+these cases uncovered.
+
 ## What a green suite does not tell you
 
 - **`lint:container` is the gate after moving or renaming a class.** php-cs-fixer was clean
@@ -166,6 +214,14 @@ Say in the report which assertion you broke and what it printed.
 - **A test that exists to catch one specific regression says which, in one line.** That is
   one of the few comments `code-comments` keeps — the rest of the suite needs none, because
   the method names are sentences.
+- **An API test sends an empty body as `{}`, never `Json\encode([])`.** That writes `[]`, a
+  list, which `Input::body` refuses whole (sc-9412), so the request never reaches the
+  behaviour under test. Encode `[] === $fields ? new stdClass() : $fields`.
+- **A refusal is asserted by its key or its 422 shape, never by its English sentence.**
+  Compare the message with the key's translation (`worded($refusal)`, or the translator's
+  `trans('validation.…', [], null, 'en')`), plus the status and `propertyPath`. A literal
+  sentence breaks the suite whenever the linguist rewords the copy, as two contractions
+  did in sc-30441, and proves nothing the key does not.
 
 ## Four locales, every time
 
@@ -173,6 +229,31 @@ Anything user-facing exists in `en`, `es`, `fr` and `pt`. `ErrorCodeCatalogueTes
 `ActorReadableTest` are the pattern: every case has a label in every locale, no locale
 carries a label for a case that no longer exists, and no two cases read the same in any
 locale. A new enum whose values reach a person gets the same three tests.
+
+## A way back in the app gets a Maestro flow
+
+A navigation control added to an app screen gets a Maestro step for each way it can go back,
+and one for where it shows no control: `apps/mobile/.maestro/`, named for the story, written
+to its README's rules. The web's version of the same control has a test beside its route; the
+app's has no suite that walks the stack, so without the flow nothing checks it. Two pull
+requests in a row shipped an app back control with no step (#1108, #1110).
+
+## A screen's wiring of the keys is a pure function with its own test
+
+A decision a mobile screen makes from what the keys are doing — a padding, whether the
+avoiding view runs, whether a bar docks inline — goes in a pure function in
+`apps/mobile/src/kit/keyboard.ts`, takes every flag it reads, and returns what the screen
+sets. The screen only passes its hooks' values in. Two fixes in a row were in the wiring
+alone, a flag fed in wrong (`dockInline`, #5052) and a padding and avoider left untested
+(`stepFoot`, #6021): their hooks were proven and every suite stayed green with the fix
+undone.
+
+## A web test reads a CSS rule through `cssRule`
+
+A web test that pins a style reads `apps/web/src/styles.css` through `cssRule(selector)` and
+`STYLES` from `apps/web/src/test-styles.ts`, never its own `readFileSync` and regex. Four tests
+had their own copy and they had drifted: one escaped only the first dot, one missed an indented
+rule inside `@media` (#1172).
 
 ## Browser checks only on request
 

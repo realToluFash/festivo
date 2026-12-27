@@ -5,10 +5,13 @@ everything, and falls back to REST when GraphQL is spent. Single reads and write
 does as well go through REST, so they never wait on the GraphQL budget. Only resolving a
 thread has no REST equivalent."""
 
+import contextlib
 import json
 import os
 import re
 import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 PR_FIELDS = """
 number title url state isDraft headRefName headRefOid baseRefName mergedAt body updatedAt
@@ -28,6 +31,7 @@ QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     open: pullRequests(states: OPEN, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
       nodes { %s }
     }
     merged: pullRequests(states: MERGED, first: 15, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -37,6 +41,22 @@ query($owner: String!, $name: String!) {
 }
 """ % (OPEN_FIELDS, PR_FIELDS)
 
+# The open pull requests past the first 30, a page at a time: one nobody has touched for a
+# day is as much somebody's to finish as the newest.
+MORE_OPEN = """
+query($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    open: pullRequests(states: OPEN, first: 30, after: $after,
+                       orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { %s }
+    }
+  }
+}
+""" % OPEN_FIELDS
+OPEN_PAGES = 10
+REST_PAGE = 100
+
 LEAD_HEADER = "## Review (from lead)"
 # The last line of the lead's review, written by `sq lead review` and read back here.
 PASS_LINE = "Review passed at {sha}. Ready to merge."
@@ -45,6 +65,10 @@ PASSED = re.compile(r"Review passed at ([0-9a-f]{7,40})")
 # Reviews from before the code review states end "Back to In Progress", and still count.
 BACK = re.compile(r"(?:Failed code review|Back to In Progress): (\d+) blocking")
 STORY = re.compile(r"sc-(\d+)")
+SUFFIX = re.compile(r"\(sc-(\d+)\)\s*$")
+MENTION = re.compile(r"(?<![\w-])sc-(\d+)(?!\d)", re.I)
+# A non-breaking hyphen reads the same, and Shortcut does not link it.
+UNLINKED = "sc\u2011"
 REMOTE = re.compile(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$")
 LIMITED = re.compile(r"rate limit", re.I)
 # A thread read over REST has no GraphQL id until the next GraphQL sync.
@@ -59,12 +83,43 @@ class RateLimited(GitHubError):
     pass
 
 
+class OutOfTime(GitHubError):
+    """The deadline passed before gh answered."""
+
+
+# A gh call outside a deadline still stops here: a dead connection must not hold a tick.
+CALL_SECONDS = 30
+
+_deadline = None
+
+
+@contextlib.contextmanager
+def deadline(at, clock=time.monotonic):
+    """Every gh call inside stops at `at` on `clock`, raising OutOfTime."""
+    global _deadline
+    before, _deadline = _deadline, (at, clock)
+    try:
+        yield
+    finally:
+        _deadline = before
+
+
 def gh(*args, stdin=None):
-    result = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True)
+    what = f"gh {args[0]} {args[1] if len(args) > 1 else ''}"
+    left = CALL_SECONDS
+    if _deadline:
+        at, clock = _deadline
+        left = min(at - clock(), CALL_SECONDS)
+        if left <= 0:
+            raise OutOfTime(f"out of time before {what}")
+    try:
+        result = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True,
+                                timeout=left)
+    except subprocess.TimeoutExpired:
+        raise OutOfTime(f"out of time in {what}") from None
     if result.returncode != 0:
         error = RateLimited if LIMITED.search(result.stderr) else GitHubError
-        raise error(f"gh {args[0]} {args[1] if len(args) > 1 else ''}: "
-                    f"{result.stderr.strip()[:200]}")
+        raise error(f"{what}: {result.stderr.strip()[:200]}")
     return result.stdout
 
 
@@ -106,10 +161,18 @@ def pull_requests(owner, name, known=None):
     try:
         out = gh("api", "graphql", "-f", f"query={QUERY}", "-F", f"owner={owner}",
                  "-F", f"name={name}")
+        repo = json.loads(out)["data"]["repository"]
+        opened, page = list(repo["open"]["nodes"]), repo["open"].get("pageInfo") or {}
+        for _ in range(OPEN_PAGES - 1):
+            if not page.get("hasNextPage"):
+                break
+            out = gh("api", "graphql", "-f", f"query={MORE_OPEN}", "-F", f"owner={owner}",
+                     "-F", f"name={name}", "-f", f"after={page['endCursor']}")
+            more = json.loads(out)["data"]["repository"]["open"]
+            opened, page = opened + more["nodes"], more.get("pageInfo") or {}
     except RateLimited:
         return rest_pull_requests(owner, name, known or {})
-    repo = json.loads(out)["data"]["repository"]
-    return [slim(node) for node in repo["open"]["nodes"] + repo["merged"]["nodes"]]
+    return [slim(node) for node in opened + repo["merged"]["nodes"]]
 
 
 def checks(node):
@@ -144,8 +207,30 @@ def lead_verdicts(reviews):
     return lead
 
 
+def suffix_story(title):
+    found = SUFFIX.search(title or "")
+    return int(found.group(1)) if found else None
+
+
+def story_of(branch, title):
+    """The story a pull request is for: the (sc-N) its title ends with, else its branch, else
+    the first story its title names. A title may mention another story it works on."""
+    suffix = suffix_story(title)
+    if suffix:
+        return suffix
+    found = STORY.search(branch) or STORY.search(title or "")
+    return int(found.group(1)) if found else None
+
+
+def unlink_others(text, own):
+    """Shortcut links, and on merge moves, every story a pull request names as sc-N. Only
+    its own story keeps the link. Returns the text and how many mentions changed."""
+    others = [m for m in MENTION.finditer(text or "") if int(m.group(1)) != own]
+    return MENTION.sub(lambda m: m.group(0) if int(m.group(1)) == own
+                       else UNLINKED + m.group(1), text or ""), len(others)
+
+
 def slim(node):
-    story = STORY.search(node["headRefName"]) or STORY.search(node["title"])
     return {
         "number": node["number"],
         "title": node["title"],
@@ -153,7 +238,7 @@ def slim(node):
         "state": node["state"].lower(),
         "draft": node["isDraft"],
         "branch": node["headRefName"],
-        "story_id": int(story.group(1)) if story else None,
+        "story_id": story_of(node["headRefName"], node["title"]),
         "head_sha": node["headRefOid"],
         "base": node["baseRefName"],
         "body": node.get("body") or "",
@@ -187,6 +272,32 @@ def rest_node(pull, merged):
             "baseRefName": pull["base"]["ref"], "mergedAt": pull.get("merged_at"),
             "body": pull.get("body"), "updatedAt": pull["updated_at"],
             "mergeCommit": {"oid": pull["merge_commit_sha"]} if merged else None}
+
+
+def pull(number):
+    """One pull request read now, for one the sync's window of 15 merges has passed."""
+    owner, name = repository()
+    found = api(f"repos/{owner}/{name}/pulls/{number}")
+    pr = slim({**rest_node(found, bool(found.get("merged_at"))), "reviews": {"nodes": []}})
+    pr["lead"] = lead_verdicts(rest_reviews(owner, name, number))
+    pr["carried"] = None
+    if pr["state"] == "open":
+        pr["threads"] = rest_threads(owner, name, number, [])
+        pr["checks"] = rest_checks(owner, name, pr["head_sha"])
+        pr["mergeable"] = MERGEABLE[found.get("mergeable")].lower()
+    return pr
+
+
+def merged_for_story(story_id):
+    """A story's merged pull requests, found by search rather than the last sync's window."""
+    owner, name = repository()
+    found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
+                "&per_page=30")
+    numbers = [item["number"] for item in (found or {}).get("items", [])
+               if suffix_story(item.get("title")) in (None, story_id)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        prs = list(pool.map(pull, numbers))
+    return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 
 def rest_reviews(owner, name, number):
@@ -237,7 +348,14 @@ def rest_checks(owner, name, sha):
 
 def rest_pull_requests(owner, name, known):
     base = f"repos/{owner}/{name}/pulls"
-    opened = api(f"{base}?state=open&sort=updated&direction=desc&per_page=30")
+    main = api(f"repos/{owner}/{name}/git/ref/heads/main")["object"]["sha"]
+    opened, number = [], 1
+    while number <= OPEN_PAGES:
+        found = api(f"{base}?state=open&sort=updated&direction=desc&per_page={REST_PAGE}"
+                    + (f"&page={number}" if number > 1 else ""))
+        opened, number = opened + found, number + 1
+        if len(found) < REST_PAGE:
+            break
     closed = api(f"{base}?state=closed&sort=updated&direction=desc&per_page=30")
     out = []
     for pull, merged in [(p, False) for p in opened] + \
@@ -246,6 +364,12 @@ def rest_pull_requests(owner, name, known):
         same = before.get("updated_at") == pull["updated_at"] \
             and before.get("head_sha") == pull["head"]["sha"]
         if same and (merged or before.get("checks") != "pending"):
+            # A pull request that never changes still starts to conflict when main moves, and
+            # GitHub answers null until it has worked the answer out.
+            if not merged and (before.get("mergeable") == "unknown"
+                               or before.get("main_sha") != main):
+                before = dict(before, main_sha=main, mergeable=MERGEABLE[
+                    api(f"{base}/{pull['number']}").get("mergeable")].lower())
             out.append(before)
             continue
         pr = slim({**rest_node(pull, merged), "reviews": {"nodes": []}})
@@ -255,8 +379,10 @@ def rest_pull_requests(owner, name, known):
             pr["threads"] = before["threads"] if same else \
                 rest_threads(owner, name, pull["number"], before.get("threads", []))
             pr["checks"] = rest_checks(owner, name, pull["head"]["sha"])
-            pr["mergeable"] = before["mergeable"] if same else \
+            pr["mergeable"] = before["mergeable"] if same and before.get("main_sha") == main \
+                and before["mergeable"] != "unknown" else \
                 MERGEABLE[api(f"{base}/{pull['number']}").get("mergeable")].lower()
+            pr["main_sha"] = main
         out.append(pr)
     return out
 
@@ -300,10 +426,18 @@ def rest_pr_checks(number):
     return out
 
 
+def run_gh(*args):
+    """gh through subprocess for the calls whose exit status matters; bounded like gh()."""
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True,
+                              timeout=CALL_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise OutOfTime(f"out of time in gh {args[0]} {args[1]}") from None
+
+
 def pr_checks(number):
-    out = subprocess.run(["gh", "pr", "checks", str(number), "-R", "/".join(repository()),
-                          "--json", "name,state,bucket,link,workflow"],
-                         capture_output=True, text=True)
+    out = run_gh("pr", "checks", str(number), "-R", "/".join(repository()),
+                 "--json", "name,state,bucket,link,workflow")
     # It exits 1 for a failing check too, so the limit is told apart by what it says.
     if out.returncode and LIMITED.search(out.stderr):
         return rest_pr_checks(number)
@@ -315,23 +449,44 @@ def pr_checks(number):
 JOB_LINK = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
-def failed_log(link=None, run=None, tail=60):
-    """The last lines of a failed job's log, from a check's link or a whole run's id."""
+def failed_log(link, tail=40):
+    """The last lines of a failed job's log, from a check's link."""
     match = JOB_LINK.search(link or "")
-    if match:
-        args = [match.group(1), "--job", match.group(2)]
-    elif run:
-        args = [str(run)]
-    else:
+    if not match:
         return ""
-    result = subprocess.run(["gh", "run", "view", *args, "-R", "/".join(repository()),
-                             "--log-failed"], capture_output=True, text=True)
+    args = [match.group(1), "--job", match.group(2)]
+    result = run_gh("run", "view", *args, "-R", "/".join(repository()), "--log-failed")
+    return log_tail(result.stdout, tail)
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def log_tail(log, tail):
+    """The lines up to the job's first error. gh can name every step UNKNOWN STEP and hand
+    back the whole job, whose last lines are only the cleanup after it."""
     lines = []
-    for line in result.stdout.splitlines():
+    for line in log.splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
-        text = line.split("\t", 2)[-1]
+        text = ANSI.sub("", line.split("\t", 2)[-1])
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
-    return "\n".join(lines[-tail:])
+    end = next((n + 1 for n, text in enumerate(lines) if text.startswith("##[error]")),
+               len(lines))
+    return "\n".join(lines[max(end - tail, 0):end])
+
+
+def run_jobs(run_id):
+    out = gh("run", "view", str(run_id), "-R", "/".join(repository()), "--json", "jobs")
+    return json.loads(out)["jobs"]
+
+
+def job_log(run_id, job_id, tail=40):
+    """A failed job's last lines; GitHubError with gh's first line when there is no log."""
+    result = run_gh("run", "view", str(run_id), "--job", str(job_id),
+                    "-R", "/".join(repository()), "--log-failed")
+    if result.returncode:
+        raise GitHubError((result.stderr.strip().splitlines() or ["gh failed"])[0])
+    return log_tail(result.stdout, tail)
 
 
 def rerun_failed(run_id):
@@ -346,8 +501,13 @@ def compare(owner, name, base, head):
 
 
 def files(number):
-    return [(f["filename"], f["additions"], f["deletions"])
-            for f in pages(f"{repo_path()}/pulls/{number}/files?per_page=100")]
+    """Every path the pull request changes: a rename's old path too, since it is deleted."""
+    found = []
+    for f in pages(f"{repo_path()}/pulls/{number}/files?per_page=100"):
+        found.append((f["filename"], f["additions"], f["deletions"]))
+        if f.get("previous_filename"):
+            found.append((f["previous_filename"], 0, 0))
+    return found
 
 
 def live(number):
@@ -356,12 +516,21 @@ def live(number):
     return {"headRefOid": pull["head"]["sha"], "mergeable": MERGEABLE[pull.get("mergeable")],
             "mergeStateStatus": (pull.get("mergeable_state") or "unknown").upper(),
             "state": "MERGED" if pull.get("merged") else pull["state"].upper(),
-            "draft": bool(pull.get("draft")),
+            "draft": bool(pull.get("draft")), "body": pull.get("body") or "",
+            "branch": pull["head"]["ref"],
+            "story_id": story_of(pull["head"]["ref"], pull.get("title")),
             "mergeCommit": pull["merge_commit_sha"] if pull.get("merged") else None}
 
 
 HUNK = re.compile(r"^@@[^\n]*", re.M)
-UNCOMPARABLE = re.compile(r"HTTP 4(04|22)")
+HTTP_STATUS = re.compile(r"HTTP (\d{3})")
+
+
+def http_status(error):
+    """The HTTP status gh printed in an error, or None. The one place an error's text is read
+    for its status, so a change in how gh prints it is fixed once."""
+    match = HTTP_STATUS.search(str(error))
+    return int(match.group(1)) if match else None
 
 
 def change_key(files):
@@ -383,7 +552,7 @@ def same_change(before, after):
     except RateLimited:
         raise
     except GitHubError as error:
-        if UNCOMPARABLE.search(str(error)):
+        if http_status(error) in (404, 422):
             return False
         raise
     return keys[0] is not None and keys[0] == keys[1]
@@ -405,6 +574,19 @@ def merge(number, head, method="merge", delete_branch=False):
     if delete_branch:
         branch = api(path)["head"]["ref"]
         gh("api", f"{repo_path()}/git/refs/heads/{branch}", "--method", "DELETE")
+
+
+def close(number, text):
+    """The reason first, so a closed pull request never lacks one."""
+    api(f"{repo_path()}/issues/{number}/comments", "--method", "POST", "--input", "-",
+        stdin=json.dumps({"body": text}))
+    api(f"{repo_path()}/pulls/{number}", "--method", "PATCH", "--input", "-",
+        stdin=json.dumps({"state": "closed"}))
+
+
+def edit_body(number, body):
+    api(f"{repo_path()}/pulls/{number}", "--method", "PATCH", "--input", "-",
+        stdin=json.dumps({"body": body}))
 
 
 def ready(number):

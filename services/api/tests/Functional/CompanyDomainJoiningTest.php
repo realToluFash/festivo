@@ -20,12 +20,12 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
-use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Repository\JoinOfferDismissalRepository;
 use App\Repository\MembershipRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\ProvesDomains;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -39,6 +39,7 @@ use Psl\Vec;
 final class CompanyDomainJoiningTest extends ApiTestCase
 {
     use OnboardsAccounts;
+    use ProvesDomains;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -52,10 +53,10 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $body = $this->send('POST', $this->domains($organisation), ['domain' => '  IRE.events ']);
 
         self::assertResponseStatusCodeSame(201);
-        self::assertSame([['domain' => 'ire.events', 'stopped' => false]], $body['domains']);
+        self::assertSame([['domain' => 'ire.events', 'stopped' => false, 'proved' => false]], $body['domains']);
         self::assertSame('folake@ire.events', $body['ownAddress']);
         self::assertSame(5, $body['most']);
-        self::assertSame(['domain' => [null, 'ire.events']], $this->audited('organisation_domain.added', $organisation)->changes());
+        self::assertSame(['domain' => [null, 'ire.events']], $this->audited('organisation_domain.added', $organisation)->getChanges());
     }
 
     #[Test]
@@ -67,7 +68,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $body = $this->send('POST', $this->domains($organisation), ['domain' => 'okafor.family']);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame([['domain', 'Add a domain your own address is at.']], $this->violations($body));
+        self::assertSame([['domain', 'Add a domain your own address is at.', 'domain_not_yours']], $this->violations($body));
     }
 
     #[Test]
@@ -79,20 +80,20 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $body = $this->send('POST', $this->domains($organisation), ['domain' => 'gmail.com']);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame([['domain', 'You cannot use a public email domain.']], $this->violations($body));
+        self::assertSame([['domain', 'You cannot use a public email domain.', 'domain_public']], $this->violations($body));
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, string}> */
     public static function formChecks(): iterable
     {
-        yield 'blank' => ['   ', 'Enter a domain, like ire.events.'];
-        yield 'no dot' => ['ireevents', 'Enter a domain with a dot and no spaces, like ire.events.'];
-        yield 'a space' => ['ire events.com', 'Enter a domain with a dot and no spaces, like ire.events.'];
+        yield 'blank' => ['   ', 'Enter a domain, like ire.events.', 'domain_blank'];
+        yield 'no dot' => ['ireevents', 'Enter a domain with a dot and no spaces, like ire.events.', 'domain_invalid'];
+        yield 'a space' => ['ire events.com', 'Enter a domain with a dot and no spaces, like ire.events.', 'domain_invalid'];
     }
 
     #[Test]
     #[DataProvider('formChecks')]
-    public function aDomainIsRequiredAndMustBeAHostnameWithADot(string $typed, string $message): void
+    public function aDomainIsRequiredAndMustBeAHostnameWithADot(string $typed, string $message, string $code): void
     {
         [$owner, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
         $this->signIn($owner);
@@ -100,7 +101,33 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $body = $this->send('POST', $this->domains($organisation), ['domain' => $typed]);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame([['domain', $message]], $this->violations($body));
+        self::assertSame([['domain', $message, $code]], $this->violations($body));
+    }
+
+    #[Test]
+    public function aDomainAlreadyListedIsRefused(): void
+    {
+        [$owner, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
+        $this->list($organisation, 'ire.events');
+        $this->signIn($owner);
+
+        $body = $this->send('POST', $this->domains($organisation), ['domain' => 'IRE.events']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['domain', 'ire.events is already on the list.', 'domain_listed']], $this->violations($body));
+    }
+
+    #[Test]
+    public function aDomainSomebodyElseListedIsRefusedAsListedToo(): void
+    {
+        [$owner, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
+        $this->list($organisation, 'ire-catering.com');
+        $this->signIn($owner);
+
+        $body = $this->send('POST', $this->domains($organisation), ['domain' => 'ire-catering.com']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['domain', 'ire-catering.com is already on the list.', 'domain_listed']], $this->violations($body));
     }
 
     #[Test]
@@ -115,7 +142,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $body = $this->send('POST', $this->domains($organisation), ['domain' => 'ire.events']);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame([['domain', 'That is 5 domains, the most the list can hold. Remove one to add another.']], $this->violations($body));
+        self::assertSame([['domain', 'That is 5 domains, the most the list can hold. Remove one to add another.', 'domain_full']], $this->violations($body));
     }
 
     #[Test]
@@ -129,14 +156,14 @@ final class CompanyDomainJoiningTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame([], $body['domains']);
-        self::assertSame(['domain' => ['ire.events', null]], $this->audited('organisation_domain.removed', $organisation)->changes());
+        self::assertSame(['domain' => ['ire.events', null]], $this->audited('organisation_domain.removed', $organisation)->getChanges());
     }
 
     #[Test]
     public function aRoleThatCannotManageMembersCannotSeeOrChangeTheList(): void
     {
         [$owner, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
-        $coordinator = $this->member($organisation, 'tunde@ire.events', SeededRole::Coordinator);
+        $coordinator = $this->member($organisation, 'tunde@ire.events', SeededRole::Member);
         $this->signIn($coordinator);
 
         $this->send('GET', $this->domains($organisation));
@@ -188,14 +215,15 @@ final class CompanyDomainJoiningTest extends ApiTestCase
     {
         [, $events] = $this->organisation('folake@ire.events', 'Ìrè Events');
         [$kitchenOwner, $kitchen] = $this->organisation('bisi@ire.events', 'Ìrè Events Kitchen');
-        $this->list($events, 'ire.events')->setProvedAt(new DateTimeImmutable());
+        $this->list($events, 'ire.events');
+        self::proveDomain($events, 'ire.events');
         $this->list($kitchen, 'ire.events');
         $this->signIn($this->newcomer('ada@ire.events'));
 
         self::assertSame(['Ìrè Events'], Vec\map($this->offers(), static fn (array $offer): mixed => $offer['name']));
 
         $this->signIn($kitchenOwner);
-        self::assertSame([['domain' => 'ire.events', 'stopped' => true]], $this->send('GET', $this->domains($kitchen))['domains']);
+        self::assertSame([['domain' => 'ire.events', 'stopped' => true, 'proved' => false]], $this->send('GET', $this->domains($kitchen))['domains']);
     }
 
     #[Test]
@@ -203,13 +231,13 @@ final class CompanyDomainJoiningTest extends ApiTestCase
     {
         [, $events] = $this->organisation('folake@ire.events', 'Ìrè Events');
         [$kitchenOwner, $kitchen] = $this->organisation('bisi@ire.events', 'Ìrè Events Kitchen');
-        $this->list($events, 'ire.events')->setProvedAt(new DateTimeImmutable());
+        self::proveDomain($events, 'ire.events');
         $this->signIn($kitchenOwner);
 
         $body = $this->send('POST', $this->domains($kitchen), ['domain' => 'ire.events']);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame([['domain', 'Another organisation has proved ire.events on Enterprise, so only its listing works.']], $this->violations($body));
+        self::assertSame([['domain', 'Another organisation has proved ire.events on Enterprise, so only its listing works.', 'domain_proved_elsewhere']], $this->violations($body));
     }
 
     #[Test]
@@ -265,9 +293,9 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         );
         $membership = $this->membershipOf($newcomer, $organisation);
         self::assertSame(MembershipStatus::PendingApproval, $membership->getStatus());
-        self::assertSame(SeededRole::ReadOnly, $membership->getRole()->getSeededAs(), 'least privilege until somebody chooses');
+        self::assertSame(SeededRole::Member, $membership->getRole()->getSeededAs(), 'least privilege until somebody chooses');
         self::assertSame(MembershipChannel::Domain, $this->lastStep($membership)->getChannel());
-        self::assertSame(['organisation' => [null, $organisation->getId()->toRfc4122()]], $this->audited('domain_join.asked', $membership)->changes());
+        self::assertSame(['organisation' => [null, $organisation->getId()->toRfc4122()]], $this->audited('domain_join.asked', $membership)->getChanges());
     }
 
     #[Test]
@@ -333,11 +361,11 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         self::assertResponseStatusCodeSame(204);
         $membership = $this->membershipOf($newcomer, $events);
         self::assertSame(MembershipStatus::LeftOrRemoved, $membership->getStatus());
-        self::assertSame(['status' => ['pending_approval', 'left_or_removed']], $this->audited('domain_join.withdrawn', $membership)->changes());
+        self::assertSame(['status' => ['pending_approval', 'left_or_removed']], $this->audited('domain_join.withdrawn', $membership)->getChanges());
         self::assertNull(Type\dict(Type\string(), Type\mixed())->coerce($this->send('GET', '/api/auth/me'))['waitingFor']);
         self::assertSame(['Ìrè Events', 'Ìrè Events Kitchen'], Vec\map($this->offers(), static fn (array $offer): mixed => $offer['name']), 'withdrawing is not being turned down');
 
-        $this->send('POST', '/api/orgs', ['name' => 'Ada Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $this->send('POST', '/api/orgs', ['name' => 'Ada Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
         self::assertResponseStatusCodeSame(201);
     }
 
@@ -435,15 +463,12 @@ final class CompanyDomainJoiningTest extends ApiTestCase
     {
         [$owner, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
         $this->list($organisation, 'ire.events');
-        $reader = $this->member($organisation, 'tunde@ire.events', SeededRole::Coordinator);
-        $role = Type\instance_of(Role::class)->coerce(
-            self::service(EntityManagerInterface::class)->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::Coordinator]),
-        );
-        $role->setPermissions([...$role->getPermissions(), Permission::MembersRead]);
+        $member = $this->member($organisation, 'tunde@ire.events', SeededRole::Member);
         self::service(JoinRequester::class)->ask($this->newcomer('ada@okafor.family', 'ada@ire.events'), $organisation);
 
-        $this->signIn($reader);
-        self::assertNotContains('pending_approval', $this->statuses($organisation), 'a reader who cannot decide');
+        $this->signIn($member);
+        $this->send('GET', '/api/orgs/' . $organisation->getId()->toRfc4122() . '/members');
+        self::assertResponseStatusCodeSame(403, 'a Member does not see the members');
 
         $this->signIn($owner);
         self::assertContains('pending_approval', $this->statuses($organisation));
@@ -455,7 +480,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $newcomer = $this->newcomer('ada@okafor.family');
         $this->signIn($newcomer);
 
-        $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(200);
         self::assertCount(1, self::service(MembershipRepository::class)->findActiveFor($newcomer));
@@ -514,7 +539,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
     /** As sc-392 will: by somebody who decides, or by nobody when the request expires, at the moment given. */
     private function turnDown(Membership $membership, ?User $by, DateTimeImmutable $at): void
     {
-        $membership->setStatus(MembershipStatus::LeftOrRemoved);
+        $membership->setStatus(MembershipStatus::LeftOrRemoved, $at);
         self::service(EntityManagerInterface::class)->persist(
             new MembershipTransition($membership, MembershipStatus::PendingApproval, MembershipStatus::LeftOrRemoved, MembershipChannel::Settings, $by, $at),
         );
@@ -562,7 +587,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
 
         return Vec\map(
-            Type\vec(Type\shape(['status' => Type\string()], true))->coerce($body['members']),
+            Type\vec(Type\shape(['status' => Type\string()], true))->coerce($body['waiting']),
             static fn (array $member): string => $member['status'],
         );
     }
@@ -570,13 +595,13 @@ final class CompanyDomainJoiningTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return list<array{string, string}>
+     * @return list<array{string, string, string}>
      */
     private function violations(array $body): array
     {
         return Vec\map(
-            Type\vec(Type\shape(['propertyPath' => Type\string(), 'message' => Type\string()], true))->coerce($body['violations']),
-            static fn (array $violation): array => [$violation['propertyPath'], $violation['message']],
+            Type\vec(Type\shape(['propertyPath' => Type\string(), 'message' => Type\string(), 'code' => Type\string()], true))->coerce($body['violations']),
+            static fn (array $violation): array => [$violation['propertyPath'], $violation['message'], $violation['code']],
         );
     }
 

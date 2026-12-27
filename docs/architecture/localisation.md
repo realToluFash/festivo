@@ -26,19 +26,29 @@ who invites a Portuguese-speaking guest must produce a **Portuguese** invitation
 ### A response — the request locale
 
 1. An explicit `?locale=` parameter
-2. The authenticated account's stored preference
-3. `Accept-Language`, matched against the supported set
+2. `Accept-Language`, matched against the supported set
+3. The authenticated account's stored preference
 4. English
 
 The explicit parameter comes first because somebody whose account is in French still needs
-to produce an English error to paste into a support ticket. The account preference comes
-before the header because a person's stored choice outranks whatever browser they are on.
+to produce an English error to paste into a support ticket. The header comes before the
+account preference because a screen asks in the language it is showing, and a language
+picker switch asks before the account has saved it (sc-9267, decided 24 Oct): a date the
+server writes into an answer read before the save would otherwise sit in the old language
+inside a sentence in the new one. The stored preference answers only a request that names
+none of the four. `AccountLanguage::shown()` is the one place this order lives; a new
+field the server writes for the reader goes through it, not through `of()`.
 
-### Anything sent to a person — the recipient locale
+### Anything sent to a guest — the guest's language
 
-1. The recipient's own stored preference
-2. The event's default language
-3. English
+1. The guest's own choice, made on their page
+2. The host's Language for that guest
+3. The organisation's language
+4. English
+
+`GuestLanguage::messageLanguage()` is the one place this order lives, and its page twin adds
+the browser's languages after the guest's choice. `/guest-language.json` holds the cases, and
+the API's `GuestLanguage` and packages/domain's `guestLanguage` are both tested against them.
 
 **Never the sender's.** Resolving outbound language from the request would send every guest
 the language of whoever happened to press the button.
@@ -88,6 +98,7 @@ places to forget, and no answer to "is this checked everywhere?".
 | No empty messages               | An empty message renders as nothing, which reads as a layout bug                                 |
 | Identical interpolation slots   | `{{count}}` in one locale and `{{total}}` in another leaves a hole in a sentence                 |
 | Complete plural families        | `_one` with no `_other` falls back for every number except one — the plural most readers see     |
+| No bare numbers                 | `{{count}}` writes «1000000 de personnes» where French writes « 1 000 000 de personnes »         |
 
 Each of those is proved to fail by a deliberately-broken fixture under
 `packages/i18n-lint/src/__fixtures__`. A guard nobody has watched fail is a guard nobody
@@ -137,6 +148,11 @@ with.
 
 - **Never concatenate a sentence.** `'Send to ' + n + ' guests?'` is English word order
   baked into code. One string, with slots.
+- **A number a person reads is formatted**: `{{count, number}}` on the clients,
+  `{count, number, ::group-auto}` in the API's ICU catalogues. Bare `{count}`, a plain
+  `{count, number}` and ICU's `#` all ignore CLDR's minimum grouping or skip formatting,
+  and the slots that count are listed in `NUMBER_SLOTS`. Portuguese numbers are pt-PT's,
+  like its plurals. A phone number, a code or a year names rather than counts: never grouped.
 - **Counts take plural families**, not a ternary at the call site. Plural rules are not
   "one versus everything else" in every language.
 - **A label in a module-level constant cannot be translated where it sits** — it is built

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { defaultScheme } from './scheme.ts';
 import { __setConfig, config, load } from './config.ts';
 
 /**
@@ -94,5 +95,43 @@ describe('runtime configuration', () => {
         ),
     );
     expect(half.google).toBeNull();
+  });
+
+  it("keeps a scheme's name, and draws the design's default when there is none", async () => {
+    await load(respond({ apiBaseUrl: 'http://a', scheme: 'cobalt' }));
+    expect(config().scheme).toBe('cobalt');
+
+    for (const scheme of [undefined, '', 'Violet', "violet'] {", 7]) {
+      await load(respond({ apiBaseUrl: 'http://a', scheme }));
+      expect(config().scheme, String(scheme)).toBe(defaultScheme);
+    }
+  });
+
+  it("keeps support's address, and names Soirely's own when there is none", async () => {
+    await load(respond({ apiBaseUrl: 'http://a', supportAddress: 'help@example.test' }));
+    expect(config().supportAddress).toBe('help@example.test');
+
+    for (const supportAddress of [undefined, '', 7]) {
+      await load(respond({ apiBaseUrl: 'http://a', supportAddress }));
+      expect(config().supportAddress, String(supportAddress)).toBe('support@soirely.com');
+    }
+  });
+
+  it('keeps the privacy address, and names support when there is none (sc-206806)', async () => {
+    await load(respond({ apiBaseUrl: 'http://a', privacyAddress: 'privacy@example.test' }));
+    expect(config().privacyAddress).toBe('privacy@example.test');
+
+    await load(respond({ apiBaseUrl: 'http://a', privacyAddress: '' }));
+    expect(config().privacyAddress).toBe('support@soirely.com');
+  });
+
+  it("takes Paddle's client token, and none when it is empty or missing", async () => {
+    await load(respond({ apiBaseUrl: 'http://a', paddleClientToken: 'test_abc' }));
+    expect(config().paddleClientToken).toBe('test_abc');
+
+    for (const paddleClientToken of [undefined, '', 7]) {
+      await load(respond({ apiBaseUrl: 'http://a', paddleClientToken }));
+      expect(config().paddleClientToken, String(paddleClientToken)).toBeNull();
+    }
   });
 });

@@ -20,21 +20,21 @@ Backlog → To Do (PM) → Needs Design (UX, skipped with no screen) → Ready F
 Any state → Waiting On Owner → back where it came from
 ```
 
-| State                  | Wakes                          | Leaves when                                         |
-| ---------------------- | ------------------------------ | --------------------------------------------------- |
-| Backlog                | business manager               | the product manager takes it into To Do             |
-| To Do                  | product manager                | the AC is settled: to Needs Design or Ready For Dev |
-| **Needs Design**       | designer                       | screens are linked: to Ready For Dev                |
-| **Ready For Dev**      | the developers (one claims it) | a developer claims it: to In Progress               |
-| In Progress            | that story's developer         | the checks are green: to In Review                  |
-| In Review              | tech lead                      | the review: to Passed or Failed Code Review         |
-| **Passed Code Review** | that story's developer         | merged at the passed commit: to Ready For QA        |
-| **Failed Code Review** | that story's developer         | the findings are fixed: back to In Review           |
-| Ready For QA           | the testers (one claims it)    | a tester claims it: to In QA                        |
-| In QA                  | that tester                    | the test: to Passed QA or Failed QA                 |
-| Failed QA              | that story's developer         | fixed: to In Review                                 |
-| Passed QA              | nobody                         | the owner moves it to Done                          |
-| **Waiting On Owner**   | nobody                         | the owner decides: back to the state it came from   |
+| State                  | Wakes                            | Leaves when                                         |
+| ---------------------- | -------------------------------- | --------------------------------------------------- |
+| Backlog                | business manager                 | the product manager takes it into To Do             |
+| To Do                  | product manager                  | the AC is settled: to Needs Design or Ready For Dev |
+| **Needs Design**       | designer                         | screens are linked: to Ready For Dev                |
+| **Ready For Dev**      | the developers (one claims it)   | a developer claims it: to In Progress               |
+| In Progress            | that story's developer           | its pull request is open: to In Review              |
+| In Review              | tech lead, once checks are green | the review: to Passed or Failed Code Review         |
+| **Passed Code Review** | that story's developer           | merged at the passed commit: to Ready For QA        |
+| **Failed Code Review** | that story's developer           | the findings are fixed: back to In Review           |
+| Ready For QA           | the testers (one claims it)      | a tester claims it: to In QA                        |
+| In QA                  | that tester                      | the test: to Passed QA or Failed QA                 |
+| Failed QA              | that story's developer           | fixed: to In Review                                 |
+| Passed QA              | nobody                           | the owner moves it to Done                          |
+| **Waiting On Owner**   | nobody                           | the owner decides: back to the state it came from   |
 
 The new states are in bold. Their names must match exactly, because `sq` matches states by
 name.
@@ -42,7 +42,7 @@ name.
 ## Why each one
 
 **Needs Design and Ready For Dev split To Do.** Today To Do is queued by the product
-manager, the designer, the business manager and both developers (`ROLES` in
+manager, the designer, the business manager and the developers (`ROLES` in
 `tools/queue/soirely_queue/roles.py`). A story entering it wakes five workers, about $0.15
 each before any work, and they race: a developer can start building before the AC is
 settled or the screens exist. After the split, To Do is the product manager's alone.
@@ -75,12 +75,12 @@ to merge it. The state can become untrue, so the commit decides, not the state:
 
 ## Labels for roles with more than one agent
 
-**Developers: `dev1` and `dev2`, as today.** A story stays with its developer for its whole
+**Developers: `dev1` to `devN`, one label each.** A story stays with its developer for its whole
 life, across separate workers: build, review fixes, merge, Failed QA fixes. That developer's
 checkout holds the branch, so the label routes every step to the right one. Ready For Dev is
 shared: whichever developer claims a story first labels it.
 
-**Testers: `qa1`, `qa2` and `qa3`, as a record, not a routing rule.**
+**Testers: `qa1` to `qa8`, as a record, not a routing rule.**
 
 - When a tester moves a story to In QA, `sq` adds that tester's label, so anyone can see who
   to tag (`[qa2]`) with a question about the result.
@@ -91,8 +91,9 @@ shared: whichever developer claims a story first labels it.
 - Claims stay in `sq`, as now, so two testers can never take one story, label or not.
 
 Tester 1's role stays `qa` and its tag stays `[qa]`; only the label is `qa1`, to match
-`dev1`. No other role has more than one agent. More capacity means a new instance, such as
-`dev3` with its own label and checkout, the way `dev2` works.
+`dev1`. More capacity means a new instance with its own label and checkout, the way `dev3`
+and `dev4` joined `dev2`: an entry in `DEVELOPERS` in `tools/queue/soirely_queue/roles.py`
+and a stack in `STACKS` in `scripts/dev-env.mjs`.
 
 ## Where it lives
 

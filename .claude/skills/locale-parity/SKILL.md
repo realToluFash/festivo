@@ -27,7 +27,9 @@ English text in all four catalogues, then leave a comment on the story:
 `[l10n] (from dev)` followed by the keys added or reworded. The linguist files the
 translation ticket (`soirely-linguist`, section 3), and `scripts/locale-status.mjs` finds any
 key nobody mentioned. Rewording an English string leaves the other three alone. The sweep
-marks them stale.
+marks them stale. A reword that adds or renames a placeholder is the exception: the parity
+test needs the same placeholders in all four, so the new English goes into the other three,
+and the `[l10n]` comment names those keys as reworded.
 
 ## Things that look fine and are not
 
@@ -45,6 +47,17 @@ baked into code. One string, with slots: `send.confirm` → `"Send to {{count}} 
 
 **Counts take plural families**, `_one` and `_other`, not a ternary in the calling code.
 Languages have plural rules that are not "one versus everything else".
+
+**A list joins through `listFormat` from `@soirely/domain`, never `new Intl.ListFormat(locale)`.**
+It formats in the shown language, not the device region, and English copy is British, so
+"Ana, Ben and Cleo" has no serial comma.
+
+**A term shown mid-sentence comes from one shared helper, never a per-screen
+`toLocaleLowerCase`.** Allergen names are capitalised in the catalogue and lower-cased
+inside a sentence; on the web, `allergensInSentence` in `routes/app/events/allergenWords.ts`
+does that and joins the list. Two screens each lower-casing and joining on their own word
+the same allergy two ways the day one of them changes. Lower-case with the shown language
+(`toLocaleLowerCase(i18n.language)`), never with no argument.
 
 **Check for a key you are about to overwrite.** A namespace can hold both a count called
 `guests` and a heading called `Guests`. Overwriting is silent — the broken one renders as
@@ -83,9 +96,15 @@ A guard test should fail on any of these, and running it is faster than reading 
 - the four files have identical key sets
 - every interpolation slot appears in all four
 - plural families are complete
+  - a `one` form interpolates its count rather than writing the digit where the locale's `one` covers 0 (French), so 0 never reads as 1
 - no source file contains a user-facing literal
 
 If that test does not exist yet in the surface you are working in, write it — it is a
 dozen lines and it catches the whole class permanently. The previous build added one only
 after a sweep missed eleven strings that happened to be wrapped across lines, which a
 single-line regex could not see.
+
+A key moved from one namespace to another moves its translations with it. Deleting
+`eventNeeds.dueToday` and pointing the screen at `today.dueToday` leaves es, fr and pt
+reading English on a screen that was translated yesterday, and no English-only test goes
+red. Copy the three languages' words across in the same commit.

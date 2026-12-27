@@ -1,4 +1,5 @@
 import { type TwoFactorChallenge } from '@soirely/api-client';
+import { maskedPhone } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 
@@ -12,25 +13,52 @@ import { landAfterSignIn } from '../../signedIn.ts';
 export function TwoFactorSignIn() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const challenge = useLocation().state as TwoFactorChallenge | null;
+  const challenge = useLocation().state as (TwoFactorChallenge & { opensOn?: 'recovery' }) | null;
 
   if (challenge?.challenge == null) return <Navigate to="/sign-in" replace />;
+  const number = numberOf(challenge);
 
   return (
-    <AuthPage>
+    <AuthPage bare end={null}>
       <SecondFactorStep
-        intro={t('twoFactor.intro', { email: challenge.email })}
+        intro={
+          number == null
+            ? t('twoFactor.intro', { email: challenge.email })
+            : t('twoFactor.introNumber', { number })
+        }
         recoveryIntro={t('twoFactor.recoveryIntro')}
         submitLabel={t('twoFactor.verify')}
+        failedTitle={t('signIn.failedTitle')}
+        failedBody={t('signIn.failedBody')}
         onVerify={async (factor) =>
           landAfterSignIn(
             codePassed(await api.verifyTwoFactor(challenge.challenge, factor)),
             navigate,
           )
         }
-        onLostBoth={() => navigate('/two-factor/recovery', { state: challenge })}
-        onExpired={() => navigate('/sign-in', { replace: true })}
+        lostBoth={{ to: '/two-factor/recovery', state: challenge }}
+        factors={challenge.factors}
+        {...(challenge.opensOn == null ? {} : { opensOn: challenge.opensOn })}
+        passkey={{
+          lead:
+            number == null
+              ? t('passkey.signInLead', { email: challenge.email })
+              : t('passkey.signInLeadNumber', { number }),
+          options: () => api.signInPasskeyOptions(challenge.challenge),
+        }}
+        onExpired={() =>
+          navigate('/sign-in', {
+            replace: true,
+            state: { email: challenge.email, codeTimedOut: true },
+          })
+        }
+        onBack={() => navigate('/sign-in', { state: { email: challenge.email } })}
       />
     </AuthPage>
   );
+}
+
+/** On an account with no email, its primary number, masked (sc-4235). */
+function numberOf(challenge: TwoFactorChallenge): string | null {
+  return challenge.email === '' && challenge.phone != null ? maskedPhone(challenge.phone) : null;
 }

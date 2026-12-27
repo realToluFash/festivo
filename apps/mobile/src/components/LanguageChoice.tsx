@@ -1,67 +1,182 @@
 import { LOCALES } from '@soirely/domain';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useContext, useRef, useState } from 'react';
+import { Pressable, StyleSheet, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { chooseLanguage } from '../accountLanguage.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { tokens } from '../theme/tokens.ts';
+import { OnCover } from './Cover.tsx';
+import {
+  LANGUAGE_HEADING_ID,
+  LanguageSheetBody,
+  type LanguageSheetWords,
+} from './LanguageSheetBody.tsx';
+import { Sheet } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 
-export function LanguageChoice() {
+export function LanguageChoice({
+  renderWithTrigger,
+  keepFocusOnTurn,
+}: {
+  renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+  keepFocusOnTurn?: boolean | undefined;
+}) {
   const { t } = useTranslation();
-  const current = currentLocale();
 
   return (
-    <View style={styles.row}>
-      <Text size={tokens.typeSmall.size} style={styles.label}>
-        {t('language.label')}
-      </Text>
-      {LOCALES.map((locale) => {
-        const chosen = locale.code === current;
+    <LanguagePicker
+      current={currentLocale()}
+      words={{
+        title: t('language.label'),
+        line: t('language.follows'),
+        done: t('countryPicker.close'),
+        nameOf: (code) => t(`languageNames.${code}`),
+      }}
+      onChoose={(code) => void chooseLanguage(code)}
+      renderWithTrigger={renderWithTrigger}
+      keepFocusOnTurn={keepFocusOnTurn}
+    />
+  );
+}
 
-        return (
-          <Pressable
-            key={locale.code}
-            style={[styles.chip, chosen ? styles.chipChosen : styles.chipPlain]}
-            onPress={() => void chooseLanguage(locale.code)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: chosen }}
-            accessibilityLabel={locale.nativeName}
-            accessibilityLanguage={locale.code}
-          >
-            <Text size={tokens.typeButton.size} weight="semibold" style={styles.chipText}>
-              {locale.nativeName}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+export type RenderWithLanguageTrigger = (trigger: ReactNode) => ReactNode;
+
+export function LanguagePicker({
+  current,
+  words,
+  onChoose,
+  initiallyOpen = false,
+  forceUnder = false,
+  renderWithTrigger,
+  keepFocusOnTurn = false,
+}: {
+  current: string;
+  words: LanguageSheetWords;
+  onChoose: (code: string) => void;
+  initiallyOpen?: boolean;
+  forceUnder?: boolean;
+  renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+  keepFocusOnTurn?: boolean | undefined;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const opener = useRef<ViewInstance>(null);
+  const currentName = LOCALES.find((locale) => locale.code === current)?.nativeName ?? current;
+  const close = () => setOpen(false);
+  const trigger = (
+    <LanguageTrigger
+      opener={opener}
+      label={words.title}
+      currentName={currentName}
+      onPress={() => setOpen(true)}
+    />
+  );
+
+  return (
+    <>
+      {renderWithTrigger == null ? trigger : renderWithTrigger(trigger)}
+      <Sheet
+        open={open}
+        onClose={close}
+        scrimLabel={words.done}
+        opener={opener}
+        turnFocusHeadingId={keepFocusOnTurn ? LANGUAGE_HEADING_ID : undefined}
+        headingTakesFocus
+        testID="language.sheet"
+      >
+        <LanguageSheetBody
+          words={words}
+          current={current}
+          forceUnder={forceUnder}
+          onClose={close}
+          onChoose={(code) => {
+            close();
+            onChoose(code);
+          }}
+        />
+      </Sheet>
+    </>
+  );
+}
+
+function LanguageTrigger({
+  opener,
+  label,
+  currentName,
+  onPress,
+}: {
+  opener: RefObject<ViewInstance | null>;
+  label: string;
+  currentName: string;
+  onPress: () => void;
+}) {
+  const onCover = useContext(OnCover);
+
+  return (
+    <Pressable
+      ref={opener}
+      style={[styles.button, onCover && styles.glass]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: currentName }}
+      testID="language.open"
+    >
+      <Globe ink={onCover ? tokens.colorInkOnDark : tokens.colorInk} />
+      <Text
+        size={tokens.typeButton.size}
+        weight="medium"
+        style={onCover ? styles.onCover : styles.ink}
+      >
+        {currentName}
+      </Text>
+      <Chevron ink={onCover ? tokens.colorInkOnDark : tokens.colorInkSecondary} />
+    </Pressable>
+  );
+}
+
+export function Globe({ ink }: { ink: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Circle cx={12} cy={12} r={9} stroke={ink} strokeWidth={1.75} />
+      <Path
+        d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3Z"
+        stroke={ink}
+        strokeWidth={1.75}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function Chevron({ ink }: { ink: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Path
+        d="m6 9 6 6 6-6"
+        stroke={ink}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  button: {
+    minHeight: tokens.sizeHit,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: tokens.spaceSm,
-  },
-  label: { marginRight: tokens.spaceXxs, color: tokens.colorInkSecondary },
-  chip: {
-    height: tokens.sizeHit,
-    justifyContent: 'center',
+    gap: tokens.spaceXs,
     paddingHorizontal: tokens.spaceLg,
-    borderRadius: tokens.sizeHit / 2,
-  },
-  chipPlain: {
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
+    borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorCard,
   },
-  chipChosen: {
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  chipText: { color: tokens.colorInk },
+  glass: { borderColor: tokens.scrimDialog, backgroundColor: tokens.scrimDialog },
+  ink: { color: tokens.colorInk },
+  onCover: { color: tokens.colorInkOnDark },
 });

@@ -7,6 +7,8 @@ namespace App\Entity;
 use App\Doctrine\Traits\SoftDeletable;
 use App\Doctrine\Traits\Timestampable;
 use App\Enum\AccountOrigin;
+use App\Enum\ColourScheme;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -24,6 +26,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     use SoftDeletable;
     use Timestampable;
 
+    public const int NAME_MAXIMUM = 180;
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -31,7 +35,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $passwordHash = null;
 
-    #[ORM\Column(type: Types::STRING, length: 180)]
+    #[ORM\Column(type: Types::STRING, length: 720)]
     private string $name;
 
     #[ORM\Column(type: Types::STRING, length: 180, nullable: true)]
@@ -46,6 +50,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     /** An IANA zone, from the device at sign-up or chosen in Settings > Account (sc-868); null means UTC. */
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $timezone = null;
+
+    /** Null until the person picks one: they then see Soirely in it on every device, and nobody else does (sc-30441). */
+    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: ColourScheme::class)]
+    private ?ColourScheme $colourScheme = null;
+
+    /** Once set, nothing signs in and every session is refused until the account is removed (sc-206806). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $deletionAcceptedAt = null;
 
     /** Set once, at creation: it is what tells an account that founds an organisation from one that joins. */
     #[ORM\Column(type: Types::STRING, length: 20, enumType: AccountOrigin::class)]
@@ -66,17 +78,30 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: PhoneNumber::class, mappedBy: 'user', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $phoneNumbers;
 
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private ?RegistrationSource $registrationSource;
+
     public function __construct(
         string $name,
         ?string $passwordHash = null,
         AccountOrigin $origin = AccountOrigin::SelfRegistered,
+        ?RegistrationSource $registrationSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->registrationSource = $registrationSource;
         $this->origin = $origin;
         $this->name = $name;
         $this->passwordHash = $passwordHash;
         $this->emailAddresses = new ArrayCollection();
         $this->phoneNumbers = new ArrayCollection();
+    }
+
+    public function takeRegistrationSource(): ?RegistrationSource
+    {
+        $source = $this->registrationSource;
+        $this->registrationSource = null;
+
+        return $source;
     }
 
     public function getId(): Uuid
@@ -138,6 +163,26 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setTimezone(?string $timezone): void
     {
         $this->timezone = $timezone;
+    }
+
+    public function getColourScheme(): ?ColourScheme
+    {
+        return $this->colourScheme;
+    }
+
+    public function setColourScheme(?ColourScheme $colourScheme): void
+    {
+        $this->colourScheme = $colourScheme;
+    }
+
+    public function getDeletionAcceptedAt(): ?DateTimeImmutable
+    {
+        return $this->deletionAcceptedAt;
+    }
+
+    public function setDeletionAcceptedAt(?DateTimeImmutable $deletionAcceptedAt): void
+    {
+        $this->deletionAcceptedAt = $deletionAcceptedAt;
     }
 
     public function hasTwoFactorSetupPrompt(): bool
@@ -235,11 +280,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->getPendingPhoneNumber() ?? $this->getPrimaryPhoneNumber();
     }
 
-    /** Whether this account ever proved it owns an address: one that never did can be released and deleted. */
     public function hasVerifiedEmailAddress(): bool
     {
         foreach ($this->emailAddresses as $address) {
             if ($address->isVerified()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasVerifiedPhoneNumber(): bool
+    {
+        foreach ($this->phoneNumbers as $phoneNumber) {
+            if ($phoneNumber->isVerified()) {
                 return true;
             }
         }
@@ -252,9 +307,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      * verified" locks out everyone who signed in with a provider, because
      * those accounts legitimately have no phone.
      */
+    /** A staff account with no email is verified by its confirmed primary phone alone (sc-4235). */
     public function isVerified(): bool
     {
         $email = $this->getPrimaryEmailAddress();
+
+        if (null === $email && AccountOrigin::Staff === $this->origin) {
+            return true === $this->getPrimaryPhoneNumber()?->isVerified();
+        }
 
         if (null === $email || !$email->isVerified()) {
             return false;

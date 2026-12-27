@@ -1,0 +1,25 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${LEAD_EMAIL}, ${LEAD_PASSWORD}, ${L}, ${TOLD} (the toast's words as a regex in the account's language), ${MOVEDBY} (the "Moved up by" line as a regex in the account's language, e.g. '.*Moved up by.*'); the harness supplies ${API_URL}.
+# sc-36033: as a waiter on SEC, Next offers the first table in the queue; a lead's Bring forward that changes it shows the toast and "Moved up by"; a move that leaves it as it was shows nothing; Floor carries "Moved up by".
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 30000 }
+- tapOn: { id: service.tab.next }
+- extendedWaitUntil: { visible: { id: next.offer }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-populated
+- runScript: { file: ../scripts/sc36033-act.js, env: { TABLE: 'Table 4', MOVE: forward } }
+- extendedWaitUntil: { visible: { text: '${TOLD}' }, timeout: 5000 }
+- takeScreenshot: next-${L}-waiterNotice
+- extendedWaitUntil: { notVisible: { text: '${TOLD}' }, timeout: 15000 }
+- assertVisible: { text: '${MOVEDBY}' }
+- takeScreenshot: next-${L}-movedUpBy
+- runScript: { file: ../scripts/sc36033-act.js, env: { TABLE: 'Table 10', MOVE: up } }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { text: '${TOLD}' }
+- assertVisible: { id: next.offer }
+- takeScreenshot: next-${L}-waiterSame
+- tapOn: { id: service.tab.floor }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: floor-${L}-movedUpBy

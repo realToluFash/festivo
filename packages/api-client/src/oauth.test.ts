@@ -3,13 +3,14 @@ import { describe, expect, test } from 'vitest';
 import {
   ProviderCancelled,
   ProviderFailed,
-  appleAppLinkOutcome,
+  appLinkOutcome,
   appleName,
   authorizationUrl,
   base64Url,
   callbackParam,
   codeFromCallback,
   exchangeCode,
+  googleIosRedirectUri,
   hex,
 } from './oauth.ts';
 
@@ -128,19 +129,52 @@ describe('the provider flow', () => {
 
 describe("the App Link Apple's form_post comes back by", () => {
   test('carries the one-time handle', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?handle=abc123')).toEqual({
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?handle=abc123')).toEqual({
       handle: 'abc123',
     });
   });
 
   test('says when the person cancelled at Apple', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?error=cancelled')).toEqual({
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?error=cancelled')).toEqual({
       cancelled: true,
     });
   });
 
   test('is nothing else', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app')).toBeNull();
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?error=expired')).toBeNull();
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app')).toBeNull();
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?error=expired')).toBeNull();
+  });
+});
+
+describe("the App Link Google's Confirm it's you on Android comes back by (sc-135116)", () => {
+  test('carries the one-time handle, on the https link or the scheme a test build uses', () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?handle=abc123')).toEqual({
+      handle: 'abc123',
+    });
+    expect(appLinkOutcome('soirely://oauth/google/app?handle=abc123')).toEqual({
+      handle: 'abc123',
+    });
+  });
+
+  test("says Google's Cancel was a cancel", () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?error=cancelled')).toEqual({
+      cancelled: true,
+    });
+  });
+
+  test('is a failure when the attempt had expired', () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?error=expired')).toBeNull();
+  });
+});
+
+describe("the redirect Google's iOS client answers on", () => {
+  test('is the client id reversed into a scheme', () => {
+    expect(googleIosRedirectUri('1234-abcd.apps.googleusercontent.com')).toBe(
+      'com.googleusercontent.apps.1234-abcd:/oauth2redirect/google',
+    );
+  });
+
+  test("is none for the sandbox's client", () => {
+    expect(googleIosRedirectUri('soirely-app')).toBeNull();
   });
 });

@@ -21,13 +21,23 @@ const LINKED = 'soirely.provider.linked';
 const LINKING = 'soirely.provider.linking';
 const RETURNED = 'soirely.provider.returned';
 
-/** Why Security sent the person to a provider: to confirm it is them, or to choose the account to link. */
+/** Why Settings sent the person to a provider: to confirm it is them, or to choose the account to link. */
 export type ReturnPurpose =
   | { kind: 'prove'; then: { action: 'link' | 'unlink'; provider: Provider } }
   | { kind: 'link' }
   | { kind: 'signOutOthers' }
   /** Account's "Make primary" (sc-113): the address that becomes the one signing in. */
-  | { kind: 'makePrimary'; address: string };
+  | { kind: 'makePrimary'; address: string }
+  /** Members' invitation or role change into Owner (sc-18930): what the form held, to send once back. */
+  | {
+      kind: 'makeOwner';
+      roleId: string;
+      to: { email: string; again: string | null } | { member: string };
+    }
+  /** General's Transfer ownership (sc-18959): the organisation, and the member chosen to own it. */
+  | { kind: 'transfer'; organisation: string; owner: string }
+  /** Deleting the account (sc-206806), from Your account or /delete-account. */
+  | { kind: 'deleteAccount' };
 
 /** What Security finds on its return: the provider's code to send on, or that it did not finish. */
 export type ProviderReturn = { provider: Provider; purpose: ReturnPurpose } & (
@@ -72,6 +82,7 @@ function redirectUri(provider: Provider): string {
 export async function startProviderSignIn(
   provider: Provider,
   purpose?: ReturnPurpose,
+  source?: string,
 ): Promise<void> {
   const endpoints = config()[provider];
   if (endpoints == null) throw new ProviderFailed('not configured');
@@ -84,6 +95,14 @@ export async function startProviderSignIn(
   };
   sessionStorage.setItem(attemptKey(provider), JSON.stringify(attempt));
 
+  if (source != null) {
+    try {
+      await api.holdProviderRegistrationSource(provider, attempt.state, source);
+    } catch {
+      // An attribution request must never stop sign-in.
+    }
+  }
+
   browser.leaveFor(
     authorizationUrl(endpoints, {
       redirectUri: redirectUri(provider),
@@ -92,9 +111,7 @@ export async function startProviderSignIn(
       codeChallenge: base64Url(await sha256(attempt.codeVerifier)),
       ...(provider === 'apple'
         ? { scope: 'openid name email', extra: { response_mode: 'form_post' } }
-        : purpose?.kind === 'prove' ||
-            purpose?.kind === 'signOutOthers' ||
-            purpose?.kind === 'makePrimary'
+        : purpose != null && purpose.kind !== 'link'
           ? { extra: REAUTHENTICATE }
           : {}),
     }),
@@ -117,6 +134,7 @@ export async function finishProviderSignIn(
 
   const outcome = await api.signInWithProviderCode(provider, {
     code: codeFromCallback(callbackUrl, attempt.state),
+    state: attempt.state,
     codeVerifier: attempt.codeVerifier,
     redirectUri: redirectUri(provider),
     nonce: attempt.nonce,
@@ -168,19 +186,21 @@ export function keepProviderReturn(provider: Provider, callbackUrl: string): voi
   sessionStorage.setItem(RETURNED, JSON.stringify(kept));
 }
 
-/** Once: what the provider trip brought back, for the Security card whose trip it was to finish. */
-export function takeProviderReturn(
+/** What the provider trip brought back, for the Security card whose trip it was to finish. */
+export function heldProviderReturn(
   kinds: readonly ReturnPurpose['kind'][] = ['prove', 'link'],
 ): ProviderReturn | null {
   const kept = sessionStorage.getItem(RETURNED);
   if (kept == null) return null;
 
   const returned = JSON.parse(kept) as ProviderReturn;
-  if (!kinds.includes(returned.purpose.kind)) return null;
 
+  return kinds.includes(returned.purpose.kind) ? returned : null;
+}
+
+/** The card the trip was for has it: no reload or later visit finishes it again. */
+export function dropProviderReturn(): void {
   sessionStorage.removeItem(RETURNED);
-
-  return returned;
 }
 
 /** The code passed: a provider sign-in it finished may have linked its provider only now. */
@@ -193,9 +213,11 @@ export function codePassed(signedIn: SignedIn): SignedIn {
 }
 
 /** "Google is now linked": the provider to name, once, on the screen the person lands on. */
-export function takeLinkedNotice(): string | null {
-  const linked = sessionStorage.getItem(LINKED);
-  sessionStorage.removeItem(LINKED);
+export function linkedNotice(): string | null {
+  return sessionStorage.getItem(LINKED);
+}
 
-  return linked;
+/** The notice was shown: no later screen or reload shows it again. */
+export function dropLinkedNotice(): void {
+  sessionStorage.removeItem(LINKED);
 }

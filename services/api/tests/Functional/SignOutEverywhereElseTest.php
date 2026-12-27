@@ -58,6 +58,29 @@ final class SignOutEverywhereElseTest extends ApiTestCase
         self::assertCount(1, $listed['sessions']);
     }
 
+    /** The card read the list, then a refresh renewed this device's id before the step finished (sc-23422). */
+    #[Test]
+    public function anIdARefreshHasSinceRenewedStillKeepsThisDevice(): void
+    {
+        $this->account('renewed@example.com');
+        $tokens = Type\shape(['sessionId' => Type\string(), 'refreshToken' => Type\string()], true);
+        $listed = $tokens->coerce($this->call('POST', '/api/auth/login', null, ['email' => 'renewed@example.com', 'password' => self::PASSWORD]));
+        $phone = $this->signIn('renewed@example.com');
+        $refreshed = $this->call('POST', '/api/auth/refresh', null, ['refreshToken' => $listed['refreshToken']]);
+        $renewed = Type\shape(['accessToken' => Type\string(), 'sessionId' => Type\string()], true)->coerce($refreshed);
+        $laptop = ['accessToken' => $renewed['accessToken'], 'sessionId' => $renewed['sessionId']];
+        self::assertNotSame($listed['sessionId'], $laptop['sessionId']);
+
+        $body = $this->call('POST', '/api/auth/sessions/others', $laptop['accessToken'], [
+            'proof' => $this->proved($laptop),
+            'sessionId' => $listed['sessionId'],
+        ]);
+
+        self::assertSame(['signedOut' => 2, 'thisDevice' => false], $body, Json\encode($body));
+        self::assertSame(401, $this->me($phone['accessToken']));
+        self::assertSame(200, $this->me($laptop['accessToken']));
+    }
+
     #[Test]
     public function withoutASessionIdEverySessionEndsTheCallersToo(): void
     {
@@ -148,8 +171,8 @@ final class SignOutEverywhereElseTest extends ApiTestCase
 
         $entries = self::em()->getRepository(AuditEntry::class)->findBy(['action' => 'sessions.signed_out_elsewhere']);
         self::assertCount(1, $entries);
-        self::assertTrue($user->getId()->equals($entries[0]->subjectId()));
-        self::assertSame(['signedOut' => [null, 3]], $entries[0]->changes());
+        self::assertTrue($user->getId()->equals($entries[0]->getSubjectId()));
+        self::assertSame(['signedOut' => [null, 3]], $entries[0]->getChanges());
     }
 
     /** The configured pool is reset between requests, so the budget is held in the test's own storage (see AssistantTest). */
@@ -175,7 +198,7 @@ final class SignOutEverywhereElseTest extends ApiTestCase
 
         self::assertSame(429, $this->statusCode());
         self::assertSame(ErrorCode::TooManyAttempts->type(), $refused['type']);
-        self::assertMatchesRegularExpression('/Try again at \d\d:\d\d\./', Type\string()->coerce($refused['detail'] ?? ''));
+        self::assertMatchesRegularExpression('/Try again at \d\d:\d\d UTC\./', Type\string()->coerce($refused['detail'] ?? ''));
         self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
         self::assertSame(200, $this->me($phone['accessToken']));
     }

@@ -1,9 +1,11 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type RecoveryState } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  cancelRecovery,
   loadRecovery,
   type RecoveryLoading,
+  recoveryCodeLabel,
   recoveryCodeProblems,
   replacedElsewhere,
   startRefusal,
@@ -44,6 +46,13 @@ describe('the two codes of a request to get back in', () => {
     ).toEqual({});
   });
 
+  it('labels the phone code by where it went', () => {
+    expect(recoveryCodeLabel('emailCode', true)).toBe('lostTwoFactor.emailLabel');
+    expect(recoveryCodeLabel('emailCode', false)).toBe('lostTwoFactor.emailLabel');
+    expect(recoveryCodeLabel('phoneCode', true)).toBe('lostTwoFactor.phoneLabelWhatsApp');
+    expect(recoveryCodeLabel('phoneCode', false)).toBe('lostTwoFactor.phoneLabel');
+  });
+
   it('marks only the codes the server says are wrong', () => {
     const wrong = refusal('verification_code_invalid', 422, [{ propertyPath: 'phoneCode' }]);
 
@@ -55,7 +64,7 @@ describe('the two codes of a request to get back in', () => {
   it('tells the reasons "Send the codes" is refused apart', () => {
     expect(startRefusal(refusal('too_many_attempts', 429))).toBe('limited');
     expect(startRefusal(refusal('recovery_nobody_to_approve', 409))).toBe('nobody');
-    expect(startRefusal(refusal('two_factor_challenge_invalid', 401))).toBe('signIn');
+    expect(startRefusal(refusal('two_factor_challenge_invalid', 401))).toBe('timedOut');
     expect(startRefusal(new TypeError('offline'))).toBe('failed');
   });
 });
@@ -125,5 +134,78 @@ describe('what the lost-two-factor screen opens on', () => {
     };
 
     expect(await loadRecovery(loading as unknown as RecoveryLoading)).toEqual({ kind: 'replaced' });
+  });
+
+  it('says the sign-in timed out when its challenge has run out, and nothing when there was none (sc-29961)', async () => {
+    const lapsed = {
+      ...on('challenge', null),
+      opening: vi.fn(async () => {
+        throw refusal('two_factor_challenge_invalid', 401);
+      }),
+    };
+
+    expect(await loadRecovery(lapsed as unknown as RecoveryLoading)).toEqual({ kind: 'timedOut' });
+    expect(await loadRecovery(on(null, null))).toEqual({ kind: 'signIn' });
+  });
+});
+
+describe('cancelling a request to get back in', () => {
+  const cancelled = { status: 'cancelled' } as unknown as RecoveryState;
+  const approved = { status: 'approved' } as unknown as RecoveryState;
+
+  function cancelling(cancel: () => Promise<RecoveryState>, state = vi.fn(async () => approved)) {
+    return { cancel: vi.fn(cancel), state };
+  }
+
+  it('shows the cancelled request', async () => {
+    const on = cancelling(async () => cancelled);
+
+    expect(await cancelRecovery(on)).toEqual({ kind: 'cancelled', state: cancelled });
+    expect(on.state).not.toHaveBeenCalled();
+  });
+
+  it('says it was not cancelled when the network or the server fails', async () => {
+    const offline = cancelling(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const broken = cancelling(async () => {
+      throw refusal('internal_error', 500);
+    });
+
+    expect(await cancelRecovery(offline)).toEqual({ kind: 'notCancelled' });
+    expect(await cancelRecovery(broken)).toEqual({ kind: 'notCancelled' });
+    expect(offline.state).not.toHaveBeenCalled();
+    expect(broken.state).not.toHaveBeenCalled();
+  });
+
+  it('starts again when a newer request took over elsewhere', async () => {
+    const on = cancelling(async () => {
+      throw refusal('recovery_request_replaced', 409);
+    });
+
+    expect(await cancelRecovery(on)).toEqual({ kind: 'replaced' });
+    expect(on.state).not.toHaveBeenCalled();
+  });
+
+  it('shows the answer that arrived first, read again', async () => {
+    const on = cancelling(async () => {
+      throw refusal('recovery_request_closed', 409);
+    });
+
+    expect(await cancelRecovery(on)).toEqual({ kind: 'answered', state: approved });
+    expect(on.state).toHaveBeenCalledOnce();
+  });
+
+  it('says it was not cancelled when the answer that arrived first cannot be read', async () => {
+    const on = cancelling(
+      async () => {
+        throw refusal('recovery_request_closed', 409);
+      },
+      vi.fn(async (): Promise<RecoveryState> => {
+        throw new TypeError('Network request failed');
+      }),
+    );
+
+    expect(await cancelRecovery(on)).toEqual({ kind: 'notCancelled' });
   });
 });

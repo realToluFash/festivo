@@ -25,23 +25,35 @@ npm run test      --workspace @soirely/mobile
 The base URL comes from configuration, never a literal. It is read by
 `app.config.ts` from the environment and bundled:
 
-| Variable                  | What it is                                                  |
-| ------------------------- | ----------------------------------------------------------- |
-| `EXPO_PUBLIC_API_URL`     | Where the API is **from the device**                        |
-| `EXPO_PUBLIC_ENVIRONMENT` | A name, so a support conversation can establish which build |
+| Variable                    | What it is                                                  |
+| --------------------------- | ----------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`       | Where the API is **from the device**                        |
+| `EXPO_PUBLIC_MERCURE_URL`   | Where the Mercure hub is **from the device**                |
+| `EXPO_PUBLIC_ENVIRONMENT`   | A name, so a support conversation can establish which build |
+| `EXPO_PUBLIC_WEB_URL`       | The web's origin: door code links open the app, Terms opens |
+| `EXPO_PUBLIC_PRIVACY_EMAIL` | Where privacy requests go: the API's `PRIVACY_EMAIL`        |
 
-**On a simulator or emulator** nothing needs setting — the fallback is
-`http://localhost:8080`, which reaches the host machine.
+**A colour scheme.** `EXPO_PUBLIC_SCHEME` names one of B Confetti's eight
+schemes from `docs/design/tokens.mjs` (`violet`, `cobalt`, `garden`, `citrus`,
+`berry`, `blacktie`, `sorbet`, `terracotta`), and the whole build takes it.
+Unset or empty, the build draws `defaultScheme` from the same file, violet. Restart Metro with `--clear` after
+changing it, because Expo writes it in when it bundles.
+
+**On a simulator or emulator** nothing needs setting — the fallbacks are
+`http://localhost:8080` and `http://localhost:3000/.well-known/mercure`, which
+reach the host machine.
 
 **On a real device** `localhost` is the phone itself, so it reaches nothing. The
-phone and the computer must be on the same network, and the variable has to be
-the computer's address on it:
+phone and the computer must be on the same network, and the variables have to
+be the computer's address on it:
 
 ```sh
 # macOS — the address on the current Wi-Fi network
 ipconfig getifaddr en0
 
-EXPO_PUBLIC_API_URL=http://192.168.1.50:8080 npm run start --workspace @soirely/mobile
+EXPO_PUBLIC_API_URL=http://192.168.1.50:8080 \
+  EXPO_PUBLIC_MERCURE_URL=http://192.168.1.50:3000/.well-known/mercure \
+  npm run start --workspace @soirely/mobile
 ```
 
 The home screen says out loud when nothing configured the URL, because the
@@ -127,9 +139,10 @@ Resolution is the stored override, then the device, then English. The supported
 set comes from `/locales.json` at the repository root, the same file the API and
 the web client read.
 
-`intl-pluralrules` is imported deliberately: Hermes does not ship a full ICU, so
-without it `_one`/`_other` silently resolves to the key path on device while
-working perfectly in a browser.
+Plural rules come from `@formatjs/intl-pluralrules`, forced in `src/intl.ts`:
+Hermes does not ship a full ICU, so without it `_one`/`_other` silently resolves
+to the key path on device while working perfectly in a browser, and an older
+ICU never picks `_many` for a million in Spanish, French or Portuguese.
 
 ## Tests
 

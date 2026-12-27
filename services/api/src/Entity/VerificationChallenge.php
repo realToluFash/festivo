@@ -10,6 +10,7 @@ use App\Enum\VerificationChannel;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
@@ -19,6 +20,10 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_verification_challenge_phone', columns: ['phone_number_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_email', columns: ['email_address_id'], options: ['where' => '(revoked_at IS NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_phone', columns: ['phone_number_id'], options: ['where' => '(revoked_at IS NULL)'])]
+#[ORM\Index(name: 'idx_verification_challenge_phone_sign_in', columns: ['phone_sign_in_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_phone_sign_in', columns: ['phone_sign_in_id'], options: ['where' => '(revoked_at IS NULL)'])]
+#[ORM\Index(name: 'idx_verification_challenge_cue_text_number', columns: ['cue_text_number_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_cue_text_number', columns: ['cue_text_number_id'], options: ['where' => '(revoked_at IS NULL)'])]
 class VerificationChallenge
 {
     use Timestampable;
@@ -42,6 +47,14 @@ class VerificationChallenge
     #[ORM\ManyToOne(targetEntity: PhoneNumber::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?PhoneNumber $phoneNumber = null;
+
+    #[ORM\ManyToOne(targetEntity: PhoneSignIn::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?PhoneSignIn $phoneSignIn = null;
+
+    #[ORM\ManyToOne(targetEntity: CueTextNumber::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?CueTextNumber $cueTextNumber = null;
 
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $codeHash;
@@ -70,8 +83,12 @@ class VerificationChallenge
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $whatsAppDelivered = false;
 
+    /** WhatsApp said it could not deliver this code, and no text has taken its place (sc-201615). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $whatsAppFailed = false;
+
     public function __construct(
-        EmailAddress|PhoneNumber $subject,
+        EmailAddress|TextableContact $subject,
         string $codeHash,
         DateTimeImmutable $expiresAt,
     ) {
@@ -82,9 +99,15 @@ class VerificationChallenge
         if ($subject instanceof EmailAddress) {
             $this->channel = VerificationChannel::Email;
             $this->emailAddress = $subject;
-        } else {
+        } elseif ($subject instanceof PhoneNumber) {
             $this->channel = VerificationChannel::Phone;
             $this->phoneNumber = $subject;
+        } elseif ($subject instanceof CueTextNumber) {
+            $this->channel = VerificationChannel::Phone;
+            $this->cueTextNumber = $subject;
+        } else {
+            $this->channel = VerificationChannel::Phone;
+            $this->phoneSignIn = Type\instance_of(PhoneSignIn::class)->assert($subject);
         }
     }
 
@@ -106,6 +129,17 @@ class VerificationChallenge
     public function getPhoneNumber(): ?PhoneNumber
     {
         return $this->phoneNumber;
+    }
+
+    public function getPhoneSignIn(): ?PhoneSignIn
+    {
+        return $this->phoneSignIn;
+    }
+
+    /** Where a phone's code goes, whichever of the two it hangs on. */
+    public function getTextable(): ?TextableContact
+    {
+        return $this->phoneNumber ?? $this->phoneSignIn ?? $this->cueTextNumber;
     }
 
     public function getCodeHash(): string
@@ -172,6 +206,24 @@ class VerificationChallenge
         $this->sealedCode = $sealedCode;
     }
 
+    /** Refused as it was sent: the code is on WhatsApp's route with no message behind it, until a text or a new code. */
+    public function refusedByWhatsApp(string $sealedCode): void
+    {
+        $this->route = PhoneCodeRoute::WhatsApp;
+        $this->sealedCode = $sealedCode;
+        $this->whatsAppFailed = true;
+    }
+
+    public function failedOnWhatsApp(): void
+    {
+        $this->whatsAppFailed = !$this->whatsAppDelivered;
+    }
+
+    public function isWhatsAppFailed(): bool
+    {
+        return $this->whatsAppFailed;
+    }
+
     /** By text, for good: the sealed code is no longer needed. */
     public function texted(PhoneCodeRoute $route): void
     {
@@ -179,9 +231,16 @@ class VerificationChallenge
         $this->sealedCode = null;
     }
 
+    /** The provider refused its text for good: the code stays valid and on WhatsApp, and is never texted. */
+    public function textRefused(): void
+    {
+        $this->sealedCode = null;
+    }
+
     public function deliveredByWhatsApp(): void
     {
         $this->whatsAppDelivered = true;
+        $this->whatsAppFailed = false;
     }
 
     /** "Text it to me instead" works for the whole life of a code that is on WhatsApp alone. */
@@ -193,6 +252,6 @@ class VerificationChallenge
     /** The fallback, by contrast, stops once Meta says it arrived. */
     public function fallbackDue(bool $failed, DateTimeImmutable $silentSince): bool
     {
-        return $this->mayBeTexted() && !$this->whatsAppDelivered && ($failed || $this->getCreatedAt() <= $silentSince);
+        return $this->mayBeTexted() && !$this->whatsAppDelivered && ($failed || $this->whatsAppFailed || $this->getCreatedAt() <= $silentSince);
     }
 }

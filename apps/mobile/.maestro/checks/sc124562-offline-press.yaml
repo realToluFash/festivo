@@ -1,0 +1,61 @@
+# sc-124562: preview failed offline has one Try again, the band's; pressed offline it changes nothing; pressed online it fills in.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc124562/compose.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: 'messages.preview'
+- extendedWaitUntil:
+    visible: '.*We could not fill it in for Ada Obi.*'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'offline.band'
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible: '.*Check your connection and try again.*'
+- assertVisible: 'As Ada Obi will see it'
+- assertVisible:
+    id: 'messages.previewAs'
+- assertVisible:
+    id: 'offline.retry'
+- assertNotVisible:
+    id: 'messages.preview.tryAgain'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-product
+- tapOn:
+    id: 'offline.retry'
+- waitForAnimationToEnd:
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'offline.band'
+    timeout: 20000
+- assertVisible: '.*We could not fill it in for Ada Obi.*'
+- assertVisible: 'As Ada Obi will see it'
+- assertNotVisible:
+    id: 'messages.preview.tryAgain'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-pressedOffline-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn:
+    id: 'offline.retry'
+- extendedWaitUntil:
+    visible: '.*Hello Ada Obi, a few things.*'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: 'offline.band'
+    timeout: 15000
+- assertNotVisible: '.*We could not fill it in for Ada Obi.*'
+- assertVisible: 'As Ada Obi will see it'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-pressedBack-product

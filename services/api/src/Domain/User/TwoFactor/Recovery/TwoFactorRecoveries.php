@@ -7,7 +7,9 @@ namespace App\Domain\User\TwoFactor\Recovery;
 use App\Audit\Auditor;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\TokenIssuer;
+use App\Domain\User\TwoFactor\SecondFactors;
 use App\Domain\User\Verification\ContactVerifier;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\EmailAddress;
@@ -21,7 +23,6 @@ use App\Enum\ErrorCode;
 use App\Enum\TwoFactorRecoveryStatus;
 use App\Http\Exception\ApiException;
 use App\Repository\TwoFactorChallengeRepository;
-use App\Repository\TwoFactorFactorRepository;
 use App\Repository\TwoFactorRecoveryRepository;
 use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
@@ -39,10 +40,12 @@ final readonly class TwoFactorRecoveries
 {
     private const int HANDLE_BYTES = 32;
     private const string SUBJECT = 'two_factor_recovery';
+    /** Support's row for Send the codes refused, which has no request to hang on, so it names the account (sc-138902). */
+    private const string START_REFUSED = 'two_factor_recovery.start_refused';
 
     public function __construct(
         private TwoFactorChallengeRepository $twoFactorChallengeRepository,
-        private TwoFactorFactorRepository $twoFactorFactorRepository,
+        private SecondFactors $secondFactors,
         private TwoFactorRecoveryRepository $twoFactorRecoveryRepository,
         private VerificationChallengeRepository $verificationChallengeRepository,
         private VerificationCodeIssuer $verificationCodeIssuer,
@@ -55,6 +58,7 @@ final readonly class TwoFactorRecoveries
         private UserMailer $userMailer,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
     }
 
@@ -63,8 +67,8 @@ final readonly class TwoFactorRecoveries
     {
         $challenge = $this->twoFactorChallengeRepository->findOneByHash(TokenIssuer::hash($challengeToken));
 
-        if (null === $challenge || !$challenge->isOpenAt($this->clock->now()) || null === $this->twoFactorFactorRepository->findActiveFor($challenge->getUser())) {
-            throw new ApiException(ErrorCode::TwoFactorChallengeInvalid, 'Sign in again.');
+        if (null === $challenge || !$challenge->isOpenAt($this->clock->now()) || !$this->secondFactors->isOn($challenge->getUser())) {
+            throw new ApiException(ErrorCode::TwoFactorChallengeInvalid, 'sign_in.again');
         }
 
         return $challenge->getUser();
@@ -96,7 +100,10 @@ final readonly class TwoFactorRecoveries
             $email = $user->getPrimaryEmailAddress();
 
             if ([] === $this->recoveryApprovers->for($user) || null === $email || !$email->isVerified()) {
-                return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'Nobody in your organisation can confirm this. Contact Soirely support.');
+                $this->auditor->record(self::START_REFUSED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
+                $this->entityManager->flush();
+
+                return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'recovery.nobody_to_approve');
             }
 
             $limit = $this->overLimit($user);
@@ -105,14 +112,19 @@ final readonly class TwoFactorRecoveries
                 return $limit;
             }
 
+            $phone = $user->getPrimaryPhoneNumber();
+            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
+            $phone?->forgetCodesByText();
+            $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+            if (null !== $undeliverable) {
+                return $undeliverable;
+            }
+
             foreach ($this->twoFactorRecoveryRepository->findOpenFor($user) as $earlier) {
                 $earlier->close(TwoFactorRecoveryStatus::Replaced, $now);
                 $this->audit('two_factor_recovery.replaced', $earlier, Actor::User, $user);
             }
-
-            $phone = $user->getPrimaryPhoneNumber();
-            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
-            $phone?->forgetCodesByText();
 
             $recovery = new TwoFactorRecovery($user, $email, $phone);
             $this->entityManager->persist($recovery);
@@ -135,10 +147,10 @@ final readonly class TwoFactorRecoveries
     public function find(#[SensitiveParameter] string $handle): TwoFactorRecovery
     {
         $recovery = $this->twoFactorRecoveryRepository->findOneByHandle(TokenIssuer::hash($handle))
-            ?? throw new ApiException(ErrorCode::RecoveryRequestInvalid, 'Start again from the sign-in code screen.');
+            ?? throw new ApiException(ErrorCode::RecoveryRequestInvalid, 'recovery.start_again');
 
         if (TwoFactorRecoveryStatus::Replaced === $recovery->statusAt($this->clock->now())) {
-            throw new ApiException(ErrorCode::RecoveryRequestReplaced, 'A newer request was started on another device. Start again to ask from here.', [], null, [], ['requestStatus' => TwoFactorRecoveryStatus::Replaced->value]);
+            throw new ApiException(ErrorCode::RecoveryRequestReplaced, 'recovery.replaced', [], null, [], ['requestStatus' => TwoFactorRecoveryStatus::Replaced->value]);
         }
 
         return $recovery;
@@ -159,7 +171,14 @@ final readonly class TwoFactorRecoveries
         $left = $this->cooldownSeconds($recovery);
 
         if ($left > 0) {
-            throw new ApiException(ErrorCode::TooManyAttempts, 'Wait before asking for new codes.', [], null, ['Retry-After' => (string) $left]);
+            throw new ApiException(ErrorCode::TooManyAttempts, 'recovery.codes_wait', [], null, ['Retry-After' => (string) $left]);
+        }
+
+        $phone = $recovery->getPhoneNumber();
+        $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+        if (null !== $undeliverable) {
+            throw $undeliverable;
         }
 
         $this->entityManager->wrapInTransaction(function () use ($recovery): void {
@@ -172,7 +191,7 @@ final readonly class TwoFactorRecoveries
     {
         $this->proving($recovery);
         $phone = $recovery->getPhoneNumber()
-            ?? throw new ApiException(ErrorCode::Conflict, 'This request has no phone code.');
+            ?? throw new ApiException(ErrorCode::Conflict, 'recovery.no_phone_code');
 
         $this->phoneCodeDispatch->textInstead($phone);
     }
@@ -194,7 +213,7 @@ final readonly class TwoFactorRecoveries
     {
         $this->proving($recovery);
 
-        $refusal = $this->entityManager->wrapInTransaction(function () use ($recovery, $emailCode, $phoneCode): ?ApiException {
+        $refusal = $this->entityManager->wrapInTransaction(function () use ($recovery, $emailCode, $phoneCode, $userAgent): ?ApiException {
             $this->entityManager->refresh($recovery, LockMode::PESSIMISTIC_WRITE);
 
             $past = $this->pastItsCodes($recovery);
@@ -216,7 +235,7 @@ final readonly class TwoFactorRecoveries
                 $challenge = $this->verificationChallengeRepository->findLiveFor($contact);
 
                 if (null === $challenge) {
-                    return new ApiException(ErrorCode::VerificationCodeExpired, 'Those codes have expired.');
+                    return new ApiException(ErrorCode::VerificationCodeExpired, 'recovery.codes_expired');
                 }
 
                 try {
@@ -227,12 +246,12 @@ final readonly class TwoFactorRecoveries
                         return $e;
                     }
 
-                    $wrong[] = ['propertyPath' => $field, 'message' => 'That code does not match.', 'code' => ErrorCode::VerificationCodeInvalid->value];
+                    $wrong[] = ['propertyPath' => $field, 'message' => 'code.mismatch', 'code' => ErrorCode::VerificationCodeInvalid->value];
                 }
             }
 
             if ([] !== $wrong) {
-                return new ApiException(ErrorCode::VerificationCodeInvalid, 'That code does not match.', $wrong);
+                return new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch', $wrong);
             }
 
             $now = $this->clock->now();
@@ -247,12 +266,13 @@ final readonly class TwoFactorRecoveries
                 $this->audit('two_factor_recovery.nobody_to_approve', $recovery, Actor::System, null);
                 $this->entityManager->flush();
 
-                return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'Nobody in your organisation can confirm this. Contact Soirely support.');
+                return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'recovery.nobody_to_approve');
             }
 
             $recovery->proved($now);
             $this->audit('two_factor_recovery.requested', $recovery, Actor::User, $recovery->getUser());
             $this->entityManager->flush();
+            $this->tellEveryone($recovery, $userAgent);
 
             return null;
         });
@@ -260,15 +280,13 @@ final readonly class TwoFactorRecoveries
         if ($refusal instanceof ApiException) {
             throw $refusal;
         }
-
-        $this->tellEveryone($recovery, $userAgent);
     }
 
     /** "This wasn't you? Cancel the request": whoever is on that screen has the password, so every session ends too. */
     public function cancel(TwoFactorRecovery $recovery): void
     {
         if (!$recovery->statusAt($this->clock->now())->isOpen()) {
-            throw new ApiException(ErrorCode::RecoveryRequestClosed, 'This request has already ended.', [], null, [], ['requestStatus' => $recovery->statusAt($this->clock->now())->value]);
+            throw new ApiException(ErrorCode::RecoveryRequestClosed, 'recovery.closed', [], null, [], ['requestStatus' => $recovery->statusAt($this->clock->now())->value]);
         }
 
         $this->notMe($recovery->getUser());
@@ -341,8 +359,8 @@ final readonly class TwoFactorRecoveries
 
         return match ($status) {
             TwoFactorRecoveryStatus::Proving => null,
-            TwoFactorRecoveryStatus::Waiting => new ApiException(ErrorCode::RecoveryRequestProved, 'This request is already waiting for an answer.', [], null, [], ['requestStatus' => $status->value]),
-            default => new ApiException(ErrorCode::RecoveryRequestClosed, 'This request has already ended.', [], null, [], ['requestStatus' => $status->value]),
+            TwoFactorRecoveryStatus::Waiting => new ApiException(ErrorCode::RecoveryRequestProved, 'recovery.waiting', [], null, [], ['requestStatus' => $status->value]),
+            default => new ApiException(ErrorCode::RecoveryRequestClosed, 'recovery.closed', [], null, [], ['requestStatus' => $status->value]),
         };
     }
 
@@ -355,10 +373,10 @@ final readonly class TwoFactorRecoveries
             return null;
         }
 
-        $locale = $this->userMailer->localeFor($user);
+        $locale = $this->userMailer->answeredFormattingLocale();
 
         return ApiException::tooManyAttemptsUntil(
-            'You can ask 3 times a day.',
+            'limits.recoveries_per_day',
             $started[Iter\count($started) - TwoFactorRecovery::PER_DAY]->modify('+24 hours'),
             fn (DateTimeImmutable $at): string => $this->userMailer->deadline($at, $user, $locale),
         );

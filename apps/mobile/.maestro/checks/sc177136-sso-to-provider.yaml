@@ -1,0 +1,9 @@
+# sc-177136: on a signed-in Single sign-on, taps Test sign-on (or Test again) and waits for the stack's provider page in the browser.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible: '.*signed in as name@example.com.*'
+    timeout: 20000
+- takeScreenshot: provider-page

@@ -60,10 +60,12 @@ final readonly class ContactsController
     #[Route('/api/auth/phones', name: 'auth_phones_add', methods: ['POST'])]
     public function addPhone(Request $request): JsonResponse
     {
-        $body = Input::body($request, Type\shape(['countryCode' => Type\string(), 'number' => Type\string()]));
+        $body = Input::body($request, Type\shape(['countryCode' => Type\string(), 'number' => Type\string(), 'replaces' => Type\optional(Type\nullable(Type\string()))]));
         $phone = $this->phoneNumberParser->parse($body['number'], $body['countryCode']);
 
-        return new JsonResponse(self::phone($this->linkedContacts->addPhone($this->user(), $phone)), Response::HTTP_CREATED);
+        $replaces = $body['replaces'] ?? null;
+
+        return new JsonResponse(self::phone($this->linkedContacts->addPhone($this->user(), $phone, null === $replaces ? null : self::id($replaces))), Response::HTTP_CREATED);
     }
 
     #[Route('/api/auth/phones/{id}/primary', name: 'auth_phones_primary', methods: ['PATCH'])]
@@ -106,13 +108,13 @@ final readonly class ContactsController
 
     private static function id(string $id): Uuid
     {
-        return Uuid::isValid($id) ? Uuid::fromString($id) : throw ApiException::notFound('That is not linked to this account.');
+        return Uuid::isValid($id) ? Uuid::fromString($id) : throw ApiException::notFound('contacts.not_linked');
     }
 
     private function user(): User
     {
         $user = $this->security->getUser();
 
-        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'Please sign in to continue.');
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 }

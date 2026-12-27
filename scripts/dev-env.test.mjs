@@ -11,10 +11,10 @@ import {
   roleOf,
   STACKS,
 } from './dev-env.mjs';
-import { qaConfig, TESTERS } from './qa-env.mjs';
+import { LAN, qaConfig, SHARED_OIDC_PORTS, TESTERS } from './qa-env.mjs';
 
 // Two stacks on one port is a developer's tests reading another stack's database.
-describe('a second developer’s stack', () => {
+describe('a developer’s own stack', () => {
   const config = devConfig(2);
 
   it('is its own compose project, in its own worktree', () => {
@@ -26,14 +26,44 @@ describe('a second developer’s stack', () => {
   });
 
   it('shares no port with development, QA or any other role', () => {
+    // The role and agent QA stacks share a sign-in sandbox (sc-158892): its ports are counted once.
+    const own = (config) =>
+      Object.entries(config.ports)
+        .filter(
+          ([key, port]) => key !== 'OIDC_PORT' || !Object.values(SHARED_OIDC_PORTS).includes(port),
+        )
+        .map(([, port]) => port);
     const ports = [
       ...Object.values(qaConfig(1).ports).map((port) => port - 10000),
-      ...TESTERS.flatMap((tester) => Object.values(qaConfig(tester).ports)),
-      ...Object.keys(STACKS).flatMap((role) => Object.values(roleConfig(role).ports)),
+      ...Object.values(SHARED_OIDC_PORTS),
+      ...TESTERS.flatMap((tester) => own(qaConfig(tester))),
+      ...own(qaConfig(LAN, '192.168.1.40')),
+      ...Object.keys(STACKS).flatMap((role) => own(roleConfig(role))),
     ];
     expect(new Set(ports).size).toBe(ports.length);
     expect(Math.max(...ports)).toBeLessThan(65536);
     expect(config.ports.API_PORT).toBe(48080);
+  });
+
+  it('has developers 3 and 4 at worktrees and ports of their own', () => {
+    expect(devConfig(3).project).toBe('soirely-dev3');
+    expect(devConfig(4).project).toBe('soirely-dev4');
+    expect(developerOf('/Users/x/Projects/soirely-dev4')).toBe(4);
+    expect(devConfig(3).ports.API_PORT).toBe(33080);
+    expect(devConfig(4).ports.API_PORT).toBe(43080);
+    expect(() => devConfig(6)).toThrow(/no developer 6/);
+  });
+
+  it('has developer 5 on the +5300 block, with Mercure off port 8000', () => {
+    expect(devConfig(5).project).toBe('soirely-dev5');
+    expect(developerOf('/Users/x/Projects/soirely-dev5')).toBe(5);
+    expect(devConfig(5).ports).toMatchObject({
+      POSTGRES_PORT: 10732,
+      MERCURE_PORT: 8300,
+      API_PORT: 13380,
+      WEB_PORT: 10473,
+      METRO_PORT: 13381,
+    });
   });
 
   it('refuses a developer it has no stack for', () => {
@@ -71,5 +101,25 @@ describe('the other roles’ stacks', () => {
     expect(rendered).toMatch(/^COMPOSE_PROJECT_NAME=soirely-l10n$/m);
     expect(rendered).toMatch(/^API_PORT=23080$/m);
     expect(rendered).toMatch(/^# The l10n stack/m);
+  });
+
+  it('keeps the Google client secret but not the test account across a rewrite', () => {
+    const previous =
+      'OAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p\n';
+    const rendered = renderDevEnv('API_PORT=8080\n', roleConfig('l10n'), previous);
+    expect(rendered).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(rendered).not.toMatch(/GOOGLE_TEST_ACCOUNT_/);
+  });
+});
+
+describe('a role stack on the machine’s shared services (sc-158892)', () => {
+  it('signs in through the developers’ sandbox and keeps a database of its own', () => {
+    for (const role of Object.keys(STACKS)) {
+      const { ports, overrides } = roleConfig(role);
+      expect(ports.OIDC_PORT).toBe(SHARED_OIDC_PORTS.developers);
+      expect(overrides.SHARED_NETWORK).toBe('soirely-shared-developers');
+      expect(overrides.DATABASE_URL).toContain(`soirely_${role}:`);
+      expect(overrides.DATABASE_URL).toContain(`/soirely_${role}?`);
+    }
   });
 });

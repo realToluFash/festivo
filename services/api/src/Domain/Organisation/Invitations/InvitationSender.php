@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Invitations;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
+use App\Domain\Billing\Interfaces\HardLimitsInterface;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Organisation\Roles\RoleManager;
 use App\Domain\User\EmailAddressNormaliser;
+use App\Domain\User\SignInMethods\RecentProof;
 use App\Domain\User\TokenIssuer;
 use App\Entity\Invitation;
 use App\Entity\Organisation;
@@ -14,23 +18,20 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
-use App\Enum\InvitationDelivery;
 use App\Enum\InvitationStatus;
-use App\Enum\MembershipStatus;
-use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Repository\EmailAddressRepository;
 use App\Repository\InvitationRepository;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Iter;
 use Psl\SecureRandom;
 use Psl\Str;
+use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
-use Throwable;
 
 /** Sending, re-sending and revoking an invitation (sc-67). */
 final readonly class InvitationSender
@@ -42,23 +43,32 @@ final readonly class InvitationSender
         private MembershipRepository $membershipRepository,
         private EmailAddressRepository $emailAddressRepository,
         private RoleManager $roleManager,
+        private RecentProof $recentProof,
         private InvitationMailer $invitationMailer,
-        private AfterResponse $afterResponse,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private HardLimitsInterface $hardLimits,
+        private ClockInterface $clock,
+        private BillingReadOnlyInterface $billingReadOnly,
+        private MessagesStop $messagesStop,
     ) {
     }
 
-    /** Re-inviting an address with one pending replaces its token rather than adding a second row. */
-    public function invite(Organisation $organisation, string $email, Role $role, User $by, ?Request $request = null): Invitation
+    /** Re-inviting an address with one pending replaces its token rather than adding a second row. Into Owner, it asks for `$by`'s recent proof (sc-18930). */
+    public function invite(Organisation $organisation, string $email, Role $role, User $by, ?Request $request = null, #[SensitiveParameter] ?string $proof = null): Invitation
     {
         $address = $this->address($email);
         $this->roleManager->mayGrant($organisation, $by, $role);
+        $this->messagesStop->require($organisation);
+
+        if ($role->isOwner()) {
+            $this->recentProof->require($by, $proof);
+        }
 
         $member = $this->membershipRepository->findOneByAddress($organisation, $address);
 
-        if (null !== $member && Iter\contains([MembershipStatus::Active, MembershipStatus::Suspended], $member->getStatus())) {
+        if (null !== $member && $member->getStatus()->holdsRole()) {
             throw new ApiException(ErrorCode::AlreadyAMember, $this->translator->trans('members.already_a_member_named', [
                 '{email}' => $address,
                 '{organisation}' => $organisation->getName(),
@@ -67,7 +77,23 @@ final readonly class InvitationSender
 
         $token = \bin2hex(SecureRandom\bytes(self::TOKEN_BYTES));
         $expiresAt = new DateTimeImmutable()->modify(Str\format('+%d days', Invitation::LIFETIME_DAYS));
+
+        return $this->entityManager->wrapInTransaction(fn (): Invitation => $this->write($organisation, $address, $role, $by, $token, $expiresAt, $request));
+    }
+
+    private function write(Organisation $organisation, string $address, Role $role, User $by, #[SensitiveParameter] string $token, DateTimeImmutable $expiresAt, ?Request $request): Invitation
+    {
+        $this->billingReadOnly->requireNewWork($organisation);
         $invitation = $this->invitationRepository->findPending($organisation, $address);
+
+        // Only a lapsed one: UnacceptedInvitationEraser may be deleting it, and locking a live one would deadlock with an accept.
+        if (null !== $invitation && $invitation->getExpiresAt() <= $this->clock->now()) {
+            $invitation = $this->invitationRepository->findPending($organisation, $address, LockMode::PESSIMISTIC_WRITE);
+        }
+
+        if (null === $invitation || $invitation->getExpiresAt() <= $this->clock->now()) {
+            $this->hardLimits->requireSeatToInvite($organisation);
+        }
 
         if (null === $invitation) {
             $invitation = new Invitation($organisation, $address, $role, $by, TokenIssuer::hash($token), $expiresAt);
@@ -78,8 +104,6 @@ final readonly class InvitationSender
             $invitation->setRole($role);
             $invitation->setInvitedBy($by);
             $invitation->setOrganisationName($organisation->getName());
-            $invitation->setDelivery(InvitationDelivery::Queued);
-            $invitation->setSentAt(null);
         }
 
         $this->auditor->record('invitation.sent', 'Invitation', $invitation->getId(), Actor::User, $by->getId(), $by->getName(), [
@@ -90,8 +114,7 @@ final readonly class InvitationSender
 
         $held = $this->emailAddressRepository->findOneByAddress($address);
         $recipient = true === $held?->isVerified() ? $held->getUser() : null;
-        $asked = $request?->getLocale();
-        $this->afterResponse->defer(fn () => $this->deliver($invitation, $token, $recipient, $asked));
+        $this->invitationMailer->send($invitation, $token, $recipient, $request?->getLocale());
 
         return $invitation;
     }
@@ -107,22 +130,6 @@ final readonly class InvitationSender
         $this->auditor->record('invitation.revoked', 'Invitation', $invitation->getId(), Actor::User, $by->getId(), $by->getName(), [
             'status' => [InvitationStatus::Pending->value, InvitationStatus::Revoked->value],
         ]);
-        $this->entityManager->flush();
-    }
-
-    private function deliver(Invitation $invitation, #[SensitiveParameter] string $token, ?User $recipient, ?string $asked): void
-    {
-        try {
-            $this->invitationMailer->send($invitation, $token, $recipient, $asked);
-            $invitation->setDelivery(InvitationDelivery::Sent);
-            $invitation->setSentAt(new DateTimeImmutable());
-        } catch (Throwable $e) {
-            $invitation->setDelivery(InvitationDelivery::Failed);
-            $this->entityManager->flush();
-
-            throw $e;
-        }
-
         $this->entityManager->flush();
     }
 

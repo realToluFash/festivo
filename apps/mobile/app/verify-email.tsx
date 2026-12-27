@@ -7,38 +7,212 @@ import {
 import { cleanCode, codeProblem } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
+import { nextAfterRegistration } from '../src/challenge.ts';
 import { AuthFrame, AuthHeading } from '../src/components/AuthFrame.tsx';
 import {
   BackToAccount,
   BackToAccountButton,
   RemoveInAccount,
 } from '../src/components/BackToAccount.tsx';
-import { Footnote, PrimaryButton } from '../src/components/Buttons.tsx';
 import { CodeForm } from '../src/components/CodeForm.tsx';
-import { OnboardingSteps } from '../src/components/OnboardingSteps.tsx';
-import { type CodeStatus, codeRefusal, openingStatus, retryAfter } from '../src/kit/code.ts';
+import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
+import { codeRefusal, openingStatus, retryAfter } from '../src/kit/code.ts';
 import { useFormChecks } from '../src/kit/formChecks.ts';
-import { type Landing, landingFor } from '../src/landing.ts';
+import { type Landing } from '../src/landing.ts';
 import { dropRegistration, heldRegistration } from '../src/pendingRegistration.ts';
-import { rereadAccount } from '../src/signedIn.ts';
+import { timedOutRoute } from '../src/resumeSignUp.ts';
+import { rereadAccount, signOutHere } from '../src/signedIn.ts';
+import { CodeStep, type CodeStepStatus, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
+import { isSignupClosed, replaceWithClosedSignup } from '../src/signupClosed.ts';
+import { signInOver } from '../src/steps/signInOver.ts';
+import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { useCodeCheck } from '../src/steps/useCodeCheck.ts';
+import { useCountdown } from '../src/steps/useCountdown.ts';
 
-type Status = CodeStatus | { kind: 'verified' };
-
-/** "Check your email": for a sign-up, by its registration handle; for an older unverified account, by its session. */
+/** "Check your email": a new account's step, or an address added from Settings > Account (sc-113), by its id. */
 export default function VerifyEmail() {
-  const { t } = useTranslation();
-  // An address added from Settings > Account (sc-113), by its id: verified here, then back there.
   const alternative = useLocalSearchParams<{ address?: string }>().address;
-  const [pending, setPending] = useState<PendingRegistration | null>(null);
-  const [next, setNext] = useState<Landing>('/');
-  const [status, setStatus] = useState<Status>({ kind: 'entering' });
-  const [cooldown, setCooldown] = useState(0);
+
+  return alternative == null ? <SignUpCode /> : <AddedAddress alternative={alternative} />;
+}
+
+/** The second of four steps: by the sign-up's registration handle, or, for an older unverified account, by its session. */
+function SignUpCode() {
+  const { t } = useTranslation();
+  // Undefined while it is read; null for an account that is signed in, with no handle.
+  const [pending, setPending] = useState<PendingRegistration | null | undefined>(undefined);
+  const [status, setStatus] = useState<CodeStepStatus>({ kind: 'entering' });
+  const { left: cooldown, restart: setCooldown } = useCountdown(0);
   const [address, setAddress] = useState('');
-  const codeInput = useRef<TextInput>(null);
+
+  useEffect(() => {
+    let live = true;
+
+    function opened({ cooldownSeconds, codeState }: CodeOpening): void {
+      setCooldown(cooldownSeconds);
+      setStatus((now) => (now.kind === 'verified' ? now : openingStatus(now, codeState)));
+    }
+
+    void (async () => {
+      const held = await heldRegistration();
+
+      if (held != null) {
+        if (!live) return;
+        setPending(held);
+        setAddress(held.email);
+        try {
+          const opening = await api.registrationOpening(held.registration);
+          if (live) opened(opening);
+        } catch (error) {
+          if (live && isSignupClosed(error)) await replaceWithClosedSignup(true);
+        }
+
+        return;
+      }
+
+      try {
+        const account = await api.me();
+        if (!live) return;
+
+        setPending(null);
+        setAddress(account.emailAddresses.find((one) => one.primary)?.address ?? '');
+
+        // The email is proved even while a phone is still waiting for its code.
+        if (awaiting(account) !== 'email') {
+          router.replace('/');
+          return;
+        }
+
+        // Started by whichever send came last, the registration email included.
+        const opening = await api.verificationOpening();
+        if (live) opened(opening);
+      } catch {
+        if (!live) return;
+        signInOver(router.canGoBack());
+        router.replace('/sign-in');
+      }
+    })();
+
+    return () => {
+      live = false;
+    };
+  }, [setCooldown]);
+
+  /** Back to Create your account, the address there to fix: "Not your address?" folded into Back. */
+  async function fixAddress(): Promise<void> {
+    await dropRegistration();
+    if (router.canGoBack()) router.back();
+    else router.replace({ pathname: '/register', params: { email: address } });
+  }
+
+  /** The hold ran out: Create your account says so, keeping what it can (sc-29923). */
+  async function timedOut(): Promise<void> {
+    await dropRegistration();
+    router.dismissTo(timedOutRoute(address));
+  }
+
+  async function verify(code: string): Promise<void> {
+    keysStayDown();
+    setStatus({ kind: 'verifying' });
+
+    try {
+      let next: Landing | `/join/${string}` = '/';
+      if (pending == null) {
+        await api.verifyEmail(code);
+      } else {
+        const { account } = await api.confirmRegistration(pending.registration, code);
+        await dropRegistration();
+        next = await nextAfterRegistration(account);
+      }
+      setStatus({ kind: 'verified' });
+      setTimeout(() => router.replace(next), NEXT_STEP_MS);
+    } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
+      if (error instanceof ApiError && error.is('registration_expired')) {
+        await timedOut();
+        return;
+      }
+
+      setStatus(codeRefusal(error));
+    }
+  }
+
+  async function resend(): Promise<void> {
+    keysStayDown();
+    try {
+      setCooldown(
+        await (pending == null
+          ? api.resendVerification()
+          : api.resendRegistrationCode(pending.registration)),
+      );
+      setStatus({ kind: 'entering' });
+    } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup(true);
+        return;
+      }
+
+      if (error instanceof ApiError && error.is('registration_expired')) {
+        await timedOut();
+        return;
+      }
+
+      const seconds = retryAfter(error);
+      if (seconds == null) {
+        setStatus({ kind: 'failed' });
+        return;
+      }
+
+      setCooldown(seconds);
+      setStatus({ kind: 'entering' });
+    }
+  }
+
+  if (pending === undefined) return null;
+
+  const done = status.kind === 'verified';
+
+  return (
+    <StepScreen
+      nav={
+        <NavBar
+          left={pending == null ? { label: t('steps.signOut'), onPress: signOutHere } : 'back'}
+          onLeft={() => void fixAddress()}
+          step={[done ? 2.5 : 2, 4]}
+          testID="verifyEmail"
+        />
+      }
+    >
+      <CodeStep
+        copy="verifyEmail"
+        title={t('verifyEmail.title')}
+        intro={t('steps.emailIntro', { address })}
+        wrong={t('verifyEmail.wrong')}
+        status={status}
+        cooldown={cooldown}
+        onCode={(code) => void verify(code)}
+        onResend={() => void resend()}
+        testID="verifyEmail"
+      />
+    </StepScreen>
+  );
+}
+
+/** Verified here, then back to Account. */
+function AddedAddress({ alternative }: { alternative: string }) {
+  const { t } = useTranslation();
+  const check = useCodeCheck('email', alternative);
+  const { status, setStatus, cooldown } = check;
+  const [address, setAddress] = useState('');
+  const codeInput = useRef<TextInputInstance>(null);
   const checks = useFormChecks(
     ['code'] as const,
     (_field, value) => {
@@ -48,152 +222,40 @@ export default function VerifyEmail() {
 
       return problem === 'blank' ? t('verifyEmail.codeBlank') : t('verifyEmail.codeShort');
     },
-    () => codeInput.current?.focus(),
+    () => focusChecked(codeInput),
   );
-
-  /** A spent code opens on its banner, so the screen never invites a try it knows is refused. */
-  function opened({ cooldownSeconds, codeState }: CodeOpening): void {
-    setCooldown(cooldownSeconds);
-    setStatus((now) => (now.kind === 'verified' ? now : openingStatus(now, codeState)));
-  }
 
   useEffect(() => {
     let live = true;
 
     void (async () => {
-      const held = alternative == null ? await heldRegistration() : null;
-
-      if (alternative != null) {
-        const account = await api.me().catch(() => null);
-        const added = account?.emailAddresses.find((one) => one.id === alternative);
-        if (!live) return;
-        if (added == null) {
-          router.replace('/settings/account');
-          return;
-        }
-
-        setAddress(added.address);
-        if (added.verified) setStatus({ kind: 'verified' });
-        const opening = await api.verificationOpening(alternative).catch(() => null);
-        if (live && opening != null) opened(opening);
-
+      const account = await api.me().catch(() => null);
+      const added = account?.emailAddresses.find((one) => one.id === alternative);
+      if (!live) return;
+      if (added == null) {
+        router.replace('/settings/account');
         return;
       }
 
-      if (held != null) {
-        if (!live) return;
-        setPending(held);
-        setAddress(held.email);
-        const opening = await api.registrationOpening(held.registration).catch(() => null);
-        if (live && opening != null) opened(opening);
-
-        return;
-      }
-
-      try {
-        const account = await api.me();
-        if (!live) return;
-
-        setAddress(account.emailAddresses.find((one) => one.primary)?.address ?? '');
-
-        // The email is proved even while a phone is still waiting for its code.
-        if (awaiting(account) !== 'email') {
-          setStatus({ kind: 'verified' });
-
-          return;
-        }
-
-        // Started by whichever send came last, the registration email included.
-        const opening = await api.verificationOpening();
-
-        if (live) opened(opening);
-      } catch {
-        if (live) setAddress('');
-      }
+      setAddress(added.address);
+      if (added.verified) setStatus({ kind: 'verified' });
     })();
 
     return () => {
       live = false;
     };
-  }, [alternative]);
+  }, [alternative, setStatus]);
 
-  /** The handle has run out, or was used: the sign-up starts again. */
-  async function startAgain(): Promise<void> {
-    await dropRegistration();
-    router.replace('/register');
-  }
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-
-    const tick = setTimeout(() => setCooldown((left) => left - 1), 1000);
-
-    return () => clearTimeout(tick);
-  }, [cooldown]);
-
-  async function verify(typed: string): Promise<void> {
+  async function verify(typed: string, sendingSaid: () => Promise<void>): Promise<void> {
     // Neither an empty code nor a short one is sent, so neither costs an attempt.
     if (!checks.passes({ code: typed })) return;
 
+    keysStayDown();
     setStatus({ kind: 'verifying' });
 
-    try {
-      if (pending == null) {
-        await api.verifyEmail(cleanCode(typed), alternative);
-        // Account, under this screen, shows the row verified however it is reached.
-        if (alternative != null) void rereadAccount().catch(() => {});
-      } else {
-        const { account } = await api.confirmRegistration(pending.registration, cleanCode(typed));
-        await dropRegistration();
-        setNext(landingFor(awaiting(account)));
-      }
-      setStatus({ kind: 'verified' });
-    } catch (error) {
-      if (error instanceof ApiError && error.is('registration_expired')) {
-        await startAgain();
-        return;
-      }
-
-      setStatus(codeRefusal(error));
-    }
-  }
-
-  async function resend(): Promise<void> {
-    try {
-      setCooldown(
-        await (pending == null
-          ? api.resendVerification(alternative)
-          : api.resendRegistrationCode(pending.registration)),
-      );
-      setStatus({ kind: 'entering' });
-    } catch (error) {
-      if (error instanceof ApiError && error.is('registration_expired')) {
-        await startAgain();
-        return;
-      }
-
-      const seconds = retryAfter(error);
-
-      if (seconds == null) {
-        setStatus({ kind: 'failed' });
-
-        return;
-      }
-
-      setCooldown(seconds);
-      setStatus({ kind: 'entering' });
-    }
-  }
-
-  /** "Not your address?": a sign-up starts again; an older account signs out. */
-  async function wrongAddress(): Promise<void> {
-    if (pending != null) {
-      await startAgain();
-      return;
-    }
-
-    await api.signOut();
-    router.replace('/sign-in');
+    const checked = await check.verify(cleanCode(typed), sendingSaid);
+    // Account, under this screen, shows the row verified however it is reached.
+    if (checked.verified) void rereadAccount().catch(() => {});
   }
 
   const done = status.kind === 'verified';
@@ -203,56 +265,36 @@ export default function VerifyEmail() {
       atFoot={done}
       saying={
         <>
-          {alternative == null ? (
-            <OnboardingSteps at={done ? 'verified' : 'verifying'} />
-          ) : (
-            !done && <BackToAccount />
-          )}
+          {!done && <BackToAccount />}
           <AuthHeading
             done={done}
             title={done ? t('verifyEmail.doneTitle') : t('verifyEmail.title')}
             intro={
-              !done
-                ? t('verifyEmail.intro', { address })
-                : alternative == null
-                  ? t('verifyEmail.doneBody', { address })
-                  : t('verifyEmail.doneBodyAlternative', { address })
+              done
+                ? t('verifyEmail.doneBodyAlternative', { address })
+                : t('verifyEmail.intro', { address })
             }
+            answer={status.kind === 'verified' && status.tapped === true ? status : undefined}
           />
         </>
       }
     >
-      {status.kind === 'verified' && alternative != null ? (
+      {status.kind === 'verified' ? (
         <BackToAccountButton verified={alternative} />
-      ) : status.kind === 'verified' ? (
-        <PrimaryButton
-          label={t('verifyEmail.continue')}
-          onPress={() => router.replace(next)}
-          testID="verifyEmail.continue"
-        />
       ) : (
         <CodeForm
           copy="verifyEmail"
           status={status}
           cooldown={cooldown}
           error={checks.errors.code ?? (status.kind === 'wrong' ? t('verifyEmail.wrong') : null)}
+          errorAttempt={checks.errors.code != null ? checks.attempt : undefined}
           onTyped={(code) => checks.edited('code', code)}
           onLeft={(code) => checks.left('code', code)}
           inputRef={codeInput}
-          onVerify={(code) => void verify(code)}
-          onResend={() => void resend()}
+          onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
+          onResend={() => void check.resend()}
         >
-          {alternative == null ? (
-            <Footnote
-              question={t('verifyEmail.wrongAddress')}
-              action={pending != null ? t('verifyEmail.registerAgain') : t('verifyEmail.signOut')}
-              onPress={() => void wrongAddress()}
-              {...(pending != null ? {} : { after: t('verifyEmail.wrongAddressBody') })}
-              testID="verifyEmail.signOut"
-            />
-          ) : (
-            <RemoveInAccount kind="email" />
-          )}
+          <RemoveInAccount kind="email" />
         </CodeForm>
       )}
     </AuthFrame>

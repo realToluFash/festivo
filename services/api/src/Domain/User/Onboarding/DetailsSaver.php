@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\User\Onboarding;
 
 use App\Domain\Organisation\DomainJoining\JoinRequester;
+use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\OrganisationRules;
+use App\Domain\User\AccountName;
 use App\Domain\User\Phone\PhoneNumberParser;
 use App\Domain\User\Phone\PrimaryPhoneSetter;
 use App\Entity\PhoneNumber;
@@ -20,7 +23,7 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The details screen's save: the person's name and optional mobile, and for an account in none, the organisation it founds or asks to join (sc-561). */
+/** The details screen's save: the person's name and optional mobile, and for an account in none, the organisation it founds or asks to join (sc-561), which a managed one may leave out (sc-563). */
 final readonly class DetailsSaver
 {
     /** The organisation fields "A few details" shows; a refusal reports no other. */
@@ -35,6 +38,9 @@ final readonly class DetailsSaver
         private OrganisationRepository $organisationRepository,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private AccountName $accountName,
+        private ManagedAccounts $managedAccounts,
+        private OrganisationRules $organisationRules,
     ) {
     }
 
@@ -48,30 +54,34 @@ final readonly class DetailsSaver
         ?string $phoneCountryCode = null,
         ?string $phoneNumber = null,
         ?string $askToJoin = null,
+        ?string $termsAccepted = null,
     ): ?PhoneNumber {
-        $violations = [];
         $trimmed = Str\trim($name);
+        $violations = $this->accountName->violations($trimmed);
         $phone = null;
-
-        if ('' === $trimmed) {
-            $violations[] = [
-                'propertyPath' => 'name',
-                'message' => $this->translator->trans('validation.name_required'),
-                'code' => ErrorCode::ValidationFailed->value,
-            ];
-        }
+        $termsRefusal = null;
 
         $needsOrganisation = $this->accountCompleteness->needsOrganisation($user);
         $asking = $needsOrganisation ? $askToJoin : null;
 
-        if ($needsOrganisation && null === $asking) {
+        // A managed account may found none (sc-563), so it completes with none; a name sent for one is still refused.
+        $foundsNone = '' === Str\trim($organisationName ?? '') && null !== $this->managedAccounts->managing($user);
+
+        $notSold = $needsOrganisation && null === $asking && !$foundsNone ? $this->organisationRules->notSold($countryCode ?? '') : null;
+
+        if (null !== $notSold) {
+            $violations[] = $notSold;
+        } elseif ($needsOrganisation && null === $asking && !$foundsNone) {
             try {
-                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '');
+                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);
             } catch (ApiException $e) {
+                // Kept until the fields are checked, this screen's own included: they come first (sc-158263).
+                $termsRefusal = ErrorCode::TermsNotAccepted === $e->errorCode ? $e : null;
+
                 // Only the fields this screen has: currency and timezone are derived, so nobody could fix them here.
                 $shown = Vec\filter(Vec\map($e->violations, self::onThisScreen(...)), static fn (array $v): bool => Iter\contains(self::SCREEN_FIELDS, $v['propertyPath']));
 
-                $violations = [] === $shown ? throw $e : [...$violations, ...$shown];
+                $violations = [] === $shown && null === $termsRefusal ? throw $e : [...$violations, ...$shown];
             }
         }
 
@@ -86,6 +96,12 @@ final readonly class DetailsSaver
         if ([] !== $violations) {
             throw ApiException::validation($violations);
         }
+
+        if (null !== $termsRefusal) {
+            throw $termsRefusal;
+        }
+
+        $this->primaryPhoneSetter->check($user, $phone);
 
         // Asking runs the same checks as Save, and is refused before anything is written.
         if (null !== $asking) {
@@ -103,9 +119,9 @@ final readonly class DetailsSaver
     }
 
     /**
-     * @param array{propertyPath: string, message: string, code: string} $violation
+     * @param array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>} $violation
      *
-     * @return array{propertyPath: string, message: string, code: string}
+     * @return array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>}
      */
     private static function phoneOnThisScreen(array $violation): array
     {
@@ -115,9 +131,9 @@ final readonly class DetailsSaver
     }
 
     /**
-     * @param array{propertyPath: string, message: string, code: string} $violation
+     * @param array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>} $violation
      *
-     * @return array{propertyPath: string, message: string, code: string}
+     * @return array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>}
      */
     private static function onThisScreen(array $violation): array
     {

@@ -1,230 +1,269 @@
-import type { SignInRuleChange, SignInRulesPage } from '@soirely/api-client';
-import { formatDay, formatTimeOfDay, roleName } from '@soirely/domain';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import type { SignInRulesPage, SingleSignOnPage } from '@soirely/api-client';
+import { roleName, ssoLiveOf } from '@soirely/domain';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
-import { AppFrame, bodyEdges } from '../../src/components/AppFrame.tsx';
-import { SecondaryButton } from '../../src/components/Buttons.tsx';
-import { Notice } from '../../src/components/Notice.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { bodyEdges } from '../../src/components/bodyEdges.ts';
+import { LIST_GAP, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
+import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
-import { SettingsSplit, backToSettings } from '../../src/components/SettingsList.tsx';
-import { Text } from '../../src/components/Text.tsx';
-import { cardFrame } from '../../src/components/cardFrame.ts';
-import { currentLocale } from '../../src/i18n/index.ts';
-import { limitFromElsewhere, ruleValue } from '../../src/kit/signInRules.ts';
-import { type LayoutKind, useLayout } from '../../src/layout/useLayout.ts';
-import { markRulesSeen } from '../../src/signInRulesSeen.ts';
-import { useSignedIn } from '../../src/signedIn.ts';
-import { tokens } from '../../src/theme/tokens.ts';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
+import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
+import { StandChanges, StandRules } from '../../src/components/SignInRulesStand.tsx';
+import { SingleSignOnRow } from '../../src/components/SingleSignOnRow.tsx';
+import {
+  CardSays,
+  FailedBlock,
+  LoadingBlock,
+  OnCard,
+  Section,
+  SummaryCard,
+} from '../../src/components/Summary.tsx';
+import { type TextHandle } from '../../src/components/Text.tsx';
+import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
+import { useOffline } from '../../src/offline.ts';
+import { dateLocale, useShownLanguage } from '../../src/i18n/index.ts';
+import { SECTION_HREF } from '../../src/kit/appNav.ts';
+import { limitFromElsewhere } from '../../src/kit/signInRules.ts';
+import {
+  changeRows,
+  managedAreas,
+  ruleLabel,
+  rulesCard,
+  type StandRules as Rules,
+  type StandViewer,
+  standFoot,
+  whereYouStand,
+} from '../../src/kit/whereYouStand.ts';
+import { type LayoutKind, settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
+import { PROVIDER_NAMES } from '../../src/providerSignIn.ts';
+import { markRulesSeen, useRulesSeen } from '../../src/signInRulesSeen.ts';
+import { rereadOrganisations, useSignedIn } from '../../src/signedIn.ts';
 
-type Load = { kind: 'loading' } | { kind: 'loaded'; page: SignInRulesPage } | { kind: 'failed' };
+/** `tapped` when it answers Try again, so focus moves to it (sc-11173). */
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'loaded'; page: SignInRulesPage; tapped: boolean }
+  | { kind: 'failed'; tapped: boolean };
 
-/** Settings > Sign-in rules, `PolicySignIn-*` state `policy_changes`: what changed, then what holds (sc-69). */
-export default function SignInRules() {
+/** While the pill names a paused organisation, its row opens the paused page, and nothing of the organisation is read (sc-86077). */
+export default function SignInRulesRoute() {
+  const { pausedIn } = useSignedIn();
+
+  return pausedIn == null ? <SignInRules /> : <PausedSettingsSection open="signInRules" />;
+}
+
+/** Settings > Sign-in rules as its demo draws it (sc-30412): where you stand on each rule, then what changed. */
+function SignInRules() {
   const { t } = useTranslation();
+  const backToSettings = useBackToSettings();
   const { kind } = useLayout();
-  const { organisation } = useSignedIn();
+  const { account, organisation } = useSignedIn();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const phone = kind === 'phone';
+  const alone = !settingsListBeside(kind);
   const organisationId = organisation?.id;
+  const language = useShownLanguage();
+  const loadedFor = useRef<string | null>(null);
+  const retried = useRef(false);
+  const heading = useRef<TextHandle>(null);
+  const [refresh, setRefresh] = useState(0);
+  const { watch, stale, refreshing } = useOffline({
+    loaded: load.kind === 'loaded',
+    reload: () => setRefresh((n) => n + 1),
+    focusTitle: () => moveScreenReaderFocus(heading.current),
+  });
+  // What this device had shown before the page opened, since opening it counts as seeing the change.
+  const seenNow = useRulesSeen(organisationId ?? '');
+  const [seenBefore, setSeenBefore] = useState<{ id: string; at: string | null } | null>(null);
+
+  if (organisationId != null && seenNow !== undefined && seenBefore?.id !== organisationId)
+    setSeenBefore({ id: organisationId, at: seenNow });
 
   useEffect(() => {
     if (organisationId == null) return;
     let live = true;
+    const askedAgain = loadedFor.current === organisationId;
+    const tapped = retried.current;
+    retried.current = false;
 
-    api.signInRules(organisationId).then(
-      (page) => live && setLoad({ kind: 'loaded', page }),
-      () => live && setLoad({ kind: 'failed' }),
+    watch(api.signInRules(organisationId)).then(
+      (page) => {
+        if (!live) return;
+        loadedFor.current = organisationId;
+        setLoad({ kind: 'loaded', page, tapped });
+      },
+      () =>
+        live &&
+        setLoad((before) =>
+          askedAgain && before.kind === 'loaded' ? before : { kind: 'failed', tapped },
+        ),
     );
 
     return () => {
       live = false;
     };
-  }, [organisationId, attempt]);
+  }, [organisationId, attempt, refresh, language, watch]);
 
   useEffect(() => {
-    if (organisation != null) markRulesSeen(organisation);
-  }, [organisation]);
+    if (organisation != null && seenBefore?.id === organisation.id) markRulesSeen(organisation);
+  }, [organisation, seenBefore]);
 
-  const title =
-    organisation == null
-      ? t('settings.signInRules')
-      : t('signInRules.readTitle', { organisation: organisation.name });
-  const elsewhere =
-    load.kind === 'loaded' && organisationId != null
-      ? limitFromElsewhere(load.page.inactivityLimit, organisationId)
-      : null;
+  // Wherever the page stands alone the frame's title is its heading, so Try again's answer lands there.
+  useEffect(() => {
+    if (alone && load.kind === 'loaded' && load.tapped) moveScreenReaderFocus(heading.current);
+  }, [alone, load]);
+
+  const manages = organisation?.permissions.includes('organisation.manage') === true;
+  const [sso, setSso] = useState<SingleSignOnPage | null>(null);
+
+  useEffect(() => {
+    if (organisationId == null || !manages) return;
+    let live = true;
+
+    // The rules stand on their own: without this answer the page only lacks the single sign-on section.
+    api.singleSignOn(organisationId).then(
+      (page) => {
+        if (live) setSso(page);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [organisationId, manages, attempt, refresh]);
+
+  const title = t('settings.signInRules');
+  const titleRefresh =
+    load.kind === 'loaded' && organisation != null
+      ? { visible: refreshing, testID: 'signInRules.refreshing' }
+      : undefined;
+  const locale = dateLocale();
+  const now = new Date();
+
+  const body = (() => {
+    if (load.kind === 'loading' || organisation == null)
+      return <LoadingBlock words={t('signInRules.loading')} />;
+    if (load.kind === 'failed')
+      return (
+        <FailedBlock
+          title={t('signInRules.stand.loadFailedTitle')}
+          line={t('signInRules.stand.loadFailedLine')}
+          onRetry={() => {
+            void rereadOrganisations();
+            retried.current = true;
+            setLoad({ kind: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+          testID="signInRules.retry"
+        />
+      );
+
+    const { page } = load;
+    const held = [...organisation.permissions, ...organisation.withheldUntilTwoFactor];
+    const linked = account?.providers[0]?.provider;
+    const rules: Rules = {
+      providerOnly: page.providerOnly,
+      inactivityTimeoutDays: page.inactivityTimeoutDays,
+      administratorsNeedTwoFactor: page.administratorsNeedTwoFactor,
+      everyoneNeedsTwoFactor: page.everyoneNeedsTwoFactor,
+      twoFactorDeadline: page.twoFactorDeadline?.at ?? null,
+      elsewhere: limitFromElsewhere(page.inactivityLimit, organisation.id),
+      ownTwoFactor: page.ownTwoFactor,
+    };
+    const viewer: StandViewer = {
+      organisation: organisation.name,
+      role: roleName(t, organisation.role),
+      manages: managedAreas(held),
+      setsRules: held.includes('organisation.manage'),
+      linked: page.ownProvider && linked != null ? PROVIDER_NAMES[linked] : null,
+    };
+    const exempt = rules.everyoneNeedsTwoFactor && sso != null && ssoLiveOf(sso) != null;
+    const rows = whereYouStand(t, rules, viewer, locale, now).map((row) =>
+      exempt && row.key === 'twoFactor' ? { ...row, line: `${row.line}\n${t('sso.exempt')}` } : row,
+    );
+    const card = rulesCard(t, rows, viewer);
+
+    return (
+      <>
+        <SummaryCard
+          size={kind === 'tabletPortrait' ? 'wide' : 'page'}
+          height={card.step == null ? 170 : 210}
+          step={
+            card.step == null
+              ? null
+              : {
+                  label: card.step.label,
+                  onPress: () => router.push(SECTION_HREF.security),
+                  testID: 'signInRules.step',
+                }
+          }
+          testID="signInRules.card"
+        >
+          <CardSays text={card.says} size={kind === 'tabletLandscape' ? 26 : 24} heading />
+          <OnCard text={card.line} />
+        </SummaryCard>
+        <Section title={t('signInRules.stand.whereTitle')} foot={standFoot(t, rules)}>
+          <StandRules rules={rows.map((rule) => ({ ...rule, label: ruleLabel(t, rule) }))} />
+        </Section>
+        {sso != null && <SingleSignOnRow page={sso} organisation={organisation} />}
+        <Section
+          title={t('signInRules.stand.changedTitle')}
+          foot={
+            viewer.setsRules
+              ? undefined
+              : t('signInRules.askOwner', { organisation: organisation.name })
+          }
+        >
+          <StandChanges
+            changes={changeRows(t, page.changes, seenBefore?.at ?? null, locale, now)}
+            none={{
+              title: t('signInRules.stand.noChangesTitle'),
+              line: t('signInRules.stand.noChangesLine'),
+            }}
+            newWord={t('signInRules.stand.new')}
+          />
+        </Section>
+      </>
+    );
+  })();
 
   return (
     <AppFrame
       current="settings"
-      title={phone ? t('settings.signInRules') : t('settings.title')}
-      back={phone ? backToSettings(t('settings.title')) : undefined}
+      top="scrolls"
+      listUnderTabs
+      offline={stale}
+      titleRefresh={alone ? titleRefresh : undefined}
+      title={alone ? title : t('settings.title')}
+      titleRef={alone ? heading : undefined}
+      back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="signInRules">
         <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
-          <Text
-            size={
-              kind === 'tabletLandscape' ? tokens.typeTitlePage.size : tokens.typeTitlePhone.size
-            }
-            weight="bold"
-            accessibilityRole="header"
-          >
-            {title}
-          </Text>
-          <Text size={tokens.typeBodyPhone.size} style={styles.intro}>
-            {t('signInRules.readIntro')}
-          </Text>
-
-          {load.kind === 'loading' && <Text muted>{t('signInRules.loading')}</Text>}
-
-          {load.kind === 'failed' && (
-            <View style={styles.cards}>
-              <Notice
-                tone="broken"
-                mark={tokens.marks.broken.glyph}
-                body={t('signInRules.failedLoad')}
-              />
-              <SecondaryButton
-                label={t('signInRules.retry')}
-                onPress={() => {
-                  setLoad({ kind: 'loading' });
-                  setAttempt((n) => n + 1);
-                }}
-                testID="signInRules.retry"
-              />
-            </View>
+          {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
+          {!alone && (
+            <SettingsPaneTitle
+              ref={heading}
+              refresh={titleRefresh}
+              answer={load.kind === 'loaded' && load.tapped ? load : undefined}
+            >
+              {title}
+            </SettingsPaneTitle>
           )}
-
-          {load.kind === 'loaded' && organisation != null && (
-            <View style={styles.cards}>
-              {elsewhere != null && (
-                <Notice
-                  tone="quiet"
-                  mark={tokens.marks.info.glyph}
-                  body={t('signInRules.limitApplies', {
-                    count: elsewhere.days,
-                    organisation: elsewhere.organisation,
-                  })}
-                />
-              )}
-              <Changes kind={kind} changes={load.page.changes} />
-              <View style={[cardFrame(kind), styles.section]}>
-                <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
-                  {t('signInRules.inForceTitle')}
-                </Text>
-                <Rule
-                  label={t('signInRules.methodTitle')}
-                  value={ruleValue(t, 'providerOnly', load.page.providerOnly)}
-                />
-                <Rule
-                  label={t('signInRules.idleTitle')}
-                  value={ruleValue(t, 'inactivityTimeoutDays', load.page.inactivityTimeoutDays)}
-                />
-                <Rule
-                  label={t('signInRules.twoFactorShort')}
-                  value={ruleValue(
-                    t,
-                    'administratorsNeedTwoFactor',
-                    load.page.administratorsNeedTwoFactor,
-                  )}
-                />
-                <Text size={tokens.typeBody.size} muted>
-                  {t('signInRules.askOwner', { organisation: organisation.name })}
-                </Text>
-              </View>
-            </View>
-          )}
+          {body}
         </Screen>
       </SettingsSplit>
     </AppFrame>
   );
 }
 
-function Changes({ kind, changes }: { kind: LayoutKind; changes: SignInRuleChange[] }) {
-  const { t } = useTranslation();
-  const locale = currentLocale();
-
-  return (
-    <View style={[cardFrame(kind), styles.section]}>
-      <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
-        {t('signInRules.changesTitle')}
-      </Text>
-      {changes.length === 0 ? (
-        <Text size={tokens.typeBody.size} muted>
-          {t('signInRules.noChanges')}
-        </Text>
-      ) : (
-        changes.map((change) => (
-          <View key={`${change.at}-${change.rule}`} style={styles.row}>
-            <Text size={tokens.typeLabel.size} muted>
-              {t('signInRules.changeWhen', {
-                day: formatDay(change.at, locale),
-                time: formatTimeOfDay(change.at, locale),
-                who:
-                  change.by.role == null
-                    ? change.by.name
-                    : t('signInRules.changeWho', {
-                        name: change.by.name,
-                        role: roleName(t, change.by.role),
-                      }),
-              })}
-            </Text>
-            <Text size={tokens.typeBodyPhone.size} weight="semibold">
-              {ruleValue(t, change.rule, change.now)}
-            </Text>
-            <Text size={tokens.typeBody.size} muted>
-              {t('signInRules.changeWas', { was: ruleValue(t, change.rule, change.was) })}
-            </Text>
-          </View>
-        ))
-      )}
-    </View>
-  );
-}
-
-function Rule({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.row}>
-      <Text size={tokens.typeLabel.size} weight="semibold" muted style={styles.ruleLabel}>
-        {label}
-      </Text>
-      <Text size={tokens.typeBodyPhone.size}>{value}</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  phone: {
-    gap: tokens.spaceLg,
-    paddingTop: tokens.spaceXl,
-    paddingHorizontal: tokens.spaceXl,
-    paddingBottom: tokens.space3xl,
-  },
-  portrait: { gap: tokens.spaceXl, padding: tokens.space3xl, paddingBottom: tokens.space6xl },
-  landscape: {
-    gap: tokens.spaceXxl,
-    paddingTop: tokens.space4xl,
-    paddingHorizontal: tokens.space5xl,
-    paddingBottom: tokens.space6xl,
-  },
-  intro: { color: tokens.colorInkSecondary, maxWidth: 640 },
-  cards: { gap: tokens.spaceLg },
-  section: { gap: tokens.spaceMd },
-  row: {
-    gap: tokens.spaceXxs,
-    paddingTop: tokens.spaceMd,
-    borderTopWidth: 1,
-    borderTopColor: tokens.colorBorder,
-  },
-  ruleLabel: { textTransform: 'uppercase', letterSpacing: 1.3 },
-});
-
-const CONTENT: Record<LayoutKind, object> = {
-  phone: styles.phone,
-  tabletPortrait: styles.portrait,
-  tabletLandscape: styles.landscape,
-};
+const CONTENT = {
+  phone: { ...SETTINGS_PAGE.phone, gap: LIST_GAP },
+  tabletPortrait: { ...SETTINGS_PAGE.tabletPortrait, gap: LIST_GAP },
+  tabletLandscape: { ...SETTINGS_PAGE.tabletLandscape, gap: LIST_GAP },
+} satisfies Record<LayoutKind, object>;

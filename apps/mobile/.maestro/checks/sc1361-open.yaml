@@ -1,0 +1,18 @@
+# sc-1361: open ${EV}'s service the way Floor's link does, without choosing a tab, and see which tab it lands on, then Next top to foot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: open-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: open-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: open-3

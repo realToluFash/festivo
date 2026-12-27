@@ -1,0 +1,83 @@
+.ct-inset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font: var(--typeBody);
+}
+
+.ct-inset p {
+  margin: 0;
+}
+
+.ct-inset-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 12rem;
+}
+
+.ct-inset-under {
+  color: var(--colorInkSecondary);
+}
+
+.ct-plan-name {
+  margin: 0;
+  font: var(--typeTitleSection);
+  letter-spacing: var(--typeTitleSectionTracking);
+}
+
+.ct-on {
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.ct-strong {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.ct-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--spaceSm) var(--spaceXl);
+  margin: 0;
+  font: var(--typeBody);
+}
+
+.ct-fact {
+  display: contents;
+}
+
+.ct-fact dt {
+  color: var(--colorInkSecondary);
+}
+
+.ct-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ct-talk {
+  align-self: flex-start;
+}
+
+.ct-ending {
+  align-items: flex-start;
+}
+
+@media (width <= 40rem) {
+  .ct-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ct-fact dd {
+    margin-bottom: var(--spaceXs);
+  }
+}

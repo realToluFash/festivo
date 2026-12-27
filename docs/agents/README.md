@@ -55,6 +55,35 @@ workers as they are and removes the ticks.
   role's own checkout, with the same model, effort, skills and prompt as today's workers.
   It runs apart from the tick that started it, so it outlives it: as its own systemd unit
   on Linux, and on a Mac as a process in a session of its own, run by `sq worker-supervise`.
+- **The developers, the lead and the testers run as background sessions** (`claude --bg`)
+  instead, because only those have the `Artifact` tool, and the screens they build, review
+  and test are in an Artifact, Soirely — Redesign (sc-25203). The worker starts the session, records its
+  id in the run, and watches it with `claude agents` until the turn ends, the item is done,
+  or a limit is reached, then stops it. Its run-log line is read from the transcript, its
+  cost reckoned from `models.json`. A session runs under the account's Claude daemon, which
+  sq starts in a unit of its own in the agents' slice (`soirely-claude-<hash>`) on Linux,
+  and in a process session of its own on the Mac, so a worker's end does not take the
+  account's other sessions with it. A worker's session is launched with a PreToolUse hook
+  (`artifact_guard.py`, through `--settings`) that refuses any Artifact call other than
+  `read` or `list`, publish included, before it runs; only ux's drawing goes without it. Every worker
+  is also denied `mcp__claude-artifacts`: some accounts (fasugba@owsy.com's) get that server
+  in place of the built-in Artifact tools, which come back once it is denied. `claude attach <id>`
+  shows a session's work. A session takes its environment from the daemon, not from the command that
+  started it, so the worker's variables (`SOIRELY_WORKER`, `SQ_RUN_DIR`, `GH_CONFIG_DIR`) go
+  in the session's `--settings`, and sq reads its tokens from its env file itself. A session that starts without the Artifact tools (it happened once,
+  1 Nov) is stopped at its first reply and started once more; twice without them, the run
+  is reported as not started. Nobody answers a background session's permission prompt, so a
+  session that `claude agents` lists as blocked on one for 3 minutes is stopped, on Linux
+  and the Mac alike (sc-26428). Its run-log line says it stopped on a prompt and names the
+  command it wanted (from the listing or the job's `state.json`, any value named like a
+  secret masked). sq posts an `[ops]` comment on the story once, the item goes back to the
+  queue for the role's next run, and `sq status` shows the role as stopped on a prompt
+  until a later run ends without one. What the session had not committed stays in its
+  worktree. Ops then allows the command (permissions.json, which the owner merges and
+  applies, or the worker's `--allowedTools`) or says in the role's skill how to do without
+  it. A background session needs the workspace trusted once per
+  account, in the main checkout every role checkout is a worktree of: run `claude` there with
+  that `CLAUDE_CONFIG_DIR` and accept. Trusting a folder above it does not count.
 - **One worker per role at a time.** While a role's worker runs, its tick is skipped.
 - **The run log.** Each run appends one line to `runs/<role>.jsonl`: time, item, exit code,
   cost, token usage and the worker's report. `sq status` shows the last report per role.
@@ -105,20 +134,22 @@ stopped run then loses minutes, not the thread.
 
 ## Commands
 
-| Command                                            | What it does                                                                                                            |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `just agents setup`                                | checks prerequisites, asks for the workspace if unset, makes checkouts and stacks, installs the timer                   |
-| `just agents up`                                   | starts the manager for the roles in this machine's `agents.json`                                                        |
-| `just agents down`                                 | stops the manager, lets running workers finish (up to 10 minutes), stops the agent stacks                               |
-| `just agents down --now`                           | the same, stopping running workers at once and giving their items back                                                  |
-| `sq start <role>` / `sq stop <role>`               | starts or stops one role on this machine                                                                                |
-| `sq status`                                        | each role here: started or stopped, its model, refused and why, or the machine it runs on; the manager; the last report |
-| `sq run --dry-run`                                 | syncs, then says which ready role would wake for what, started or not; starts nothing, installs nothing                 |
-| `sq pause` / `sq resume`                           | no role ticks on this machine until resumed; running workers finish their item                                          |
-| `sq pause --everywhere` / `sq resume --everywhere` | the same on every machine, through GitHub                                                                               |
-| `just agents permissions [apply]`                  | what `main` grants the workers that this machine has not applied; `apply` applies it, after a typed yes                 |
-| `sq <role> permission-ask`                         | a worker's ask for a command it was refused, posted on sc-4992 ([Permission asks](machines.md#permission-asks))         |
-| `sq cost [--days N]`                               | what the workers cost, per day and role, from the run log                                                               |
+| Command                                            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `just agents setup`                                | checks prerequisites, asks for the workspace if unset, makes checkouts and stacks, installs the timer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `just agents up`                                   | starts the manager for the roles in this machine's `agents.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `just agents down`                                 | stops the manager, lets running workers finish (up to 10 minutes), stops the agent stacks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `just agents down --now`                           | the same, stopping running workers at once and giving their items back                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `sq start <role>` / `sq stop <role>`               | starts or stops one role on this machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `sq status`                                        | each role here: started or stopped, its model, refused and why, or the machine it runs on; the manager; the last report                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `sq web`                                           | the same as `sq status`, as a live page at http://127.0.0.1:8765 that refreshes every 5 s, with the other machines' ([Each machine's page](machines.md#each-machines-page-on-the-others)), and each Claude account's login time and usage left, with a button to log in again ([Claude accounts](machines.md#claude-accounts)), and buttons to pause, resume, start and stop and to change a role's settings and Claude account, to see, reorder and add to its queue, and to open a live background session in a terminal, on any machine ([Controls](machines.md#controls-on-the-page)); `--port`, `--listen`, `--no-open` |
+| `sq run --dry-run`                                 | syncs, then says which ready role would wake for what, started or not; starts nothing, installs nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `sq pause` / `sq resume`                           | no role ticks on this machine until resumed; running workers finish their item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `sq pause --everywhere` / `sq resume --everywhere` | the same on every machine, through GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `just agents permissions [apply]`                  | what `main` grants the workers that this machine has not applied; `apply` applies it, after a typed yes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `sq <role> permission-ask`                         | a worker's ask for a command it was refused, posted on sc-4992 ([Permission asks](machines.md#permission-asks))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `sq ux to-draw` / `sq ux drawn` / `sq ux drawings` | an unattended ux run has no Artifact tool: it lists a story to draw with a prompt, shown on `sq web`; the manager draws the list itself, one story at a time, in a background session (`claude --bg`) under ux's account, which has the Artifact tool; `/soirely-designer` with no argument draws it too, one agent per story                                                                                                                                                                                                                                                                                                |
+| `sq cost [--days N]`                               | what the workers cost, per day and role, from the run log                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `just agents down` uses `docker compose down` without `-v`: databases and volumes are kept,
 and `just agents up` comes back with the same data. Developer 1 works in the main checkout,
@@ -142,7 +173,32 @@ against a misreading rather than an attack.
   whole session over memory stall, with 25 GiB still free. Macs have no hard limit, so
   there each worker's supervisor checks its memory every 5 seconds and stops it over its
   `memoryMax`, as it does at its `maxRuntime`. The 16G for all workers together holds on
-  Linux only.
+  Linux only. A background session is kept the same way on both: its process tree's memory,
+  its time and its cost are polled every 5 seconds, since it runs under the daemon rather
+  than the worker's unit.
+- **A run's processes end with it** (sc-28504). Every process a session starts, a
+  background Bash task and whatever it spawns, carries `SQ_RUN_DIR`, the run's scratch
+  folder, in its environment, on `-p` and `--bg` sessions alike. However a run ends (done,
+  limit, timeout, failure, or the unit stopped, through `worker-ended`), sq stops every
+  process carrying that run's folder, TERM then KILL after 5 seconds, wherever it was
+  reparented, and removes the scratch folder and the session's task-output folder
+  (`/tmp/claude-<uid>/<project>/<session>/tasks`, `$TMPDIR` on the Mac). A process found
+  later carrying an ended run's folder is a leak: every tick names it (pid, worker, item,
+  age) in the journal, notifies the owner once per item, and stops it, and `sq status`
+  warns of any still up. A task-output file past 1 GB is a warning in `sq status` too.
+  On Linux the mark is read from `/proc/<pid>/environ`. On the Mac, `ps -E` shows it for
+  node, python, java and Homebrew tools, but no reader is shown an Apple program's
+  environment (`/bin/sleep`, `/bin/zsh`, `/bin/bash`, `tail`, `caffeinate`) (sc-161330). So
+  there a run also starts with `ZDOTDIR` and `BASH_ENV` pointing at sq's own startup files
+  (`<home>/shell`), which read the owner's own and first write the shell's pid to the run's
+  record, `scratch/<worker>-<item>.shells`. A process is the run's if it is one of those
+  shells, or is in a session or process group one of them led, and started between the
+  run's start and its end. Claude starts every Bash command in a zsh of a session of its
+  own, so whatever a command leaves behind is found this way. A process no run's shell
+  led is never stopped, whatever its name. The Mac still cannot see an Apple program
+  that a non-shell started in a session of its own (a node or python script that calls
+  `setsid` and then runs `sleep`), one a `/bin/sh` script started there, or anything
+  started under a shell that was run with `-f` or reset `ZDOTDIR` itself.
 - **Spending.** A per-run ceiling (`--max-budget-usd`) can be set per role in
   `agents.json`. No role has one until the owner picks a number.
 - **No token, no tick.** The Shortcut token is read from `~/.config/soirely/env` (mode 600,
@@ -158,6 +214,20 @@ through `notify-send`), not once a minute.
 - **Disk.** Under `minFreeGb` free (15 by default) on the workspace's disk, no worker
   starts. BuildKit's cache has filled this disk before; `just prune-build-cache` is the
   usual way back.
+- **What the daily sweep clears** (sc-30467), on each machine for its own checkouts, once a
+  day with no model; the journal says what went and how much it freed, and `sq status`
+  shows the worktrees' and the testers' `.qa/` size beside free space:
+  - **A worktree** under a role checkout's `.claude/worktrees` goes once its story (the
+    `sc-N` in its name or branch) is Ready For QA, In QA, Passed QA or Done, no process has
+    its working folder in it, `git status` shows nothing but `node_modules` and
+    `pnpm-workspace.yaml`, `git log HEAD --not --remotes` is empty, and nothing in it (its
+    top folder, HEAD, index or logs/HEAD) changed in the last hour. Its branch stays. One
+    with work left on a merged story is kept and named to `ops@<machine>`, and so is one
+    whose story the store hasn't seen in 14 days, such as any story on a fresh store.
+  - **A tester's `.qa/sc<N>*`** goes once sc-N is Passed QA or Done, whatever its age;
+    the evidence is on Shortcut by then. Older entries go by age (`machines.md`).
+  - **Frames pulled from a video** are written under the run's `$SQ_RUN_DIR`, so they go
+    when the run ends; the video stays in `.qa/` until the story passes.
 - **Daily cap.** When the run log's spend for today reaches `dailyBudgetUsd`, no worker
   starts until midnight. Unset by default, like the per-run ceiling.
 - **The claude version.** `claudeVersion` pins the CLI the workers were tested on. When the

@@ -1,0 +1,38 @@
+# sc-3983: on a tablet on its side, ${AREA} with the panel open, beside the demo's ${STATE}. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.panel
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.aiLine
+- takeScreenshot: ${AREA}-ipadside-open-${L}-product
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.panel
+    timeout: 10000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${AREA}-ipadside-closed-${L}-product
+- openLink: ${METRO_URL}/--/demo/assistant?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: assistant.panel
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.panel
+- takeScreenshot: ${AREA}-ipadside-open-${L}-demo

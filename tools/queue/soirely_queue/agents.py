@@ -10,18 +10,23 @@ import subprocess
 import sys
 import time
 
-from . import machine, permissions, runner, store, update
+from . import checkout, machine, permissions, runner, store, update
+from .runtimes import codex
 
 WAIT_SECONDS = 10 * 60
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
-def prerequisites(env_file=None):
+def prerequisites(env_file=None, config=None):
+    """`config` is agents.json as read: Codex is needed only where a role runs on it."""
     env_file = env_file or machine.env_file()
     missing = []
     for tool in ("claude", "gh", "git", "docker"):
         if not shutil.which(tool):
             missing.append(f"{tool} is not installed")
+    if config and machine.uses_codex(config) and not shutil.which("codex"):
+        missing.append("codex is not installed, and a role's runtime is codex: "
+                       "npm install -g @openai/codex")
     if shutil.which("gh") and subprocess.run(["gh", "auth", "status"], capture_output=True) \
             .returncode:
         missing.append("gh is not signed in: gh auth login")
@@ -47,10 +52,14 @@ def compose_project(path):
     return None
 
 
-def role_stacks():
-    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table."""
-    found = re.search(r"export const STACKS = \{([^}]*)\}",
-                      (REPO / "scripts" / "dev-env.mjs").read_text())
+def role_stacks(repo=REPO):
+    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table, in `repo`.
+    The installed sq lives under .git, where REPO is not the repository, so a worker passes
+    its own checkout; one with no such script has no stack."""
+    script = pathlib.Path(repo) / "scripts" / "dev-env.mjs"
+    if not script.exists():
+        return []
+    found = re.search(r"export const STACKS = \{([^}]*)\}", script.read_text())
     return re.findall(r"^\s*([a-z0-9]+):", found.group(1), re.MULTILINE) if found else []
 
 
@@ -63,15 +72,47 @@ def make_checkout(config, role, say, home):
             "mainCheckout")
         return
     say(f"  {role}: creating {path}")
-    subprocess.run(["git", f"--git-dir={home.parent}", "fetch", "--quiet", "origin"], check=True)
-    subprocess.run(["git", f"--git-dir={home.parent}", "worktree", "add", "--detach", str(path),
-                    "origin/main"], check=True, capture_output=True)
-    stacks = role_stacks()
-    if role in stacks and path.parent == REPO.parent:
-        subprocess.run(["node", "scripts/dev-env.mjs", "setup", "--role", role], cwd=REPO,
-                       check=True)
-    elif role in stacks or role.startswith("qa"):
+    try:
+        checkout.fetch(home.parent)
+        checkout.ensure(home.parent, path)
+    except checkout.Unprepared as refused:
+        say(f"  {role}: could not create it: {refused}")
+
+
+def stack_running(project):
+    found = subprocess.run(["docker", "compose", "-p", project, "ps", "-q"],
+                           capture_output=True, text=True)
+    return found.returncode == 0 and bool(found.stdout.strip())
+
+
+def stack_setup(role):
+    """The command that makes a role's stack: dev-env for a role in its STACKS table, qa-env
+    for a tester. None for a role that has no stack of its own."""
+    if role in role_stacks():
+        return ["node", "scripts/dev-env.mjs", "setup", "--role", role]
+    tester = re.fullmatch(r"qa(\d*)", role)
+    if tester:
+        return ["node", "scripts/qa-env.mjs", "setup", "--tester", tester.group(1) or "1"]
+    return None
+
+
+def make_stack(config, role, say):
+    """Brings up a role's stack whenever it is not running, not only when its checkout is
+    new, so a setup that stopped part way is finished by the next one."""
+    path, command = machine.checkout(config, role), stack_setup(role)
+    if not command or not path.exists():
+        return
+    if path.parent != REPO.parent:
         say(f"  {role}: its stack is not set up; see CONTRIBUTING.md (dev-env, qa-env)")
+        return
+    project = compose_project(path)
+    if project and stack_running(project):
+        return
+    say(f"  {role}: bringing up its stack")
+    made = subprocess.run(command, cwd=REPO)
+    if made.returncode:
+        say(f"  {role}: its stack did not come up (exit {made.returncode}); the lines above "
+            f"say why, and `{' '.join(command)}` tries again")
 
 
 def accounts(config, say):
@@ -121,7 +162,13 @@ def setup(home, platform, say=print, ask=input, workspace=None):
         config["claudeVersion"] = runner.installed_claude()
         machine.save(config)
         say(f"Pinned claude {config['claudeVersion']}; a different version is reported.")
-    missing = prerequisites()
+    if machine.uses_codex(config) and not config.get("codexVersion"):
+        version = codex.installed()
+        if version:
+            config["codexVersion"] = version
+            machine.save(config)
+            say(f"Pinned codex {version}; a different version is reported.")
+    missing = prerequisites(config=config)
     for line in missing:
         say(f"missing: {line}")
     if missing:
@@ -129,6 +176,7 @@ def setup(home, platform, say=print, ask=input, workspace=None):
     say("Checkouts:")
     for role in config.get("roles") or {}:
         make_checkout(config, role, say, home)
+        make_stack(config, role, say)
     accounts(config, say)
     tree = subprocess.run(["git", "rev-parse", "HEAD:tools/queue"], cwd=REPO, capture_output=True,
                           text=True).stdout.strip() or "local"
@@ -145,6 +193,19 @@ def setup(home, platform, say=print, ask=input, workspace=None):
     return 0
 
 
+def start_stacks(config, names, say):
+    """Starts again each stack `down` stopped. A stack never made is setup's, not up's."""
+    for role in names:
+        path = machine.checkout(config, role)
+        project = compose_project(path) if path.exists() else None
+        if not project or stack_running(project):
+            continue
+        started = subprocess.run(["docker", "compose", "-p", project, "up", "-d"], cwd=path,
+                                 capture_output=True, text=True)
+        say(f"started stack {project}" if started.returncode == 0 else
+            f"  {role}: stack {project} did not start: {started.stderr.strip()[-300:]}")
+
+
 def up(db, home, platform, say=print, only=None):
     config = machine.load()
     errors, refused, ready = machine.check(config)
@@ -157,25 +218,61 @@ def up(db, home, platform, say=print, only=None):
     update.check(db, home, time.time(), say, force=True)
     platform.install(home / "sq" / "sq", machine.env_file(), sys.executable)
     names = [r for r in (only or ready) if r in ready]
-    runner.set_started(db, names, True)
     store.set_meta(db, "paused", None)
-    for role in names:
-        note = machine.price_note(role, ready[role]["model"], config)
-        if note:
-            say(f"note: {note}")
+    start_roles(db, config, ready, names, say)
     platform.enable()
     say(f"started {', '.join(names) or 'no role'}; the first tick is within a minute")
     return 1 if only and set(only) - set(names) else 0
 
 
-def start(db, home, platform, names, say=print):
-    listed = list(machine.load().get("roles") or {})
-    unlisted = [name for name in names if name not in listed]
-    if unlisted:
-        say(f"error: {', '.join(unlisted)} not in {machine.path()}, so not started here; "
+def start_roles(db, config, ready, names, say):
+    runner.set_started(db, names, True)
+    for role in names:
+        note = machine.price_note(role, ready[role]["model"], config)
+        if note:
+            say(f"note: {note}")
+    start_stacks(config, names, say)
+
+
+def unlisted(config, names, say):
+    missing = [name for name in names if name not in (config.get("roles") or {})]
+    if missing:
+        say(f"error: {', '.join(missing)} not in {machine.path()}, so not started here; "
             "which roles a machine runs is the owner's choice")
+    return missing
+
+
+def start(db, home, platform, names, say=print):
+    if unlisted(machine.load(), names, say):
         return 1
     return up(db, home, platform, say, only=names or None)
+
+
+def start_here(db, platform, names, say=print, load=machine.load):
+    """`sq web`'s start: the roles and their stacks, with the manager left as it is. The page
+    is served by the manager's own unit, which installing it again may restart under it, and
+    a paused machine stays paused until it is resumed."""
+    config = load()
+    if unlisted(config, names, say):
+        return 1
+    errors, refused, ready = machine.check(config)
+    for error in errors:
+        say(f"error: {error}")
+    for role in [name for name in names if name in refused]:
+        say(f"error: {role} is refused here: {refused[role]}")
+    if errors or set(names) - set(ready):
+        return 1
+    start_roles(db, config, ready, names, say)
+    started = f"started {', '.join(names)}"
+    if runner.paused(db):
+        say(f"{started}; it ticks once this machine is resumed")
+    elif (store.get_meta(db, "shared_view") or {}).get("paused"):
+        say(f"{started}; it ticks once every machine is resumed")
+    elif not platform.timer_active():
+        say(f"{started}; the manager is not running here: just agents up")
+    else:
+        say(f"{started}; the first tick is within a minute")
+    return 0
 
 
 def stop(db, names, say=print):
@@ -192,6 +289,8 @@ def stop(db, names, say=print):
 def down(db, home, platform, say=print, now=False, sleep=time.sleep, wait=WAIT_SECONDS):
     config = machine.load()
     listed = list(config.get("roles") or {})
+    workers = [name for role in listed for name in
+               machine.worker_names(role, machine.settings(config, role).get("workers"))]
     platform.disable()
     runner.set_started(db, listed, False)
     say("Stopped the manager: nothing new is claimed.")
@@ -199,19 +298,20 @@ def down(db, home, platform, say=print, now=False, sleep=time.sleep, wait=WAIT_S
         platform.stop_workers()
     else:
         waited = 0
-        while waited < wait and any(platform.worker_active(r) for r in listed):
-            active = [r for r in listed if platform.worker_active(r)]
+        while waited < wait and any(platform.worker_active(w) for w in workers):
+            active = [w for w in workers if platform.worker_active(w)]
             if waited % 60 == 0:
                 say(f"waiting for {', '.join(active)} to finish ({waited // 60} of "
                     f"{wait // 60} minutes)")
             sleep(10)
             waited += 10
         platform.stop_workers()
-    for role in listed:
-        held = store.held_by(db, role)
-        if held and not platform.worker_active(role):
+    for name in workers:
+        if platform.worker_active(name):
+            continue
+        for held in store.held(db, machine.worker_role(name), worker=name):
             store.release(db, held["id"])
-            say(f"{role}: gave back item {held['id']}")
+            say(f"{name}: gave back item {held['id']}")
     for role in listed:
         path = machine.checkout(config, role)
         project = compose_project(path) if path and path.exists() else None

@@ -46,7 +46,7 @@ final readonly class RecoveryView
     }
 
     /** @return array<string, mixed> */
-    public function state(TwoFactorRecovery $recovery, ?string $asked): array
+    public function state(TwoFactorRecovery $recovery): array
     {
         $user = $recovery->getUser();
         $status = $recovery->statusAt($this->clock->now());
@@ -58,7 +58,7 @@ final readonly class RecoveryView
             'phone' => $phone?->getNumber(),
             ...$this->asked($user),
             'supportAddress' => $this->supportAddress,
-            ...$this->times($recovery, $user, $asked),
+            ...$this->times($recovery, $user),
             'codes' => TwoFactorRecoveryStatus::Proving === $status ? [
                 'state' => $this->codeState($recovery)->value,
                 'cooldownSeconds' => $this->twoFactorRecoveries->cooldownSeconds($recovery),
@@ -67,8 +67,12 @@ final readonly class RecoveryView
         ];
     }
 
-    /** @return array<string, mixed> one request on the approver's card */
-    public function request(TwoFactorRecovery $recovery, User $approver, ?string $asked): array
+    /**
+     * @param list<Organisation> $shownIn named by id, since two organisations can share a name (sc-30894)
+     *
+     * @return array<string, mixed> one request on the approver's card
+     */
+    public function request(TwoFactorRecovery $recovery, User $approver, array $shownIn): array
     {
         $user = $recovery->getUser();
         $own = $user->getId()->equals($approver->getId());
@@ -76,12 +80,14 @@ final readonly class RecoveryView
 
         return [
             'id' => $recovery->getId()->toRfc4122(),
+            'userId' => $user->getId()->toRfc4122(),
             'name' => $user->getName(),
             'email' => $recovery->getEmailAddress()->getAddress(),
             'provedPhone' => null !== $recovery->getPhoneNumber(),
             'own' => $own,
             'organisations' => self::names($shared),
-            ...$this->times($recovery, $approver, $asked),
+            'organisationIds' => Vec\map($shownIn, static fn (Organisation $organisation): string => $organisation->getId()->toRfc4122()),
+            ...$this->times($recovery, $approver),
         ];
     }
 
@@ -94,9 +100,9 @@ final readonly class RecoveryView
     }
 
     /** @return array{askedAt: ?string, asked: ?string, expiresAt: ?string, expires: ?string} */
-    private function times(TwoFactorRecovery $recovery, User $reader, ?string $asked): array
+    private function times(TwoFactorRecovery $recovery, User $reader): array
     {
-        $locale = $this->userMailer->localeFor($reader, $asked);
+        $locale = $this->userMailer->formattingLocaleFor($reader);
         $written = fn (?DateTimeImmutable $at): ?string => null === $at ? null : $this->userMailer->deadline($at, $reader, $locale);
 
         return [

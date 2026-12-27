@@ -1,18 +1,31 @@
-import { useFocusEffect } from 'expo-router';
-import { type Ref, useCallback, useEffect, useState } from 'react';
+import { type Ref } from 'react';
 import {
-  AppState,
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { passwordProps } from '../kit/fields.ts';
+import { useBoldText } from '../theme/boldText.ts';
+import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldStyles } from './Field.tsx';
+import {
+  fieldStyles,
+  focusEdge,
+  refusedField,
+  useFieldLabel,
+  useFocusEdge,
+  useHeld,
+  useRefused,
+  useRevealed,
+} from './Field.tsx';
+import { useOpenedFocus } from './useOpenedFocus.ts';
+import { bothRefs } from './Screen.tsx';
 import { Text } from './Text.tsx';
 
 /** Room for "Show" or "Hide", so typed text never runs under the control. */
@@ -22,6 +35,8 @@ const REVEAL_ROOM = 72;
 export function PasswordField({
   wrong = false,
   submitting = false,
+  value,
+  onChangeText,
   onSubmitEditing,
   ref,
   testID,
@@ -30,35 +45,38 @@ export function PasswordField({
   wrong?: boolean;
   submitting?: boolean;
   testID: string;
-  ref?: Ref<TextInput> | undefined;
+  ref?: Ref<TextInputInstance> | undefined;
 }) {
   const { t } = useTranslation();
-  const [revealed, setRevealed] = useState(false);
-  const [wasSubmitting, setWasSubmitting] = useState(submitting);
-
-  // Hidden again the moment the form is submitted, adjusted while rendering rather than in an effect.
-  if (submitting !== wasSubmitting) {
-    setWasSubmitting(submitting);
-    if (submitting) setRevealed(false);
-  }
-
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') setRevealed(false);
-    });
-
-    return () => listener.remove();
-  }, []);
-
-  useFocusEffect(useCallback(() => () => setRevealed(false), []));
+  const refused = useRefused(wrong);
+  const [revealed, setRevealed] = useRevealed(submitting);
+  const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
+  const labelID = useFieldLabel();
+  const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
+  const bold = useBoldText();
+  const opened = useOpenedFocus(rest.autoFocus, focused);
 
   return (
     <View>
       <TextInput
         {...rest}
-        {...passwordProps(revealed)}
-        ref={ref}
-        style={[fieldStyles.input, styles.withReveal, wrong && fieldStyles.wrong]}
+        autoFocus={opened.autoFocus}
+        onPressIn={opened.onPressIn}
+        {...refusedField(refused, rest, labelID)}
+        {...passwordProps(Platform.OS, revealed)}
+        {...holding}
+        ref={bothRefs(opened.input, ref)}
+        {...edging}
+        style={inputFaced(
+          [
+            fieldStyles.input,
+            focusEdge(focused, wrong),
+            styles.withReveal,
+            focused && styles.withRevealEdge,
+          ],
+          'sans',
+          bold,
+        )}
         aria-invalid={wrong}
         testID={testID}
         onSubmitEditing={(event) => {
@@ -84,6 +102,7 @@ export function PasswordField({
 
 const styles = StyleSheet.create({
   withReveal: { paddingRight: REVEAL_ROOM },
+  withRevealEdge: { paddingRight: REVEAL_ROOM - 1 },
   reveal: {
     position: 'absolute',
     top: 0,

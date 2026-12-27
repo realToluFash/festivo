@@ -1,0 +1,65 @@
+# sc-183559 (qa6): iPad, keys up in another New, one tap on a Cancelled New row, then one tap on a regular row with keys up. ORIENT, LAYOUT; EV_NEW (an event with a Cancelled New row, in place of EV), FIRSTTITLE, PROXY, DELAY, WAITS, AT as _qa8-sc173263-cancel-one.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV_NEW}?area=messages
+- runFlow:
+    file: _qa8-sc173263-cancel-one.yaml
+    env:
+      SUBJ: Bring a jacket
+      BODY: The garden gets cold after dark.
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.new
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: Table plan
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: new-keysup-before-${LAYOUT}
+- tapOn: 'Bring a jacket.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Bring a jacket.*'
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: new-cancelled-onetap-${LAYOUT}
+- inputText: X
+- assertVisible:
+    id: messages.body
+    text: '.*after dark\.X'
+- assertVisible:
+    text: '{{t:eventMessages.newMessage}}.*'
+    index: 1
+- takeScreenshot: new-cancelled-typed-${LAYOUT}
+- tapOn: '${FIRSTTITLE}.*'
+- waitForAnimationToEnd
+- assertVisible: '.*dress code is smart casual.*'
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: new-regular-onetap-${LAYOUT}
+- tapOn:
+    text: '{{t:eventMessages.newMessage}}.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Table plan.*'
+- takeScreenshot: new-source-reopened-${LAYOUT}

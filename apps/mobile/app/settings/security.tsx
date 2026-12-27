@@ -1,86 +1,77 @@
-import { primaryEmailAddress } from '@soirely/api-client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppFrame, bodyEdges } from '../../src/components/AppFrame.tsx';
-import { DevicesCard } from '../../src/components/DevicesCard.tsx';
-import { PasswordCard } from '../../src/components/PasswordCard.tsx';
+import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
+import { bodyEdges } from '../../src/components/bodyEdges.ts';
+import { SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { Screen } from '../../src/components/Screen.tsx';
-import { SettingsSplit, backToSettings } from '../../src/components/SettingsList.tsx';
-import { Text } from '../../src/components/Text.tsx';
-import { TwoFactorCard } from '../../src/components/TwoFactorCard.tsx';
-import { WaysCard } from '../../src/components/WaysCard.tsx';
-import { type LayoutKind, useLayout } from '../../src/layout/useLayout.ts';
-import { endedHere, reloadSignedIn, signOutHere, useSignedIn } from '../../src/signedIn.ts';
-import { tokens } from '../../src/theme/tokens.ts';
+import { SecurityPage } from '../../src/components/SecurityPage.tsx';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
+import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
+import type { TextHandle } from '../../src/components/Text.tsx';
+import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
+import { useOffline } from '../../src/offline.ts';
+import { settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
+import {
+  endedHere,
+  reloadSignedIn,
+  rereadAccount,
+  signOutHere,
+  useSignedIn,
+} from '../../src/signedIn.ts';
 
-/** Settings > Security, `AppSettings-*` state `security`: every card the interim screen held. */
+/** Settings > Security in the app, summary first: the card, the ways in, two-factor and the devices (sc-30411). */
 export default function Security() {
   const { t } = useTranslation();
+  const backToSettings = useBackToSettings();
   const { kind } = useLayout();
-  const { account } = useSignedIn();
-  const [settingPassword, setSettingPassword] = useState(false);
-  const [sessionsEnded, setSessionsEnded] = useState(0);
-  const [codesSpent, setCodesSpent] = useState(0);
-  const codeSpent = () => setCodesSpent((n) => n + 1);
+  const { account, organisations } = useSignedIn();
+  const alone = !settingsListBeside(kind);
+  const title = useRef<TextHandle>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const { watch, stale, refreshing } = useOffline({
+    loaded,
+    reload: () => setRefresh((n) => n + 1),
+    focusTitle: () => moveScreenReaderFocus(title.current),
+  });
 
-  const phone = kind === 'phone';
-  const email = account == null ? '' : (primaryEmailAddress(account) ?? '');
+  const titleRefresh =
+    account != null ? { visible: refreshing, testID: 'security.refreshing' } : undefined;
 
   return (
     <AppFrame
       current="settings"
-      title={phone ? t('security.title') : t('settings.title')}
-      back={phone ? backToSettings(t('settings.title')) : undefined}
+      top="scrolls"
+      listUnderTabs
+      aboutTheAccount
+      offline={stale}
+      titleRefresh={alone ? titleRefresh : undefined}
+      titleRef={alone ? title : undefined}
+      title={alone ? t('security.title') : t('settings.title')}
+      back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="security">
-        <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
-          {!phone && (
-            <Text
-              size={
-                kind === 'tabletLandscape' ? tokens.typeTitlePage.size : tokens.typeTitlePhone.size
-              }
-              weight="bold"
-              accessibilityRole="header"
-            >
+        <Screen edges={bodyEdges(kind)} contentStyle={SETTINGS_PAGE[kind]}>
+          {alone && <FrameTop style={titleFoot(SETTINGS_PAGE[kind])} />}
+          {!alone && (
+            <SettingsPaneTitle ref={title} refresh={titleRefresh}>
               {t('security.title')}
-            </Text>
+            </SettingsPaneTitle>
           )}
           {account != null && (
-            <View style={styles.cards}>
-              <PasswordCard
-                email={email}
-                hasPassword={account.hasPassword}
-                providers={account.providers}
-                kind={kind}
-                onAdded={reloadSignedIn}
-                setting={settingPassword}
-                onSetting={setSettingPassword}
-                onChanged={() => setSessionsEnded((n) => n + 1)}
-              />
-              <WaysCard
-                email={email}
-                hasPassword={account.hasPassword}
-                providers={account.providers}
-                kind={kind}
-                onChanged={async () => {
-                  await reloadSignedIn();
-                  setSessionsEnded((n) => n + 1);
-                }}
-                onSetPassword={() => setSettingPassword(true)}
-                onSignedOutHere={signOutHere}
-                onCodeSpent={codeSpent}
-              />
-              <TwoFactorCard email={email} kind={kind} recount={codesSpent} />
-              <DevicesCard
-                hasPassword={account.hasPassword}
-                providers={account.providers}
-                kind={kind}
-                reload={sessionsEnded}
+            <View style={styles.blocks}>
+              <SecurityPage
+                account={account}
+                organisations={organisations}
+                watch={watch}
+                refresh={refresh}
+                onLoaded={setLoaded}
+                onChanged={reloadSignedIn}
+                onRefused={rereadAccount}
                 onSignOutHere={signOutHere}
                 onEndedHere={endedHere}
-                onCodeSpent={codeSpent}
               />
             </View>
           )}
@@ -91,24 +82,5 @@ export default function Security() {
 }
 
 const styles = StyleSheet.create({
-  phone: {
-    gap: tokens.spaceLg,
-    paddingTop: tokens.spaceXl,
-    paddingHorizontal: tokens.spaceXl,
-    paddingBottom: tokens.space3xl,
-  },
-  portrait: { gap: tokens.spaceXl, padding: tokens.space3xl, paddingBottom: tokens.space6xl },
-  landscape: {
-    gap: tokens.spaceXxl,
-    paddingTop: tokens.space4xl,
-    paddingHorizontal: tokens.space5xl,
-    paddingBottom: tokens.space6xl,
-  },
-  cards: { gap: tokens.spaceLg },
+  blocks: { gap: 18 },
 });
-
-const CONTENT: Record<LayoutKind, object> = {
-  phone: styles.phone,
-  tabletPortrait: styles.portrait,
-  tabletLandscape: styles.landscape,
-};

@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  MARGIN,
+  extrasOf,
+  grantableRoles,
   levelOf,
   levelsOf,
+  lockedAreas,
+  replacementsFor,
   roleNameProblem,
   sameGrant,
   settableLevels,
+  takenRoleNames,
   whatTheySee,
   withLevel,
-  withMargin,
+  withExtra,
+  withheldRoles,
 } from './roles.ts';
 
 describe('a role in the permission grid', () => {
@@ -50,8 +57,35 @@ describe('a role in the permission grid', () => {
       'budget.margin',
       'budget.read',
     ]);
-    expect(withMargin(['budget.read'], true)).toEqual(['budget.read', 'budget.margin']);
-    expect(withMargin(['budget.read', 'budget.margin'], false)).toEqual(['budget.read']);
+    expect(withExtra(['budget.read'], 'budget.margin', true)).toEqual([
+      'budget.read',
+      'budget.margin',
+    ]);
+    expect(withExtra(['budget.read', 'budget.margin'], 'budget.margin', false)).toEqual([
+      'budget.read',
+    ]);
+  });
+
+  const creating = ['events.read', 'events.manage', 'events.create'];
+
+  it('takes creating events away with the events area, and keeps it when events are only read', () => {
+    expect(extrasOf('events', creating)).toEqual(['events.create']);
+    expect(extrasOf('budget', budget)).toEqual(['budget.margin']);
+    expect(withLevel(creating, 'events', 'nothing', creating)).toEqual([]);
+    expect(withLevel(creating, 'events', 'read', creating).sort()).toEqual([
+      'events.create',
+      'events.read',
+    ]);
+    expect(withExtra(['events.read'], 'events.create', true)).toEqual([
+      'events.read',
+      'events.create',
+    ]);
+  });
+
+  it("leaves another area's extras alone", () => {
+    expect(withLevel(['budget.margin', ...creating], 'events', 'nothing', creating)).toEqual([
+      'budget.margin',
+    ]);
   });
 
   it('counts a grant unchanged whatever order it is in', () => {
@@ -113,6 +147,15 @@ describe('the levels a caller can set', () => {
     expect(settableLevels(billing, ['billing.read'], 'billing', billing)).toEqual(['change']);
   });
 
+  it('keeps Nothing off events whose creating the caller does not hold', () => {
+    const events = ['events.read', 'events.manage', 'events.create'];
+
+    expect(settableLevels(events, ['events.read', 'events.manage'], 'events', events)).toEqual([
+      'read',
+      'change',
+    ]);
+  });
+
   it('keeps Nothing off a budget whose margin the caller does not hold', () => {
     const held = ['budget.read', 'budget.manage'];
 
@@ -120,5 +163,121 @@ describe('the levels a caller can set', () => {
       'read',
       'change',
     ]);
+  });
+});
+
+describe('removing a role', () => {
+  const planner = {
+    id: 'planner',
+    seededAs: null,
+    holders: 3,
+    permissions: ['events.read', 'events.manage'],
+  };
+  const viewer = {
+    id: 'viewer',
+    seededAs: null,
+    holders: 1,
+    permissions: ['events.read'],
+  };
+  const treasurer = {
+    id: 'treasurer',
+    seededAs: null,
+    holders: 2,
+    permissions: ['billing.manage'],
+  };
+  const roles = [planner, viewer, treasurer];
+
+  it('moves its members only to another role the caller holds all of', () => {
+    expect(replacementsFor(roles, planner, ['events.read', 'events.manage'])).toEqual([viewer]);
+  });
+
+  it('never moves its members to Owner, even for an owner who holds everything', () => {
+    const owner = { ...viewer, id: 'owner', seededAs: 'owner', permissions: [] };
+    const everything = ['events.read', 'events.manage', 'billing.manage'];
+
+    expect(replacementsFor([owner, ...roles], planner, everything)).toEqual([viewer, treasurer]);
+  });
+});
+
+describe('the names a role may not take', () => {
+  const english = (key: string) => ({ 'roles.owner': 'Owner' })[key] ?? key;
+  const spanish = (key: string) => ({ 'roles.owner': 'Propietario' })[key] ?? key;
+  const roles = [
+    { id: 'owner', seededAs: 'owner', name: null },
+    { id: 'band', seededAs: null, name: 'Band' },
+  ];
+
+  it('takes a seeded role in every language and a made one by its name', () => {
+    expect(takenRoleNames(roles, undefined, [english, spanish])).toEqual([
+      'Owner',
+      'Propietario',
+      'Band',
+      'Band',
+    ]);
+  });
+
+  it('leaves out the role being renamed', () => {
+    expect(takenRoleNames(roles, 'band', [english])).toEqual(['Owner']);
+  });
+});
+
+describe('the areas a caller cannot change', () => {
+  const areas = [
+    { area: 'events', permissions: ['events.read', 'events.manage', 'events.create'] },
+    { area: 'billing', permissions: ['billing.read', 'billing.manage'] },
+    { area: 'budget', permissions: ['budget.read', 'budget.manage', 'budget.margin'] },
+  ];
+
+  it('names a row with one level left, and the margin where it shows', () => {
+    const held = ['events.read', 'events.manage', 'budget.read', 'budget.manage'];
+
+    expect(lockedAreas(['budget.read'], held, areas)).toEqual(['billing', MARGIN]);
+  });
+
+  it('names Create events where Event manager shows and the caller lacks it', () => {
+    const held = ['events.read', 'events.manage', 'billing.read', 'billing.manage'];
+
+    expect(lockedAreas(['events.read'], held, areas)).toEqual(['events.create', 'budget']);
+    expect(lockedAreas([], held, areas)).toEqual(['budget']);
+  });
+
+  it('names nothing for a caller who holds everything', () => {
+    const held = areas.flatMap(({ permissions }) => permissions);
+
+    expect(lockedAreas(['budget.read'], held, areas)).toEqual([]);
+  });
+});
+
+describe('the roles a caller may grant', () => {
+  const owner = {
+    id: 'r1',
+    seededAs: 'owner',
+    permissions: ['members.manage', 'billing.read', 'billing.manage'],
+  };
+  const administrator = { id: 'r2', seededAs: 'administrator', permissions: ['members.manage'] };
+  const billing = { id: 'r6', seededAs: null, permissions: ['billing.read', 'billing.manage'] };
+  const roles = [owner, administrator, billing];
+
+  it('offers only what they hold, and Owner only to an owner', () => {
+    expect(
+      grantableRoles(roles, {
+        role: administrator,
+        permissions: ['members.manage', 'billing.read'],
+      }),
+    ).toEqual([administrator]);
+    expect(grantableRoles(roles, { role: owner, permissions: owner.permissions })).toEqual(roles);
+  });
+
+  it('withholds what they may not grant, and nothing from an owner', () => {
+    expect(
+      withheldRoles(roles, {
+        role: administrator,
+        permissions: ['members.manage', 'billing.read'],
+      }),
+    ).toEqual([owner, billing]);
+    expect(withheldRoles(roles, { role: administrator, permissions: owner.permissions })).toEqual([
+      owner,
+    ]);
+    expect(withheldRoles(roles, { role: owner, permissions: owner.permissions })).toEqual([]);
   });
 });

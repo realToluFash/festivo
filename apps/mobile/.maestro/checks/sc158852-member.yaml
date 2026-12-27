@@ -1,0 +1,10 @@
+# sc-158852: on a tablet, a member without seating.manage sees ${EV} with no plan and is offered neither start.
+appId: host.exp.Exponent
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertNotVisible: { id: 'seating\.startFromLayout' }
+- assertNotVisible: { id: 'seating\.startPlan' }
+- takeScreenshot: member-card

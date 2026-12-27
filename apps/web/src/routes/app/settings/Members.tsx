@@ -1,44 +1,111 @@
 import {
-  ApiError,
   type Membership,
   type MembersList,
+  type MembersShow,
   type OrganisationMember,
   type OrganisationRole,
+  type RecoveryRequest,
   type SentInvitation,
 } from '@soirely/api-client';
 import {
   type MemberFilter,
-  emailProblem,
   formatDay,
-  historyLine,
+  grantableRoles,
   initials,
+  memberHeldNoRole,
   memberIsShown,
-  memberRowLine,
-  memberStanding,
-  memberStatusWord,
+  recoveryEndedByRemoval,
+  recoveryShownIn,
+  MEMBERS_PAGE,
+  type MembersMore,
+  rereadLimit,
   roleName,
+  withChanged,
+  withNextPage,
+  withPagesSince,
 } from '@soirely/domain';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
-import { FieldError } from '../../../components/FieldError.tsx';
-import { SettingsSections } from '../../../components/SettingsSections.tsx';
-import { useFormChecks } from '../../../formChecks.ts';
-import { currentLocale } from '../../../i18n/index.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { Refreshing } from '../../../components/OfflineBand.tsx';
+import {
+  BackRow,
+  Head,
+  Menu,
+  Tag,
+  TextAction,
+  TitleRow,
+} from '../../../components/SettingsParts.tsx';
+import { dateLocale, useShownLanguage } from '../../../i18n/index.ts';
+import {
+  focusLost,
+  focusWhenFree,
+  LayersContext,
+  stillHeld,
+  useDeskLayers,
+  useDeskSplit,
+  useHandOver,
+} from '../../../layers.ts';
+import { useOffline } from '../../../offline.ts';
+import { dropProviderReturn } from '../../../providerSignIn.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { MemberPage } from './MemberPage.tsx';
+import {
+  type CardStep,
+  membersCard,
+  type Notice,
+  type RecoveryAnswer,
+  waitingMembers,
+} from './membersCard.ts';
+import {
+  InvitationLine,
+  MemberRow,
+  MembersCardView,
+  MembersEmpty,
+  MembersFailed,
+  MembersLoading,
+} from '../../../components/MembersParts.tsx';
+import { useOwnerClaim } from './MembersClaim.tsx';
+import { InviteDialog, RequestDialog } from './MembersDialogs.tsx';
+import { RecoveryAsk, RecoveryBlock } from './MembersRecovery.tsx';
+import { backToMakeOwner } from './ownerReturn.ts';
+import { memberTag } from './memberWords.ts';
+import { SEARCHED_MEMBER } from '../../../searchLinks.ts';
+import '../../../components/SettingsParts.css';
+import './members.css';
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'failed' }
-  | { kind: 'loaded'; list: MembersList; roles: OrganisationRole[] };
+  | { kind: 'failed'; announce: 'alert' | 'status' | null }
+  | {
+      kind: 'loaded';
+      list: MembersList;
+      /** The option under Show whose people `list.members` holds. */
+      listed: MembersShow;
+      roles: OrganisationRole[];
+      recoveries: RecoveryRequest[];
+    };
 
-type View =
-  | { kind: 'list'; flash: string | null }
-  | { kind: 'member'; id: string }
-  | { kind: 'invite'; email: string; roleId: string | null };
+/** The next page of People: on its way, or failed with the rows already shown kept (sc-49170). */
+type More = MembersMore;
+
+type Dialog =
+  | { kind: 'invite'; email: string; roleId: string | null; again: string | null }
+  | { kind: 'request'; id: string }
+  | { kind: 'recovery'; id: string; answer: RecoveryAnswer };
 
 const FILTERS: readonly MemberFilter[] = [
   'all',
@@ -49,7 +116,30 @@ const FILTERS: readonly MemberFilter[] = [
   'former',
 ];
 
-/** Settings > Members (sc-67): everybody who has been a member, and every invitation sent. */
+const UNREAD = {
+  list: {
+    members: [],
+    next: null,
+    counts: { all: 0, active: 0, waiting: 0, suspended: 0, former: 0 },
+    owners: 0,
+    faces: [],
+    waiting: [],
+    invitations: [],
+  },
+  listed: 'all',
+  roles: [],
+  recoveries: [],
+} satisfies Omit<Extract<Load, { kind: 'loaded' }>, 'kind'>;
+
+const title = () => document.querySelector<HTMLElement>('.members-desk h1');
+const cardWords = () => document.querySelector<HTMLElement>('.members-desk .desk-said-lines');
+const requestOf = (id: string) => document.getElementById(`request-${id}`);
+const answerOf = (id: string, answer: RecoveryAnswer) =>
+  requestOf(id)?.querySelectorAll<HTMLElement>('.desk-request-answers .desk-text')[
+    answer === 'approve' ? 0 : 1
+  ] ?? null;
+
+/** Settings › Members at a desk (sc-34200): the card, Waiting, People and the invitations, as the demo's Members draws them. */
 export function Members() {
   const { t } = useTranslation();
   const session = useSession();
@@ -58,305 +148,855 @@ export function Members() {
   const manages = can(session, 'members.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const language = useShownLanguage();
+  const loadedFor = useRef<string | null>(null);
+  const shown = useRef<{ list: MembersList; listed: MembersShow } | null>(null);
+  const retrying = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const failedTitle = useRef<HTMLHeadingElement>(null);
+  const handOver = useHandOver();
+  const { layers, covered, setHost } = useDeskLayers();
+  const { watch, refreshing } = useOffline({
+    loaded: load.kind === 'loaded',
+    reload: () => setRefresh((n) => n + 1),
+    title: heading,
+  });
 
   useEffect(() => {
     if (organisationId == null) return;
     let current = true;
+    const askedAgain = loadedFor.current === organisationId;
+    // Asked again, it reads what is on screen: the option under Show, and every row its pages brought.
+    const again = askedAgain ? shown.current : null;
+    const listed = again?.listed ?? 'all';
 
-    Promise.all([api.members(organisationId), api.roles(organisationId)]).then(
-      ([list, catalogue]) => current && setLoad({ kind: 'loaded', list, roles: catalogue.roles }),
-      () => current && setLoad({ kind: 'failed' }),
+    watch(
+      Promise.all([
+        again == null
+          ? api.members(organisationId)
+          : api.members(organisationId, { show: listed, limit: rereadLimit(again.list) }),
+        api.roles(organisationId),
+        manages ? api.recoveryRequests() : Promise.resolve([]),
+      ]),
+    ).then(
+      ([list, catalogue, recoveries]) => {
+        if (!current) return;
+        loadedFor.current = organisationId;
+        setLoad((before) => ({
+          kind: 'loaded',
+          list:
+            again != null && before.kind === 'loaded' && before.listed === listed
+              ? withPagesSince(list, before.list)
+              : list,
+          listed,
+          roles: catalogue.roles,
+          recoveries: recoveryShownIn(recoveries, organisationId),
+        }));
+        // The title the wait held goes with the wait, so the list's own takes focus in the same commit.
+        if (retrying.current && stillHeld(title())) handOver(title);
+        retrying.current = false;
+      },
+      () => {
+        if (!current) return;
+        const retried = retrying.current;
+        const held = retried && stillHeld(title());
+        retrying.current = false;
+        setLoad((before) =>
+          askedAgain && before.kind === 'loaded'
+            ? before
+            : { kind: 'failed', announce: !retried ? 'alert' : held ? null : 'status' },
+        );
+        if (held) focusWhenFree(() => failedTitle.current);
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [organisationId, attempt]);
+  }, [organisationId, manages, attempt, refresh, language, watch, handOver]);
+
+  useEffect(() => {
+    shown.current = load.kind === 'loaded' ? { list: load.list, listed: load.listed } : null;
+  }, [load]);
+
+  useEffect(() => {
+    heading.current = title() as HTMLHeadingElement | null;
+  });
+
+  const onChange = useCallback(
+    (list: MembersList, listed?: MembersShow) =>
+      setLoad((was) =>
+        was.kind === 'loaded' ? { ...was, list, listed: listed ?? was.listed } : was,
+      ),
+    [],
+  );
 
   if (organisation == null) return null;
   if (!can(session, 'members.read')) return <Forbidden />;
 
+  const read = load.kind === 'loaded' ? load : UNREAD;
+
   return (
-    <div className="settings settings-wide">
-      <SettingsSections />
-      {load.kind === 'loading' && (
-        <p className="muted" role="status">
-          {t('membersScreen.loading')}
-        </p>
-      )}
-      {load.kind === 'failed' && (
-        <div className="notice notice-broken" role="alert">
-          <span className="mark mark-broken" aria-hidden="true">
-            ✕
-          </span>
-          <div className="notice-body">
-            <p>{t('membersScreen.failedLoad')}</p>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setLoad({ kind: 'loading' });
-                setAttempt((n) => n + 1);
-              }}
-            >
-              {t('rolesScreen.retry')}
-            </button>
-          </div>
+    <LayersContext value={layers}>
+      <div className="desk members-desk">
+        <div className="members-room" inert={covered}>
+          {refreshing && <Refreshing />}
+          <MembersLoaded
+            key={organisation.id}
+            organisation={organisation}
+            list={read.list}
+            listed={read.listed}
+            roles={read.roles}
+            recoveries={read.recoveries}
+            waiting={
+              load.kind === 'loaded' ? null : load.kind === 'loading' ? (
+                <MembersLoading words={t('membersScreen.loading')} />
+              ) : (
+                <MembersFailed
+                  heading={failedTitle}
+                  announce={load.announce}
+                  onRetry={() => {
+                    retrying.current = true;
+                    handOver(title);
+                    setLoad({ kind: 'loading' });
+                    setAttempt((n) => n + 1);
+                  }}
+                />
+              )
+            }
+            manages={manages}
+            onChange={onChange}
+            onRecoveries={(recoveries) =>
+              setLoad((was) => (was.kind === 'loaded' ? { ...was, recoveries } : was))
+            }
+          />
         </div>
-      )}
-      {load.kind === 'loaded' && (
-        <MembersLoaded
-          key={organisation.id}
-          organisation={organisation}
-          list={load.list}
-          roles={load.roles}
-          manages={manages}
-          onChange={(list) => setLoad({ ...load, list })}
-        />
-      )}
-    </div>
+        <div ref={setHost} className="desk-layers" />
+      </div>
+    </LayersContext>
   );
+}
+
+/** A member Search opened (sc-39534): their row, or their invitation's, in view and focused, once. */
+function useSearchedMember(listed: boolean): void {
+  const [params, setParams] = useSearchParams();
+  const searched = params.get(SEARCHED_MEMBER);
+
+  useEffect(() => {
+    if (!listed || searched == null) return;
+
+    const row = () =>
+      document.querySelector<HTMLElement>(
+        `[data-member="${CSS.escape(searched)}"], [data-invitation="${CSS.escape(searched)}"]`,
+      );
+
+    row()?.scrollIntoView?.({ block: 'center' });
+    focusWhenFree(row);
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        next.delete(SEARCHED_MEMBER);
+
+        return next;
+      },
+      { replace: true },
+    );
+  }, [listed, searched, setParams]);
+}
+
+function Column({ children }: { children: ReactNode }) {
+  return <div className="desk-column">{children}</div>;
 }
 
 function MembersLoaded({
   organisation,
   list,
+  listed,
   roles,
+  recoveries,
+  waiting,
   manages,
   onChange,
+  onRecoveries,
 }: {
   organisation: Membership;
   list: MembersList;
+  listed: MembersShow;
   roles: OrganisationRole[];
+  recoveries: RecoveryRequest[];
+  /** Loading or failed in place of the list, under the header the list keeps, so what the person focused there stays focused. */
+  waiting: ReactNode;
   manages: boolean;
-  onChange: (list: MembersList) => void;
+  onChange: (list: MembersList, listed?: MembersShow) => void;
+  onRecoveries: (recoveries: RecoveryRequest[]) => void;
 }) {
-  const [view, setView] = useState<View>({ kind: 'list', flash: null });
-  const member = view.kind === 'member' ? list.members.find((one) => one.id === view.id) : null;
+  const { t } = useTranslation();
+  const desk = useDeskTop();
+  // Back from Google or Apple, started by Confirm it's you before making an owner: once, on arrival.
+  const [returned] = useState(backToMakeOwner);
+  const [open, setOpen] = useState<string | null>(() =>
+    returned != null && 'member' in returned.purpose.to ? returned.purpose.to.member : null,
+  );
+  const [dialog, setDialog] = useState<Dialog | null>(() =>
+    returned != null && !('member' in returned.purpose.to)
+      ? { kind: 'invite', ...returned.purpose.to, roleId: returned.purpose.roleId }
+      : null,
+  );
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [filter, setFilter] = useState<MemberFilter>('all');
+  const [menu, setMenu] = useState(false);
+  const [lit, setLit] = useState<string | null>(null);
+  const split = useDeskSplit();
+  const claim = useOwnerClaim(
+    organisation.id,
+    organisation.name,
+    waiting == null && organisation.role.seededAs === 'administrator',
+  );
+  const moved = useRef<{ to: string | null } | null>(null);
+  const toSays = useRef(false);
+  const granted = grantableRoles(roles, organisation);
+  const [more, setMore] = useState<More>('idle');
+  const [switched, setSwitched] = useState(0);
+  // A pick made with more than a page held reads its option again from the first page, so its time does not grow with the rows shown before.
+  const [restart, setRestart] = useState(false);
+  const rows = useRef<HTMLUListElement>(null);
+  const wanted: MembersShow | null = filter === 'invited' || filter === 'waiting' ? null : filter;
+  const switching = wanted != null && (wanted !== listed || restart);
+  const held = [...list.members, ...list.waiting, ...list.faces];
+  const found = open == null ? null : (held.find((one) => one.id === open) ?? null);
+  // A change can take an open person out of the option being read; their page stays as last read.
+  const [seen, setSeen] = useState<OrganisationMember | null>(null);
+  if (found != null && found !== seen) setSeen(found);
+  const person = found ?? (seen != null && seen.id === open ? seen : null);
 
-  if (view.kind === 'invite') {
+  // Removed only once committed: React may abandon a render and run the initializer again.
+  useEffect(() => {
+    if (waiting == null && returned != null) dropProviderReturn();
+  }, [waiting, returned]);
+
+  // Another option under Show starts again from its own first page (sc-49170).
+  useEffect(() => {
+    if (wanted == null || !switching) return;
+    let current = true;
+
+    api.members(organisation.id, { show: wanted }).then(
+      (page) => {
+        if (!current) return;
+        setMore('idle');
+        setRestart(false);
+        onChange(page, wanted);
+      },
+      () => current && setMore('failed'),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [organisation.id, wanted, switching, switched, onChange]);
+
+  const reread = (changed: string) =>
+    Promise.all([
+      api.members(organisation.id, { show: listed, limit: rereadLimit(list) }),
+      api.member(organisation.id, changed),
+    ]).then(([again, one]) => withChanged(again, list, one, listed));
+
+  /** The next 50 under the rows shown; the focus goes to the first of them. A press while they load does nothing. */
+  const showMore = async () => {
+    if (more === 'loading') return;
+    if (switching) {
+      setMore('idle');
+      setSwitched((n) => n + 1);
+      return;
+    }
+
+    const first = list.members.length;
+    setMore('loading');
+
+    try {
+      const page = await api.members(organisation.id, { show: listed, after: list.next });
+      onChange(withNextPage(list, page), listed);
+      setMore('idle');
+      focusWhenFree(
+        () => rows.current?.children[first]?.querySelector<HTMLElement>('button, a') ?? null,
+      );
+    } catch {
+      setMore('failed');
+    }
+  };
+  const pick = (next: MemberFilter) => {
+    setMore('idle');
+    if (next === filter) return;
+    setRestart(next !== 'invited' && next !== 'waiting' && list.members.length > MEMBERS_PAGE);
+    setFilter(next);
+  };
+
+  useSearchedMember(waiting == null);
+
+  useEffect(() => {
+    // A run for an earlier open, such as the mount's still pending when a row is clicked, leaves the move to the open that asked for it.
+    if (moved.current?.to !== open) return;
+    moved.current = null;
+    if (toSays.current) focusWhenFree(cardWords);
+    else if (!split || open == null) title()?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
+    toSays.current = false;
+  }, [open, split]);
+
+  const openPerson = useCallback((id: string) => {
+    moved.current = { to: id };
+    setOpen(id);
+    setNotice(null);
+  }, []);
+  const back = () => {
+    moved.current = { to: null };
+    setOpen(null);
+  };
+  const answer = useCallback((id: string) => setDialog({ kind: 'request', id }), []);
+  const step = (does: CardStep) => {
+    switch (does.does) {
+      case 'answer':
+        return answer(does.member);
+      case 'recover':
+        setLit(does.request);
+        return focusWhenFree(() => requestOf(does.request));
+      case 'see':
+        return openPerson(does.member);
+      case 'former':
+        setNotice(null);
+        return pick('former');
+      case 'become':
+        return claim.become();
+      case 'check':
+        return claim.check();
+    }
+  };
+  const close = useCallback(() => setDialog(null), []);
+  const asking = dialog?.kind === 'request' ? held.find((one) => one.id === dialog.id) : undefined;
+  const recovering =
+    dialog?.kind === 'recovery' ? recoveries.find((one) => one.id === dialog.id) : undefined;
+  const settle = (id: string) => {
+    onRecoveries(recoveries.filter((one) => one.id !== id));
+    setLit(null);
+    close();
+  };
+  const card = membersCard({
+    list,
+    recoveries,
+    manages,
+    notice,
+    claim: claim.card,
+    organisation: organisation.name,
+    t,
+  });
+  const blocks = {
+    organisation,
+    list,
+    recoveries,
+    lit,
+    manages,
+    filter,
+    menu,
+    picked: open,
+    onMenu: setMenu,
+    onFilter: pick,
+    switching,
+    more,
+    rowsRef: rows,
+    onMore: () => void showMore(),
+    onPerson: openPerson,
+    onAnswer: answer,
+    onRecovery: (id: string, answer: RecoveryAnswer) => setDialog({ kind: 'recovery', id, answer }),
+    onMoveOn: () => setLit(null),
+    onRevoked: (invitation: SentInvitation) =>
+      onChange({
+        ...list,
+        invitations: list.invitations.map((one) => (one.id === invitation.id ? invitation : one)),
+      }),
+    onAgain: (invitation: SentInvitation) =>
+      setDialog({
+        kind: 'invite',
+        email: invitation.email,
+        roleId: invitation.role?.id ?? null,
+        again: invitation.id,
+      }),
+  };
+  const invite = manages ? (
+    <TextAction
+      label={t('membersScreen.invite')}
+      before="plus"
+      onClick={() => setDialog({ kind: 'invite', email: '', roleId: null, again: null })}
+    />
+  ) : undefined;
+  const dialogs = (
+    <>
+      {dialog?.kind === 'invite' && (
+        <InviteDialog
+          organisation={organisation}
+          roles={granted}
+          start={dialog}
+          returned={returned != null && !('member' in returned.purpose.to) ? returned : null}
+          onClose={close}
+          onSent={(invitation) => {
+            onChange({
+              ...list,
+              invitations: [
+                invitation,
+                ...list.invitations.filter((one) => one.id !== invitation.id),
+              ],
+            });
+            setNotice({ kind: 'sent', email: invitation.email });
+            pick('all');
+            close();
+          }}
+        />
+      )}
+      {asking != null && (
+        <RequestDialog
+          organisation={organisation}
+          member={asking}
+          roles={granted}
+          reread={reread}
+          onClose={close}
+          onAnswered={(changed, answered) => {
+            onChange(changed);
+            setNotice(answered);
+            close();
+            focusWhenFree(title);
+          }}
+        />
+      )}
+      {dialog?.kind === 'recovery' && recovering != null && (
+        <RecoveryAsk
+          key={`${dialog.id}:${dialog.answer}`}
+          request={recovering}
+          answer={dialog.answer}
+          onKeep={() => {
+            close();
+            focusWhenFree(() => answerOf(dialog.id, dialog.answer));
+          }}
+          onAnswered={() => {
+            settle(dialog.id);
+            setNotice({ kind: 'recovered', name: recovering.name, answer: dialog.answer });
+            focusWhenFree(cardWords);
+          }}
+          onGone={() => {
+            const next = recoveries.find((one) => one.id !== dialog.id);
+            settle(dialog.id);
+            setNotice((was) => (was?.kind === 'recovered' ? was : null));
+            focusWhenFree(() => (next == null ? cardWords() : requestOf(next.id)));
+          }}
+        />
+      )}
+      {claim.dialog}
+    </>
+  );
+
+  if (waiting != null) {
     return (
-      <Invite
-        organisation={organisation}
-        roles={grantable(roles, organisation)}
-        email={view.email}
-        roleId={view.roleId}
-        onCancel={() => setView({ kind: 'list', flash: null })}
-        onSent={(invitation, flash) => {
-          onChange({
-            ...list,
-            invitations: [
-              invitation,
-              ...list.invitations.filter((one) => one.id !== invitation.id),
-            ],
-          });
-          setView({ kind: 'list', flash });
-        }}
-      />
+      <Column>
+        <TitleRow title={t('membersScreen.title')} />
+        {waiting}
+      </Column>
     );
   }
 
-  if (member != null) {
-    return (
-      <MemberDetail
-        key={member.id}
+  if (person != null) {
+    const page = (
+      <MemberPage
+        key={person.id}
         organisation={organisation}
-        member={member}
+        member={person}
         list={list}
-        roles={grantable(roles, organisation)}
+        roles={roles}
         manages={manages}
-        caller={list.members.find((one) => one.self)?.user.id ?? null}
-        onChanged={onChange}
-        onBack={() => setView({ kind: 'list', flash: null })}
+        level={split ? 2 : 1}
+        returned={
+          returned != null &&
+          'member' in returned.purpose.to &&
+          returned.purpose.to.member === person.id
+            ? returned
+            : null
+        }
+        reread={reread}
+        onChanged={(changed) => onChange(changed)}
+        onRemoved={(changed, name, handed) => {
+          onChange(changed);
+          onRecoveries(recoveryEndedByRemoval(recoveries, person.user.id));
+          setNotice({ kind: 'removed', name, handed });
+          toSays.current = true;
+          back();
+        }}
+        onBack={back}
       />
+    );
+
+    return split ? (
+      <div className="members-split">
+        <div className="desk-split">
+          <TitleRow title={t('membersScreen.title')} action={invite} compact />
+          <MembersCard card={card} size="column" onStep={step} />
+          {claim.under}
+          <MembersBlocks {...blocks} column />
+        </div>
+        <div className="members-side">
+          {desk.above}
+          {desk.bell != null && <div className="desk-top is-end">{desk.bell}</div>}
+          {page}
+        </div>
+        {dialogs}
+      </div>
+    ) : (
+      <Column>
+        <BackRow to={t('membersScreen.title')} onBack={back} bell={desk.bell} />
+        {page}
+        {dialogs}
+      </Column>
     );
   }
 
   return (
-    <MembersOverview
-      organisation={organisation}
-      list={list}
-      manages={manages}
-      flash={view.kind === 'list' ? view.flash : null}
-      onOpen={(id) => setView({ kind: 'member', id })}
-      onInvite={(email, roleId) => setView({ kind: 'invite', email, roleId })}
-      onRevoked={(invitation) =>
-        onChange({
-          ...list,
-          invitations: list.invitations.map((one) => (one.id === invitation.id ? invitation : one)),
-        })
-      }
+    <Column>
+      <TitleRow title={t('membersScreen.title')} action={invite} />
+      <MembersCard card={card} onStep={step} />
+      {claim.under}
+      <MembersBlocks {...blocks} column={false} />
+      {dialogs}
+    </Column>
+  );
+}
+
+function MembersCard({
+  card,
+  size = 'page',
+  onStep,
+}: {
+  card: ReturnType<typeof membersCard>;
+  size?: 'page' | 'column';
+  onStep: (step: CardStep) => void;
+}) {
+  return (
+    <MembersCardView
+      card={{
+        ...card,
+        faces: card.faces.map((face, tone) => ({
+          key: face.id,
+          initials: initials(face.user.name),
+          tone,
+        })),
+      }}
+      size={size}
+      onStep={onStep}
     />
   );
 }
 
-/** The inviter may grant only what they hold, and only an owner makes an owner, as the API refuses otherwise. */
-function grantable(roles: OrganisationRole[], organisation: Membership): OrganisationRole[] {
-  const owner = organisation.role.seededAs === 'owner';
-
-  return roles.filter(
-    (role) =>
-      (owner || role.seededAs !== 'owner') &&
-      role.permissions.every((permission) => organisation.permissions.includes(permission)),
-  );
-}
-
-function MembersOverview({
-  organisation,
-  list,
-  manages,
-  flash,
-  onOpen,
-  onInvite,
-  onRevoked,
-}: {
+interface BlocksProps {
   organisation: Membership;
   list: MembersList;
+  recoveries: readonly RecoveryRequest[];
+  lit: string | null;
   manages: boolean;
-  flash: string | null;
-  onOpen: (id: string) => void;
-  onInvite: (email: string, roleId: string | null) => void;
+  filter: MemberFilter;
+  menu: boolean;
+  picked: string | null;
+  column: boolean;
+  /** The option picked is not yet the one whose people the list holds. */
+  switching: boolean;
+  more: More;
+  rowsRef: RefObject<HTMLUListElement | null>;
+  onMore: () => void;
+  onMenu: (open: boolean) => void;
+  onFilter: (filter: MemberFilter) => void;
+  onPerson: (id: string) => void;
+  onAnswer: (id: string) => void;
+  onRecovery: (id: string, answer: RecoveryAnswer) => void;
+  onMoveOn: () => void;
   onRevoked: (invitation: SentInvitation) => void;
-}) {
+  onAgain: (invitation: SentInvitation) => void;
+}
+
+/** Requests to get back in, then Waiting, People with its filter, and the invitations: the list's blocks under the card. */
+function MembersBlocks(props: BlocksProps) {
+  const { list, manages, filter, menu, column, onMenu, onFilter } = props;
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<MemberFilter>('all');
+  const waiting = waitingMembers(list, manages);
   const invitations = list.invitations.filter((one) => one.status !== 'accepted');
-  const pending = invitations.filter((one) => one.status === 'pending').length;
-  const shown = list.members.filter((member) => memberIsShown(member.status, filter));
-  const filters = FILTERS.filter((one) => manages || one !== 'waiting');
+  const { switching, more } = props;
+  const listed = list.members.filter((one) => memberIsShown(one.status, filter));
+  const shown =
+    filter === 'waiting' ? list.waiting : switching ? listed.slice(0, MEMBERS_PAGE) : listed;
   const count = (one: MemberFilter) =>
     one === 'invited'
-      ? pending
-      : list.members.filter((member) => memberIsShown(member.status, one)).length;
+      ? invitations.filter((invitation) => invitation.status === 'pending').length
+      : list.counts[one];
+  const total = count(filter);
+  const moreToShow = switching ? more === 'failed' : list.next != null && shown.length < total;
+  const items = FILTERS.filter((one) => manages || one !== 'waiting').map((key) => ({
+    key,
+    word: t(`membersScreen.filter.${key}`),
+    count: count(key),
+  }));
+  const onClose = useCallback(() => onMenu(false), [onMenu]);
+  const soonest = waiting
+    .map((one) => one.removesAt)
+    .filter((at) => at != null)
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))[0];
+
+  const everyone = list.members.filter((one) => memberIsShown(one.status, 'all'));
+  const tones = new Map(everyone.map((one, tone) => [one.user.id, tone]));
 
   return (
-    <div className="members">
-      <div className="members-head">
-        <h1>{t('membersScreen.title')}</h1>
-        <p className="muted">
-          {t('membersScreen.subtitle', {
-            organisation: organisation.name,
-            active: count('active'),
-            invited: pending,
-          })}
-        </p>
-        {manages && (
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => onInvite('', null)}
-          >
-            {t('membersScreen.invite')}
-          </button>
-        )}
-      </div>
-
-      {flash != null && (
-        <div className="notice notice-done" role="status">
-          <span className="mark mark-done" aria-hidden="true">
-            ✓
-          </span>
-          <p>{flash}</p>
-        </div>
+    <>
+      {props.recoveries.length > 0 && (
+        <RecoveryBlock
+          recoveries={props.recoveries}
+          tones={tones}
+          lit={props.lit}
+          column={column}
+          onAnswer={props.onRecovery}
+          onMoveOn={props.onMoveOn}
+        />
       )}
-
-      <div className="members-chips" role="group" aria-label={t('membersScreen.show')}>
-        {filters.map((one) => (
-          <button
-            key={one}
-            type="button"
-            className="chip"
-            aria-pressed={filter === one}
-            onClick={() => setFilter(one)}
-          >
-            <span>{t(`membersScreen.filter.${one}`)}</span>
-            <span className="chip-count">{count(one)}</span>
-          </button>
-        ))}
-      </div>
-
-      {filter !== 'invited' && (
-        <section className="card members-list" aria-label={t('membersScreen.shown')}>
-          {shown.map((member) => (
-            <MemberRow
-              key={member.id}
-              organisation={organisation}
-              member={member}
-              onOpen={() => onOpen(member.id)}
-            />
-          ))}
-          {shown.length === 0 && (
-            <div className="members-empty">
-              <p className="notice-title">{t(`membersScreen.empty.${filter}.title`)}</p>
-              {filter !== 'all' && (
-                <p className="muted">
-                  {t(`membersScreen.empty.${filter}.body`, { organisation: organisation.name })}
-                </p>
-              )}
-              <button type="button" className="link-button" onClick={() => setFilter('all')}>
-                {t('membersScreen.showEveryone')}
-              </button>
-            </div>
+      {waiting.length > 0 && (
+        <section className="desk-block">
+          <Head title={t('membersScreen.waitingTitle')} />
+          <ul className="desk-rows has-lead">
+            {waiting.map((one, tone) => (
+              <li key={one.id}>
+                <WaitingRow member={one} tone={tone} onAnswer={props.onAnswer} />
+              </li>
+            ))}
+          </ul>
+          {soonest != null && (
+            <p className="desk-foot">
+              {t('membersScreen.waitingRemoves', { deadline: soonest.written })}
+            </p>
           )}
         </section>
       )}
-
-      {(filter === 'all' || filter === 'invited') && (
-        <section className="card members-invitations" aria-labelledby="invitations-title">
-          <h2 id="invitations-title">{t('membersScreen.invitations')}</h2>
-          <p className="muted">{t('membersScreen.invitationsNote')}</p>
-          {invitations.length === 0 && <p className="muted">{t('membersScreen.noInvitations')}</p>}
-          {invitations.map((invitation) => (
-            <InvitationRow
-              key={invitation.id}
-              organisation={organisation}
-              invitation={invitation}
-              caller={list.members.find((one) => one.self)?.user.id ?? null}
-              manages={manages}
-              onAgain={() => onInvite(invitation.email, invitation.role?.id ?? null)}
-              onRevoked={onRevoked}
+      <section className="desk-block">
+        <Head title={t('membersScreen.peopleTitle')}>
+          <Menu
+            items={items}
+            picked={filter}
+            open={menu}
+            onOpen={() => onMenu(true)}
+            onClose={onClose}
+            onPick={(key) => onFilter(key as MemberFilter)}
+          />
+        </Head>
+        {filter === 'invited' && invitations.length > 0 ? (
+          <>
+            <InvitationRows {...props} invitations={invitations} />
+            <p className="desk-foot">{t('membersScreen.invitationsNote')}</p>
+          </>
+        ) : filter !== 'invited' && (shown.length > 0 || moreToShow) ? (
+          <>
+            {shown.length > 0 && <PeopleRows key={filter} {...props} shown={shown} />}
+            {moreToShow && (
+              <MorePeople shown={shown.length} total={total} more={more} onMore={props.onMore} />
+            )}
+          </>
+        ) : (
+          filter !== 'all' &&
+          !switching && (
+            <MembersEmpty
+              title={
+                filter === 'invited'
+                  ? t('membersScreen.noInvitations')
+                  : t(`membersScreen.empty.${filter}.title`)
+              }
+              line={
+                filter === 'invited'
+                  ? undefined
+                  : t(`membersScreen.empty.${filter}.body`, {
+                      organisation: props.organisation.name,
+                    })
+              }
+              onEveryone={() => onFilter('all')}
             />
-          ))}
+          )
+        )}
+      </section>
+      {filter === 'all' && !column && invitations.length > 0 && (
+        <section className="desk-block">
+          <Head title={t('membersScreen.invitations')} />
+          <InvitationRows {...props} invitations={invitations} />
+          <p className="desk-foot">{t('membersScreen.invitationsNote')}</p>
         </section>
       )}
+    </>
+  );
+}
+
+function WaitingRow({
+  member,
+  tone,
+  onAnswer,
+}: {
+  member: OrganisationMember;
+  tone: number;
+  onAnswer: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const tag = memberTag(t, member);
+  const asked = member.since == null ? '' : formatDay(member.since, dateLocale());
+
+  return (
+    <MemberRow
+      member={member.id}
+      initials={initials(member.user.name)}
+      tone={tone}
+      name={member.user.name}
+      tag={<Tag {...tag} />}
+      line={[member.user.email, t('membersScreen.when.asked', { date: asked })]
+        .filter((one) => one != null && one !== '')
+        .join(' · ')}
+      onPress={() => onAnswer(member.id)}
+    />
+  );
+}
+
+/** Under the rows while more remain: their shapes while the next page comes, Show more, why it failed, and how far down the list is (sc-49170). */
+function MorePeople({
+  shown,
+  total,
+  more,
+  onMore,
+}: {
+  shown: number;
+  total: number;
+  more: More;
+  onMore: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="members-more">
+      {more === 'loading' && (
+        <ul className="desk-rows has-lead" aria-hidden="true">
+          {[1, 2].map((bar) => (
+            <li key={bar} className="desk-row is-bones">
+              <span className="desk-sunk is-face" />
+              <span className="desk-row-words">
+                <span className={`desk-sunk is-title b${bar}`} />
+                <span className={`desk-sunk is-line b${bar}`} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <TextAction label={t('membersScreen.more.showMore')} onClick={onMore} />
+      {more === 'failed' && (
+        <p className="desk-error" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {t('membersScreen.more.failed')}
+        </p>
+      )}
+      <p className="desk-note" role="status">
+        {more === 'loading'
+          ? t('membersScreen.more.loading')
+          : t('membersScreen.more.showing', { shown, total })}
+      </p>
     </div>
   );
 }
 
-function MemberRow({
-  organisation,
+function PeopleRows({
+  shown,
+  picked,
+  column,
+  rowsRef,
+  onPerson,
+  onAnswer,
+}: BlocksProps & { shown: readonly OrganisationMember[] }) {
+  return (
+    <ul className="desk-rows has-lead" ref={rowsRef}>
+      {shown.map((one, tone) => (
+        <li key={one.id}>
+          <PersonRow
+            member={one}
+            tone={tone}
+            column={column}
+            on={column && one.id === picked}
+            onPerson={onPerson}
+            onAnswer={onAnswer}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Drawn again only when its props change, so a page added under thousands of rows costs its own 50 (sc-49170). */
+const PersonRow = memo(function PersonRow({
   member,
-  onOpen,
+  tone,
+  column,
+  on,
+  onPerson,
+  onAnswer,
 }: {
-  organisation: Membership;
   member: OrganisationMember;
-  onOpen: () => void;
+  tone: number;
+  column: boolean;
+  on: boolean;
+  onPerson: (id: string) => void;
+  onAnswer: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const former = member.status === 'left_or_removed';
-  const line = memberRowLine(t, member, organisation.name, (at) => formatDay(at, currentLocale()));
-  const content = (
-    <>
-      <span className="org-tile" aria-hidden="true">
-        {initials(member.user.name)}
-      </span>
-      <span className="members-row-text">
-        <span className="members-row-name">{member.user.name}</span>
-        <span className="muted">{line}</span>
-        <span className="members-state" data-state={member.status}>
-          {memberStatusWord(t, member)}
-        </span>
-      </span>
-    </>
-  );
 
-  return former ? (
-    <div className="members-row">{content}</div>
-  ) : (
-    <button type="button" className="members-row" onClick={onOpen}>
-      {content}
-      <span aria-hidden="true">›</span>
-    </button>
+  if (member.status === 'pending_approval') {
+    return <WaitingRow member={member} tone={tone} onAnswer={onAnswer} />;
+  }
+
+  const line = [
+    memberHeldNoRole(member) ? t('membersScreen.noRoleYet') : roleName(t, member.role),
+    ...(member.self ? [t('membersScreen.you')] : []),
+  ].join(' · ');
+
+  return (
+    <MemberRow
+      member={member.id}
+      initials={initials(member.user.name)}
+      tone={tone}
+      name={member.user.name}
+      tag={member.status === 'active' ? undefined : <Tag {...memberTag(t, member)} />}
+      line={line}
+      {...(member.status === 'left_or_removed'
+        ? {}
+        : { size: column ? 'small' : 'row', on, onPress: () => onPerson(member.id) })}
+    />
+  );
+});
+
+/** An invitation's address, its role and sender, when it was sent and ends; Revoke while it is pending, Invite again after. */
+function InvitationRows({
+  organisation,
+  list,
+  manages,
+  invitations,
+  onRevoked,
+  onAgain,
+}: BlocksProps & { invitations: readonly SentInvitation[] }) {
+  const caller = list.members.find((one) => one.self)?.user.id ?? null;
+
+  return (
+    <ul className="desk-rows">
+      {invitations.map((invitation) => (
+        <InvitationRow
+          key={invitation.id}
+          organisation={organisation}
+          invitation={invitation}
+          caller={caller}
+          manages={manages}
+          onRevoked={onRevoked}
+          onAgain={() => onAgain(invitation)}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -365,33 +1005,40 @@ function InvitationRow({
   invitation,
   caller,
   manages,
-  onAgain,
   onRevoked,
+  onAgain,
 }: {
   organisation: Membership;
   invitation: SentInvitation;
   caller: string | null;
   manages: boolean;
-  onAgain: () => void;
   onRevoked: (invitation: SentInvitation) => void;
+  onAgain: () => void;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const day = (at: string | null) => (at == null ? '' : formatDay(at, currentLocale()));
+  const day = (at: string | null) => (at == null ? '' : formatDay(at, dateLocale()));
+  const role = invitation.role == null ? '' : roleName(t, invitation.role);
   const ended: Record<string, string | null> = {
     pending: invitation.expiresAt,
     expired: invitation.expiresAt,
     revoked: invitation.revokedAt,
     declined: invitation.declinedAt,
   };
+  const pending = invitation.status === 'pending';
 
   async function revoke(): Promise<void> {
+    if (busy) return;
     setBusy(true);
     setFailed(false);
 
     try {
-      onRevoked(await api.revokeInvitation(organisation.id, invitation.id));
+      const revoked = await api.revokeInvitation(organisation.id, invitation.id);
+      onRevoked(revoked);
+      focusWhenFree(() =>
+        document.querySelector<HTMLElement>(`[data-invite-again="${invitation.id}"] button`),
+      );
     } catch {
       setFailed(true);
     } finally {
@@ -400,511 +1047,52 @@ function InvitationRow({
   }
 
   return (
-    <div className="members-invitation">
-      <span className="members-row-name">{invitation.email}</span>
-      <span className="muted">
-        {t('membersScreen.invitedAs', {
-          role: invitation.role == null ? '' : roleName(t, invitation.role),
-          inviter:
-            invitation.invitedBy?.id === caller
-              ? t('membersScreen.you')
-              : (invitation.invitedBy?.name ?? ''),
-        })}
-      </span>
-      <span className="muted">
-        {t(`membersScreen.dates.${invitation.status}`, {
-          sent: day(invitation.sentAt),
-          ended: day(ended[invitation.status] ?? null),
-        })}
-      </span>
-      <div className="members-invitation-foot">
-        <span className="members-state" data-state={invitation.status}>
-          {t(`membersScreen.invitationState.${invitation.status}`)}
-        </span>
-        {manages && invitation.status === 'pending' && (
-          <button type="button" className="button" disabled={busy} onClick={() => void revoke()}>
-            {t('membersScreen.revoke')}
-          </button>
-        )}
-        {manages && invitation.status !== 'pending' && (
-          <button type="button" className="button" onClick={onAgain}>
-            {t('membersScreen.inviteAgain')}
-          </button>
-        )}
-      </div>
-      {failed && (
-        <FieldError id={`revoke-${invitation.id}`} message={t('membersScreen.revokeFailed')} />
-      )}
-    </div>
-  );
-}
-
-type Removal = 'resting' | 'confirming' | 'removing' | 'removed';
-
-function MemberDetail({
-  organisation,
-  member,
-  list,
-  roles,
-  manages,
-  caller,
-  onChanged,
-  onBack,
-}: {
-  organisation: Membership;
-  member: OrganisationMember;
-  list: MembersList;
-  roles: OrganisationRole[];
-  manages: boolean;
-  caller: string | null;
-  onChanged: (list: MembersList) => void;
-  onBack: () => void;
-}) {
-  const { t } = useTranslation();
-  const [removal, setRemoval] = useState<Removal>('resting');
-  const [failed, setFailed] = useState<string | null>(null);
-  const callerOwns = organisation.role.seededAs === 'owner';
-  const standing = memberStanding(member, list.members, { owns: callerOwns, manages });
-  const acts = standing === 'manageable';
-
-  async function remove(): Promise<void> {
-    setRemoval('removing');
-    setFailed(null);
-
-    try {
-      await api.removeMember(organisation.id, member.id);
-      setRemoval('removed');
-      onChanged(await api.members(organisation.id));
-    } catch (error) {
-      setRemoval('confirming');
-      setFailed(error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'));
-    }
-  }
-
-  if (removal === 'removed') {
-    return (
-      <div className="members">
-        <div className="notice notice-done" role="status">
-          <span className="mark mark-done" aria-hidden="true">
-            ✓
-          </span>
-          <p>
-            {t('membersScreen.removed', {
-              name: member.user.name,
-              organisation: organisation.name,
-            })}
-          </p>
-        </div>
-        <p className="muted">{t('membersScreen.removedNext')}</p>
-        <button type="button" className="link-button" onClick={onBack}>
-          {t('membersScreen.backToMembers')}
-        </button>
-      </div>
-    );
-  }
-
-  const steps = member.history.map((step) => {
-    const line = historyLine({ ...step, by: step.by?.id ?? null }, member.user.id);
-    const by =
-      step.by == null
-        ? t('membersScreen.someone')
-        : step.by.id === caller
-          ? t('membersScreen.byYou')
-          : step.by.name;
-
-    return {
-      what: t(`membersScreen.history.${line.key}`, { organisation: organisation.name, by }),
-      when: formatDay(step.at, currentLocale()),
-    };
-  });
-  const invited =
-    member.invitedBy != null && member.invitedAt != null
-      ? [
-          {
-            what: t('membersScreen.history.invitedBy', { by: member.invitedBy.name }),
-            when: formatDay(member.invitedAt, currentLocale()),
-          },
-        ]
-      : [];
-
-  return (
-    <div className="members">
-      <button type="button" className="link-button members-back" onClick={onBack}>
-        <span aria-hidden="true">‹ </span>
-        {t('membersScreen.title')}
-      </button>
-      <div className="members-person">
-        <span className="org-tile" aria-hidden="true">
-          {initials(member.user.name)}
-        </span>
-        <div className="org-naming">
-          <h1>{member.user.name}</h1>
-          <p className="muted">
-            {member.self
-              ? t('membersScreen.youAs', { role: roleName(t, member.role) })
-              : `${roleName(t, member.role)} · ${memberStatusWord(t, member)}`}
-          </p>
-          {member.user.email != null && <p className="muted">{member.user.email}</p>}
-        </div>
-      </div>
-      <section className="card" aria-labelledby="role-title">
-        <h2 id="role-title">{t('membersScreen.roleTitle')}</h2>
-        {member.self ? (
-          <>
-            <p className="members-row-name">{roleName(t, member.role)}</p>
-            <p className="muted">{t('membersScreen.ownRole')}</p>
-            <Link className="link-button" to="/app/settings">
-              {t('membersScreen.goToGeneral')}
-            </Link>
-          </>
-        ) : standing === 'onlyOwner' ? (
-          <>
-            <p className="members-row-name">{roleName(t, member.role)}</p>
-            <div className="notice notice-quiet">
-              <span className="mark mark-info" aria-hidden="true">
-                i
-              </span>
-              <p>{t('membersScreen.onlyOwner', { name: member.user.name })}</p>
-            </div>
-            {!callerOwns && (
-              <p className="muted">{t('membersScreen.askOwner', { name: member.user.name })}</p>
-            )}
-          </>
-        ) : standing !== 'manageable' ? (
-          <>
-            <p className="members-row-name">{roleName(t, member.role)}</p>
-            {standing === 'ownerOnly' && <p className="muted">{t('membersScreen.ownerOnly')}</p>}
-          </>
+    <InvitationLine
+      invitation={invitation.id}
+      email={invitation.email}
+      ended={pending ? undefined : t(`membersScreen.invitationState.${invitation.status}`)}
+      lines={[
+        invitation.invitedBy?.id === caller
+          ? t('membersScreen.invitedAsByYou', { role })
+          : t('membersScreen.invitedAs', { role, inviter: invitation.invitedBy?.name ?? '' }),
+        invitation.undelivered && invitation.status !== 'accepted' ? (
+          <NotDelivered status={invitation.status} ended={day(ended[invitation.status] ?? null)} />
         ) : (
-          <RolePicker
-            organisation={organisation}
-            member={member}
-            roles={roles}
-            onChanged={onChanged}
-          />
-        )}
-      </section>
-
-      <section className="card" aria-labelledby="history-title">
-        <h2 id="history-title">{t('membersScreen.howTheyGotHere')}</h2>
-        <ul className="members-history">
-          {[...invited, ...steps].map((step, index) => (
-            <li key={index}>
-              <span>{step.what}</span>
-              <span className="muted">{step.when}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {acts && (
-        <section className="card" aria-labelledby="remove-title">
-          {removal === 'resting' ? (
-            <>
-              <h2 id="remove-title">
-                {t('membersScreen.removeTitle', { name: member.user.name })}
-              </h2>
-              <p className="muted">
-                {t('membersScreen.removeBody', { organisation: organisation.name })}
-              </p>
-              <button
-                type="button"
-                className="button button-danger"
-                onClick={() => setRemoval('confirming')}
-              >
-                {t('membersScreen.removeButton', { organisation: organisation.name })}
-              </button>
-            </>
+          t(`membersScreen.dates.${invitation.status}`, {
+            sent: day(invitation.sentAt),
+            ended: day(ended[invitation.status] ?? null),
+          })
+        ),
+        ...(failed ? [t('membersScreen.revokeFailed')] : []),
+      ]}
+    >
+      {manages && (
+        <span data-invite-again={pending ? undefined : invitation.id}>
+          {pending ? (
+            <TextAction label={t('membersScreen.revoke')} red onClick={() => void revoke()} />
           ) : (
-            <>
-              <h2 id="remove-title">
-                {t('membersScreen.removeConfirmTitle', { name: member.user.name })}
-              </h2>
-              <p>
-                {t('membersScreen.removeConfirmBody', {
-                  name: member.user.name,
-                  organisation: organisation.name,
-                })}
-              </p>
-              {failed != null && <FieldError id="remove-failed" message={failed} />}
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-danger"
-                  aria-busy={removal === 'removing'}
-                  disabled={removal === 'removing'}
-                  onClick={() => void remove()}
-                >
-                  {t('membersScreen.removeConfirm', { name: member.user.name })}
-                </button>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => {
-                    setFailed(null);
-                    setRemoval('resting');
-                  }}
-                >
-                  {t('membersScreen.removeKeep', { name: member.user.name })}
-                </button>
-              </div>
-            </>
+            <TextAction label={t('membersScreen.inviteAgain')} onClick={onAgain} />
           )}
-        </section>
+        </span>
       )}
-    </div>
+    </InvitationLine>
   );
 }
 
-function RolePicker({
-  organisation,
-  member,
-  roles,
-  onChanged,
-}: {
-  organisation: Membership;
-  member: OrganisationMember;
-  roles: OrganisationRole[];
-  onChanged: (list: MembersList) => void;
-}) {
-  const { t } = useTranslation();
-  const [picked, setPicked] = useState(member.role.id);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const offered = roles.some((one) => one.id === member.role.id)
-    ? roles
-    : [{ ...member.role, fixed: false, removable: false, permissions: [], holders: 0 }, ...roles];
-  const role = offered.find((one) => one.id === picked);
-  const changed = picked !== member.role.id && role != null;
-
-  async function save(): Promise<void> {
-    if (!changed) return;
-
-    setBusy(true);
-    setFailed(null);
-
-    try {
-      await api.changeMemberRole(organisation.id, member.id, picked);
-      setDone(t('membersScreen.roleChanged', { name: member.user.name, role: roleName(t, role) }));
-      onChanged(await api.members(organisation.id));
-    } catch (error) {
-      setFailed(error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** The broken mark before the words, as a field error has it: the mark is a shape, the words are read (sc-46109). */
+function NotDelivered({ status, ended }: { status: SentInvitation['status']; ended: string }) {
   return (
-    <>
-      {done != null && (
-        <div className="notice notice-done" role="status">
-          <span className="mark mark-done" aria-hidden="true">
-            ✓
-          </span>
-          <p>{done}</p>
-        </div>
-      )}
-      <fieldset className="members-roles">
-        <legend>{t('membersScreen.roleFor', { name: member.user.name })}</legend>
-        {offered.map((one) => (
-          <label key={one.id} className="members-role">
-            <input
-              type="radio"
-              name="member-role"
-              value={one.id}
-              checked={picked === one.id}
-              disabled={busy}
-              onChange={() => {
-                setDone(null);
-                setPicked(one.id);
-              }}
-            />
-            <span className="members-role-text">
-              <span className="members-row-name">{roleName(t, one)}</span>
-              {one.seededAs != null && (
-                <span className="muted">{t(`membersScreen.roleMeans.${one.seededAs}`)}</span>
-              )}
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <Link className="link-button" to="/app/settings/roles">
-        {t('membersScreen.seeRoles')}
-      </Link>
-      <p className="muted">{t('membersScreen.roleTakesEffect')}</p>
-      {failed != null && <FieldError id="role-failed" message={failed} />}
-      <div className="actions">
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={!changed || busy}
-          aria-busy={busy}
-          onClick={() => void save()}
-        >
-          {changed
-            ? t('membersScreen.roleSave', { role: roleName(t, role) })
-            : t('membersScreen.rolePick')}
-        </button>
-      </div>
-    </>
-  );
-}
-
-function Invite({
-  organisation,
-  roles,
-  email,
-  roleId,
-  onCancel,
-  onSent,
-}: {
-  organisation: Membership;
-  roles: OrganisationRole[];
-  email: string;
-  roleId: string | null;
-  onCancel: () => void;
-  onSent: (invitation: SentInvitation, flash: string) => void;
-}) {
-  const { t } = useTranslation();
-  const startingRole =
-    roles.find((role) => role.id === roleId) ??
-    roles.find((role) => role.seededAs === 'coordinator') ??
-    roles[0];
-  const [picked, setPicked] = useState(startingRole?.id ?? '');
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const role = roles.find((one) => one.id === picked);
-  const check = useCallback(
-    (_field: 'email', value: string) => {
-      const problem = emailProblem(value);
-      if (problem == null) return null;
-
-      return problem === 'blank' ? t('membersScreen.emailBlank') : t('membersScreen.emailShape');
-    },
-    [t],
-  );
-  const checks = useFormChecks(['email'] as const, check, () =>
-    document.getElementById('invite-email')?.focus(),
-  );
-  const emailError = checks.errors.email ?? refused;
-
-  async function send(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-
-    const typed = String(new FormData(event.currentTarget).get('email') ?? '');
-
-    if (!checks.passes({ email: typed }) || role == null) return;
-
-    setBusy(true);
-    setRefused(null);
-    setFailed(null);
-
-    try {
-      const invitation = await api.inviteMember(organisation.id, typed.trim(), role.id);
-      onSent(invitation, t('membersScreen.sent', { email: invitation.email }));
-    } catch (error) {
-      setBusy(false);
-
-      if (
-        error instanceof ApiError &&
-        (error.is('already_a_member') || error.is('validation_failed'))
-      ) {
-        const violation = error.problem.violations?.find((one) => one.propertyPath === 'email');
-        setRefused(violation?.message ?? error.problem.title);
-        document.getElementById('invite-email')?.focus();
-      } else if (error instanceof ApiError && error.is('grant_not_held')) {
-        setFailed(error.problem.title);
-      } else {
-        setFailed(t('membersScreen.sendFailed'));
-      }
-    }
-  }
-
-  return (
-    <div className="members">
-      <button type="button" className="link-button members-back" onClick={onCancel}>
-        <span aria-hidden="true">‹ </span>
-        {t('membersScreen.title')}
-      </button>
-      <h1>{t('membersScreen.invite')}</h1>
-      <p className="muted">{organisation.name}</p>
-
-      {failed != null && (
-        <div className="notice notice-broken" role="alert">
-          <span className="mark mark-broken" aria-hidden="true">
-            ✕
-          </span>
-          <p>{failed}</p>
-        </div>
-      )}
-
-      <form className="card settings-form" noValidate onSubmit={(event) => void send(event)}>
-        <h2>{t('membersScreen.whoToInvite')}</h2>
-        <div className="field">
-          <label htmlFor="invite-email">{t('register.email')}</label>
-          <input
-            className={emailError != null ? 'input input-wrong' : 'input'}
-            id="invite-email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            defaultValue={email}
-            disabled={busy}
-            aria-invalid={emailError != null}
-            aria-describedby={emailError != null ? 'invite-email-error' : undefined}
-            onBlur={(event) => checks.left('email', event.target.value)}
-            onChange={(event) => {
-              setRefused(null);
-              checks.edited('email', event.target.value);
-            }}
-          />
-          {emailError != null && <FieldError id="invite-email-error" message={emailError} />}
-        </div>
-
-        <fieldset className="members-roles">
-          <legend>{t('membersScreen.role')}</legend>
-          {roles.map((one) => (
-            <label key={one.id} className="members-role">
-              <input
-                type="radio"
-                name="role"
-                value={one.id}
-                checked={picked === one.id}
-                disabled={busy}
-                onChange={() => setPicked(one.id)}
-              />
-              <span className="members-role-text">
-                <span className="members-row-name">{roleName(t, one)}</span>
-                {one.seededAs != null && (
-                  <span className="muted">{t(`membersScreen.roleMeans.${one.seededAs}`)}</span>
-                )}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
-        <p className="muted">
-          {t('membersScreen.inviteNote', {
-            organisation: organisation.name,
-            role: role == null ? '' : roleName(t, role),
-          })}
-        </p>
-
-        <div className="actions">
-          <button className="button button-primary" type="submit" aria-busy={busy}>
-            {t('membersScreen.send')}
-          </button>
-          <button className="button" type="button" onClick={onCancel}>
-            {t('membersScreen.cancel')}
-          </button>
-        </div>
-      </form>
-    </div>
+    <span className="not-delivered">
+      <span className="mark mark-broken" aria-hidden="true">
+        ✕
+      </span>
+      <span>
+        <Trans
+          i18nKey={`membersScreen.notDelivered.${status}`}
+          values={{ ended }}
+          components={{ word: <span className="not-delivered-word" /> }}
+        />
+      </span>
+    </span>
   );
 }

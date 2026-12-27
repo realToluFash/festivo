@@ -17,13 +17,22 @@ from . import machine
 
 FILE = "tools/queue/permissions.json"
 RULE = re.compile(r"^([A-Za-z]+)(?:\((.+)\))?$")
+# A whole MCP server (`mcp__playwright`) or one of its tools (`mcp__playwright__browser_click`).
+MCP_RULE = re.compile(r"^mcp__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)?$")
 # Tools a rule must narrow: bare, or with only wildcards, each grants the whole tool.
 NARROW = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch"}
 WILDCARD = re.compile(r"^[\s*:/~.]*$")
+WHOLE_TLD = re.compile(r"^\*+\.?[^.]+$")
+# A grant Codex can take too: the first words of one command, which its rules match by prefix.
+CODEX_RULE = re.compile(r"^Bash\(([A-Za-z0-9][\w./-]*(?: [\w./-]+)*):\*\)$")
 
 
 class Invalid(RuntimeError):
     pass
+
+
+def valid(rule):
+    return isinstance(rule, str) and bool(RULE.match(rule) or MCP_RULE.match(rule))
 
 
 def applied_path():
@@ -41,18 +50,27 @@ def parse(text, where):
     from . import roles
     for entry in rules:
         rule, names = entry.get("rule"), entry.get("roles")
-        match = RULE.match(rule) if isinstance(rule, str) else None
-        if not match:
+        if not valid(rule):
             raise Invalid(f"{where}: {rule!r} is not a permission rule such as "
-                                   "Bash(xcrun simctl boot:*)")
-        if match.group(1) in NARROW and WILDCARD.match(match.group(2) or ""):
-            raise Invalid(f"{where}: {rule} grants every {match.group(1)} call; name the "
+                                   "Bash(xcrun simctl boot:*) or mcp__playwright")
+        match = RULE.match(rule)
+        tool, scope = match.group(1) if match else "", (match.group(2) or "") if match else ""
+        if tool == "WebFetch":
+            scope = scope.removeprefix("domain:")
+            if WILDCARD.match(scope) or WHOLE_TLD.match(scope):
+                raise Invalid(f"{where}: {rule} grants every WebFetch call to a whole "
+                              f"domain; name the host, such as WebFetch(domain:docs.example.com)")
+        elif tool in NARROW and WILDCARD.match(scope):
+            raise Invalid(f"{where}: {rule} grants every {tool} call; name the "
                           f"command or path, such as Bash(xcrun simctl boot:*)")
         if not isinstance(names, list) or not names or any(
                 n != "all" and n not in roles.ROLES for n in names):
             raise Invalid(f"{where}: {rule} names no roles, or one sq does not know")
         if not isinstance(entry.get("ask"), int):
             raise Invalid(f"{where}: {rule} names no ask (its comment on sc-4992)")
+        if entry.get("codex") and not CODEX_RULE.match(rule):
+            raise Invalid(f"{where}: {rule} is marked codex, which takes only a command's "
+                          "first words, such as Bash(xcrun simctl install:*)")
     return rules
 
 
@@ -66,6 +84,16 @@ def applied():
 def installed(home):
     path = home / "sq" / "permissions.json"
     return parse(path.read_text(), path) if path.exists() else []
+
+
+def for_codex(rules):
+    """The grants marked `codex`, as the words each command starts with. Codex runs a command
+    its rules allow outside its sandbox, where a Claude worker's grant only skips a prompt: so
+    only a grant the sandbox itself refuses (the simulator's service, on macOS) is marked.
+    Codex reads one rules file per home, which every Codex role on it shares, so a grant marked
+    `codex` reaches each of them, whatever roles it names."""
+    return [CODEX_RULE.match(entry["rule"]).group(1).split()
+            for entry in rules if entry.get("codex")]
 
 
 def for_role(rules, role):
@@ -90,9 +118,17 @@ def denied(sq, claude_folder):
         rules += [f"Bash(python3 {sq} {command}:*)", f"Bash({sq} {command}:*)",
                   f"Bash(sq {command}:*)"]
     rules += ["Bash(just agents:*)", "Bash(systemctl --user:*)", "Bash(launchctl:*)"]
+    # Some accounts get this server in place of the built-in Artifact tools, which the
+    # workers need and artifact_guard keeps read-only. Denying it brings those back.
+    rules.append("mcp__claude-artifacts")
+    # A worker starts in its own checkout; asking to enter a worktree is a prompt nobody
+    # answers (sc-56743).
+    rules += ["EnterWorktree", "ExitWorktree"]
     for folder in (machine.config_dir(), claude_folder):
         if folder:
             rules += [f"Edit({as_path(folder)}/**)", f"Write({as_path(folder)}/**)"]
+    # It holds sq web's token, which pauses and stops the machines.
+    rules.append(f"Read({as_path(machine.env_file())})")
     return rules
 
 

@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\DomainJoining;
 
 use App\Audit\Auditor;
+use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\Membership;
 use App\Entity\Organisation;
-use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
-use App\Enum\SeededRole;
 use App\Http\Exception\ApiException;
 use App\Repository\JoinOfferDismissalRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,6 +29,7 @@ final readonly class JoinRequester
     public function __construct(
         private JoinOfferFinder $joinOfferFinder,
         private MembershipMachine $membershipMachine,
+        private ManagedAccounts $managedAccounts,
         private JoinOfferDismissalRepository $joinOfferDismissalRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -38,14 +38,21 @@ final readonly class JoinRequester
     ) {
     }
 
-    /** Waits for somebody who manages members (sc-392), as Read-only until they choose a role. */
     public function ask(User $user, Organisation $organisation): Membership
     {
+        $this->managedAccounts->refuseUnlessHome($user, $organisation, MembershipChannel::Domain->value);
+
         if (!$this->joinOfferFinder->isOffered($user, $organisation)) {
             throw new ApiException(ErrorCode::JoinOfferUnavailable, $this->translator->trans('domain_joining.unavailable'));
         }
 
-        $membership = $this->membershipMachine->join($organisation, $user, $this->readOnly($organisation), MembershipStatus::PendingApproval, MembershipChannel::Domain, $user);
+        return $this->askAs($user, $organisation);
+    }
+
+    /** A first sign-in through the organisation's own provider (sc-610): it asks whatever domain joining offers. */
+    public function askAs(User $user, Organisation $organisation): Membership
+    {
+        $membership = $this->membershipMachine->ask($organisation, $user, MembershipChannel::Domain);
         $this->auditor->record('domain_join.asked', self::SUBJECT, $membership->getId(), Actor::User, $user->getId(), $user->getName(), [
             'organisation' => [null, $organisation->getId()->toRfc4122()],
         ]);
@@ -79,11 +86,5 @@ final readonly class JoinRequester
         }
 
         $this->entityManager->persist(new JoinOfferDismissal($user, $organisation, $this->clock->now()));
-    }
-
-    private function readOnly(Organisation $organisation): Role
-    {
-        return $this->entityManager->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::ReadOnly])
-            ?? throw new ApiException(ErrorCode::InternalError, 'The organisation is missing a seeded role.');
     }
 }

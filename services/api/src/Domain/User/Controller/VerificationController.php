@@ -6,7 +6,6 @@ namespace App\Domain\User\Controller;
 
 use App\Domain\User\Verification\ContactVerifier;
 use App\Domain\User\Verification\ResendCooldown;
-use App\Domain\User\Verification\VerificationCodeMailer;
 use App\Domain\User\Verification\VerificationCodeResender;
 use App\Entity\EmailAddress;
 use App\Entity\User;
@@ -30,7 +29,6 @@ final class VerificationController
         private readonly Security $security,
         private readonly ContactVerifier $contactVerifier,
         private readonly VerificationCodeResender $verificationCodeResender,
-        private readonly VerificationCodeMailer $verificationCodeMailer,
         private readonly ResendCooldown $resendCooldown,
         private readonly CodeField $codeField,
     ) {
@@ -84,14 +82,12 @@ final class VerificationController
         if (\is_int($issued)) {
             throw new ApiException(
                 ErrorCode::TooManyAttempts,
-                'Wait before asking for another code.',
+                'code.wait',
                 [],
                 null,
                 ['Retry-After' => (string) $issued],
             );
         }
-
-        $this->verificationCodeMailer->send($address, $issued->code);
 
         return new JsonResponse(['cooldownSeconds' => VerificationChallenge::RESEND_COOLDOWN_SECONDS]);
     }
@@ -102,7 +98,7 @@ final class VerificationController
         $user = $this->security->getUser();
 
         if (!$user instanceof User) {
-            throw new ApiException(ErrorCode::Unauthenticated, 'Please sign in to continue.');
+            throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
         }
 
         $address = null === $id
@@ -110,7 +106,7 @@ final class VerificationController
             : Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getId()->toRfc4122() === $id);
 
         if (null === $address) {
-            throw ApiException::notFound('That address is not linked to this account.');
+            throw ApiException::notFound('contacts.address_not_linked');
         }
 
         return $address;

@@ -1,8 +1,11 @@
 """Leases, claims, heartbeats and the everywhere pause, between two pretend machines."""
 
+import os
+import subprocess
 import unittest
+from unittest import mock
 
-from soirely_queue import shared, store
+from soirely_queue import github, shared, store
 
 from .fakes import FakeRefs
 
@@ -66,6 +69,15 @@ class Leases(unittest.TestCase):
         self.assertNotIn(shared.role_ref("dev"), self.remote.refs)
         _, mine, _ = self.mac.minute(NOW + 70)
         self.assertEqual(mine, {"dev"})
+
+    def test_a_stopped_role_is_given_back_while_its_worker_finishes_and_keeps_its_claim(self):
+        linux = Machine(self.remote, "tolu-linux", busy={"dev"})
+        view, _, _ = linux.minute()
+        shared.claim_item(self.remote, view, "dev", "sc-5", "dev")
+        linux.minute(NOW + 60, started={"ops"}, holding={("dev", "sc-5")})
+        self.assertNotIn(shared.role_ref("dev"), self.remote.refs)
+        self.assertEqual(self.remote.data(shared.claim_ref("dev", "sc-5"))["machine"],
+                         "tolu-linux")
 
     def test_a_standby_machine_hands_a_role_back_once_its_worker_is_done(self):
         standby = Machine(self.remote, "tolu-mac", standby=("dev",), busy={"dev"})
@@ -135,6 +147,20 @@ class Claims(unittest.TestCase):
         self.linux.minute(NOW + 120, holding=())
         self.assertNotIn(shared.claim_ref("qa", "sc-5"), self.remote.refs)
 
+    def test_a_story_given_back_can_be_claimed_again_in_the_same_minute(self):
+        view, _, _ = self.linux.minute()
+        shared.claim_item(self.remote, view, "qa", "sc-5", "qa")
+        view, _, _ = self.linux.minute(NOW + 60, holding=())
+        self.assertTrue(shared.claim_item(self.remote, view, "qa", "sc-5", "qa"))
+        self.assertIn(shared.claim_ref("qa", "sc-5"), self.remote.refs)
+
+    def test_a_claim_that_vanished_from_github_counts_as_taken(self):
+        refs = shared.GitHubRefs(tree="5a86d09")
+        vanished = github.GitHubError("Reference does not exist (HTTP 422)")
+        with mock.patch.object(shared.github, "api", side_effect=[{"sha": "c0ffee"}, vanished]):
+            with self.assertRaises(shared.Taken):
+                refs.advance(shared.claim_ref("qa", "sc-5"), "0ld", "claim")
+
 
 class Offline(unittest.TestCase):
     """The lead's case on #279: the Linux box loses GitHub for six minutes while its
@@ -169,6 +195,14 @@ class Pause(unittest.TestCase):
         shared.resume_everywhere(remote)
         view, _, _ = Machine(remote, "tolu-linux").minute(NOW + 60)
         self.assertIsNone(view.paused())
+
+    def test_the_tree_is_read_from_sqs_repository_wherever_the_tick_starts(self):
+        found = subprocess.CompletedProcess([], 0, stdout="5a86d09\n")
+        with mock.patch.object(shared.subprocess, "run", return_value=found) as run:
+            self.assertEqual(shared.GitHubRefs().tree(), "5a86d09")
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[:2], ["git", "-C"])
+        self.assertEqual(argv[2], os.path.dirname(os.path.abspath(shared.__file__)))
 
     def test_a_machine_name_becomes_a_safe_reference(self):
         self.assertEqual(shared.machine_ref("Tolu's MacBook Pro"),

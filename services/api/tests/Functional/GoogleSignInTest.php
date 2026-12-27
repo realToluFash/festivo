@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\User\UserRegistrar;
+use App\Entity\EmailAddress;
 use App\Entity\ProviderIdentity;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Http\Access\SignupAvailability;
 use App\Repository\ProviderIdentityRepository;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
@@ -17,6 +19,7 @@ use App\Tests\Fixtures\OpenIdConnect\TestSigningKeys;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -31,6 +34,40 @@ final class GoogleSignInTest extends ApiTestCase
     {
         parent::setUp();
         $this->client->disableReboot();
+    }
+
+    #[Test]
+    public function previewRefusesCreatingAnAccountThroughTheProvider(): void
+    {
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+        $body = $this->signIn($this->token(['sub' => 'preview-new', 'email' => 'preview@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertSame(0, self::service(UserRepository::class)->count([]));
+        self::assertCount(0, self::getMailerMessages());
+    }
+
+    #[Test]
+    public function previewRefusesAnUnapprovedAccountAlreadyLinkedToTheProvider(): void
+    {
+        $user = new User('Linked Person');
+        $user->markDetailsSaved();
+        $email = new EmailAddress($user, 'linked@example.com', true);
+        $email->setVerifiedAt(new DateTimeImmutable());
+        self::em()->persist($user);
+        self::em()->persist($email);
+        self::em()->persist(new ProviderIdentity($user, IdentityProvider::Google, 'g-unapproved', 'linked@example.com'));
+        self::em()->flush();
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $body = $this->signIn($this->token(['sub' => 'g-unapproved', 'email' => 'linked@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::Forbidden->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertArrayNotHasKey('refreshToken', $body);
     }
 
     #[Test]
@@ -94,6 +131,34 @@ final class GoogleSignInTest extends ApiTestCase
 
         $this->assertRefused();
         self::assertSame(0, self::service(ProviderIdentityRepository::class)->count([]));
+    }
+
+    /** sc-13266: an empty `email` is no address, whatever `email_verified` says. */
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['   '])]
+    public function aBlankAddressOnAFirstSignInIsRefusedAsUnverified(string $blank): void
+    {
+        $body = $this->signIn($this->token(['sub' => 'g-blank', 'email' => $blank]));
+
+        $this->assertRefused();
+        self::assertSame('That sign-in did not come with a verified address.', $body['detail'] ?? null);
+        self::assertSame(0, self::service(UserRepository::class)->count([]), 'no account created');
+        self::assertSame(0, self::service(ProviderIdentityRepository::class)->count([]));
+    }
+
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['   '])]
+    public function aBlankAddressOnALaterSignInKeepsTheOneOnRecord(string $blank): void
+    {
+        $first = $this->signIn($this->token(['sub' => 'g-kept', 'email' => 'qa@example.com']));
+        $second = $this->signIn($this->token(['sub' => 'g-kept', 'email' => $blank]));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($second));
+        self::assertSame($this->accountId($first), $this->accountId($second));
+        $identity = self::service(ProviderIdentityRepository::class)->findOneBySubject(IdentityProvider::Google, 'g-kept');
+        self::assertSame('qa@example.com', $identity?->getEmail());
     }
 
     /** Linking to an address nobody proved would keep the password of whoever typed it there. */
@@ -187,7 +252,35 @@ final class GoogleSignInTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertIsString($body['accessToken'] ?? null);
-        self::assertSame([['code' => 'the-code', 'redirectUri' => 'http://localhost:5173/oauth/google']], $this->redeemer()->redeemed);
+        self::assertSame([['code' => 'the-code', 'redirectUri' => 'http://localhost:5173/oauth/google', 'appReturn' => false]], $this->redeemer()->redeemed);
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aTaggedWebCallbackRecordsASourceOnlyForANewAccount(bool $existing): void
+    {
+        $email = 'tagged@example.com';
+        if ($existing) {
+            $this->registered($email, verified: true);
+        }
+
+        $state = Str\repeat('a', 43);
+        $this->client->request('POST', '/api/auth/oauth/google/registration-source', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'state' => $state,
+            'source' => 'referral',
+        ]));
+        self::assertSame(204, $this->statusCode());
+        $this->redeemer()->issue('tagged-code', 'the-verifier', $this->token(['sub' => 'g-tagged', 'email' => $email]));
+
+        $body = $this->signInWithCode('tagged-code', 'the-verifier', null, $state);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertStringNotContainsString('referral', Json\encode($body));
+        self::assertSame(
+            $existing ? null : 'referral',
+            self::em()->getConnection()->fetchOne('SELECT registration_source FROM users WHERE id = ?', [$this->accountId($body)]),
+        );
     }
 
     #[Test]
@@ -264,13 +357,14 @@ final class GoogleSignInTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function signInWithCode(string $code, #[SensitiveParameter] string $verifier, #[SensitiveParameter] ?string $nonce): array
+    private function signInWithCode(string $code, #[SensitiveParameter] string $verifier, #[SensitiveParameter] ?string $nonce, ?string $state = null): array
     {
         $this->client->request('POST', '/api/auth/oauth/google', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
             'code' => $code,
             'codeVerifier' => $verifier,
             'redirectUri' => 'http://localhost:5173/oauth/google',
             'nonce' => $nonce,
+            'state' => $state,
         ]));
 
         $raw = (string) $this->client->getResponse()->getContent();

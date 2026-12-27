@@ -8,6 +8,7 @@ so a take is a compare-and-swap: two machines can never both win. Commits never 
 each message is read once and kept by its id."""
 
 import json
+import os
 import re
 import subprocess
 import time
@@ -51,11 +52,13 @@ class GitHubRefs:
         return f"{github.repo_path()}/git/{rest}"
 
     def tree(self):
-        # Any tree GitHub has will do; the record lives in the message, not the files.
+        # Any tree GitHub has will do; the record lives in the message, not the files. Read
+        # from sq's own repository: the timer's tick starts outside any checkout.
         if not self._tree:
-            self._tree = subprocess.run(["git", "rev-parse", "origin/main^{tree}"],
-                                        capture_output=True, text=True,
-                                        check=True).stdout.strip()
+            here = os.path.dirname(os.path.abspath(__file__))
+            self._tree = subprocess.run(["git", "-C", here, "rev-parse", "origin/main^{tree}"],
+                                        capture_output=True, text=True, check=True,
+                                        timeout=github.CALL_SECONDS).stdout.strip()
         return self._tree
 
     def list(self):
@@ -87,7 +90,8 @@ class GitHubRefs:
             github.api(self.path(f"refs/{ref[5:]}"), "-X", "PATCH", "-f", f"sha={sha}",
                        "-F", "force=false")
         except github.GitHubError as error:
-            if "fast forward" in str(error).lower() or "not found" in str(error).lower():
+            text = str(error).lower()
+            if "fast forward" in text or "not found" in text or "does not exist" in text:
                 raise Taken(ref) from error
             raise
         return sha
@@ -268,6 +272,7 @@ def release_claims(remote, view, holding):
     for (pool, key), data in view.claims().items():
         if data.get("machine") == view.machine and (pool, key) not in holding:
             remote.delete(claim_ref(pool, key))
+            view.refs.pop(claim_ref(pool, key), None)
 
 
 def conflicts(view, config):

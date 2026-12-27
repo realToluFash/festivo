@@ -8,8 +8,11 @@
   --brandGoogleSurface: #ffffff;
   --brandGoogleBorder: #747775;
   --brandGoogleInk: #1f1f1f;
-  --brandGoogleFont: 'Roboto', sans-serif;
+  --brandGoogleFont: 500 14px/20px 'Google Sans', sans-serif;
   --brandAppleSurface: #000000;
   --brandAppleInk: #ffffff;
   --brandAppleFont: -apple-system, blinkmacsystemfont, 'Helvetica Neue', sans-serif;
+
+  /* Material 3's disabled content, which Google's guidelines defer to; Apple's publish no off look. */
+  --brandOffOpacity: 0.38;
 }

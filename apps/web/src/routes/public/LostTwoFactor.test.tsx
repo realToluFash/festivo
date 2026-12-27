@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
-import { __setSessionState } from '../../session.ts';
 import { routes } from '../index.tsx';
 
 const CHALLENGE = {
@@ -45,10 +44,14 @@ const WAITING = {
   codes: null,
 };
 
+const REFUSED_ID = '7c9e6679-7425-40de-944b-e07fa1b2c3d4';
+
+const referenceLine = () => document.querySelector('.support-reference-line');
+
 // Sign-in, the challenge, then this page: more than waitFor's default second under load.
 const THE_WAY_IN = { timeout: 3000 };
 
-function answering(answers: Record<string, () => Response>) {
+function answering(answers: Record<string, () => Response | Promise<Response>>) {
   const sent: { path: string; body: unknown }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -84,9 +87,15 @@ function problem(
   );
 }
 
-async function atTheStart(answers: Record<string, () => Response>) {
+async function atTheStart(
+  answers: Record<string, () => Response | Promise<Response>>,
+  { factors, lost = 'Lost your authenticator and your recovery codes?' } = {} as {
+    factors?: { app: boolean; passkeys: boolean };
+    lost?: string;
+  },
+) {
   const sent = answering({
-    'POST /api/auth/login': () => json(CHALLENGE, 202),
+    'POST /api/auth/login': () => json({ ...CHALLENGE, factors }, 202),
     'POST /api/auth/two-factor/recovery/opening': () => json(OPENING),
     ...answers,
   });
@@ -95,18 +104,12 @@ async function atTheStart(answers: Record<string, () => Response>) {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'folake@ire.events' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a decent passphrase' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-  fireEvent.click(
-    await screen.findByRole(
-      'button',
-      { name: 'Lost your authenticator and your recovery codes?' },
-      THE_WAY_IN,
-    ),
-  );
+  fireEvent.click(await screen.findByRole('link', { name: lost }, THE_WAY_IN));
   await screen.findByRole(
     'heading',
     {
       level: 1,
-      name: /Get back in|Contact Soirely support|Enter both codes|Waiting|Two-factor is off|turned down|request ended/,
+      name: /Get back in|Contact Soirely support|Enter both codes|Enter the code|Waiting|Two-factor is off|turned down|request ended/,
     },
     THE_WAY_IN,
   );
@@ -117,7 +120,6 @@ async function atTheStart(answers: Record<string, () => Response>) {
 afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
-  __setSessionState({ status: 'unknown' });
 });
 
 describe('getting back in without the authenticator', () => {
@@ -144,7 +146,9 @@ describe('getting back in without the authenticator', () => {
     ).toBeDefined();
     expect(screen.getByLabelText('Code from the email')).toBeDefined();
     expect(screen.getByLabelText('Code from the text')).toBeDefined();
+    expect(screen.getByText('No codes?')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Send new codes in 0:42' })).toBeDefined();
+    expect(screen.getByText('New codes replace the last ones.')).toBeDefined();
   });
 
   it('checks both codes before asking, and marks only the one the server says is wrong', async () => {
@@ -189,6 +193,45 @@ describe('getting back in without the authenticator', () => {
     });
   });
 
+  it('keeps focus in the field Enter was pressed in while it asks, then in the code refused (sc-11588)', async () => {
+    let answer: (response: Response) => void = () => {};
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery': () => json({ recovery: 'handle', state: PROVING }, 201),
+      'POST /api/auth/two-factor/recovery/prove': () =>
+        new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enter both codes' });
+
+    const email = screen.getByLabelText<HTMLInputElement>('Code from the email');
+    fireEvent.change(email, { target: { value: '481 920' } });
+    fireEvent.change(screen.getByLabelText('Code from the text'), { target: { value: '305117' } });
+    email.focus();
+    fireEvent.submit(email);
+
+    await waitFor(() => expect(email.readOnly).toBe(true));
+    expect(document.activeElement).toBe(email);
+
+    answer(
+      problem('verification_code_invalid', 422, {
+        violations: [
+          {
+            propertyPath: 'phoneCode',
+            message: 'That code does not match.',
+            code: 'verification_code_invalid',
+          },
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        'That code does not match. Check the newest text from Soirely and try again.',
+      ),
+    ).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByLabelText('Code from the text'));
+  });
+
   it('waits, signed out, until somebody answers, and cancelling ends it', async () => {
     await atTheStart({
       'POST /api/auth/two-factor/recovery': () => json({ recovery: 'handle', state: PROVING }, 201),
@@ -205,15 +248,293 @@ describe('getting back in without the authenticator', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Waiting for your organisation' }),
     ).toBeDefined();
+    // A title and its lines, with no mark row and no Back (sc-29068).
+    expect(screen.queryByText('Waiting for an answer')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(screen.getByText('Asked Saturday, Oct 17 at 14:20 WAT.')).toBeDefined();
     expect(
       screen.getByText('If nobody answers by Saturday, Oct 24 at 14:20 WAT, the request ends.'),
     ).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel the request' }).at(-1)!);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Request cancelled' }),
     ).toBeDefined();
+  });
+
+  it('asks before cancelling, and Keep waiting or Escape leaves the request waiting (sc-29957)', async () => {
+    const sent = await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({ ...OPENING, recovery: 'handle', state: WAITING }),
+      'POST /api/auth/two-factor/recovery/cancel': () =>
+        json({ state: { ...WAITING, status: 'cancelled' } }),
+    });
+    const cancels = () => sent.filter((request) => request.path.endsWith('/cancel'));
+    const link = screen.getByRole('button', { name: 'Cancel the request' });
+
+    fireEvent.click(link);
+    const dialog = screen.getByRole('alertdialog', { name: 'Cancel your request?' });
+    expect(screen.getByText('You’ll need to start again to get back in.')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep waiting' }));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    fireEvent.click(link);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Waiting for your organisation' }));
+    expect(cancels()).toHaveLength(0);
+
+    fireEvent.click(link);
+    const confirm = screen.getAllByRole('button', { name: 'Cancel the request' }).at(-1);
+    fireEvent.click(confirm!);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Request cancelled' }),
+    ).toBeDefined();
+    expect(cancels()).toHaveLength(1);
+  });
+
+  it('closes the dialog and shows the answer that arrives while it is open (sc-29957)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({ ...OPENING, recovery: 'handle', state: WAITING }),
+      'POST /api/auth/two-factor/recovery/state': () =>
+        json({ state: { ...WAITING, status: 'approved' } }),
+    });
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+      expect(screen.getByRole('alertdialog')).toBeDefined();
+
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /Two-factor is off/ }),
+      ).toBeDefined();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts one code with no verified phone (sc-29957)', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () => json({ ...OPENING, phone: null }),
+      'POST /api/auth/two-factor/recovery': () =>
+        json({ recovery: 'handle', state: { ...PROVING, phone: null } }, 201),
+    });
+    expect(screen.getByText('We send a code to folake@ire.events.')).toBeDefined();
+    expect(screen.getByText('You enter the code here.')).toBeDefined();
+    expect(screen.queryByText('You enter the codes here.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send the code' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enter the code' });
+
+    expect(screen.getByText('No code?')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Send a new code in 0:42' })).toBeDefined();
+    expect(screen.getByText('A new code replaces the last one.')).toBeDefined();
+    expect(screen.queryByText(/new codes/i)).toBeNull();
+  });
+
+  it('says the one code is sending, with no verified phone (sc-30737)', async () => {
+    let send: (response: Response) => void = () => {};
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () => json({ ...OPENING, phone: null }),
+      'POST /api/auth/two-factor/recovery': () =>
+        new Promise<Response>((resolve) => {
+          send = resolve;
+        }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the code' }));
+
+    const sending = await screen.findByRole('button', { name: 'Sending the code…' });
+    expect(sending.getAttribute('aria-busy')).toBe('true');
+    send(json({ recovery: 'handle', state: { ...PROVING, phone: null } }, 201));
+    await screen.findByRole('heading', { level: 1, name: 'Enter the code' });
+  });
+
+  it.each([
+    [
+      'expired',
+      'That code has expired',
+      'Codes only work for a while. Send a new one and use the code in the newest email.',
+    ],
+    ['exhausted', 'Too many wrong tries', 'That code no longer works. Send a new one to carry on.'],
+  ])('counts one spent code with no verified phone: %s (sc-30737)', async (spent, title, body) => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({
+          ...OPENING,
+          phone: null,
+          recovery: 'handle',
+          state: { ...PROVING, phone: null, codes: { ...PROVING.codes, state: spent } },
+        }),
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Enter the code' })).toBeDefined();
+    expect(screen.getByText(title)).toBeDefined();
+    expect(screen.getByText(body)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDefined();
+    expect(screen.queryByText(/Those codes|new codes/)).toBeNull();
+  });
+
+  it.each([
+    ['expired', 'Those codes have expired'],
+    ['exhausted', 'Those codes no longer work. Send new ones to carry on.'],
+  ])(
+    'keeps counting both spent codes with a verified phone: %s (sc-30737)',
+    async (spent, line) => {
+      await atTheStart({
+        'POST /api/auth/two-factor/recovery/opening': () =>
+          json({
+            ...OPENING,
+            recovery: 'handle',
+            state: { ...PROVING, codes: { ...PROVING.codes, state: spent } },
+          }),
+      });
+
+      expect(screen.getByText(line)).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Send new codes' })).toBeDefined();
+    },
+  );
+
+  it.each([
+    ['cannot reach Soirely', null],
+    ['a server error', () => problem('internal_error', 500)],
+  ])(
+    'keeps the dialog open and says the request is still waiting when the cancel meets %s (sc-30737)',
+    async (_, failure) => {
+      let cancelled = false;
+      const sent = await atTheStart({
+        'POST /api/auth/two-factor/recovery/opening': () =>
+          json({ ...OPENING, recovery: 'handle', state: WAITING }),
+        'POST /api/auth/two-factor/recovery/cancel': () => {
+          if (cancelled) return json({ state: { ...WAITING, status: 'cancelled' } });
+          cancelled = true;
+          if (failure == null) throw new TypeError('Failed to fetch');
+          return failure();
+        },
+      });
+      const cancels = () => sent.filter((request) => request.path.endsWith('/cancel'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+      const go = screen.getAllByRole('button', { name: 'Cancel the request' }).at(-1)!;
+      go.focus();
+      fireEvent.click(go);
+
+      const line = await screen.findByRole('alert');
+      expect(line.textContent).toContain(
+        'Not cancelled. Your request is still waiting. Try again.',
+      );
+      expect(screen.getByRole('alertdialog').contains(line)).toBe(true);
+      expect(document.activeElement).toBe(go);
+      expect(screen.getByRole('heading', { level: 1, name: 'Waiting for your organisation' }));
+
+      fireEvent.click(go);
+      expect(screen.queryByText(/Not cancelled/)).toBeNull();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Request cancelled' }),
+      ).toBeDefined();
+      expect(cancels()).toHaveLength(2);
+    },
+  );
+
+  it('Keep waiting after a cancel that did not go through leaves the request waiting (sc-30737)', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({ ...OPENING, recovery: 'handle', state: WAITING }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel the request' }).at(-1)!);
+    await screen.findByText('Not cancelled. Your request is still waiting. Try again.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep waiting' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Waiting for your organisation' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+    expect(screen.queryByText(/Not cancelled/)).toBeNull();
+  });
+
+  it.each([
+    ['approved', /Two-factor is off/],
+    ['turned_down', /turned down/],
+    ['expired', /request ended/],
+  ])(
+    'shows the answer at once when the request was %s before the cancel arrived (sc-30737)',
+    async (status, heading) => {
+      await atTheStart({
+        'POST /api/auth/two-factor/recovery/opening': () =>
+          json({ ...OPENING, recovery: 'handle', state: WAITING }),
+        'POST /api/auth/two-factor/recovery/cancel': () =>
+          problem('recovery_request_closed', 409, { requestStatus: status }),
+        'POST /api/auth/two-factor/recovery/state': () => json({ state: { ...WAITING, status } }),
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel the request' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Cancel the request' }).at(-1)!);
+
+      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeDefined();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByText(/Not cancelled/)).toBeNull();
+    },
+  );
+
+  it.each([
+    [
+      { app: false, passkeys: true },
+      'Lost your passkeys and your recovery codes?',
+      'Get back in without your passkeys',
+      'For when you have lost your passkeys and your recovery codes.',
+    ],
+    [
+      { app: true, passkeys: true },
+      'Lost your passkeys, your authenticator and your recovery codes?',
+      'Get back in without your passkeys or authenticator',
+      'For when you have lost your passkeys, your authenticator app and your recovery codes.',
+    ],
+  ])(
+    'names the factors held, from the link to the page (sc-86885)',
+    async (factors, lost, title, line) => {
+      await atTheStart({}, { factors, lost });
+
+      expect(screen.getByRole('heading', { level: 1, name: title })).toBeDefined();
+      expect(screen.getByText(line)).toBeDefined();
+    },
+  );
+
+  it('goes back to Enter your code from Start’s ‹ Back, beside Back to sign in (sc-29068)', async () => {
+    await atTheStart({});
+
+    expect(screen.getByRole('link', { name: 'Back to sign in' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Enter your code' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Enter your code' })).toBeDefined();
+  });
+
+  it('goes back to Start from both codes, and the codes already sent still work (sc-29068)', async () => {
+    const sent = await atTheStart({
+      'POST /api/auth/two-factor/recovery': () => json({ recovery: 'handle', state: PROVING }, 201),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enter both codes' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('heading', {
+      level: 1,
+      name: 'Get back in without your authenticator',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Enter both codes' }),
+    ).toBeDefined();
+    expect(sent.filter((request) => request.path === '/api/auth/two-factor/recovery')).toHaveLength(
+      1,
+    );
   });
 
   it('says nobody can confirm it when the last approver left while the codes were out', async () => {
@@ -223,7 +544,8 @@ describe('getting back in without the authenticator', () => {
           { recovery: 'handle', state: { ...PROVING, supportAddress: 'support@soirely.com' } },
           201,
         ),
-      'POST /api/auth/two-factor/recovery/prove': () => problem('recovery_nobody_to_approve', 409),
+      'POST /api/auth/two-factor/recovery/prove': () =>
+        problem('recovery_nobody_to_approve', 409, { correlationId: REFUSED_ID }),
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
     await screen.findByRole('heading', { level: 1, name: 'Enter both codes' });
@@ -236,6 +558,50 @@ describe('getting back in without the authenticator', () => {
     ).toBeDefined();
     expect(screen.getByRole('link', { name: 'Email support@soirely.com' })).toBeDefined();
     expect(sessionStorage.getItem('soirely.twoFactorRecovery')).toBeNull();
+    expect(referenceLine()?.textContent).toBe('Reference A1B2-C3D4');
+  });
+
+  it('quotes the refused send’s reference, which Copy reference copies and says Copied (sc-138902)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery': () =>
+        problem('recovery_nobody_to_approve', 409, { correlationId: REFUSED_ID }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Contact Soirely support' });
+    expect(referenceLine()?.textContent).toBe('Reference A1B2-C3D4');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reference' }));
+
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeDefined();
+    expect(writeText).toHaveBeenCalledWith('A1B2-C3D4');
+    expect(screen.getByRole('status').textContent).toBe('Copied');
+    expect(screen.getByRole('link', { name: 'Email support@soirely.com' })).toBeDefined();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('shows no reference for a refused send that carries no id', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery': () => problem('recovery_nobody_to_approve', 409),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Contact Soirely support' });
+    expect(referenceLine()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy reference' })).toBeNull();
+  });
+
+  it('shows no reference when the page opens on nobody to confirm, as nothing was refused', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({ ...OPENING, nobody: true }, 200, { 'X-Correlation-Id': REFUSED_ID }),
+    });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Contact Soirely support' }),
+    ).toBeDefined();
+    expect(referenceLine()).toBeNull();
   });
 
   it('says nobody is left to answer a waiting request, which stays open, and names nobody', async () => {
@@ -304,6 +670,7 @@ describe('getting back in without the authenticator', () => {
       screen.getByText('Nobody in your organisation can confirm this. Contact Soirely support.'),
     ).toBeDefined();
     expect(screen.queryByText(/Ask an owner or admin of/)).toBeNull();
+    expect(screen.queryByText('Turned down')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Email support@soirely.com' })).toHaveLength(1);
   });
 
@@ -320,7 +687,7 @@ describe('getting back in without the authenticator', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Your request ended' }),
     ).toBeDefined();
-    expect(screen.getByText('Ended')).toBeDefined();
+    expect(screen.queryByText('Ended')).toBeNull();
     expect(
       screen.getByText('Nobody in your organisation can confirm this. Contact Soirely support.'),
     ).toBeDefined();
@@ -478,8 +845,85 @@ describe('getting back in without the authenticator', () => {
       screen.getByText('You can ask 3 times a day. Try again Sunday, Oct 18 at 17:09 WAT.'),
     ).toBeDefined();
     expect(
-      (screen.getByRole('button', { name: 'Send the codes' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+      screen.getByRole('button', { name: 'Send the codes' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+});
+
+describe('a sign-in that has run out (sc-29956)', () => {
+  const RAN_OUT = () => problem('two_factor_challenge_invalid', 401);
+
+  async function timedOutOnSignIn() {
+    expect(await screen.findByText('That sign-in timed out', {}, THE_WAY_IN)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined();
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('folake@ire.events');
+  }
+
+  it('says so on sign-in when opened after it ran out', async () => {
+    answering({
+      'POST /api/auth/login': () => json(CHALLENGE, 202),
+      'POST /api/auth/two-factor/recovery/opening': RAN_OUT,
+    });
+    render(
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/sign-in'] })} />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'folake@ire.events' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'a decent passphrase' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(
+      await screen.findByRole(
+        'link',
+        { name: 'Lost your authenticator and your recovery codes?' },
+        THE_WAY_IN,
+      ),
+    );
+
+    await timedOutOnSignIn();
+  });
+
+  it('says so on sign-in when Send the codes finds it ran out', async () => {
+    await atTheStart({ 'POST /api/auth/two-factor/recovery': RAN_OUT });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    await timedOutOnSignIn();
+  });
+
+  it('says so on sign-in when Start again on a replaced request finds it ran out', async () => {
+    let openings = 0;
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        ++openings === 1 ? json(OPENING) : RAN_OUT(),
+      'POST /api/auth/two-factor/recovery': () =>
+        json(
+          {
+            recovery: 'handle',
+            state: { ...PROVING, codes: { ...PROVING.codes, cooldownSeconds: 0 } },
+          },
+          201,
+        ),
+      'POST /api/auth/two-factor/recovery/resend': () =>
+        problem('recovery_request_replaced', 409, { requestStatus: 'replaced' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send new codes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start again' }));
+
+    await timedOutOnSignIn();
+  });
+
+  it('goes to sign-in with no notice when opened with no sign-in in hand', async () => {
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: ['/two-factor/recovery'] })}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined();
+    expect(screen.queryByText('That sign-in timed out')).toBeNull();
   });
 });
 
@@ -498,6 +942,7 @@ describe('after an approved request', () => {
             complete: true,
             hasPassword: true,
             twoFactorSetupPrompt: true,
+            colourScheme: null,
             emailAddresses: [
               { id: 'a1', address: 'folake@ire.events', verified: true, primary: true },
             ],
@@ -552,11 +997,54 @@ describe('"This wasn\'t me" from an email', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel and sign out everywhere' }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Cancelled and signed out' }),
-    ).toBeDefined();
+    const done = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Cancelled and signed out',
+    });
+    await waitFor(() => expect(document.activeElement).toBe(done));
+    expect(screen.queryByRole('status')).toBeNull();
     expect(sent).toEqual([
       { path: '/api/auth/two-factor/recovery/not-me', body: { request: 'rq_1', token: 'signed' } },
     ]);
+  });
+
+  it('takes focus to the line that says the link no longer works, read once', async () => {
+    answering({
+      'POST /api/auth/two-factor/recovery/not-me': () => problem('recovery_request_invalid', 403),
+    });
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, {
+          initialEntries: ['/two-factor/not-me?request=rq_1&token=signed'],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel and sign out everywhere' }));
+
+    const broken = await screen.findByText(/That link doesn’t work/);
+    await waitFor(() => expect(document.activeElement).toBe(broken));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says Soirely cannot be reached when the press fails on the network, and Try again presses again', async () => {
+    const sent = answering({});
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, {
+          initialEntries: ['/two-factor/not-me?request=rq_1&token=signed'],
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel and sign out everywhere' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cannot reach Soirely' }),
+    ).toBeDefined();
+    expect(screen.queryByText(/That link doesn’t work/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
   });
 });

@@ -1,0 +1,24 @@
+# sc-31556: Save this audience opens with focus in the name field and the keys up; a name over 60 turns its count red. Vars: METRO_URL, EV, ORIENT, GROUP.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc31556-open-to.yaml
+- tapOn: { id: 'messages.to.who' }
+- extendedWaitUntil: { visible: { id: 'messages.to.add' }, timeout: 10000 }
+- tapOn: { id: 'messages.to.add' }
+- scrollUntilVisible: { element: { id: 'messages.to.addKind.inGroup' }, direction: DOWN }
+- tapOn: { id: 'messages.to.addKind.inGroup' }
+- scrollUntilVisible: { element: { id: 'messages.to.group.inGroup:${GROUP}' }, direction: DOWN }
+- tapOn: { id: 'messages.to.group.inGroup:${GROUP}' }
+- scrollUntilVisible: { element: { id: 'messages.to.save' }, direction: DOWN }
+- tapOn: { id: 'messages.to.save' }
+- extendedWaitUntil: { visible: { id: 'messages.to.name' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: f-open
+- inputText: 'typed-without-a-tap'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
+- takeScreenshot: f-typed-no-tap
+- tapOn: { id: 'messages.to.name' }
+- eraseText: 80
+- inputText: 'Aaaaaaaaaa bbbbbbbbbb cccccccccc dddddddddd eeeeeeeeee ffffffffff ggg'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
+- takeScreenshot: f-over-60

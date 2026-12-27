@@ -1,0 +1,7 @@
+# sc-164526: details-chief on a tablet on its side (wraps qa7-sc164526-details-chief).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa7-sc164526-details-chief.yaml
+- setOrientation: PORTRAIT

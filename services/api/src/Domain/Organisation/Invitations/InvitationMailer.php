@@ -8,6 +8,7 @@ use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Invitation;
 use App\Entity\User;
+use App\Enum\AccountMail;
 use App\Locale\SupportedLocales;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
@@ -36,7 +37,7 @@ final readonly class InvitationMailer
         ];
         $paragraphs = [
             $this->userMailer->line('invitation.body', $locale, $parameters),
-            $this->link($token),
+            $this->userMailer->line('invitation.accept', $locale, ['{link}' => $this->link($token)]),
             $this->userMailer->line('invitation.expiry', $locale, ['{date}' => $this->date($invitation, $organisation->getTimezone(), $locale)]),
         ];
 
@@ -46,7 +47,7 @@ final readonly class InvitationMailer
 
         $paragraphs[] = $this->userMailer->line('invitation.ignore', $locale);
 
-        $this->userMailer->send($invitation->getEmail(), $locale, 'invitation.subject', $paragraphs, $parameters);
+        $this->userMailer->send(AccountMail::Invitation, $invitation->getEmail(), $locale, 'invitation.subject', $paragraphs, $parameters, source: InvitationDeliveries::source($invitation), organisation: $organisation->getId(), naming: [$invitation->getInvitedBy()]);
     }
 
     public function link(#[SensitiveParameter] string $token): string
@@ -56,17 +57,17 @@ final readonly class InvitationMailer
 
     private function roleName(Invitation $invitation, string $locale): string
     {
-        $role = $invitation->getRole();
-        $seeded = $role?->getSeededAs();
+        $seeded = $invitation->getRole()?->getSeededAs();
 
-        return null === $seeded ? $role?->getName() ?? '' : $this->seededRoleLabels->label($seeded, $locale);
+        return null === $seeded ? '' : $this->seededRoleLabels->label($seeded, $locale);
     }
 
     /** The organisation's zone: a stranger has none of their own. */
     private function date(Invitation $invitation, string $timezone, string $locale): string
     {
-        $pattern = new IntlDatePatternGenerator($locale)->getBestPattern('EEEEMMMd') ?: 'EEEE, MMM d';
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
+        $dates = SupportedLocales::dates($locale);
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM';
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
 
         return $formatter?->format($invitation->getExpiresAt()) ?: $invitation->getExpiresAt()->format('Y-m-d');
     }

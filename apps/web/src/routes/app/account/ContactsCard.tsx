@@ -1,35 +1,35 @@
-import {
-  type Account,
-  ApiError,
-  type Provider,
-  type ProviderSignInAttempt,
-} from '@soirely/api-client';
+import { type Account, type Provider, type ProviderSignInAttempt } from '@soirely/api-client';
 import {
   CONTACTS_MOST,
   contactActions,
+  confirmWith,
   contactsLeft,
   formatPhone,
-  formatTimeOfDay,
   justVerified,
   listedContacts,
-  lockLiftsAt,
   phoneLengthProblem,
   refusedPhoneField,
   rereadAfterRefusal,
 } from '@soirely/domain';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
+import { KIND_KEYS, addRefusal, codeOf, rowRefusal } from '../../../accountPage.ts';
 import { api } from '../../../api.ts';
-import { takeProviderReturn } from '../../../providerSignIn.ts';
+import { dropProviderReturn, heldProviderReturn } from '../../../providerSignIn.ts';
 import { heldProof } from '../../../recentProof.ts';
+import { ActionPair } from '../../../components/ActionPair.tsx';
 import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
 import { emailMessage, useFormChecks } from '../../../formChecks.ts';
 import { PhoneEntry } from '../../../components/PhoneEntry.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
+import { offButton } from '../../../offButton.ts';
+import { focusWhereSent, offField } from '../../../offField.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
+import { useFocusOnceShown, useStepFocus } from '../../../stepFocus.ts';
+import { ArrivalNotice } from '../../../components/PageArrival.tsx';
+import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
 
 type Kind = 'email' | 'phone';
 
@@ -51,11 +51,23 @@ interface Confirming {
 }
 
 /** Settings > Account: email addresses and phone numbers (sc-113). A primary address signs in; nothing else here does. */
-export function ContactsCards({ onPrimaryChanged }: { onPrimaryChanged: () => Promise<void> }) {
-  const [account, setAccount] = useState<Account | null>(null);
+export function ContactsCards({
+  onPrimaryChanged,
+  watch,
+  refresh,
+  onLoaded,
+  onRead,
+}: {
+  onPrimaryChanged: () => Promise<void>;
+  watch: <T>(load: Promise<T>) => Promise<T>;
+  refresh: number;
+  onLoaded: (loaded: boolean) => void;
+  onRead: (account: Account) => void;
+}) {
+  const [account, setAccount] = useState<Account | 'failed' | null>(null);
   const [twoFactorOn, setTwoFactorOn] = useState<boolean | null>(null);
   // Back from Google or Apple, started by "Make primary": once, on arrival.
-  const [returned] = useState(() => takeProviderReturn(['makePrimary']));
+  const [returned] = useState(() => heldProviderReturn(['makePrimary']));
   // Back from a verify screen, with the row it verified: once, on arrival.
   const [params, setParams] = useSearchParams();
   const [verified] = useState(() => params.get('verified'));
@@ -64,37 +76,71 @@ export function ContactsCards({ onPrimaryChanged }: { onPrimaryChanged: () => Pr
     if (params.has('verified')) setParams({}, { replace: true });
   }, [params, setParams]);
 
+  // Removed only once committed: React may abandon a render and run the initializer again.
+  useEffect(() => {
+    if (returned != null) dropProviderReturn();
+  }, [returned]);
+
+  const [attempt, setAttempt] = useState(0);
+  const failedLines = useRef<Record<Kind, HTMLParagraphElement | null>>({
+    email: null,
+    phone: null,
+  });
+  const land = useFocusOnceShown();
+
   async function reload(): Promise<void> {
     setAccount(await api.me());
+  }
+
+  // Only a filled card's heading takes focus; the waiting and failed cards' headings never do.
+  function retry(kind: Kind): void {
+    setAccount(null);
+    setTwoFactorOn(null);
+    setAttempt((n) => n + 1);
+    land(
+      () =>
+        failedLines.current[kind] ??
+        document.querySelector<HTMLElement>(`#${kind}s-title[tabindex]`),
+    );
   }
 
   useEffect(() => {
     let live = true;
 
-    api
-      .me()
+    watch(api.me())
       .then((me) => {
-        if (live) setAccount(me);
+        if (!live) return;
+        setAccount(me);
+        onRead(me);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setAccount((held) => held ?? 'failed');
+      });
     api
       .twoFactorStatus()
       .then((status) => {
         if (live) setTwoFactorOn(status.on);
       })
       .catch(() => {
-        if (live) setTwoFactorOn(false);
+        if (live) setTwoFactorOn((held) => held ?? false);
       });
 
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt, refresh, watch, onRead]);
 
-  if (account == null || twoFactorOn == null) return null;
+  const loaded = account != null && account !== 'failed';
+
+  useEffect(() => onLoaded(loaded), [loaded, onLoaded]);
+
+  if (account === 'failed') {
+    return <ContactsFailed retried={attempt > 0} lines={failedLines} onRetry={retry} />;
+  }
+  if (account == null || twoFactorOn == null) return <ContactsWaiting />;
 
   const confirming: Confirming = {
-    via: account.hasPassword ? 'password' : (account.providers[0]?.provider ?? null),
+    via: confirmWith(account.hasPassword, account.providers),
     twoFactorOn,
     returned:
       returned != null && 'signIn' in returned && returned.purpose.kind === 'makePrimary'
@@ -103,7 +149,7 @@ export function ContactsCards({ onPrimaryChanged }: { onPrimaryChanged: () => Pr
   };
 
   return (
-    <>
+    <Arrived>
       <ContactsCard
         kind="email"
         rows={account.emailAddresses.map((held) => ({ ...held, shown: held.address }))}
@@ -124,6 +170,76 @@ export function ContactsCards({ onPrimaryChanged }: { onPrimaryChanged: () => Pr
         onChanged={reload}
         onPrimaryChanged={reload}
       />
+    </Arrived>
+  );
+}
+
+/** Both cards wait on one load, so they show their skeletons together and fill together. */
+function ContactsWaiting() {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {(['email', 'phone'] as const).map((kind) => (
+        <section
+          key={kind}
+          className="card settings-card account-card contacts-card"
+          aria-labelledby={`${kind}s-title`}
+        >
+          <div className="contacts-head">
+            <h2 id={`${kind}s-title`}>
+              {kind === 'email' ? t('contacts.emailsTitle') : t('contacts.phonesTitle')}
+            </h2>
+          </div>
+          <Skeleton
+            words={t(KIND_KEYS[kind].loading)}
+            shape="rows"
+            rowHeight={56}
+            rows={2}
+            inCard
+          />
+        </section>
+      ))}
+    </>
+  );
+}
+
+function ContactsFailed({
+  retried,
+  lines,
+  onRetry,
+}: {
+  retried: boolean;
+  lines: RefObject<Record<Kind, HTMLParagraphElement | null>>;
+  onRetry: (kind: Kind) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {(['email', 'phone'] as const).map((kind) => (
+        <section
+          key={kind}
+          className="card settings-card account-card contacts-card"
+          aria-labelledby={`${kind}s-title`}
+        >
+          <div className="contacts-head">
+            <h2 id={`${kind}s-title`}>
+              {kind === 'email' ? t('contacts.emailsTitle') : t('contacts.phonesTitle')}
+            </h2>
+          </div>
+          <ArrivalNotice
+            role={retried ? undefined : 'alert'}
+            line={kind === 'email' ? t('contacts.emailsFailed') : t('contacts.phonesFailed')}
+            lineRef={(line) => {
+              lines.current[kind] = line;
+            }}
+            focusable
+            retry={t('error.retry')}
+            onRetry={() => onRetry(kind)}
+          />
+        </section>
+      ))}
     </>
   );
 }
@@ -151,11 +267,21 @@ function ContactsCard({
   const [asking, setAsking] = useState<Asking>(() =>
     confirming?.returned == null ? null : { id: confirming.returned.address, what: 'prove' },
   );
-  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+  const [rowError, setRowError] = useState<{
+    id: string;
+    message: string;
+    changed: boolean;
+  } | null>(null);
+  const reason = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  const [sending, setSending] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [arrived, setArrived] = useState(verified);
   const doneLine = useRef<HTMLDivElement>(null);
+  const [confirmTitle, arriveAtConfirm] = useStepFocus<HTMLParagraphElement>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const land = useFocusOnceShown();
   const email = kind === 'email';
   const primary = rows.find((row) => row.primary);
   const arrival = justVerified(rows, arrived);
@@ -170,6 +296,25 @@ function ContactsCard({
           : t('contacts.verifiedDonePhone', { number: arrival.shown }));
 
   useEffect(() => doneLine.current?.focus(), [done]);
+
+  function ask(id: string, what: 'promote' | 'remove'): void {
+    setAsking({ id, what });
+    arriveAtConfirm();
+  }
+
+  function backTo(opener: string): void {
+    land(
+      () =>
+        [...(card.current?.querySelectorAll<HTMLElement>('[data-opens]') ?? [])].find(
+          (button) => button.dataset.opens === opener,
+        ) ?? heading.current,
+    );
+  }
+
+  function closeBackTo(opener: string): void {
+    setAsking(null);
+    backTo(opener);
+  }
 
   function setDone(line: string | null): void {
     setArrived(null);
@@ -186,6 +331,8 @@ function ContactsCard({
   }
 
   async function act(row: Row, what: 'promote' | 'remove', proof?: string): Promise<void> {
+    if (sending) return;
+
     setRowError(null);
     const standing = proof ?? heldProof();
 
@@ -194,6 +341,8 @@ function ContactsCard({
       setAsking({ id: row.id, what: 'prove' });
       return;
     }
+
+    setSending(true);
 
     try {
       if (what === 'promote') {
@@ -214,15 +363,31 @@ function ContactsCard({
         await onChanged();
       }
     } catch (refusal) {
-      if (await rereadFor(refusal)) setAsking(null);
-      setRowError({ id: row.id, message: rowRefusal(refusal, kind, t) });
+      const changed = await rereadFor(refusal);
+
+      if (changed) setAsking(null);
+      // The check has passed and is held, so a retry from the confirmation needs no second one.
+      else if (proof != null) ask(row.id, 'promote');
+      setRowError({ id: row.id, message: rowRefusal(refusal, kind, t), changed });
+      if (changed) land(() => reason.current ?? heading.current);
+    } finally {
+      setSending(false);
     }
   }
 
+  function stopAdding(): void {
+    setAdding(false);
+    backTo('add');
+  }
+
   return (
-    <section className="card settings-card" aria-labelledby={`${kind}s-title`}>
+    <section
+      ref={card}
+      className="card settings-card account-card contacts-card"
+      aria-labelledby={`${kind}s-title`}
+    >
       <div className="contacts-head">
-        <h2 id={`${kind}s-title`}>
+        <h2 id={`${kind}s-title`} ref={heading} tabIndex={-1}>
           {email ? t('contacts.emailsTitle') : t('contacts.phonesTitle')}
         </h2>
         <span className="field-help">
@@ -232,7 +397,7 @@ function ContactsCard({
       <p>{email ? t('contacts.emailsIntro') : t('contacts.phonesIntro')}</p>
 
       {done != null && (
-        <div className="notice notice-done" role="status" tabIndex={-1} ref={doneLine}>
+        <div className="notice notice-done" tabIndex={-1} ref={doneLine} data-page-focus="">
           <span className="mark mark-done" aria-hidden="true">
             ✓
           </span>
@@ -281,34 +446,30 @@ function ContactsCard({
                         email ? `/verify-email?address=${row.id}` : `/verify-phone?phone=${row.id}`
                       }
                     >
-                      {t('contacts.sendCode')}
+                      {t('contacts.verify')}
                     </Link>
                   )}
                   {offers.makePrimary && (
                     <button
+                      data-opens={`promote ${row.id}`}
                       className="button"
                       type="button"
-                      onClick={() =>
-                        email
-                          ? setAsking({ id: row.id, what: 'promote' })
-                          : void act(row, 'promote')
-                      }
+                      onClick={() => (email ? ask(row.id, 'promote') : void act(row, 'promote'))}
                     >
                       {t(email ? 'contacts.makePrimary' : 'contacts.makePrimaryPhone')}
                     </button>
                   )}
                   {offers.remove && (
                     <button
-                      className="button"
+                      data-opens={`remove ${row.id}`}
+                      className="button button-danger"
                       type="button"
                       aria-label={t('contacts.removeLabel', { address: row.shown })}
                       onClick={() =>
-                        offers.askBeforeRemoving
-                          ? setAsking({ id: row.id, what: 'remove' })
-                          : void act(row, 'remove')
+                        offers.askBeforeRemoving ? ask(row.id, 'remove') : void act(row, 'remove')
                       }
                     >
-                      {t('contacts.remove')}
+                      {t(offers.askBeforeRemoving ? 'contacts.removeAsks' : 'contacts.remove')}
                     </button>
                   )}
                 </div>
@@ -317,20 +478,32 @@ function ContactsCard({
               {here === 'promote' && (
                 <div className="notice notice-quiet way-last">
                   <div className="notice-body">
-                    <p className="notice-title">{t('contacts.promoteTitle')}</p>
+                    <p className="notice-title" ref={confirmTitle} tabIndex={-1}>
+                      {t('contacts.promoteTitle')}
+                    </p>
                     <p>{t('contacts.promoteBody', { old: primary?.shown ?? '' })}</p>
-                    <div className="actions">
-                      <button
-                        className="button button-primary"
-                        type="button"
-                        onClick={() => void act(row, 'promote')}
-                      >
-                        {t('contacts.promoteConfirm')}
-                      </button>
-                      <button className="button" type="button" onClick={() => setAsking(null)}>
-                        {t('contacts.promoteKeep', { old: primary?.shown ?? '' })}
-                      </button>
-                    </div>
+                    <ActionPair
+                      dismiss={
+                        <button
+                          className="button"
+                          type="button"
+                          {...offButton(sending)}
+                          onClick={() => closeBackTo(`promote ${row.id}`)}
+                        >
+                          {t('contacts.promoteKeep', { old: primary?.shown ?? '' })}
+                        </button>
+                      }
+                      confirm={
+                        <button
+                          className="button button-primary"
+                          type="button"
+                          aria-busy={sending}
+                          onClick={() => void act(row, 'promote')}
+                        >
+                          {t('contacts.promoteConfirm')}
+                        </button>
+                      }
+                    />
                   </div>
                 </div>
               )}
@@ -347,7 +520,7 @@ function ContactsCard({
                     }
                     purpose={{ kind: 'makePrimary', address: row.id }}
                     onProved={(proof) => void act(row, 'promote', proof)}
-                    onCancel={() => setAsking(null)}
+                    onCancel={() => closeBackTo(`promote ${row.id}`)}
                   />
                 </div>
               )}
@@ -355,29 +528,43 @@ function ContactsCard({
               {here === 'remove' && (
                 <div className="notice notice-quiet way-last">
                   <div className="notice-body">
-                    <p className="notice-title">
+                    <p className="notice-title" ref={confirmTitle} tabIndex={-1}>
                       {email ? t('contacts.removeTitle') : t('contacts.removeTitlePhone')}
                     </p>
                     <p>{t('contacts.removeBody')}</p>
-                    <div className="actions">
-                      <button
-                        className="button button-dark"
-                        type="button"
-                        onClick={() => void act(row, 'remove')}
-                      >
-                        {t(email ? 'contacts.removeConfirm' : 'contacts.removeConfirmPhone')}
-                      </button>
-                      <button className="button" type="button" onClick={() => setAsking(null)}>
-                        {t(email ? 'contacts.removeKeep' : 'contacts.removeKeepPhone')}
-                      </button>
-                    </div>
+                    <ActionPair
+                      dismiss={
+                        <button
+                          className="link-button"
+                          type="button"
+                          {...offButton(sending)}
+                          onClick={() => closeBackTo(`remove ${row.id}`)}
+                        >
+                          {t(email ? 'contacts.removeKeep' : 'contacts.removeKeepPhone')}
+                        </button>
+                      }
+                      confirm={
+                        <button
+                          className="button button-danger"
+                          type="button"
+                          aria-busy={sending}
+                          onClick={() => void act(row, 'remove')}
+                        >
+                          {t(email ? 'contacts.removeConfirm' : 'contacts.removeConfirmPhone')}
+                        </button>
+                      }
+                    />
                   </div>
                 </div>
               )}
 
               {rowError?.id === row.id && (
-                <div className="way-last">
-                  <FieldError id={`${kind}-${row.id}-error`} message={rowError.message} />
+                <div className="way-last" ref={reason} tabIndex={-1}>
+                  <FieldError
+                    id={`${kind}-${row.id}-error`}
+                    message={rowError.message}
+                    quiet={rowError.changed}
+                  />
                 </div>
               )}
             </li>
@@ -394,7 +581,7 @@ function ContactsCard({
               await onChanged();
             }}
             onRefused={rereadFor}
-            onCancel={() => setAdding(false)}
+            onCancel={stopAdding}
           />
         ) : (
           <AddPhone
@@ -405,12 +592,13 @@ function ContactsCard({
               await onChanged();
             }}
             onRefused={rereadFor}
-            onCancel={() => setAdding(false)}
+            onCancel={stopAdding}
           />
         )
       ) : (
         left > 0 && (
           <button
+            data-opens="add"
             className="button"
             type="button"
             onClick={() => {
@@ -463,6 +651,7 @@ function AddEmail({
     if (sending || !checks.passes({ address })) return;
 
     setSending(true);
+    const land = focusWhereSent();
 
     try {
       await api.addEmailAddress(address.trim());
@@ -471,7 +660,7 @@ function AddEmail({
       await onRefused(refusal);
       setSending(false);
       setRefused(addRefusal(refusal, 'email', t));
-      field.current?.focus();
+      land('contacts-email');
     }
   }
 
@@ -488,7 +677,7 @@ function AddEmail({
           autoCorrect="off"
           spellCheck={false}
           value={address}
-          disabled={sending}
+          {...offField(sending)}
           aria-invalid={error != null}
           aria-describedby={
             error == null ? 'contacts-email-help' : 'contacts-email-error contacts-email-help'
@@ -505,14 +694,18 @@ function AddEmail({
           {t('contacts.emailHelp')}
         </p>
       </div>
-      <div className="actions">
-        <button className="button button-primary" type="submit" aria-busy={sending}>
-          {t('contacts.addEmailConfirm')}
-        </button>
-        <button className="button" type="button" onClick={onCancel} disabled={sending}>
-          {t('contacts.cancel')}
-        </button>
-      </div>
+      <ActionPair
+        dismiss={
+          <button className="button" type="button" onClick={onCancel} disabled={sending}>
+            {t('contacts.cancel')}
+          </button>
+        }
+        confirm={
+          <button className="button button-primary" type="submit" aria-busy={sending}>
+            {sending ? t('contacts.adding') : t('contacts.addEmailConfirm')}
+          </button>
+        }
+      />
     </form>
   );
 }
@@ -533,9 +726,14 @@ function AddPhone({
   const [number, setNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const code = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => code.current?.focus(), []);
 
   async function send(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (sending) return;
+
     const found = phoneLengthProblem(number, country);
     const problem = phoneProblemMessage(found, country, t);
 
@@ -548,6 +746,7 @@ function AddPhone({
     }
 
     setSending(true);
+    const land = focusWhereSent();
 
     try {
       await api.addPhoneNumber(country, number);
@@ -556,6 +755,7 @@ function AddPhone({
       await onRefused(refusal);
       setSending(false);
       setError(addRefusal(refusal, 'phone', t));
+      land('phone-number');
     }
   }
 
@@ -568,6 +768,7 @@ function AddPhone({
         error={error}
         disabled={sending}
         help={t('contacts.phoneHelp')}
+        countryRef={code}
         onCountry={(code) => {
           setCountry(code);
           setError(null);
@@ -577,54 +778,18 @@ function AddPhone({
           setError(null);
         }}
       />
-      <div className="actions">
-        <button className="button button-primary" type="submit" aria-busy={sending}>
-          {t('contacts.addPhoneConfirm')}
-        </button>
-        <button className="button" type="button" onClick={onCancel} disabled={sending}>
-          {t('contacts.cancel')}
-        </button>
-      </div>
+      <ActionPair
+        dismiss={
+          <button className="button" type="button" onClick={onCancel} disabled={sending}>
+            {t('contacts.cancel')}
+          </button>
+        }
+        confirm={
+          <button className="button button-primary" type="submit" aria-busy={sending}>
+            {sending ? t('contacts.adding') : t('contacts.addPhoneConfirm')}
+          </button>
+        }
+      />
     </form>
   );
-}
-
-type T = ReturnType<typeof useTranslation>['t'];
-
-function codeOf(refusal: unknown): string | null {
-  return refusal instanceof ApiError ? refusal.code : null;
-}
-
-/** The server's answer to a race the screen did not invite: each is a reason with the next step. */
-function rowRefusal(refusal: unknown, kind: Kind, t: T): string {
-  const email = kind === 'email';
-
-  if (refusal instanceof ApiError && refusal.is('address_not_verified'))
-    return email ? t('contacts.refusedNotVerified') : t('contacts.refusedNotVerifiedPhone');
-  if (refusal instanceof ApiError && refusal.is('primary_address'))
-    return email ? t('contacts.refusedPrimary') : t('contacts.refusedPrimaryPhone');
-  if (refusal instanceof ApiError && refusal.is('last_verified_address'))
-    return email ? t('contacts.refusedLastVerified') : t('contacts.refusedLastVerifiedPhone');
-
-  return t('contacts.failed');
-}
-
-function addRefusal(refusal: unknown, kind: Kind, t: T): string {
-  const email = kind === 'email';
-
-  if (refusal instanceof ApiError && refusal.is('already_linked'))
-    return email ? t('contacts.alreadyLinked') : t('contacts.alreadyLinkedPhone');
-  if (refusal instanceof ApiError && refusal.is('address_limit_reached'))
-    return t(email ? 'contacts.limitEmails' : 'contacts.limitPhones', { most: CONTACTS_MOST });
-  if (refusal instanceof ApiError && refusal.is('too_many_attempts')) {
-    const lifts = lockLiftsAt(Number(refusal.response?.headers.get('Retry-After')));
-
-    return lifts == null
-      ? t('contacts.limitedSoon')
-      : t('contacts.limitedBody', { time: formatTimeOfDay(lifts, currentLocale()) });
-  }
-  if (refusal instanceof ApiError && refusal.is('validation_failed'))
-    return Object.values(refusal.fieldErrors())[0] ?? t('contacts.failed');
-
-  return t('contacts.failed');
 }

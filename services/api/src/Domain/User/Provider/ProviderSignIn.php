@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Provider;
 
+use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\User\Interfaces\CodeRedeemerInterface;
 use App\Domain\User\Interfaces\IdTokenVerifierInterface;
 use App\Domain\User\Model\IssuedTokens;
 use App\Domain\User\Model\ProviderLink;
 use App\Domain\User\Model\ProviderSignInResult;
+use App\Domain\User\Registration\RegistrationAttribution;
 use App\Domain\User\TwoFactor\SignInGate;
 use App\Domain\User\UserRegistrar;
 use App\Entity\ProviderIdentity;
@@ -33,7 +35,9 @@ final readonly class ProviderSignIn
         private UserRepository $userRepository,
         private UserRegistrar $userRegistrar,
         private SignInGate $signInGate,
+        private SignInRules $signInRules,
         private EntityManagerInterface $entityManager,
+        private RegistrationAttribution $registrationAttribution,
     ) {
     }
 
@@ -49,10 +53,11 @@ final readonly class ProviderSignIn
         ?string $rawNonce,
         ?Request $request = null,
         ?string $suppliedName = null,
+        mixed $state = null,
     ): ProviderSignInResult {
         $idToken = $this->codeRedeemer->redeem($provider, $code, $codeVerifier, $redirectUri);
 
-        return $this->signIn($provider, $idToken, $rawNonce, $request, $suppliedName);
+        return $this->signIn($provider, $idToken, $rawNonce, $request, $suppliedName, $state);
     }
 
     public function signIn(
@@ -63,13 +68,16 @@ final readonly class ProviderSignIn
         ?string $rawNonce,
         ?Request $request = null,
         ?string $suppliedName = null,
+        mixed $state = null,
     ): ProviderSignInResult {
         $claims = $this->idTokenVerifier->verify($provider, $idToken, $rawNonce);
+        $source = $this->registrationAttribution->takeForProvider($provider, $state);
         $known = $this->providerIdentityRepository->findOneBySubject($provider, $claims->subject);
         // Apple puts no name in its token, and gives the client one only on the very first authorisation.
         $name = $claims->name ?? self::nameOrNull($suppliedName);
 
         if (null !== $known) {
+            $this->signInRules->refuseUnderSingleSignOn($known->getUser()->getPrimaryEmailAddress()?->getAddress(), $known->getUser());
             self::fillBlankName($known->getUser(), $name);
             $known->vouchedFor($claims->verifiedEmail());
             $this->entityManager->flush();
@@ -81,13 +89,14 @@ final readonly class ProviderSignIn
 
         // An address the provider has not verified is a self-asserted string, never an identity.
         if (null === $claims->email || !$claims->emailVerified) {
-            throw new ApiException(ErrorCode::OAuthTokenInvalid, 'That sign-in did not come with a verified address.');
+            throw new ApiException(ErrorCode::OAuthTokenInvalid, 'provider.address_unverified');
         }
 
         // Only an account that proved the address itself, or a password typed by somebody else would stay in.
         $owner = $this->userRepository->findOneByPrimaryEmailAddress($claims->email);
 
         if (null !== $owner && true === $owner->getPrimaryEmailAddress()?->isVerified()) {
+            $this->signInRules->refuseUnderSingleSignOn($claims->email, $owner);
             $admission = $this->signInGate->admit($owner, $request, new ProviderLink($provider, $claims->subject, $claims->verifiedEmail()));
 
             if (!$admission instanceof IssuedTokens) {
@@ -101,7 +110,8 @@ final readonly class ProviderSignIn
             return new ProviderSignInResult($owner, $admission, true);
         }
 
-        $registered = $this->userRegistrar->registerFromProvider($claims->email, $name, $request, $provider);
+        $this->signInRules->refuseUnderSingleSignOn($claims->email, null);
+        $registered = $this->userRegistrar->registerFromProvider($claims->email, $name, $request, $provider, $source);
         $this->entityManager->persist(new ProviderIdentity($registered->user, $provider, $claims->subject, $claims->verifiedEmail()));
         $this->entityManager->flush();
 

@@ -1,9 +1,15 @@
+import { join } from 'node:path';
+
+import i18next from 'i18next';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { rememberedFor } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
 import { membership } from '../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
+import { breaksAnywhere } from '../../test-wrapping.ts';
 import { routes } from '../index.tsx';
 
 const FOLAKE: Session = {
@@ -13,6 +19,7 @@ const FOLAKE: Session = {
   complete: false,
   awaiting: 'details' as const,
   providers: [],
+  userId: 'u1',
   needsOrganisation: true,
   hasPassword: true,
   organisation: null,
@@ -33,6 +40,7 @@ const ACCOUNT = {
   waitingFor: null,
   verified: true,
   complete: true,
+  userId: 'u1',
   needsOrganisation: false,
   hasPassword: true,
   emailAddresses: [{ id: 'a1', address: 'folake@ire.events', verified: true, primary: true }],
@@ -72,7 +80,6 @@ function json(body: unknown, status = 200): Response {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  __setSessionState({ status: 'unknown' });
 });
 
 describe('a few details', () => {
@@ -80,12 +87,43 @@ describe('a few details', () => {
     at('/complete-profile');
 
     expect(screen.getByRole('heading', { level: 1, name: 'A few details' })).toBeDefined();
-    expect(screen.getByText('Email verified · done')).toBeDefined();
+    expect(screen.getByText('Step 2 of 2')).toBeDefined();
     expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Folake Adeyemi');
+    expect((screen.getByLabelText('Full name') as HTMLInputElement).maxLength).toBe(-1);
     expect(screen.getByLabelText('Organisation name')).toBeDefined();
     expect(screen.getByText('Your events belong to it. You can rename it later.')).toBeDefined();
     expect(screen.getByLabelText('Country')).toBeDefined();
-    expect(screen.getByText('Signed in as folake@ire.events.')).toBeDefined();
+    expect(within(screen.getByRole('banner')).getByText('folake@ire.events')).toBeDefined();
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Sign out' }),
+    ).toBeDefined();
+  });
+
+  it('starts in an empty Full name when Apple sent no name, under the line that says so', () => {
+    at('/complete-profile', {
+      ...FOLAKE,
+      name: '',
+      providers: [{ provider: 'apple', email: null }],
+    });
+
+    const name = screen.getByLabelText('Full name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(document.activeElement).toBe(name);
+    expect(screen.getByRole('status').textContent).toMatch(/^Signed in with Apple\./u);
+  });
+
+  it('stays signed in and says so when signing out cannot reach Soirely', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    answering({});
+    at('/complete-profile');
+
+    const button = screen.getByRole('button', { name: 'Sign out' });
+    button.focus();
+    fireEvent.click(button);
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/You are still signed in/);
+    expect(document.activeElement).toBe(button);
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
   });
 
   it('starts blank when the browser names no country, and refuses it blank before sending', () => {
@@ -111,6 +149,86 @@ describe('a few details', () => {
     expect(screen.queryByText('Choose a country.')).toBeNull();
   });
 
+  it('puts focus in the first field a refusal names, in the form, after Enter in another (sc-11588)', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    let answer: (response: Response) => void = () => {};
+    answering({
+      'PATCH /api/auth/complete-profile': () =>
+        new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    at('/complete-profile');
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GB' } });
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'NG' } });
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '803 555 0142' } });
+    const name = screen.getByLabelText<HTMLInputElement>('Full name');
+    name.focus();
+    fireEvent.submit(name);
+
+    await waitFor(() => expect(name.readOnly).toBe(true));
+    expect(document.activeElement).toBe(name);
+
+    answer(
+      json(
+        {
+          type: 'https://soirely.com/errors/validation_failed',
+          title: 'No.',
+          status: 422,
+          violations: [
+            { propertyPath: 'phoneNumber', message: 'Not a number.', code: 'x' },
+            { propertyPath: 'countryCode', message: 'Not a country.', code: 'x' },
+          ],
+        },
+        422,
+      ),
+    );
+
+    expect(await screen.findByText('Not a country.')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByLabelText('Country'));
+  });
+
+  it('opens on Venezuela from an English (Venezuela) browser with its line, plain, and saves nothing (sc-158854)', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-VE']);
+    const sent = answering({});
+    at('/complete-profile');
+
+    const country = screen.getByLabelText<HTMLSelectElement>('Country');
+    const line = document.getElementById('country-error');
+    expect(country.value).toBe('VE');
+    expect(line?.textContent).toBe('Soirely isn’t available in this country.');
+    expect(line?.querySelector('svg')).not.toBeNull();
+    expect(line?.getAttribute('role')).toBeNull();
+    expect(country.closest('.field')?.className).toBe('field field-wrong');
+    expect(country.getAttribute('aria-describedby')).toBe('country-error');
+    expect(country.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    expect(document.activeElement).toBe(country);
+    expect(screen.getByLabelText<HTMLInputElement>('Organisation name').value).toBe('Ìrè Events');
+    expect(sent.filter((request) => request.method !== 'GET')).toEqual([]);
+  });
+
+  it('shows the line as an alert on choosing a country not sold, and takes it away on Nigeria (sc-158854)', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+    answering({});
+    at('/complete-profile');
+
+    expect(document.getElementById('country-error')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'CU' } });
+    expect(screen.getByRole('alert').textContent).toBe('Soirely isn’t available in this country.');
+
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
+    expect(document.getElementById('country-error')).toBeNull();
+    expect(screen.getByLabelText('Country').closest('.field')?.className).toBe('field');
+  });
+
   it('does not ask an invited account for an organisation', () => {
     at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
 
@@ -126,10 +244,10 @@ describe('a few details', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
     expect(screen.getByText('Add your name to carry on.')).toBeDefined();
-    expect(screen.getByText("Add your organisation's name to carry on.")).toBeDefined();
+    expect(screen.getByText('Add your organisation’s name to carry on.')).toBeDefined();
     expect(screen.getByLabelText('Full name').getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(screen.getByLabelText('Full name'));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves the name and founds the organisation, then opens the product', async () => {
@@ -143,7 +261,7 @@ describe('a few details', () => {
     fireEvent.change(screen.getByLabelText('Organisation name'), {
       target: { value: ' Ìrè Events ' },
     });
-    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GH' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
@@ -152,7 +270,7 @@ describe('a few details', () => {
     expect(saved?.body).toMatchObject({
       name: 'Folake Adeyemi',
       organisationName: 'Ìrè Events',
-      countryCode: 'NG',
+      countryCode: 'GH',
       phoneNumber: '',
     });
     expect(typeof (saved?.body as { timezone?: unknown }).timezone).toBe('string');
@@ -195,7 +313,7 @@ describe('a few details', () => {
       screen.getByText('That number looks too short for Nigeria. Check it and try again.'),
     ).toBeDefined();
     expect(document.activeElement).toBe(screen.getByLabelText(/Mobile number/));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves a typed mobile and opens Verify phone for it', async () => {
@@ -250,6 +368,71 @@ describe('a few details', () => {
     expect(screen.getByLabelText(/Mobile number/).getAttribute('aria-invalid')).toBe('true');
   });
 
+  describe('a mobile no code can reach (sc-201615)', () => {
+    const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
+
+    function refusing(): ReturnType<typeof answering> {
+      const sent = answering({
+        'PATCH /api/auth/complete-profile': (body) =>
+          (body as { phoneNumber: string }).phoneNumber === ''
+            ? json({ account: ACCOUNT, verificationNeeded: false })
+            : json(
+                {
+                  type: 'https://soirely.com/errors/phone_code_undeliverable',
+                  title: 'No.',
+                  status: 422,
+                },
+                422,
+              ),
+        'GET /api/orgs': () => json({ organisations: [] }),
+        'GET /api/auth/me': () => json(ACCOUNT),
+      });
+      at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Folake A.' } });
+      fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'US' } });
+      fireEvent.change(screen.getByLabelText(/Mobile number/), {
+        target: { value: '202 555 0148' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      return sent;
+    }
+
+    it('says so in place of the help, with every entry kept, until the number changes', async () => {
+      refusing();
+
+      expect(await screen.findByText(NO_TEXT)).toBeDefined();
+      const field = screen.getByLabelText(/Mobile number/);
+      expect(document.activeElement).toBe(field);
+      expect(field).toHaveProperty('value', '202 555 0148');
+      expect(screen.getByLabelText('Full name')).toHaveProperty('value', 'Folake A.');
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toMatch(
+        NO_TEXT,
+      );
+      expect(screen.getByRole('heading', { name: 'A few details' })).toBeDefined();
+
+      fireEvent.change(field, { target: { value: '416 555 0134' } });
+      expect(screen.queryByText(NO_TEXT)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Carry on without it' })).toBeNull();
+      expect(document.getElementById('phone-help')).not.toBeNull();
+    });
+
+    it('finishes with the other details and no phone from Carry on without it', async () => {
+      const sent = refusing();
+      fireEvent.click(await screen.findByRole('button', { name: 'Carry on without it' }));
+
+      await waitFor(() =>
+        expect(sent.filter((one) => one.method === 'PATCH').at(-1)?.body).toMatchObject({
+          name: 'Folake A.',
+          phoneNumber: '',
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: 'A few details' })).toBeNull(),
+      );
+    });
+  });
+
   it('sends an unverified account to verify first', async () => {
     answering({});
     at('/complete-profile', { ...FOLAKE, verified: false, awaiting: 'email' });
@@ -257,6 +440,19 @@ describe('a few details', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'Check your email' })).toBeDefined(),
     );
+  });
+
+  it('leaves out still signed in when the account itself could not be read (sc-29065)', () => {
+    __setSessionState({ status: 'unreachable', retrying: false });
+
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: ['/complete-profile'] })}
+      />,
+    );
+
+    expect(screen.getByText('Cannot reach Soirely')).toBeDefined();
+    expect(screen.queryByText(/You are still signed in/)).toBeNull();
   });
 
   it('keeps an incomplete account out of the product', async () => {
@@ -282,6 +478,7 @@ describe('a few details', () => {
       complete: true,
       awaiting: null,
       providers: [],
+      userId: 'u1',
       needsOrganisation: false,
       hasPassword: true,
       organisation,
@@ -291,8 +488,10 @@ describe('a few details', () => {
       waitingFor: null,
     });
 
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    const details = await screen.findByRole('dialog', { name: 'Organisation details' });
+    fireEvent.change(within(details).getByLabelText('Name'), { target: { value: 'Renamed' } });
+    fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'A few details' })).toBeDefined(),
@@ -327,6 +526,18 @@ describe('an organisation at the domain of the address (sc-561)', () => {
     expect(screen.queryByRole('button', { name: 'Save and continue' })).toBeNull();
   });
 
+  it('names a 60-character organisation in a title that can break inside the word (sc-486)', async () => {
+    const name = 'Événements'.padEnd(60, 'E');
+    answering({
+      'GET /api/join-offers': () => json({ ...OFFERS, offers: [{ id: 'org_ire', name }] }),
+    });
+    at('/complete-profile', ADA);
+
+    const title = await screen.findByText(`${name} uses Soirely`);
+
+    expect(breaksAnywhere(title)).toBe(true);
+  });
+
   it('shows the organisation fields after Start my own, with a way back', async () => {
     answering({ 'GET /api/join-offers': () => json(OFFERS) });
     at('/complete-profile', ADA);
@@ -340,6 +551,32 @@ describe('an organisation at the domain of the address (sc-561)', () => {
       screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
     );
     expect(screen.getByText('Ìrè Events uses Soirely')).toBeDefined();
+  });
+
+  it('sends no number typed before going back to ask, since its field is hidden (sc-201615)', async () => {
+    const sent = answering({
+      'GET /api/join-offers': () => json(OFFERS),
+      'PATCH /api/auth/complete-profile': () =>
+        json({
+          account: { ...ACCOUNT, name: 'Ada Okeke', waitingFor: REQUEST },
+          verificationNeeded: false,
+        }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    at('/complete-profile', ADA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start my own organisation' }));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '202 555 0148' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ask to join Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+        askToJoin: 'org_ire',
+        phoneNumber: '',
+      }),
+    );
   });
 
   it('checks the name before asking, and sends nothing without it', async () => {
@@ -367,12 +604,12 @@ describe('an organisation at the domain of the address (sc-561)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ask to join Ìrè Events' }));
 
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Waiting for Ìrè Events to approve you',
-      }),
-    ).toBeDefined();
+    const waiting = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Waiting for Ìrè Events to approve you',
+    });
+    await waitFor(() => expect(document.activeElement).toBe(waiting));
+    expect(screen.getByText(/Waiting for approval/).closest('[role]')).toBeNull();
     expect(sent.find((request) => request.method === 'PATCH')?.body).toEqual({
       name: 'Ada Okeke',
       askToJoin: 'org_ire',
@@ -397,7 +634,13 @@ describe('an organisation at the domain of the address (sc-561)', () => {
     expect(
       screen.getByText('We’ll email ada@ire.events when somebody there answers.'),
     ).toBeDefined();
-    expect(screen.getByText(/Waiting for approval/)).toBeDefined();
+    expect(
+      screen
+        .getByText(/Waiting for approval/)
+        .closest('[role]')
+        ?.getAttribute('role'),
+    ).toBe('status');
+    expect(document.activeElement).toBe(document.body);
     expect(
       screen.getByText(
         'Your details are saved. Until somebody at Ìrè Events approves you, there is nothing of theirs to see.',
@@ -408,6 +651,59 @@ describe('an organisation at the domain of the address (sc-561)', () => {
 
     await waitFor(() => expect(sent.some((request) => request.method === 'DELETE')).toBe(true));
   });
+
+  describe('a managed account (sc-563)', () => {
+    const MANAGED = {
+      domain: 'ire.events',
+      organisation: { id: 'org_ire', name: 'Ìrè Events' },
+      message:
+        'Your ire.events address is managed by Ìrè Events, so you can only be a member there.',
+    };
+
+    it('asks to join with the banner in place of Start my own, and no intro', async () => {
+      answering({ 'GET /api/join-offers': () => json({ ...OFFERS, managed: MANAGED }) });
+      at('/complete-profile', ADA);
+
+      expect(await screen.findByText('Managed by Ìrè Events')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Ask to join Ìrè Events' })).toBeDefined();
+      expect(screen.queryByText(/Your address is at ire\.events/u)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Start my own organisation' })).toBeNull();
+      expect(screen.queryByText('Change your main email address')).toBeNull();
+    });
+
+    it('marks the offer with the organisation’s tile, and asks for no mobile number', async () => {
+      answering({ 'GET /api/join-offers': () => json({ ...OFFERS, managed: MANAGED }) });
+      at('/complete-profile', ADA);
+
+      const title = await screen.findByText('Ìrè Events uses Soirely');
+      expect(title.closest('.join-offer')?.querySelector('.org-tile')?.textContent).toBe('ÌE');
+      expect(screen.queryByLabelText(/Mobile number/u)).toBeNull();
+    });
+
+    it('with nothing to join, saves the name alone, with no organisation', async () => {
+      const sent = answering({
+        'GET /api/join-offers': () => json({ ...OFFERS, offers: [], managed: MANAGED }),
+        'PATCH /api/auth/complete-profile': () =>
+          json({ account: { ...ACCOUNT, name: 'Ada Okeke' }, verificationNeeded: false }),
+        'GET /api/orgs': () => json({ organisations: [] }),
+      });
+      at('/complete-profile', ADA);
+
+      expect(await screen.findByText('Managed by Ìrè Events')).toBeDefined();
+      expect(screen.queryByLabelText('Organisation name')).toBeNull();
+      expect(screen.queryByText('Change your main email address')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      await waitFor(() =>
+        expect(sent.find((request) => request.method === 'PATCH')?.body).toEqual({
+          name: 'Ada Okeke',
+          phoneCountryCode: expect.any(String) as string,
+          phoneNumber: '',
+        }),
+      );
+    });
+  });
 });
 
 // Every key InvitationsController::preview writes, as GET /api/invitations lists them.
@@ -416,18 +712,19 @@ function preview(id: string, organisation: { id: string; name: string }, inviter
     id,
     organisation,
     email: 'folake@ire.events',
-    role: { id: 'role_3', seededAs: 'event_manager', name: null },
+    role: { id: 'role_3', seededAs: 'administrator', name: null },
     invitedBy: inviter == null ? null : { name: inviter },
     expiresAt: '2026-10-23T09:00:00+00:00',
     refusal: null,
     forYou: true,
     signedInAs: 'folake@ire.events',
+    managed: null,
   };
 }
 
 const ADUNNI = { id: 'org_7', name: 'Adunni Weddings' };
 const KOLA = { id: 'org_9', name: 'Kola Bello Catering' };
-const ROLE = { id: 'role_3', seededAs: 'event_manager', name: null };
+const ROLE = { id: 'role_3', seededAs: 'administrator', name: null };
 
 function invited(...invitations: unknown[]) {
   return { 'GET /api/invitations': () => json({ invitations }) };
@@ -439,7 +736,7 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     at('/complete-profile');
 
     const group = await screen.findByRole('group', { name: 'Adunni Weddings' });
-    expect(within(group).getByText('Invitation from Bisi Adeyemi · Event manager')).toBeDefined();
+    expect(within(group).getByText('Invitation from Bisi Adeyemi · Admin')).toBeDefined();
     expect(
       within(group).getByRole('button', { name: 'Accept and join Adunni Weddings' }),
     ).toBeDefined();
@@ -451,7 +748,9 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
         'You have an invitation waiting. Accept it to join that organisation, or start your own below.',
       ),
     ).toBeDefined();
-    expect(screen.getByText('Or start your own organisation')).toBeDefined();
+    expect(screen.getByText('Or start your own organisation').parentElement?.className).toBe(
+      'auth-or',
+    );
 
     const name = screen.getByLabelText('Full name');
     const organisation = screen.getByLabelText('Organisation name');
@@ -472,6 +771,36 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
         'You have 2 invitations waiting. Accept one to join that organisation, or start your own below.',
       ),
     ).toBeDefined();
+  });
+
+  it('lists those a managed account cannot accept as on any other, until a press is refused (sc-73668)', async () => {
+    const managed = {
+      domain: 'ire.events',
+      organisation: { id: 'org_1', name: 'Ìrè Events' },
+      message:
+        'Your ire.events address is managed by Ìrè Events, so you can only be a member there.',
+    };
+    answering(
+      invited(
+        { ...preview('inv_1', ADUNNI, 'Bisi Adeyemi'), managed },
+        { ...preview('inv_2', KOLA, 'Kola Bello'), managed },
+      ),
+    );
+    at('/complete-profile');
+
+    expect(
+      await screen.findByText(
+        'You have 2 invitations waiting. Accept one to join that organisation, or start your own below.',
+      ),
+    ).toBeDefined();
+    const group = screen.getByRole('group', { name: 'Adunni Weddings' });
+    expect(
+      within(group).getByRole('button', { name: 'Accept and join Adunni Weddings' }),
+    ).toBeDefined();
+    expect(
+      within(group).getByRole('button', { name: 'Decline the invitation to Adunni Weddings' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Managed by Ìrè Events' })).toBeNull();
   });
 
   it('asks for an organisation or an invitation when Save is pressed with neither', async () => {
@@ -504,7 +833,7 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Accept and join Adunni Weddings' }));
 
-    expect(await screen.findByText('You joined Adunni Weddings as Event manager.')).toBeDefined();
+    expect(await screen.findByText('You joined Adunni Weddings as Admin.')).toBeDefined();
     expect(screen.getByText('Save and continue takes you there.')).toBeDefined();
     expect(screen.getByText('You do not need to start an organisation now.')).toBeDefined();
     expect(screen.queryByLabelText('Organisation name')).toBeNull();
@@ -523,7 +852,9 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
       phoneCountryCode: expect.any(String),
       phoneNumber: '',
     });
-    expect(window.localStorage.getItem('soirely.organisation')).toBe('org_7');
+    expect(rememberedFor(window.localStorage.getItem('soirely.organisation'), 'acc_1')).toBe(
+      'org_7',
+    );
   });
 
   it('holds Save while an accept is in flight, so a typed organisation is never sent beside it', async () => {
@@ -552,7 +883,7 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     expect(sent.filter((request) => request.method === 'PATCH')).toEqual([]);
 
     accepted(json({ organisation: membership({ ...ADUNNI, role: ROLE }) }));
-    expect(await screen.findByText('You joined Adunni Weddings as Event manager.')).toBeDefined();
+    expect(await screen.findByText('You joined Adunni Weddings as Admin.')).toBeDefined();
     expect(save).toHaveProperty('disabled', false);
 
     fireEvent.click(save);
@@ -586,9 +917,9 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Accept and join Kola Bello Catering' }),
     );
-    await screen.findByText('You joined Kola Bello Catering as Event manager.');
+    await screen.findByText('You joined Kola Bello Catering as Admin.');
     fireEvent.click(screen.getByRole('button', { name: 'Accept and join Adunni Weddings' }));
-    await screen.findByText('You joined Adunni Weddings as Event manager.');
+    await screen.findByText('You joined Adunni Weddings as Admin.');
 
     const kola = screen.getByRole('group', { name: 'Kola Bello Catering' });
     const adunni = screen.getByRole('group', { name: 'Adunni Weddings' });
@@ -600,7 +931,9 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
-    expect(window.localStorage.getItem('soirely.organisation')).toBe('org_9');
+    expect(rememberedFor(window.localStorage.getItem('soirely.organisation'), 'acc_1')).toBe(
+      'org_9',
+    );
   });
 
   it('declining every one leaves the organisation fields as they were, and the row says so', async () => {
@@ -623,7 +956,7 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     expect(screen.getByRole('group', { name: 'Adunni Weddings' })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
-    expect(screen.getByText("Add your organisation's name to carry on.")).toBeDefined();
+    expect(screen.getByText('Add your organisation’s name to carry on.')).toBeDefined();
   });
 
   it('keeps the organisation fields when a press is refused', async () => {
@@ -663,6 +996,38 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     expect(sent.filter((request) => request.path === '/api/invitations')).toEqual([]);
   });
 
+  it('never shows the joined line while the organisation can still be founded (sc-9210)', async () => {
+    answering({
+      ...invited(preview('inv_1', ADUNNI, 'Bisi Adeyemi')),
+      'POST /api/invitations/inv_1/accept': () =>
+        json({ organisation: membership({ ...ADUNNI, role: ROLE }) }),
+    });
+    at('/complete-profile');
+    fireEvent.change(await screen.findByLabelText('Organisation name'), {
+      target: { value: 'Typed then dropped' },
+    });
+
+    const torn: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (screen.queryByText('You joined Adunni Weddings as Admin.') == null) return;
+      if (screen.queryByLabelText('Organisation name') != null) torn.push('Organisation name');
+      if (screen.queryByText('Or start your own organisation') != null) torn.push('Or start');
+      if (screen.queryByText('You do not need to start an organisation now.') == null) {
+        torn.push('intro');
+      }
+      if (screen.getByRole('button', { name: 'Save and continue' }).hasAttribute('disabled')) {
+        torn.push('Save held');
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept and join Adunni Weddings' }));
+
+    expect(await screen.findByText('You joined Adunni Weddings as Admin.')).toBeDefined();
+    observer.disconnect();
+    expect(torn).toEqual([]);
+  });
+
   it('stops offering the organisation at the domain once an invitation is accepted', async () => {
     const sent = answering({
       ...invited(preview('inv_1', ADUNNI, 'Bisi Adeyemi')),
@@ -681,9 +1046,9 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     at('/complete-profile');
 
     expect(await screen.findByRole('button', { name: 'Ask to join Ìrè Events' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Accept and join Adunni Weddings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept and join Adunni Weddings' }));
 
-    expect(await screen.findByText('You joined Adunni Weddings as Event manager.')).toBeDefined();
+    expect(await screen.findByText('You joined Adunni Weddings as Admin.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Ask to join Ìrè Events' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start my own organisation' })).toBeNull();
 
@@ -693,5 +1058,234 @@ describe('a few details, with invitations waiting (sc-3353)', () => {
     expect(sent.find((request) => request.method === 'PATCH')?.body).not.toHaveProperty(
       'askToJoin',
     );
+  });
+});
+
+describe('where focus goes on a few details (sc-11369)', () => {
+  const ADA: Session = { ...FOLAKE, name: 'Ada Okeke', email: 'ada@ire.events' };
+  const OFFERS = {
+    domain: 'ire.events',
+    offers: [{ id: 'org_ire', name: 'Ìrè Events' }],
+    request: null,
+  };
+
+  afterEach(() => sessionStorage.clear());
+
+  it('takes Start my own organisation to Organisation name, and the way back to Start my own', async () => {
+    answering({ 'GET /api/join-offers': () => json(OFFERS) });
+    at('/complete-profile', ADA);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start my own organisation' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Organisation name'));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Start my own organisation' }),
+    );
+  });
+
+  it('takes a refused Ask to join to the line that says why, read once', async () => {
+    answering({
+      'GET /api/join-offers': () => json(OFFERS),
+      'PATCH /api/auth/complete-profile': () =>
+        json(
+          { type: 'https://soirely.com/errors/join_offer_unavailable', title: 'No.', status: 409 },
+          409,
+        ),
+    });
+    at('/complete-profile', ADA);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask to join Ìrè Events' }));
+
+    const line = await screen.findByText(
+      'You cannot ask to join that organisation. Start your own, or ask somebody there to invite you.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(line.closest('.auth-notice')));
+    expect(line.closest('[role]')).toBeNull();
+  });
+
+  it('takes Dismiss under the linked notice to A few details', async () => {
+    sessionStorage.setItem('soirely.provider.linked', 'Google');
+    answering({});
+    at('/complete-profile');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'A few details' }),
+    );
+  });
+
+  it.each([
+    [
+      'Decline',
+      'POST /api/invitations/inv_1/decline',
+      () => new Response(null, { status: 204 }),
+      'You declined. Bisi Adeyemi will see that you said no.',
+    ],
+    [
+      'Accept and join',
+      'POST /api/invitations/inv_1/accept',
+      () => json({ organisation: membership({ ...ADUNNI, role: ROLE }) }),
+      'You joined Adunni Weddings as Admin.',
+    ],
+    [
+      'Accept and join',
+      'POST /api/invitations/inv_1/accept',
+      () =>
+        json(
+          { type: 'https://soirely.com/errors/invitation_expired', title: 'No.', status: 409 },
+          409,
+        ),
+      'Expired',
+    ],
+  ])('takes %s to what answers it, read once (%#)', async (button, line, answer, said) => {
+    answering({ ...invited(preview('inv_1', ADUNNI, 'Bisi Adeyemi')), [line]: answer });
+    at('/complete-profile');
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: `${button === 'Decline' ? 'Decline the invitation to' : 'Accept and join'} Adunni Weddings`,
+      }),
+    );
+
+    const answered = (await screen.findByText(said)).closest<HTMLElement>('[tabindex="-1"]');
+    await waitFor(() => expect(document.activeElement).toBe(answered));
+    expect(answered?.closest('[role="status"]')).toBeNull();
+  });
+});
+
+describe('the Terms at founding (sc-150522)', () => {
+  const LINE =
+    'By creating your organisation, you accept Soirely’s Terms (opens in a new tab) for it, including their Data Processing Agreement.';
+
+  function saving(effectiveOn: string | null) {
+    return answering({
+      'GET /api/terms': () => json({ effectiveOn }),
+      'PATCH /api/auth/complete-profile': () =>
+        json({ account: ACCOUNT, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [membership({ name: 'Ìrè Events' })] }),
+    });
+  }
+
+  it('says over Save and continue that founding accepts the Terms, never naming the organisation', async () => {
+    saving('2027-01-15');
+    at('/complete-profile');
+
+    const line = await screen.findByText(/you accept Soirely’s/);
+    expect(line.textContent).toBe(LINE);
+    expect(
+      within(line).getByRole('link', { name: 'Terms (opens in a new tab)' }).getAttribute('href'),
+    ).toBe('/terms');
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.getAttribute('aria-describedby')).toBe(line.id);
+    expect(line.nextElementSibling).toBe(save);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), { target: { value: 'Ìrè Ev' } });
+    expect(line.textContent).toBe(LINE);
+  });
+
+  it('sends the Terms it showed with the organisation it founds', async () => {
+    const sent = saving('2027-01-15');
+    at('/complete-profile');
+    await screen.findByText(/you accept Soirely’s/);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
+    expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+      organisationName: 'Ìrè Events',
+      termsAccepted: '2027-01-15',
+    });
+  });
+
+  it('shows no line while the Terms are not published, and accepts none', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+  });
+
+  it('keeps Save and continue full width with no line, in the column that stretches it', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.parentElement?.className).toBe('tf-close');
+    expect(
+      cssRule(
+        '.tf-close',
+        stylesheet(join(import.meta.dirname, '../../components'), 'termsLine.css'),
+      ),
+    ).toMatch(/flex-direction: column;/u);
+  });
+
+  it('founds nothing when the Terms did not load, then shows the line they name and founds on the next press (sc-158263)', async () => {
+    let presses = 0;
+    const sent = answering({
+      'GET /api/terms': () => json({}, 500),
+      'PATCH /api/auth/complete-profile': () =>
+        ++presses === 1
+          ? json(
+              {
+                type: 'https://soirely.com/errors/terms_not_accepted',
+                title: 'The Terms in force were not accepted.',
+                status: 409,
+                termsInForce: '2027-01-15',
+              },
+              409,
+            )
+          : json({ account: ACCOUNT, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [membership({ name: 'Ìrè Events' })] }),
+    });
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GB' } });
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    save.focus();
+    fireEvent.click(save);
+
+    const told = await screen.findByText(
+      'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.',
+    );
+    const line = screen.getByText(/you accept Soirely’s/);
+    expect(told.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.nextElementSibling).toBe(screen.getByRole('button', { name: 'Save and continue' }));
+    expect((screen.getByLabelText('Organisation name') as HTMLInputElement).value).toBe(
+      'Ìrè Events',
+    );
+    expect(screen.queryByText(/did not work/)).toBeNull();
+    expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+      termsAccepted: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
+    expect(sent.filter((request) => request.method === 'PATCH')[1]?.body).toMatchObject({
+      organisationName: 'Ìrè Events',
+      termsAccepted: '2027-01-15',
+    });
+  });
+
+  it('shows no line for an account that founds nothing', async () => {
+    saving('2027-01-15');
+    at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+
+    await screen.findByRole('button', { name: 'Save and continue' });
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
   });
 });

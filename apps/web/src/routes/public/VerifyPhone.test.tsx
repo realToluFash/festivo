@@ -1,8 +1,27 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import i18next from 'i18next';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setSessionState, type Session } from '../../session.ts';
 import { routes } from '../index.tsx';
+
+const SIGNED_IN: Session = {
+  name: 'Folake Adeyemi',
+  email: 'folake@ire.events',
+  verified: true,
+  complete: false,
+  awaiting: 'phone' as const,
+  providers: [],
+  userId: 'u1',
+  needsOrganisation: true,
+  hasPassword: true,
+  organisation: null,
+  organisations: [],
+  organisationCountry: null,
+  timezone: null,
+  waitingFor: null,
+};
 
 const PHONE = {
   id: 'p1',
@@ -23,6 +42,7 @@ function account(phoneNumbers: unknown[] = [PHONE]) {
     timezone: null,
     verified: false,
     complete: false,
+    userId: 'u1',
     needsOrganisation: true,
     hasPassword: true,
     emailAddresses: [{ id: 'a1', address: 'folake@ire.events', verified: true, primary: true }],
@@ -32,6 +52,13 @@ function account(phoneNumbers: unknown[] = [PHONE]) {
 
 function at(path: string) {
   return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+}
+
+function routedAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+
+  return router;
 }
 
 function answering(answers: Record<string, (body: unknown) => Response>) {
@@ -65,6 +92,8 @@ function problem(status: number, code: string): Response {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  __setSessionState({ status: 'unknown' });
 });
 
 describe('check your messages', () => {
@@ -158,10 +187,69 @@ describe('check your messages', () => {
 
     await waitFor(() =>
       expect(line.textContent).toBe(
-        "WhatsApp didn't reach you, so we texted it to +234 803 555 0142.",
+        'WhatsApp didn’t reach you, so we texted it to +234 803 555 0142.',
       ),
     );
     vi.useRealTimers();
+  });
+
+  it('rewords the field error with the label when WhatsApp hands the code to SMS (sc-36468)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let route = 'whatsapp';
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ cooldownSeconds: 60, codeState: 'live', route }),
+      'POST /api/auth/verify/phone': () => problem(422, 'verification_code_invalid'),
+    });
+    at('/verify-phone');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Verify number' }));
+    expect(screen.getByText('Enter the 6-digit code from WhatsApp.')).toBeDefined();
+    const field = screen.getByLabelText<HTMLInputElement>('Code from WhatsApp');
+    expect(document.activeElement).toBe(field);
+
+    route = 'sms_fallback';
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await waitFor(() => expect(screen.getByLabelText('Code from the text')).toBe(field));
+    expect(screen.getByText('Enter the 6-digit code from the text.')).toBeDefined();
+    expect(screen.queryByText('Enter the 6-digit code from WhatsApp.')).toBeNull();
+    expect(document.activeElement).toBe(field);
+    vi.useRealTimers();
+  });
+
+  it('rewords a wrong code, and keeps "The code is 6 digits.", when the code is texted instead (sc-36468)', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ cooldownSeconds: 60, codeState: 'live', route: 'whatsapp' }),
+      'POST /api/auth/verify/phone': () => problem(422, 'verification_code_invalid'),
+      'POST /api/auth/verify/phone/text-instead': () => json({ route: 'sms_chosen' }),
+    });
+    at('/verify-phone');
+
+    const field = await screen.findByLabelText<HTMLInputElement>('Code from WhatsApp');
+    fireEvent.change(field, { target: { value: '000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    expect(
+      await screen.findByText(
+        'That code does not match. Check the newest WhatsApp message from Soirely and try again.',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Text it to me instead' }));
+
+    expect(
+      await screen.findByText(
+        'That code does not match. Check the newest text from Soirely and try again.',
+      ),
+    ).toBeDefined();
+    expect(field.value).toBe('000000');
+
+    fireEvent.change(field, { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    expect(screen.getByText('The code is 6 digits.')).toBeDefined();
   });
 
   it('checks the code is six digits before sending', async () => {
@@ -182,6 +270,19 @@ describe('check your messages', () => {
     expect(sent.filter((request) => request.method === 'POST')).toEqual([]);
   });
 
+  it('keeps only the first six digits of what is typed into the code (sc-29065)', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+    });
+    at('/verify-phone');
+
+    const field = await screen.findByLabelText<HTMLInputElement>('Code from the text');
+    fireEvent.change(field, { target: { value: '12ab34567' } });
+
+    expect(field.value).toBe('123456');
+  });
+
   it('says a wrong code is wrong, and a right one verifies the number', async () => {
     let tries = 0;
     answering({
@@ -198,13 +299,66 @@ describe('check your messages', () => {
     fireEvent.change(screen.getByLabelText('Code from the text'), { target: { value: '000000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
     await waitFor(() => expect(screen.getByText(/That code does not match/)).toBeDefined());
+    const field = screen.getByLabelText<HTMLInputElement>('Code from the text');
+    expect(field.value).toBe('000000');
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
 
     fireEvent.change(screen.getByLabelText('Code from the text'), { target: { value: '184231' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1, name: 'Number verified' })).toBeDefined(),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Number verified' }),
+      ),
     );
     expect(screen.getByText(/Soirely can reach you on \+234 803 555 0142/)).toBeDefined();
+  });
+
+  it('lets the wrong-code line go once the code changes, a found paste included (sc-110350)', async () => {
+    let tries = 0;
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+      'POST /api/auth/verify/phone': () => {
+        tries += 1;
+        return problem(422, 'verification_code_invalid');
+      },
+    });
+    at('/verify-phone');
+    const field = await screen.findByLabelText<HTMLInputElement>('Code from the text');
+    const verify = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+      await waitFor(() => expect(screen.getByText(/That code does not match/)).toBeDefined());
+    };
+    const paste = async (copied: string) => {
+      vi.stubGlobal('navigator', {
+        ...navigator,
+        clipboard: { readText: () => Promise.resolve(copied) },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Paste code' }));
+        await Promise.resolve();
+      });
+    };
+
+    fireEvent.change(field, { target: { value: '000000' } });
+    await verify();
+
+    fireEvent.change(field, { target: { value: '000000x' } });
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+    await paste('+234 801 234 5678');
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    await paste('000000 is your Soirely code');
+    expect(field.value).toBe('000000');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+
+    await verify();
+    fireEvent.change(field, { target: { value: '00000' } });
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(tries).toBe(2);
   });
 
   it('offers a fresh code when the last one expired or was spent', async () => {
@@ -298,6 +452,7 @@ describe('verifying a number added from Settings > Account', () => {
     ...account([{ ...PHONE, verified: true }, ALTERNATIVE]),
     verified: true,
     complete: true,
+    userId: 'u1',
     needsOrganisation: false,
   };
 
@@ -412,17 +567,87 @@ describe('verifying a number added from Settings > Account', () => {
     at('/verify-phone?from=onboarding');
     await screen.findByLabelText('Code from the text');
 
-    expect(screen.getByRole('list', { name: 'Before you start' })).toBeDefined();
+    expect(screen.getByText('Step 2 of 2')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Back to Account' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Code from the text'), { target: { value: '184231' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
 
     expect(await screen.findByRole('button', { name: 'Continue to Soirely' })).toBeDefined();
-    expect(screen.getByRole('list', { name: 'Before you start' })).toBeDefined();
+    expect(screen.getByText('Step 2 of 2')).toBeDefined();
+  });
+});
+
+describe('the address and Sign out at the header’s end (sc-29065)', () => {
+  it.each(['/verify-phone', '/phone'])('on %s', async (path) => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+    });
+    at(path);
+
+    const address = await screen.findByText('folake@ire.events');
+    const header = screen.getByRole('banner');
+    expect(header.contains(address)).toBe(true);
+    expect(within(header).getByRole('button', { name: 'Sign out' })).toBeDefined();
   });
 });
 
 describe('change your mobile number', () => {
+  it('goes Back to the code, keeping the onboarding route, when a number is held (sc-29065)', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+    });
+    const router = routedAt('/phone?from=onboarding');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/verify-phone'));
+    expect(router.state.location.search).toBe('?from=onboarding');
+    expect(await screen.findByLabelText('Code from the text')).toBeDefined();
+  });
+
+  it('has no Back on a first number (sc-29065)', async () => {
+    answering({ 'GET /api/auth/me': () => json(account([])) });
+    at('/phone');
+
+    await screen.findByLabelText('Mobile number');
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it('says Soirely cannot be reached rather than signing out, and Try again reads the account again (sc-29065)', async () => {
+    let reachable = false;
+    const sent = answering({
+      'GET /api/auth/me': () => {
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return json(account());
+      },
+    });
+    const router = routedAt('/phone');
+
+    expect(await screen.findByText('Cannot reach Soirely')).toBeDefined();
+    expect(router.state.location.pathname).toBe('/phone');
+    // This tab never read the account, so it cannot say the session is still there (sc-29065).
+    expect(screen.queryByText(/You are still signed in/)).toBeNull();
+
+    reachable = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Mobile number')).toBeDefined();
+    expect(sent.filter((request) => request.path === '/api/auth/me').length).toBeGreaterThan(1);
+  });
+
+  it.each(['/phone', '/verify-phone'])(
+    'says still signed in on %s when this tab had read the account as signed in (sc-29065)',
+    async (path) => {
+      __setSessionState({ status: 'signedIn', session: SIGNED_IN });
+      answering({});
+      at(path);
+
+      expect(await screen.findByText(/You are still signed in\./)).toBeDefined();
+    },
+  );
+
   it('shows the current number, says it keeps working until the new one is verified, and starts on its country', async () => {
     answering({ 'GET /api/auth/me': () => json(account([{ ...PHONE, verified: true }])) });
     at('/phone');
@@ -531,5 +756,240 @@ describe('change your mobile number', () => {
       ).toBeDefined(),
     );
     expect(screen.getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('where focus goes once a code is refused or sent again (sc-11369)', () => {
+  function enter(code: string): void {
+    fireEvent.change(screen.getByLabelText('Code from the text'), { target: { value: code } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+  }
+
+  it.each([
+    ['verification_code_expired', 'That code has expired', /in the newest text/],
+    ['verification_code_exhausted', 'Too many wrong tries', /Send a new one to carry on/],
+  ])('takes Verify number refused as %s to its notice, read once', async (code, title, body) => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'POST /api/auth/verify/phone': () => problem(422, code),
+    });
+    at('/verify-phone');
+
+    await screen.findByLabelText('Code from the text');
+    enter('123456');
+
+    const heading = await screen.findByText(title);
+    expect(document.activeElement).toBe(heading);
+    expect(
+      document.getElementById(heading.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toMatch(body);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes Send a new code, in place of the code, to Code from the text', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0, codeState: 'expired' }),
+      'POST /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 60 }),
+    });
+    at('/verify-phone');
+
+    await screen.findByText('That code has expired');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+
+    const field = await screen.findByLabelText('Code from the text');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('takes Send a new code with no connection to "That did not work"', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ cooldownSeconds: 0, codeState: 'exhausted' }),
+    });
+    at('/verify-phone');
+
+    await screen.findByText('Too many wrong tries');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
+
+    const notice = (await screen.findByText('That did not work')).closest('.auth-notice');
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes Text it to me instead to the line that says the code was texted, not announced', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ cooldownSeconds: 60, codeState: 'live', route: 'whatsapp' }),
+      'POST /api/auth/verify/phone/text-instead': () => json({ route: 'sms_chosen' }),
+    });
+    at('/verify-phone');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+
+    const line = await screen.findByText(
+      'We texted the same code to +234 803 555 0142. The one on WhatsApp works too.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(line.getAttribute('aria-live')).toBe('off');
+  });
+});
+
+describe('a number whose texts are closed (sc-201615)', () => {
+  const WHATSAPP = {
+    cooldownSeconds: 40,
+    codeState: 'live',
+    route: 'whatsapp',
+    textAvailable: false,
+    whatsAppFailed: false,
+  };
+  const REFUSED = () => problem(422, 'phone_code_undeliverable');
+  const TEXT_REFUSED = i18next.t('verifyPhone.textRefused');
+  const RESEND_REFUSED = i18next.t('verifyPhone.resendRefused');
+  const FAILED = i18next.t('verifyPhone.undelivered', { number: '+234 803 555 0142' });
+  const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
+  const offered = (name: string) => screen.queryByRole('button', { name });
+
+  it('offers no text once the server says none can go', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(WHATSAPP),
+    });
+    at('/verify-phone');
+
+    expect(await screen.findByText(/^We sent a code to your WhatsApp/)).toBeDefined();
+    expect(offered('Text it to me instead')).toBeNull();
+  });
+
+  it('says in place that WhatsApp failed, keeping the code, focus and the countdown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let opening = WHATSAPP;
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(opening),
+    });
+    at('/verify-phone?from=onboarding');
+    const field = await screen.findByLabelText('Code from WhatsApp');
+    field.focus();
+    fireEvent.change(field, { target: { value: '482' } });
+
+    opening = { ...WHATSAPP, whatsAppFailed: true };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect((await screen.findByText(FAILED)).closest('[role=status]')).not.toBeNull();
+    expect(screen.queryByText(/^We sent a code to your WhatsApp/)).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(field).toHaveProperty('value', '482');
+    expect(screen.getByRole('button', { name: /^Send a new code in 0:/ })).toBeDefined();
+    expect(offered('Carry on without it')).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('opens the failed number to edit, and refuses one no code can reach there too', async () => {
+    const saved = { ...account([]), verified: true, complete: true };
+    const sent = answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ ...WHATSAPP, whatsAppFailed: true }),
+      'PUT /api/auth/phone': REFUSED,
+      'PATCH /api/auth/complete-profile': () => json({ account: saved, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    const router = routedAt('/verify-phone?from=onboarding');
+    fireEvent.click(await screen.findByRole('link', { name: 'Use a different number' }));
+
+    const field = await screen.findByLabelText('Mobile number');
+    expect(field).toHaveProperty('value', '0803 555 0142');
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'US' } });
+    fireEvent.change(field, { target: { value: '202 555 0148' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Text a code to this number' }));
+
+    expect(await screen.findByText(NO_TEXT)).toBeDefined();
+    expect(field).toHaveProperty('value', '202 555 0148');
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByText(/then type the number any way you like/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on without it' }));
+    await waitFor(() =>
+      expect(sent.find((one) => one.method === 'PATCH')?.body).toEqual({ name: 'Folake Adeyemi' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/phone'));
+  });
+
+  it('takes a stale Text it to me instead away, saying why, and the code still verifies', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ ...WHATSAPP, textAvailable: true }),
+      'POST /api/auth/verify/phone/text-instead': REFUSED,
+      'POST /api/auth/verify/phone': () => json({ ...PHONE, verified: true }),
+    });
+    Element.prototype.scrollIntoView = vi.fn();
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+
+    expect((await screen.findByText(TEXT_REFUSED)).closest('[role=status]')).not.toBeNull();
+    expect(screen.queryByText('The text could not be sent. Try again in a moment.')).toBeNull();
+    expect(offered('Text it to me instead')).toBeNull();
+    const field = screen.getByLabelText('Code from WhatsApp');
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByRole('button', { name: /^Send a new code in 0:/ })).toBeDefined();
+
+    fireEvent.change(field, { target: { value: '482913' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    expect(await screen.findByRole('heading', { name: 'Number verified' })).toBeDefined();
+  });
+
+  it('drops the promise of a WhatsApp code once WhatsApp has failed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let opening = { ...WHATSAPP, textAvailable: true };
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(opening),
+      'POST /api/auth/verify/phone/text-instead': REFUSED,
+    });
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+    expect(await screen.findByText(TEXT_REFUSED)).toBeDefined();
+
+    opening = { ...WHATSAPP, whatsAppFailed: true };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(await screen.findByText(FAILED)).toBeDefined();
+    expect(screen.queryByText(TEXT_REFUSED)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('starts no countdown for a new code that cannot go, and keeps the last one', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ ...WHATSAPP, cooldownSeconds: 0, route: 'sms_only' }),
+      'POST /api/auth/verify/phone/resend': REFUSED,
+    });
+    at('/verify-phone');
+    const field = await screen.findByLabelText('Code from the text');
+    fireEvent.change(field, { target: { value: '482' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+
+    expect(await screen.findByText(RESEND_REFUSED)).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(offered('Send a new code')).not.toBeNull();
+    expect(field).toHaveProperty('value', '482');
+    expect(screen.queryByText('That did not work')).toBeNull();
+  });
+
+  it('promises nothing of a code that has expired', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ ...WHATSAPP, cooldownSeconds: 0, codeState: 'expired', route: 'sms_only' }),
+      'POST /api/auth/verify/phone/resend': REFUSED,
+    });
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+
+    expect(await screen.findByText(i18next.t('verifyPhone.cannotText'))).toBeDefined();
+    expect(screen.queryByText(RESEND_REFUSED)).toBeNull();
   });
 });
