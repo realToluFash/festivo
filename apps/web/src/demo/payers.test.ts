@@ -126,6 +126,17 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     });
   });
 
+  it('gives Chief Bakare a per-head dinner whose share is a range, not sent yet, and opens there', () => {
+    const range = read('payers_millions_range');
+
+    expect(range.payers.map((one) => one.id)).toEqual(['obi', 'chief']);
+    expect(pair(payer(range, 'obi').share)).toEqual([123456700, 123456700]);
+    expect(pair(payer(range, 'chief').share)).toEqual([19200000, 26600000]);
+    expect(payer(range, 'chief')).toMatchObject({ note: null, paid: '0.00' });
+    expect(start('payers_millions_range').book.payers.at(-1)?.link).toBe('notSent');
+    expect(start('payers_millions_range').start.open).toBe('chief');
+  });
+
   it('leaves out Paid and Still to come only on the share alone', () => {
     expect(read('payer_share_alone').paidShown).toBe(false);
     expect(payer(read('payer_share_alone'), 'obi').paid).toBeNull();
@@ -194,6 +205,7 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     'choose_fixed_decimals',
     'choose_fixed_over',
     'payers_millions',
+    'payers_millions_range',
   ];
 
   it('has every name the spec gives, each linked from the demo’s home', () => {

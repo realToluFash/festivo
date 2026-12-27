@@ -79,3 +79,30 @@
 .py-shared-link {
   overflow-wrap: anywhere;
 }
+
+/* sc-212727: an amount too wide to leave its name 6rem goes under it, whole, at the row's end; the chevron stays beside the amount, in the room its padding keeps (17 px and the row's gap). With no amount before it the chevron keeps its own place. */
+.bud :is(.ev-left, .py-pane) .bt-row {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+}
+
+.bud :is(.ev-left, .py-pane) .bt-row > .desk-row-words {
+  flex: 1 1 6rem;
+}
+
+.bud :is(.ev-left, .py-pane) .bt-row > .bt-amount {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-inline-start: auto;
+  text-align: end;
+  white-space: normal;
+}
+
+.bud .ev-left .bt-row > .bt-amount {
+  padding-inline-end: calc(17px + var(--spaceLg));
+}
+
+.bud .ev-left .bt-row > .bt-amount + .desk-chevron {
+  margin-inline-start: calc(-17px - var(--spaceLg));
+}
