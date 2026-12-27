@@ -419,7 +419,10 @@ describe('Seating’s and Budget’s title rows on their side count Assistant (s
       /<PaneTitleRow[\s\S]*?beside=\{headBeside\}[\s\S]*?testID="seating\.titleRow"/u,
     );
     expect(seating).toMatch(
-      /testID="seating\.titleRow"\s*\/>\s*\{plan != null && editable && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
+      /const savesShown = plan != null && \(editable \|\| arrange\.save !== 'saved'\);/u,
+    );
+    expect(seating).toMatch(
+      /testID="seating\.titleRow"\s*\/>\s*\{savesShown && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
     );
     expect(seating).toMatch(
       /paneAssistant == null \? \(\s*<>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
