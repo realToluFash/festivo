@@ -242,7 +242,14 @@ export function SeatingTablet({
     manages &&
     arrange.shows.kind === 'sectionAdd';
   const canDockSection = Platform.OS === 'ios' && addingSection;
-  const fitSectionAboveKeys = Platform.OS === 'android' && addingSection;
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    plan != null && tab === 'arrange' && manages && arrange.shows.kind === 'sectionEdit'
+      ? 'sectionEdit'
+      : 'panel';
+  const fitSectionAboveKeys =
+    Platform.OS === 'android' &&
+    (addingSection || (kind === 'tabletLandscape' && panelKey === 'sectionEdit'));
   const seatingKeyboard = useSeatingKeyboard(seatingFrame, fitSectionAboveKeys);
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
   const sectionDocked = canDockSection && keys.cover > 0;
@@ -255,11 +262,6 @@ export function SeatingTablet({
     reveal: revealInPage,
   } = useReveal(0);
   const panelTop = useRef(0);
-  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
-  const panelKey =
-    plan != null && tab === 'arrange' && manages && arrange.shows.kind === 'sectionEdit'
-      ? 'sectionEdit'
-      : 'panel';
   const columnFirst = useRef<ViewInstance>(null);
   const stripHeight = useRef(0);
   const pinned = kind === 'tabletLandscape';

@@ -66,7 +66,7 @@ export function PhoneEntry({
           </select>
         </div>
 
-        <div className="field phone-number">
+        <div className={error == null ? 'field phone-number' : 'field field-wrong phone-number'}>
           <label htmlFor="phone-number">{label}</label>
           <input
             ref={inputRef}

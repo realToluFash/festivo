@@ -137,7 +137,10 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   useWindowDimensions: () => ({ fontScale: seen.fontScale, width: 1180, height: 820 }),
 }));
-vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaFrame: () => ({ height: 800 }),
+  useSafeAreaInsets: () => ({ bottom: 0 }),
+}));
 vi.mock('react-i18next', () => {
   const t = (key: string, values?: Record<string, unknown>) =>
     values?.name == null ? key : `${key} ${String(values.name)}`;
@@ -1527,6 +1530,26 @@ describe('Edit section on a tablet (sc-209767)', () => {
     await call('seating.tab', 'onPick', 'seat');
     expect(shown('seating.field.section')).toBeNull();
     expect(drawn.get('seating.tab')?.on).toBe('seat');
+  });
+
+  it('scrolls back up to a refused name when a table is tapped from the colours (sc-214522)', async () => {
+    seen.platform = 'android';
+    await edit();
+    await call('seating.field.section', 'onChangeText', '');
+    await call('seating.sidePanel', 'onScroll', { nativeEvent: { contentOffset: { y: 500 } } });
+    seen.boxes = {
+      'seating.sidePanel': { y: 100, height: 600 },
+      line: { y: -300, height: 105 },
+    };
+    seen.scrolled.mockClear();
+    await act(async () => {
+      (drawn.get('room')?.touch as { onTapItem: (row: unknown) => void }).onTapItem({ id: 't1' });
+    });
+    expect(drawn.get('seating.field.section')).toMatchObject({ value: '', wrong: true });
+    await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+    expect(seen.scrolled.mock.calls).toEqual([
+      ['seating.sidePanel', 500 - 300 - 100 - tokens.spaceLg],
+    ]);
   });
 
   it.each(['tabletLandscape', 'tabletPortrait'] as const)(
