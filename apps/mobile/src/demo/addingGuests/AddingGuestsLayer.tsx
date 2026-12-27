@@ -264,6 +264,7 @@ export function Layer({
       pointerEvents={away ? 'none' : 'auto'}
       {...hiddenBehind(covered || away)}
     >
+      <UnderKeys />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <View
           style={[
@@ -287,6 +288,15 @@ export function Layer({
       </KeyboardAvoidingView>
     </View>
   );
+}
+
+/** A phone's keys are glass, and Done stands clear of a number's: behind them is the sheet's own colour, not the page it covers. */
+function UnderKeys() {
+  const phone = useShellLayout() === 'phone';
+  const keysUp = useKeysUp();
+  if (!phone || !keysUp) return null;
+
+  return <View style={[styles.page, styles.underKeys]} pointerEvents="none" />;
 }
 
 function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
@@ -340,6 +350,7 @@ export function DockedSheet({
 
   return (
     <View style={[StyleSheet.absoluteFill, scrim]} testID={testID}>
+      <UnderKeys />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <View style={[styles.fill, room]}>
           <Animated.View
@@ -417,6 +428,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexGrow: 0, flexShrink: 1 },
   page: { backgroundColor: LOOK.page },
+  underKeys: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%' },
   scrim: { backgroundColor: tokens.scrimDialog },
   scrimSheet: { backgroundColor: tokens.scrimSheet },
   scrimBeside: { backgroundColor: 'rgba(21,23,28,0.2)' },

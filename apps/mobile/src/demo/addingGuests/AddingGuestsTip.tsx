@@ -35,7 +35,8 @@ export function NameTip({ open, onOpen }: { open: boolean; onOpen: (open: boolea
         />
       </Pressable>
       {open && (
-        <View style={styles.tip} testID="demo.addingGuests.form.tip.words">
+        // A press here is aimed at Greet as, which it covers: the field takes it, and that closes the tip.
+        <View style={styles.tip} pointerEvents="none" testID="demo.addingGuests.form.tip.words">
           <Words size={15} line={1.45} accessible>
             {tip}
           </Words>
