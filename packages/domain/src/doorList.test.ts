@@ -112,6 +112,54 @@ describe('finding a guest inside a word of their name (sc-85893)', () => {
   });
 });
 
+describe('people whose details were erased (sc-212911)', () => {
+  const gone = { fullName: 'Erased guest', erased: true } as const;
+  const arrival = { at: '2026-11-21T19:31:00+01:00', by: null };
+  const mixed: CheckIn = {
+    ...LIST,
+    guests: [
+      guest('e_z', 'Zainab Bello'),
+      guest('e_h', gone.fullName, {
+        ...gone,
+        arrival,
+        companions: [{ id: 'e_c', ...gone, state: 'coming', arrival, seat: null }],
+      }),
+      guest('e_w', gone.fullName, { ...gone, walkIn: true }),
+      guest('e_a', 'Folasade Bello', {
+        companions: [{ id: 'e_o', ...gone, state: 'coming', arrival: null, seat: null }],
+      }),
+      guest('e_d', 'Dr Emeka Nwosu'),
+    ],
+  };
+
+  it('lists them under the label with their arrival and walk-in mark, a companion under their host', () => {
+    expect(
+      doorRows(t, mixed, '', 'en').map((row) => [row.id, row.name, row.erased, row.companion]),
+    ).toEqual([
+      ['e_d', 'Dr Emeka Nwosu', false, false],
+      ['e_h', 'Erased guest', true, false],
+      ['e_c', 'Erased guest', true, true],
+      ['e_w', 'Erased guest', true, false],
+      ['e_a', 'Folasade Bello', false, false],
+      ['e_o', 'Erased guest', true, true],
+      ['e_z', 'Zainab Bello', false, false],
+    ]);
+    const rows = doorRows(t, mixed, ' ', 'en');
+    expect(rows.find((row) => row.id === 'e_h')?.arrival).toEqual(arrival);
+    expect(rows.find((row) => row.id === 'e_w')?.reply).toBe('walkIn');
+  });
+
+  it('finds none of them by the label, and still finds a named host with them', () => {
+    expect(doorRows(t, mixed, 'erased', 'en')).toEqual([]);
+    expect(doorRows(t, mixed, 'folasade', 'en').map((row) => row.id)).toEqual(['e_a', 'e_o']);
+  });
+
+  it('never says a walk-in is already listed as one of them', () => {
+    expect(sameName(t, mixed, 'Erased guest')).toBeNull();
+    expect(listedAs(t, mixed, 'Erased guest', 'en')).toBeNull();
+  });
+});
+
 describe('finding a guest at the door (sc-1454)', () => {
   it('matches every typed word as the start of a word in the name, any order, ignoring case and accents', () => {
     expect(doorMatch(ADAEZE, 'okon ada')).toBe('start');

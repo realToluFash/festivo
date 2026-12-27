@@ -38,7 +38,6 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969), the WhatsApp agreement (sc-3950) and a guest's reply receipts (sc-4328). */
 final readonly class GuestSerialiser
@@ -56,7 +55,7 @@ final readonly class GuestSerialiser
         private ReplyReceiptRows $replyReceiptRows,
         private LinkReplacementReader $linkReplacementReader,
         private ClockInterface $clock,
-        private TranslatorInterface $translator,
+        private GuestName $guestName,
         private FormerMember $formerMember,
     ) {
     }
@@ -190,7 +189,7 @@ final readonly class GuestSerialiser
 
         return [
             'id' => $host->getId()->toRfc4122(),
-            'fullName' => $this->name($host),
+            'fullName' => $this->guestName->of($host),
             'erasedAt' => $host->getErasedAt()?->format(\DATE_ATOM),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
@@ -227,7 +226,7 @@ final readonly class GuestSerialiser
                 'seat' => $seats[$companion->getId()->toRfc4122()] ?? null,
                 'meal' => $meals[$companion->getId()->toRfc4122()] ?? false,
                 'id' => $companion->getId()->toRfc4122(),
-                'fullName' => $this->name($companion),
+                'fullName' => $this->guestName->of($companion),
                 'erased' => $companion->isErased(),
                 'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest(), household: $host->isInvitedAsHousehold())),
                 'coming' => !$companion->isNotComingByGuest(),
@@ -236,12 +235,6 @@ final readonly class GuestSerialiser
                 ...$needsOf($companion),
             ]),
         ];
-    }
-
-    /** An erased guest or companion reads Erased guest wherever the list or the details name them, on every client (sc-30193). */
-    private function name(Guest $person): ?string
-    {
-        return $person->isErased() ? $this->translator->trans('guest.erased_name') : $person->getFullName();
     }
 
     /**

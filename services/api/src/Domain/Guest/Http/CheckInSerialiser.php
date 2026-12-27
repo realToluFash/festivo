@@ -27,6 +27,7 @@ final readonly class CheckInSerialiser
         private GuestRepository $guestRepository,
         private HeadcountCalculator $headcountCalculator,
         private SeatAssignmentRepository $seatAssignmentRepository,
+        private GuestName $guestName,
     ) {
     }
 
@@ -57,18 +58,20 @@ final readonly class CheckInSerialiser
             'count' => ['attended' => $counts['attended'], 'expected' => $counts['expected']],
             'guests' => Vec\map(
                 Vec\filter($everybody, static fn (Guest $person): bool => null === $person->getHost()),
-                static fn (Guest $host): array => [
+                fn (Guest $host): array => [
                     'id' => $host->getId()->toRfc4122(),
-                    'fullName' => $host->getFullName(),
+                    'fullName' => $this->guestName->of($host),
+                    'erased' => $host->isErased(),
                     'reply' => ($host->isComingWithoutHolder() ? GuestReply::NotComing : $host->getReply() ?? GuestReply::NoReply)->value,
                     'repliedAt' => $host->getRepliedAt()?->setTimezone($zone)->format(\DATE_ATOM),
                     'code' => CheckInCodes::digestOf($host->getCheckInCode()),
                     'walkIn' => $host->isWalkIn(),
                     'arrival' => self::arrival($host, $zone),
                     'seat' => $seat($host),
-                    'companions' => Vec\map($companions[$host->getId()->toRfc4122()] ?? [], static fn (Guest $companion): array => [
+                    'companions' => Vec\map($companions[$host->getId()->toRfc4122()] ?? [], fn (Guest $companion): array => [
                         'id' => $companion->getId()->toRfc4122(),
-                        'fullName' => $companion->getFullName(),
+                        'fullName' => $this->guestName->of($companion),
+                        'erased' => $companion->isErased(),
                         'state' => GuestSerialiser::companionState(GuestStanding::of($host->getReply() ?? GuestReply::NoReply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest(), household: $host->isInvitedAsHousehold())),
                         'arrival' => self::arrival($companion, $zone),
                         'seat' => $seat($companion),
