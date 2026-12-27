@@ -17,11 +17,9 @@ interface SetAsideBeforeInterface extends UsageLineInterface
     public function goesBy(array $payload): DateTimeImmutable;
 
     /**
-     * Its row in Waiting for credits: who it is for and what it is about, never a number.
-     *
      * @param array<string, mixed> $payload
      *
-     * @return array{name: string, title: string}
+     * @return array{name: string, title: string} its row in Waiting for credits, never with the number
      */
     public function waitingAs(array $payload): array;
 }
