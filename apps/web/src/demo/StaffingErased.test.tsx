@@ -99,7 +99,8 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     await open('/staff/hours?state=staff_erased_stale');
     fireEvent.click(screen.getByRole('button', { name: 'Save times' }));
 
-    const refusal = 'Not saved. This event’s staff details were erased';
+    const refusal =
+      'Not saved. This event’s staff details were erased, so its times can’t be corrected.';
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain(refusal);
     expect(document.activeElement).toBe(alert);
