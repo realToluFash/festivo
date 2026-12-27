@@ -1,7 +1,5 @@
 package expo.modules.requestsatonce
 
-import android.app.Application
-import com.facebook.react.modules.network.OkHttpClientProvider
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -14,12 +12,10 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -27,12 +23,9 @@ import java.util.concurrent.TimeUnit
 private const val LIVE_CONNECTIONS = 20
 
 class RequestsAtOnceTest {
-  @get:Rule
-  val cache = TemporaryFolder()
-
   private val lives = CountDownLatch(LIVE_CONNECTIONS)
   private val server = MockWebServer()
-  private lateinit var client: OkHttpClient
+  private val client = OkHttpClient()
 
   @Before
   fun open() {
@@ -44,19 +37,12 @@ class RequestsAtOnceTest {
       }
     }
     server.start()
-
-    val application = object : Application() {
-      override fun getCacheDir(): File = cache.root
-    }
-    RaiseRequestsAtOnce().onCreate(application)
-    client = OkHttpClientProvider.createClient(application)
   }
 
   @After
   fun close() {
     client.dispatcher.cancelAll()
     server.shutdown()
-    OkHttpClientProvider.setOkHttpClientFactory(null)
   }
 
   @Test
@@ -72,8 +58,17 @@ class RequestsAtOnceTest {
     assertTrue(saved.await(2, TimeUnit.SECONDS))
   }
 
+  @Test
+  fun `an open live connection is still found on the client React Native cancels it on`() {
+    ask(Request.Builder().url(server.url("/live")).tag("line").build()) {}
+
+    assertEquals(listOf("line"), client.dispatcher.runningCalls().map { it.request().tag() })
+  }
+
   private fun ask(request: Request, answered: () -> Unit) {
-    client.newCall(request).enqueue(
+    // As NetworkingModule sends each XMLHttpRequest: a copy of its client, after the custom builder.
+    val copy = client.newBuilder().also(moreAtOnce::apply).build()
+    copy.newCall(request).enqueue(
       object : Callback {
         override fun onFailure(call: Call, e: IOException) = Unit
 
