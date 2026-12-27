@@ -64,6 +64,7 @@ vi.mock('../signedIn.ts', () => ({
 vi.mock('../i18n/index.ts', () => ({ currentLocale: () => 'en' }));
 vi.mock('../kit/serverNow.ts', () => ({ useServerNow: () => new Date('2026-12-23T18:00:00Z') }));
 vi.mock('../layout/textSize.ts', () => ({ wordsIn: () => [] }));
+vi.mock('../layout/useLayout.ts', () => ({ useAccessibilitySizes: () => false }));
 vi.mock('react-i18next', () => {
   const t = (key: string, values?: { count?: number }) =>
     values?.count == null ? key : `${key} ${values.count}`;
