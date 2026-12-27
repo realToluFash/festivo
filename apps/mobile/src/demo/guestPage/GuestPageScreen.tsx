@@ -115,6 +115,8 @@ function Guests({ state }: { state: StateKey }) {
     said: start.said,
   }));
   const [sending, setSending] = useState(false);
+  const [offline, setOffline] = useState(start.offlineAsOf != null);
+  const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
   const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
   const [startsMenu] = useState(start.over === 'menu');
@@ -152,11 +154,13 @@ function Guests({ state }: { state: StateKey }) {
     }, ANSWERS_MS);
     waiting.current.add(timer);
   };
-  const answers = (then: () => void) => {
+  const answers = (then: () => void, refuses: () => void) => {
     setSending(true);
+    setRefused(false);
     later(() => {
       setSending(false);
-      then();
+      if (offline) refuses();
+      else then();
     });
   };
 
@@ -179,6 +183,7 @@ function Guests({ state }: { state: StateKey }) {
     if (over !== 'menu') {
       opener.current = from ?? name.current;
       setRound((times) => times + 1);
+      setRefused(false);
     }
     put(id, { over });
   };
@@ -190,6 +195,7 @@ function Guests({ state }: { state: StateKey }) {
       put(id, { said: null, over: null });
       setToast(null);
       if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
+      else if (action === 'copy' && offline) later(() => landed(id, { said: 'notCopied' }));
       else if (action === 'copy') {
         const guest = detailsFor(id);
         const marks =
@@ -198,11 +204,14 @@ function Guests({ state }: { state: StateKey }) {
           offers(menuOf(guest, stands), 'markInvited');
         setToast({ words: t('guestList.linkCopied'), marks: marks ? id : null });
       } else
-        answers(() => {
-          change(id, action === 'unmark' ? notInvited : (guest) => reopened(guest, HOST, now));
-          landed(id, action === 'unmark' ? { said: 'unmarked' } : {});
-          moveScreenReaderFocus(name.current);
-        });
+        answers(
+          () => {
+            change(id, action === 'unmark' ? notInvited : (guest) => reopened(guest, HOST, now));
+            landed(id, action === 'unmark' ? { said: 'unmarked' } : {});
+            moveScreenReaderFocus(name.current);
+          },
+          () => landed(id, { said: action === 'unmark' ? 'offline' : 'notReopened' }),
+        );
     };
 
   const at = visit.guest;
@@ -213,6 +222,7 @@ function Guests({ state }: { state: StateKey }) {
     opener.current = name.current;
     landed(at, { over: null, ...part });
   };
+  const stays = () => setRefused(true);
   const growth = start.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
@@ -285,6 +295,7 @@ function Guests({ state }: { state: StateKey }) {
               from:
                 start.companion == null ? null : (first.companions[start.companion]?.id ?? null),
               gone,
+              onOffline: setOffline,
               dots: barDots,
               draw: drawn,
             },
@@ -310,13 +321,14 @@ function Guests({ state }: { state: StateKey }) {
               open={showing('record')}
               guest={guest}
               sending={sending}
+              refused={refused}
               opener={opener}
               onClose={close}
               onSave={(told) =>
                 answers(() => {
                   change(at, (was) => recorded(was, told, HOST, now));
                   done({ said: 'recorded' });
-                })
+                }, stays)
               }
             />
             <AgreeSheet
@@ -324,27 +336,28 @@ function Guests({ state }: { state: StateKey }) {
               open={showing('agree')}
               guest={guest}
               sending={sending}
+              refused={refused}
               opener={opener}
               onClose={close}
               onSave={(how) =>
                 answers(() => {
                   change(at, (was) => agreed(was, how, HOST, now));
                   done({ said: 'saved' });
-                })
+                }, stays)
               }
             />
             <MarkInvited
               key={`mark.${at}.${round}`}
               open={showing('mark')}
               sending={sending}
-              refusal={null}
+              refusal={refused ? 'offline' : null}
               opener={opener}
               onClose={close}
               onMark={(how) =>
                 answers(() => {
                   change(at, (was) => invited(was, how, HOST, now));
                   done({});
-                })
+                }, stays)
               }
             />
             <TellSheet
@@ -357,13 +370,16 @@ function Guests({ state }: { state: StateKey }) {
               sending={sending}
               opener={opener}
               onSend={() =>
-                answers(() => {
-                  done({});
-                  setToast({
-                    words: t('tellGuests.sendingToName', { name: guest.fullName }),
-                    marks: null,
-                  });
-                })
+                answers(
+                  () => {
+                    done({});
+                    setToast({
+                      words: t('tellGuests.sendingToName', { name: guest.fullName }),
+                      marks: null,
+                    });
+                  },
+                  () => landed(at, { over: null, said: 'offline' }),
+                )
               }
               onClose={close}
             />
@@ -392,11 +408,14 @@ function Guests({ state }: { state: StateKey }) {
                 sending={sending}
                 onKeep={close}
                 onReplace={() =>
-                  answers(() => {
-                    change(at, (was) => relinked(was, now));
-                    setReported((was) => new Set([...was].filter((id) => id !== at)));
-                    show(at, 'tell', dots.current);
-                  })
+                  answers(
+                    () => {
+                      change(at, (was) => relinked(was, now));
+                      setReported((was) => new Set([...was].filter((id) => id !== at)));
+                      show(at, 'tell', dots.current);
+                    },
+                    () => landed(at, { over: null, said: 'notReplaced' }),
+                  )
                 }
               />
             )}

@@ -51,6 +51,7 @@ export function RecordSheet({
   open,
   guest,
   sending,
+  refused,
   opener,
   onClose,
   onSave,
@@ -58,6 +59,8 @@ export function RecordSheet({
   open: boolean;
   guest: GuestDetails;
   sending: boolean;
+  /** Sent while offline. */
+  refused: boolean;
   opener: Opener;
   onClose: () => void;
   onSave: (told: Told) => void;
@@ -139,7 +142,10 @@ export function RecordSheet({
             first={{
               label: t('guestList.replaceTheirs'),
               busy: sending,
-              onPress: send,
+              onPress: () => {
+                setAsking(false);
+                send();
+              },
               testID: 'demo.guestPage.record.replaceYes',
             }}
             second={{
@@ -149,6 +155,14 @@ export function RecordSheet({
             }}
           />
         </Amber>
+      )}
+      {refused && (
+        <View style={styles.tight} testID="demo.guestPage.record.offline">
+          <AlertLine text={t('guestList.offlineRefused')} />
+          <Text size={15} weight="medium" style={styles.secondary}>
+            {t('guestList.offlineRefusedLine')}
+          </Text>
+        </View>
       )}
       <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
         {t('guestList.recordCounts')}
@@ -258,6 +272,7 @@ export function AgreeSheet({
   open,
   guest,
   sending,
+  refused,
   opener,
   onClose,
   onSave,
@@ -265,6 +280,8 @@ export function AgreeSheet({
   open: boolean;
   guest: GuestDetails;
   sending: boolean;
+  /** Sent while offline. */
+  refused: boolean;
   opener: Opener;
   onClose: () => void;
   onSave: (how: WhatsAppConsentHow) => void;
@@ -295,6 +312,7 @@ export function AgreeSheet({
       gap={18}
       testID="demo.guestPage.agree"
     >
+      {refused && <AlertLine text={t('guestList.notSaved')} />}
       <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
         {t('guestList.whatsAppFor', {
           name: guest.fullName,

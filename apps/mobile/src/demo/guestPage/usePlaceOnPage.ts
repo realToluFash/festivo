@@ -12,7 +12,7 @@ import type { Section } from './guestPageRules.ts';
 const OPENS_MS = 60;
 const TURNS_MS = 60;
 const TRIES = 12;
-const ROOM_UNDER = 16;
+const ROOM_AROUND = 16;
 
 export interface Place {
   section: Section;
@@ -48,6 +48,19 @@ export function placeRead(
   return moving ? held : placeAt(tops, offset);
 }
 
+export interface Span {
+  top: number;
+  height: number;
+}
+
+/** How far the page moves for the whole row to be in view, less than nothing where that is back up. */
+export function bringsBy(row: Span, view: Span): number {
+  const above = row.top - ROOM_AROUND - view.top;
+  const below = row.top + row.height + ROOM_AROUND - (view.top + view.height);
+
+  return above < 0 ? above : Math.max(0, Math.min(above, below));
+}
+
 export function usePlaceOnPage(
   scroll: RefObject<ScrollViewInstance | null>,
   marked: RefObject<ViewInstance | null>,
@@ -56,7 +69,13 @@ export function usePlaceOnPage(
     brings,
     upright,
     foot,
-  }: { further: boolean; brings: boolean; upright: boolean; foot: number },
+  }: {
+    further: boolean;
+    /** The press that opened a companion, new each time, so that the next one is brought into view too. */
+    brings: object | null;
+    upright: boolean;
+    foot: number;
+  },
 ) {
   const cards = useRef(0);
   const columns = useRef([0, 0]);
@@ -101,21 +120,31 @@ export function usePlaceOnPage(
   );
 
   useEffect(() => {
-    if (!further && !brings) return undefined;
+    if (!further) return undefined;
     steps(() => {
-      if (further) to(Number.MAX_SAFE_INTEGER);
-      else
-        marked.current?.measureInWindow((_x, top, _width, height) => {
-          scroll.current?.measureInWindow((_left, start) => {
-            const hidden = top + height + ROOM_UNDER - (start + room.current - foot);
-            if (hidden > 0) to(offset.current + hidden);
-          });
-        });
+      to(Number.MAX_SAFE_INTEGER);
       place.current = placeAt(tops(), offset.current);
     }, OPENS_MS);
 
     return stops;
-  }, [further, brings, foot, marked, scroll, steps, stops, to, tops]);
+  }, [further, steps, stops, to, tops]);
+
+  useEffect(() => {
+    if (brings == null) return undefined;
+    touched.current = false;
+    steps(() => {
+      marked.current?.measureInWindow((_x, top, _width, height) => {
+        scroll.current?.measureInWindow((_left, start) => {
+          to(
+            offset.current + bringsBy({ top, height }, { top: start, height: room.current - foot }),
+          );
+        });
+      });
+      place.current = placeAt(tops(), offset.current);
+    }, OPENS_MS);
+
+    return stops;
+  }, [brings, foot, marked, scroll, steps, stops, to, tops]);
 
   const was = useRef(upright);
   useEffect(() => {

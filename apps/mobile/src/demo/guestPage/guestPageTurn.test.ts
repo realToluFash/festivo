@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { Section } from './guestPageRules.ts';
-import { offsetOf, placeAt, placeRead } from './usePlaceOnPage.ts';
+import { bringsBy, offsetOf, placeAt, placeRead } from './usePlaceOnPage.ts';
 
 const FOLDER = join('src', 'demo', 'guestPage');
 const read = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
@@ -44,6 +44,23 @@ describe('an iPad turned on a guest’s page keeps the card being read (sc-19051
 
   it('goes to the top where the card is no longer on the page', () => {
     expect(offsetOf(new Map(), { section: 'reply', into: 40 })).toBe(0);
+  });
+});
+
+describe('a companion’s row is brought into view, whichever way it is hidden (sc-190519)', () => {
+  const view = { top: 100, height: 600 };
+
+  it('moves down to a row below, and up to a row above', () => {
+    expect(bringsBy({ top: 690, height: 48 }, view)).toBe(54);
+    expect(bringsBy({ top: -200, height: 48 }, view)).toBe(-316);
+  });
+
+  it('stays where a row is already in view', () => {
+    expect(bringsBy({ top: 300, height: 48 }, view)).toBe(0);
+  });
+
+  it('shows the start of a row taller than the view', () => {
+    expect(bringsBy({ top: 200, height: 900 }, view)).toBe(84);
   });
 });
 

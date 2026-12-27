@@ -100,6 +100,8 @@ function guestsOf(start: Start): readonly Guest[] {
 export interface OpenGuest {
   guest: Guest;
   companion: string | null;
+  /** New at every press of a row, the same row's too. */
+  press: object;
   /** Beside the list, on an iPad on its side. */
   pane: boolean;
   side: number;
@@ -120,6 +122,7 @@ export interface Within {
     from: string | null;
     /** A guest whose page stays open once they are off the list. */
     gone: Guest | null;
+    onOffline: (offline: boolean) => void;
   };
 }
 
@@ -213,6 +216,8 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     setResets((times) => times + 1);
   };
   const ownPage = within?.page ?? null;
+  const onOffline = ownPage?.onOffline;
+  useEffect(() => onOffline?.(offlineAsOf != null), [onOffline, offlineAsOf]);
   const open =
     guests.find((guest) => guest.id === inHand?.guest) ??
     (inHand != null && ownPage?.gone?.id === inHand.guest ? ownPage.gone : null);
@@ -369,6 +374,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
               ownPage.draw({
                 guest: open,
                 companion: inHand?.companion ?? null,
+                press: inHand ?? open,
                 pane: beside,
                 side: sideOf(layout),
                 foot,

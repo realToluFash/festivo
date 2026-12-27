@@ -102,7 +102,7 @@ export function GuestPage({
   const read = visit.read === 'read';
   const page = usePlaceOnPage(scroll, marked, {
     further: startsFurther && read,
-    brings: open.companion != null && read,
+    brings: open.companion != null && read ? open.press : null,
     upright,
     foot: open.foot,
   });
@@ -330,10 +330,19 @@ function SaidDone({ said }: { said: Said | null }) {
   );
 }
 
+const FAILED: Readonly<Partial<Record<Said, string>>> = {
+  notReplaced: 'guestList.notReplaced',
+  notReopened: 'guestList.reopenNotSaved',
+  notCopied: 'guestList.notCopied',
+  offline: 'guestList.offlineRefused',
+};
+
 function failureOf(speech: Speech, said: Said | null, menu: Menu): string | null {
   if (said === 'unmarkFailed') return unmarkFailureWords(speech.t, menu);
 
-  return said === 'notReplaced' ? speech.t('guestList.notReplaced') : null;
+  const key = said == null ? undefined : FAILED[said];
+
+  return key == null ? null : speech.t(key);
 }
 
 const LOOKS: Record<Standing['kind'], NoticeLook> = {
