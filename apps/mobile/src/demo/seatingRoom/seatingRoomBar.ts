@@ -1,0 +1,179 @@
+import type { SeatingChair, SeatingMove, SeatingPlan } from '@soirely/api-client';
+import { guestOf, pickedParty, seatingName } from '@soirely/domain';
+
+import { listRows } from '../../kit/seatingList.ts';
+import { placeName } from '../../kit/seatingWords.ts';
+import type { Floor, Said } from './seatingRoomFlow.ts';
+import { lastFreeChair } from './seatingRoomRules.ts';
+import { COLLEAGUE } from './seatingRoomSample.ts';
+import {
+  type Speech,
+  chairList,
+  chairPlace,
+  promptFor,
+  retryLabel,
+  story,
+} from './seatingRoomWords.ts';
+
+export type BarPress = 'cancel' | 'undo' | 'retry';
+
+export interface Bar {
+  /** A prompt or a failed save keeps a space of its own over the tabs; a result floats, and goes by itself. */
+  stays: boolean;
+  words: string;
+  detail: string | null;
+  presses: readonly BarPress[];
+}
+
+function nameOf({ t }: Speech, plan: SeatingPlan, guestId: string): string {
+  const guest = guestOf(plan, guestId);
+
+  return guest == null ? '' : seatingName(t, guest);
+}
+
+function placeWords({ t }: Speech, plan: SeatingPlan, id: string): string {
+  const row = listRows(plan).find((one) => one.id === id);
+
+  return row == null ? '' : placeName(t, row);
+}
+
+function seatedWords(
+  speech: Speech,
+  plan: SeatingPlan,
+  moves: readonly SeatingMove[],
+  apart: boolean,
+): string {
+  const { t, language } = speech;
+  const [lead] = moves;
+  const chairs = moves.flatMap(({ to }) => (to == null ? [] : [to]));
+  if (lead == null || chairs[0] == null) return '';
+  const name = nameOf(speech, plan, lead.guestId);
+  if (moves.length === 1)
+    return t('seating.seatedOne', { name, table: chairPlace(t, plan, chairs[0]) });
+
+  return story(t, apart ? 'seatedApart' : 'seatedTogether', {
+    name,
+    count: moves.length - 1,
+    table: placeWords(speech, plan, chairs[0].id),
+    seats: chairList(
+      language,
+      chairs.map(({ seat }) => seat),
+    ),
+  });
+}
+
+function swappedWords(
+  speech: Speech,
+  plan: SeatingPlan,
+  { first, second, moves }: Extract<Said, { kind: 'swapped' }>,
+): string {
+  const seated = moves.filter(({ to }) => to != null);
+  if (seated.length < 2) return seatedWords(speech, plan, seated, false);
+
+  return story(speech.t, 'swapped', {
+    first: nameOf(speech, plan, first),
+    second: nameOf(speech, plan, second),
+  });
+}
+
+export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string {
+  const { t } = speech;
+  const at = (chair: SeatingChair | null | undefined) =>
+    chair == null ? '' : chairPlace(t, plan, chair);
+
+  switch (said.kind) {
+    case 'seated':
+      return seatedWords(speech, plan, said.moves, said.apart);
+    case 'swapped':
+      return swappedWords(speech, plan, said);
+    case 'unseated':
+      return t('seating.unseatedOne', { name: nameOf(speech, plan, said.guestId) });
+    case 'added':
+      return t('seating.addedNearest', { name: placeWords(speech, plan, said.tableId) });
+    case 'startedFirst':
+      return story(t, 'startedFirst', { name: COLLEAGUE });
+    case 'race': {
+      const guest = guestOf(plan, said.guestId);
+      const name = nameOf(speech, plan, said.guestId);
+
+      return guest?.seat == null
+        ? t('seating.race', { name })
+        : t('seating.raceSeated', { name, place: at(guest.seat) });
+    }
+    case 'full':
+      return t('seating.tableFull', { table: placeWords(speech, plan, said.placeId) });
+    case 'inUse':
+      return t('seating.spaceTaken', { name: nameOf(speech, plan, said.guestId) });
+    case 'seatedElsewhere':
+      return story(t, 'foundAt', {
+        name: nameOf(speech, plan, said.guestId),
+        place: at(guestOf(plan, said.guestId)?.seat),
+      });
+    case 'seatGone':
+      return story(t, 'seatGone');
+    case 'undone':
+      return t('seating.undone');
+    case 'undoRefused':
+      return t('seating.undoRefused');
+    case 'notSaved':
+      return t('seating.notSaved');
+  }
+}
+
+function chairPrompt({ t }: Speech, plan: SeatingPlan, chair: SeatingChair): string {
+  const words = story(t, 'chooseGuest', { place: chairPlace(t, plan, chair) });
+
+  return lastFreeChair(plan, chair) ? `${words} ${story(t, 'lastSeat')}` : words;
+}
+
+export function barOf(speech: Speech, floor: Floor): Bar | null {
+  const { t } = speech;
+  const { plan, failed, said, chair, picked } = floor;
+  if (plan == null) return null;
+  if (failed?.save.kind === 'seat') {
+    const { placement } = failed.save;
+    const { guestId, placeId, chair: seat, alone } = placement;
+    const party = pickedParty(plan, guestId);
+    const row = listRows(plan).find((one) => one.id === placeId);
+    const place =
+      row == null || seat == null
+        ? placeWords(speech, plan, placeId)
+        : chairPlace(t, plan, { kind: row.item.kind, id: placeId, seat });
+    const others = alone ? 0 : (party?.companions.length ?? 0);
+
+    return {
+      stays: true,
+      words: t('seating.notSaved'),
+      detail: retryLabel(t, nameOf(speech, plan, guestId), others, place),
+      presses: ['retry', 'cancel'],
+    };
+  }
+  if (said != null) {
+    const holds = picked != null || chair != null;
+
+    return {
+      stays: holds,
+      words: saidWords(speech, plan, said),
+      detail: null,
+      presses: holds ? ['cancel'] : 'moves' in said ? ['undo'] : [],
+    };
+  }
+  if (chair != null)
+    return {
+      stays: true,
+      words: chairPrompt(speech, plan, chair),
+      detail: null,
+      presses: ['cancel'],
+    };
+  const party = pickedParty(plan, picked);
+
+  return party == null
+    ? null
+    : { stays: true, words: promptFor(t, party), detail: null, presses: ['cancel'] };
+}
+
+export const PRESS_WORDS: Record<BarPress, string> = {
+  cancel: 'seating.cancel',
+  undo: 'seating.undo',
+  retry: 'seating.tryAgain',
+};

@@ -1,0 +1,204 @@
+import type { MeasurementSystem, SeatingChair, SeatingPlan } from '@soirely/api-client';
+import {
+  type WaitingParty,
+  followNumberLocales,
+  followPluralLocales,
+  followValueStops,
+  listFormat,
+  seatingName,
+} from '@soirely/domain';
+import { type TFunction, type i18n, createInstance } from 'i18next';
+
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
+import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
+import { listRows } from '../../kit/seatingList.ts';
+import { placeName, sideWords } from '../../kit/seatingWords.ts';
+import type { Preset, SavedNeed } from './seatingRoomRules.ts';
+
+export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export function languageOf(value: string | undefined): Language {
+  return LANGUAGES.find((language) => language === value) ?? 'en';
+}
+
+const SETTLED = {
+  findGuest: 'Find a guest',
+  seatedGroup: 'Seated · {{count, number}}',
+  notSeatedGroup: 'Not seated yet · {{count, number}}',
+  nobodyMatches: 'Nobody matches this search.',
+  showSeat: 'Show seat',
+  foundAt: '{{name}} is at {{place}}.',
+  foundIn: '{{name}} is at {{place}} · {{section}}.',
+  seatAGuest: 'Seat a guest',
+  chooseGuest: 'Choose a guest for {{place}}.',
+  lastSeat: 'This is the last free seat here.',
+  seatedTogether_one: '{{name}} and {{count, number}} guest are at {{table}}, seats {{seats}}.',
+  seatedTogether_other: '{{name}} and {{count, number}} guests are at {{table}}, seats {{seats}}.',
+  seatedApart_one:
+    '{{name}} and {{count, number}} guest are at {{table}}, seats {{seats}}. They are not all side by side.',
+  seatedApart_other:
+    '{{name}} and {{count, number}} guests are at {{table}}, seats {{seats}}. They are not all side by side.',
+  swapAsk: 'Swap {{first}} and {{second}}?',
+  swapLine: '{{first}} takes {{firstPlace}}. {{second}} takes {{secondPlace}}.',
+  swapped: '{{first}} and {{second}} have swapped seats.',
+  seatsNeeded_one: '{{count, number}} more seat is needed for {{guests}}.',
+  seatsNeeded_other: '{{count, number}} more seats are needed for {{guests}}.',
+  guestCount_one: '{{count, number}} guest',
+  guestCount_other: '{{count, number}} guests',
+  seatsTaken_one: '{{count, number}} seat taken',
+  seatsTaken_other: '{{count, number}} seats taken',
+  seatsHeld_one: '{{count, number}} seat held for an unnamed companion',
+  seatsHeld_other: '{{count, number}} seats held for unnamed companions',
+  feetHint: 'Type 12′ 6″, 12 ft 6 in, 12.5 ft or 150 in.',
+  metresHint: 'Enter a measurement in metres, for example 3.75.',
+  seatGone: 'That seat is no longer available. Choose another seat.',
+  noFit: 'This table does not fit. Try another shape.',
+  noTables: 'No tables yet',
+  start: 'Start',
+  retryOne: '{{name}} · {{place}}',
+  retryParty_one: '{{name}} and {{count, number}} guest · {{place}}',
+  retryParty_other: '{{name}} and {{count, number}} guests · {{place}}',
+  presets: 'Room size presets',
+  privateDining: 'Private dining room',
+  restaurant: 'Restaurant',
+  banquetHall: 'Banquet hall',
+} as const;
+
+/** The API's own name for a new table. */
+const TABLE_NAME: Record<Language, string> = {
+  en: 'Table {n}',
+  es: 'Mesa {n}',
+  fr: 'Table {n}',
+  pt: 'Mesa {n}',
+};
+
+/** The boards' English, which the linguist has still to settle. */
+const UNSETTLED = {
+  tablesShowHere: 'Your tables will show here, with who sits at each.',
+  startingNeeds: 'Starting the plan needs permission to manage seating.',
+  startedFirst: '{{name}} already started a plan. You are in it now.',
+  heldCount: '{{count, number}} held',
+  unusableCount: '{{count, number}} unusable',
+} as const;
+
+const ENGLISH = { ...SETTLED, ...UNSETTLED };
+type Key = keyof typeof ENGLISH;
+type Plural<Name extends string> = `${Name}_${'one' | 'many' | 'other'}`;
+type Base<Name> = Name extends Plural<infer Word> ? Word : Name;
+export type StoryKey = Base<Key>;
+
+/** A language still missing here is read in English. */
+export const STORY_WORDS: Record<'en', Record<Key, string>> &
+  Partial<Record<Language, Record<Key, string> & Partial<Record<Plural<StoryKey>, string>>>> = {
+  en: ENGLISH,
+};
+
+const APP = { en, es, fr, pt };
+
+export type Say = TFunction;
+
+export function story(t: Say, key: StoryKey, values?: Record<string, unknown>): string {
+  const path: string = `seatingRoom.${key}`;
+
+  return String(t(path, values ?? {}));
+}
+
+export interface Speech {
+  language: Language;
+  i18n: i18n;
+  t: Say;
+}
+
+const made = new Map<Language, Speech>();
+
+export function speechIn(language: Language): Speech {
+  const known = made.get(language);
+  if (known != null) return known;
+  const i18n = createInstance();
+  void i18n.init({
+    lng: language,
+    fallbackLng: 'en',
+    resources: {
+      en: { translation: { ...APP.en, seatingRoom: STORY_WORDS.en } },
+      [language]: { translation: { ...APP[language], seatingRoom: STORY_WORDS[language] ?? {} } },
+    },
+    interpolation: { escapeValue: false },
+    initAsync: false,
+  });
+  followPluralLocales(i18n.services.pluralResolver);
+  if (i18n.services.formatter != null) followNumberLocales(i18n.services.formatter);
+  followValueStops(i18n.services.interpolator);
+  const speech: Speech = { language, i18n, t: i18n.getFixedT(language) };
+  made.set(language, speech);
+
+  return speech;
+}
+
+export function tableNamed(language: Language): (n: number) => string {
+  return (n) => TABLE_NAME[language].replace('{n}', String(n));
+}
+
+export function chairPlace(t: Say, plan: SeatingPlan, chair: SeatingChair): string {
+  const row = listRows(plan).find((one) => one.id === chair.id);
+  if (row == null) return '';
+  const table = placeName(t, row);
+
+  return row.item.kind === 'seat' ? table : t('seating.tableSeat', { table, seat: chair.seat });
+}
+
+export function promptFor(t: Say, party: WaitingParty): string {
+  const name = seatingName(t, party.lead);
+  const count = party.companions.length;
+
+  return count === 0 ? t('seating.pickOne', { name }) : t('seating.pickParty', { name, count });
+}
+
+export function retryLabel(t: Say, name: string, others: number, place: string): string {
+  return others === 0
+    ? story(t, 'retryOne', { name, place })
+    : story(t, 'retryParty', { name, count: others, place });
+}
+
+export function chairList(language: Language, seats: readonly number[]): string {
+  const sorted = [...seats].sort((a, b) => a - b).map(String);
+
+  return listFormat(language, { type: 'conjunction' }).format(sorted);
+}
+
+export function asideWords(t: Say, held: number, unusable: number): string | null {
+  const parts = [
+    held > 0 ? story(t, 'heldCount', { count: held }) : null,
+    unusable > 0 ? story(t, 'unusableCount', { count: unusable }) : null,
+  ].filter((part) => part != null);
+
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
+export const NEED_WORDS: Record<SavedNeed, string> = {
+  near_exit: 'guestNeeds.accessName.near_exit',
+  wheelchair_space: 'guestNeeds.accessName.wheelchair_space',
+};
+
+export interface Sizes {
+  system: MeasurementSystem;
+  written: (cm: number) => string;
+  shown: (cm: number) => string;
+  unit: string | null;
+}
+
+export function sizesIn({ t, language }: Speech, system: MeasurementSystem): Sizes {
+  return {
+    system,
+    written: (cm) => fieldText(t, language, 'room', cm, system),
+    shown: (cm) => sideWords(t, language, cm, system),
+    unit: system === 'metric' ? metricUnit(language, 'meter') : null,
+  };
+}
+
+export function presetSize({ shown }: Sizes, { widthCm, lengthCm }: Preset): string {
+  return `${shown(widthCm)} × ${shown(lengthCm)}`;
+}

@@ -1,7 +1,6 @@
 import {
   floorItems,
   footprintOf,
-  initialsOf,
   insideRoom,
   overlappingIds,
   unseatedComing,
@@ -10,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { listRows, tabRows } from '../../kit/seatingList.ts';
+import { initialsOf } from '../guestList/guestListRules.ts';
 import { countsOf, groupCounts, seatsNeeded } from './seatingRoomRules.ts';
 import {
   EVERYONE_SEATED,
