@@ -8,6 +8,7 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
+import { useFocusBack } from '../../components/Sheet.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -171,6 +172,12 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
   }, [saving]);
 
+  const chooseRef = useRef<ViewInstance>(null);
+  const adjustRef = useRef<ViewInstance>(null);
+  const cropFrom = flow.editor?.from;
+  useFocusBack(cropFrom === 'pick', chooseRef);
+  useFocusBack(cropFrom === 'adjust', adjustRef);
+
   const actions: PartActions = {
     onUpload: () => {
       putKeysAway();
@@ -218,6 +225,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
           inset={device !== 'side'}
           onCancel={() => router.replace('/demo' as Href)}
           onElse={tellElse}
+          chooseRef={chooseRef}
+          adjustRef={adjustRef}
         />
       </FormHost>
     );
@@ -323,6 +332,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               <CoverPartBody
                 flow={flow}
                 actions={actions}
+                chooseRef={chooseRef}
+                adjustRef={adjustRef}
                 sight={sight}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
               />

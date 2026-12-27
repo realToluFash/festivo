@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CoverEditorScreen } from './CoverEditorScreen.tsx';
-import type { PartActions } from './CoverPart.tsx';
+import type { CropOpeners, PartActions } from './CoverPart.tsx';
 import {
   type CoverState,
   type Editor,
@@ -12,6 +12,11 @@ import {
   type Framing,
   OPENS_MS,
 } from './coverEditorRules.ts';
+
+interface FormProps extends CropOpeners {
+  flow: Flow;
+  actions: PartActions;
+}
 
 interface Crop {
   editor: Editor;
@@ -23,7 +28,8 @@ interface Crop {
 const drawn = vi.hoisted(() => ({
   layout: 'phone',
   backs: [] as (() => boolean)[],
-  form: null as { flow: Flow; actions: PartActions } | null,
+  form: null as FormProps | null,
+  focused: null as string | null,
   crop: null as Crop | null,
 }));
 
@@ -61,6 +67,19 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus:
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: drawn.layout, tell: () => undefined }),
 }));
+vi.mock('../../components/Sheet.tsx', async () => {
+  const { useEffect, useRef } = await import('react');
+
+  return {
+    useFocusBack: (open: boolean, opener: { current: HTMLElement | null }) => {
+      const was = useRef(open);
+      useEffect(() => {
+        if (was.current && !open) drawn.focused = opener.current?.dataset.testid ?? null;
+        was.current = open;
+      }, [open, opener]);
+    },
+  };
+});
 vi.mock('../../components/ReadOut.tsx', () => ({ useSendingWords: () => undefined }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../events/EventFrame.tsx', () => ({ EventFrame: () => null }));
@@ -82,10 +101,16 @@ vi.mock('../settings/Frame.tsx', () => ({
 }));
 vi.mock('./CoverBehind.tsx', () => ({
   AboutPage: () => null,
-  NewEventForm: (props: { flow: Flow; actions: PartActions }) => {
+  NewEventForm: (props: FormProps) => {
+    const { chooseRef, adjustRef } = props;
     drawn.form = props;
 
-    return null;
+    return (
+      <>
+        <button ref={chooseRef as never} data-testid="choose" />
+        <button ref={adjustRef as never} data-testid="adjust" />
+      </>
+    );
   },
 }));
 vi.mock('./CoverEditorKit.tsx', () => ({ LOOK: {}, PillButton: () => null }));
@@ -110,6 +135,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   drawn.backs = [];
+  drawn.focused = null;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -160,6 +186,16 @@ describe.each(['phone', 'landscape', 'portrait'])(
       expect(back()).toBe(true);
       expect(on('crop')).toBe(false);
       expect(drawn.backs).toHaveLength(0);
+      expect(drawn.focused).toBe('adjust');
+    });
+
+    it('goes back to the button a photo was chosen from', () => {
+      draw('newNone', layout);
+      act(() => form().actions.onUpload());
+      act(() => void vi.advanceTimersByTime(OPENS_MS));
+      expect(drawn.focused).toBeNull();
+      expect(back()).toBe(true);
+      expect([on('crop'), drawn.focused]).toEqual([false, 'choose']);
     });
 
     it('asks before a moved crop is lost, and keeps editing on a second press', () => {

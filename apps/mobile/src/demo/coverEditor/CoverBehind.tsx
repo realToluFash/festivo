@@ -31,7 +31,7 @@ import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
-import { NewEventCover, type PartActions } from './CoverPart.tsx';
+import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
 import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
 
@@ -568,7 +568,9 @@ export function NewEventForm({
   inset,
   onCancel,
   onElse,
-}: {
+  chooseRef,
+  adjustRef,
+}: CropOpeners & {
   flow: Flow;
   actions: PartActions;
   wide: boolean;
@@ -697,7 +699,7 @@ export function NewEventForm({
     >
       <PageCard>
         <Heading glyph="photo" title={W.title} />
-        <NewEventCover flow={flow} actions={actions} />
+        <NewEventCover flow={flow} actions={actions} chooseRef={chooseRef} adjustRef={adjustRef} />
       </PageCard>
     </View>
   );
