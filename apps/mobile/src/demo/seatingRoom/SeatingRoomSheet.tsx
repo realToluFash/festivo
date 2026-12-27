@@ -15,8 +15,6 @@ import {
 } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar } from '../writeToGuests/WriteParts.tsx';
 
-const TOAST_ROOM = 96;
-
 /** A phone's sheet with its title and its way back. `height` is the board's; at larger text, or over the keys, it takes the room there is. */
 export function Sheet({
   title,
@@ -26,6 +24,7 @@ export function Sheet({
   close = false,
   covered = false,
   bar = null,
+  room = 0,
   handle,
   onClose,
   children,
@@ -38,8 +37,10 @@ export function Sheet({
   /** What follows the title is a line about it, so it stands close under it. */
   close?: boolean;
   covered?: boolean;
-  /** Inside the sheet, or a screen reader that keeps to the sheet never reaches it. What floats leaves room to scroll the last row clear of it. */
+  /** Inside the sheet, or a screen reader that keeps to the sheet never reaches it. */
   bar?: { shows: ReactNode; floats: boolean } | null;
+  /** What a floating bar covers at the foot. */
+  room?: number;
   handle?: RefObject<BodyHandle | null>;
   onClose: () => void;
   children: ReactNode;
@@ -78,9 +79,7 @@ export function Sheet({
         hugs={height == null}
         {...(handle != null && { handle })}
         foot={
-          bar?.floats === false
-            ? tokens.space5xl
-            : Math.max(insets.bottom, tokens.space5xl) + (bar == null ? 0 : TOAST_ROOM)
+          bar?.floats === false ? tokens.space5xl : Math.max(insets.bottom, tokens.space5xl) + room
         }
         testID={`${testID}.body`}
       >

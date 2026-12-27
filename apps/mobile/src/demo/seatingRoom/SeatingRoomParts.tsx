@@ -107,6 +107,7 @@ export function WideAction({
   kind = 'filled',
   hugs = false,
   busy = false,
+  most,
   onPress,
   ref,
   testID,
@@ -116,6 +117,8 @@ export function WideAction({
   kind?: 'filled' | 'tint';
   hugs?: boolean;
   busy?: boolean;
+  /** How many times its size the label may grow. */
+  most?: number;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
@@ -140,7 +143,14 @@ export function WideAction({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.4} />}
-      <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.pillWords}>
+      <PillWords
+        size={16}
+        line={1.25}
+        weight="semibold"
+        ink={ink}
+        maxFontSizeMultiplier={most}
+        style={styles.pillWords}
+      >
         {label}
       </PillWords>
     </Pressable>

@@ -6,6 +6,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
+import { TWICE } from './SeatingRoomBar.tsx';
 import type { Short } from './seatingRoomFlow.ts';
 import { INK2, WideAction } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -44,6 +45,7 @@ function Ask({
           <Words
             ref={heading}
             size={20}
+            maxFontSizeMultiplier={TWICE}
             line={1.25}
             weight="bold"
             tracking={-0.01}
@@ -52,13 +54,20 @@ function Ask({
           >
             {title}
           </Words>
-          <Words size={15} line={1.45} ink={INK2} accessible>
+          <Words size={15} line={1.45} ink={INK2} maxFontSizeMultiplier={TWICE} accessible>
             {line}
           </Words>
           <View style={styles.actions}>
-            <WideAction label={go} busy={busy} onPress={onGo} testID={`${testID}.go`} />
+            <WideAction
+              label={go}
+              most={TWICE}
+              busy={busy}
+              onPress={onGo}
+              testID={`${testID}.go`}
+            />
             <WideAction
               kind="tint"
+              most={TWICE}
               label={t('seating.cancel')}
               onPress={onKeep}
               testID={`${testID}.keep`}

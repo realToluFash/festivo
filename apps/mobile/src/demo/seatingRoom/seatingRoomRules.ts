@@ -255,7 +255,7 @@ export interface Band {
   bottom: number;
 }
 
-/** Where a pick scrolls the List, or null to stay put. `picked` takes in the access notes; `seen` ends at the prompt's soft edge or the keyboard. */
+/** Where a pick scrolls the List, or null to stay put: the picked row whole, and its table too when both fit. `picked` takes in the access notes; `seen` ends at the prompt's soft edge or the keyboard. */
 export function scrollForPick({
   offset,
   seen,
@@ -267,11 +267,12 @@ export function scrollForPick({
   picked: Band;
   target: Band | null;
 }): number | null {
-  if (target == null) return null;
-  const to = target.bottom - seen.bottom;
-  if (to <= offset) return null;
+  const most = picked.top - seen.top;
+  const kept = Math.min(most, Math.max(offset, picked.bottom - seen.bottom));
+  const both = target == null ? kept : Math.max(kept, target.bottom - seen.bottom);
+  const y = target != null && both > Math.min(most, target.top - seen.top) ? kept : both;
 
-  return Math.min(picked.top, target.top) >= to + seen.top ? to : null;
+  return y === offset ? null : y;
 }
 
 export interface Placement {

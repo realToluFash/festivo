@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,6 +29,7 @@ import { type Language, sizesIn } from './seatingRoomWords.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
 
 const TITLE = 28;
+const ONE_LINE = 48;
 const NOT_BUILT = 'The iPad is not part of this demo yet. Open it on a phone.';
 
 export function SeatingRoomScreen({ state, language }: { state: StateKey; language: Language }) {
@@ -71,6 +72,7 @@ function PhonePage({ state }: { state: StateKey }) {
   const { plan, sheet, swap, short, said, failed, picked, chair, asked } = floor;
   const sizes = useMemo(() => sizesIn(speech, floor.system), [speech, floor.system]);
   const bar = useMemo(() => barOf(speech, floor), [speech, floor]);
+  const [barTall, setBarTall] = useState(ONE_LINE);
   const titleRef = useRef<TextHandle>(null);
   const openedBy = useRef<ViewInstance>(null);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
@@ -85,7 +87,13 @@ function PhonePage({ state }: { state: StateKey }) {
   const footed = Math.max(insets.bottom, tokens.spaceXl);
   const barAt = (bottom: number) => {
     if (bar == null) return null;
-    const shown = { bar, busy, bottom, onPress: (press: BarPress) => act({ act: press }) };
+    const shown = {
+      bar,
+      busy,
+      bottom,
+      onPress: (press: BarPress) => act({ act: press }),
+      onTall: setBarTall,
+    };
 
     return bar.stays ? (
       <StayingBar {...shown} />
@@ -115,7 +123,7 @@ function PhonePage({ state }: { state: StateKey }) {
             act={act}
             sizes={sizes}
             stays={overPage && stays}
-            passes={overPage && bar != null && !stays}
+            passes={overPage && bar != null && !stays ? barTall : null}
             titleRef={titleRef}
             onOpened={onOpened}
             onElse={onElse}
@@ -136,7 +144,7 @@ function PhonePage({ state }: { state: StateKey }) {
           held={heldChairs(plan).get(row.id) ?? 0}
           sheet={sheet}
           covered={swap != null || short != null}
-          bar={overSheet ? { shows: barAt(footed), floats: !stays } : null}
+          bar={overSheet ? { shows: barAt(footed), floats: !stays, tall: barTall } : null}
           act={act}
         />
       )}

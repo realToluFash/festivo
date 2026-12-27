@@ -10,25 +10,42 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 
-/** A prompt that stays keeps to twice its size, or on a small phone it would leave no table in sight to pick. */
-const STAYS_MOST = 2;
+/** What takes room from the list keeps to twice its size, or on a small phone it would leave no table in sight. */
+export const TWICE = 2;
 const TICK_MS = 250;
+const CLEAR_BY = 12;
+
+/** What a result covers, so the last row can be scrolled clear of it. Kept once it has gone, or the list would jump. */
+export function useResultRoom(tall: number | null): number {
+  const [known, setKnown] = useState(tall);
+  if (tall != null && tall !== known) setKnown(tall);
+
+  return known == null ? 0 : known + CLEAR_BY;
+}
 
 interface BodyProps {
   bar: Bar;
   busy: boolean;
   onPress: (press: BarPress) => void;
+  onTall: (height: number) => void;
 }
 
-function Body({ bar, busy, onPress }: BodyProps) {
+function Body({ bar, busy, onPress, onTall }: BodyProps) {
   const { t } = useSpeech();
-  const { words, detail, presses, stays } = bar;
+  const { words, detail, presses } = bar;
   const under = useStacked() || detail != null;
-  const most = stays ? { maxFontSizeMultiplier: STAYS_MOST } : {};
   useReadOut([words, detail].filter((part) => part != null).join(' '));
 
   return (
-    <View style={[styles.bar, under && styles.barUnder]} testID="demo.seatingRoom.bar">
+    <View
+      style={[
+        styles.bar,
+        under && styles.barUnder,
+        under && presses.length === 0 && styles.barAlone,
+      ]}
+      onLayout={({ nativeEvent }) => onTall(nativeEvent.layout.height)}
+      testID="demo.seatingRoom.bar"
+    >
       <View style={[styles.words, under && styles.wordsUnder]}>
         <Words
           size={15}
@@ -36,12 +53,12 @@ function Body({ bar, busy, onPress }: BodyProps) {
           ink={tokens.colorInkOnDark}
           accessible
           accessibilityRole={presses.includes('retry') ? 'alert' : undefined}
-          {...most}
+          maxFontSizeMultiplier={TWICE}
         >
           {words}
         </Words>
         {detail != null && (
-          <Words size={14} ink={DETAIL_INK} accessible {...most}>
+          <Words size={14} ink={DETAIL_INK} accessible maxFontSizeMultiplier={TWICE}>
             {detail}
           </Words>
         )}
@@ -68,7 +85,7 @@ function Body({ bar, busy, onPress }: BodyProps) {
                   line={1.2}
                   weight="semibold"
                   ink={tokens.colorInkOnDark}
-                  {...most}
+                  maxFontSizeMultiplier={TWICE}
                 >
                   {t(PRESS_WORDS[press])}
                 </PillWords>
@@ -171,6 +188,7 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   barUnder: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingTop: 12 },
+  barAlone: { paddingRight: 16, paddingBottom: 12 },
   words: { flex: 1, minWidth: 0, gap: 4, paddingVertical: 8 },
   wordsUnder: { flex: 0, paddingVertical: 0, paddingRight: 10 },
   presses: { flexShrink: 0, flexDirection: 'row' },

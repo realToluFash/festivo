@@ -212,6 +212,19 @@ describe('the scroll after a pick', () => {
       scrollForPick({ offset: 0, seen, picked: { top: 459, bottom: 560 }, target }),
     ).toBeNull();
   });
+
+  it.each([
+    ['under the prompt it brings in', { top: 560, bottom: 640 }, 40],
+    ['at the top edge', { top: 80, bottom: 160 }, 180],
+    ['taller than the room there is, from its first line', { top: 500, bottom: 1100 }, 400],
+  ])('brings the picked row into sight from %s', (_, picked, to) => {
+    const far = { top: 2000, bottom: 2080 };
+    const offset = picked.top < seen.top ? 200 : 0;
+    const at = { top: picked.top + offset, bottom: picked.bottom + offset };
+
+    expect(scrollForPick({ offset, seen, picked: at, target: far })).toBe(to);
+    expect(scrollForPick({ offset, seen, picked: at, target: null })).toBe(to);
+  });
 });
 
 describe('seating', () => {

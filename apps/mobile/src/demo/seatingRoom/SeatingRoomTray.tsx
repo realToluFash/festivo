@@ -28,7 +28,7 @@ import {
 } from './SeatingRoomParts.tsx';
 import type { AccessCue, PlanCounts, Tray } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { NEED_WORDS, chairPlace, sectionOf, story } from './seatingRoomWords.ts';
+import { NEED_WORDS, chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWords.ts';
 
 const FIRST = 3;
 
@@ -36,14 +36,20 @@ export function FoldedTray({ tray, onOpen }: { tray: Tray; onOpen: () => void })
   const { t } = useSpeech();
   const line = tray.waiting
     .slice(0, FIRST)
-    .map((party) => partyTitle(t, party))
+    .map((party) => tied(partyTitle(t, party)))
     .join(', ');
   const chevron = useMarkSize(18);
+  const stacked = useStacked();
 
   return (
     <Pressable
       onPress={onOpen}
-      style={({ pressed }) => [shared.card, styles.folded, pressed && shared.pressed]}
+      style={({ pressed }) => [
+        shared.card,
+        styles.folded,
+        stacked && styles.foldedStacked,
+        pressed && shared.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${t('seating.withoutSeat')}, ${t('seating.trayCount', { n: tray.coming })}. ${line}`}
       accessibilityState={{ expanded: false }}
@@ -87,6 +93,7 @@ export function TrayHead({
   onGroups,
 }: TrayHeadProps) {
   const { t } = useSpeech();
+  const stacked = useStacked();
   const chevron = useMarkSize(18);
   const finding = search.trim() !== '';
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
@@ -96,7 +103,11 @@ export function TrayHead({
     <Slice first>
       <Pressable
         onPress={onFold}
-        style={({ pressed }) => [styles.head, pressed && shared.pressed]}
+        style={({ pressed }) => [
+          styles.head,
+          stacked && styles.headStacked,
+          pressed && shared.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={finding ? title : `${title}, ${total}`}
         accessibilityState={{ expanded: true }}
@@ -106,7 +117,7 @@ export function TrayHead({
           {title}
           {!finding && (
             <Words size={17} ink={INK2} figures>
-              {` · ${total}`}
+              {tied(` · ${total}`)}
             </Words>
           )}
         </Words>
@@ -123,7 +134,7 @@ export function TrayHead({
           {t('seating.moreUnsure', { count: tray.undecided })}
         </Words>
       )}
-      <View style={styles.search}>
+      <View style={[styles.search, stacked && styles.searchStacked]}>
         <SearchField value={search} onChange={onSearch} />
       </View>
       {!finding && tray.groups.length > 0 && (
@@ -216,7 +227,7 @@ export function ResultHeading({
         accessibilityRole="header"
         style={[styles.result, alone && styles.resultAlone]}
       >
-        {words}
+        {tied(words)}
       </Words>
       {alone && !last && <Rule />}
     </Slice>
@@ -256,7 +267,7 @@ export function EveryoneSeated({ counts, last }: { counts: PlanCounts; last: boo
             {t('seating.everyoneSeated')}
           </Words>
           <Words size={13} line={1.35} ink={INK2} figures accessible>
-            {line}
+            {tied(line)}
           </Words>
         </View>
       </View>
@@ -286,6 +297,7 @@ export const PartyRow = memo(function PartyRow({
   ref,
 }: PartyRowProps) {
   const { t } = useSpeech();
+  const stacked = useStacked();
   const { lead } = party;
   const title = partyTitle(t, party);
   const reply =
@@ -308,17 +320,17 @@ export const PartyRow = memo(function PartyRow({
         accessibilityState={still ? {} : { selected: picked }}
         testID={`demo.seatingRoom.party.${lead.id}`}
       >
-        <Avatar name={name} />
+        {!stacked && <Avatar name={name} />}
         <View style={styles.names}>
-          <Words size={17}>{title}</Words>
+          <Words size={17}>{tied(title)}</Words>
           <Words size={13} ink={INK2}>
-            {line}
+            {tied(line)}
           </Words>
         </View>
         {picked && <TickDisc />}
       </Pressable>
       {picked && cues.length > 0 && <Needs cues={cues} />}
-      {!last && <Rule inset={picked ? 0 : 64} />}
+      {!last && <Rule inset={picked ? 0 : stacked ? 15 : 64} />}
     </Slice>
   );
 });
@@ -385,9 +397,9 @@ export const FoundRow = memo(function FoundRow({
         <View
           style={[styles.foundWho, stacked && styles.foundWhoStacked]}
           accessible
-          accessibilityLabel={story(t, 'foundIn', { name, place, section })}
+          accessibilityLabel={seat == null ? name : foundSaid(t, plan, name, seat)}
         >
-          <Avatar name={name} />
+          {!stacked && <Avatar name={name} />}
           <View style={styles.names}>
             <Words size={17}>{name}</Words>
             <Words size={13} ink={INK2} figures>
@@ -401,7 +413,11 @@ export const FoundRow = memo(function FoundRow({
         <Pressable
           ref={ref}
           onPress={() => onShow(guest.id)}
-          style={({ pressed }) => [styles.show, pressed && shared.pressed]}
+          style={({ pressed }) => [
+            styles.show,
+            stacked && styles.showStacked,
+            pressed && shared.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
           testID={`demo.seatingRoom.show.${guest.id}`}
@@ -412,7 +428,7 @@ export const FoundRow = memo(function FoundRow({
           </PillWords>
         </Pressable>
       </View>
-      <Rule inset={ends ? 0 : 64} />
+      <Rule inset={ends ? 0 : stacked ? 15 : 64} />
     </Slice>
   );
 });
@@ -425,6 +441,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
+  foldedStacked: { alignItems: 'flex-start' },
   badge: {
     minWidth: 32,
     minHeight: 32,
@@ -444,8 +461,10 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 14,
   },
+  headStacked: { paddingVertical: 8 },
   more: { paddingHorizontal: 16, paddingBottom: 10 },
   search: { paddingHorizontal: 16, paddingBottom: 8 },
+  searchStacked: { paddingTop: 8 },
   chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
   chip: {
     minHeight: 44,
@@ -497,6 +516,7 @@ const styles = StyleSheet.create({
   foundStacked: { flexDirection: 'column', alignItems: 'stretch' },
   foundWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   foundWhoStacked: { flex: 0 },
+  showStacked: { alignSelf: 'stretch', justifyContent: 'center' },
   show: {
     minHeight: 44,
     flexShrink: 0,

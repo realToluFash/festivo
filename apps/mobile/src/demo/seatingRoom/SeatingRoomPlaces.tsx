@@ -18,7 +18,7 @@ import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { INK2, Pill, Rule, Slice, WideAction, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { asideWords, shortLine, story } from './seatingRoomWords.ts';
+import { asideWords, shortLine, story, tied } from './seatingRoomWords.ts';
 
 export function sectionInk(plan: SeatingPlan, row: ListRow): string {
   const colour = plan.sections.find(({ id }) => id === row.item.one.sectionId)?.colour;
@@ -106,16 +106,16 @@ export const PlaceRow = memo(function PlaceRow({
                 </PillWords>
               </View>
               <Words size={13} line={1.35} ink={INK2}>
-                {line}
+                {tied(line)}
               </Words>
               {aside != null && (
                 <Words size={13} line={1.35} weight="semibold" ink={INK2} figures>
-                  {aside}
+                  {tied(aside)}
                 </Words>
               )}
               {names != null && (
                 <Words size={13} line={1.35} ink={INK2}>
-                  {names}
+                  {tied(names)}
                 </Words>
               )}
             </View>

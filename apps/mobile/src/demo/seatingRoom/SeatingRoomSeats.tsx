@@ -11,6 +11,7 @@ import { type ChairOffer, chairOffer } from '../../kit/seatingListOpen.ts';
 import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
+  AtFirstLine,
   PillWords,
   Words,
   useMarkSize,
@@ -18,12 +19,13 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
+import { useResultRoom } from './SeatingRoomBar.tsx';
 import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
 import { INK2, InfoLine, MARKED, Pill, Rule, SectionDot, shared } from './SeatingRoomParts.tsx';
 import { sectionInk } from './SeatingRoomPlaces.tsx';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { asideWords, promptFor, story } from './seatingRoomWords.ts';
+import { asideWords, promptFor, story, tied } from './seatingRoomWords.ts';
 
 const BOARD_HEIGHT = 700;
 const NUMBER_WIDE = 58;
@@ -47,7 +49,7 @@ export function SeatsSheet({
   held: number;
   sheet: Extract<SheetOf, { kind: 'seats' }>;
   covered: boolean;
-  bar: { shows: ReactNode; floats: boolean } | null;
+  bar: { shows: ReactNode; floats: boolean; tall: number } | null;
   act: (act: Act) => void;
 }) {
   const { t } = useSpeech();
@@ -65,13 +67,14 @@ export function SeatsSheet({
   const firstLit = chairs.find(isLit)?.seat ?? unsavedAt(floor, row.id);
   const { chosen } = sheet;
   const shown = chosen ?? firstLit;
+  const room = useResultRoom(bar?.floats === true ? bar.tall : null);
 
   useEffect(() => {
     if (firstLit == null) return undefined;
     const wait = setTimeout(() => body.current?.show(lit.current), SETTLED_MS);
 
     return () => clearTimeout(wait);
-  }, [firstLit]);
+  }, [firstLit, room]);
   useEffect(() => {
     if (chosen == null) return undefined;
     const wait = setTimeout(() => body.current?.show(lit.current), ACTS_OPEN_MS);
@@ -87,24 +90,29 @@ export function SeatsSheet({
       close
       covered={covered}
       bar={bar}
+      room={room}
       handle={body}
       onClose={() => act({ act: 'close' })}
       testID="demo.seatingRoom.chairs"
     >
       <View style={styles.line}>
-        <SectionDot ink={sectionInk(plan, row)} />
+        <AtFirstLine on words={15} mark={12}>
+          <SectionDot ink={sectionInk(plan, row)} />
+        </AtFirstLine>
         <Words size={15} ink={INK2} figures accessible style={shared.shrink}>
-          {[
-            t('seating.tableLine', {
-              section: sectionWords(t, plan, row),
-              shape: kindWords(t, row),
-              taken: row.taken,
-              seats: row.seats + unusable,
-            }),
-            aside,
-          ]
-            .filter((part) => part != null)
-            .join(' · ')}
+          {tied(
+            [
+              t('seating.tableLine', {
+                section: sectionWords(t, plan, row),
+                shape: kindWords(t, row),
+                taken: row.taken,
+                seats: row.seats + unusable,
+              }),
+              aside,
+            ]
+              .filter((part) => part != null)
+              .join(' · '),
+          )}
         </Words>
       </View>
       {party != null && (
@@ -116,7 +124,7 @@ export function SeatsSheet({
             {chair.seat === shown && (
               <View
                 ref={lit}
-                style={[StyleSheet.absoluteFill, bar?.floats === true && styles.underBar]}
+                style={[StyleSheet.absoluteFill, { bottom: -room }]}
                 pointerEvents="none"
                 collapsable={false}
               />
@@ -304,10 +312,8 @@ function ChairPill({
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   card: { overflow: 'hidden' },
-  /** Reaches as far under its row as a result covers, so the row comes to rest over it. */
-  underBar: { bottom: -72 },
   row: {
     minHeight: 48,
     flexDirection: 'row',

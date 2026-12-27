@@ -20,10 +20,12 @@ import {
   Mark,
   Words,
   useMarkSize,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { lastSeen } from './seatingRoomWords.ts';
 
@@ -142,6 +144,7 @@ function OfflineBand() {
   const speech = useSpeech();
   const { t } = speech;
   const mark = useMarkSize(16);
+  const scale = useTextScale();
   const since = lastSeen(speech);
   const line = t('seating.changesNeedConnection');
   useReadOut(`${since}. ${line}`);
@@ -154,14 +157,27 @@ function OfflineBand() {
       testID="demo.seatingRoom.offline"
     >
       <View style={styles.bandLine}>
-        <AtFirstLine on words={14} mark={mark}>
+        <AtFirstLine on words={14 * Math.min(1, TWICE / scale)} mark={mark}>
           <Mark name="wifiOff" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
         </AtFirstLine>
-        <Words size={14} weight="semibold" ink={tokens.colorInkOnDark} figures style={styles.words}>
+        <Words
+          size={14}
+          weight="semibold"
+          ink={tokens.colorInkOnDark}
+          figures
+          maxFontSizeMultiplier={TWICE}
+          style={styles.words}
+        >
           {since}
         </Words>
       </View>
-      <Words size={13} line={1.35} weight="medium" ink={tokens.colorInkOnDark}>
+      <Words
+        size={13}
+        line={1.35}
+        weight="medium"
+        ink={tokens.colorInkOnDark}
+        maxFontSizeMultiplier={TWICE}
+      >
         {line}
       </Words>
     </View>

@@ -10,7 +10,7 @@ import { PillWords, Words } from '../overviewStages/StageMarks.tsx';
 import { INK2, InfoLine, Pill, shared } from './SeatingRoomParts.tsx';
 import { type PlanCounts, seatsNeeded } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { story } from './seatingRoomWords.ts';
+import { story, tied } from './seatingRoomWords.ts';
 
 export function Title({
   titleRef,
@@ -105,11 +105,11 @@ export function Summary({
         accessibilityLabel={t('seating.summaryLine', { tables, seated, free })}
         testID="demo.seatingRoom.summary"
       >
-        {`${tables} · `}
+        {tied(`${tables} · `)}
         <Words size={15} weight="semibold" figures>
           {seated}
         </Words>
-        {` · ${free}`}
+        {tied(` · ${free}`)}
       </Words>
       <View style={styles.track}>
         <View style={[styles.done, { width: `${Math.round(share * 100)}%` }]} />
