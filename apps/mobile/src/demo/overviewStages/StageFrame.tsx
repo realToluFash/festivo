@@ -116,6 +116,7 @@ export function StageFrame({
   const [more, setMore] = useState(false);
   const [past, setPast] = useState(false);
   const phone = layout === 'phone';
+  const landscape = layout === 'landscape';
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const foot = tabBarFoot(insets.bottom);
   const without = hiddenArea(event.reader);
@@ -193,11 +194,11 @@ export function StageFrame({
     <View style={styles.page}>
       <View
         style={{
-          paddingTop: layout === 'landscape' ? tokens.spaceSm : insets.top,
+          paddingTop: phone ? insets.top : landscape ? tokens.spaceSm : 0,
           paddingHorizontal: side,
         }}
       >
-        <TopBar back={layout !== 'landscape'} reader={event.reader} open={open} />
+        <TopBar back={!landscape} reader={event.reader} open={open} />
       </View>
       {layout === 'portrait' && (
         <AreaStrip
@@ -273,11 +274,14 @@ export function StageFrame({
     </View>
   );
 
-  if (layout !== 'landscape') return page;
+  if (phone) return page;
 
   return (
     <Landscape
       column={null}
+      uprightTop={
+        landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
+      }
       sidebar={
         <EventSidebar
           event={shown}
@@ -506,6 +510,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  statusRoom: { backgroundColor: BOARD.colorPage },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
   bar: {
