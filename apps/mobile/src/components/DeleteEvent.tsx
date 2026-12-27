@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { deleteEvent, refusedVerb } from '../kit/eventDelete.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';
@@ -48,6 +49,7 @@ export function useDeleteEvent({
   const [deletion, setDeletion] = useState<EventDeletion | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [pending, setPending] = useState(false);
+  const [sendOnce] = useState(untilAnswered);
   const [round, setRound] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const [named, setNamed] = useState(event.name);
@@ -121,7 +123,7 @@ export function useDeleteEvent({
         }}
         failed={failed}
         onKeep={close}
-        onConfirm={(sendingSaid) => void plain(sendingSaid)}
+        onConfirm={(sendingSaid) => void sendOnce(() => plain(sendingSaid))}
         testID="events.deleteSheet"
       />
       {verb != null && (
@@ -186,6 +188,7 @@ function NamedDelete({
   onRefused: () => void;
 }) {
   const { t } = useTranslation();
+  const [sendOnce] = useState(untilAnswered);
   const [name, setName] = useState(named);
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
@@ -197,8 +200,10 @@ function NamedDelete({
   const mismatch = refused || (left && typed !== '' && !matches);
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
 
-  async function submit(sendingSaid: () => Promise<void>): Promise<void> {
-    if (pending) return;
+  const submit = (sendingSaid: () => Promise<void>) => sendOnce(() => send(sendingSaid));
+
+  async function send(sendingSaid: () => Promise<void>): Promise<void> {
+    if (pending || !open) return;
 
     const sends = matches;
     if (sends) {

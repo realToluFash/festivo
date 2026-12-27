@@ -141,8 +141,8 @@ describe('Schedule links (sc-212706)', () => {
       'Friday 6 November',
     ]);
     expect(screen.getAllByText('Now').map((one) => one.closest('li')?.textContent)).toEqual([
-      '15:0590 minNowDrinks receptionGarden · Venue',
-      '15:0560 minNowPhotosGarden · Photographer',
+      '15:05\u00a090 min\u00a0Now\u00a0Drinks reception\u00a0Garden · Venue',
+      '15:05\u00a060 min\u00a0Now\u00a0Photos\u00a0Garden · Photographer',
     ]);
   });
 

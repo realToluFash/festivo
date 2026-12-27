@@ -20,6 +20,7 @@ import {
   pickedRun,
   startsAfter,
 } from '../kit/eventDuplicate.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -59,6 +60,7 @@ export function DuplicateEvent({
 }) {
   const { t } = useTranslation();
   const [run, setRun] = useState(() => duplicateRunOf(firstStarts(event)));
+  const [createOnce] = useState(untilAnswered);
   const [refusals, setRefusals] = useState(0);
   const [landing, setLanding] = useState<`/events/${string}` | null>(null);
   const { organisation } = useSignedIn();
@@ -149,7 +151,7 @@ export function DuplicateEvent({
         setReadOnly(null);
       }}
       onPick={(starts) => setRun((now) => pickedRun(now, starts))}
-      onCreate={() => void create()}
+      onCreate={() => void createOnce(create)}
       testID="eventDuplicate"
     />
   );

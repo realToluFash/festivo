@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../../config.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 function json(body: unknown, status = 200): Response {
@@ -124,13 +125,29 @@ describe('The crew page (sc-212706)', () => {
       'Saturday, March 6',
     ]);
     expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
-      '18:0045 minDoneRehearsalHall',
-      '14:0030 minNowWelcomeGarden · MC',
-      '15:00SkippedSpeechesHost',
-      'Sun 00:30Last taxis',
+      '18:00\u00a045 min\u00a0Done\u00a0Rehearsal\u00a0Hall',
+      '14:00\u00a030 min\u00a0Now\u00a0Welcome\u00a0Garden · MC',
+      '15:00\u00a0Skipped\u00a0Speeches\u00a0Host',
+      'Sun 00:30\u00a0Last taxis',
     ]);
     expect(asked[0]).toBe('POST /api/crew-links/page {"token":"tok_crew"}');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it.each(['es', 'fr', 'pt'])('keeps the length and the status apart in %s', async (language) => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue([language]);
+    await open([() => json(ORDER)]);
+    const row = (await screen.findByText('Rehearsal')).closest('li')!;
+
+    const parts = [...row.querySelectorAll('.crew-when > span, .crew-state')];
+    expect(parts).toHaveLength(2);
+    for (const part of parts) expect(part.textContent).toMatch(/\S\u00a0$/u);
+  });
+
+  it('gives the gap between two parts no width', () => {
+    expect(cssRule('.crew-gap', stylesheet(import.meta.dirname, 'crewPage.css'))).toMatch(
+      /display: inline-block;\s+width: 0;/u,
+    );
   });
 
   it('opens at the current event day once, and a refresh or a reconnect leaves the reader there', async () => {

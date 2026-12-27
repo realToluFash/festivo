@@ -50,6 +50,7 @@ import {
   sameClientAsked,
   sameClientWords,
 } from '../kit/enquiries.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -118,6 +119,7 @@ export function EnquiryFormScreen({
   const [flagged, setFlagged] = useState<ReadonlySet<EnquiryField>>(new Set());
   const [refused, setRefused] = useState<Refusals>({});
   const [status, setStatus] = useState<Status>('editing');
+  const [sendOnce] = useState(untilAnswered);
   const [same, setSame] = useState<Same>({});
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [list, setList] = useState<ListOpen | null>(null);
@@ -294,7 +296,7 @@ export function EnquiryFormScreen({
       setTarget({ field: first });
       return;
     }
-    void send();
+    void sendOnce(send);
   };
   const closeList = () => setList(null);
   const assigned = assignees.find((person) => person.membershipId === typed.assignedTo) ?? null;
@@ -400,7 +402,7 @@ export function EnquiryFormScreen({
             announce
             action={{
               label: t('enquiries.form.tryAgain'),
-              onPress: () => void send(),
+              onPress: () => void sendOnce(send),
               testID: 'enquiry.form.tryAgain',
             }}
           />
