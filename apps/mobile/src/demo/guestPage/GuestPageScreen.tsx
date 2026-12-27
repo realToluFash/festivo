@@ -188,6 +188,7 @@ function Guests({ state }: { state: StateKey }) {
     (action, from) => {
       if (sending) return;
       put(id, { said: null, over: null });
+      setToast(null);
       if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
       else if (action === 'copy') {
         const guest = detailsFor(id);
@@ -412,7 +413,6 @@ function Guests({ state }: { state: StateKey }) {
                   label: actionWords(t, 'markInvited'),
                   onPress: () => {
                     const { marks } = toast;
-                    setToast(null);
                     if (marks != null) act(marks)('markInvited', dots.current);
                   },
                 }
