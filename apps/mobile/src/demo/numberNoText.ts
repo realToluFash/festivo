@@ -1,4 +1,5 @@
 import { phoneE164, phoneFields } from '@soirely/domain';
+import { getFixedT } from 'i18next';
 
 interface CodesRoute {
   whatsApp: boolean;
@@ -22,19 +23,29 @@ export const US_PHONE = `+1 ${US_NUMBER}`;
 export const CANADA_PHONE = '+1 416 555 0134';
 export const NIGERIA_PHONE = '+234 803 555 0142';
 
+const ENGLISH = getFixedT('en');
+
 export const NO_TEXT = {
-  signUp: (country: string) =>
-    `We can’t text codes to numbers in ${country} at the moment. Use a different number, or carry on without one.`,
+  signUp: (country: string) => ENGLISH('verifyPhone.noText', { country }),
   settings: (country: string, saved: boolean) =>
-    `We can’t text codes to numbers in ${country} at the moment. ${saved ? 'Your saved numbers have not changed.' : 'Use a different number.'}`,
-  text: 'We can’t text this number. If the WhatsApp code arrives, you can still use it.',
-  resend: 'We can’t text this number. If the last code arrives, you can still use it.',
-  spent: 'We can’t text this number.',
-  failed: (shown: string) =>
-    `WhatsApp didn’t reach you on ${shown}, and we can’t text this number.`,
-  useAnother: 'Use a different number',
-  carryOn: 'Carry on without it',
-} as const;
+    ENGLISH(saved ? 'contacts.noTextSaved' : 'contacts.noTextFirst', { country }),
+  get text() {
+    return ENGLISH('verifyPhone.textRefused');
+  },
+  get resend() {
+    return ENGLISH('verifyPhone.resendRefused');
+  },
+  get spent() {
+    return ENGLISH('verifyPhone.cannotText');
+  },
+  failed: (shown: string) => ENGLISH('verifyPhone.undelivered', { number: shown }),
+  get useAnother() {
+    return ENGLISH('verifyPhone.useAnother');
+  },
+  get carryOn() {
+    return ENGLISH('verifyPhone.carryOnWithout');
+  },
+};
 
 /** The country no code can reach, as its refusal names it, or null when a route is open. */
 export function closedCountry(typed: string, picked: string): string | null {
