@@ -80,9 +80,11 @@ import {
   zoomValue,
   zoomed,
   zoomsIn,
+  zoomSpokenOf,
   zoomsOut,
-  doneAcross,
+  DONE_LEAST,
   editorBar,
+  pillAcross,
 } from './coverEditorRules.ts';
 
 const { wide, tall, square, tiny, card } = PHOTOS;
@@ -860,19 +862,31 @@ describe('a picture guests can open', () => {
   });
 });
 
+describe('the blurry line in the column under the photo', () => {
+  it('waits for the fingers to lift, so the photo and the slider keep their place under them', () => {
+    expect(zoomSpokenOf(2.4, { heldFrom: 1, inColumn: true })).toBe(1);
+    expect(zoomSpokenOf(1, { heldFrom: 2.4, inColumn: true })).toBe(2.4);
+    expect(zoomSpokenOf(2.4, { heldFrom: null, inColumn: true })).toBe(2.4);
+  });
+
+  it('comes as the zoom passes while it floats over the photo', () => {
+    expect(zoomSpokenOf(2.4, { heldFrom: 1, inColumn: false })).toBe(2.4);
+  });
+});
+
 describe('the bar over Crop photo', () => {
   const at = (width: number, scale: number) =>
     editorBar({
       width,
       cancel: 54 * scale,
-      done: doneAcross(37 * scale),
+      pill: pillAcross(37 * scale, DONE_LEAST),
       words: [42 * scale, 51 * scale],
       space: 5 * scale,
     });
 
   it('keeps Done its least width until its word needs more', () => {
-    expect(doneAcross(37)).toBe(72);
-    expect(doneAcross(132)).toBe(164);
+    expect(pillAcross(37, DONE_LEAST)).toBe(72);
+    expect(pillAcross(132, DONE_LEAST)).toBe(164);
   });
 
   it('is one row at the usual size with the title at its middle', () => {
@@ -893,6 +907,33 @@ describe('the bar over Crop photo', () => {
 
   it('stays one row on an iPad at every size', () => {
     for (const scale of [1, 1.786, 2.643, 3.571]) expect(at(720, scale).form).toBe('row');
+  });
+});
+
+describe('the bar over Cover photo', () => {
+  const at = (width: number, scale: number, verb: number) =>
+    editorBar({
+      width,
+      cancel: 54 * scale,
+      pill: pillAcross(verb * scale),
+      words: [48 * scale, 47 * scale],
+      space: 5 * scale,
+    });
+  const save = 34;
+  const useThisPhoto = 104;
+
+  it('makes Save no wider than its word and its sides', () => {
+    expect(pillAcross(save)).toBe(66);
+  });
+
+  it('keeps the title in the middle beside Save, and between the two beside Use this photo', () => {
+    expect(at(393, 1, save)).toEqual({ form: 'row', even: true });
+    expect(at(393, 1, useThisPhoto)).toEqual({ form: 'row', even: false });
+  });
+
+  it('takes the forms the boards draw at the largest text', () => {
+    expect(at(375, 3.571, save).form).toBe('stacked');
+    expect(at(540, 3.571, save).form).toBe('under');
   });
 });
 
