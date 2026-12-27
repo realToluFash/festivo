@@ -5,7 +5,6 @@ import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { focusChecked } from '../../components/Field.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShellLayout } from '../../components/settingsShell.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
@@ -56,7 +55,6 @@ export interface ReviewProps {
 export function Review(props: ReviewProps) {
   const { t } = useSpeech();
   const { source, all, summary, saving, covered, startAt } = props;
-  const phone = useShellLayout() === 'phone';
   const title = useArrival(covered);
   const body = useRef<BodyHandle>(null);
   const reduced = useReducedMotion();
@@ -171,7 +169,6 @@ export function Review(props: ReviewProps) {
         title={titleOf(t, source)}
         titleRef={title}
         onCancel={props.onCancel}
-        ruled={!phone}
         testID="demo.addingGuests.review"
       />
       <LayerBody
@@ -429,19 +426,21 @@ function FixBar({ fix, onNext }: { fix: number; onNext: () => void }) {
         style={[styles.fix, !stacked && styles.fixBeside, jewelled('ruby', 18, 0.22)]}
         testID="demo.addingGuests.review.fix"
       >
-        <View style={styles.fixMark}>
-          <KitMark name="x" size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
+        <View style={styles.fixInside}>
+          <View style={styles.fixMark}>
+            <KitMark name="x" size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
+          </View>
+          <Words
+            size={13}
+            line={1.35}
+            weight="semibold"
+            ink={tokens.colorInkOnDark}
+            accessible
+            style={styles.grow}
+          >
+            {words}
+          </Words>
         </View>
-        <Words
-          size={13}
-          line={1.35}
-          weight="semibold"
-          ink={tokens.colorInkOnDark}
-          accessible
-          style={styles.grow}
-        >
-          {words}
-        </Words>
       </ReadOut>
       <Pressable
         onPress={onNext}
@@ -477,7 +476,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 13,
   },
-  rows: { gap: 8 },
+  rows: { gap: 8.5 },
   nobody: { gap: 10, paddingTop: 8, paddingHorizontal: 4 },
   people: { paddingHorizontal: 4, paddingBottom: 10 },
   fixRow: {
@@ -489,16 +488,13 @@ const styles = StyleSheet.create({
   fixStacked: { flexDirection: 'column', alignItems: 'stretch' },
   fixBeside: { flex: 1, minWidth: 0 },
   fix: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     paddingVertical: 9,
     paddingLeft: 12,
     paddingRight: 14,
     borderRadius: 14,
   },
-  fixMark: { alignSelf: 'flex-start', paddingTop: 1 },
+  fixInside: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  fixMark: { paddingTop: 1 },
   next: {
     minHeight: 44,
     flexDirection: 'row',

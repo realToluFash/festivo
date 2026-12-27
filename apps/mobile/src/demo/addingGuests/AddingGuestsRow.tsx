@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
   match: { gap: 4, paddingBottom: 6 },
   entries: { gap: 4 },
   fields: { gap: 20, paddingTop: 8 },
-  numberLine: { marginTop: 13 },
+  numberLine: { marginTop: 11 },
   clear: { marginTop: 4, marginBottom: -12 },
   choose: { marginBottom: -8 },
   chooseAlone: { marginTop: 11 },
@@ -543,6 +543,6 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center' },
   placesNow: { minWidth: 44, alignItems: 'center' },
   frozenMatch: { paddingHorizontal: 15, paddingTop: 11, paddingBottom: 6, gap: 4 },
-  frozenHeading: { paddingBottom: 2 },
-  frozenEntries: { gap: 3, paddingTop: 6 },
+  frozenHeading: { paddingBottom: 5 },
+  frozenEntries: { gap: 2, paddingTop: 3 },
 });

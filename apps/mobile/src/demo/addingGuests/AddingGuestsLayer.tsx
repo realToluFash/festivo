@@ -41,6 +41,8 @@ import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;
 const DISMISS_PULL = 90;
+const GUTTER = 20;
+const SHEET_GUTTER = 24;
 
 /** The sheets of an iPad: the review's column, and the form's, which takes two columns on its side. */
 const SHEET = {
@@ -52,6 +54,10 @@ export type SheetSize = keyof typeof SHEET;
 
 export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
+}
+
+function useGutter(): { paddingHorizontal: number } {
+  return { paddingHorizontal: useShellLayout() === 'phone' ? GUTTER : SHEET_GUTTER };
 }
 
 /** To the title as a layer arrives, and back to it as what covered it goes. */
@@ -95,6 +101,8 @@ interface BarProps {
   onCancel: () => void;
   end?: ReactNode;
   ruled?: boolean;
+  /** Inside a small sheet, whose sides are a phone's in every layout. */
+  small?: boolean;
   testID: string;
 }
 
@@ -103,7 +111,16 @@ export function Bar(props: BarProps) {
   return <BarAtSize key={useTextScale()} {...props} />;
 }
 
-function BarAtSize({ title, titleRef, onCancel, end, ruled = false, testID }: BarProps) {
+function BarAtSize({
+  title,
+  titleRef,
+  onCancel,
+  end,
+  ruled = false,
+  small = false,
+  testID,
+}: BarProps) {
+  const gutter = useGutter();
   const { t } = useSpeech();
   const stacked = useStacked();
   const [side, setSide] = useState(0);
@@ -122,7 +139,7 @@ function BarAtSize({ title, titleRef, onCancel, end, ruled = false, testID }: Ba
   );
 
   return (
-    <View style={[styles.bar, ruled && styles.barRuled]}>
+    <View style={[small ? styles.barSmall : gutter, ruled && styles.barRuled]}>
       <View style={styles.barRow}>
         <View style={[styles.side, side > 0 && [styles.sideEven, { minWidth: side }]]}>
           <Pressable
@@ -167,6 +184,7 @@ export function LayerBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const windowOrigin = useWindowOrigin();
+  const gutter = useGutter();
   const origin = useRef(windowOrigin);
   const screenScroll = useBodyScreenScroll(scroll, offset, origin);
   const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
@@ -191,7 +209,7 @@ export function LayerBody({
     <ScrollView
       ref={scroll}
       style={styles.fill}
-      contentContainerStyle={[styles.body, { paddingBottom: foot }]}
+      contentContainerStyle={[styles.body, gutter, { paddingBottom: foot }]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
@@ -226,6 +244,7 @@ export function Foot({ children }: { children: ReactNode }) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
+  const gutter = useGutter();
   const under = keysUp
     ? tokens.spaceLg
     : phone
@@ -233,7 +252,7 @@ export function Foot({ children }: { children: ReactNode }) {
       : tokens.spaceXxl;
 
   return (
-    <View style={[styles.foot, { paddingBottom: under }]}>
+    <View style={[styles.foot, gutter, { paddingBottom: under }]}>
       {!keysUp && <View style={styles.fade} pointerEvents="none" />}
       {children}
     </View>
@@ -272,25 +291,26 @@ export function Layer({
 
   return (
     <View style={[StyleSheet.absoluteFill, !phone && styles.scrim]} {...hiddenBehind(covered)}>
-      <KeyboardAvoidingView
-        style={[
-          styles.fill,
-          !phone && [styles.centred, { paddingTop: keysUp ? insets.top + tokens.spaceSm : 0 }],
-        ]}
-        behavior="padding"
-      >
-        <Animated.View
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+        <View
           style={[
-            styles.page,
-            phone ? [styles.fill, { paddingTop: insets.top }] : [styles.sheet, sheet],
-            { transform: [{ translateY: rise }] },
+            styles.fill,
+            !phone && [styles.centred, { paddingTop: keysUp ? insets.top + tokens.spaceSm : 0 }],
           ]}
-          accessibilityViewIsModal
-          onAccessibilityEscape={onEscape}
-          testID={testID}
         >
-          {children}
-        </Animated.View>
+          <Animated.View
+            style={[
+              styles.page,
+              phone ? [styles.fill, { paddingTop: insets.top }] : [styles.sheet, sheet],
+              { transform: [{ translateY: rise }] },
+            ]}
+            accessibilityViewIsModal
+            onAccessibilityEscape={onEscape}
+            testID={testID}
+          >
+            {children}
+          </Animated.View>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -298,7 +318,7 @@ export function Layer({
 
 const EDGE = 37;
 
-/** From the foot of a phone, over the review and closed by a swipe; centred on an iPad. */
+/** From the foot of a phone and centred on an iPad, over the review and closed by a swipe down. */
 export function SmallSheet({
   title,
   onClose,
@@ -339,15 +359,15 @@ export function SmallSheet({
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
-        <View {...(phone ? pull : {})}>
-          {phone && <View style={styles.handle} />}
-          <Bar title={title} titleRef={titleRef} onCancel={onClose} testID={testID} />
+        <View {...pull}>
+          <View style={styles.handle} />
+          <Bar title={title} titleRef={titleRef} onCancel={onClose} small testID={testID} />
         </View>
         <ScrollView
           style={styles.shrink}
           bounces={false}
           contentContainerStyle={{
-            paddingBottom: phone ? insets.bottom + tokens.spaceMd : tokens.spaceXxl,
+            paddingBottom: phone ? insets.bottom + tokens.spaceMd : 44,
           }}
         >
           {children}
@@ -399,7 +419,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: '#D7D7DF',
   },
-  bar: { paddingHorizontal: 20 },
+  barSmall: { paddingHorizontal: GUTTER },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
@@ -408,10 +428,9 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, textAlign: 'center' },
   cancel: { minHeight: 44, justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
-  body: { paddingTop: 8, paddingHorizontal: 20 },
+  body: { paddingTop: 8 },
   foot: {
     paddingTop: 12,
-    paddingHorizontal: 20,
     borderTopWidth: 1,
     borderTopColor: '#E3E3EA',
     backgroundColor: LOOK.page,

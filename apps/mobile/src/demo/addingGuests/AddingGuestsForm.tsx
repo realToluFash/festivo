@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useShell } from '../../components/settingsShell.ts';
+import { useShell, useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FIRST_ALLERGENS } from '../addGuest/addGuestRules.ts';
 import { ALLERGENS } from '../guests/GuestNeeds.ts';
@@ -225,10 +225,12 @@ function FormCard({
   title: string;
   children: ReactNode;
 }) {
+  const phone = useShellLayout() === 'phone';
+
   return (
     <Card style={styles.formCard}>
       <FormHeading glyph={glyph} title={title} />
-      <View style={styles.formFields}>{children}</View>
+      <View style={[styles.formFields, !phone && styles.formFieldsPad]}>{children}</View>
     </Card>
   );
 }
@@ -365,7 +367,7 @@ function NeedsCard() {
       {sections.map((section, at) => (
         <View key={section.key}>
           {at > 0 && <Hairline />}
-          <View style={styles.needs}>
+          <View style={[styles.needs, at === 0 && styles.needsFirst]}>
             <Words size={15} weight="semibold" accessible accessibilityRole="header">
               {section.title}
             </Words>
@@ -388,6 +390,8 @@ function NeedsCard() {
             {section.key === 'allergy' && !all && (
               <LinkButton
                 label={FORM_WORDS.showAll(ALLERGENS.length - 1)}
+                glyph="down"
+                style={styles.allOf}
                 onPress={() => setAll(true)}
                 testID="demo.addingGuests.form.allergy.all"
               />
@@ -454,6 +458,7 @@ const styles = StyleSheet.create({
   },
   formHeadingWords: { flexGrow: 1, flexShrink: 1 },
   formFields: { gap: 20, paddingTop: 15 },
+  formFieldsPad: { gap: 18 },
   ways: { gap: 8 },
   waysCard: { paddingHorizontal: 15, paddingVertical: 1 },
   way: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
@@ -491,8 +496,10 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusField,
     backgroundColor: tokens.colorCard,
   },
-  needs: { gap: 4, paddingVertical: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 6 },
+  needs: { gap: 3, paddingTop: 7, paddingBottom: 10 },
+  needsFirst: { paddingTop: 14, paddingBottom: 6 },
+  allOf: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 5 },
   chip: {
     minHeight: 36,
     maxWidth: '100%',

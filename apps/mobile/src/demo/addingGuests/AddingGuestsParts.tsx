@@ -17,7 +17,7 @@ import { ListPicker } from '../../components/ListPicker.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Mark, type StageGlyph, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -101,16 +101,20 @@ export function WideButton({
 export function LinkButton({
   label,
   spoken = label,
+  glyph,
   onPress,
   style,
   testID,
 }: {
   label: string;
   spoken?: string;
+  glyph?: StageGlyph;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   testID: string;
 }) {
+  const mark = useMarkSize(16);
+
   return (
     <Pressable
       onPress={onPress}
@@ -123,6 +127,7 @@ export function LinkButton({
       <Words size={15} weight="semibold" ink={tokens.colorAccent}>
         {label}
       </Words>
+      {glyph != null && <Mark name={glyph} size={mark} ink={tokens.colorAccent} weight={2.4} />}
     </Pressable>
   );
 }

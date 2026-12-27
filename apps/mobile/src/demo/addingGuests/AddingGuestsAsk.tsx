@@ -106,7 +106,7 @@ export function AddedToast({ count, onGone }: { count: number; onGone: () => voi
         {
           bottom: phone
             ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
-            : Math.max(insets.bottom, tokens.space5xl),
+            : Math.max(insets.bottom, tokens.space6xl),
           opacity: shown,
         },
       ]}

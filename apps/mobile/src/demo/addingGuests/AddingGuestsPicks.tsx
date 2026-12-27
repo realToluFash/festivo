@@ -35,7 +35,6 @@ export function ChoosePeople({
   onReview: (people: readonly PickedPerson[]) => void;
 }) {
   const { t } = useSpeech();
-  const phone = useShellLayout() === 'phone';
   const title = useArrival(covered);
   const [typed, setTyped] = useState('');
   const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set(TICKED));
@@ -71,7 +70,6 @@ export function ChoosePeople({
         title={t('fromContacts.choosePeople')}
         titleRef={title}
         onCancel={onCancel}
-        ruled={!phone}
         testID="demo.addingGuests.choose"
       />
       <LayerBody foot={tokens.space3xl}>
@@ -177,16 +175,16 @@ function Person({
 }
 
 const STAND_IN = [
-  [true, 0.42],
-  [true, 0.5],
-  [false, 0.34],
-  [true, 0.46],
-  [false, 0.4],
-  [true, 0.38],
-  [false, 0.32],
-  [true, 0.44],
-  [true, 0.4],
-  [false, 0.48],
+  [true, 147],
+  [true, 175],
+  [false, 119],
+  [true, 161],
+  [false, 140],
+  [true, 189],
+  [false, 112],
+  [true, 154],
+  [true, 140],
+  [false, 168],
 ] as const;
 
 /** A grey place-holder for what iOS and Android draw themselves. Its words are the board's and are not Soirely's, so they stay in English. */
@@ -229,7 +227,7 @@ export function PickerStandIn({ onCancel, onDone }: { onCancel: () => void; onDo
         {STAND_IN.map(([on, width], at) => (
           <View key={at} style={styles.standInRow}>
             <View style={[styles.standInDot, on && styles.standInDotOn]} />
-            <View style={[styles.standInName, { width: `${width * 100}%` }]} />
+            <View style={[styles.standInName, { width }]} />
           </View>
         ))}
         <View style={styles.standInNote} accessible>
