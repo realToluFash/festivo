@@ -197,7 +197,13 @@ vi.mock('./EventEdits.tsx', () => ({
   useEditGap: () => 0,
 }));
 vi.mock('./FormLayers.tsx', () => none('DoneLine', 'Legend', 'SheetBody', 'SheetLayer'));
-vi.mock('./EnquiryDraft.tsx', () => ({ useEnquiryDraft: () => null }));
+vi.mock('./EnquiryDraft.tsx', () => ({
+  useEnquiryDraft: ({ proceed }: { proceed: Press }) => {
+    buttons.set('enquiryDraft.proceed', proceed);
+
+    return null;
+  },
+}));
 vi.mock('./FromEnquiryParts.tsx', () => ({ useFromEnquiry: () => ({ leadShown: null }) }));
 vi.mock('./LimitRefusal.tsx', () => none('LimitRefusalSheet', 'useLimitRefusalOver'));
 vi.mock('./ReadOnlyRefusal.tsx', () => none('ReadOnlyRefusalLayer', 'ReadOnlyRefusalSheet'));
@@ -252,7 +258,8 @@ const organisation = {
   permissions: [],
 } as unknown as Membership;
 const opener = { current: null };
-const refusal = () => new ApiError({ type: 'about:blank', title: 'No', status: 500 } as Problem);
+const refusal = (type = 'about:blank', status = 500) =>
+  new ApiError({ type, title: 'No', status } as Problem);
 
 let root: Root;
 
@@ -346,6 +353,21 @@ describe('a button pressed quickly sends one request (sc-215981)', () => {
     await sendsOncePerBurst(api.deleteEvent, 'events.deleteGo');
   });
 
+  it('Delete event, not again as its screen closes on “call off first”', async () => {
+    api.eventDeletion.mockResolvedValue({ needsName: true, people: 2 });
+    await draw(<Deletes />);
+    await burst('open');
+    await type('events.deleteName', event.name);
+    api.deleteEvent.mockRejectedValueOnce(
+      refusal('https://soirely.com/errors/event_call_off_first', 409),
+    );
+    await burst('events.deleteGo');
+    expect(api.deleteEvent).toHaveBeenCalledTimes(1);
+
+    await burst('events.deleteGo.closing');
+    expect(api.deleteEvent).toHaveBeenCalledTimes(1);
+  });
+
   it('Duplicate', async () => {
     await draw(<DuplicateEvent open event={event} opener={opener} onClose={() => {}} />);
 
@@ -418,7 +440,7 @@ describe('a button pressed quickly sends one request (sc-215981)', () => {
     await sendsOncePerBurst(api.createEnquiry, 'enquiry.form.tryAgain', 'enquiry.form.save');
   });
 
-  it('Create event', async () => {
+  it('Create event, with nothing filled in', async () => {
     await draw(
       <NewEventScreen
         open
@@ -430,10 +452,14 @@ describe('a button pressed quickly sends one request (sc-215981)', () => {
     );
     await burst('eventForm.send');
     expect(api.createEvent).not.toHaveBeenCalled();
+  });
 
+  it.each([
+    ['the form', 'eventForm.send'],
+    ['the question about proposals still left', 'enquiryDraft.proceed'],
+  ])('Create event, from %s', async (_, testID) => {
     await draw(
       <NewEventScreen
-        key="filled"
         open
         organisation={organisation}
         opener={opener}
@@ -448,6 +474,7 @@ describe('a button pressed quickly sends one request (sc-215981)', () => {
         }}
       />,
     );
-    await sendsOncePerBurst(api.createEventFromEnquiry, 'eventForm.send');
+
+    await sendsOncePerBurst(api.createEventFromEnquiry, testID);
   });
 });
