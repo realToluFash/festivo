@@ -136,16 +136,13 @@ function useNumberLine(row: Row, source: Source): string | null {
 
 const OWN_LINES_ABOVE = 1.15;
 
-/** In larger text each part has its own line, and an address too long for one breaks after its @. */
-function useContactLines(row: Row): string[] {
-  const parts = contactOf(row);
-  if (useTextScale() > OWN_LINES_ABOVE) return parts.map((part) => part.replace('@', '@\u200b'));
-
-  return parts.length === 0 ? [] : [parts.join(' · ')];
+function breaksAfterAt(part: string): string {
+  return part.replace('@', '@\u200b');
 }
 
 function Contact({ row, source }: { row: Row; source: Source }) {
-  const lines = useContactLines(row);
+  const parts = contactOf(row);
+  const ownLines = useTextScale() > OWN_LINES_ABOVE;
   const line = useNumberLine(row, source);
 
   return (
@@ -153,11 +150,13 @@ function Contact({ row, source }: { row: Row; source: Source }) {
       <Words size={17} weight="semibold">
         {row.name}
       </Words>
-      {lines.map((part) => (
-        <Words key={part} size={15} ink={tokens.colorInkSecondary} figures style={styles.under}>
-          {part}
-        </Words>
-      ))}
+      <View style={ownLines ? undefined : styles.reached}>
+        {parts.map((part, at) => (
+          <Words key={part} size={15} ink={tokens.colorInkSecondary} figures style={styles.under}>
+            {ownLines ? breaksAfterAt(part) : at < parts.length - 1 ? `${part} ·` : part}
+          </Words>
+        ))}
+      </View>
       {line != null && (
         <Words size={13} ink={tokens.colorInkSecondary} style={styles.line}>
           {line}
@@ -508,6 +507,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 15,
   },
+  reached: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 },
   under: { marginTop: 1 },
   line: { marginTop: 3 },
   placesPill: {
