@@ -43,8 +43,8 @@ final readonly class ListChairs
 
         foreach ($sizes as $party => $size) {
             $first = Vec\filter($free, static fn (int $seat): bool => !Iter\contains($last, $seat));
-            $taken = ChairRun::find($table, $first, $size)
-                ?? ChairRun::find($table, $free, $size)
+            $taken = ChairRun::findSnuggest($table, $first, $size)
+                ?? ChairRun::findSnuggest($table, $free, $size)
                 ?? Vec\take([...$first, ...Vec\filter($free, static fn (int $seat): bool => Iter\contains($last, $seat))], Type\uint()->coerce($size));
             $chairs[$party] = $taken;
             $free = Vec\filter($free, static fn (int $seat): bool => !Iter\contains($taken, $seat));

@@ -34,7 +34,9 @@ final class ListChairsTest extends TestCase
         yield 'a run past the last chair' => [[1, 2, 8], [], ['three' => 3], ['three' => [8, 1, 2]]];
         yield 'emptied chairs last' => [[1, 2, 3, 4], [1, 2], ['two' => 2], ['two' => [3, 4]]];
         yield 'together in an emptied chair rather than apart' => [[1, 3, 4], [4], ['two' => 2], ['two' => [3, 4]]];
-        yield 'an emptied chair sooner than a party apart' => [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4], ['a' => 3, 'b' => 3, 'c' => 2], ['a' => [1, 2, 3], 'b' => [4, 5, 6], 'c' => [7, 8]]];
+        yield 'an emptied chair sooner than a party apart' => [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 8], ['a' => 4, 'b' => 2, 'c' => 2], ['a' => [1, 2, 3, 4], 'b' => [5, 6], 'c' => [7, 8]]];
+        yield 'every party together around a kept chair' => [[1, 2, 3, 4, 6, 7, 8], [], ['a' => 3, 'b' => 2, 'c' => 2], ['a' => [6, 7, 8], 'b' => [1, 2], 'c' => [3, 4]]];
+        yield 'the shortest run that fits' => [[1, 2, 3, 5, 6], [], ['two' => 2], ['two' => [5, 6]]];
         yield 'apart when no chairs neighbour' => [[1, 3, 5], [1], ['two' => 2], ['two' => [3, 5]]];
     }
 

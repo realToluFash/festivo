@@ -241,7 +241,7 @@ final class SeatingListTest extends ApiTestCase
         $answer = $this->seatList([$four => [$ada, $bola]]);
 
         self::assertSame([$bola], Vec\map($answer['moves'], static fn (array $move): mixed => $move['guestId']));
-        self::assertSame([[1, $bola], [3, $ada]], $this->seatedAt($four));
+        self::assertSame([[3, $ada], [4, $bola]], $this->seatedAt($four));
     }
 
     #[Test]

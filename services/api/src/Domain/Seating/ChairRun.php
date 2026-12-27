@@ -8,6 +8,7 @@ use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingTable;
 use Psl\Iter;
+use Psl\Type;
 use Psl\Vec;
 
 /** Neighbouring chairs: a table's wrap past its last chair, a row's do not. */
@@ -35,6 +36,32 @@ final readonly class ChairRun
         }
 
         return null;
+    }
+
+    /**
+     * @param list<int> $free
+     *
+     * @return ?list<int> the start of the shortest free run that holds `$count`
+     */
+    public static function findSnuggest(SeatingTable $table, array $free, int $count): ?array
+    {
+        $all = $table->getSeats();
+        $starts = Vec\filter($free, static fn (int $seat): bool => !Iter\contains($free, 1 === $seat ? $all : $seat - 1));
+        $snuggest = null;
+
+        foreach ([] === $starts ? Vec\take($free, 1) : $starts as $start) {
+            $run = [];
+
+            for ($seat = $start; Iter\count($run) < $all && Iter\contains($free, $seat); $seat = $seat % $all + 1) {
+                $run[] = $seat;
+            }
+
+            if (Iter\count($run) >= $count && (null === $snuggest || Iter\count($run) < Iter\count($snuggest))) {
+                $snuggest = $run;
+            }
+        }
+
+        return null === $snuggest ? null : Vec\take($snuggest, Type\uint()->coerce($count));
     }
 
     /** @param list<int> $seats */
