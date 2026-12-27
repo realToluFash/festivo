@@ -27,7 +27,7 @@ describe('what waits', () => {
       ['2026-11-03', 26, 'replies1'],
     ]);
     expect(waitingOf(setup('timeline'), 'reminders')).toBe(61);
-    expect(days(setup('timeline'), 'before')).toEqual([['2026-11-04', 64, 'dayBefore']]);
+    expect(days(setup('timeline'), 'before')).toEqual([['2026-11-04', 63, 'dayBefore']]);
   });
 
   it('is 12, 26, 21 and 26, 85 in all, with a course that closes on 2 November (board 20)', () => {
@@ -149,10 +149,10 @@ describe('turning a message off', () => {
     expect(savedAsksOf(setup('requested-off'))).toEqual([{ day: FOLLOW_UP_DAY, count: 1 }]);
   });
 
-  it('lists the 64 who are coming (board 40), and nobody as staying on (board 41)', () => {
+  it('lists the 63 it can reach (board 40, before the ruling), and nobody as staying on (board 41)', () => {
     expect(offQuestion(setup('turning-off-before'), 'before')).toEqual({
       message: 'before',
-      sends: [{ day: '2026-11-04', count: 64, timings: ['dayBefore'] }],
+      sends: [{ day: '2026-11-04', count: 63, timings: ['dayBefore'] }],
       stays: 'reminders',
       saved: [],
     });

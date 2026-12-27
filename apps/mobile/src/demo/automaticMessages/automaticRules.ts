@@ -198,8 +198,31 @@ function remindersAhead(setup: Setup): Point[] {
   });
 }
 
-function comingOf(setup: Setup): readonly Guest[] {
-  return setup.guests.filter((guest) => guest.standing === 'coming');
+const canEmail = (guest: Guest): boolean => guest.email != null && !guest.emailStopped;
+
+/** What delivers it to a guest. A reminder follows their invitation, with email where nothing else is left; Before you come does not. */
+export function channelsTo(setup: Setup, message: Message, guest: Guest): Channel[] {
+  const { switches, templates } = setup;
+  const email = canEmail(guest);
+  const chats = guest.mobile && guest.whatsApp;
+  if (message === 'before') {
+    const texts = switches.beforeTexts && guest.mobile;
+
+    return [
+      ...(email ? (['email'] as const) : []),
+      ...(texts ? [chats && templates.before ? ('whatsapp' as const) : ('sms' as const)] : []),
+    ];
+  }
+  const invited = (channel: Channel) => guest.invitedBy.includes(channel);
+  const whatsapp = switches.remindersWhatsApp && invited('whatsapp') && chats && templates.page;
+  const sms = switches.remindersSms && invited('sms') && guest.mobile && !whatsapp;
+  const byInvitation: Channel[] = [
+    ...(email && invited('email') ? (['email'] as const) : []),
+    ...(sms ? (['sms'] as const) : []),
+    ...(whatsapp ? (['whatsapp'] as const) : []),
+  ];
+
+  return byInvitation.length === 0 && email ? ['email'] : byInvitation;
 }
 
 function beforeAhead(setup: Setup): Point[] {
@@ -212,7 +235,10 @@ function beforeAhead(setup: Setup): Point[] {
       day,
       at: atTen(setup, day),
       timings: ['dayBefore'],
-      sends: comingOf(setup).map((guest) => ({ guest, dues: [] })),
+      sends: setup.guests
+        .filter(({ standing }) => standing === 'coming')
+        .filter((guest) => channelsTo(setup, 'before', guest).length > 0)
+        .map((guest) => ({ guest, dues: [] })),
     },
   ];
 }

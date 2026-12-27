@@ -11,7 +11,6 @@ import {
 } from '@soirely/domain';
 
 import type { Channel } from '../writeToGuests/writeRules.ts';
-import { channelsTo } from './automaticPaid.ts';
 import {
   type Due,
   type Guest,
@@ -19,6 +18,7 @@ import {
   type Send,
   type Setup,
   aheadOf,
+  channelsTo,
   eventDay,
 } from './automaticRules.ts';
 import { type Language, type Speech, sendWord, speechIn, story } from './automaticWords.ts';

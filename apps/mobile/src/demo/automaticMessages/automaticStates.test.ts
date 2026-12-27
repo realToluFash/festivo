@@ -41,8 +41,11 @@ describe('the one sample', () => {
     for (const message of MESSAGES)
       expect(aheadOf(BASE, message)[0]).toMatchObject({
         at: Date.parse(NEXT_TO[message].at),
-        sends: { length: NEXT_TO[message].count },
       });
+    expect(aheadOf(BASE, 'reminders')[0]?.sends).toHaveLength(NEXT_TO.reminders.count);
+    expect(GUESTS.filter(({ standing }) => standing === 'coming')).toHaveLength(
+      NEXT_TO.before.count,
+    );
   });
 
   it.each(STATE_KEYS)('gives every count in %s from the same sends', (key) => {

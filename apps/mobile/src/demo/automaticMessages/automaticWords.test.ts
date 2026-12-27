@@ -86,7 +86,7 @@ describe('the host’s words', () => {
         ...whenItGoes(speech, BASE, one),
         ...whenItGoes(speech, { ...BASE, replyBy: null }, one),
         previewSaid(t, one),
-        channelsSaid(t, one, 64),
+        channelsSaid(t, one, 63),
       ]),
     ];
 
@@ -166,9 +166,10 @@ describe('what a screen reader hears', () => {
       'Preview, Reminders to answer',
       'Preview, Before you come',
     ]);
-    expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 64)]).toEqual([
+    expect(sentWords(speechIn('en'), { day: DAY, reached: 65, total: 66 })).toContain('65 guests');
+    expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 63)]).toEqual([
       'Channels, Reminders to answer, 61 sends waiting',
-      'Channels, Before you come, 64 sends waiting',
+      'Channels, Before you come, 63 sends waiting',
     ]);
   });
 
