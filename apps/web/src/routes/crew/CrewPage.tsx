@@ -142,9 +142,13 @@ function CrewRow({
       <p className="crew-when">
         <time className="crew-time" dateTime={item.startsAt}>
           {crewTime(item, day, locale)}
+          <WordGap />
         </time>
         {item.lengthMinutes != null && (
-          <span>{t('schedule.minutes', { count: item.lengthMinutes })}</span>
+          <span>
+            {t('schedule.minutes', { count: item.lengthMinutes })}
+            <WordGap />
+          </span>
         )}
       </p>
       {item.state !== 'ahead' && (
@@ -154,12 +158,16 @@ function CrewRow({
           ) : (
             <Glyph name={item.state === 'done' ? 'tick' : 'slash'} size={20} weight={2.6} />
           )}
-          {t(STATE_WORDS[item.state])}
+          <span>
+            {t(STATE_WORDS[item.state])}
+            <WordGap />
+          </span>
         </p>
       )}
       <div className="crew-what">
         <p className="crew-title" dir="auto">
           {item.title}
+          {under !== '' && <WordGap />}
         </p>
         {under !== '' && (
           <p className="crew-under" dir="auto">
@@ -169,6 +177,11 @@ function CrewRow({
       </div>
     </li>
   );
+}
+
+/** Neighbouring boxes reach a braille display as one word ("120 minDone"). No-break, since a lone plain space collapses to nothing. */
+function WordGap() {
+  return <span className="crew-gap">{'\u00a0'}</span>;
 }
 
 const STATE_WORDS = {
