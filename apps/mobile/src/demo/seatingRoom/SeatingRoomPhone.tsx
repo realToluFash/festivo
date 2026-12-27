@@ -286,7 +286,6 @@ function PlanPage({
                 t('seating.listTab', { word: t(word), n: tabRows(list.rows, key).length }),
               ])}
               chosen={tab}
-              label={t('seating.list')}
               onChoose={(next) => act({ act: 'tab', tab: next })}
               testID="demo.seatingRoom.tab"
             />

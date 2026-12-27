@@ -388,13 +388,11 @@ export function SearchField({
 export function Segments<Key extends string>({
   items,
   chosen,
-  label,
   onChoose,
   testID,
 }: {
   items: readonly (readonly [key: Key, words: string])[];
   chosen: Key;
-  label: string;
   onChoose: (key: Key) => void;
   testID: string;
 }) {
@@ -404,7 +402,6 @@ export function Segments<Key extends string>({
     <View
       style={[styles.segments, stacked && styles.segmentsStacked]}
       accessibilityRole="tablist"
-      accessibilityLabel={label}
       testID={testID}
     >
       {items.map(([key, words]) => {
