@@ -58,6 +58,13 @@ const read = (rows: readonly { label: string; value: string; help?: string }[]) 
   rows.map((row) => [row.label, row.value, ...(row.help == null ? [] : [row.help])]);
 
 describe('the words of the guest’s page', () => {
+  it.each(LANGUAGES)('lets the sidebar beside a page in %s ask for its words in English', (at) => {
+    const frame = speechIn(at).i18n.cloneInstance({ lng: 'en', initAsync: false });
+
+    expect(frame.t('invitations.count', { count: 2 })).toBe('2 invitations');
+    expect(frame.t('todayScreen.tab.settings')).toBe('Settings');
+  });
+
   it('has every string in all four languages, with the same values to fill', () => {
     const slots = (words: string) => (words.match(/\{\{\w+\}\}/gu) ?? []).sort();
 
