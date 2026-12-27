@@ -1,3 +1,4 @@
+import { visibleLength } from '@soirely/domain';
 /** The client checks and shaping the demo's screens use, kept apart from React Native so they can be tested. */
 
 export const PASSWORD_LEAST = 15;
@@ -18,16 +19,6 @@ export function codeDigits(text: string): string {
   return text.replace(/\D/gu, '').slice(0, CODE_LENGTH);
 }
 
-/** A recovery code as it was saved, "vtxp-rh7y": capitals or not, and the dash put in once a fifth character comes. */
-export function shapeRecovery(text: string): string {
-  const plain = text
-    .toLowerCase()
-    .replace(/[^a-z0-9]/gu, '')
-    .slice(0, 8);
-
-  return plain.length > 4 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : plain;
-}
-
 export function recoveryComplete(code: string): boolean {
   return /^[a-z0-9]{4}-[a-z0-9]{4}$/u.test(code);
 }
@@ -40,5 +31,5 @@ export function minutesSeconds(seconds: number): string {
 }
 
 export function messageCount(message: string): string {
-  return `${[...message].length} of ${MESSAGE_MOST} characters.`;
+  return `${visibleLength(message)} of ${MESSAGE_MOST} characters.`;
 }

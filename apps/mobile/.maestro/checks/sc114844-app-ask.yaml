@@ -1,0 +1,19 @@
+# sc-114844: an admin's Scheduled Send now check offers Ask an owner; pressed, it gives way to the confirmation. Needs ORG (the organisation the account is Admin in), HOME_ORG (the one to switch back to), and EV and MID as sc114844-app-check.yaml says.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${ORG}
+- runFlow: sc114844-app-check.yaml
+- tapOn:
+    id: 'messages.check.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.askSent'
+    timeout: 15000
+- takeScreenshot: asked
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${HOME_ORG}

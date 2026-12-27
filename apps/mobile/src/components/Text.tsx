@@ -1,5 +1,6 @@
 import { createContext, type Ref, useContext, useSyncExternalStore } from 'react';
 import {
+  Platform,
   Text as RNText,
   StyleSheet,
   type TextInstance,
@@ -7,10 +8,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { useBoldText } from '../theme/boldText.ts';
 import { type Family, WEIGHTS, faced, type WeightName } from '../theme/fonts.ts';
-import { capUnderTitle } from '../layout/textSize.ts';
+import { capUnderTitle, textLineHeight } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { subscribeTextLaidOut, textLayoutsAtNewScale } from './textLaidOut.ts';
+import { textRemountKey } from './textRemountKey.ts';
 
 /**
  * Text with a weight, and without the two shapes that crash on web.
@@ -30,6 +33,10 @@ export interface TextProps extends Omit<RNTextProps, 'onPress' | 'onLongPress'> 
   size?: number;
   muted?: boolean;
   family?: Family;
+  /** Lines of whole points at the size it is drawn at, so a wrapping text's last line is never drawn clipped on the one above (sc-69816); a number is the line's height as a ratio of the size (sc-94081). */
+  wholeLines?: boolean | number;
+  /** Its style's line height is already spaced from the size its letters draw at, so it is drawn as given (sc-145604). */
+  lineAsDrawn?: boolean;
   ref?: Ref<TextHandle> | undefined;
 }
 
@@ -43,31 +50,45 @@ export function Text({
   size = 16,
   muted = false,
   family = 'sans',
+  wholeLines = false,
+  lineAsDrawn = false,
   style,
   maxFontSizeMultiplier,
   ...rest
 }: TextProps) {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width, height } = useWindowDimensions();
   const cap = useContext(TitleCap);
   const laidOut = useSyncExternalStore(subscribeTextLaidOut, textLayoutsAtNewScale);
+  const bold = useBoldText();
+  const multiplier =
+    cap == null ? maxFontSizeMultiplier : capUnderTitle(cap, size, maxFontSizeMultiplier);
+  const given = StyleSheet.flatten(style);
+  const lineHeight = textLineHeight(Platform.OS, fontScale, {
+    size,
+    multiplier,
+    wholeLines,
+    scales: rest.allowFontScaling !== false,
+    lineAsDrawn,
+    given,
+  });
 
   return (
     <RNText
       // Native measures text again when the text size changes, but lays out nothing around it: a new text is laid out from the root down.
       // JavaScript's next commit puts back the texts it last laid out, so on Android a text made before the root has the new scale keeps the old size; it is made again once the root has it.
-      key={`${fontScale}:${laidOut}`}
+      key={textRemountKey(Platform.OS, given, { fontScale, laidOut, width, height })}
       style={faced(
         [
           styles.base,
           { fontWeight: WEIGHTS[weight], fontSize: size },
           muted && styles.muted,
           style,
+          lineHeight != null && { lineHeight },
         ],
         family,
+        bold,
       )}
-      maxFontSizeMultiplier={
-        cap == null ? maxFontSizeMultiplier : capUnderTitle(cap, size, maxFontSizeMultiplier)
-      }
+      maxFontSizeMultiplier={multiplier}
       {...rest}
     />
   );

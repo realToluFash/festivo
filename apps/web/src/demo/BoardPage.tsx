@@ -5,6 +5,8 @@ import { Brand } from '../components/Brand.tsx';
 import { LanguageMenu } from '../components/LanguageMenu.tsx';
 import { AppleMark, GoogleMark } from '../components/ProviderSignIn.tsx';
 import { offButton } from '../offButton.ts';
+import { type LegalLang, legalPath, legalWords } from './legal.ts';
+import { continueWith, LINKED, type Provider, providerNames } from './providerOnly.ts';
 import { SAMPLE } from './rules.ts';
 
 /** The board's page: the lockup and the header's right end, the form's column, the footer, and the way back under it. */
@@ -57,19 +59,8 @@ export function BoardPage({
           {children}
         </section>
       </main>
-      <footer className="demo-page-footer">
-        <span>© 2026 Soirely</span>
-        <nav className="demo-page-links" aria-label="Legal and language">
-          <Link className="link-button demo-link" to="/demo/later?screen=terms">
-            Terms
-          </Link>
-          <Link className="link-button demo-link" to="/demo/later?screen=privacy">
-            Privacy
-          </Link>
-          {/* Choosing renames the button only: the demo's words stay English. */}
-          <LanguageMenu current={language} onChoose={setLanguage} />
-        </nav>
-      </footer>
+      {/* Choosing renames the button only: the demo's words stay English. */}
+      <PageFooter language={language} onChoose={setLanguage} />
       <div className="demo-way-in">
         {controls}
         <Link className="link-button" to="/demo">
@@ -80,7 +71,43 @@ export function BoardPage({
   );
 }
 
-function NewHere() {
+/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982); `refund` puts Refund policy after Privacy, on Pricing and the three policies, never on an account page (sc-201508). */
+export function PageFooter({
+  language,
+  onChoose,
+  shown = 'en',
+  refund = false,
+}: {
+  language: string;
+  onChoose: (code: string) => void;
+  /** The language the page's words are in, which the links keep. */
+  shown?: LegalLang;
+  refund?: boolean;
+}) {
+  const words = legalWords(shown);
+
+  return (
+    <footer className="demo-page-footer">
+      <span>© 2026 Soirely</span>
+      <nav className="demo-page-links" aria-label="Legal and language">
+        <Link className="link-button demo-link" to={legalPath('terms', shown)}>
+          {words.terms}
+        </Link>
+        <Link className="link-button demo-link" to={legalPath('privacy', shown)}>
+          {words.privacy}
+        </Link>
+        {refund && (
+          <Link className="link-button demo-link" to={legalPath('refund-policy', shown)}>
+            {words['refund-policy']}
+          </Link>
+        )}
+        <LanguageMenu current={language} onChoose={onChoose} />
+      </nav>
+    </footer>
+  );
+}
+
+export function NewHere() {
   return (
     <>
       <span>New to Soirely?</span>
@@ -122,27 +149,51 @@ export function Tick({ size = 14 }: { size?: number }) {
   );
 }
 
-export function Providers({ busy, onChoose }: { busy: boolean; onChoose: (name: string) => void }) {
+/** Google, then Apple, `only` the ones an account has linked, as the product's `ProviderSignIn only` draws them. Apple is white with its outline beside Google, or black in a column of its own (sc-94849). */
+export function Providers({
+  busy,
+  onChoose,
+  only = LINKED.both,
+  apple = 'white',
+  className = 'demo-providers',
+  buttonClassName = 'demo-wide',
+  label,
+}: {
+  busy: boolean;
+  onChoose: (name: string) => void;
+  only?: readonly Provider[];
+  apple?: 'white' | 'black';
+  className?: string;
+  buttonClassName?: string;
+  /** The button's words in another language than the demo's English. */
+  label?: (name: string) => string;
+}) {
   return (
-    <div className="demo-providers">
-      <button
-        className="button button-google demo-wide"
-        type="button"
-        {...offButton(busy, { dim: false })}
-        onClick={() => onChoose('Google')}
-      >
-        <GoogleMark />
-        <span>Continue with Google</span>
-      </button>
-      <button
-        className="button demo-apple demo-wide"
-        type="button"
-        {...offButton(busy, { dim: false })}
-        onClick={() => onChoose('Apple')}
-      >
-        <AppleMark onLight />
-        <span>Continue with Apple</span>
-      </button>
+    <div className={className}>
+      {only.includes('google') && (
+        <button
+          className={`button button-google ${buttonClassName}`}
+          type="button"
+          aria-busy={busy || undefined}
+          {...offButton(busy, { dim: false })}
+          onClick={() => onChoose(providerNames(['google']))}
+        >
+          <GoogleMark />
+          <span>{label?.('Google') ?? continueWith('google')}</span>
+        </button>
+      )}
+      {only.includes('apple') && (
+        <button
+          className={`button ${apple === 'white' ? 'demo-apple' : 'button-apple'} ${buttonClassName}`}
+          type="button"
+          aria-busy={busy || undefined}
+          {...offButton(busy, { dim: false })}
+          onClick={() => onChoose(providerNames(['apple']))}
+        >
+          <AppleMark onLight={apple === 'white'} />
+          <span>{label?.('Apple') ?? continueWith('apple')}</span>
+        </button>
+      )}
     </div>
   );
 }

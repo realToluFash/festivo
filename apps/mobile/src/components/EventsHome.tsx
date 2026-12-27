@@ -1,64 +1,84 @@
 import type { ListedEvent } from '@soirely/api-client';
 import {
-  EVENTS_TABS,
-  type EventPhase,
+  type Choice,
+  type EventsFilters,
   type EventsTab,
+  type GuestTile,
   eventsHome,
-  howSoonPhrase,
-  nextStep,
+  eventsOfTile,
+  guestTilesOf,
+  numberFormat,
   shownPhase,
+  tileNoneOf,
 } from '@soirely/domain';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useContext, useState } from 'react';
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { dateLocale, useShownLanguage } from '../i18n/index.ts';
-import { eventDatesWords, nextStepWords, summaryWords } from '../kit/eventsHome.ts';
+import { dateLocale } from '../i18n/index.ts';
+import type { HomeLoad } from '../eventsRead.ts';
+import { summaryWords } from '../kit/eventsHome.ts';
+import {
+  type CardStep,
+  type StepAction,
+  type Shown,
+  howSoon,
+  listEventOf,
+  rowLine,
+  rowTag,
+  shownEvent,
+} from '../kit/eventsList.ts';
 import { useServerNow } from '../kit/serverNow.ts';
+import { TILE, TILES_GAP, tileRoom, tileWidth, tilesStacked } from '../layout/guestTilesFit.ts';
+import { atAccessibilitySizes, lineStart } from '../layout/textSize.ts';
 import { type LayoutKind } from '../layout/useLayout.ts';
-import { type WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { tracking } from '../theme/tracking.ts';
-import { SecondaryButton } from './Buttons.tsx';
-import { EventCardGrid } from './EventCardGrid.tsx';
-import { EventState } from './Events.tsx';
+import { EventCard } from './EventCard.tsx';
+import { EventGuestLine } from './EventGuestLine.tsx';
+import { EventThumb } from './EventThumb.tsx';
+import { Glyph } from './Glyph.tsx';
+import { Text, TitleCap } from './Text.tsx';
+import { CappedWholeWords, useDrawnWidths } from './Title.tsx';
+import {
+  EmptyNote,
+  EventsEmptyTab,
+  EventsSummaryLine,
+  EventsTabs,
+  Said,
+  SaidLine,
+} from './EventsList.tsx';
+import { EventsResults } from './EventsSearch.tsx';
 import { Notice } from './Notice.tsx';
-import { Placeholder } from './Placeholder.tsx';
-import { ReadOut } from './ReadOut.tsx';
-import { Text } from './Text.tsx';
+import { Row, RowList, TextAction } from './SummaryRows.tsx';
 
-const TAB_WORD: Record<EventsTab, string> = {
-  upcoming: 'eventsScreen.tabUpcoming',
-  drafts: 'eventsScreen.tabDrafts',
-  past: 'eventsScreen.tabPast',
-};
-
-const EMPTY: Record<EventsTab, { title: string; line: string }> = {
-  upcoming: { title: 'eventsScreen.emptyUpcomingTitle', line: 'eventsScreen.emptyUpcoming' },
-  drafts: { title: 'eventsScreen.emptyDraftsTitle', line: 'eventsScreen.emptyDrafts' },
-  past: { title: 'eventsScreen.emptyPastTitle', line: 'eventsScreen.emptyPast' },
-};
-
-const PLACEHOLDER_TILES = [
-  'eventsScreen.tileGuestsInvited',
-  'eventsScreen.tileRepliesIn',
-  'eventsScreen.tileNeedAttention',
-] as const;
-
-const NOW_FIGURES = ['eventsScreen.arrived', 'eventsScreen.course'] as const;
-
-export interface HomeLoad {
-  unfinished: ListedEvent[];
-  past: ListedEvent[];
-  pastTotal: number;
-  pastPages: number;
-  at: Date;
-}
-
-/** Events' summary and its tabs group the events in one place (sc-22103). */
+/** Each tab's events as Events draws them: Upcoming holds what is happening now first (sc-22103). */
 function useEventsHome(load: HomeLoad) {
   const now = useServerNow();
+  const grouped = eventsHome(load, now, dateLocale());
+  const shown = (events: readonly ListedEvent[]) =>
+    events.map((event) => shownEvent(listEventOf(event), shownPhase(event, load.at, now)));
 
-  return { grouped: eventsHome(load, now, dateLocale()), now };
+  return {
+    now,
+    grouped,
+    counted: shown(load.unfinished),
+    tabs: {
+      upcoming: shown([...grouped.happeningNow, ...grouped.upcoming]),
+      drafts: shown(grouped.drafts),
+      past: shown(grouped.past),
+    } satisfies Record<EventsTab, Shown[]>,
+  };
+}
+
+function eventTestID(event: Shown) {
+  return event.phase === 'happening_now' ? `events.now.${event.id}` : `events.row.${event.id}`;
 }
 
 /** The line under Events' title: only the counts that are not 0, and none on a first visit (sc-22103). */
@@ -74,23 +94,268 @@ export function EventsSummary({ load }: { load: HomeLoad }) {
     t,
   );
 
-  return summary == null ? null : (
-    <Text size={tokens.typeBodyPhone.size} muted testID="events.summary">
-      {summary}
-    </Text>
+  return summary == null ? null : <EventsSummaryLine words={summary} />;
+}
+
+const TILE_WORDS: Record<GuestTile, { name: string; reads: string; shown: string }> = {
+  invited: {
+    name: 'eventsScreen.tileInvited',
+    reads: 'eventsScreen.tileInvitedReads',
+    shown: 'eventsScreen.tileInvitedShown',
+  },
+  replied: {
+    name: 'eventsScreen.tileReplied',
+    reads: 'eventsScreen.tileRepliedReads',
+    shown: 'eventsScreen.tileRepliedShown',
+  },
+};
+
+/** Why a chosen tile shows no event (sc-124053). */
+const TILE_NONE: Record<GuestTile, { title: string; line: string }> = {
+  invited: {
+    title: 'eventsScreen.tileNoneInvitedTitle',
+    line: 'eventsScreen.tileNoneInvitedLine',
+  },
+  replied: {
+    title: 'eventsScreen.tileNoneRepliedTitle',
+    line: 'eventsScreen.tileNoneRepliedLine',
+  },
+};
+
+/** Events' two tiles (sc-23284): the organisation's counted events, whatever the tab, search or filter; each a toggle that narrows Events to the events it counts. */
+export function EventsGuestTiles({
+  load,
+  chosen,
+  onTile,
+}: {
+  load: HomeLoad;
+  chosen: GuestTile | null;
+  onTile: (tile: GuestTile) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { counted } = useEventsHome(load);
+  if (!counted.some((event) => event.guests != null)) return null;
+
+  const tiles = guestTilesOf(counted);
+  const figure = numberFormat(i18n.language);
+  const shown: readonly ShownTile[] = [
+    {
+      id: 'invited',
+      name: t(TILE_WORDS.invited.name),
+      figure: figure.format(tiles.invited),
+      line: t('guestList.countComing', { count: tiles.coming }),
+    },
+    {
+      id: 'replied',
+      name: t(TILE_WORDS.replied.name),
+      figure: figure.format(tiles.replied),
+      line: t('guestList.havent', { count: tiles.notReplied }),
+    },
+  ];
+
+  return <GuestTiles shown={shown} chosen={chosen} onTile={onTile} />;
+}
+
+interface ShownTile {
+  id: GuestTile;
+  name: string;
+  figure: string;
+  line: string;
+}
+
+/** sc-131078: from the accessibility sizes, once a word in either tile would not fit whole side by side, both stand one above the other at the page's width, and a word still too wide steps its own label down. */
+function GuestTiles({
+  shown,
+  chosen,
+  onTile,
+}: {
+  shown: readonly ShownTile[];
+  chosen: GuestTile | null;
+  onTile: (tile: GuestTile) => void;
+}) {
+  const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const cap = useContext(TitleCap) ?? Infinity;
+  const grown = atAccessibilitySizes(fontScale);
+  const [room, setRoom] = useState(0);
+  const names = useDrawnWidths(
+    shown.map((one) => one.name),
+    TILE.name,
+    lineStart(TILE.name, fontScale, cap, Infinity),
+    { weight: 'semibold' },
+  );
+  const lines = useDrawnWidths(
+    shown.map((one) => one.line),
+    TILE.line,
+    lineStart(TILE.line, fontScale, cap, Infinity),
+    { weight: 'medium', style: styles.figures },
+  );
+  const figures = useDrawnWidths(
+    shown.map((one) => one.figure),
+    TILE.figure,
+    lineStart(TILE.figure, fontScale, cap, Infinity),
+    { weight: 'bold', style: styles.figures },
+  );
+  const ready = !grown || (room > 0 && names.ready && lines.ready && figures.ready);
+  const stacked =
+    grown &&
+    ready &&
+    tilesStacked(
+      fontScale,
+      room,
+      shown.map((one) => ({
+        name: names.widest(one.name),
+        line: lines.widest(one.line),
+        figure: figures.widest(one.figure),
+      })),
+    );
+  const inTile = tileRoom(tileWidth(room, stacked));
+
+  return (
+    <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      {grown && (
+        <>
+          {names.measure}
+          {lines.measure}
+          {figures.measure}
+        </>
+      )}
+      <View
+        style={[styles.tiles, stacked && styles.tilesStacked, !ready && styles.waiting]}
+        testID="events.guests"
+      >
+        {shown.map((one) => {
+          const on = chosen === one.id;
+
+          return (
+            <Pressable
+              key={one.id}
+              style={({ pressed }) => [
+                styles.tile,
+                stacked && styles.tileWhole,
+                on && styles.tileOn,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => onTile(one.id)}
+              accessibilityRole="togglebutton"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={t(TILE_WORDS[one.id].reads, {
+                figure: one.figure,
+                line: one.line,
+              })}
+              testID={`events.guests.${one.id}`}
+            >
+              <View style={styles.tileName}>
+                <TileWords
+                  grown={grown}
+                  size={TILE.name}
+                  room={inTile.name}
+                  weight="semibold"
+                  style={[styles.secondary, styles.grow]}
+                >
+                  {one.name}
+                </TileWords>
+                {/* Drawn unseen until chosen, so choosing a tile never moves a word of its name. */}
+                <View
+                  style={!on && styles.tickKept}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID={on ? `events.guests.${one.id}.tick` : undefined}
+                >
+                  <Glyph name="tick" size={TILE.tick} ink={tokens.colorAccentText} weight={2.6} />
+                </View>
+              </View>
+              <TileWords
+                grown={grown}
+                size={TILE.figure}
+                room={inTile.inside}
+                weight="bold"
+                line={FIGURE_LINE}
+                style={styles.figures}
+                mainLine={styles.tileFigure}
+              >
+                {one.figure}
+              </TileWords>
+              <TileWords
+                grown={grown}
+                size={TILE.line}
+                room={inTile.inside}
+                weight="medium"
+                line={TILE_LINE}
+                style={[styles.secondary, styles.figures]}
+                mainLine={styles.tileLine}
+              >
+                {one.line}
+              </TileWords>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
-/** Events, [fd]'s `EventsHome-fd` (sc-22103): the tiles, Happening now on every tab, the tabs, the cards and the footer. */
+const FIGURE_LINE = 1.15;
+const TILE_LINE = 1.45;
+
+/** A tile's label: main's text below the accessibility sizes; from them on, stepped down alone rather than break a word in its `room`, never under main's size. */
+function TileWords({
+  grown,
+  size,
+  room,
+  weight,
+  line,
+  style,
+  mainLine,
+  children,
+}: {
+  grown: boolean;
+  size: number;
+  room: number;
+  weight: 'medium' | 'semibold' | 'bold';
+  line?: number;
+  style: StyleProp<TextStyle>;
+  /** Main's fixed line height, which a stepped-down label leaves for one whole at its drawn size. */
+  mainLine?: StyleProp<TextStyle>;
+  children: string;
+}) {
+  if (!grown) {
+    return (
+      <Text size={size} weight={weight} style={[style, mainLine]}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <CappedWholeWords
+      size={size}
+      weight={weight}
+      room={room}
+      breakAfterHyphens
+      line={line}
+      style={style}
+    >
+      {children}
+    </CappedWholeWords>
+  );
+}
+
+/** Events as its demo draws it (sc-30413): the tabs, the soonest event as the card, then its rows; Past ten at a time. */
 export function EventsHome({
   kind,
   load,
   tab,
   onTab,
   onOpen,
+  onFigure,
+  takes,
+  onStep,
   more,
   shown,
   onShowMore,
+  tile,
+  onClearTile,
 }: {
   kind: LayoutKind;
   load: HomeLoad;
@@ -98,108 +363,112 @@ export function EventsHome({
   onTab: (tab: EventsTab) => void;
   /** Opened from Happening now, Back returns to the tab that was showing. */
   onOpen: (id: string, fromHappeningNow: boolean) => void;
+  /** A figure on an event's guest line, opening its Guests on that choice (sc-3786). */
+  onFigure: (id: string, filter: Choice) => void;
+  /** Whether the card's step is offered, by the event's own permissions as its page reads them (sc-108830). */
+  takes: (id: string, action: StepAction) => boolean;
+  onStep: (event: Shown, step: Extract<CardStep, { kind: 'button' }>) => void;
   more: 'idle' | 'loading' | 'failed';
   shown: string | null;
   onShowMore: () => void;
+  /** The chosen tile, whose events show in the tabs' place (sc-23284). */
+  tile: GuestTile | null;
+  onClearTile: () => void;
 }) {
   const { t } = useTranslation();
-  const { grouped, now } = useEventsHome(load);
+  const locale = dateLocale();
+  const { grouped, tabs, counted, now } = useEventsHome(load);
+  const wide = kind !== 'phone';
   const counts: Record<EventsTab, number> = {
-    upcoming: grouped.upcoming.length,
-    drafts: grouped.drafts.length,
+    upcoming: tabs.upcoming.length,
+    drafts: tabs.drafts.length,
     past: grouped.pastCount,
   };
-  const events =
-    tab === 'upcoming' ? grouped.upcoming : tab === 'drafts' ? grouped.drafts : grouped.past;
-  const phone = kind === 'phone';
+  const events = tabs[tab];
+  const card = tab === 'past' ? null : (events[0] ?? null);
+  const rows = tab === 'past' ? events : events.slice(1);
+  const open = (event: Shown) => onOpen(event.id, event.phase === 'happening_now');
+  const row = (event: Shown) => ({
+    key: event.id,
+    inset: 60,
+    row: (
+      <View>
+        <Row
+          title={event.name}
+          line={rowLine(event, now, locale, t)}
+          lead={<EventThumb event={event} />}
+          tag={rowTag(event, false, t)}
+          value={wide ? (howSoon(event, now, t) ?? undefined) : undefined}
+          opens
+          onPress={() => open(event)}
+          testID={eventTestID(event)}
+        />
+        <EventGuestLine event={event} inset={60} onOpen={(filter) => onFigure(event.id, filter)} />
+      </View>
+    ),
+  });
+
+  if (tile != null) {
+    const tileEvents = eventsOfTile(tile, tabs.upcoming);
+    const tiles = guestTilesOf(counted);
+    const none = tileNoneOf(tile, tileEvents.length, tiles.invited);
+
+    return (
+      <View style={styles.blocks}>
+        <View style={styles.tileShown}>
+          <Text
+            size={14}
+            weight="medium"
+            style={[styles.secondary, styles.figures, styles.grow]}
+            testID="events.guests.shown"
+          >
+            {t(TILE_WORDS[tile].shown, {
+              shown: tileEvents.length,
+              total: tiles.events,
+            })}
+          </Text>
+          <TextAction
+            label={t('eventsScreen.tileClear')}
+            onPress={onClearTile}
+            testID="events.guests.clear"
+          />
+        </View>
+        {none != null ? (
+          <EmptyNote
+            title={t(TILE_NONE[none].title)}
+            line={t(TILE_NONE[none].line)}
+            testID="events.guests.none"
+          />
+        ) : (
+          <RowList items={tileEvents.map(row)} />
+        )}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.stack}>
-      <View style={styles.tiles}>
-        <View
-          style={[styles.tile, phone && styles.tileHalf]}
-          accessible
-          accessibilityLabel={`${t('eventsScreen.tileUpcoming')}, ${counts.upcoming}`}
-          testID="events.tile.upcoming"
-        >
-          <Text size={tokens.typeLabel.size} weight="semibold" muted style={styles.caps}>
-            {t('eventsScreen.tileUpcoming')}
-          </Text>
-          <Text
-            size={phone ? tokens.typeTitlePhone.size : tokens.typeNumberTile.size}
-            weight="bold"
-            style={styles.number}
-          >
-            {String(counts.upcoming)}
-          </Text>
+    <View style={styles.blocks}>
+      <EventsTabs tab={tab} counts={counts} onTab={onTab} />
+      {events.length === 0 && <EventsEmptyTab tab={tab} />}
+      {card != null && (
+        <View>
+          <EventCard
+            event={card}
+            now={now}
+            locale={locale}
+            wide={wide}
+            onOpen={() => open(card)}
+            takes={(action) => takes(card.id, action)}
+            onStep={(step) => onStep(card, step)}
+            testID="events.card"
+            openTestID={eventTestID(card)}
+          />
+          <EventGuestLine event={card} inset={0} onOpen={(filter) => onFigure(card.id, filter)} />
         </View>
-        {PLACEHOLDER_TILES.map((label) => (
-          <View key={label} style={[styles.tile, phone && styles.tileHalf]}>
-            <Placeholder label={t(label)} look="tile" />
-          </View>
-        ))}
-      </View>
-      {grouped.happeningNow.map((event) => (
-        <HappeningNow
-          key={event.id}
-          kind={kind}
-          event={event}
-          now={now}
-          onOpen={() => onOpen(event.id, true)}
-        />
-      ))}
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {EVENTS_TABS.map((one) => {
-          const selected = one === tab;
-
-          return (
-            <Pressable
-              key={one}
-              style={[styles.tab, selected && styles.tabSelected]}
-              onPress={() => onTab(one)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`${t(TAB_WORD[one])}, ${counts[one]}`}
-              testID={`events.tab.${one}`}
-            >
-              <Text size={tokens.typeBody.size} weight="semibold" muted={!selected}>
-                {t(TAB_WORD[one])}
-              </Text>
-              <Text size={tokens.typeSmall.size} weight="medium" muted style={styles.number}>
-                {String(counts[one])}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {events.length === 0 ? (
-        <View style={styles.empty}>
-          <Text size={tokens.typeRowTitle.size} weight="semibold" accessibilityRole="header">
-            {t(EMPTY[tab].title)}
-          </Text>
-          <Text size={tokens.typeBody.size} muted style={styles.centred}>
-            {t(EMPTY[tab].line)}
-          </Text>
-        </View>
-      ) : (
-        <EventCardGrid kind={kind}>
-          {(width) =>
-            events.map((event) => (
-              <Card
-                key={event.id}
-                kind={kind}
-                width={width}
-                event={event}
-                phase={shownPhase(event, load.at, now)}
-                now={now}
-                onOpen={() => onOpen(event.id, false)}
-              />
-            ))
-          }
-        </EventCardGrid>
       )}
+      {rows.length > 0 && <RowList items={rows.map(row)} />}
       {tab === 'past' && grouped.past.length < grouped.pastCount && (
-        <SecondaryButton
+        <TextAction
           label={more === 'loading' ? t('eventsScreen.showingMore') : t('eventsScreen.showMore')}
           onPress={more === 'loading' ? () => undefined : onShowMore}
           testID="events.past.more"
@@ -213,300 +482,112 @@ export function EventsHome({
           announce
         />
       )}
-      {tab === 'past' && shown != null && <ReadOut key={shown} words={shown} />}
+      {tab === 'past' && shown != null && <Said key={shown} words={shown} />}
       {counts[tab] > 0 && (
-        <Text size={tokens.typeSmall.size} muted testID="events.footer">
-          {t('eventsScreen.footer', { count: counts[tab] })}
-        </Text>
+        <SaidLine words={t('eventsScreen.footer', { count: counts[tab] })} testID="events.footer" />
       )}
     </View>
   );
 }
 
-/** [fd]'s card, one link with nothing else to press in it and no cover: the chip and the dates, the name with its type and place, Guests to come, then the next step (sc-22103). */
-function Card({
-  kind,
-  width,
-  event,
-  phase,
-  now,
-  onOpen,
-}: {
-  kind: LayoutKind;
-  width: number;
-  event: ListedEvent;
-  phase: EventPhase;
-  now: Date;
-  onOpen: () => void;
-}) {
-  const { t } = useTranslation();
-  const language = useShownLanguage();
-  const dates = eventDatesWords(event, dateLocale(), t);
-  const next = nextStepWords(nextStep(event, phase, now), t);
-  const phone = kind === 'phone';
-  const small = phone ? tokens.typeMeta.size : tokens.typeSmall.size;
-  const when = (
-    <>
-      <WithSoon
-        line={dates.days}
-        soon={howSoonPhrase(event, phase, now, language, (time) =>
-          t('eventsScreen.endsIn', { time }),
-        )}
-        size={small}
-        weight="medium"
-        align={phone ? 'start' : 'end'}
-      />
-      {dates.time != null && (
-        <Text size={small} weight="medium" muted>
-          {dates.time}
-        </Text>
-      )}
-    </>
-  );
-
-  return (
-    <Pressable
-      style={[styles.card, !phone && styles.cardTablet, { width }]}
-      onPress={onOpen}
-      accessibilityRole="button"
-      testID={`events.row.${event.id}`}
-    >
-      {phone ? (
-        <View style={styles.when}>
-          <EventState phase={phase} />
-          {when}
-        </View>
-      ) : (
-        <View style={styles.whenAcross}>
-          <EventState phase={phase} />
-          <View style={styles.whenRight}>{when}</View>
-        </View>
-      )}
-      <View style={styles.cardHead}>
-        <Text
-          size={phone ? tokens.typeRowTitle.size : tokens.typeTitleSection.size}
-          weight="semibold"
-        >
-          {event.name}
-        </Text>
-        <TypeAndPlace event={event} size={small} />
-      </View>
-      <Placeholder label={t('eventsScreen.columnGuests')} labelSize={small} look="figure" />
-      {next != null && (
-        <View style={styles.next}>
-          <Text size={small}>{next}</Text>
-        </View>
-      )}
-    </Pressable>
-  );
+export interface FoundLoad {
+  unfinished: ListedEvent[];
+  past: ListedEvent[];
+  at: Date;
 }
 
-/** [fd]'s Happening now: the chip, the dates and the time, the name, its figures to come, and Next up when there is one (sc-22103). */
-function HappeningNow({
+/** While something is searched or filtered: one set of results, Upcoming, Drafts and Past, each row saying its phase (sc-30302). */
+export function EventsFound({
   kind,
-  event,
-  now,
+  found,
+  typed,
+  filters,
   onOpen,
+  onFigure,
+  onClearSearch,
+  onClearFilters,
 }: {
   kind: LayoutKind;
-  event: ListedEvent;
-  now: Date;
-  onOpen: () => void;
+  found: FoundLoad;
+  typed: string;
+  filters: EventsFilters;
+  onOpen: (id: string, fromHappeningNow: boolean) => void;
+  onFigure: (id: string, filter: Choice) => void;
+  onClearSearch: () => void;
+  onClearFilters: () => void;
 }) {
   const { t } = useTranslation();
-  const language = useShownLanguage();
-  const dates = eventDatesWords(event, dateLocale(), t);
-  const step = nextStep(event, 'happening_now', now);
-  const phone = kind === 'phone';
-  const figures = NOW_FIGURES.slice(0, phone ? 1 : 2);
+  const locale = dateLocale();
+  const { tabs, now } = useEventsHome({ ...found, pastTotal: found.past.length, pastPages: 1 });
+  const wide = kind !== 'phone';
 
   return (
-    <Pressable
-      style={[styles.card, styles.now]}
-      onPress={onOpen}
-      accessibilityRole="button"
-      testID={`events.now.${event.id}`}
-    >
-      <View style={styles.when}>
-        <EventState phase="happening_now" />
-        <Text size={tokens.typeSmall.size} muted>
-          {dates.days}
-        </Text>
-        {dates.time != null && (
-          <WithSoon
-            line={dates.time}
-            soon={howSoonPhrase(event, 'happening_now', now, language, (time) =>
-              t('eventsScreen.endsIn', { time }),
-            )}
+    <EventsResults
+      typed={typed}
+      filters={filters}
+      locale={locale}
+      onClearSearch={onClearSearch}
+      onClearFilters={onClearFilters}
+      groups={(['upcoming', 'drafts', 'past'] as const).map((tab) => ({
+        tab,
+        count: tabs[tab].length,
+        rows: (
+          <RowList
+            items={tabs[tab].map((event) => ({
+              key: event.id,
+              inset: 60,
+              row: (
+                <View>
+                  <Row
+                    title={event.name}
+                    line={rowLine(event, now, locale, t)}
+                    lead={<EventThumb event={event} />}
+                    tag={rowTag(event, true, t)}
+                    value={wide ? (howSoon(event, now, t) ?? undefined) : undefined}
+                    opens
+                    onPress={() => onOpen(event.id, event.phase === 'happening_now')}
+                    testID={eventTestID(event)}
+                  />
+                  <EventGuestLine
+                    event={event}
+                    inset={60}
+                    onOpen={(filter) => onFigure(event.id, filter)}
+                  />
+                </View>
+              ),
+            }))}
           />
-        )}
-      </View>
-      <View style={styles.cardHead}>
-        <Text size={phone ? tokens.typeBodyGuest.size : tokens.typeTitleDialog.size} weight="bold">
-          {event.name}
-        </Text>
-        <TypeAndPlace event={event} size={tokens.typeSmall.size} />
-      </View>
-      <View style={styles.figures}>
-        {figures.map((label) => (
-          <Placeholder key={label} label={t(label)} look="figure" />
-        ))}
-      </View>
-      {step?.kind === 'nextUp' && (
-        <View style={styles.next}>
-          <Text size={tokens.typeSmall.size}>
-            {t('eventsScreen.nextUp', { title: step.milestone.title })}
-          </Text>
-        </View>
-      )}
-    </Pressable>
+        ),
+      }))}
+    />
   );
 }
-
-/** The phrase goes to the next line whole rather than split, and the separator stays where the line before ends. */
-function WithSoon({
-  line,
-  soon,
-  size = tokens.typeSmall.size,
-  weight = 'regular',
-  align = 'start',
-}: {
-  line: string;
-  soon: string | null;
-  size?: number;
-  weight?: WeightName;
-  align?: 'start' | 'end';
-}) {
-  const { t } = useTranslation();
-
-  if (soon == null) {
-    return (
-      <Text size={size} weight={weight} muted>
-        {line}
-      </Text>
-    );
-  }
-
-  return (
-    <View style={[styles.withSoon, align === 'end' && styles.withSoonEnd]}>
-      <Text size={size} weight={weight} muted>
-        {t('eventsScreen.thenSoon', { when: line })}
-      </Text>
-      <Text size={size} weight={weight} muted>
-        {soon}
-      </Text>
-    </View>
-  );
-}
-
-function TypeAndPlace({ event, size }: { event: ListedEvent; size: number }) {
-  const { t } = useTranslation();
-  const place = event.venue?.name ?? event.venue?.address?.formatted ?? null;
-  const type = t(`eventTypes.${event.type}`);
-
-  return (
-    <Text size={size} muted>
-      {place == null ? type : t('eventsScreen.typeAndPlace', { type, place })}
-    </Text>
-  );
-}
-
-const LIFT = {
-  shadowColor: tokens.colorInk,
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 1,
-} as const;
 
 const styles = StyleSheet.create({
-  stack: { gap: 14 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
+  blocks: { gap: 18 },
+  grow: { flex: 1, minWidth: 0 },
+  secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: 0.6 },
+  tiles: { flexDirection: 'row', gap: TILES_GAP },
+  tilesStacked: { flexDirection: 'column' },
+  tileWhole: { flex: 0 },
+  tickKept: { opacity: 0 },
+  waiting: { opacity: 0 },
   tile: {
-    flexGrow: 1,
-    flexBasis: 0,
-    minWidth: 140,
-    gap: tokens.spaceXs,
-    padding: tokens.spaceXl,
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  tileHalf: { flexBasis: '40%', padding: 14 },
-  caps: { textTransform: 'uppercase', letterSpacing: tracking(tokens.typeLabel) },
-  number: { fontVariant: ['tabular-nums'] },
-  card: {
-    gap: tokens.spaceSm,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    ...LIFT,
-  },
-  cardTablet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
-  now: { paddingVertical: 14, paddingHorizontal: tokens.spaceXl },
-  when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXxs },
-  whenAcross: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: tokens.spaceXs,
-  },
-  whenRight: { flexShrink: 1, alignItems: 'flex-end', gap: tokens.spaceHair },
-  tabs: {
-    flexDirection: 'row',
+    flex: 1,
+    minWidth: 0,
     gap: tokens.spaceHair,
-    padding: 3,
-    borderRadius: tokens.radiusPill,
-    backgroundColor: tokens.colorBorder,
-  },
-  tab: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 5,
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: tokens.spaceXs,
-    paddingVertical: tokens.spaceXxs,
-    borderRadius: tokens.radiusPill,
-  },
-  tabSelected: {
-    backgroundColor: tokens.colorCard,
-    shadowColor: tokens.colorInk,
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  empty: {
-    alignItems: 'center',
-    gap: tokens.spaceXs,
-    paddingVertical: tokens.space5xl,
-    paddingHorizontal: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorBorder,
-    borderRadius: tokens.radiusCardLarge,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
   },
-  centred: { textAlign: 'center' },
-  cardHead: { gap: tokens.spaceHair, alignSelf: 'stretch' },
-  next: {
-    alignSelf: 'stretch',
-    paddingTop: tokens.spaceSm,
-    borderTopWidth: 1,
-    borderTopColor: tokens.colorInsetBorder,
-  },
-  withSoon: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXs },
-  withSoonEnd: { justifyContent: 'flex-end' },
-  figures: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: tokens.spaceXl,
-    rowGap: tokens.spaceXxs,
-  },
+  tileOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  tileFigure: { lineHeight: TILE.figure * FIGURE_LINE },
+  tileLine: { lineHeight: TILE.line * TILE_LINE },
+  tileShown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
 });

@@ -5,13 +5,13 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EVENT_C}
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLive'
+      id: 'events.card.step'
     timeout: 30000
 - tapOn:
-    id: 'events.makeLive'
+    id: 'events.card.step'
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLiveHost'
+      id: 'events.makeLive.host'
     timeout: 10000
 - inputText: 'Typed Name'
 - extendedWaitUntil:
@@ -21,7 +21,7 @@ appId: host.exp.Exponent
     optional: true
 - takeScreenshot: before
 - tapOn:
-    id: 'events.makeLiveYes'
+    id: 'events.makeLive.confirm'
 - extendedWaitUntil:
     visible:
       id: 'sc22143.never'

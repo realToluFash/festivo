@@ -1,0 +1,12 @@
+# sc-162335 (qa8): a live event's page › Delete event…, its name typed, left for a TalkBack double-tap on Delete. Vars: EV, NAME.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- scrollUntilVisible:
+    { element: { id: 'events.delete' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'events.delete' }
+- extendedWaitUntil: { visible: { id: 'events.deleteName' }, timeout: 15000 }
+- tapOn: { id: 'events.deleteName' }
+- inputText: ${NAME}
+- assertVisible: { id: 'events.deleteGo', enabled: true }
+- takeScreenshot: delete-typed

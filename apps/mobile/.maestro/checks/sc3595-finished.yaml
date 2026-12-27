@@ -9,10 +9,10 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${FINISHED_ID}
 - extendedWaitUntil:
     visible:
-      id: 'events.page.edit'
+      id: 'events.details.name'
     timeout: 30000
 - tapOn:
-    id: 'events.page.edit'
+    id: 'events.details.name'
 - extendedWaitUntil:
     visible:
       id: 'eventForm.name'
@@ -23,15 +23,15 @@ appId: host.exp.Exponent
     direction: DOWN
 - takeScreenshot: over
 - tapOn:
-    id: 'eventForm.start.date'
+    id: 'eventForm.startDate'
 - waitForAnimationToEnd
 - takeScreenshot: start-tapped
 - scrollUntilVisible:
     element:
-      id: 'eventForm.venueName'
+      id: 'eventForm.venue.name'
     direction: DOWN
 - tapOn:
-    id: 'eventForm.venueName'
+    id: 'eventForm.venue.name'
 - inputText: Eko Hotel
 - takeScreenshot: keyboard-venue
 - hideKeyboard

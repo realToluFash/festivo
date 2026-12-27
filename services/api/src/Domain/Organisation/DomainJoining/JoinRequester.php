@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\DomainJoining;
 
 use App\Audit\Auditor;
+use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\Membership;
@@ -28,6 +29,7 @@ final readonly class JoinRequester
     public function __construct(
         private JoinOfferFinder $joinOfferFinder,
         private MembershipMachine $membershipMachine,
+        private ManagedAccounts $managedAccounts,
         private JoinOfferDismissalRepository $joinOfferDismissalRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -38,10 +40,18 @@ final readonly class JoinRequester
 
     public function ask(User $user, Organisation $organisation): Membership
     {
+        $this->managedAccounts->refuseUnlessHome($user, $organisation, MembershipChannel::Domain->value);
+
         if (!$this->joinOfferFinder->isOffered($user, $organisation)) {
             throw new ApiException(ErrorCode::JoinOfferUnavailable, $this->translator->trans('domain_joining.unavailable'));
         }
 
+        return $this->askAs($user, $organisation);
+    }
+
+    /** A first sign-in through the organisation's own provider (sc-610): it asks whatever domain joining offers. */
+    public function askAs(User $user, Organisation $organisation): Membership
+    {
         $membership = $this->membershipMachine->ask($organisation, $user, MembershipChannel::Domain);
         $this->auditor->record('domain_join.asked', self::SUBJECT, $membership->getId(), Actor::User, $user->getId(), $user->getName(), [
             'organisation' => [null, $organisation->getId()->toRfc4122()],

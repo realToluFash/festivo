@@ -1,9 +1,12 @@
 import { firstDayOfWeek, weekdayNames } from '@soirely/domain';
-import { describe, expect, it } from 'vitest';
+import { init, t } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { CLOCKS, REUNION, meshFor } from '../events/EventsSample.ts';
+import en from '../../i18n/locales/en.json';
+import { CLOCKS, READER_ZONE, REUNION } from '../events/EventsSample.ts';
+import { type Item, rowWhen as productRowWhen } from '../../kit/calendar.ts';
+import { meshFor } from '../../kit/today.ts';
 import {
-  type Item,
   PHONE_WEEK,
   WIDE_WEEK,
   agendaMonth,
@@ -17,6 +20,7 @@ import {
   emptyMonth,
   firstNamed,
   itemHref,
+  opensApp,
   pinnedOf,
   piecesOf,
   rowWhen,
@@ -28,6 +32,14 @@ import {
   weeksAround,
 } from './CalendarModel.ts';
 
+beforeAll(() =>
+  init({
+    resources: { en: { translation: en } },
+    lng: 'en',
+    interpolation: { escapeValue: false },
+  }),
+);
+
 const NOVEMBER = { year: 2026, month: 11 };
 const now = new Date(CLOCKS.reader);
 const events = calendarEvents(sampleOf(null), now);
@@ -36,6 +48,8 @@ const sunday = weeksAround(NOVEMBER, 0, all);
 
 function title(item: Item | null): string | null {
   if (item == null) return null;
+
+  if (item.kind === 'consultation') return item.consultation.clientName;
 
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }
@@ -161,6 +175,9 @@ describe('each date on its event’s own day', () => {
     expect(ireti == null ? null : rowWhen(ireti, 'en-US')).toBe(
       '19:00 · Fri, Nov 13 to Sat, Nov 14',
     );
+    expect(
+      ireti == null ? null : productRowWhen(ireti, 'en-US', READER_ZONE, new Date('2025-06-01'), t),
+    ).toBe('19:00 · Fri, Nov 13, 2026 to Sat, Nov 14, 2026');
     expect(gala == null ? null : rowWhen(gala, 'en-US')).toBe('19:30 Europe/Madrid');
   });
 });
@@ -241,5 +258,16 @@ describe('the states', () => {
     });
     expect(startOf(null, '2026-11-03')).toMatchObject({ view: null, at: null, show: 'all' });
     expect(sampleOf('none')).toEqual([]);
+  });
+
+  it('opens the loaded panel for the calendar app that is not there (sc-189255)', () => {
+    expect(calendarStateOf('subscribeNoApp')).toBe('subscribeNoApp');
+    expect(startOf('subscribeNoApp', '2026-11-03')).toMatchObject({
+      feed: 'panel',
+      load: 'loaded',
+    });
+    expect(opensApp('subscribeNoApp')).toBe(false);
+    expect(opensApp('subscribe')).toBe(true);
+    expect(opensApp(null)).toBe(true);
   });
 });

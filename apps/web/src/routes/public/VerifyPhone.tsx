@@ -1,18 +1,18 @@
 import {
   type Account,
-  ApiError,
   ApiUnreachableError,
-  type PhoneCodeRoute,
   phoneAwaitingCode,
   primaryEmailAddress,
 } from '@soirely/api-client';
-import { cleanCode, codeProblem, codeWording, formatPhone } from '@soirely/domain';
-import { type FormEvent, useEffect, useState } from 'react';
+import { cleanCode, codeDigits, codeProblem, formatPhone } from '@soirely/domain';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
+import { noTextWords, verifyWords } from '../../accountPage.ts';
 import { api } from '../../api.ts';
-import { type CodeStatus, codeRefusal, openingStatus, selectCode } from '../../codeScreen.ts';
+import { apiCodeSource, useCodeCheck } from '../../codeCheck.ts';
+import { selectCode } from '../../codeScreen.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import {
   BackToAccount,
@@ -23,11 +23,12 @@ import { ResendLine, SignedInAs, StepLine, Tick } from '../../components/Onboard
 import { PendingPage } from '../../components/Pending.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
-import { refreshAccount } from '../../session.ts';
-import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
+import { finishWithoutPhone } from '../../finishWithoutPhone.ts';
+import { refreshAccount, useSessionState } from '../../session.ts';
+import { useFocusOnceShown, useFocusWhenGone, useStepFocus } from '../../stepFocus.ts';
 import { FieldError } from '../../components/FieldError.tsx';
+import { PasteCode } from '../../components/PasteCode.tsx';
 import { focusWhereSent } from '../../offField.ts';
-import { useResendCountdown } from '../../resendCountdown.ts';
 import { useSignOut } from '../../signOut.ts';
 
 /** "Check your messages": the code texted to the primary phone, under email's rules and with its parts. */
@@ -41,25 +42,19 @@ export function VerifyPhone() {
   const [account, setAccount] = useState<Account | 'none' | 'unreachable' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { signOut, unreached } = useSignOut(() => navigate('/sign-in'));
-  const [status, setStatus] = useState<CodeStatus>({ kind: 'entering' });
-  const resending = useResendCountdown({
-    resend: 'verifyPhone.resend',
-    resendIn: 'verifyPhone.resendIn',
-  });
-  const { begin } = resending;
-  const [codeError, setCodeError] = useState<string | null>(null);
-  const [route, setRoute] = useState<PhoneCodeRoute | null>(null);
-  const [textingFailed, setTextingFailed] = useState(false);
-  // From the verify answer, never the list read before it: the server decides (sc-2244).
-  const [madePrimary, setMadePrimary] = useState<boolean | null>(null);
+  const session = useSessionState();
+  // A try again after the API was out of reach opens the code check afresh, with a new source.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => apiCodeSource('phone', alternative), [alternative, attempt]);
+  const check = useCodeCheck('phone', source);
+  const { status, resending, wording } = check;
+  const [codeError, setCodeError] = useState<'blank' | 'short' | null>(null);
   const [doneHeading, arriveAtDone] = useStepFocus();
   const [bannerTitle, arriveAtBanner] = useStepFocus<HTMLParagraphElement>();
   const [failedNotice, arriveAtFailed] = useStepFocus<HTMLDivElement>();
   const [answered, setAnswered] = useState(false);
   const [textedLine, arriveAtTexted] = useStepFocus<HTMLParagraphElement>();
-  const [textedHere, setTextedHere] = useState(false);
   const land = useFocusOnceShown();
-  const wording = codeWording(route);
 
   useEffect(() => {
     let live = true;
@@ -73,40 +68,20 @@ export function VerifyPhone() {
         if (live) setAccount(error instanceof ApiUnreachableError ? 'unreachable' : 'none');
       });
 
-    api
-      .phoneOpening(alternative)
-      .then(({ cooldownSeconds, codeState, route: sent }) => {
-        if (!live) return;
-        begin(cooldownSeconds);
-        setRoute(sent);
-        setStatus((now) => openingStatus(now, codeState));
-      })
-      .catch(() => {});
-
     return () => {
       live = false;
     };
-  }, [alternative, begin, attempt]);
+  }, [attempt]);
 
-  // While the code is on WhatsApp, the server may hand it to SMS: the line follows within a few seconds.
-  useEffect(() => {
-    if (!wording.watch) return;
-
-    const watching = setInterval(() => {
-      api
-        .phoneOpening(alternative)
-        .then((opening) => setRoute(opening.route))
-        .catch(() => {});
-    }, 5000);
-
-    return () => clearInterval(watching);
-  }, [wording.watch, alternative]);
+  useFocusWhenGone(wording.offerText || !wording.fromWhatsApp, () =>
+    document.getElementById('code'),
+  );
 
   if (account === 'none') return <Navigate to="/sign-in" replace />;
   if (account === 'unreachable')
     return (
       <Unreachable
-        signedIn
+        signedIn={session.status === 'signedIn'}
         bare
         retry={{
           retrying: false,
@@ -137,13 +112,7 @@ export function VerifyPhone() {
     const problem = codeProblem(typed);
 
     if (problem != null) {
-      setCodeError(
-        problem === 'short'
-          ? t('verifyPhone.codeShort')
-          : wording.fromWhatsApp
-            ? t('verifyPhone.codeBlankWhatsApp')
-            : t('verifyPhone.codeBlank'),
-      );
+      setCodeError(problem);
       document.getElementById('code')?.focus();
       return;
     }
@@ -151,54 +120,41 @@ export function VerifyPhone() {
     const code = cleanCode(typed);
 
     setCodeError(null);
-    setStatus({ kind: 'verifying' });
     setAnswered(false);
     const landWhereSent = focusWhereSent();
+    const checked = await check.verify(code);
 
-    try {
-      setMadePrimary((await api.verifyPhone(code, alternative)).primary);
-      setStatus({ kind: 'verified' });
-      arriveAtDone();
-    } catch (error) {
-      const refusal = codeRefusal(error);
-      setStatus(refusal);
-      if (refusal.kind === 'expired' || refusal.kind === 'exhausted') {
-        setAnswered(true);
-        arriveAtBanner();
-      }
-      if (refusal.kind === 'wrong') {
-        landWhereSent('code');
-        selectCode();
-      }
+    if (checked == null) return;
+    if (checked.verified) return arriveAtDone();
+
+    const { refusal } = checked;
+    if (refusal.kind === 'expired' || refusal.kind === 'exhausted') {
+      setAnswered(true);
+      arriveAtBanner();
+    }
+    if (refusal.kind === 'wrong') {
+      landWhereSent('code');
+      selectCode();
     }
   }
 
-  const resend = (): Promise<void> => resending.once(() => sendOnce(false));
-  const resendInPlace = (): Promise<void> => resending.once(() => sendOnce(true));
+  async function resend(inPlace: boolean): Promise<void> {
+    const resent = await check.resend();
 
-  async function sendOnce(inPlace: boolean): Promise<void> {
-    try {
-      resending.countDown(await api.resendPhoneCode(alternative));
-      setStatus({ kind: 'entering' });
-      setAnswered(false);
-      if (inPlace) land(() => document.getElementById('code'));
-      setRoute((await api.phoneOpening(alternative)).route);
-    } catch (error) {
-      const seconds =
-        error instanceof ApiError ? Number(error.response?.headers.get('Retry-After')) : NaN;
-
-      if (Number.isFinite(seconds) && seconds > 0) {
-        resending.countDown(seconds);
-        setStatus({ kind: 'entering' });
-        setAnswered(false);
-        if (inPlace) land(() => document.getElementById('code'));
-        return;
-      }
-
-      setStatus({ kind: 'failed' });
+    if (resent == null) return;
+    if (resent === 'refused') {
+      document.getElementById('code')?.focus();
+      return;
+    }
+    if (resent === 'failed') {
+      check.fail();
       setAnswered(inPlace);
       if (inPlace) arriveAtFailed();
+      return;
     }
+
+    setAnswered(false);
+    if (inPlace) land(() => document.getElementById('code'));
   }
 
   async function carryOn(): Promise<void> {
@@ -206,39 +162,37 @@ export function VerifyPhone() {
     navigate('/app');
   }
 
-  // Saving the details with no number removes the phone, so the gate rests on the email again.
   async function withoutPhone(name: string): Promise<void> {
     try {
-      await api.completeProfile({ name });
-      await carryOn();
+      await finishWithoutPhone(name);
+      navigate('/app');
     } catch {
-      setStatus({ kind: 'failed' });
+      check.fail();
     }
   }
 
   async function textInstead(): Promise<void> {
-    setTextingFailed(false);
-
-    try {
-      await api.textPhoneCodeInstead(alternative);
-      setRoute('sms_chosen');
-      setTextedHere(true);
-      arriveAtTexted();
-    } catch {
-      setTextingFailed(true);
-    }
+    const answer = await check.textInstead();
+    if (answer === 'texted') arriveAtTexted();
+    if (answer === 'refused') document.getElementById('code')?.focus();
   }
 
   const entering = ['entering', 'verifying', 'wrong', 'failed'].includes(status.kind);
   const dead = status.kind === 'expired' || status.kind === 'exhausted';
-  const wrong = wording.fromWhatsApp ? t('verifyPhone.wrongWhatsApp') : t('verifyPhone.wrong');
-  const fieldError = codeError ?? (status.kind === 'wrong' ? wrong : null);
-  const line = {
-    whatsapp: t('verifyPhone.introWhatsApp', { number }),
-    fallback: t('verifyPhone.introFallback', { number }),
-    chosen: t('verifyPhone.introChosen', { number }),
-    texted: t('verifyPhone.intro', { number }),
-  }[wording.line];
+  const words = verifyWords(wording.line, number, t);
+  const fieldError =
+    codeError != null ? words[codeError] : status.kind === 'wrong' ? words.wrong : null;
+  const line = words.lead;
+  const refusedWords = noTextWords(
+    check.noText,
+    { spent: dead, undelivered: wording.undelivered },
+    t,
+  );
+  const refusal = (
+    <div className="code-refused" role="status">
+      {refusedWords != null && <FieldError id="code-refused" quiet message={refusedWords} />}
+    </div>
+  );
 
   return (
     <AuthPage
@@ -264,7 +218,7 @@ export function VerifyPhone() {
             <p>
               {alternative == null
                 ? t('verifyPhone.doneBody', { number })
-                : (madePrimary ?? phone.primary)
+                : (check.primary ?? phone.primary)
                   ? t('contacts.verifiedPrimaryPhone', { number })
                   : t('verifyPhone.doneBodyAlternative', { number })}
             </p>
@@ -283,13 +237,24 @@ export function VerifyPhone() {
             {onboarding && <StepLine step={2} />}
             <h1>{t('verifyPhone.title')}</h1>
             {/* One live element whose text changes, so a fallback is announced without moving focus. */}
-            <p
-              aria-live={textedHere ? 'off' : 'polite'}
-              ref={textedLine}
-              tabIndex={textedHere ? -1 : undefined}
-            >
-              {line}
-            </p>
+            {!wording.undelivered && (
+              <p
+                aria-live={check.texted ? 'off' : 'polite'}
+                ref={textedLine}
+                tabIndex={check.texted ? -1 : undefined}
+              >
+                {line}
+              </p>
+            )}
+            <div role="status">
+              {wording.undelivered && (
+                <FieldError
+                  id="code-undelivered"
+                  quiet
+                  message={t('verifyPhone.undelivered', { number })}
+                />
+              )}
+            </div>
             {dead && (
               <div className="auth-notice" role={answered ? undefined : 'alert'}>
                 <p
@@ -323,24 +288,23 @@ export function VerifyPhone() {
           </div>
 
           {dead && (
-            <button
-              className="button button-primary"
-              type="button"
-              onClick={() => void resendInPlace()}
-            >
-              {t('verifyPhone.resend')}
-            </button>
+            <>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={() => void resend(true)}
+              >
+                {t('verifyPhone.resend')}
+              </button>
+              {refusal}
+            </>
           )}
 
           {entering && (
             <>
               <form className="auth-form" noValidate onSubmit={(event) => void submit(event)}>
                 <div className={fieldError == null ? 'field' : 'field field-wrong'}>
-                  <label htmlFor="code">
-                    {wording.fromWhatsApp
-                      ? t('verifyPhone.codeLabelWhatsApp')
-                      : t('verifyPhone.codeLabel')}
-                  </label>
+                  <label htmlFor="code">{words.codeLabel}</label>
                   <input
                     className={
                       fieldError == null ? 'input code-field' : 'input code-field input-wrong'
@@ -354,10 +318,15 @@ export function VerifyPhone() {
                     spellCheck={false}
                     aria-invalid={fieldError != null}
                     aria-describedby={fieldError == null ? undefined : 'code-error'}
-                    onChange={() => setCodeError(null)}
+                    onChange={(event) => {
+                      event.target.value = codeDigits(event.target.value);
+                      check.typed(event.target.value);
+                      setCodeError(null);
+                    }}
                   />
                   {fieldError != null && <FieldError id="code-error" message={fieldError} />}
                 </div>
+                <PasteCode field="code" onFound={check.pasted} />
 
                 <button
                   className="button button-primary"
@@ -373,19 +342,20 @@ export function VerifyPhone() {
               <ResendLine
                 resending={resending}
                 note={t('verifyPhone.resendNote')}
-                onResend={() => void resend()}
+                onResend={() => void resend(false)}
               >
                 {wording.offerText && (
                   <button className="link-button" type="button" onClick={() => void textInstead()}>
                     {t('verifyPhone.textInstead')}
                   </button>
                 )}
-                {textingFailed && (
+                {check.textingFailed && (
                   <FieldError
                     id="text-instead-error"
                     message={t('verifyPhone.textInsteadFailed')}
                   />
                 )}
+                {refusal}
               </ResendLine>
             </>
           )}
@@ -393,14 +363,22 @@ export function VerifyPhone() {
           {alternative == null ? (
             <div className="auth-asides">
               <p className="auth-aside">
-                <span>{t('verifyPhone.wrongNumber')}</span>
-                <Link className="link-button" to={onboarding ? '/phone?from=onboarding' : '/phone'}>
-                  {t('verifyPhone.changeIt')}
+                <span>
+                  {t(wording.undelivered ? 'verifyPhone.haveAnother' : 'verifyPhone.wrongNumber')}
+                </span>
+                <Link
+                  className="link-button"
+                  to={onboarding ? '/phone?from=onboarding' : '/phone'}
+                  state={{ edits: wording.undelivered }}
+                >
+                  {t(wording.undelivered ? 'verifyPhone.useAnother' : 'verifyPhone.changeIt')}
                 </Link>
               </p>
               {onboarding && (
                 <p className="auth-aside">
-                  <span>{t('verifyPhone.cantGetTexts')}</span>
+                  <span>
+                    {t(wording.undelivered ? 'verifyPhone.noOther' : 'verifyPhone.cantGetTexts')}
+                  </span>
                   <button
                     className="link-button"
                     type="button"

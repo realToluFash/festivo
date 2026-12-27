@@ -5,11 +5,18 @@ appId: host.exp.Exponent
 ---
 - runFlow: return-home.yaml
 - tapOn:
-    id: 'home.switchOrganisation'
+    id: 'frame.organisation|home.switchOrganisation'
 - runFlow:
-    file: scroll-tap.yaml
-    env:
-      ID: switcher.${ORG}
+    when:
+      notVisible:
+        id: switcher.tile.${ORG}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: switcher.tile.${ORG}
+          timeout: 15000
+- tapOn:
+    id: switcher.tile.${ORG}
 - extendedWaitUntil:
     notVisible:
       id: 'switcher\..+'

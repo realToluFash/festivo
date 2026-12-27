@@ -1,20 +1,7 @@
-import {
-  PASSWORD_MINIMUM_LENGTH,
-  cleanCode,
-  codeProblem,
-  emailProblem,
-  meetsPasswordLength,
-} from '@soirely/domain';
-
-import {
-  ADD_WORDS,
-  CHANNEL_WORDS,
-  PROVE_WORDS,
-  VERIFY_WORDS,
-  WRONG_CODE,
-  WRONG_FACTOR,
-} from './account.ts';
+import { PROVE_WORDS, WRONG_CODE, WRONG_FACTOR } from './account.ts';
+import { writtenTime } from './clock.ts';
 import { SAMPLE } from './rules.ts';
+import { APP_ON, PASSKEYS, PASSKEY_RESULTS, type Passkey, TEN_PASSKEYS } from './passkeys.ts';
 import { type DemoLink, VIEWERS, type Viewer, settingsPath } from './settings.ts';
 
 export type Provider = 'Google' | 'Apple';
@@ -44,6 +31,12 @@ export interface SecurityPage {
   devices: readonly string[];
   providerRule: boolean;
   twoFactorRule: boolean;
+  factor: 'loaded' | 'loading' | 'failed';
+  /** The day the app was turned on (`TwoFactorFactor.activatedAt`), or none. */
+  app: Date | null;
+  passkeys: readonly Passkey[];
+  /** The browser has `PublicKeyCredential`: without it, no step offers a passkey. */
+  webauthn: boolean;
 }
 
 export const PROVIDERS: readonly Provider[] = ['Google', 'Apple'];
@@ -51,6 +44,7 @@ export const ORG = SAMPLE.organisation;
 export const PROOF_MINUTES = 5;
 export const CODES_MADE = 10;
 export const SEND_MS = 500;
+export const FACTOR_LOADING_MS = 8000;
 export const RESEND_FROM = 42;
 export const NEW_PASSWORD = 'violet confetti hall';
 export const SHORT_PASSWORD = 'short pwd';
@@ -154,11 +148,16 @@ export const SECURITY_WORDS = {
   keptWay: (provider: Provider, other: Provider) =>
     `A rule set by ${ORG}: everyone in it signs in with Google or Apple, so your last one cannot be removed. Link ${other} first if you want to unlink ${provider}.`,
   twoFactor: 'Two-factor authentication',
+  factorFailed: 'Two-factor did not load',
+  factorFailedLine: 'Something went wrong on our side. Try again in a moment.',
+  loading: 'Loading…',
   authenticator: 'Authenticator app',
   onLine: 'On · every sign-in asks for a code',
   offRow: 'Off',
   offFoot:
     'Asks for a code from an authenticator app every time you sign in, whether with your password, Google or Apple.',
+  offFootPasskey:
+    'Asks for your passkey or a code from an authenticator app every time you sign in, whether with your password, Google or Apple.',
   turnOffAsking: 'Turn off two-factor…',
   turnOffKept: 'Turn off two-factor',
   turnOffLine: (email: string) =>
@@ -211,101 +210,14 @@ export const ASK_WORDS = {
 } as const;
 
 export const CONFIRM_WORDS = {
-  ...PROVE_WORDS,
+  codeHelp: PROVE_WORDS.codeHelp,
   line: (verb: 'link' | 'unlink', provider: Provider) =>
-    `To ${verb} ${provider}, confirm it's you. You won't be asked again for ${PROOF_MINUTES} minutes.`,
+    `To ${verb} ${provider}, confirm it’s you. You won’t be asked again for ${PROOF_MINUTES} minutes.`,
   everywhereWhy: 'So that nobody who picks up this device can do this without you.',
   codeOnly: 'Enter a code from your authenticator app, or one of your recovery codes.',
   everywhereHelp:
     'From your authenticator app, or one of your recovery codes. Two-factor protects this the way it protects signing in.',
   offEmailed: (email: string) => `We will email ${email} to say it was turned off.`,
-  withProvider: (provider: Provider) =>
-    `You sign in with ${provider}, so confirm with ${provider} instead.`,
-  codeWrongLong:
-    'That code did not work. Enter the code your app shows now, or an unused recovery code.',
-} as const;
-
-export const PASSWORD_WORDS = {
-  title: 'Change password',
-  verb: 'Save',
-  current: 'Current password',
-  forgot: 'Forgot it?',
-  next: 'New password',
-  rule: `At least ${PASSWORD_MINIMUM_LENGTH} characters`,
-  met: 'Met',
-  notYet: 'Not yet',
-  ruleNote:
-    'That is the only rule. When you submit, we also check the password has not appeared in a known data breach.',
-  signsOut: 'Saving signs out your other devices; this one stays signed in.',
-  changedEmailed: (email: string) => `We will email ${email} to say it was changed.`,
-  currentBlank: 'Enter your current password.',
-  nextBlank: 'Enter a new password.',
-  wrongCurrent: 'That is not your current password. Try again, or reset it by email.',
-  same: 'That is already your password. Choose a different one.',
-  short: `Use at least ${PASSWORD_MINIMUM_LENGTH} characters.`,
-  breached: 'This password has appeared in a known data breach. Choose another.',
-  codeTitle: CHANNEL_WORDS.email.title,
-  codeVerb: 'Continue',
-  codeIntro: (email: string) => `We sent a 6-digit code to ${email} to make sure it's you.`,
-  codeField: CHANNEL_WORDS.email.field,
-  codeNewest: CHANNEL_WORDS.email.newest,
-  codeNote: "Adding a password needs this, so someone using this device without you can't add one.",
-  codeBlank: CHANNEL_WORDS.email.blank,
-  codeShort: VERIFY_WORDS.short,
-  codeWrong: 'That code did not match. Check the newest email from Soirely and try again.',
-  chooseTitle: 'Choose a password',
-  chooseField: 'Password',
-  addedEmailed: (email: string) => `We will email ${email} to say a password was added.`,
-  chooseBlank: 'Enter a password.',
-} as const;
-
-export const SETUP_WORDS = {
-  title: 'Set up two-factor',
-  verb: 'Turn on',
-  scan: 'Scan this code with your authenticator app',
-  qr: 'QR code for your authenticator app',
-  cantScan: 'Can’t scan it? Enter this key in the app instead.',
-  key: 'Setup key',
-  field: 'Enter the 6-digit code the app shows',
-  staysOff: 'Two-factor stays off until the code matches, so a setup mistake cannot lock you out.',
-  blank: 'Enter the 6-digit code from your app.',
-  short: VERIFY_WORDS.short,
-  wrong:
-    'That code does not match. Check the app was set up with the key above, then enter the code it shows now.',
-} as const;
-
-export const RECOVERY_WORDS = {
-  title: 'Save your recovery codes',
-  verb: 'Finish',
-  intro:
-    'If you lose your authenticator, each of these signs you in once. This is the only time they are shown.',
-  list: 'Recovery codes',
-  copyAll: 'Copy all',
-  copied: 'Copied',
-  copiedAll: `All ${CODES_MADE} codes are on your clipboard.`,
-  saved: 'I have saved these codes somewhere safe',
-  locked: 'Two-factor is on. Confirm you have saved the codes to leave this step.',
-  ready: 'Two-factor is on. Finish to go back to Security.',
-} as const;
-
-export const FORGOT_WORDS = {
-  title: 'Reset your password',
-  verb: 'Send',
-  intro:
-    'Enter the email you sign in with. If it has an account, we send it a link to set a new password.',
-  field: 'Email',
-  blank: 'Enter your email address.',
-  shape: ADD_WORDS.shape,
-  sentTitle: CHANNEL_WORDS.email.title,
-  sentVerb: 'Done',
-  sentIntro:
-    'If that address has an account, we have sent it a link to set a new password. The link works once.',
-  nothingThere: 'Nothing there?',
-  spam: 'Check your spam folder first, then send it again.',
-  again: 'Send it again',
-  providerNote:
-    'Signed up with Google or Apple? Then there is no password to reset, and the email says how you sign in instead.',
-  gotLink: 'Got the link? Open it on any device.',
 } as const;
 
 export const RESULT_WORDS = {
@@ -392,63 +304,15 @@ export function dayOf(when: Date, locale: string): string {
 }
 
 export function dayAtTime(when: Date, locale: string): string {
-  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(when);
-
-  return `${dayOf(when, locale)} at ${time}`;
+  return `${dayOf(when, locale)} at ${writtenTime(when, locale)}`;
 }
 
 export function deviceLine(device: Device, locale: string): string {
   return device.lastUsed == null ? W.here : W.used(dayAtTime(device.lastUsed, locale));
 }
 
-export function ruleMet(password: string): boolean {
-  return meetsPasswordLength(password);
-}
-
-export function changeProblems(current: string, next: string): { current?: string; next?: string } {
-  if (current === '' || next === '')
-    return {
-      ...(current === '' && { current: PASSWORD_WORDS.currentBlank }),
-      ...(next === '' && { next: PASSWORD_WORDS.nextBlank }),
-    };
-  if (!meetsPasswordLength(next)) return { next: PASSWORD_WORDS.short };
-  if (current !== SAMPLE.password) return { current: PASSWORD_WORDS.wrongCurrent };
-  if (next === current) return { next: PASSWORD_WORDS.same };
-
-  return next === SAMPLE.breachedPassword ? { next: PASSWORD_WORDS.breached } : {};
-}
-
-export function chooseRefusal(password: string): string | null {
-  if (password === '') return PASSWORD_WORDS.chooseBlank;
-  if (!meetsPasswordLength(password)) return PASSWORD_WORDS.short;
-
-  return password === SAMPLE.breachedPassword ? PASSWORD_WORDS.breached : null;
-}
-
-export function emailedCodeRefusal(typed: string): string | null {
-  const problem = codeProblem(typed);
-  if (problem === 'blank') return PASSWORD_WORDS.codeBlank;
-  if (problem === 'short') return PASSWORD_WORDS.codeShort;
-
-  return cleanCode(typed) === SAMPLE.code ? null : PASSWORD_WORDS.codeWrong;
-}
-
-export function setupRefusal(typed: string): string | null {
-  const problem = codeProblem(typed);
-  if (problem === 'blank') return SETUP_WORDS.blank;
-  if (problem === 'short') return SETUP_WORDS.short;
-
-  return cleanCode(typed) === SAMPLE.authenticator ? null : SETUP_WORDS.wrong;
-}
-
-export function forgotRefusal(typed: string): string | null {
-  const problem = emailProblem(typed);
-  if (problem === 'blank') return FORGOT_WORDS.blank;
-
-  return problem === 'shape' ? FORGOT_WORDS.shape : null;
-}
-
-export type Purpose = 'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes';
+export type Purpose =
+  'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes' | 'addPasskey' | 'addApp' | 'remove';
 
 export interface ProveAsks {
   lead: string;
@@ -490,31 +354,8 @@ export function proveAsks(
   };
 }
 
-export function proveProblems(
-  asks: Pick<ProveAsks, 'password' | 'code'>,
-  purpose: Purpose,
-  password: string,
-  code: string,
-): { password?: string; code?: string } {
-  const factor = cleanCode(code).toLowerCase();
-  const problems: { password?: string; code?: string } = {};
-  const wrong =
-    purpose === 'link' || purpose === 'unlink'
-      ? CONFIRM_WORDS.codeWrong
-      : CONFIRM_WORDS.codeWrongLong;
-
-  if (asks.password && password === '') problems.password = CONFIRM_WORDS.passwordBlank;
-  else if (asks.password && password !== SAMPLE.password)
-    problems.password = CONFIRM_WORDS.passwordWrong;
-  if (asks.code && factor === '') problems.code = CONFIRM_WORDS.codeBlank;
-  else if (asks.code && factor !== SAMPLE.authenticator && factor !== SAMPLE.recovery)
-    problems.code = wrong;
-
-  return problems;
-}
-
-/** A drawn QR: 21 modules with its three finder squares and a fixed scatter between them. */
-export function qrPath(modules = 21, seed = 4): string {
+/** A drawn QR, not an encoding: its three finder squares and a scatter from `seed`, `quiet` modules of white around it. */
+export function qrPath(modules = 21, seed = 4, quiet = 0): string {
   let state = seed;
   const next = (): number => {
     state = (state * 1103515245 + 12345) % 2147483648;
@@ -526,20 +367,40 @@ export function qrPath(modules = 21, seed = 4): string {
 
   for (let y = 0; y < modules; y += 1)
     for (let x = 0; x < modules; x += 1)
-      if (!finder(x, y) && next() < 0.48) path += `M${x} ${y}h1v1h-1z`;
+      if (!finder(x, y) && next() < 0.48) path += `M${x + quiet} ${y + quiet}h1v1h-1z`;
 
   for (const [fx, fy] of [
     [0, 0],
     [modules - 7, 0],
     [0, modules - 7],
-  ] as const)
-    path += `M${fx} ${fy}h7v7h-7zM${fx + 1} ${fy + 1}v5h5v-5zM${fx + 2} ${fy + 2}h3v3h-3z`;
+  ] as const) {
+    const [x, y] = [fx + quiet, fy + quiet];
+    path += `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`;
+  }
 
   return path;
 }
 
+/** A seed for `qrPath` from a code, so each code draws its own and always the same. */
+export function qrSeed(code: string): number {
+  return [...code].reduce((seed, char) => (seed * 31 + char.charCodeAt(0)) % 2147483647, 7);
+}
+
 export type DialogKind =
-  'change' | 'forgot' | 'sent' | 'setCode' | 'choose' | 'prove' | 'setup' | 'recovery';
+  | 'change'
+  | 'forgot'
+  | 'sent'
+  | 'setCode'
+  | 'choose'
+  | 'prove'
+  | 'setup'
+  | 'recovery'
+  | 'choice'
+  | 'password'
+  | 'passkey'
+  | 'codeStep'
+  | 'make'
+  | 'addApp';
 
 export interface DialogStart {
   kind: DialogKind;
@@ -552,6 +413,14 @@ export interface DialogStart {
   copied: boolean;
   saved: boolean;
   expired: boolean;
+  /** The factor Remove… is for: `auth` or a passkey's id. */
+  factor: string | null;
+  /** The browser's sheet is open over the step. */
+  sheet: boolean;
+  refused: boolean;
+  paused: boolean;
+  /** Recovery codes made because a passkey turned two-factor on. */
+  byPasskey: boolean;
 }
 
 export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): DialogStart {
@@ -566,11 +435,16 @@ export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): Dial
     copied: false,
     saved: false,
     expired: false,
+    factor: null,
+    sheet: false,
+    refused: false,
+    paused: false,
+    byPasskey: false,
     ...more,
   };
 }
 
-export type AskKind = 'unlink' | 'signOut' | 'turnOff' | 'newCodes' | 'everywhere';
+export type AskKind = 'unlink' | 'signOut' | 'turnOff' | 'newCodes' | 'everywhere' | 'remove';
 
 export interface SecurityStart {
   page: SecurityPage;
@@ -578,6 +452,22 @@ export interface SecurityStart {
   open: string | null;
   ask: AskKind | null;
   dialog: DialogStart | null;
+  devices: 'loaded' | 'loading' | 'failed';
+  /** sc-110203: Try again on the page fails again, every time. */
+  again: boolean;
+  /** How many times the new authenticator key fails to load before it arrives. */
+  keyFails: number;
+  everywhereRefused: EverywhereRefusal | null;
+  /** The site is in preview, so nothing leads to a password reset (sc-202137). */
+  preview: boolean;
+}
+
+export type EverywhereRefusal = 'limited' | 'limitedSoon' | 'failed';
+
+export function everywhereRetryAt(): Date {
+  const at = new Date();
+  at.setHours(21, 36, 0, 0);
+  return at;
 }
 
 /** The app's states after the page at rest, then the moments only the web links to. */
@@ -610,6 +500,12 @@ export const WEB_MOMENTS = [
   'changeBreached',
   'changeDiscard',
   'changed',
+  'previewChange',
+  'previewChangeWrong',
+  'previewConfirm',
+  'previewConfirmWrong',
+  'previewEverywhere',
+  'previewEverywhereWrong',
   'forgotShape',
   'setPasswordWrong',
   'choosePassword',
@@ -629,13 +525,69 @@ export const WEB_MOMENTS = [
   'everywhereProve',
   'everywhereBlank',
   'everywhereDone',
+  'everywhereLimited',
+  'everywhereLimitedSoon',
+  'everywhereFailed',
+  'factorFailed',
+  'factorFailedLinked',
+  'factorLoadingSignedOut',
+  'loading',
+  'failed',
+  'devicesFailed',
+  'failedAgain',
+  'everywhereListFailed',
+  'setupKeyFailed',
+  'setupKeyFailedAgain',
 ] as const;
 
-type SecurityState = (typeof SECURITY_STATES)[number] | (typeof WEB_MOMENTS)[number];
+/** sc-86885: two-factor with a passkey, on the web. */
+export const PASSKEY_MOMENTS = [
+  'choice',
+  'choiceSheet',
+  'passkeyRecovery',
+  'turnedOnPasskey',
+  'appOnlyOpen',
+  'passkeysOnly',
+  'bothFactors',
+  'tenPasskeys',
+  'onePasskey',
+  'onePasskeyKept',
+  'addPasskey',
+  'addPasskeyCode',
+  'addPasskeyApp',
+  'makePasskey',
+  'passkeyExists',
+  'passkeyAdded',
+  'addApp',
+  'appAdded',
+  'remove',
+  'removeApp',
+  'removeProve',
+  'removed',
+  'passkeyCancelled',
+  'passkeyRefused',
+  'passkeyPaused',
+  'newCodesPasskey',
+  'turnOffPasskey',
+  'everywherePasskey',
+  'noPasskeysTurnOn',
+  'noPasskeysCard',
+  'noPasskeysProve',
+] as const;
+
+type SecurityState =
+  | (typeof SECURITY_STATES)[number]
+  | (typeof WEB_MOMENTS)[number]
+  | (typeof PASSKEY_MOMENTS)[number];
 
 function stateOf(name: string): SecurityState | null {
-  return [...SECURITY_STATES, ...WEB_MOMENTS].find((state) => state === name) ?? null;
+  return (
+    [...SECURITY_STATES, ...WEB_MOMENTS, ...PASSKEY_MOMENTS].find((state) => state === name) ?? null
+  );
 }
+
+/** Two-factor off: no app, no passkey. */
+export const OFF = { on: false, app: null, passkeys: [] } as const satisfies Partial<SecurityPage>;
 
 export const REST_PAGE: SecurityPage = {
   ways: { password: true, Google: true, Apple: false },
@@ -644,15 +596,30 @@ export const REST_PAGE: SecurityPage = {
   devices: ALL_DEVICES,
   providerRule: false,
   twoFactorRule: false,
+  factor: 'loaded',
+  app: APP_ON,
+  passkeys: [],
+  webauthn: true,
 };
 
 /** What a state link opens on; one the page does not know opens it at rest. */
 export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): SecurityStart {
   const name = stateOf(state);
   const { email } = yourSecurity(viewer);
-  const REST: SecurityStart = { page: REST_PAGE, said: null, open: null, ask: null, dialog: null };
+  const REST: SecurityStart = {
+    page: REST_PAGE,
+    said: null,
+    open: null,
+    ask: null,
+    dialog: null,
+    devices: 'loaded',
+    again: false,
+    keyFails: 0,
+    everywhereRefused: null,
+    preview: false,
+  };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
-  const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, on: false });
+  const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
   const kept = page({ providerRule: true, twoFactorRule: true });
   const here = DEVICES.filter((device) => device.here).map((device) => device.id);
   const change = (typed: string, second: string, more: Partial<DialogStart> = {}) => ({
@@ -661,6 +628,12 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
   });
   const prove = (purpose: Purpose, provider: Provider | null, more: Partial<DialogStart> = {}) =>
     opening('prove', { purpose, provider, ...more });
+  const wrongly = { typed: WRONG_PASSWORD, second: SAMPLE.authenticator, tried: true };
+  const passkeysOnly = page({ app: null, passkeys: PASSKEYS });
+  const both = page({ passkeys: PASSKEYS });
+  const [icloud] = PASSKEYS;
+  const passkey = (purpose: Purpose, more: Partial<DialogStart> = {}) =>
+    opening('passkey', { purpose, sheet: true, ...more });
 
   switch (name) {
     case null:
@@ -689,6 +662,18 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       return change(SAMPLE.password, SAMPLE.breachedPassword, { tried: true });
     case 'changeDiscard':
       return change(SAMPLE.password, NEW_PASSWORD, { discarding: true });
+    case 'previewChange':
+      return { ...change('', ''), preview: true };
+    case 'previewChangeWrong':
+      return { ...change(WRONG_PASSWORD, NEW_PASSWORD, { tried: true }), preview: true };
+    case 'previewConfirm':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple'), preview: true };
+    case 'previewConfirmWrong':
+      return { ...REST, open: 'Apple', dialog: prove('link', 'Apple', wrongly), preview: true };
+    case 'previewEverywhere':
+      return { ...REST, dialog: prove('everywhere', null), preview: true };
+    case 'previewEverywhereWrong':
+      return { ...REST, dialog: prove('everywhere', null, wrongly), preview: true };
     case 'changed':
       return {
         ...REST,
@@ -719,7 +704,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     case 'added':
       return {
         ...REST,
-        page: page({ on: false }),
+        page: page({ ...OFF }),
         said: RESULT_WORDS.added('Google'),
       };
     case 'linkPick':
@@ -756,11 +741,11 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
         said: RESULT_WORDS.unlinked('Google'),
       };
     case 'setup':
-      return { ...REST, page: page({ on: false }), dialog: opening('setup') };
+      return { ...REST, page: page({ ...OFF }), dialog: opening('setup') };
     case 'setupWrong':
       return {
         ...REST,
-        page: page({ on: false }),
+        page: page({ ...OFF }),
         dialog: opening('setup', { typed: WRONG_FACTOR, tried: true }),
       };
     case 'recovery':
@@ -782,7 +767,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     case 'turnOffProve':
       return { ...REST, open: 'auth', dialog: prove('turnOff', null) };
     case 'turnedOff':
-      return { ...REST, page: page({ on: false }), said: RESULT_WORDS.off(email) };
+      return { ...REST, page: page({ ...OFF }), said: RESULT_WORDS.off(email) };
     case 'signOutDevice':
       return { ...REST, open: OTHER_DEVICE.id, ask: 'signOut' };
     case 'deviceSignedOut':
@@ -803,14 +788,180 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
         page: page({ devices: here }),
         said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
       };
+    case 'everywhereLimited':
+      return { ...REST, everywhereRefused: 'limited' };
+    case 'everywhereLimitedSoon':
+      return { ...REST, everywhereRefused: 'limitedSoon' };
+    case 'everywhereFailed':
+      return { ...REST, everywhereRefused: 'failed' };
+    case 'factorFailed':
+      return { ...REST, page: page({ factor: 'failed' }) };
+    case 'failed':
+      return { ...REST, page: page({ factor: 'failed' }), devices: 'failed' };
+    case 'loading':
+      return { ...REST, page: page({ factor: 'loading' }), devices: 'loading' };
+    case 'devicesFailed':
+      return { ...REST, devices: 'failed' };
+    case 'failedAgain':
+      return { ...REST, page: page({ factor: 'failed' }), devices: 'failed', again: true };
+    case 'everywhereListFailed':
+      return {
+        ...REST,
+        page: page({ devices: here }),
+        said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
+        devices: 'failed',
+      };
+    case 'setupKeyFailed':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('setup'), keyFails: 1 };
+    case 'setupKeyFailedAgain':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('setup'), keyFails: Infinity };
+    case 'factorFailedLinked':
+      return {
+        ...REST,
+        page: page({ ways: { password: true, Google: true, Apple: true }, factor: 'failed' }),
+        said: RESULT_WORDS.linked('Apple'),
+      };
+    case 'factorLoadingSignedOut':
+      return {
+        ...REST,
+        page: page({
+          devices: ALL_DEVICES.filter((id) => id !== OTHER_DEVICE.id),
+          factor: 'loading',
+        }),
+        said: RESULT_WORDS.device(OTHER_DEVICE.name),
+      };
+    case 'choice':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('choice') };
+    case 'choiceSheet':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('choice', { sheet: true }) };
+    case 'passkeyRecovery':
+      return {
+        ...REST,
+        page: page({ app: null, passkeys: [icloud], unused: CODES_MADE }),
+        dialog: opening('recovery', { byPasskey: true }),
+      };
+    case 'turnedOnPasskey':
+      return {
+        ...REST,
+        page: page({ app: null, passkeys: [icloud], unused: CODES_MADE }),
+        said: PASSKEY_RESULTS.onPasskey,
+      };
+    case 'appOnlyOpen':
+      return { ...REST, open: 'auth' };
+    case 'passkeysOnly':
+      return { ...REST, page: passkeysOnly };
+    case 'bothFactors':
+      return { ...REST, page: both };
+    case 'tenPasskeys':
+      return { ...REST, page: page({ passkeys: TEN_PASSKEYS }) };
+    case 'onePasskey':
+      return { ...REST, page: page({ app: null, passkeys: [icloud] }), open: icloud.id };
+    case 'onePasskeyKept':
+      return {
+        ...REST,
+        page: page({ app: null, passkeys: [icloud], twoFactorRule: true }),
+        open: icloud.id,
+      };
+    case 'addPasskey':
+      return { ...REST, page: passkeysOnly, dialog: passkey('addPasskey') };
+    case 'addPasskeyCode':
+      return { ...REST, page: both, dialog: opening('codeStep', { purpose: 'addPasskey' }) };
+    case 'addPasskeyApp':
+      return { ...REST, dialog: opening('codeStep', { purpose: 'addPasskey' }) };
+    case 'makePasskey':
+      return { ...REST, page: passkeysOnly, dialog: opening('make') };
+    case 'passkeyExists':
+      return { ...REST, page: passkeysOnly, dialog: opening('make', { refused: true }) };
+    case 'passkeyAdded':
+      return {
+        ...REST,
+        page: page({
+          app: null,
+          passkeys: [
+            { ...icloud, id: 'pk-new', added: new Date(2026, 10, 23, 9, 30) },
+            ...PASSKEYS,
+          ],
+        }),
+        said: PASSKEY_RESULTS.passkeyAdded(email),
+      };
+    case 'addApp':
+      return { ...REST, page: passkeysOnly, dialog: opening('addApp') };
+    case 'appAdded':
+      return {
+        ...REST,
+        page: page({ app: new Date(2026, 10, 23, 9, 30), passkeys: PASSKEYS }),
+        said: PASSKEY_RESULTS.appAdded(email),
+      };
+    case 'remove':
+      return { ...REST, page: both, open: icloud.id, ask: 'remove' };
+    case 'removeApp':
+      return { ...REST, page: both, open: 'auth', ask: 'remove' };
+    case 'removeProve':
+      return {
+        ...REST,
+        page: both,
+        open: icloud.id,
+        dialog: passkey('remove', { factor: icloud.id }),
+      };
+    case 'removed':
+      return {
+        ...REST,
+        page: page({ passkeys: PASSKEYS.slice(1) }),
+        said: PASSKEY_RESULTS.passkeyRemoved(icloud, email),
+      };
+    case 'passkeyCancelled':
+      return {
+        ...REST,
+        page: passkeysOnly,
+        open: 'codes',
+        dialog: passkey('newCodes', { sheet: false }),
+      };
+    case 'passkeyRefused':
+      return {
+        ...REST,
+        page: passkeysOnly,
+        open: 'codes',
+        dialog: passkey('newCodes', { sheet: false, refused: true }),
+      };
+    case 'passkeyPaused':
+      return {
+        ...REST,
+        page: passkeysOnly,
+        open: 'codes',
+        dialog: passkey('newCodes', { sheet: false, paused: true }),
+      };
+    case 'newCodesPasskey':
+      return { ...REST, page: passkeysOnly, open: 'codes', dialog: passkey('newCodes') };
+    case 'turnOffPasskey':
+      return { ...REST, page: both, dialog: passkey('turnOff') };
+    case 'everywherePasskey':
+      return { ...REST, page: both, dialog: passkey('everywhere') };
+    case 'noPasskeysTurnOn':
+      return { ...REST, page: page({ ...OFF, webauthn: false }), dialog: opening('setup') };
+    case 'noPasskeysCard':
+      return { ...REST, page: { ...passkeysOnly, webauthn: false } };
+    case 'noPasskeysProve':
+      return {
+        ...REST,
+        page: { ...passkeysOnly, webauthn: false },
+        dialog: opening('codeStep', { purpose: 'turnOff' }),
+      };
   }
 }
 
-/** A held step elsewhere in Settings opens Security on the moment that ends the hold. */
-export function heldStepPath(step: string, viewer: Pick<Viewer, 'key'>): string {
-  const to = step === W.turnOn ? 'setup' : step === 'Link Google or Apple' ? 'linkPick' : undefined;
+export interface HeldStep {
+  label: string;
+  opens: 'choice' | 'linkPick';
+}
 
-  return settingsPath('security', viewer, to);
+export const HELD_STEPS = {
+  turnOn: { label: W.turnOn, opens: 'choice' },
+  link: { label: 'Link Google or Apple', opens: 'linkPick' },
+} as const satisfies Record<string, HeldStep>;
+
+/** A held step elsewhere in Settings opens Security on the moment that ends the hold. */
+export function heldStepPath(step: HeldStep, viewer: Pick<Viewer, 'key'>): string {
+  return settingsPath('security', viewer, step.opens);
 }
 
 function security(state: string | undefined, name: string): DemoLink {
@@ -842,6 +993,12 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('changeBreached', 'Change, in a known breach'),
       security('changeDiscard', 'Change, Cancel after typing'),
       security('changed', 'Password changed'),
+      security('previewChange', 'Change, site in preview: no Forgot it? (sc-202137)'),
+      security('previewChangeWrong', 'The same, a wrong current password (sc-202137)'),
+      security('previewConfirm', 'Confirm it’s you, site in preview (sc-202137)'),
+      security('previewConfirmWrong', 'The same, a wrong password (sc-202137)'),
+      security('previewEverywhere', 'Everywhere, site in preview (sc-202137)'),
+      security('previewEverywhereWrong', 'The same, a wrong password (sc-202137)'),
       security('forgot', 'Reset your password'),
       security('forgotShape', 'Reset, not an address'),
       security('forgotSent', 'Check your email, the link sent'),
@@ -877,6 +1034,50 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('turnOff', 'Turn off two-factor?'),
       security('turnOffProve', 'Turn off, Confirm it’s you'),
       security('turnedOff', 'Two-factor off'),
+      security('factorFailed', 'Two-factor did not load, no card'),
+      security('factorFailedLinked', 'Did not load, Apple linked: the line alone'),
+      security('factorLoadingSignedOut', 'Still loading, a device signed out: the line alone'),
+      security('loading', 'Two-factor and the devices loading'),
+      security('failed', 'Two-factor and the devices did not load'),
+      security('failedAgain', 'Did not load, and Try again fails again (sc-110203)'),
+      security('setupKeyFailed', 'Set up, the key did not load (sc-110203)'),
+      security('setupKeyFailedAgain', 'Set up, the key fails again (sc-110203)'),
+    ],
+  },
+  {
+    name: 'Two-factor with a passkey (sc-86885)',
+    states: [
+      security('choice', 'Turn on two-factor: How do you want to do it?'),
+      security('choiceSheet', 'The choice, the browser’s sheet open'),
+      security('passkeyRecovery', 'A passkey made, Save your recovery codes'),
+      security('turnedOnPasskey', 'Two-factor on with a passkey'),
+      security('appOnlyOpen', 'The app only, its row opened'),
+      security('passkeysOnly', 'The card with passkeys only'),
+      security('bothFactors', 'The card with both'),
+      security('tenPasskeys', 'The card at 10 passkeys'),
+      security('onePasskey', 'One passkey, the last factor'),
+      security('onePasskeyKept', 'The last factor, kept by a rule'),
+      security('addPasskey', 'Add a passkey, the current factor first'),
+      security('addPasskeyCode', 'Add a passkey, Use a code instead'),
+      security('addPasskeyApp', 'Add a passkey with the app only, its code'),
+      security('makePasskey', 'Add a passkey, the browser’s sheet'),
+      security('passkeyExists', 'Add a passkey, one already saved there'),
+      security('passkeyAdded', 'A passkey added'),
+      security('addApp', 'Add an authenticator app'),
+      security('appAdded', 'The app added beside passkeys'),
+      security('remove', 'Remove a passkey?'),
+      security('removeApp', 'Remove the authenticator app?'),
+      security('removeProve', 'Remove, the current factor'),
+      security('removed', 'A passkey removed'),
+      security('passkeyCancelled', 'The waiting state after a cancel'),
+      security('passkeyRefused', 'A refused passkey'),
+      security('passkeyPaused', 'Paused after five refused passkeys, with the time'),
+      security('newCodesPasskey', 'Make new codes with a passkey'),
+      security('turnOffPasskey', 'Turn off two-factor with a passkey'),
+      security('everywherePasskey', 'Confirm it’s you with a passkey'),
+      security('noPasskeysTurnOn', 'No passkeys in this browser: Turn on'),
+      security('noPasskeysCard', 'No passkeys in this browser: the card'),
+      security('noPasskeysProve', 'No passkeys in this browser: a recovery code'),
     ],
   },
   {
@@ -888,6 +1089,11 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('everywhereProve', 'Everywhere, Confirm it’s you'),
       security('everywhereBlank', 'Everywhere, left blank'),
       security('everywhereDone', 'Everywhere else signed out'),
+      security('everywhereLimited', 'Everywhere, refused for too many tries, with the time'),
+      security('everywhereLimitedSoon', 'Everywhere, refused for too many tries, with no time'),
+      security('everywhereFailed', 'Everywhere, no answer'),
+      security('devicesFailed', 'The devices did not load (sc-110203)'),
+      security('everywhereListFailed', 'Everywhere else signed out, the list did not load'),
     ],
   },
 ];

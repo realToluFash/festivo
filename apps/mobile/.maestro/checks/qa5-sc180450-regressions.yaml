@@ -1,0 +1,80 @@
+# sc-180450 (qa5): regressions on the phone or tablet. New with a Subject and Message, Send, Send to N people; during the countdown the top shows the subject and To line, then Cancel ends it (sc-176552). Then the first sent conversation in Done (SENT, its subject) opens with its title and To line. Same variables as qa3-sc180450-new-past-zero; SENT is a sent message's subject; no delay.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+      - extendedWaitUntil:
+          visible:
+            id: messages.subject
+          timeout: 5000
+          optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${SUBJ != ''}
+    commands:
+      - tapOn:
+          id: messages.subject
+      - inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- inputText: ${BODY}
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.go
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- evalScript: ${var e = Date.now() + 2500; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: messages.countdown.cancel
+- takeScreenshot: regress-${LAYOUT}-countdown
+- tapOn:
+    id: messages.countdown.cancel
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.countdown.cancel
+- takeScreenshot: regress-${LAYOUT}-cancelled
+- evalScript: ${var e = Date.now() + 12000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: regress-${LAYOUT}-cancelled-after-zero
+- tapOn:
+    text: ${SENT}
+    index: 0
+- waitForAnimationToEnd
+- evalScript: ${var e = Date.now() + 4000; while (Date.now() < e) {}; true}
+- assertVisible:
+    text: ${SENT}
+    index: 0
+- takeScreenshot: regress-${LAYOUT}-open-sent

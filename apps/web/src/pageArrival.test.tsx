@@ -8,9 +8,10 @@ import { setLanguage } from './i18n/index.ts';
 import { ArrivalNotice, PageArrival } from './components/PageArrival.tsx';
 import { UNASKED } from './pageArrival.ts';
 import { __setSessionState, forgetSession, type Session } from './session.ts';
-import { membership } from './test-memberships.ts';
+import { OWNER_PERMISSIONS, membership } from './test-memberships.ts';
 import { pageTitle, usePageTitle } from './pageTitle.ts';
 import { routes } from './routes/index.tsx';
+import { cssRule } from './test-styles.ts';
 
 function Page({ heading, to }: { heading: string; to?: string }) {
   return (
@@ -70,6 +71,27 @@ function Failed() {
   );
 }
 
+function Loading() {
+  const [rows, setRows] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <main>
+      <h1>Security</h1>
+      {Array.from({ length: rows }, (_, row) => (
+        <p key={row}>Row {row}</p>
+      ))}
+      {!loaded && <div className="desk-loading" role="status" aria-label="Loading" />}
+      <button type="button" onClick={() => setRows((count) => count + 1)}>
+        Grow
+      </button>
+      <button type="button" onClick={() => setLoaded(true)}>
+        Load
+      </button>
+    </main>
+  );
+}
+
 function site(initial = '/one') {
   const router = createMemoryRouter(
     [
@@ -83,6 +105,7 @@ function site(initial = '/one') {
           { path: '/named', element: <Named /> },
           { path: '/failed', element: <Failed /> },
           { path: '/plain', element: <p>Nothing to name it</p> },
+          { path: '/loading', element: <Loading /> },
         ],
       },
     ],
@@ -200,8 +223,139 @@ describe('opening another page (sc-11370)', () => {
     await setLanguage('fr');
 
     expect(
-      pageTitle(i18next.t, [i18next.t('settings.sectionRoles'), i18next.t('nav.settings')]),
-    ).toBe('Rôles – Paramètres – Soirely');
+      pageTitle(i18next.t, [i18next.t('settings.sectionMembers'), i18next.t('nav.settings')]),
+    ).toBe('Membres – Paramètres – Soirely');
+  });
+});
+
+describe('a heading opening a page scrolls to (sc-126196)', () => {
+  let scrolled: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'getAnimations');
+  });
+
+  function headingBelowTheWindow(): void {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = this.tagName === 'H1' ? window.innerHeight + 100 : 0;
+
+      return DOMRect.fromRect({ x: 0, y: top, width: 300, height: 40 });
+    });
+  }
+
+  async function openLoading(): Promise<HTMLElement> {
+    const router = site();
+
+    await clickThen(router, '/loading');
+    const heading = screen.getByRole('heading', { name: 'Security' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    return heading;
+  }
+
+  it("rests 12px below the window's top, as a notice focus lands on does", async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(true);
+    expect(cssRule('[data-arrival-landing]')).toContain('scroll-margin-block: var(--spaceLg);');
+  });
+
+  it('does not scroll to a heading already in view', async () => {
+    const heading = await openLoading();
+
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('scrolls back to it as the page grows while it loads, and stops once it has loaded', async () => {
+    headingBelowTheWindow();
+    await openLoading();
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 1');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a scroll of the wheel', (): void => void fireEvent.wheel(document.body)],
+    ['a touch', (): void => void fireEvent.touchStart(document.body)],
+    ['a press of a key', (): void => void fireEvent.keyDown(document.body, { key: 'ArrowDown' })],
+    ['a click', (): void => void fireEvent.pointerDown(document.body)],
+  ])(
+    'leaves the window where the person put it after %s before the page loads',
+    async (_, move) => {
+      headingBelowTheWindow();
+      await openLoading();
+      move();
+      scrolled.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+      await screen.findByText('Row 0');
+      expect(scrolled).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves the window where the person put it once they move focus on the page', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    screen.getByRole('button', { name: 'Load' }).focus();
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('settles the heading again once the page has risen in, after it has loaded', async () => {
+    let risen = (): void => undefined;
+    const rise = {
+      effect: { target: document.body },
+      finished: new Promise<void>((done) => (risen = done)),
+    };
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [rise] });
+    headingBelowTheWindow();
+    await openLoading();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    scrolled.mockClear();
+    risen();
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+
+    scrolled.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('keeps holding the heading while the window itself is away, as in the developer tools', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    heading.dispatchEvent(new FocusEvent('blur'));
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(true);
   });
 });
 
@@ -263,12 +417,14 @@ describe('the pages Soirely has, signed in', () => {
     currency: 'NGN',
     cover: null,
     venue: null,
+    arrivalNote: null,
     hosts: ['Funmi Adeyemi'],
     madeLiveAt: null,
     pausedAt: null,
     phase: 'draft',
     concludedAt: null,
     createdAt: '2026-10-21T09:00:00+00:00',
+    permissions: OWNER_PERMISSIONS,
   };
 
   function at(path: string) {
@@ -298,7 +454,6 @@ describe('the pages Soirely has, signed in', () => {
   it.each([
     ['/app/settings', 'General – Settings – Soirely'],
     ['/app/settings/members', 'Members – Settings – Soirely'],
-    ['/app/settings/roles', 'Roles – Settings – Soirely'],
     ['/app/settings/sign-in-rules', 'Sign-in rules – Settings – Soirely'],
     ['/app/account', 'Account – Your account – Soirely'],
     ['/app/account/security', 'Security – Your account – Soirely'],
@@ -308,17 +463,27 @@ describe('the pages Soirely has, signed in', () => {
     await waitFor(() => expect(document.title).toBe(title));
   });
 
-  it.each([
-    ['/app/events/ev_1/edit', 'Edit details – Adaeze and Tunde – Soirely'],
-    ['/app/events/ev_1/guests', 'Guests – Adaeze and Tunde – Soirely'],
-  ])('titles %s "%s" once the event loads', async (path, title) => {
-    at(path);
+  it.each([['/app/events/ev_1/guests', 'Guests – Adaeze and Tunde – Soirely']])(
+    'titles %s "%s" once the event loads',
+    async (path, title) => {
+      at(path);
 
-    await waitFor(() => expect(document.title).toBe(title));
-  });
+      await waitFor(() => expect(document.title).toBe(title));
+    },
+  );
 
   it("titles a paused organisation's page with Paused and its name", async () => {
-    const { id, name, countryCode, currency, timezone, contactAddress, locale } = membership({
+    const {
+      id,
+      name,
+      countryCode,
+      currency,
+      timezone,
+      contactAddress,
+      locale,
+      plan,
+      subscription,
+    } = membership({
       id: 'org_3',
       name: 'Lagos Weddings',
     });
@@ -333,6 +498,9 @@ describe('the pages Soirely has, signed in', () => {
           currency,
           timezone,
           contactAddress,
+          plan,
+          subscription,
+          features: [],
           locale,
           suspension: {
             reason: 'address_gone',
@@ -359,23 +527,49 @@ describe('the pages Soirely has, signed in', () => {
     await waitFor(() => expect(document.title).toBe('Cannot reach Soirely'));
   });
 
-  it('takes focus within Your account to the section opened, and back again', async () => {
+  it("takes focus to the heading of each of Your account's sections opened from another, and on Back and Forward", async () => {
     const router = at('/app');
 
-    fireEvent.click(screen.getByRole('link', { name: 'Your account' }));
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Your account' });
-    await waitFor(() => expect(document.activeElement).toBe(heading));
+    fireEvent.click(screen.getByRole('link', { name: /^Folake Adeyemi/ }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Your account' }),
+      ),
+    );
+
+    for (const [link, heading] of [
+      ['Security', 'Security'],
+      ['Notifications', 'Notification settings'],
+      ['Personalisation', 'Personalisation'],
+      ['Account', 'Your account'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('link', { name: link }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { level: 1, name: heading }),
+        ),
+      );
+    }
 
     fireEvent.click(screen.getByRole('link', { name: 'Security' }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Security' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Security' }),
+      ),
     );
-    expect(document.activeElement?.getAttribute('aria-current')).toBe('page');
 
     await act(() => router.navigate(-1));
-
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Account' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Your account' }),
+      ),
+    );
+
+    await act(() => router.navigate(1));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Security' }),
+      ),
     );
   });
 
@@ -395,56 +589,6 @@ describe('the pages Soirely has, signed in', () => {
         screen.getByText('The event did not load. Try again in a moment.'),
       ),
     );
-  });
-
-  describe('opening Edit details by a click while the event loads (sc-23303)', () => {
-    function held(): { answer: (response: Response) => void } {
-      let answer: (response: Response) => void = () => {};
-      const event = new Promise<Response>((resolve) => {
-        answer = resolve;
-      });
-
-      vi.mocked(fetch).mockImplementation((input) =>
-        new URL(String(input)).pathname === '/api/events/ev_1'
-          ? event
-          : new Promise<Response>(() => {}),
-      );
-
-      return { answer };
-    }
-
-    async function openedByClick(): Promise<void> {
-      const router = at('/app');
-      fireEvent.click(document.body);
-      await act(() => router.navigate('/app/events/ev_1/edit'));
-      await screen.findByRole('heading', { level: 1, name: 'Edit details' });
-      expect(document.activeElement).toBe(document.body);
-    }
-
-    it('takes focus to the heading of the form once it arrives', async () => {
-      const { answer } = held();
-      await openedByClick();
-
-      answer(new Response(JSON.stringify({ event: EVENT }), { headers: { ETag: '"1"' } }));
-
-      await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
-      );
-    });
-
-    it('takes focus to the line that says the event did not load', async () => {
-      const { answer } = held();
-      await openedByClick();
-
-      answer(new Response('{}', { status: 500 }));
-
-      await waitFor(() =>
-        expect(document.activeElement).toBe(
-          screen.getByText('The event did not load. Try again in a moment.'),
-        ),
-      );
-    });
   });
 
   it('leaves focus alone on Sign in when the session ends after a click', async () => {

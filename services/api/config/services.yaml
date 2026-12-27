@@ -7,6 +7,17 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # The first day of payments covered by Paddle's written confirmation that it may keep a share, once Legal records it on sc-134204.
+    app.retained_share_from: ''
+    # Paddle's written confirmation that every EU and EEA buyer gets the cancellation notice on time, as `startsOn` (Y-m-d), `source` and `version`, once Legal records it on sc-134204.
+    app.notice_coverage: ~
+    env(ENTERPRISE_OFFER_LAST_START): ''
+    env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
+    env(DEPLOY_KIND): ''
+    env(PADDLE_REVIEW_PREVIEW): '0'
+    env(PADDLE_REVIEW_ACCOUNT_IDS): ''
+    env(PUBLIC_EUR_PRICES): '1'
+    env(PADDLE_CHECKOUT_ENABLED): '1'
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:
@@ -23,6 +34,7 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        exclude: '../src/Integrations/SingleSignOn/SandboxProviderDocuments.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -37,6 +49,18 @@ services:
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
 
+    app.storage.brief:
+        class: App\Storage\ObjectStore
+        arguments:
+            $s3: '@async_aws.client.s3_brief'
+            $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
+            $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
+            $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+
+    App\Domain\Event\Cover\CoverMeasurer:
+        arguments:
+            $objectStore: '@app.storage.brief'
+
     # Autowires completely, so it needs no arguments — but the compiler removes
     # it as unused until a scope injects it, and a test cannot fetch what is
     # not there.
@@ -49,6 +73,11 @@ services:
     App\Domain\User\UserRegistrar:
         public: true
 
+    App\Domain\User\Registration\RegistrationAttribution:
+        arguments:
+            $providerSources: '@cache.provider_registration_sources'
+            $noticePublished: '%env(bool:SIGNUP_SOURCE_NOTICE_PUBLISHED)%'
+
     App\Domain\User\Password\PasswordResolver:
         public: true
 
@@ -56,37 +85,117 @@ services:
     App\Domain\Organisation\OrganisationFounder:
         public: true
 
-    App\Integrations\Nominatim\NominatimProvider:
+    App\Integrations\Google\GooglePlacesProvider:
         arguments:
             $endpoint: '%env(ADDRESS_ENDPOINT)%'
-            $userAgent: '%env(ADDRESS_USER_AGENT)%'
+            $apiKey: '%env(ADDRESS_API_KEY)%'
 
     # One adapter behind the interface. Switching provider is this line plus a
     # class, and nothing above it learns which one is in use.
-    App\Address\Interfaces\AddressProviderInterface: '@App\Integrations\Nominatim\NominatimProvider'
+    App\Address\Interfaces\AddressProviderInterface: '@App\Integrations\Google\GooglePlacesProvider'
 
     App\Address\AddressLookup:
         arguments:
             $cache: '@cache.address'
 
+    App\Domain\Billing\Entitlements:
+        arguments:
+            $entitlementsCache: '@cache.entitlements'
+
+    App\Domain\Billing\Catalogue\Catalogue:
+        arguments:
+            $catalogueCache: '@cache.catalogue'
+
+    App\Domain\Billing\Pricing\PublicPrices:
+        arguments:
+            $taxPreviewsCache: '@cache.tax_previews'
+
+    App\Domain\Billing\Meter\SmsPriceBook:
+        arguments:
+            $smsPriceFailuresCache: '@cache.sms_price_failures'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'
+
+    # The first thing that makes PDFs (sc-3911); WeasyPrint is on the image's PATH (sc-5821).
+    App\Pdf\Interfaces\PdfMakerInterface: '@App\Pdf\WeasyPrint'
+    App\Pdf\Interfaces\PngMakerInterface: '@App\Pdf\Pdftocairo'
+
+    # The documents that carry guests' names go through the render service (sc-5635), which has the fonts for every script.
+    App\Pdf\RenderService:
+        arguments:
+            $renderUrl: '%env(RENDER_URL)%'
+    seating.pdf_maker: '@App\Pdf\RenderService'
+    App\Domain\Seating\Controller\SeatingPrintController:
+        arguments:
+            $pdfMaker: '@seating.pdf_maker'
 
     # One adapter behind the port; in development it reaches the DNS mock, where a record can be published.
     App\Integrations\Dns\DnsOverHttpsTxtLookup:
         arguments:
             $endpoint: '%env(DNS_TXT_ENDPOINT)%'
     App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Integrations\Dns\DnsOverHttpsTxtLookup'
+    App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface: '@App\Integrations\SingleSignOn\OidcIdToken'
+    App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+    App\Domain\Organisation\Interfaces\SamlSignOnInterface: '@App\Integrations\SingleSignOn\SamlExchange'
+    # Production lets no issuer past the https and public-network checks; when@dev may name the stack's own.
+    App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+        arguments:
+            $origins: ''
+    App\Domain\Organisation\SingleSignOn\ServiceUrls:
+        arguments:
+            $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
-    # One adapter behind the port; in development it reaches the SMS mock.
-    App\Integrations\Twilio\TwilioTextMessageSender:
+    # Soirely's own organisations (staff and test), left out of the count of people in Nigeria (sc-150600) and of organisations by country (sc-158866).
+    App\Domain\Organisation\OwnOrganisations:
+        arguments:
+            $ids: '%env(default::SOIRELY_OWN_ORGANISATIONS)%'
+
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+    App\Domain\Billing\Interfaces\OwnerAlertSenderInterface: '@App\Integrations\Sentry\SentryOwnerAlertSender'
+    App\Integrations\Sentry\SentryOwnerAlertSender:
+        arguments:
+            $deployKind: '%env(DEPLOY_KIND)%'
+            $paddleApiBase: '%env(PADDLE_API_BASE)%'
+            $billingAlertCaptureLogger: '@monolog.logger.billing_alert_capture'
+            $qaCapturePauseFile: '%kernel.project_dir%/var/pause-billing-alert-capture'
+
+    # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
+    # In development both reach the SMS mock, whose history shows each request under its account.
+    sms.soirely:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
-            $accountSid: '%env(SMS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_AUTH_TOKEN)%'
-            $from: '%env(SMS_FROM)%'
-    App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Integrations\Twilio\TwilioTextMessageSender'
+            $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
+            $keySid: '%env(SMS_CODES_API_KEY_SID)%'
+            $keySecret: '%env(SMS_CODES_API_KEY_SECRET)%'
+            $from: '%env(SMS_CODES_FROM)%'
+    sms.organisation:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
+        arguments:
+            $apiBase: '%env(SMS_API_BASE)%'
+            $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
+            $from: '%env(SMS_EVENTS_FROM)%'
+    # The price list of the account that sends what organisations pay for (sc-148721).
+    App\Integrations\Twilio\TwilioPriceList:
+        arguments:
+            $apiBase: '%env(SMS_PRICING_API_BASE)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
+    App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Integrations\Twilio\TwilioPriceList'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
     # Push's two providers (sc-3980), each given the notification worker's per-call limit.
     App\Integrations\WebPush\VapidWebPush:
@@ -107,16 +216,46 @@ services:
         arguments:
             $apiBase: '%env(WHATSAPP_API_BASE)%'
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
+            $businessAccountId: '%env(WHATSAPP_BUSINESS_ACCOUNT_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
+            $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
+    App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
-    App\Domain\Organisation\Members\TeamSeats:
+            $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
+    # Basic-auth credentials as user:password, and the provider's published ranges, comma-separated (sc-4332).
+    App\Domain\Messaging\Controller\MailWebhookController:
         arguments:
-            $teamSeatLimit: '%env(TEAM_SEAT_LIMIT)%'
+            $secret: '%env(MAIL_WEBHOOK_SECRET)%'
+    App\Domain\Messaging\Webhook\MailProviderGate:
+        arguments:
+            $allowedRanges: '%env(MAIL_WEBHOOK_ALLOWED_RANGES)%'
+    App\Domain\Messaging\Controller\MailInboundController:
+        arguments:
+            $secret: '%env(MAIL_INBOUND_SECRET)%'
+    # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
+    App\Integrations\Paddle\PaddleApi:
+        arguments:
+            $apiBase: '%env(PADDLE_API_BASE)%'
+            $apiKey: '%env(PADDLE_API_KEY)%'
+    App\Integrations\Paddle\PaddleDashboard:
+        arguments:
+            $apiBase: '%env(PADDLE_API_BASE)%'
+    App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    # The ECB's euro reference rates, for a euro or pound refund against the catalogue's USD (sc-147456).
+    App\Integrations\Ecb\EcbEuroRates:
+        arguments:
+            $ratesUrl: 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml'
+    App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Integrations\Ecb\EcbEuroRates'
+    App\Domain\Billing\Interfaces\ProviderDashboardInterface: '@App\Integrations\Paddle\PaddleDashboard'
+    App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    App\Integrations\Paddle\PaddleWebhookController:
+        arguments:
+            $secret: '%env(PADDLE_WEBHOOK_SECRET)%'
     App\Domain\User\Controller\WhatsAppWebhookController:
         arguments:
             $verifyToken: '%env(WHATSAPP_WEBHOOK_VERIFY_TOKEN)%'
@@ -134,30 +273,74 @@ services:
             $googleClientIds: '%env(OAUTH_GOOGLE_CLIENT_IDS)%'
             $appleIssuers: '%env(OAUTH_APPLE_ISSUERS)%'
             $appleClientIds: '%env(OAUTH_APPLE_CLIENT_IDS)%'
+    App\Integrations\OpenIdConnect\AppleClientSecret:
+        arguments:
+            $privateKey: '%env(OAUTH_APPLE_WEB_PRIVATE_KEY)%'
+            $keyId: '%env(OAUTH_APPLE_WEB_KEY_ID)%'
+            $teamId: '%env(OAUTH_APPLE_TEAM_ID)%'
+            $clientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Integrations\OpenIdConnect\HttpCodeRedeemer:
         arguments:
             $googleRedemptionEndpoint: '%env(OAUTH_GOOGLE_TOKEN_URI)%'
             $googleWebClientId: '%env(OAUTH_GOOGLE_WEB_CLIENT_ID)%'
             $googleWebClientSecret: '%env(OAUTH_GOOGLE_WEB_CLIENT_SECRET)%'
+            $googleAppRedemptionEndpoint: '%env(OAUTH_GOOGLE_APP_TOKEN_URI)%'
+            $googleAppClientId: '%env(OAUTH_GOOGLE_APP_CLIENT_ID)%'
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
-            $appleWebClientSecret: '%env(OAUTH_APPLE_WEB_CLIENT_SECRET)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
+    App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Integrations\OpenIdConnect\HttpAppleGrants'
     App\Integrations\OpenIdConnect\SigningKeysInterface: '@App\Integrations\OpenIdConnect\HttpSigningKeys'
+    App\Domain\Organisation\Controller\SingleSignOnCallbackController:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\Controller\AppleReturnController:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
             $appleAppLink: '%env(OAUTH_APPLE_APP_LINK)%'
-    App\Domain\User\Provider\AppleAppReturn:
+    App\Domain\User\Controller\GoogleReturnController:
+        arguments:
+            $googleAppLink: '%env(OAUTH_GOOGLE_APP_LINK)%'
+    App\Domain\User\Provider\ProviderAppReturn:
         arguments:
             $appleReturnUri: '%env(OAUTH_APPLE_RETURN_URI)%'
+            $googleReturnUri: '%env(OAUTH_GOOGLE_RETURN_URI)%'
     App\Domain\User\Registration\RegistrationMail:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\User\TwoFactor\Passkey\PasskeyProviders:
+        arguments:
+            $listFile: '%kernel.project_dir%/config/passkey-providers.json'
+    App\WebAuthn\RelyingParty:
+        arguments:
+            $relyingPartyId: '%env(WEBAUTHN_RP_ID)%'
+            $origin: '%env(CORS_WEB_ORIGIN)%'
+            $androidCertificates: '%env(SOIRELY_ANDROID_CERT_SHA256)%'
     App\Domain\User\Recovery\RecoveryMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Organisation\Invitations\InvitationMailer:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Organisation\AuditLog\AuditExportMailer:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Organisation\Export\OrganisationExportMailer:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Organisation\Retention\RetentionNoticeMailer:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Guest\Link\InvitationLinks:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Marketing\FrontPageCard:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Guest\Link\LinkCard:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Event\DoorCode\DoorCodeLink:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Organisation\Members\JoinRequestMailer:
@@ -187,13 +370,25 @@ services:
     App\Domain\Organisation\SignInRules\SignInRulesMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Billing\Support\Mail\SupportOverrideNotice:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
-    App\Domain\Event\CalendarFeed\FeedLinkIssuer:
+    App\Domain\Budget\Controller\PayerSendController:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Http\LinkTokens:
         arguments:
             $secret: '%kernel.secret%'
+    App\Domain\Messaging\EmailAddressHash:
+        arguments:
+            $key: '%env(GUEST_COMPLAINT_KEY)%'
+    App\Domain\Guest\Calendar\GuestCalendarWriter:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Event\CalendarFeed\CalendarFeedWriter:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
@@ -221,17 +416,94 @@ services:
     App\Http\Access\Interfaces\OnboardingGateInterface: '@App\Domain\User\Onboarding\OnboardingGate'
 
     App\Http\Access\Interfaces\EventDirectoryInterface: '@App\Domain\Event\EventDirectory'
+    App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
+    App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
+    App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\CostWithoutBudgetInterface: '@App\Domain\Budget\Assistant\CostWithoutBudget'
+    App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
+    App\AI\Interfaces\AskerConnectionInterface:
+        class: App\AI\Stream\PhpConnection
+    App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
-    App\Domain\Event\Interfaces\ActiveEventsLimitInterface: '@App\Domain\Event\UnlimitedActiveEvents'
+    App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
+    App\Domain\Billing\Interfaces\BillingReadOnlyInterface: '@App\Domain\Billing\BillingReadOnly'
+
+    App\Domain\Menu\Interfaces\MenuPicksInterface: '@App\Domain\Menu\Pick\StoredMenuPicks'
+    App\Domain\Menu\Interfaces\ServingStationsInterface: '@App\Domain\Staff\Station\ServingStations'
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
 
+when@dev:
+    parameters:
+        env(SSO_SANDBOX_ORIGINS): ''
+    services:
+        # The QA stack's identity provider (compose's `oidc`), connected from the form like a real one (sc-610).
+        App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+            arguments:
+                $origins: '%env(SSO_SANDBOX_ORIGINS)%'
+        sso.sandbox_documents:
+            class: App\Integrations\SingleSignOn\HttpProviderDocuments
+            autowire: true
+            arguments:
+                $publicOnly: false
+        App\Integrations\SingleSignOn\SandboxProviderDocuments:
+            arguments:
+                $public: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+                $sandbox: '@sso.sandbox_documents'
+                $signOnSandbox: '@App\Domain\Organisation\SingleSignOn\SignOnSandbox'
+        App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\SandboxProviderDocuments'
+        # The redacted members of scripts/qa-fixtures/change-guest: Can view on Sender Picker QA, and Manage messages with it (sc-196770).
+        App\Domain\Organisation\FixtureMembershipDirectory:
+            autowire: true
+            arguments:
+                $real: '@App\Domain\Organisation\MembershipDirectory'
+                $added:
+                    19241004-0000-4000-8000-000000000001:
+                        19241001-0000-4000-8000-000000000001: [messages.manage]
+                        19241001-0000-4000-8000-000000000002: [messages.manage]
+                        19241001-0000-4000-8000-000000000003: [messages.manage]
+        App\Http\Access\Interfaces\MembershipDirectoryInterface: '@App\Domain\Organisation\FixtureMembershipDirectory'
+
 when@test:
     services:
+        App\Tests\Double\Billing\ScriptedEuroRates:
+            public: true
+        App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Tests\Double\Billing\ScriptedEuroRates'
+        App\Tests\Double\Billing\ScriptedSmsPriceList:
+            public: true
+        App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Tests\Double\Billing\ScriptedSmsPriceList'
+        # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
+        App\Tests\Double\Assistant\WritingReadTool:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ProposingTool:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ContextedTools:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ScriptedDraftMeter:
+            public: true
+            arguments:
+                $meter: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+        App\AI\Interfaces\DraftMeterInterface: '@App\Tests\Double\Assistant\ScriptedDraftMeter'
+        # A resource only the suite has, which no context accepts (sc-78).
+        App\Tests\Double\Assistant\UnacceptedResource:
+            autowire: true
+            autoconfigure: true
         # No notification type has merged yet (sc-104 is the machine); the suite schedules these.
+        test.email_sender:
+            class: App\Domain\Messaging\Channel\EmailSender
+            autoconfigure: false
+            arguments:
+                $mailer: '@Symfony\Component\Mailer\MailerInterface'
+                $mailFrom: '%env(MAIL_FROM)%'
+                $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true
+            arguments:
+                $mailer: '@test.email_sender'
         App\Domain\Messaging\Channel\EmailSender: '@App\Tests\Double\Messaging\RecordingEmailSender'
         App\Tests\Double\Messaging\RecordingPushSender:
             public: true
@@ -395,6 +667,12 @@ when@test:
             autowire: true
             autoconfigure: true
 
+        # A change a proposal is accepted into, only in the suite (sc-3985).
+        App\Tests\Fixtures\Assistant\:
+            resource: '../tests/Fixtures/Assistant/'
+            autowire: true
+            autoconfigure: true
+
         # Routes PHP itself dies on, for the crash answer (sc-16890).
         App\Tests\Fixtures\Crash\:
             resource: '../tests/Fixtures/Crash/'
@@ -406,7 +684,7 @@ when@test:
         # billable or dependent on somebody having an account.
         App\AI\Interfaces\AssistantInterface: '@App\AI\ScriptedAssistant'
 
-        # Nothing records an amount against an event yet (sc-100 will); a test records one here.
+        # An amount recorded without building the thing that records it; a test records one here.
         App\Tests\Double\ScriptedEventAmounts:
             public: true
             autoconfigure: true
@@ -416,14 +694,40 @@ when@test:
             public: true
             autoconfigure: true
 
-        # A test sets the plan's limit here, and sees it consulted, until billing has one (sc-581).
-        App\Tests\Double\ScriptedActiveEventsLimit:
+        # Off unless a test turns the plan's hard limits on, so a suite seeded on Free can make what it needs (sc-3930).
+        App\Tests\Double\ScriptedHardLimits:
             public: true
-        App\Domain\Event\Interfaces\ActiveEventsLimitInterface: '@App\Tests\Double\ScriptedActiveEventsLimit'
+            arguments: ['@App\Domain\Billing\HardLimits']
+        App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Tests\Double\ScriptedHardLimits'
+
+        # What guests picked (sc-3907).
+        App\Domain\Menu\Pick\StoredMenuPicks:
+            public: true
+            autowire: true
+
+        # A test takes a permission away here, for a holder no seeded role makes (sc-3656).
+        App\Tests\Double\WithholdingMembershipDirectory:
+            public: true
+            arguments: ['@App\Domain\Organisation\MembershipDirectory']
+        App\Http\Access\Interfaces\MembershipDirectoryInterface: '@App\Tests\Double\WithholdingMembershipDirectory'
 
         App\Tests\Double\ScriptedAddressProvider:
             public: true
         App\Address\Interfaces\AddressProviderInterface: '@App\Tests\Double\ScriptedAddressProvider'
+
+        # WeasyPrint itself, unless a test takes it down or answers for it (sc-3911).
+        App\Tests\Double\ScriptedPdfMaker:
+            public: true
+            arguments: ['@App\Pdf\WeasyPrint']
+        App\Pdf\Interfaces\PdfMakerInterface: '@App\Tests\Double\ScriptedPdfMaker'
+        App\Tests\Double\ScriptedRenderMaker:
+            public: true
+            arguments: ['@App\Pdf\RenderService']
+        seating.pdf_maker: '@App\Tests\Double\ScriptedRenderMaker'
+        App\Tests\Double\ScriptedPngMaker:
+            public: true
+            arguments: ['@App\Pdf\Pdftocairo']
+        App\Pdf\Interfaces\PngMakerInterface: '@App\Tests\Double\ScriptedPngMaker'
 
         # No test reaches Have I Been Pwned. The stand-in's list is what makes
         # "this password is in a breach" assertable at all: the real corpus is
@@ -432,6 +736,8 @@ when@test:
 
         # No test asks real DNS: a test publishes the record it means to be found.
         App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Domain\Organisation\OwnerClaims\ScriptedTxtRecordLookup'
+        # No test reaches an identity provider: a test publishes the metadata or discovery document it means to be read.
+        App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Domain\Organisation\SingleSignOn\ScriptedProviderDocuments'
 
         # No test reaches a provider; the suite signs its own tokens and can rotate the key.
         App\Tests\Fixtures\OpenIdConnect\TestSigningKeys:
@@ -440,21 +746,31 @@ when@test:
         App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
+        App\Tests\Fixtures\OpenIdConnect\TestAppleGrants:
+            public: true
+        App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Tests\Fixtures\OpenIdConnect\TestAppleGrants'
 
-        # No test sends a text; what would have been sent is kept for the test to read.
+        # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Tests\Double\AnsweringTextMessageSender:
+            public: true
+            arguments:
+                $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        sms.soirely:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Soirely
+        sms.organisation:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Organisation
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
-        # No limit in the suite, whatever the stack's environment says: the seat tests set their own.
-        App\Domain\Organisation\Members\TeamSeats:
-            public: true
-            autowire: true
-            arguments:
-                $teamSeatLimit: ''
-
+        App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
         # Pinned off, as the container's environment wins over .env.test: codes are texted in the
         # suite as before sc-750, and the WhatsApp tests replace this with WhatsApp first.
         App\Domain\User\Verification\PhoneCodeChannels:
@@ -472,3 +788,8 @@ when@test:
                 $provider: !php/const App\AI\Availability::STAND_IN
                 $apiKey: ''
                 $enabled: true
+
+        # An alias, not a definition, so Doctrine's own stays as it is. MembersPagingTest counts a page's queries with it.
+        test.doctrine.debug_data_holder:
+            alias: doctrine.debug_data_holder
+            public: true

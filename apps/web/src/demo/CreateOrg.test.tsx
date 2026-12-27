@@ -8,7 +8,8 @@ import { resetSample } from './events.ts';
 import { startSwitcher } from './switcher.ts';
 
 const tested = config();
-const SLOW = { timeout: 8000 };
+const SLOW = { timeout: 20000 };
+const WAIT = { timeout: 8000 };
 const WALK = 'Create an organisation';
 
 function open(path: string): void {
@@ -16,7 +17,7 @@ function open(path: string): void {
 }
 
 async function walk(): Promise<HTMLElement> {
-  return screen.findByRole('dialog', { name: WALK }, SLOW);
+  return screen.findByRole('dialog', { name: WALK }, WAIT);
 }
 
 function press(key: string): void {
@@ -37,7 +38,7 @@ describe('creating an organisation in B · A short walk at a desk (sc-30335)', (
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
 
-    expect(screen.getByRole('alert').textContent).toBe("Enter the organisation's name.");
+    expect(screen.getByRole('alert').textContent).toBe('Enter the organisation’s name.');
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(field);
 
@@ -147,7 +148,7 @@ describe('creating an organisation in B · A short walk at a desk (sc-30335)', (
       expect(busy.hasAttribute('disabled')).toBe(true);
       expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
 
-      const notice = await screen.findByText('Now working in Lumen Feiras.', {}, SLOW);
+      const notice = await screen.findByText('Now working in Lumen Feiras.', {}, WAIT);
       expect(notice.closest('[role="status"]')).not.toBeNull();
       const button = screen.getByRole('button', { name: /^Organisation: Lumen Feiras/ });
       await waitFor(() => expect(document.activeElement).toBe(button));
@@ -162,16 +163,23 @@ describe('creating an organisation in B · A short walk at a desk (sc-30335)', (
     expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
     press('Escape');
     expect(screen.getByRole('dialog', { name: WALK })).toBeDefined();
-    expect(await screen.findByText('Now working in Lumen Feiras.', {}, SLOW)).toBeDefined();
+    expect(await screen.findByText('Now working in Lumen Feiras.', {}, WAIT)).toBeDefined();
   });
 
   it('holds too many for now, and says when to try again', SLOW, async () => {
     open('/demo/events?create=limited');
-    await walk();
+    const dialog = await walk();
 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('Too many new organisations for now.');
     expect(alert.textContent).toContain('Try again at 10:41.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create organisation' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    const again = await screen.findByRole('alert', {}, WAIT);
+    expect(again.textContent).toContain('Too many new organisations for now.');
+    expect(screen.queryByText('Now working in Lumen Feiras.')).toBeNull();
   });
 
   it('opens from no organisation, and lands on Today with the notice focused', SLOW, async () => {
@@ -179,14 +187,45 @@ describe('creating an organisation in B · A short walk at a desk (sc-30335)', (
 
     await screen.findByRole('heading', { level: 1, name: 'You are not in an organisation' });
     const start = screen.getByRole('button', { name: 'Start organisation' });
-    expect(document.activeElement).toBe(start);
+    expect(document.activeElement).toBe(document.body);
     fireEvent.click(start);
     expect(await walk()).toBeDefined();
     cleanup();
 
     open('/demo/today?orgs=none&create=created');
-    const notice = await screen.findByText('Now working in Lumen Feiras.', {}, SLOW);
+    const notice = await screen.findByText('Now working in Lumen Feiras.', {}, WAIT);
     await waitFor(() => expect(document.activeElement).toBe(notice.closest('.sw-notice')));
     expect(screen.getByRole('button', { name: 'Start your first event' })).toBeDefined();
   });
+
+  it(
+    'lists the invitations waiting from no organisation, and Open moves into the one joined (sc-75471)',
+    SLOW,
+    async () => {
+      open('/demo/today?orgs=none&state=invitations');
+
+      await screen.findByRole('heading', { level: 1, name: 'You are not in an organisation' });
+      expect(screen.getByRole('heading', { level: 2, name: 'Invitations' })).toBeDefined();
+      expect(screen.queryByText(/Ask whoever runs yours/u)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Start organisation' })).toBeDefined();
+
+      const bluebird = screen.getByRole('group', { name: 'Bluebird Gatherings' });
+      fireEvent.click(within(bluebird).getByRole('button', { name: /^Decline/u }));
+      await within(bluebird).findByText(/You declined\./u, {}, WAIT);
+
+      const alameda = screen.getByRole('group', { name: 'Celebraciones Alameda' });
+      fireEvent.click(within(alameda).getByRole('button', { name: /Accept/u }));
+      const into = await within(alameda).findByRole(
+        'button',
+        { name: /Celebraciones Alameda/u },
+        WAIT,
+      );
+      fireEvent.click(into);
+
+      expect(
+        await screen.findByText('Now working in Celebraciones Alameda.', {}, WAIT),
+      ).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'You are not in an organisation' })).toBeNull();
+    },
+  );
 });

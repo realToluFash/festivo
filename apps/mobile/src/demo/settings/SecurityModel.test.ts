@@ -1,38 +1,76 @@
-import { describe, expect, it } from 'vitest';
+import { init, t } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
+import { proveIntro } from '../../kit/waysProof.ts';
 import { SAMPLE } from '../samples.ts';
 import { confirmSays } from './AccountModel.ts';
 import {
-  cardCounts,
-  cardLine,
-  changeSays,
-  chooseSays,
-  emailedCodeSays,
-  everywhereAsk,
-  keptByRule,
-  lastWayIn,
+  changeRefusal,
+  chooseRefusal,
+  emailedCodeRefusal,
+  finishedLine,
   proofAsks,
-  providerLine,
-  resetSays,
-  RESULTS,
   SECURITY_STATES,
+  sampleDevice,
   securityStart,
   securityStateOf,
-  setupSays,
-  unlinkAsk,
-  unlinkNote,
-  waysFoot,
-  WORDS,
+  setupRefusal,
+  waysOf,
 } from './SecurityModel.ts';
-import { BREACHED_PASSWORD, DEVICES, type Ways } from './SecuritySample.ts';
+import {
+  AUTHENTICATOR_KEY,
+  BREACHED_PASSWORD,
+  DEVICES,
+  enrolledKey,
+  keyCode,
+  NEXT_AUTHENTICATOR_KEY,
+  otpauthLink,
+  type SampleWays,
+} from './SecuritySample.ts';
 
-const both: Ways = { password: true, Google: true, Apple: false };
-const googleOnly: Ways = { password: false, Google: true, Apple: false };
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+const both: SampleWays = { password: true, google: true, apple: false };
+const googleOnly: SampleWays = { password: false, google: true, apple: false };
 const NEW_PASSWORD = 'a much longer passphrase';
+
+describe('two-factor not loaded', () => {
+  it('starts with no card, and the line of what had just finished', () => {
+    expect(securityStart('rest')).toMatchObject({ factor: 'ready', finished: null });
+    expect(securityStart('factorFailed')).toMatchObject({ factor: 'failed', finished: null });
+    expect(securityStart('factorFailedLinked')).toMatchObject({
+      ways: { password: true, google: true, apple: true },
+      factor: 'failed',
+      finished: { kind: 'linked', provider: 'apple' },
+    });
+    expect(securityStart('factorLoadingSignedOut')).toMatchObject({
+      factor: 'loading',
+      finished: { kind: 'signedOut', device: 'safari' },
+      signedOut: ['safari'],
+    });
+  });
+
+  it("says the finished action in the card's own words", () => {
+    expect(finishedLine(null, t)).toBeNull();
+    expect(finishedLine({ kind: 'linked', provider: 'apple' }, t)).toBe(
+      'Apple is linked. We emailed your verified addresses to say so.',
+    );
+    expect(finishedLine({ kind: 'signedOut', device: 'safari' }, t)).toBe(
+      'Safari on macOS is signed out.',
+    );
+  });
+});
 
 describe('a state link', () => {
   it('opens the state it names, and the page at rest for anything else', () => {
-    expect(SECURITY_STATES).toHaveLength(17);
+    expect(SECURITY_STATES).toHaveLength(48);
     expect(securityStateOf('forgotSent')).toBe('forgotSent');
     expect(securityStateOf('nonsense')).toBe('rest');
     expect(securityStateOf(undefined)).toBe('rest');
@@ -46,113 +84,91 @@ describe('a state link', () => {
       screen: 'setPasswordExpired',
     });
     expect(securityStart('keptByRule')).toMatchObject({
-      rules: { providerOnly: true, twoFactor: true },
-      opened: 'Google',
+      rules: { providerOnly: SAMPLE.organisation, twoFactor: SAMPLE.organisation },
+      opened: 'google',
     });
-    expect(securityStart('link')).toMatchObject({ opened: 'Apple', screen: 'confirm' });
+    expect(securityStart('link')).toMatchObject({ opened: 'apple', screen: 'confirm' });
     expect(securityStart('linkPick')).toMatchObject({
-      ways: { password: true, Google: false, Apple: false },
-      rules: { providerOnly: true },
+      ways: { password: true, google: false, apple: false },
+      rules: { providerOnly: SAMPLE.organisation },
       opened: null,
-      inView: 'Apple',
+      inView: 'apple',
       screen: null,
       proof: null,
     });
     expect(securityStart('recovery')).toMatchObject({ twoFactor: true, codesLeft: 10 });
     expect(securityStart('setup')).toMatchObject({ twoFactor: false, screen: 'setup' });
+    expect(securityStart('setup')).toMatchObject({ takesLinks: true });
+    expect(securityStart('setupNoAuthenticator')).toMatchObject({
+      twoFactor: false,
+      screen: 'setup',
+      takesLinks: false,
+    });
+    expect(securityStart('setup')).toMatchObject({ enrol: 'ready' });
+    expect(securityStart('setupLoading')).toMatchObject({
+      twoFactor: false,
+      screen: 'setup',
+      enrol: 'loading',
+      takesLinks: true,
+    });
+    expect(securityStart('setupFailed')).toMatchObject({
+      twoFactor: false,
+      screen: 'setup',
+      enrol: 'failed',
+    });
+    expect(securityStart('setupRetried')).toMatchObject({ screen: 'setup', fetched: 2, typed: '' });
+    expect(securityStart('setupBack')).toMatchObject({
+      screen: 'setup',
+      fetched: 1,
+      typed: '305',
+      handed: true,
+      refused: false,
+    });
+    expect(securityStart('setupOldEntry')).toMatchObject({
+      screen: 'setup',
+      fetched: 2,
+      refused: true,
+    });
+    expect(setupRefusal(securityStart('setupOldEntry').typed, enrolledKey(2))).not.toBeNull();
+    expect(securityStart('rest')).toMatchObject({ fetched: 0, typed: '', handed: false });
     expect(securityStart('signOutDevice')).toMatchObject({ opened: 'safari', ask: 'signOut' });
   });
 });
 
-describe('the card', () => {
-  it('counts the ways in and the devices, one of each in the singular', () => {
-    expect(cardCounts(both, 3)).toBe('2 ways to sign in · 3 devices');
-    expect(cardCounts(googleOnly, 1)).toBe('1 way to sign in · 1 device');
+describe('the sample, as the product page takes it', () => {
+  it('lists both providers, Google with its address and Apple hiding it', () => {
+    expect(waysOf(both).providers).toEqual([
+      { provider: 'google', name: 'Google', linked: true, address: 'folake.adeyemi@gmail.com' },
+      { provider: 'apple', name: 'Apple', linked: false, address: null },
+    ]);
   });
 
-  it('says what just happened, else why two-factor matters while it is off', () => {
-    expect(cardLine('Done.', false)).toEqual({ kind: 'done', text: 'Done.' });
-    expect(cardLine(null, false)).toEqual({ kind: 'todo', text: WORDS.why });
-    expect(cardLine(null, true)).toBeNull();
-  });
-});
+  it('writes each device’s lines', () => {
+    const here = sampleDevice(DEVICES[0]!, 'en-US', t);
+    const safari = sampleDevice(DEVICES[1]!, 'en-US', t);
 
-describe('ways to sign in', () => {
-  it('give each provider its address when it has one', () => {
-    expect(providerLine(both, 'Google')).toBe('Linked · folake.adeyemi@gmail.com');
-    expect(providerLine({ ...both, Apple: true }, 'Apple')).toBe('Linked');
-    expect(providerLine(both, 'Apple')).toBe('Not linked');
-  });
-
-  it('keep the last way in, and say why under the section', () => {
-    expect(lastWayIn(googleOnly)).toBe('Google');
-    expect(lastWayIn(both)).toBeNull();
-    expect(waysFoot(googleOnly)).toBe(
-      "Google is your only way to sign in, so it can't be removed. Set a password or link another account before removing this one.",
-    );
-    expect(waysFoot(both)).toBeUndefined();
-  });
-
-  it('keep the last provider under a Google-or-Apple rule, password or not', () => {
-    const rules = { providerOnly: true, twoFactor: false };
-
-    expect(keptByRule(both, 'Google', rules)).toBe(true);
-    expect(keptByRule({ ...both, Apple: true }, 'Google', rules)).toBe(false);
-    expect(keptByRule(both, 'Google', { ...rules, providerOnly: false })).toBe(false);
-  });
-
-  it('say what stays after unlinking', () => {
-    expect(unlinkNote(both, 'Google')).toBe(
-      'Devices signed in with Google are signed out. You can still sign in with your password.',
-    );
-    expect(unlinkNote({ password: false, Google: true, Apple: true }, 'Google')).toMatch(
-      /with Apple\.$/u,
-    );
-    expect(unlinkAsk('Google', both)).toMatchObject({
-      title: 'Unlink Google?',
-      line: "You'll no longer be able to sign in with Google as folake.adeyemi@gmail.com. Devices signed in with Google are signed out. You can still sign in with your password.",
-      keep: 'Keep it linked',
-      confirm: 'Unlink Google',
-      removes: true,
-    });
-  });
-});
-
-describe('signing out everywhere else', () => {
-  it('speaks of one device or of several', () => {
-    expect(everywhereAsk(2)).toMatchObject({
-      keep: 'Keep them signed in',
-      confirm: 'Sign them out',
-    });
-    expect(everywhereAsk(1).line).toBe(
-      'This signs out your other device, whoever has it. It has to sign in again before it can carry on. This device stays signed in.',
-    );
-    expect(RESULTS.everywhere(2)).toBe('Your 2 other devices are signed out.');
-    expect(RESULTS.passwordChanged(1)).toBe('Password changed. Your other device is signed out.');
-    expect(RESULTS.passwordChanged(0)).toBe('Password changed. No other device was signed in.');
-    expect(RESULTS.signedOut(DEVICES[1]!)).toBe('Safari on macOS is signed out.');
+    expect(here.line).toBe(t('security.thisDevice'));
+    expect(safari.line).toMatch(/^Last used /u);
+    expect(safari.signedIn).toContain(DEVICES[1]!.ip);
   });
 });
 
 describe('confirm it’s you', () => {
   it('asks for the password and, while two-factor is on, a code', () => {
-    const link = proofAsks('link', 'Apple', both, true);
+    const link = proofAsks('link', 'apple', both, true, t);
 
     expect(link).toMatchObject({ password: true, code: true, instead: null });
-    expect(link.lead).toBe(
-      "To link Apple, confirm it's you. You won't be asked again for 5 minutes.",
-    );
-    expect(link.note).toMatch(/^Next, Apple opens/u);
-    expect(proofAsks('link', 'Apple', both, false).code).toBe(false);
-    expect(proofAsks('everywhere', 'Google', both, true).codeHelp).toMatch(
-      /Two-factor protects this the way it protects signing in\.$/u,
+    expect(link.note).toBe(t('waysCard.linkNote', { provider: 'Apple', email: SAMPLE.email }));
+    expect(proofAsks('link', 'apple', both, false, t).code).toBe(false);
+    expect(proofAsks('everywhere', 'google', both, true, t).codeHelp).toBe(
+      t('devices.everywhereCodeHelp'),
     );
   });
 
   it('takes a code alone to turn off two-factor or make new codes', () => {
-    const off = proofAsks('turnOff', 'Google', both, true);
+    const off = proofAsks('turnOff', 'google', both, true, t);
 
-    expect(off).toMatchObject({ password: false, code: true, lead: WORDS.codeOnlyLead });
+    expect(off).toMatchObject({ password: false, code: true, lead: t('twoFactorCard.offBody') });
     expect(confirmSays('', '', off)).toEqual({
       password: null,
       code: 'Enter a code from your app, or a recovery code.',
@@ -165,60 +181,126 @@ describe('confirm it’s you', () => {
   });
 
   it('sends somebody with no password to Google instead', () => {
-    const link = proofAsks('link', 'Apple', googleOnly, false);
+    const link = proofAsks('link', 'apple', googleOnly, false, t);
 
     expect(link).toMatchObject({ password: false, code: false, instead: 'Google' });
-    expect(link.lead).toBe('You sign in with Google, so confirm with Google instead.');
+    expect(link.lead).toBe(t('waysCard.proveWithProvider', { provider: 'Google' }));
+  });
+
+  it('drops the go-to-Google lead once Google has answered and the code is asked', () => {
+    const everywhere = proofAsks('everywhere', 'google', googleOnly, true, t);
+
+    expect(everywhere.lead).toBe(t('waysCard.proveWithProvider', { provider: 'Google' }));
+    expect(everywhere.codeLead).toBe(t('devices.everywhereWhy'));
+    expect(proofAsks('link', 'apple', googleOnly, true, t).codeLead).toBe(
+      proveIntro(t, 'link', 'Apple'),
+    );
   });
 });
 
-describe('passwords', () => {
-  it('say each blank, and a short one, before anything is sent', () => {
-    expect(changeSays('', '')).toEqual({
-      says: { current: 'Enter your current password.', next: 'Enter a new password.' },
-      checked: true,
-    });
-    expect(changeSays(SAMPLE.password, 'too short')).toEqual({
-      says: { current: null, next: 'Use at least 15 characters.' },
-      checked: true,
-    });
+describe('the sample server', () => {
+  it('refuses a change one field at a time', () => {
+    expect(changeRefusal('wrong', NEW_PASSWORD)?.field).toBe('current');
+    expect(changeRefusal(SAMPLE.password, SAMPLE.password)?.field).toBe('next');
+    expect(changeRefusal(SAMPLE.password, BREACHED_PASSWORD)?.message).toMatch(/data breach/u);
+    expect(changeRefusal(SAMPLE.password, NEW_PASSWORD)).toBeNull();
   });
 
-  it('then the server’s refusals, one at a time', () => {
-    expect(changeSays('wrong', NEW_PASSWORD).says.current).toBe(
-      'That is not your current password. Try again, or reset it by email.',
-    );
-    expect(changeSays(SAMPLE.password, SAMPLE.password).says.next).toBe(
-      'That is already your password. Choose a different one.',
-    );
-    expect(changeSays(SAMPLE.password, BREACHED_PASSWORD).says.next).toBe(
-      'This password has appeared in a known data breach. Choose another.',
-    );
-    expect(changeSays(SAMPLE.password, NEW_PASSWORD).says).toEqual({ current: null, next: null });
+  it('refuses a breached chosen password, a wrong emailed code and a wrong setup code', () => {
+    expect(chooseRefusal(BREACHED_PASSWORD)?.field).toBe('password');
+    expect(chooseRefusal(NEW_PASSWORD)).toBeNull();
+    expect(emailedCodeRefusal('482170')).toMatch(/^That code did not match\./u);
+    expect(emailedCodeRefusal(SAMPLE.code)).toBeNull();
+    expect(setupRefusal('714 320', AUTHENTICATOR_KEY)).toMatch(/^That code does not match\./u);
+    expect(setupRefusal(SAMPLE.authenticator, AUTHENTICATOR_KEY)).toBeNull();
   });
 
-  it('check a chosen password the same way', () => {
-    expect(chooseSays('').says.password).toBe('Enter a password.');
-    expect(chooseSays('short').checked).toBe(true);
-    expect(chooseSays(BREACHED_PASSWORD)).toMatchObject({ checked: false });
-    expect(chooseSays(NEW_PASSWORD).says.password).toBeNull();
+  it('takes only the code of the key showing, so an entry from an earlier key is refused', () => {
+    expect(keyCode(AUTHENTICATOR_KEY)).not.toBe(keyCode(NEXT_AUTHENTICATOR_KEY));
+    expect(setupRefusal(keyCode(AUTHENTICATOR_KEY), NEXT_AUTHENTICATOR_KEY)).not.toBeNull();
+    expect(setupRefusal(keyCode(NEXT_AUTHENTICATOR_KEY), NEXT_AUTHENTICATOR_KEY)).toBeNull();
   });
 });
 
-describe('codes and addresses', () => {
-  it('refuse an emailed code, a setup code and an address in their own words', () => {
-    expect(emailedCodeSays('')).toBe('Enter the 6-digit code from the email.');
-    expect(emailedCodeSays('482170')).toBe(
-      'That code did not match. Check the newest email from Soirely and try again.',
+describe('the key Add to my authenticator app hands over', () => {
+  it('is new with every fetch, and named Soirely with the sample email', () => {
+    expect(enrolledKey(1)).toBe(AUTHENTICATOR_KEY);
+    expect(enrolledKey(2)).toBe(NEXT_AUTHENTICATOR_KEY);
+    expect(enrolledKey(3)).toBe(AUTHENTICATOR_KEY);
+    expect(otpauthLink(AUTHENTICATOR_KEY)).toBe(
+      `otpauth://totp/Soirely:${SAMPLE.email}?secret=${AUTHENTICATOR_KEY}&issuer=Soirely`,
     );
-    expect(emailedCodeSays(SAMPLE.code)).toBeNull();
-    expect(setupSays('7143')).toBe('The code is 6 digits.');
-    expect(setupSays('714 320')).toMatch(/^That code does not match\./u);
-    expect(setupSays(SAMPLE.authenticator)).toBeNull();
-    expect(resetSays('')).toBe('Enter your email address.');
-    expect(resetSays('folake@ire')).toBe(
-      'That does not look like an email address. Check it has an @ and a domain.',
-    );
-    expect(resetSays(SAMPLE.email)).toBeNull();
+  });
+});
+
+describe('the passkey states (sc-86888)', () => {
+  it('open Turn on two-factor’s choice in each wording, two-factor off', () => {
+    expect(securityStart('chooseTouchId')).toMatchObject({
+      twoFactor: false,
+      screen: 'passkey',
+      keyMode: 'choose',
+      unlock: 'touchId',
+      sheet: false,
+    });
+    expect(securityStart('chooseSheet')).toMatchObject({ keyMode: 'choose', sheet: true });
+  });
+
+  it('open the app’s step as Add an authenticator app beside passkeys', () => {
+    expect(securityStart('addApp')).toMatchObject({ screen: 'setup', addsApp: true });
+    expect(securityStart('addApp').factors?.app).toBeNull();
+    expect(securityStart('setup').addsApp).toBe(false);
+  });
+
+  it('draw the card with the app only, passkeys only, both, and at 10', () => {
+    expect(securityStart('cardApp').factors?.passkeys).toHaveLength(0);
+    expect(securityStart('cardPasskeys').factors?.app).toBeNull();
+    expect(securityStart('cardTen').factors?.passkeys).toHaveLength(10);
+    expect(securityStart('rest').factors).toBeNull();
+  });
+
+  it('take the current factor for Remove… and for Confirm it’s you with the sheet open', () => {
+    expect(securityStart('removePasskey')).toMatchObject({ ask: 'remove', removing: 'passkey-1' });
+    expect(securityStart('removeProof')).toMatchObject({ proof: 'remove', screen: 'passkey' });
+    expect(securityStart('confirmRefused')).toMatchObject({ sheet: false, keyRefused: true });
+  });
+});
+
+describe("the provider states: Confirm it's you with no password (sc-22601)", () => {
+  it('open on an account that signs in with Google alone, or Apple alone', () => {
+    expect(securityStart('proveGoogle').ways).toEqual({
+      password: false,
+      google: true,
+      apple: false,
+    });
+    expect(securityStart('everywhereApple').ways).toEqual({
+      password: false,
+      google: false,
+      apple: true,
+    });
+    expect(securityStart('proveGoogle')).toMatchObject({ screen: 'confirm', proof: 'link' });
+  });
+
+  it('take two-factor only where the code step is drawn', () => {
+    expect(securityStart('everywhereGoogle').twoFactor).toBe(false);
+    expect(securityStart('everywhereGoogleCode')).toMatchObject({
+      twoFactor: true,
+      codeStep: true,
+      proof: 'everywhere',
+    });
+    expect(securityStart('everywhereGoogle').codeStep).toBe(false);
+    expect(securityStart('everywhereLimitedCode')).toMatchObject({
+      twoFactor: true,
+      limited: true,
+      codeStep: true,
+      proof: 'everywhere',
+    });
+  });
+
+  it('confirm with the provider in place of the password', () => {
+    const start = securityStart('everywhereLimited');
+    const asks = proofAsks('everywhere', 'google', start.ways, start.twoFactor, t);
+
+    expect(start.limited).toBe(true);
+    expect(asks).toMatchObject({ password: false, code: false, instead: 'Google' });
   });
 });

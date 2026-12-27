@@ -1,0 +1,157 @@
+# sc-4027: the Design demo's Seating, each phone state the story names, one screenshot each.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=plan
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: plan
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=seat
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: seat
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=picked
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: picked
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=seated
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: seated
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=undoRefused
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: undoRefused
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=full
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: full
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=short
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: short
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=swap
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: swap
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=race
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: race
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=tableGuests
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: tableGuests
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=moveAll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: moveAll
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=emptyTable
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: emptyTable
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=chair
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: chair
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=unusable
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: unusable
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=unusableRefused
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: unusableRefused
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=everyoneSeated
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: everyoneSeated
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=noMatch
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: noMatch
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=readOnly
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: readOnly
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=noPlan
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: noPlan
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=failed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: failed
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=guestSeat
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: guestSeat
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=guestNoSeat
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Seat.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: guestNoSeat

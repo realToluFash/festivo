@@ -1,29 +1,34 @@
 # Transfer ownership: wrong password, keys hidden by the back gesture (Android), refused. Keys never open. sc-9674.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
 - extendedWaitUntil:
     visible:
-      id: organisation.name
+      id: organisation.card
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: ownership.transfer
+      id: organisation.ownership.transfer
     centerElement: true
 - tapOn:
-    id: ownership.transfer
+    id: organisation.ownership.transfer
 - scrollUntilVisible:
     element:
-      id: ownership.owner.${MEMBER}
+      id: organisation.transfer.${MEMBER}
     centerElement: true
 - tapOn:
-    id: ownership.owner.${MEMBER}
+    id: organisation.transfer.${MEMBER}
 - scrollUntilVisible:
     element:
-      id: ownership.password
+      id: organisation.transfer.password
     centerElement: true
 - tapOn:
-    id: ownership.password
+    id: organisation.transfer.password
 - inputText: not-my-password
 - pressKey: back
 - waitForAnimationToEnd
@@ -35,10 +40,10 @@ appId: host.exp.Exponent
       ASK: /api?to=paused
 - scrollUntilVisible:
     element:
-      id: ownership.transfer.send
+      id: organisation.transfer.send
     centerElement: true
 - tapOn:
-    id: ownership.transfer.send
+    id: organisation.transfer.send
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'

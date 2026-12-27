@@ -1,20 +1,27 @@
 # Check your email: a wrong code, keys hidden (card), Continue tapped with the API held, then refused. Keys stay down throughout. sc-13408.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/security
 - scrollUntilVisible:
     element:
-      id: 'password.set'
+      id: 'security.password'
     timeout: 60000
     centerElement: true
-- tapOn:
-    id: 'password.set'
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.code.field'
 - extendedWaitUntil:
     visible:
-      id: 'password.setCode'
+      id: 'security.code.field'
     timeout: 15000
 - tapOn:
-    id: 'password.setCode'
+    id: 'security.code.field'
 - inputText: '000000'
 - waitForAnimationToEnd
 - takeScreenshot: keys-up
@@ -28,7 +35,7 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=paused
 - tapOn:
-    id: 'password.setContinue'
+    id: 'security.code.continue'
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'

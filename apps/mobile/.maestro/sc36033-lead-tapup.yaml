@@ -1,0 +1,10 @@
+# Needs ${K2}, ${L}; run alone (qa-env maestro) on a phone left by sc36033-lead-sheet-open on Table 2's row, while the simulator is recorded.
+# sc-36033: taps Move up on Table 2 with no settle wait, and names a screenshot with the wall-clock ms just before the tap, so a screen recording can time the lead's own redraw.
+appId: host.exp.Exponent
+---
+- assertVisible: { id: 'queue.up.${K2}' }
+- evalScript: ${output.at = Date.now()}
+- tapOn: { id: 'queue.up.${K2}', waitToSettleTimeoutMs: 0, retryTapIfNoChange: false }
+- extendedWaitUntil: { notVisible: { id: 'queue.up.${K2}' }, timeout: 20000 }
+- assertVisible: { id: 'queue.down.${K2}' }
+- takeScreenshot: lead-${L}-tapup-at-${output.at}

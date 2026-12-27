@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
 use App\Http\Listener\CorrelationIdListener;
@@ -141,6 +143,52 @@ final class JsonExceptionListenerTest extends TestCase
 
         self::assertSame('a la 01:05 UTC', $worded('2026-10-25 01:04:10 UTC'));
         self::assertSame('a las 13:05 UTC', $worded('2026-10-25 13:04:10 UTC'));
+    }
+
+    /** A limit reaches an ICU key as a number, so each locale writes it its own way: 2,000 and 2 000 (sc-3776). */
+    #[Test]
+    public function aViolationsNumberIsWrittenByTheLocalesKey(): void
+    {
+        $worded = function (string $locale): mixed {
+            $translator = new Translator($locale);
+            $translator->addLoader('array', new ArrayLoader());
+            $translator->addResource('array', ['validation.guests_too_many' => 'up to {most, number}'], $locale, 'messages+intl-icu');
+            $refusal = ApiException::validation([[
+                'propertyPath' => 'guestIds',
+                'message' => 'validation.guests_too_many',
+                'code' => ErrorCode::ValidationFailed->value,
+                'parameters' => ['{most}' => 2000],
+            ]]);
+
+            return $this->handleWith($refusal, $translator)['violations'][0]['message'];
+        };
+
+        self::assertSame('up to 2,000', $worded('en'));
+        self::assertSame("up to 2\u{202F}000", $worded('fr'));
+    }
+
+    /** sc-189541: the plan-required factory names its plan as a translatable slot, and the renderer words it in the reader's locale without knowing what a plan is. */
+    #[Test]
+    public function aPlanRefusalNamesItsPlanInTheReadersLocale(): void
+    {
+        $translator = new Translator('es');
+        $translator->addLoader('array', new ArrayLoader());
+        $translator->addResource('array', ['access.plan_required' => 'Disponible con el plan {plan}.'], 'es');
+        $translator->addResource('array', ['plan.name.agency' => 'Agencia'], 'es', 'plan');
+
+        $body = $this->handleWith(ApiException::planRequired(PlanFeature::Enquiries, Plan::Agency), $translator);
+
+        self::assertSame(['Disponible con el plan Agencia.', 'enquiries', 'agency'], [$body['detail'] ?? null, $body['feature'] ?? null, $body['availableOn'] ?? null]);
+    }
+
+    #[Test]
+    public function aPlanRefusalWithNoEligiblePlanIsExplainedByItsTitleAlone(): void
+    {
+        $body = $this->handle(ApiException::planRequired(PlanFeature::Margin));
+
+        self::assertSame([403, 'translated:plan_required', 'margin'], [$body['status'], $body['title'], $body['feature']]);
+        self::assertArrayNotHasKey('detail', $body);
+        self::assertArrayNotHasKey('availableOn', $body);
     }
 
     /** sc-11329: a limit hit signed out has no account to take a zone from, so every reader is given UTC. */

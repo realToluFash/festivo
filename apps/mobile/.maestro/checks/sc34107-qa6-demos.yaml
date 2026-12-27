@@ -1,0 +1,68 @@
+# sc-34107 (qa6): every state of the app's How it's going demo and the waiter's Next demo, each screenshotted down the screen. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=populated
+      NAME: demo-populated
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=paused
+      NAME: demo-paused
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=giveTo
+      NAME: demo-giveTo
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=given
+      NAME: demo-given
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=giveNobody
+      NAME: demo-giveNobody
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=giveTaken
+      NAME: demo-giveTaken
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=offline
+      NAME: demo-offline
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=notStarted
+      NAME: demo-notStarted
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=firstCourse
+      NAME: demo-firstCourse
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going?state=noManage
+      NAME: demo-noManage
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going-next?state=nextPaused
+      NAME: demo-nextPaused
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going-next?state=nextGiven
+      NAME: demo-nextGiven
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/how-its-going-next?state=nextRefused
+      NAME: demo-nextRefused

@@ -7,12 +7,14 @@ namespace App\Domain\User\Controller;
 use App\Domain\User\AccountName;
 use App\Domain\User\CallerSession;
 use App\Domain\User\Http\AccountSerialiser;
+use App\Domain\User\Interfaces\AddressClaimsInterface;
 use App\Domain\User\SignOutEverywhereElse;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Domain\User\TimeZone\TimeZoneList;
 use App\Domain\User\TokenIssuer;
 use App\Entity\RefreshToken;
 use App\Entity\User;
+use App\Enum\ColourScheme;
 use App\Enum\ErrorCode;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Exception\ApiException;
@@ -45,13 +47,18 @@ final class AccountController
         private readonly SignOutEverywhereElse $signOutEverywhereElse,
         private readonly CallerSession $callerSession,
         private readonly AccountName $accountName,
+        private readonly AddressClaimsInterface $addressClaims,
     ) {
     }
 
     #[Route('/api/auth/me', name: 'auth_me', methods: ['GET'])]
     public function me(): JsonResponse
     {
-        return new JsonResponse($this->accountSerialiser->serialise($this->user()));
+        $user = $this->user();
+        // Every client reads this on opening, which is how an address proved since being added to an event takes its grant (sc-71).
+        $this->addressClaims->claimFor($user);
+
+        return new JsonResponse($this->accountSerialiser->serialise($user));
     }
 
     /** The language switcher, signed in: the account's language, which every device and every email then follow. */
@@ -108,6 +115,28 @@ final class AccountController
         $this->entityManager->flush();
 
         return new JsonResponse(['timezone' => $zone]);
+    }
+
+    /** Settings > Personalisation: the scheme this person sees Soirely in on every device; null goes back to the default. */
+    #[Route('/api/auth/colour-scheme', name: 'auth_colour_scheme', methods: ['PUT'])]
+    public function setColourScheme(Request $request): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['colourScheme' => Type\nullable(Type\string())]));
+
+        $scheme = null === $body['colourScheme'] ? null : ColourScheme::tryFrom($body['colourScheme']);
+
+        if (null !== $body['colourScheme'] && null === $scheme) {
+            throw ApiException::validation([[
+                'propertyPath' => 'colourScheme',
+                'message' => $this->translator->trans('validation.colour_scheme_unknown'),
+                'code' => ErrorCode::ValidationFailed->value,
+            ]]);
+        }
+
+        $this->user()->setColourScheme($scheme);
+        $this->entityManager->flush();
+
+        return new JsonResponse(['colourScheme' => $scheme?->value]);
     }
 
     /** Every IANA zone, named in the request's language, with its offset now: the list Settings > Account searches. */

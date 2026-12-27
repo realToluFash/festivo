@@ -1,18 +1,16 @@
 import type { NotificationCategory, NotificationSetting } from '@soirely/api-client';
 import {
   NOTIFICATION_CATEGORY_ORDER,
-  QUIET_HOURS,
-  type SettingChannel,
+  quietHoursIn,
   settingFlipped,
   usageThresholdsIn,
 } from '@soirely/domain';
 
+import { type Channel, type Switch } from '../notificationsPage.ts';
 import { type DemoLink, VIEWERS, settingsPath } from './settings.ts';
 
-export type Channel = SettingChannel;
+export type { Channel, Switch };
 export type Category = NotificationCategory;
-
-export const CHANNELS: readonly Channel[] = ['push', 'email'];
 
 export const SAVE_MS = 500;
 export const HOLD_MS = 8000;
@@ -28,7 +26,7 @@ export const NOTIFICATION_WORDS = {
   off: 'Off',
   always: 'email always on',
   locked: 'Email cannot be switched off.',
-  blockedLine: "Push is off in this browser, so pushes won't reach you here.",
+  blockedLine: 'Push is off in this browser, so pushes will not reach you here.',
   blockedHere: 'Blocked in this browser',
   allow: 'How to allow push',
   saving: 'Saving…',
@@ -39,7 +37,7 @@ export const NOTIFICATION_WORDS = {
   couldNotLoad: 'Your notification settings did not load.',
   check: 'Check your connection and try again.',
   tryAgain: 'Try again',
-  loading: 'Loading…',
+  loading: 'Loading your notification settings…',
   says: (value: string) => `You hear by ${value.toLowerCase()}`,
   summary: (push: number, email: number, of: number) =>
     `${push} of ${of} by push · ${email} of ${of} by email`,
@@ -73,11 +71,16 @@ export const ALLOW_WORDS = {
 
 const W = NOTIFICATION_WORDS;
 
+/** Event day's description widened for the run-of-show card (sc-66580), in [l10n]'s words of 18 Nov 2026. */
+export const EVENT_DAY_NOTE =
+  'Your shift or call time changed, or the event changed in its last 24 hours. Also a silent notification with Now and Next for each place you run on the run of show.';
+
 export const CATEGORY_NAMES: Record<Category, string> = {
   guest_replies: 'Guest replies',
   messages: 'Messages',
   event_day: 'Event day',
   event_changes: 'Event changes',
+  enquiries: 'Enquiries',
   money: 'Money',
   account_security: 'Account & security',
 };
@@ -89,9 +92,10 @@ export function categoryNote(category: Category, locale: string): string {
     guest_replies: "Guests' replies and changes, the needs they add, and their questions.",
     messages:
       'A send that did not reach everyone, was held for credits or was cancelled, and credits running low.',
-    event_day: 'Your shift or call time changed, or the event changed in its last 24 hours.',
+    event_day: EVENT_DAY_NOTE,
     event_changes:
       'When someone else changes whether, when or where an event you are on takes place.',
+    enquiries: 'Consultations given to you, and a reminder before each one starts.',
     money: `Payments due, usage at ${low} and ${high}, failed payments and invoices.`,
     account_security: `Sign-ins, your password, two-factor, ownership and access. ${W.locked}`,
   }[category];
@@ -138,19 +142,11 @@ export function notSaved(channel: Channel): string {
   return channel === 'push' ? W.pushNotSaved : W.emailNotSaved;
 }
 
-/** Quiet hours in the reader's own clock, two-digit hours where it runs to 24: 9:00 PM in the US, 08:00 in the UK. */
+/** Quiet hours as the product writes them, from its one home: 21:00 and 08:00 in every language (sc-30243). */
 export function quietHoursLine(locale: string): string {
-  const { hourCycle, hour12 } = new Intl.DateTimeFormat(locale, {
-    hour: 'numeric',
-  }).resolvedOptions();
-  const day = hourCycle === 'h23' || hourCycle === 'h24' || hour12 === false;
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: day ? '2-digit' : 'numeric',
-    minute: '2-digit',
-  });
-  const at = (hour: number) => time.format(new Date(2000, 0, 1, hour));
+  const { start, end } = quietHoursIn(locale);
 
-  return W.quietHours(at(QUIET_HOURS.start), at(QUIET_HOURS.end));
+  return W.quietHours(start, end);
 }
 
 /** Epic 36's defaults for a member who changed nothing: push on but for Account & security, email on but for Event day. */
@@ -162,17 +158,8 @@ export const SAMPLE_SETTINGS: readonly NotificationSetting[] = NOTIFICATION_CATE
   }),
 );
 
-export interface Switch {
-  category: Category;
-  channel: Channel;
-}
-
 /** The one switch whose save never goes through once a save has failed, so the failure can be seen again. */
 export const NEVER_SAVED: Switch = { category: 'messages', channel: 'email' };
-
-export function keyOf({ category, channel }: Switch): string {
-  return `${category}.${channel}`;
-}
 
 export function sameSwitch(one: Switch | null, other: Switch): boolean {
   return one != null && one.category === other.category && one.channel === other.channel;
@@ -186,6 +173,8 @@ export const NOTIFICATIONS_STATES = [
   'saved',
   'loading',
   'failed',
+  'eventDay',
+  'eventDayPushOff',
 ] as const;
 
 export const WEB_MOMENTS = ['rowOpen', 'accountSecurity', 'blockedRowOpen', 'allowPush'] as const;
@@ -248,6 +237,14 @@ export function notificationsStart(state: string): NotificationsStart {
       return { ...REST, load: 'loading' };
     case 'failed':
       return { ...REST, load: 'failed' };
+    case 'eventDay':
+      return { ...REST, open: 'event_day' };
+    case 'eventDayPushOff':
+      return {
+        ...REST,
+        settings: settingFlipped(SAMPLE_SETTINGS, 'event_day', 'push', false),
+        open: 'event_day',
+      };
   }
 }
 
@@ -280,6 +277,13 @@ export const NOTIFICATIONS_PAGES: readonly { name: string; states: readonly Demo
       notifications('saving', 'A switch saving'),
       notifications('saved', 'Saved'),
       notifications('saveFailed', 'A save failed'),
+    ],
+  },
+  {
+    name: 'Event day and the run-of-show card (sc-66580)',
+    states: [
+      notifications('eventDay', 'Event day, opened: its longer description'),
+      notifications('eventDayPushOff', 'Event day push off: no run-of-show card'),
     ],
   },
   {

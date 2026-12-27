@@ -22,15 +22,22 @@ need no permission prompt. **Never write to it**: it is the designer's, and the 
 belongs to the `/design-sync` skill, which the user starts. A change you want goes back as
 a request, not a push.
 
-**The epics' screens are in an Artifact, Soirely — Redesign**
-(`https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`), one page per epic, which a story's
-Design section links to. Read it with the `Artifact` tool: `action: "read"` with `path:
+**The epics' screens are in an Artifact**, one page per epic. There have been three, and a
+story's Design section links the one its board is in; that link wins:
+
+- Soirely — Redesign 3, `https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB`, from 8 Dec 2026
+- "Soirely Settings · Summary first", `https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW`, from 22 Nov 2026
+- Soirely — Redesign, `https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`, before that
+
+Read it with the `Artifact` tool: `action: "read"` with `path:
 "canvas.json"` for the pages, then the board the story names. It is not a doc, so the Claude
 Docs tools are not for artifacts and fail on it. Never publish to it; it is the designer's.
 The epics' boards are read here, not in the old Claude Design project through `DesignSync`.
 **A refused read stops you.** Without the `Artifact` tool, or when the read is refused or
 finds no board at the path the story gives, say so on the story tagged `[ops]`, with the
 refusal, and build nothing from memory, from `DesignSync` or from an older design.
+A run on Codex has no `Artifact` tool by design, and nothing is broken: there, follow the
+run's brief, which names who to tell, and do not tag `[ops]`.
 
 Read in this order, every time, before writing any markup:
 
@@ -97,6 +104,12 @@ line and its rule are `PasswordField`, and the breach line is `BREACHED` in `rul
 page that writes them out again is the third copy the next copy change misses, so grep
 `parts.tsx` before writing any field a demo page already has.
 
+**A demo never shows a success the browser did not report.** Await the browser API (as
+`copyText` in `apps/web/src/demo/settings.ts` and `TwoFactorCard.tsx` do) and take the
+failure path when it rejects or is missing. A "Copied" with nothing on the clipboard turned
+up twice in the demos (Security's Copy all and General's Copy link), and a fake success in
+a demo is built into the product as a real one.
+
 ## 2. Four layouts, and the codebase that owns each
 
 This is the part most often got wrong, because "build all four layouts" is true of the
@@ -109,10 +122,25 @@ product and false of either codebase on its own.
 | **Tablet portrait**  | `apps/mobile` | All of event management              |
 | **Phone**            | `apps/mobile` | All of event management              |
 
-`apps/web` also has narrow layouts, but **only** for billing, account settings,
-organisation settings, the guest pages and the marketing pages. **Event management at
-phone width in a browser is not a layout — it is the app handoff.** If you find yourself
-making a guest table work at 390px in `apps/web`, stop: that screen does not exist there.
+`apps/web` also has phone layouts, but **only** for three kinds of page:
+
+- **The pages someone opens from a link or a code with nothing to install**: the guest's
+  page, the staff link pages, redeeming a join code, check-in in a browser.
+- **The signed-out frame**: signing in, creating an account, getting back in, verifying an
+  email or a phone, Join and Request to join. The app opens none of our links itself, so a
+  reset-password link tapped on a phone finishes in its browser (epic 22091, "Decided,
+  2 Nov (pm, on ux's #28794)"). The frame keeps the phone layout it has as built
+  (sc-26511, sc-26512), nothing new is drawn for it, and a tablet's browser shows its
+  desktop card.
+- **The marketing site.**
+
+**The signed-in web has no layout for a phone's or a tablet's browser.** Billing, account
+settings and organisation settings are the desktop page reflowed down to 320 CSS px
+(WCAG 2.2 §1.4.10), with nothing lost or cut off and nothing drawn or built for a phone of
+their own (epic 22091, "Decided, 2 Nov (pm, on ux's #28764)"). sc-13348's Settings >
+General stays as built until the owner says otherwise. **Event management at phone width
+in a browser is not a layout — it is the app handoff.** If you find yourself making a guest
+table work at 390px in `apps/web`, stop: that screen does not exist there.
 
 Within `apps/mobile` the three are **structurally different arrangements, never one
 rescaled**: phone drills in and back out; tablet portrait stacks a detail under or beside
@@ -178,6 +206,11 @@ every screen and resolves markup wrapped over several lines.
 about before you write a screen rather than after: a hook called inside a condition, and an
 effect that calls `setState` synchronously in its own body, are both correct TypeScript and
 both wrong. It found one of each in a skeleton of twenty-one components.
+
+A media query that script reads lives once, in `apps/web/src/phoneWidth.ts` beside
+`PHONE_WIDTH`, `WIDE_WIDTH` and `DESK_WIDTH`, documented with the width the stylesheet
+changes at. A local `const DOCKED = '(width >= 80rem)'` in a screen is a second name for a
+width that will move in one place and not the other.
 
 ## 4. A number you render is a claim you own
 
@@ -249,6 +282,21 @@ From `CLAUDE.md` and the foundations. Each one is a decision, not a preference:
 - **On the app, a load error's Try again is a move.** Use `CardFailed` or `EventsFailed`,
   which call `rereadOrganisations()` before retrying; a button of your own calls it too,
   or a member suspended while the screen was open sees nothing red (sc-28178).
+- **On the web, a reading-column cap leaves dialogs out.** A cap on a container's
+  children written as `> :not(…)` lists `.dialog` and `.dialog-scrim` among its
+  exceptions. Both are fixed to the window, and a capped scrim dims only the column, as
+  `.settings-desk-page` and `.arrived` once did (sc-36346).
+- **On the web, a desk page renders inside `DeskPage`** (`components/SettingsParts.tsx`).
+  The desk tokens are defined on `.desk`, so a column wrapped in anything else draws
+  unstyled, with no error and nothing red in a test that only finds the
+  text. Its test asserts the card's `.desk` ancestor, as `SecurityDesk` and
+  `NotificationsDesk` do (sc-35456).
+- **On the web, a row that bleeds past its column needs that much room at the page's
+  edge.** A row whose tint or open state reaches out by a negative inline margin
+  (`spaceMd`, say) overflows a column that already fills the page, as `--evWide` columns
+  do at 1280, and focusing it scrolls the page sideways, cutting the first letter off every
+  line. The column keeps a `margin-inline-end` (or padding) of the same size, as
+  `.bt .ev-right` and the vendor list do (sc-82, sc-92).
 
 ## 7. What the stack cannot express
 
@@ -289,6 +337,11 @@ is held to what both can do:
 - **Text on web breaks words anywhere** (`apps/web/src/styles.css`), so a one-line mark of
   fixed height, such as a pill, a tag or a button's one word, sets `flex: none` and
   `white-space: nowrap`, and the text beside it gives way.
+- **On the app, a box that holds words takes a least height, never a height**: at the
+  accessibility text sizes its words outgrow it and are cut at the foot. `minHeight` and a
+  little vertical padding let it grow. Only a box whose words are capped at the default
+  size (`maxFontSizeMultiplier={1}`) or that holds a single glyph keeps a `height`, and
+  `kitGuard.test.ts` names each one that has been cut.
 
 ## 8. Inputs, accessibility, and verifying
 
@@ -296,6 +349,18 @@ is held to what both can do:
 
 - Can the keyboard cover it, or the button under it? Anything low, in a sheet, or in a
   modal — assume yes, and lift or scroll it.
+- **The step's dock rule is given the focused field's whole block, label and line
+  included, measured by the lift that keeps it and never by the step from the bare
+  input.** A bar docks on the keys only while that block fits above it (`barFits`,
+  sc-7099), and `StepScreen` learns it only through `ScreenScroll.focusedGroup`: the kit's
+  `useAboveKeyboard` reports it from the group it lifts, and a lift of its own
+  (`FieldsAboveSend`) reports the focused field's block. A lift keeps more than that
+  block only inside the room the dock leaves, and never reports what it keeps: the kept
+  tier is chosen in the frame the lift measured, which an undocked bar stretches to the
+  keys, so reporting it holds the bar undocked where the field alone would fit above a
+  docked one. Without the report the step measures the bare input itself, keeps the bar
+  docked, and the block the lift keeps lands under the top bar. Two measurements of one
+  field is how sc-97734 failed QA.
 - `keyboardShouldPersistTaps="handled"`, or the first tap after typing only dismisses the
   keyboard.
 - `cursorColor` and `selectionColor` set to the input's own text colour. The platform
@@ -316,6 +381,16 @@ controls; focus always visible; **and anything designed around dragging needs a
 click-click path** — pick, then place — because dragging is not an accessible interaction
 on its own.
 
+**On the web, when a change removes the element holding focus, the element that replaces it
+takes focus in the same commit.** A lost focus falls to the page body, and a screen reader
+reads the page from the top. Hand it over with `useHandOver()` from `layers.ts`, whose
+layout effect focuses the target in the commit that draws it, then tries again for a few
+frames. From inside a layout effect, pass `{ committed: true }`: the hook's own layout effect
+has already run in that commit, and without it focus waits a task on the body. Never write a second copy of it. `focusWhenFree` waits a task and leaves the body
+focused until then: it is fine for focus moved by choice, never for one whose holder has
+gone. Its target returns null when focus is no longer on the body, as Seating's
+`focusLost()` checks, so focus the person has already put somewhere else stays there (sc-109521, raised on #4571 and #4678).
+
 A mark, or a name's initials in a tile beside the name, next to words that say the same
 thing is hidden from screen readers. On the web that is `aria-hidden="true"`. On the app it
 is `accessibilityElementsHidden` and `importantForAccessibility="no-hide-descendants"` on
@@ -326,6 +401,13 @@ opens without it. A checkbox's or a chosen option's ✓ goes
 too, since its state is already read. A mark that is part of a control's name, such as
 **✓ Copied**, stays. (sc-10365, sc-10664, sc-10712)
 
+**On the app, a button drawn unseen, to be measured or held back, is also out of a
+keyboard's reach.** `pointerEvents` and `importantForAccessibility` do not do that: Tab
+still stops on it, with nothing on screen to show where focus is. On Android either
+disable it, or set both `accessible` and `focusable` to false. `focusable={false}` alone
+leaves it a Tab stop, because `Pressable` still sends `accessible`, which Android also
+reads as focusable. (sc-213753, sc-213938)
+
 Screen-reader focus on mobile, which fails silently — no test and no review sees it, only
 a TalkBack or VoiceOver pass:
 
@@ -335,7 +417,7 @@ a TalkBack or VoiceOver pass:
   `header` (sc-11462). A ref on a plain wrapper `View` drops the move, because the view can
   be flattened away and is no focus stop (sc-9950).
 - A move to something the same change draws, or one that follows a sheet closing, waits
-  `SETTLED_MS` first, as `useBroughtIntoView` does. TalkBack drops a hover on a view not
+  `SETTLED_MS` first, as `useBroughtIntoViewOn` does. TalkBack drops a hover on a view not
   yet in its tree, and VoiceOver drops a focus asked for while a sheet slides away
   (sc-9950, sc-9382).
 - A `Text` hidden from screen readers also carries `accessible={false}`, after any spread,
@@ -347,7 +429,14 @@ a TalkBack or VoiceOver pass:
   `View` with `accessible`. VoiceOver never reads a label on a plain `View`, and TalkBack
   makes it a stop of its own, read before the words inside (sc-11419).
 
-**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected suites, and a
+**A testID is the harness's contract with the screen.** A change that removes or renames a
+`testID`, or removes the control carrying it, greps `apps/mobile/.maestro` for each one and
+fixes every flow and `.maestro/README.md` line that names it, in the same pull request.
+Maestro's `tapOn` fails the flow when the id is not on screen, so a stale flow costs QA a
+pass on the harness before it reaches the product (sc-29072, twice). A screen that drops a
+state drops that state's screenshot from the flows too.
+
+**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected test files, and a
 reading of the branch you did not change. Put the judgement in a **pure function with
 tests** — the layout classifier is the model: that is the check that survives the session,
 and a screenshot cannot catch what it catches. State plainly what you did and did not
@@ -430,13 +519,18 @@ missing list is ambiguous.
 
 ## 11. Before you report done
 
-- `tsc --noEmit` clean for the files touched; the screen's suites green; locale parity
+- `tsc --noEmit` clean for the files touched; the screen's own tests green; locale parity
   green.
 - Every layout its codebase owns is written deliberately, and you can say what changes at
   each.
 - No hex, no untranslated literal, no fixture import left behind.
 - The screen's components are the product's one copy, the demo flow still works, and
-  nothing on the screen is missing from its demo.
+  nothing on the screen differs from its demo, its top and the frame around it included,
+  not only that nothing is missing. A band, title or header another story built is still
+  part of the screen you hand over.
+- The pull request's body lists each layout with a pair of screenshots, the product and
+  the demo's route at the same size, or names the layouts not checked.
+- Every `testID` the change removed or renamed is gone from `apps/mobile/.maestro`.
 - Commits scoped per **making-commits**; never `git add -A`.
 - Say which layouts you checked and how, and name anything still unverified.
 - **Noticed while building** is in the pull request, or explicitly empty.

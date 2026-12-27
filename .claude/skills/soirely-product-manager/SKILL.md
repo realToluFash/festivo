@@ -64,7 +64,10 @@ text again. Take the work in this order:
    product question on it is open, send it on. `sq pm move sc-N "Ready For Dev"` only when
    it changes nothing a person sees, or when a merged demo already covers its every screen
    and state; `sq pm move sc-N "Needs Design"` otherwise. The developers build only from
-   Ready For Dev, and design nothing (the owner, 7 Nov 2026; sc-30407).
+   Ready For Dev, and design nothing (the owner, 7 Nov 2026; sc-30407). A story that shows
+   nothing and has a Design section opens that section with
+   `**Demo:** none: nothing a person sees.`, so the claim reads it as nothing to show
+   rather than a demo missing.
    A story that must merge before another is built is recorded as a **blocks** link,
    `sq pm relate sc-<dependency> sc-<story> --verb blocks`, and that link is what holds the
    story: sq offers it to no developer until every story blocking it reaches Ready For QA
@@ -72,10 +75,13 @@ text again. Take the work in this order:
    settled goes to Ready For Dev rather than waiting in To Do; your To Do list and the move
    both end its line with `held by sc-N (<state>)`.
 3. **An idea waiting on a decision**: a `Backlog` story labelled `idea` with a `[pm]
-(from cd)` question. Accept (write the AC, or fold it into a story, and move it to
-   `To Do`), park, or reject (archive), each with a one-line reason. The creative director
-   holds at most three open, so an undecided one blocks the next. Accepting is
-   `sq pm move sc-N "To Do"`; rejecting is `sq pm archive sc-N`.
+(from cd)` question. Accept, park, or reject (archive), each with a one-line reason.
+   Accepting adds `idea accepted` (`sq pm label sc-N --add "idea accepted"`), writes the AC
+   or folds it into a story, and moves the story to `To Do` (`sq pm move sc-N "To Do"`)
+   when its epic is in progress; otherwise the story waits in `Backlog` with its epic's
+   other stories. Only you add or remove `idea accepted`. The creative director holds at
+   most three ideas in `Backlog` without it, parked ones included, so an undecided one
+   blocks the next. Rejecting is `sq pm archive sc-N`.
 4. **`Backlog`, after every To Do story.** Each Backlog story reaches you once. Read it and
    decide: take it up (`sq pm move sc-N "To Do"`) when it belongs to an epic in progress or
    next, or is a defect worth fixing now; archive it (`sq pm archive sc-N`) when it is
@@ -117,7 +123,7 @@ So:
    leaves two readings live, and somebody will build the old one.
 
 4. **Say who it unblocks** — reply in the question's thread, addressed to the asker, as
-   `role-comments` describes (`sq pm comment sc-N --reply-to ID`). A question you found
+   `role-comments` describes (`sq pm comment sc-N --reply-to ID --to <asker>`). A question you found
    untagged gets a tagged comment to the role it blocks (`sq pm comment sc-N --to dev`). An answer nobody is told about is an answer nobody has.
 
 **A decision that changes an AC bullet changes the AC.** Edit the bullet
@@ -161,11 +167,26 @@ they are where AC fails:
   Add it at grooming, or when you read the AC of a story already in Ready For QA. A story
   that takes either platform ("an iPhone 17 Pro or, on a host without Xcode, an Android
   phone") gets no label.
-- **Label `manual qa` a story only a person can test**: a real phone's camera or
-  notifications, a real payment card, a call or text to a real number, or something a
-  person has to judge by eye on a real device. It is kept for the people on the QA team
-  (`manualTesters`), and a tester writes them a plan. Anything a simulator or the browser
-  driver can verify gets no label, so the agent testers keep it.
+- **Label `needs xcode` a story whose fix only compiles with Xcode**: a native iOS change
+  under `apps/mobile/ios`, a Swift or Objective-C module, a pod. No developer on a machine
+  without Xcode is offered it from Ready For Dev or may claim it there. A story already
+  claimed stays with its developer, so labelling one that a developer without Xcode holds
+  means relabelling it to a Mac developer yourself. `needs ios` holds back only the testers, so
+  a story that needs both carries both.
+- **Label no story `manual qa` for now.** Soirely has no manual tester (owner, 10 Dec
+  2026, sc-146500), so the hold is off: sq refuses the label and offers a story that still
+  carries it to the agent testers. A bullet only a real device, a person or production can
+  show is owed: the tester runs the rest and lists it under Outstanding items as
+  `Owed (real device):` or `Owed (production):`. A pass with a bullet owed to a real
+  device carries `device owed`, which is what a person picks up when manual testing comes
+  back. **A pass with a bullet owed to production goes to `Waiting On Owner`**: the tester
+  tags you on it, you move it (`sq pm move sc-N "Waiting On Owner"`), and it is not Done
+  before those bullets pass in production (sc-127564, sc-127742). A story where no bullet
+  could run stays In QA with a `[pm]` comment: park it in Backlog.
+- **Label `demo only` a story whose every AC bullet is in a design demo**, so that its
+  merged demo is its whole build: no developer is offered it, and `sq pm next` tells you to
+  move it to Ready For QA once its demo merges. A story a developer also builds gets no
+  label, even when its demo merged first.
 - **Close with a regression bullet** naming what must keep working untouched.
 - **Never invent a field name or a label.** Search the codebase for the real one. If it does
   not exist, that is a question, not a guess.

@@ -1,6 +1,7 @@
-"""A worker's Claude session, as `sq web` shows it: the run sq started it for, and the
-transcript Claude writes as it goes, under the account folder it runs as
-(`<folder>/projects/<checkout>/<session>.jsonl`)."""
+"""A worker's session, as `sq web` shows it: the run sq started it for, and the transcript
+its model writes as it goes, under the account folder it runs as: Claude's in
+`<folder>/projects/<checkout>/<session>.jsonl`, Codex's as `runtimes.codex.transcript`
+finds it."""
 
 import datetime
 import json
@@ -9,7 +10,8 @@ import re
 import shlex
 import uuid
 
-from . import machine, roles, runlog, store
+from . import machine, roles, runlog, runtimes, store
+from .runtimes import codex
 
 ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 OUTPUT_CHARS = 4000
@@ -37,6 +39,11 @@ def begin(db, name, run):
 
 def current(db, name):
     return store.get_meta(db, key(name))
+
+
+def drawing_now(db, session_id):
+    """Whether this is the session the manager draws in, not yet settled."""
+    return (store.get_meta(db, "drawing") or {}).get("session_id") == session_id
 
 
 def recorded(db, home, session_id):
@@ -205,8 +212,8 @@ def view(db, home, platform, session_id, load=machine.load):
         return None
     entry = ended(home, run)
     name = run.get("worker") or run.get("role")
-    live = entry is None and platform.worker_active(name) and \
-        (current(db, name) or {}).get("session") == session_id
+    live = entry is None and (drawing_now(db, session_id) or platform.worker_active(name)
+                              and (current(db, name) or {}).get("session") == session_id)
     try:
         runtime = machine.settings(load(), run.get("role")).get("maxRuntime")
     except machine.ConfigError:
@@ -221,11 +228,14 @@ def view(db, home, platform, session_id, load=machine.load):
              "main": run.get("main"),
              "story": story_view(db, run.get("story")),
              "prs": pr_view(db, item["pr"] if item else None, run.get("story")),
+             "attach": bool(live and run.get("bg") and run.get("folder")
+                            and run.get("runtime") != runtimes.CODEX),
              "resume": None, "resume_gone": None,
              "ended": None, "steps": [], "tokens": None, "transcript": None}
+    on_codex = run.get("runtime") == runtimes.CODEX
     if run.get("folder") and run.get("cwd"):
         if pathlib.Path(run["cwd"]).is_dir():
-            shown["resume"] = resume(run)
+            shown["resume"] = codex.resume(run) if on_codex else resume(run)
         else:
             shown["resume_gone"] = (f"It cannot be continued here: {run['cwd']}, the checkout "
                                     "it ran in, was removed when the run ended.")
@@ -233,11 +243,15 @@ def view(db, home, platform, session_id, load=machine.load):
         shown["ended"] = {"cost": entry.get("cost_usd"), "report": entry.get("report"),
                           "seconds": (entry.get("duration_ms") or 0) // 1000 or None,
                           "exit": entry.get("exit"), "stopped": entry.get("stopped")}
-    path = transcript(run["folder"], session_id) if run.get("folder") else None
+    find = codex.transcript if on_codex else transcript
+    path = find(run["folder"], session_id) if run.get("folder") else None
     if path is None:
-        shown["missing"] = "Claude's transcript of this session is not on this machine."
+        shown["missing"] = (f"{'Codex' if on_codex else 'Claude'}'s transcript of this "
+                            "session is not on this machine.")
         return shown
     shown["transcript"] = str(path)
-    shown["steps"], shown["tokens"] = steps(read(path))
+    shown["steps"], shown["tokens"] = codex.steps(
+        read(path), when, cut, (TEXT_CHARS, INPUT_CHARS, OUTPUT_CHARS)) if on_codex \
+        else steps(read(path))
     shown["last_at"] = path.stat().st_mtime
     return shown

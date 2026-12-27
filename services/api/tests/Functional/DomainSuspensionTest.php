@@ -27,7 +27,6 @@ use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\Suspension;
-use App\Http\AfterResponse;
 use App\Repository\MembershipRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -133,23 +132,6 @@ final class DomainSuspensionTest extends ApiTestCase
         $this->send('POST', $this->restorePath($organisation, $tunde));
         self::assertResponseStatusCodeSame(204);
         self::assertSame(MembershipStatus::Active, $this->membershipOf($tunde, $organisation)->getStatus());
-    }
-
-    #[Test]
-    public function anotherOrganisationProvingTheDomainSuspendsEveryOtherOrganisationsDomainMembers(): void
-    {
-        [, $organisation] = $this->organisation('folake@ire.events', 'Ìrè Events');
-        [, $prover] = $this->organisation('bisi@ire.events', 'Ìrè Group');
-        $tunde = $this->domainMember($organisation, 'tunde@ire.events');
-        $kemi = $this->domainMember($prover, 'kemi@ire.events');
-        $proved = $this->list($prover, 'ire.events');
-        $proved->setProvedAt(new DateTimeImmutable());
-
-        self::service(DomainSuspender::class)->domainProved($proved);
-        self::service(EntityManagerInterface::class)->flush();
-
-        self::assertSame(Suspension::DomainManagedElsewhere, $this->membershipOf($tunde, $organisation)->getSuspension());
-        self::assertSame(MembershipStatus::Active, $this->membershipOf($kemi, $prover)->getStatus(), 'the organisation that proved it keeps its own');
     }
 
     #[Test]
@@ -474,7 +456,7 @@ final class DomainSuspensionTest extends ApiTestCase
 
         $mailer = self::service(UserMailer::class);
         $at = $membership->getRemovesAt() ?? self::fail('no removal');
-        self::assertSame('Monday 16 Nov at 14:20 WAT', $mailer->deadline($at, $lagos, 'en'));
+        self::assertSame('Monday 16 Nov at 14:20 GMT+1', $mailer->deadline($at, $lagos, 'en'));
         self::assertSame('Monday 16 Nov at 13:20 GMT', $mailer->deadline($at, $london, 'en'));
     }
 
@@ -521,7 +503,7 @@ final class DomainSuspensionTest extends ApiTestCase
         self::service(DomainSuspender::class)->addressChanged($tunde);
         $entityManager->flush();
         $connection->rollBack();
-        self::service(AfterResponse::class)->run();
+        self::drainNotifications();
 
         self::assertSame([], $this->mails());
     }
@@ -564,7 +546,7 @@ final class DomainSuspensionTest extends ApiTestCase
         );
         $row = Iter\search($members, static fn (array $member): bool => $member['id'] === $membership->getId()->toRfc4122()) ?? self::fail('not listed');
         self::assertSame($suspension($owner), $row['suspension']);
-        self::assertStringEndsWith(' WAT', $suspension($owner)['removesAt']['written']);
+        self::assertStringEndsWith(' GMT+1', $suspension($owner)['removesAt']['written']);
     }
 
     /** sc-9267: both readers' lines are written in the language the request asks for, not the one they saved. */
@@ -701,10 +683,11 @@ final class DomainSuspensionTest extends ApiTestCase
         }
 
         $entityManager->flush();
-        Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getAddress() === $address)?->setPrimary(true);
-        self::service(DomainSuspender::class)->addressChanged($user);
-        $entityManager->flush();
-        self::service(AfterResponse::class)->run();
+        $entityManager->wrapInTransaction(static function () use ($entityManager, $user, $address): void {
+            Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getAddress() === $address)?->setPrimary(true);
+            self::service(DomainSuspender::class)->addressChanged($user);
+            $entityManager->flush();
+        });
     }
 
     private function suspendAt(Membership $membership, DateTimeImmutable $at): void

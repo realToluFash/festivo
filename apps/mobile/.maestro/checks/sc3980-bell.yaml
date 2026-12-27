@@ -1,4 +1,4 @@
-# The bell: its badge, the push ask on first opening, the feed and Show more (sc-3980).
+# The bell: its badge, the push ask until answered, the feed and Show more (sc-3980).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events

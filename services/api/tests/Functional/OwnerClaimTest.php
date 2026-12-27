@@ -20,16 +20,17 @@ use App\Entity\OrganisationDomain;
 use App\Entity\OwnerClaim;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AuditType;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\OwnerClaimOutcome;
 use App\Enum\SeededRole;
-use App\Http\AfterResponse;
 use App\Repository\MembershipRepository;
 use App\Repository\OwnerClaimRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\ProvesDomains;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -47,6 +48,7 @@ use Symfony\Component\Mime\Email;
 final class OwnerClaimTest extends ApiTestCase
 {
     use OnboardsAccounts;
+    use ProvesDomains;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -102,7 +104,7 @@ final class OwnerClaimTest extends ApiTestCase
     {
         [, $organisation, $administrator] = $this->onlyOwnerSuspended();
         $prover = self::service(OrganisationFounder::class)->found($this->member('bisi.group@ire.events'), 'Ìrè Group', 'NG', 'Africa/Lagos');
-        $this->list($prover, 'ire.events')->setProvedAt(new DateTimeImmutable());
+        self::proveDomain($prover, 'ire.events');
         $this->signIn($administrator);
 
         $body = $this->send('POST', $this->claimPath($organisation));
@@ -110,6 +112,14 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame(ErrorCode::OwnerClaimManaged->type(), $body['type'] ?? null);
         self::assertSame('ire.events is managed by another organisation. Contact Soirely support.', $body['detail'] ?? null);
+
+        $rows = self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findBy(['correlationId' => $body['correlationId'] ?? null]);
+        self::assertCount(1, $rows, 'support finds the refusal by its reference');
+        self::assertSame(OwnerClaimHandler::REFUSED_MANAGED, $rows[0]->getAction());
+        self::assertTrue($organisation->getId()->equals($rows[0]->getOrganisationId() ?? self::fail('no organisation')));
+        self::assertTrue($administrator->getId()->equals($rows[0]->getActorId() ?? self::fail('no person')));
+        self::assertSame(['domain' => [null, 'ire.events']], $rows[0]->getChanges());
+        self::assertFalse(AuditType::isListed(OwnerClaimHandler::REFUSED_MANAGED), 'a refusal changed nothing, so the Audit log and its export leave it out');
     }
 
     #[Test]
@@ -366,7 +376,7 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertEqualsCanonicalizing(['bisi@ire.events', 'folake@okafor.family'], Vec\map($mails, self::to(...)));
 
         foreach ($mails as $mail) {
-            self::assertStringContainsString("The claim lapsed.\n\nBisi is no longer an Administrator of Ìrè Events, so ownership did not pass.\n\nClaimant:", (string) $mail->getTextBody());
+            self::assertStringContainsString("The claim lapsed.\n\nBisi is no longer an admin of Ìrè Events, so ownership did not pass.\n\nClaimant:", (string) $mail->getTextBody());
         }
     }
 
@@ -386,7 +396,7 @@ final class OwnerClaimTest extends ApiTestCase
 
         foreach ($mails as $mail) {
             self::assertStringContainsString('The DNS record was removed, so ownership did not pass.', (string) $mail->getTextBody());
-            self::assertStringNotContainsString('no longer an Administrator', (string) $mail->getTextBody());
+            self::assertStringNotContainsString('no longer an admin', (string) $mail->getTextBody());
         }
     }
 
@@ -405,7 +415,7 @@ final class OwnerClaimTest extends ApiTestCase
         $mails = $this->mailsTitled('Claim lapsed: Ìrè Events');
         self::assertCount(2, $mails);
         self::assertStringContainsString(
-            "bisi@ire.events did not become the owner of Ìrè Events. The claim lapsed.\n\nbisi@ire.events is no longer an Administrator of Ìrè Events, so ownership did not pass.\n\nClaimant: bisi@ire.events\n\nDomain:",
+            "bisi@ire.events did not become the owner of Ìrè Events. The claim lapsed.\n\nbisi@ire.events is no longer an admin of Ìrè Events, so ownership did not pass.\n\nClaimant: bisi@ire.events\n\nDomain:",
             (string) $mails[0]->getTextBody(),
         );
     }
@@ -590,6 +600,9 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertSame(['told' => true], $body['withdrawn'] ?? null);
         $mails = $this->mailsTitled('Bisi withdrew their claim to own Ìrè Events. Nobody became the owner');
         self::assertEqualsCanonicalizing(['bisi@ire.events', 'kemi@ire.events', 'folake@okafor.family'], Vec\map($mails, self::to(...)), 'the suspended owner included');
+        $html = (string) ($mails[0] ?? self::fail('No withdrawal email.'))->getHtmlBody();
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Bisi withdrew their claim to own Ìrè Events\\. Nobody became the owner\\.<\\/h1>/u', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">Claimant: Bisi/u', $html, 'the preview skips the heading line');
         self::assertCount(0, $this->mailsTitled('stopped'));
         self::assertNull(self::service(OwnerClaimRepository::class)->findStopIn($organisation), 'the way stays open');
     }
@@ -676,7 +689,7 @@ final class OwnerClaimTest extends ApiTestCase
         $london = $this->passesAt($organisation, $other);
 
         self::assertSame($lagos['at'], $london['at']);
-        self::assertStringEndsWith(' WAT', $lagos['written']);
+        self::assertStringEndsWith(' GMT+1', $lagos['written']);
         self::assertMatchesRegularExpression('/ (GMT|BST)$/', $london['written']);
     }
 
@@ -822,10 +835,11 @@ final class OwnerClaimTest extends ApiTestCase
         }
 
         $entityManager->flush();
-        Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getAddress() === $address)?->setPrimary(true);
-        self::service(DomainSuspender::class)->addressChanged($user);
-        $entityManager->flush();
-        self::service(AfterResponse::class)->reset();
+        $entityManager->wrapInTransaction(static function () use ($entityManager, $user, $address): void {
+            Iter\search($user->getEmailAddresses(), static fn (EmailAddress $held): bool => $held->getAddress() === $address)?->setPrimary(true);
+            self::service(DomainSuspender::class)->addressChanged($user);
+            $entityManager->flush();
+        });
     }
 
     private function demote(User $user, Organisation $organisation): void

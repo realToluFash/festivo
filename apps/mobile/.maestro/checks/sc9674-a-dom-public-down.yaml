@@ -1,24 +1,35 @@
 # Add domain: gmail.com with the keys hidden by the back gesture (Android), held, refused. Keys never open. sc-9674.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
 - extendedWaitUntil:
     visible:
-      id: organisation.name
+      id: organisation.card
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: companyDomains.add
+      id: organisation.domain.add
     centerElement: true
 - swipe:
     start: '50%,40%'
     end: '50%,60%'
 - waitForAnimationToEnd
+- tapOn:
+    id: organisation.domain.add
+- extendedWaitUntil:
+    visible:
+      id: organisation.domain.field
+    timeout: 10000
 - repeat:
     times: 3
     commands:
       - tapOn:
-          id: companyDomains.domain
+          id: organisation.domain.field
       - eraseText: 80
 - inputText: 'gmail.com'
 - waitForAnimationToEnd
@@ -34,10 +45,10 @@ appId: host.exp.Exponent
       ASK: /api?to=paused
 - scrollUntilVisible:
     element:
-      id: companyDomains.add
+      id: organisation.domain.send
     centerElement: true
 - tapOn:
-    id: companyDomains.add
+    id: organisation.domain.send
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'

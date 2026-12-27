@@ -6,6 +6,7 @@
  * reading the language nobody on the team reads. That is why they are tests and
  * not conventions.
  */
+import { CITY_CONTEXTS } from '@soirely/domain';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -13,7 +14,9 @@ import {
   LOCALES,
   NUMBER_SLOTS,
   ROOT,
+  SMS_BODIES,
   type NumberCatalogue,
+  type SlotSyntax,
   type Surface,
   type WordCopy,
 } from './surfaces.ts';
@@ -141,6 +144,15 @@ export function slotsIn(text: string): string[] {
     .sort();
 }
 
+/** A plural form is always called with `count`, so it may interpolate the number English's form writes as a digit: French `_one` covers 0 as well as 1. */
+function countEnglishWritesOut(key: string, reference: string, slots: string[]): string[] {
+  if (pluralForm(key) == null || !/\d/.test(reference)) return slots;
+  const isCount = (slot: string) => slot.split(',')[0] === 'count';
+  if (slotsIn(reference).some(isCount)) return slots;
+
+  return slots.filter((slot) => !isCount(slot));
+}
+
 /**
  * A slot named differently in one locale interpolates to nothing there — a
  * sentence with a hole in it, rendered fluently.
@@ -160,7 +172,7 @@ export function slotParity(surface: Surface, reference = 'en'): SlotMismatch[] {
       const want = slotsIn(reference);
       const got = slotsIn(text);
 
-      if (want.join('|') !== got.join('|')) {
+      if (want.join('|') !== countEnglishWritesOut(key, reference, got).join('|')) {
         mismatches.push({ locale, key, expected: want, actual: got });
       }
     }
@@ -205,6 +217,33 @@ export function pluralFamilies(surface: Surface): IncompletePlural[] {
         if (category !== form.category && !keys.includes(expected)) {
           incomplete.push({ locale, present: key, missing: expected });
         }
+      }
+    }
+  }
+
+  return incomplete;
+}
+
+/** A city line missing one article context falls back to the bare key: « heure de Île de Man » (sc-124580). */
+export function cityContextFamilies(surface: Surface): IncompletePlural[] {
+  const incomplete: IncompletePlural[] = [];
+
+  for (const locale of LOCALES) {
+    const keys = new Set(keysOf(load(surface, locale)));
+    const bases = new Set(
+      [...keys].flatMap((key) => {
+        const cut = key.lastIndexOf('_');
+        const context = key.slice(cut + 1);
+        return cut > 0 && (CITY_CONTEXTS as readonly string[]).includes(context)
+          ? [key.slice(0, cut)]
+          : [];
+      }),
+    );
+
+    for (const base of bases) {
+      const present = [...keys].find((key) => key.startsWith(`${base}_`)) ?? base;
+      for (const expected of [base, ...CITY_CONTEXTS.map((context) => `${base}_${context}`)]) {
+        if (!keys.has(expected)) incomplete.push({ locale, present, missing: expected });
       }
     }
   }
@@ -265,6 +304,16 @@ export interface BareNumber {
 
 const ICU_SLOT = /\{\s*(\w+)\s*(?:,\s*(\w+)\s*(?:,\s*([^{}]*?))?)?\s*\}/g;
 
+const ICU_BRANCHING_HEAD = /\{\s*\w+\s*,\s*(?:plural|select|selectordinal)\s*,[^{}]*(?=\{)/g;
+
+/** Inside a slot ICU skips only an ordinary space: a no-break one loses the number or the whole message (sc-207581). */
+const NOT_ICU_SPACE = /[^\S\t-\r ]/g;
+
+const hasForeignSpace = (slot: string): boolean => slot.search(NOT_ICU_SPACE) !== -1;
+
+const codePoint = (space: string): string =>
+  `U+${space.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+
 const COUNTING_ARGUMENT = /^\{\s*\w+\s*,\s*(?:plural|selectordinal)\s*,/;
 
 /** `#` is the count only inside a plural or selectordinal branch; elsewhere it is a literal. */
@@ -290,7 +339,11 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
       .map(([slot]) => slot);
   }
 
-  const slots = [...text.matchAll(ICU_SLOT)].filter(([, name]) => NUMBER_SLOTS.includes(name!));
+  const slots = [...text.matchAll(ICU_SLOT)].filter(
+    ([slot, name, type]) =>
+      NUMBER_SLOTS.includes(name!) ||
+      (syntax === 'icu' && type === 'number' && hasForeignSpace(slot)),
+  );
 
   if (syntax === 'plain') return slots.map(([slot]) => slot);
 
@@ -298,14 +351,15 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
   return [
     ...slots
       .filter(
-        ([, , type, style]) =>
+        ([slot, , type, style]) =>
           type !== 'plural' &&
           type !== 'select' &&
-          !(type === 'number' && style === '::group-auto'),
+          !(type === 'number' && style === '::group-auto' && !hasForeignSpace(slot)),
       )
       .map(([slot]) => slot),
+    ...[...text.matchAll(ICU_BRANCHING_HEAD)].map(([head]) => head).filter(hasForeignSpace),
     ...(countsWithHash(text) ? ['#'] : []),
-  ];
+  ].map((slot) => slot.replace(NOT_ICU_SPACE, codePoint));
 }
 
 /** "1000000 de personnes" where French writes « 1 000 000 de personnes » (sc-15361). */
@@ -318,4 +372,69 @@ export function bareNumbers(
       bareIn(text, catalogue.syntax).map((slot) => ({ locale, key, slot })),
     ),
   );
+}
+
+export interface LoosePunctuation {
+  key: string;
+  /** The space as its code point, `U+0020`. */
+  space: string;
+  mark: string;
+}
+
+const LOOSE_BEFORE = /([^\S\u00A0])(?=[:;?!»])/g;
+const LOOSE_AFTER = /(?<=«)([^\S\u00A0])/g;
+
+const smsBody = (key: string): boolean =>
+  SMS_BODIES.some((glob) =>
+    new RegExp(`^${glob.replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`).test(key),
+  );
+
+/** A message's text with each slot and argument head swapped for `X`, so its syntax is never read as French. */
+export function textOf(message: string, syntax: SlotSyntax): string {
+  if (syntax === 'i18next') return message.replace(/\{\{[^}]*\}\}/g, 'X');
+
+  let text = '';
+  const inText: boolean[] = [true];
+
+  for (const char of message) {
+    const reading = inText.at(-1) ?? true;
+
+    if (char === '{') {
+      inText.push(!reading);
+      text += 'X';
+    } else if (char === '}' && inText.length > 1) {
+      inText.pop();
+      text += 'X';
+    } else if (reading) {
+      text += char;
+    }
+  }
+
+  return text;
+}
+
+/** French takes U+00A0 before : ; ? ! » and after «, or the mark breaks onto a line alone (docs/i18n/fr.md). */
+export function loosePunctuation(
+  catalogue: NumberCatalogue,
+  read: (catalogue: NumberCatalogue, locale: string) => Catalogue = load,
+): LoosePunctuation[] {
+  const skipsSms = catalogue.catalogues.startsWith('services/api/');
+
+  return [...stringsOf(read(catalogue, 'fr'))]
+    .filter(([key]) => !(skipsSms && smsBody(key)))
+    .flatMap(([key, message]) => {
+      const text = textOf(message, catalogue.syntax);
+
+      return [
+        ...[...text.matchAll(LOOSE_BEFORE)].map((m) => ({
+          key,
+          space: m[1]!,
+          mark: text[m.index + 1]!,
+        })),
+        ...[...text.matchAll(LOOSE_AFTER)].map((m) => ({ key, space: m[1]!, mark: '«' })),
+      ].map((loose) => ({
+        ...loose,
+        space: codePoint(loose.space),
+      }));
+    });
 }

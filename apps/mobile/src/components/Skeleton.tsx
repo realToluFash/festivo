@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { Animated, StyleSheet, View, type ViewStyle, useWindowDimensions } from 'react-native';
 
 import {
@@ -7,12 +7,10 @@ import {
   barWidths,
   fillingRows,
 } from '../kit/skeleton.ts';
-import { type LayoutKind, useLayout } from '../layout/useLayout.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
-import { calendarGrid } from './calendarGrid.ts';
 import { cardFrame } from './cardFrame.ts';
-import { EventCardGrid } from './EventCardGrid.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { useShownAfter } from './useShownAfter.ts';
@@ -21,9 +19,7 @@ export type CardShape = { lines?: number; fields?: number; options?: number; cov
 
 type Shape =
   | { shape: 'rows'; rowHeight: SkeletonRowHeight; picture?: boolean; rows?: number }
-  | { shape: 'cards'; cards: readonly CardShape[]; titled?: boolean }
-  | { shape: 'month'; weeks: number }
-  | { shape: 'eventCards'; kind: LayoutKind };
+  | { shape: 'cards'; cards: readonly CardShape[]; titled?: boolean };
 
 /** Nothing for a second, then the content's shape under its loading words; `inCard` draws inside a card already there, `edgeToEdge` inside one with no side padding, so the words take the rows' inset. */
 export function Skeleton({
@@ -33,7 +29,9 @@ export function Skeleton({
   ...shape
 }: Shape & { words: string; inCard?: boolean; edgeToEdge?: boolean }) {
   const shown = useShownAfter(SKELETON_AFTER_MS);
+  const appear = useAppear();
   const pulse = usePulse(shown);
+  const [blocksOpacity] = useState(() => Animated.multiply(appear, pulse));
   const { kind } = useLayout();
   const { height } = useWindowDimensions();
 
@@ -62,10 +60,6 @@ export function Skeleton({
           },
         )}
       </View>
-    ) : shape.shape === 'month' ? (
-      <Month weeks={shape.weeks} phone={kind === 'phone'} />
-    ) : shape.shape === 'eventCards' ? (
-      <EventCards kind={shape.kind} />
     ) : (
       shape.cards.map((card, index) => (
         <Card
@@ -79,15 +73,19 @@ export function Skeleton({
 
   return (
     <View accessibilityState={{ busy: true }} style={styles.skeleton}>
-      {shown && (
+      <Animated.View
+        accessibilityElementsHidden={!shown}
+        importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+        style={{ opacity: appear }}
+      >
         <Text size={tokens.typeBodyPhone.size} muted style={edgeToEdge && styles.wordsInset}>
           {words}
         </Text>
-      )}
+      </Animated.View>
       <Animated.View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.blocks, { opacity: shown ? pulse : 0 }]}
+        style={[styles.blocks, { opacity: blocksOpacity }]}
       >
         {blocks}
       </Animated.View>
@@ -119,79 +117,49 @@ function Card({ card, titled, framed }: { card: CardShape; titled: boolean; fram
   );
 }
 
-/** The month grid's own card and cells, one bar where each weekday and each day number will be; never a button. */
-function Month({ weeks, phone }: { weeks: number; phone: boolean }) {
-  const days = Array.from({ length: 7 }, (_, index) => index);
-
-  return (
-    <View style={calendarGrid.grid}>
-      <View style={calendarGrid.week}>
-        {days.map((index) => (
-          <View key={index} style={[calendarGrid.head, styles.monthHead]}>
-            <View style={[styles.block, styles.monthBar, { width: phone ? 12 : 24 }]} />
-          </View>
-        ))}
-      </View>
-      {Array.from({ length: weeks }, (_, week) => (
-        <View key={week} style={calendarGrid.week}>
-          {days.map((index) => (
-            <View key={index} style={[calendarGrid.cell, phone && calendarGrid.cellPhone]}>
-              <View style={calendarGrid.number}>
-                <View style={[styles.block, styles.monthBar, styles.dayBar]} />
-              </View>
-            </View>
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Events' cards while they load, each a column wide as the loaded ones are: three on the tablets, four on the phones (sc-22103). */
-function EventCards({ kind }: { kind: LayoutKind }) {
-  const phone = kind === 'phone';
-
-  return (
-    <EventCardGrid kind={kind}>
-      {(width) =>
-        Array.from({ length: phone ? 4 : 3 }, (_, index) => (
-          <View key={index} style={[styles.eventCard, phone && styles.eventCardPhone, { width }]}>
-            <View style={styles.eventCardTop}>
-              <View style={[styles.block, styles.eventChip, { width: phone ? 64 : 70 }]} />
-              {!phone && <View style={[styles.block, styles.eventDate]} />}
-            </View>
-            <View style={[styles.block, styles.eventName, { width: phone ? '85%' : '80%' }]} />
-            <View style={[styles.block, styles.eventLine, { width: phone ? '60%' : '90%' }]} />
-          </View>
-        ))
-      }
-    </EventCardGrid>
-  );
-}
-
 const LINE_WIDTHS = ['92%', '78%', '64%'] as const;
 
 /** Holds what a load brought, fading it in where its skeleton stood; at once when less motion is asked for. */
 export function Arrived({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(0));
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
-    if (reduced) {
-      shown.setValue(1);
-      return;
-    }
+    if (settled) return;
     const run = Animated.timing(shown, {
       toValue: 1,
-      duration: tokens.motionBase,
+      duration: reduced ? 0 : tokens.motionBase,
+      useNativeDriver: true,
+    });
+    run.start(({ finished }) => {
+      if (finished) setSettled(true);
+    });
+
+    return () => run.stop();
+  }, [settled, reduced, shown]);
+
+  // A native opacity never reaches the view's committed props, so letting go of it short of 1 leaves the page unseen until something re-commits it (sc-48600): it goes only once a run has carried it to 1, the reduced-motion run included.
+  return <Animated.View style={[style, !settled && { opacity: shown }]}>{children}</Animated.View>;
+}
+
+/** 0 for SKELETON_AFTER_MS, then 1, played on the UI thread: a JS timer here fired seconds late on a cold start, leaving the loading state blank (sc-83081). */
+function useAppear(): Animated.Value {
+  const [appear] = useState(() => new Animated.Value(0));
+
+  useLayoutEffect(() => {
+    const run = Animated.timing(appear, {
+      toValue: 1,
+      duration: SKELETON_AFTER_MS,
+      easing: (progress) => (progress < 1 ? 0 : 1),
       useNativeDriver: true,
     });
     run.start();
 
     return () => run.stop();
-  }, [reduced, shown]);
+  }, [appear]);
 
-  return <Animated.View style={[style, { opacity: shown }]}>{children}</Animated.View>;
+  return appear;
 }
 
 function usePulse(running: boolean): Animated.Value {
@@ -252,25 +220,4 @@ const styles = StyleSheet.create({
   line: { height: 12 },
   field: { height: 48, borderRadius: tokens.radiusRow },
   option: { height: 52 },
-  monthHead: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: tokens.typeMeta.size * tokens.typeMeta.lineHeight + 2 * tokens.spaceSm,
-  },
-  monthBar: { height: 12 },
-  dayBar: { width: 16 },
-  eventCard: {
-    gap: tokens.spaceLg,
-    padding: tokens.spaceXl,
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  eventCardPhone: { padding: 14 },
-  eventCardTop: { flexDirection: 'row', justifyContent: 'space-between' },
-  eventChip: { height: 22, borderRadius: tokens.radiusPill },
-  eventDate: { width: 60, height: 12 },
-  eventName: { height: 15 },
-  eventLine: { height: 13 },
 });

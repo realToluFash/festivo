@@ -18,10 +18,13 @@ const ACCOUNT: Account = {
   needsOrganisation: false,
   hasPassword: true,
   twoFactorSetupPrompt: false,
+  colourScheme: null,
   waitingFor: null,
   providers: [],
   emailAddresses: [],
   phoneNumbers: [],
+  outsideEvents: [],
+  signedOutAt: null,
 };
 
 function saved(): { path: string; body: unknown }[] {

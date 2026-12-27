@@ -1,40 +1,76 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { roleName } from '@soirely/domain';
+import { type Href, router } from 'expo-router';
+import { type ReactNode, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Text } from '../../components/Text.tsx';
-import type { SettingsSection } from '../../kit/appNav.ts';
+import { Text, TitleCap } from '../../components/Text.tsx';
+import { Title, useTitleCap } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Confetti, Cover } from '../../components/Cover.tsx';
-import { CARD_PIECES } from '../Cover.tsx';
-import { Glyph } from '../../components/Glyph.tsx';
-import { SwitchedNotice } from '../OrgSwitcher.tsx';
-import { Glass, PhoneTabBar } from '../../components/TodayCover.tsx';
-import { Bell, Fade, Landscape, OrgPill, PHONE_TAB_BAR, PortraitTop, useShell } from './Frame.tsx';
-import { Caps, Pill, Tile, TYPE } from './parts.tsx';
-import { type DemoSection, demoGroups, type Viewer, YOU } from './sample.ts';
+import { frameTitleSize } from '../../layout/textSize.ts';
+import { useLayout } from '../../layout/useLayout.ts';
+import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
+import {
+  Bell,
+  HeldPortraitTop,
+  Landscape,
+  OrgPill,
+  PortraitTop,
+  SearchAndBell,
+  SettingsTabBar,
+} from './Frame.tsx';
+import { sidePadding } from '../../components/bodyEdges.ts';
+import { Back } from '../../components/SettingsParts.tsx';
+import { useWayBackToNone } from '../../components/wayBackToNone.ts';
+import { HeldStandIn } from './Held.tsx';
+import { type Held, pausedGroups } from './HeldModel.ts';
+import { useHeldChoice } from './PersonalisationModel.ts';
+import { SettingsDemoRow } from './SettingsDemoRow.tsx';
+import { dataHref } from './DataModel.ts';
+import { DataTile, useDataNav, useDataOpen } from './DataParts.tsx';
+import { PlanTile } from '../../components/PlanParts.tsx';
+import { usePlanOpen } from './Plan.tsx';
+import { planHref, PW } from './PlanModel.ts';
+import { demoGroups, managesOrganisation, YOU } from './sample.ts';
+import { type ShellSection, useShell, type Viewer } from '../../components/settingsShell.ts';
+import {
+  ChooseASection,
+  PersonCard as ProductPersonCard,
+  SettingsSignOut,
+  rowSide,
+  useSectionRows,
+} from '../../components/SettingsHome.tsx';
+import { SettingsListBody } from '../../components/SettingsList.tsx';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
+import { LegalLinks } from '../LegalLinks.tsx';
+import { PausedHere } from '../OrgSwitcher.tsx';
+import { PAGE_TITLE, TOP_TITLE, TOP_TITLE_LINE, topTitle } from '../../components/topTitle.ts';
 
-type Listed = Exclude<DemoSection, 'account'>;
+type Listed = Exclude<ShellSection, 'account'>;
 
-/** The app's rows and lines; the organisation's row carries its name. */
-const ROWS: Record<Listed, { title: string; line: string }> = {
-  security: { title: 'Security', line: 'Password, ways to sign in, two-factor, signed-in devices' },
-  notifications: { title: 'Notifications', line: 'Push and email, for each kind of notification' },
-  organisation: { title: YOU.organisation, line: 'Name, contact address, currency, time zone' },
-  members: { title: 'Members', line: 'Who is in it, and their roles' },
-  signInRules: { title: 'Sign-in rules', line: 'How people sign in, and for how long' },
-};
+const DATA_ROW = 'dataAndControl';
+const PLAN_ROW = 'plan';
 
-const HEADINGS = { yourAccount: 'Your account', organisationHeading: 'Organisation' } as const;
+/** The sections a viewer sees; Your account is the card at the top. Data and control follows Sign-in rules for whoever manages the organisation (sc-560). */
+function groupsFor(viewer: Viewer, paused: boolean) {
+  const groups = demoGroups(viewer);
 
-/** The sections a viewer sees; Your account is the card at the top. */
-export function groupsFor(viewer: Viewer) {
-  return demoGroups(viewer).map(({ heading, sections }) => ({
-    heading: HEADINGS[heading],
+  return (paused ? pausedGroups(groups) : groups).map(({ heading, sections }) => ({
+    heading,
     sections: sections.filter((section): section is Listed => section !== 'account'),
+    data: heading === 'organisationHeading' && managesOrganisation(viewer) && !paused,
   }));
 }
 
-export function sectionsFor(viewer: Viewer): readonly DemoSection[] {
+/** The demo's people hold the seeded roles, by their English names. */
+const SEEDED: Readonly<Record<string, string>> = {
+  Owner: 'owner',
+  Admin: 'administrator',
+  Member: 'member',
+};
+
+export function sectionsFor(viewer: Viewer): readonly ShellSection[] {
   return demoGroups(viewer).flatMap(({ sections }) => sections);
 }
 
@@ -43,8 +79,8 @@ interface Handlers {
   onDemo: () => void;
 }
 
-/** You, as the Confetti card at the top of Settings: it opens Your account. */
-export function PersonCard({
+/** The product's card, for whoever the demo is looking as. */
+function PersonCard({
   size,
   open = false,
 }: {
@@ -52,243 +88,176 @@ export function PersonCard({
   open?: boolean;
 }) {
   const shell = useShell();
+  const { t } = useTranslation();
   const you = shell.looking;
-  const look = {
-    phone: {
-      height: 148,
-      avatar: 60,
-      name: 22,
-      mail: 15,
-      radius: 26,
-      scale: 1,
-      pad: tokens.spaceXl,
-    },
-    portrait: {
-      height: 180,
-      avatar: 76,
-      name: 28,
-      mail: 16,
-      radius: 28,
-      scale: 1.3,
-      pad: tokens.spaceXl,
-    },
-    column: {
-      height: 104,
-      avatar: 48,
-      name: 18,
-      mail: 13.5,
-      radius: 22,
-      scale: 0.8,
-      pad: tokens.spaceLg,
-    },
-  }[size];
-  const role = you.role == null ? null : `${you.role} · ${YOU.organisation}`;
 
   return (
-    <Pressable
+    <ProductPersonCard
+      person={{
+        ...you,
+        role:
+          you.role == null
+            ? null
+            : roleName(t, { seededAs: SEEDED[you.role] ?? null, name: you.role }),
+        organisation: YOU.organisation,
+      }}
+      size={size}
+      open={open}
       onPress={() => shell.openSection('account')}
-      style={({ pressed }) => [
-        styles.person,
-        { minHeight: look.height, borderRadius: look.radius, paddingVertical: look.pad },
-        open && styles.personOpen,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: open }}
-      accessibilityLabel={`Your account. ${you.name}, ${you.email}${you.role == null ? '' : `, ${you.role} of ${YOU.organisation}`}`}
-    >
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { borderRadius: look.radius - (open ? 3 : 0), overflow: 'hidden' },
-        ]}
-      >
-        <Cover shade="side" pieces={[]} />
-        <Confetti pieces={CARD_PIECES} scale={look.scale} />
-      </View>
-      <View
-        style={[
-          styles.personAvatar,
-          { width: look.avatar, height: look.avatar, borderRadius: look.avatar / 2 },
-        ]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Text
-          size={Math.round(look.avatar * 0.36)}
-          weight="bold"
-          accessible={false}
-          style={styles.accent}
-        >
-          {you.initials}
-        </Text>
-      </View>
-      <View style={styles.personWords}>
-        <Text
-          size={look.name}
-          weight="bold"
-          accessible={false}
-          style={[styles.white, styles.tight]}
-        >
-          {you.name}
-        </Text>
-        <Text size={look.mail} weight="medium" accessible={false} style={styles.white}>
-          {you.email}
-        </Text>
-        {role != null && (
-          <Glass height={28} style={styles.roleChip}>
-            <Text size={13} weight="semibold" accessible={false} style={styles.white}>
-              {role}
-            </Text>
-          </Glass>
-        )}
-      </View>
-      <Glass height={36} style={styles.personChevron}>
-        <Glyph name="chevron" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-      </Glass>
-    </Pressable>
+    />
   );
 }
 
-function Row({
-  section,
-  dense,
-  first,
-  open,
-}: {
-  section: Listed;
-  dense: boolean;
-  first: boolean;
-  open: boolean;
-}) {
+/** Data and control, a row of the demo's own: on its side it changes the page beside the list. */
+function useDataRow(dense: boolean) {
   const shell = useShell();
-  const { title, line } = ROWS[section];
-  const tile = dense ? 32 : 36;
+  const { t } = useTranslation();
+  const lit = useDataOpen();
+  const nav = useDataNav();
+  const href = dataHref('hub', { as: nav.viewer }) as Href;
 
-  return (
-    <Pressable
-      onPress={() => shell.openSection(section)}
-      style={({ pressed }) => [
-        styles.row,
-        dense && styles.rowDense,
-        open && styles.rowOpen,
-        pressed && !open && styles.rowPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: open }}
-      accessibilityLabel={`${title}. ${line}`}
-      testID={`settings.${section}`}
-    >
-      {!first && !open && <View style={[styles.rule, { left: tokens.spaceXl + tile + 12 }]} />}
-      <Tile of={section} side={tile} initials={section === 'organisation' ? 'IE' : undefined} />
-      <View style={styles.rowWords}>
-        <Text
-          size={dense ? 15.5 : TYPE.row}
-          weight="semibold"
-          accessible={false}
-          style={open ? styles.accent : undefined}
-        >
-          {title}
-        </Text>
-        <Text
-          size={dense ? 13 : TYPE.small}
-          weight="medium"
-          accessible={false}
-          style={styles.secondary}
-        >
-          {line}
-        </Text>
-      </View>
-      <Glyph
-        name="chevron"
-        size={18}
-        ink={open ? tokens.colorAccent : tokens.colorInkTertiary}
-        weight={2.2}
-      />
-    </Pressable>
-  );
+  return {
+    lit: lit != null,
+    row: {
+      key: DATA_ROW,
+      title: t('settings.dataAndControl'),
+      line: t('settings.dataAndControlLine'),
+      tile: <DataTile side={rowSide(dense)} />,
+    },
+    open: () => {
+      if (shell.layout !== 'landscape') router.push(href);
+      else if (lit == null) router.replace(href);
+      else if (lit !== 'hub') nav.toHub();
+    },
+  };
 }
 
-function Group({
-  sections,
-  dense,
-  open,
-}: {
-  sections: readonly Listed[];
-  dense: boolean;
-  open: SettingsSection | null;
-}) {
-  return (
-    <View style={styles.group}>
-      {sections.map((section, index) => (
-        <Row
-          key={section}
-          section={section}
-          dense={dense}
-          first={index === 0 || sections[index - 1] === open}
-          open={section === open}
+/** Plan, a row of the demo's own for billing.read, after the organisation's own row (sc-3948). */
+function usePlanRow(dense: boolean) {
+  const shell = useShell();
+  const lit = usePlanOpen();
+  const href = planHref(null) as Href;
+
+  return {
+    lit,
+    row: {
+      key: PLAN_ROW,
+      title: PW.row,
+      line: PW.rowLine,
+      tile: <PlanTile side={rowSide(dense)} />,
+    },
+    open: () => {
+      if (shell.layout !== 'landscape') router.push(href);
+      else if (!lit) router.replace(href);
+    },
+  };
+}
+
+/** The product's rows, Personalisation's tile showing the demo's held pick, and Data and control after the organisation's. */
+function useDemoList(
+  dense: boolean,
+  open: ShellSection | null,
+  onSignOut: () => void,
+  onDemo: () => void,
+) {
+  const shell = useShell();
+  const { t } = useTranslation();
+  const rowOf = useSectionRows(YOU.organisation, useHeldChoice());
+  const dataRow = useDataRow(dense);
+  const planRow = usePlanRow(dense);
+  const side = rowSide(dense);
+  const paused = useContext(PausedHere);
+  const groups = groupsFor(shell.viewer, paused).map(({ heading, sections, data }) => {
+    const rows = sections.flatMap((section) =>
+      data && section === 'organisation'
+        ? [rowOf(section, side), planRow.row]
+        : [rowOf(section, side)],
+    );
+
+    return { heading: t(`settings.${heading}`), rows: data ? [...rows, dataRow.row] : rows };
+  });
+
+  return {
+    groups,
+    open: dataRow.lit ? DATA_ROW : planRow.lit ? PLAN_ROW : open,
+    onOpen: (key: string) =>
+      key === DATA_ROW
+        ? dataRow.open()
+        : key === PLAN_ROW
+          ? planRow.open()
+          : shell.openSection(key as Listed),
+    renderCard: (size: 'phone' | 'portrait' | 'column') => (
+      <PersonCard size={size} open={dense && shell.open === 'account'} />
+    ),
+    renderFoot: (height: number, beside: boolean) => (
+      <>
+        <SettingsDemoRow dense={dense} onDemo={onDemo} />
+        <SettingsSignOut
+          height={height}
+          onSignOut={onSignOut}
+          under={beside ? undefined : <LegalLinks appWords style={styles.legal} />}
         />
-      ))}
-    </View>
-  );
+      </>
+    ),
+    under: <LegalLinks appWords style={styles.legalUnder} />,
+  };
 }
 
-function DemoRow({ dense, onDemo }: { dense: boolean; onDemo: () => void }) {
-  return (
-    <View style={styles.group}>
-      <Pressable
-        onPress={onDemo}
-        style={({ pressed }) => [
-          styles.row,
-          dense && styles.rowDense,
-          pressed && styles.rowPressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Design demo, in development and QA builds. The designs, working on sample data"
-      >
-        <Tile of="demo" side={dense ? 32 : 36} />
-        <View style={styles.rowWords}>
-          <View style={styles.demoTitle}>
-            <Text size={dense ? 15.5 : TYPE.row} weight="semibold" accessible={false}>
-              Design demo
-            </Text>
-            <View style={styles.tag}>
-              <Text size={12} weight="semibold" accessible={false} style={styles.secondary}>
-                Dev and QA
-              </Text>
-            </View>
-          </View>
-          <Text
-            size={dense ? 13 : TYPE.small}
-            weight="medium"
-            accessible={false}
-            style={styles.secondary}
-          >
-            The designs, working on sample data
-          </Text>
-        </View>
-        <Glyph name="chevron" size={18} ink={tokens.colorInkTertiary} weight={2.2} />
-      </Pressable>
-    </View>
-  );
-}
-
-function SignOut({ height, onSignOut }: { height: number; onSignOut: () => void }) {
-  return (
-    <Pill label="Sign out" kind="secondary" glyph="signOut" height={height} onPress={onSignOut} />
-  );
-}
-
-/** Settings itself: on a phone one column; upright your account's group beside the organisation's. */
-export function SettingsHome({ onSignOut, onDemo }: Handlers) {
+/** Settings itself: on a phone one column; upright your account's group beside the organisation's. While paused the list stays Settings' home, and `over` is the paused page a row of the organisation's opened (sc-86077). */
+export function SettingsHome({
+  onSignOut,
+  onDemo,
+  held = null,
+  back,
+  over = false,
+}: Handlers & { held?: Held | null; back?: (() => void) | undefined; over?: boolean }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
-  const groups = groupsFor(shell.viewer);
+  const { t } = useTranslation();
+  const list = useDemoList(false, null, onSignOut, onDemo);
+  const fromNone = useWayBackToNone();
+  const backToNone = fromNone != null && (
+    <Back label={t('noOrganisation.wayBack')} onPress={fromNone} testID="settings.fromNone.back" />
+  );
+  // As the product's frame: the title keeps its words whole, and nothing under it draws larger than it drew (sc-13496, sc-67338).
+  const titleCap = useTitleCap(`${shell.layout}|${t('settings.title')}`, PAGE_TITLE);
+  const title = (
+    <Title
+      size={TOP_TITLE}
+      accessibilityRole="header"
+      line={TOP_TITLE_LINE}
+      style={topTitle}
+      onDrawn={titleCap.onDrawn}
+    >
+      {t('settings.title')}
+    </Title>
+  );
+
+  const paused = held === 'paused';
+
+  if (held === 'overdue' || (paused && (over || shell.layout === 'landscape')))
+    return (
+      <PausedHere.Provider value={held === 'paused'}>
+        <HeldSettings
+          held={held}
+          back={back}
+          onSignOut={onSignOut}
+          title={
+            held === 'overdue' ? (
+              <HeldTitle onDrawn={titleCap.onDrawn}>{t('settings.title')}</HeldTitle>
+            ) : null
+          }
+          cap={titleCap.cap}
+        />
+      </PausedHere.Provider>
+    );
 
   if (shell.layout === 'landscape')
     return (
-      <Landscape column={shell.listColumn}>
-        <ChooseASection />
+      <Landscape column={shell.listColumn} search={!paused}>
+        <TitleCap.Provider value={titleCap.cap}>
+          <ChooseASection />
+        </TitleCap.Provider>
       </Landscape>
     );
 
@@ -301,67 +270,39 @@ export function SettingsHome({ onSignOut, onDemo }: Handlers) {
           style={styles.grow}
           contentContainerStyle={{
             paddingTop: insets.top + tokens.spaceXs,
-            paddingHorizontal: tokens.spaceXxl,
-            paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl,
+            ...sidePadding(tokens.spaceXxl, insets),
+            paddingBottom: foot + (fromNone == null ? PHONE_TAB_BAR : 0) + tokens.space6xl,
           }}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.orgRow}>
-            <OrgPill />
+            {backToNone || <OrgPill />}
             <View style={styles.grow} />
-            <Bell tell={shell.tell} />
+            {backToNone || paused ? (
+              <Bell tell={shell.tell} />
+            ) : (
+              <SearchAndBell tell={shell.tell} role={shell.looking.role} />
+            )}
           </View>
-          <View style={styles.titleRow}>
-            <Text
-              size={TYPE.titlePhone}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.grow, styles.title]}
-            >
-              Settings
-            </Text>
+          <View style={styles.phoneTitle}>
+            <View style={styles.grow}>{title}</View>
           </View>
-          <SwitchedNotice style={styles.switched} />
-          <PersonCard size="phone" />
-          {groups.map(({ heading, sections }) =>
-            sections.length === 0 ? null : (
-              <View key={heading}>
-                <Caps text={heading} top={26} />
-                <Group sections={sections} dense={false} open={null} />
-              </View>
-            ),
-          )}
-          <View style={styles.footPhone}>
-            <DemoRow dense={false} onDemo={onDemo} />
-            <SignOut height={tokens.sizeHitPhoneHero} onSignOut={onSignOut} />
-          </View>
+          <TitleCap.Provider value={titleCap.cap}>
+            <SwitchedNotice style={styles.switched} />
+            <SettingsListBody size="phone" {...list} />
+          </TitleCap.Provider>
         </ScrollView>
         <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
-        <Fade />
-        <PhoneTabBar bottom={foot} onTab={shell.onTab} at="Settings" />
+        {fromNone == null && <TabBarFade />}
+        <SettingsTabBar bottom={foot} />
       </View>
     );
   }
 
-  const [yours, organisation] = groups;
-  const left = (
-    <>
-      {yours != null && yours.sections.length > 0 && (
-        <>
-          <Caps text={yours.heading} top={tokens.space4xl} />
-          <Group sections={yours.sections} dense={false} open={null} />
-        </>
-      )}
-      <View style={styles.footPhone}>
-        <DemoRow dense={false} onDemo={onDemo} />
-        <SignOut height={tokens.sizeHitPhoneHero} onSignOut={onSignOut} />
-      </View>
-    </>
-  );
-
   return (
     <View style={styles.page}>
-      <PortraitTop at="Settings" />
+      <PortraitTop at="Settings" search={!paused} />
+      {backToNone !== false && <View style={styles.portraitBack}>{backToNone}</View>}
       <ScrollView
         style={styles.grow}
         contentContainerStyle={{
@@ -370,28 +311,128 @@ export function SettingsHome({ onSignOut, onDemo }: Handlers) {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Text
-          size={TYPE.titlePortrait}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.portraitTitle]}
-        >
-          Settings
-        </Text>
-        <SwitchedNotice style={styles.switched} />
-        <PersonCard size="portrait" />
-        {organisation == null ? (
-          <View style={styles.single}>{left}</View>
-        ) : (
-          <View style={styles.columns}>
-            <View style={styles.grow}>{left}</View>
-            <View style={styles.grow}>
-              <Caps text={organisation.heading} top={tokens.space4xl} />
-              <Group sections={organisation.sections} dense={false} open={null} />
-            </View>
-          </View>
-        )}
+        <View style={[styles.portraitTitle, backToNone !== false && styles.portraitTitleBack]}>
+          {title}
+        </View>
+        <TitleCap.Provider value={titleCap.cap}>
+          <SwitchedNotice style={styles.switched} />
+          <SettingsListBody size="portrait" {...list} />
+        </TitleCap.Provider>
       </ScrollView>
+    </View>
+  );
+}
+
+/** The overdue page's title as the product's frame draws it, which is not the unheld Settings title: 30 on a tablet or a small phone, 34 on a phone, untracked (sc-85022). */
+function HeldTitle({ children, onDrawn }: { children: string; onDrawn: (size: number) => void }) {
+  const { kind, width, height } = useLayout();
+
+  return (
+    <Title
+      size={frameTitleSize(kind !== 'phone', Math.min(width, height))}
+      accessibilityRole="header"
+      onDrawn={onDrawn}
+    >
+      {children}
+    </Title>
+  );
+}
+
+/** Paused access or two-factor overdue in place of Settings: the pill and the bell stay, so the switcher is a tap away. Paused draws no page title, and on its side the bell alone heads the content's right; it has no Search in any layout (sc-82858, sc-83881). Over a pushed section, ‹ Settings stays, and on a phone the bell ends its row (sc-83881). Overdue keeps the page's title above its card, on its side with the bell, as the product does (sc-85006). Every layout pads the card once, at the product's inset (sc-85022). */
+function HeldSettings({
+  held,
+  back,
+  onSignOut,
+  title,
+  cap,
+}: {
+  held: Held;
+  back?: (() => void) | undefined;
+  onSignOut: () => void;
+  title: ReactNode;
+  cap: number | null;
+}) {
+  const shell = useShell();
+  const search = held !== 'paused';
+  const insets = useSafeAreaInsets();
+  const standIn = (
+    <TitleCap.Provider value={title == null ? null : cap}>
+      <HeldStandIn held={held} onSignOut={onSignOut} />
+    </TitleCap.Provider>
+  );
+
+  // Paused sits beside the Settings list, where Choose a section sits otherwise, and the list's column carries the bell (sc-86077).
+  if (shell.layout === 'landscape')
+    return (
+      <Landscape column={held === 'paused' ? shell.listColumn : null} search={search}>
+        <View style={styles.heldSide}>
+          <View style={styles.heldSideTop}>
+            {title != null && <View style={styles.grow}>{title}</View>}
+            {held !== 'paused' && <Bell tell={shell.tell} />}
+          </View>
+          {standIn}
+        </View>
+      </Landscape>
+    );
+
+  if (shell.layout === 'portrait')
+    return (
+      <View style={styles.page}>
+        <HeldPortraitTop search={search}>
+          {back != null && (
+            <View style={styles.heldBack}>
+              <Back onPress={back} testID="settings.held.back" />
+            </View>
+          )}
+          {title}
+        </HeldPortraitTop>
+        <View style={styles.heldUpright}>{standIn}</View>
+      </View>
+    );
+
+  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+
+  return (
+    <View style={styles.page}>
+      <View
+        style={[
+          styles.heldPhone,
+          { paddingTop: insets.top + tokens.spaceXs, paddingBottom: foot + PHONE_TAB_BAR },
+        ]}
+      >
+        <View style={sidePadding(tokens.spaceXxl, insets)}>
+          {back != null ? (
+            <>
+              <View style={styles.orgRow}>
+                <OrgPill />
+              </View>
+              <View style={styles.orgRow}>
+                <Back onPress={back} testID="settings.held.back" />
+                <View style={styles.grow} />
+                <Bell tell={shell.tell} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.orgRow}>
+              <OrgPill />
+              <View style={styles.grow} />
+              {search ? (
+                <SearchAndBell tell={shell.tell} role={shell.looking.role} />
+              ) : (
+                <Bell tell={shell.tell} />
+              )}
+            </View>
+          )}
+          {title != null && (
+            <View style={styles.titleRow}>
+              <View style={styles.grow}>{title}</View>
+            </View>
+          )}
+        </View>
+        {standIn}
+      </View>
+      <TabBarFade />
+      <SettingsTabBar bottom={foot} />
     </View>
   );
 }
@@ -399,49 +440,42 @@ export function SettingsHome({ onSignOut, onDemo }: Handlers) {
 /** On its side, the Settings list stays in its column while a section is open beside it. */
 export function SettingsColumn({ onSignOut, onDemo }: Handlers) {
   const shell = useShell();
-  const groups = groupsFor(shell.viewer);
+  const { t } = useTranslation();
+  const list = useDemoList(true, shell.open, onSignOut, onDemo);
+  const fromNone = useWayBackToNone();
 
   return (
-    <ScrollView contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>
-      <PersonCard size="column" open={shell.open === 'account'} />
-      {groups.map(({ heading, sections }, index) =>
-        sections.length === 0 ? null : (
-          <View key={heading}>
-            <Caps text={heading} top={index === 0 ? tokens.spaceXxl : tokens.spaceXl} />
-            <Group sections={sections} dense open={shell.open} />
+    <SettingsListBody
+      size="column"
+      {...list}
+      top={
+        <>
+          {fromNone != null && (
+            <View style={styles.columnBack}>
+              <Back
+                label={t('noOrganisation.wayBack')}
+                onPress={fromNone}
+                testID="settings.fromNone.back"
+              />
+            </View>
+          )}
+          <View style={styles.columnTop}>
+            <Text
+              size={TOP_TITLE}
+              weight="bold"
+              accessibilityRole="header"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.grow, topTitle, { lineHeight: TOP_TITLE * TOP_TITLE_LINE }]}
+            >
+              {t('settings.title')}
+            </Text>
+            <Bell tell={shell.tell} />
           </View>
-        ),
-      )}
-      <View style={styles.footColumn}>
-        <DemoRow dense onDemo={onDemo} />
-        <SignOut height={tokens.sizeHit} onSignOut={onSignOut} />
-      </View>
-    </ScrollView>
-  );
-}
-
-function ChooseASection() {
-  return (
-    <View style={styles.choose}>
-      <View
-        style={styles.chooseMark}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Glyph name="settings" size={30} ink={tokens.colorAccent} />
-        <Confetti
-          pieces={[
-            [0.02, 0.06, 'half', 18, -18, 'sun'],
-            [1.08, 0.02, 'bar', 18, 24, 'rose'],
-            [1.16, 0.8, 'half', 14, 200, 'sky'],
-            [-0.06, 0.86, 'bar', 14, 62, 'rose'],
-          ]}
-        />
-      </View>
-      <Text size={22} weight="bold" accessibilityRole="header">
-        Choose a section
-      </Text>
-    </View>
+          <SwitchedNotice style={styles.switched} />
+        </>
+      }
+    />
   );
 }
 
@@ -456,7 +490,21 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   orgRow: { flexDirection: 'row', alignItems: 'center', marginBottom: tokens.spaceSm },
-  title: { letterSpacing: -0.5 },
+  heldPhone: { flex: 1 },
+  heldUpright: { flex: 1 },
+  // Upright, ‹ sits in the top's band, on the pill's, the bell's and the card's 28pt edge (sc-85022).
+  heldBack: { flexDirection: 'row' },
+  heldSide: { flex: 1 },
+  // The product's side header, 30pt in: overdue's title then the bell, or paused's bell alone at the content's top right (sc-83881, sc-85006, sc-85022).
+  heldSideTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: tokens.spaceLg,
+    paddingTop: 26,
+    paddingHorizontal: 30,
+    paddingBottom: tokens.spaceLg,
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -464,80 +512,20 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXs,
     paddingBottom: 18,
   },
-  portraitTitle: { paddingTop: 30, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  phoneTitle: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginBottom: 18 },
+  columnTop: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    marginBottom: tokens.spaceLg,
+  },
+  portraitBack: { flexDirection: 'row', paddingHorizontal: tokens.space5xl },
+  columnBack: { flexDirection: 'row', marginBottom: tokens.spaceXs },
+  // 30 under the top's row, as `/demo/top-size` draws it, less the 4 `PortraitTop` already ends with (sc-107444).
+  portraitTitle: { paddingTop: 26, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  portraitTitleBack: { paddingTop: 30 },
   switched: { marginBottom: tokens.spaceXl },
-  secondary: { color: tokens.colorInkSecondary },
-  accent: { color: tokens.colorAccent },
-  white: { color: tokens.colorInkOnDark },
-  tight: { letterSpacing: -0.3 },
-  pressed: { opacity: 0.9 },
-  person: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXl,
-    paddingLeft: tokens.spaceXxl,
-    paddingRight: tokens.spaceXl,
-  },
-  personOpen: { borderWidth: 3, borderColor: tokens.colorAccent },
-  personAvatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInkOnDark,
-  },
-  personWords: { flex: 1, minWidth: 0, gap: 3, alignItems: 'flex-start' },
-  roleChip: { marginTop: tokens.spaceXs, paddingHorizontal: 11 },
-  personChevron: { width: 36, justifyContent: 'center' },
-  group: {
-    borderRadius: tokens.space3xl,
-    backgroundColor: tokens.colorInset,
-    padding: tokens.spaceXxs,
-  },
-  row: {
-    minHeight: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 11,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: 14,
-    borderRadius: tokens.spaceXl,
-  },
-  rowDense: { minHeight: tokens.sizeListRow, gap: 12, paddingVertical: 9 },
-  rowOpen: {
-    backgroundColor: tokens.colorAccentTint,
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-  },
-  rowPressed: { backgroundColor: tokens.colorNeutralFill },
-  rule: { position: 'absolute', right: 0, top: 0, height: 1, backgroundColor: tokens.colorBorder },
-  rowWords: { flex: 1, minWidth: 0, gap: 2 },
-  demoTitle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
-  tag: {
-    minHeight: 22,
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spaceSm,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  footPhone: { marginTop: 26, gap: 22 },
-  footColumn: { marginTop: tokens.spaceXl, gap: tokens.spaceLg },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space3xl },
-  single: { maxWidth: 520 },
-  column: {
-    paddingTop: tokens.spaceXl,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: 14,
-    paddingBottom: tokens.space6xl,
-  },
-  choose: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
-  chooseMark: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccentTint,
-  },
+  legal: { marginTop: tokens.spaceXs },
+  legalUnder: { marginTop: tokens.spaceXl },
 });

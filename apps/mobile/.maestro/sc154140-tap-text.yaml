@@ -1,0 +1,7 @@
+# sc-154140: tap the text ${TEXT} and let the screen settle. Screenshot: tapped.
+appId: host.exp.Exponent
+---
+- tapOn: '${TEXT}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: tapped

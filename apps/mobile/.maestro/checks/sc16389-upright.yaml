@@ -52,28 +52,28 @@ appId: host.exp.Exponent
     id: 'events.row.${LIVE}'
 - extendedWaitUntil:
     visible:
-      id: 'events.draftRow'
+      id: 'events.card'
     timeout: 20000
 - assertVisible:
-    id: 'events.makeLive'
+    id: 'events.card.step'
 - takeScreenshot: draft-page
 - tapOn:
-    id: 'events.makeLive'
+    id: 'events.card.step'
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLiveYes'
+      id: 'events.makeLive.confirm'
     timeout: 10000
 - takeScreenshot: make-live-sheet
 - tapOn:
-    id: 'events.makeLiveYes'
+    id: 'events.makeLive.confirm'
 - extendedWaitUntil:
     visible:
       id: 'events.phase.live'
     timeout: 20000
 - assertNotVisible:
-    id: 'events.makeLive'
+    id: 'events.card.step'
 - assertNotVisible:
-    id: 'events.draftRow'
+    id: 'events.phase.draft'
 - takeScreenshot: made-live
 - tapOn:
     id: 'events.back'

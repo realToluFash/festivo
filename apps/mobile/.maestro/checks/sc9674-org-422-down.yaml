@@ -1,7 +1,18 @@
 # Organisation: keys hidden, Save changes held then refused with a 422 on Contact address. The keys never open. sc-9674.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil:
+    visible:
+      id: organisation.edit
+    timeout: 30000
+- tapOn:
+    id: organisation.edit
 - extendedWaitUntil:
     visible:
       id: organisation.name
@@ -29,10 +40,10 @@ appId: host.exp.Exponent
       ASK: /api?to=paused
 - scrollUntilVisible:
     element:
-      id: organisation.save
+      id: organisation.details.save
     centerElement: true
 - tapOn:
-    id: organisation.save
+    id: organisation.details.save
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { init } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { tokens } from '../../theme/tokens.ts';
+import en from '../../i18n/locales/en.json';
+
 import {
+  type ListState,
   NO_FILTERS,
   cardStep,
   cardTags,
@@ -9,9 +12,11 @@ import {
   datesRow,
   dayTiles,
   editOf,
+  finalNumbersOf,
+  emptyTabOf,
   eventHref,
+  eventStateBeside,
   eventStateOf,
-  filterWord,
   homeOf,
   hostNames,
   hostsRow,
@@ -23,18 +28,29 @@ import {
   matchesFilters,
   matchesSearch,
   needsName,
-  noMatchLine,
   resultsOf,
   rowLine,
   rowTag,
-  scrimContrast,
   shownEvent,
+  stateEventsOf,
   summaryLine,
   tabWidths,
   wallOf,
-  whenSpan,
+  withoutTab,
 } from './EventsModel.ts';
 import { CLOCKS, EVENTS, type SampleEvent, sampleEvent } from './EventsSample.ts';
+import { seedFinalNumbers } from './FinalNumbers.ts';
+import {
+  GUEST_WORDS,
+  type GuestsTile,
+  eventsOfTile,
+  guestCountsOf,
+  sampleGuestsOf,
+  tileNoneOf,
+} from './GuestCounts.ts';
+import { say } from './EventsWords.ts';
+import { messagesStateOf } from '../messages/MessagesModel.ts';
+import { peopleOn } from '../guests/GuestsModel.ts';
 
 const LOCALE = 'en-US';
 const reader = new Date(CLOCKS.reader);
@@ -49,6 +65,14 @@ function event(id: string): SampleEvent {
 }
 
 const shown = (id: string, at = reader) => shownEvent(event(id), at);
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
 const names = (events: readonly { name: string }[]) => events.map(({ name }) => name);
 
 describe('the counts', () => {
@@ -85,12 +109,12 @@ describe('the counts', () => {
 
 describe('a row', () => {
   it('says main’s days and the place', () => {
-    expect(rowLine(event('evt-wed-4'), LOCALE)).toBe(
-      'Thursday, Nov 5 to Saturday, Nov 7 · The Landmark, London',
+    expect(rowLine(shown('evt-wed-4'), LOCALE)).toBe(
+      'Thursday, Nov 5 to Saturday, Nov 7 · The Ashcombe Rooms, London',
     );
-    expect(rowLine(event('evt-gala-4'), LOCALE)).toBe('Saturday, Nov 14 · Casa de América, Madrid');
-    expect(rowLine(event('evt-cena-4'), LOCALE)).toBe('Saturday, Dec 12 · Venue to be confirmed');
-    expect(rowLine(event('evt-off'), LOCALE)).toBe(
+    expect(rowLine(shown('evt-gala-4'), LOCALE)).toBe('Saturday, Nov 14 · Casa de América, Madrid');
+    expect(rowLine(shown('evt-cena-4'), LOCALE)).toBe('Saturday, Dec 12 · Venue to be confirmed');
+    expect(rowLine(shown('evt-off'), LOCALE)).toBe(
       'Called off on Oct 30 · Quinta da Regaleira, Sintra',
     );
   });
@@ -129,12 +153,72 @@ describe('the card’s one step, by nextStep', () => {
       kind: 'next',
       title: 'Next up: Adaeze & Tunde’s wedding starts',
       when: 'Thu, Nov 5, 18:00 · in 2 days',
+      you: false,
+      overdue: false,
     });
     expect(step('evt-wed-4', happening)).toEqual({
       kind: 'next',
       title: 'Next up: Adaeze & Tunde’s wedding ends',
       when: 'Sat, Nov 7, 15:00 · in 1 day',
+      you: false,
+      overdue: false,
     });
+  });
+
+  it('shows final numbers due as Next up, marked You, with no action, until a copy (sc-30812)', () => {
+    seedFinalNumbers('finalNumbers');
+    expect(step('evt-wed-4')).toEqual({
+      kind: 'next',
+      title: 'Next up: Give final numbers to the kitchen',
+      when: 'Tue, Nov 3, 23:59 · today',
+      you: true,
+      overdue: false,
+    });
+    expect(step('evt-ireti-2')).toMatchObject({ you: false });
+
+    seedFinalNumbers('finalNumbersOverdue');
+    expect(step('evt-wed-4')).toMatchObject({
+      when: 'Mon, Nov 2, 23:59 · 1 day ago',
+      you: true,
+      overdue: true,
+    });
+    expect(step('evt-wed-4', happening)).toMatchObject({ you: false });
+
+    seedFinalNumbers('finalNumbersGiven');
+    expect(step('evt-wed-4')).toMatchObject({
+      title: 'Next up: Adaeze & Tunde’s wedding starts',
+      you: false,
+    });
+    seedFinalNumbers(null);
+  });
+
+  it('brings back Give the changes to the kitchen after a copy, due at the date or at the start, never with an action (sc-30692)', () => {
+    seedFinalNumbers('changes_due');
+    expect(step('evt-wed-4')).toEqual({
+      kind: 'next',
+      title: 'Next up: Give the changes to the kitchen',
+      when: 'Tue, Nov 3, 23:59 · today',
+      you: true,
+      overdue: false,
+    });
+
+    seedFinalNumbers('changes_overdue');
+    expect(step('evt-wed-4')).toMatchObject({
+      title: 'Next up: Give the changes to the kitchen',
+      when: 'Mon, Nov 2, 23:59 · 1 day ago',
+      overdue: true,
+    });
+    expect(step('evt-wed-4', happening)).toMatchObject({ you: false });
+
+    seedFinalNumbers('changes_late');
+    expect(finalNumbersOf(sampleEvent('evt-wed-4') as SampleEvent, reader)).toEqual([
+      expect.objectContaining({
+        title: 'Give the changes to the kitchen',
+        at: (sampleEvent('evt-wed-4') as SampleEvent).startsAt,
+        action: null,
+      }),
+    ]);
+    seedFinalNumbers(null);
   });
 
   it('resumes a paused event, and duplicates one that is over', () => {
@@ -145,7 +229,7 @@ describe('the card’s one step, by nextStep', () => {
     });
     expect(step('evt-off')).toMatchObject({
       action: 'duplicate',
-      line: 'Called off on Fri, Oct 30, 2026, before it started. Guests following their link are told it won’t go ahead.',
+      line: 'Called off on Fri, Oct 30, before it started. Guests following their link are told it won’t go ahead.',
     });
   });
 
@@ -167,13 +251,13 @@ describe('the card’s one step, by nextStep', () => {
   });
 
   it('draws a tile per day only for an event over several days that is not over', () => {
-    expect(dayTiles(shown('evt-wed-4'), reader, LOCALE)?.map((tile) => tile.day)).toEqual([
-      '5',
-      '6',
-      '7',
-    ]);
     expect(
-      dayTiles(shown('evt-wed-4', happening), happening, LOCALE)?.map((tile) => tile.today),
+      dayTiles(shown('evt-wed-4'), reader, LOCALE)?.map((tile) => tile.kind === 'day' && tile.day),
+    ).toEqual(['5', '6', '7']);
+    expect(
+      dayTiles(shown('evt-wed-4', happening), happening, LOCALE)?.map(
+        (tile) => tile.kind === 'day' && tile.today,
+      ),
     ).toEqual([false, true, false]);
     expect(dayTiles(shown('evt-ireti-2'), reader, LOCALE)?.length).toBe(2);
     expect(dayTiles(shown('evt-gala-4'), reader, LOCALE)).toBeNull();
@@ -200,17 +284,20 @@ describe('the page', () => {
     expect(manageOf(shown('evt-wed-4', finished), finished)).toEqual(['duplicate', 'delete']);
   });
 
-  it('writes Dates with main’s range, and locks them once it is over', () => {
+  it('writes Dates with main’s range and the city alone (sc-190508), and locks them once it is over', () => {
     expect(datesRow(shown('evt-wed-4'), LOCALE)).toEqual({
       title: 'Thu, Nov 5, 2026, 18:00 – Sat, Nov 7, 2026, 15:00',
-      line: 'Dates · 3 days · Europe/London',
+      line: 'Dates · 3 days · London',
     });
     expect(datesRow(shown('evt-gala-4'), LOCALE)).toEqual({
       title: 'Sat, Nov 14, 2026, 19:30 – 23:30',
-      line: 'Dates · Europe/Madrid',
+      line: 'Dates · Madrid',
     });
     expect(datesRow(shown('evt-wed-4', finished), LOCALE).line).toBe(
       'Dates · This event is over, so its start, end and time zone can’t be changed.',
+    );
+    expect(datesRow(shown('evt-off'), LOCALE).line).toBe(
+      "Dates · This event was called off, so its start, end and time zone can't be changed.",
     );
   });
 
@@ -222,9 +309,18 @@ describe('the page', () => {
     });
   });
 
-  it('asks for the name to be typed once an event has been live', () => {
-    expect(needsName(event('evt-draft-4'))).toBe(false);
-    expect(needsName(event('evt-wed-4'))).toBe(true);
+  it('asks for the name to be typed once an event has been live, or has anybody on its list', () => {
+    expect(needsName(event('evt-cena-4'), peopleOn('evt-cena-4'))).toBe(false);
+    expect(needsName(event('evt-draft-4'), peopleOn('evt-draft-4'))).toBe(true);
+    expect(needsName(event('evt-wed-4'), 0)).toBe(true);
+  });
+
+  it('counts the guest list in Delete as the Guests header does, guests and companions together', () => {
+    expect(peopleOn('evt-wed-4')).toBe(156);
+    expect(peopleOn('evt-draft-4')).toBe(12);
+    expect(peopleOn('evt-cena-4')).toBe(0);
+    expect(say.removesGuests('156', 156)).toBe('its guest list, with the 156 people on it');
+    expect(say.removesGuests('1', 1)).toBe('its guest list, with the 1 person on it');
   });
 });
 
@@ -238,9 +334,9 @@ describe('search and filters (sc-30302)', () => {
       ['drafts', ['Cena benéfica Fundación Lucía']],
       ['past', ['Lucía’s quinceañera']],
     ]);
-    expect(matchesSearch(event('evt-wed-4'), 'landmark')).toBe(true);
+    expect(matchesSearch(event('evt-wed-4'), 'ashcombe')).toBe(true);
     expect(matchesSearch(event('evt-wed-4'), 'l')).toBe(true);
-    expect(matchesSearch(event('evt-ireti-2'), 'landmark')).toBe(false);
+    expect(matchesSearch(event('evt-ireti-2'), 'ashcombe')).toBe(false);
   });
 
   it('widens within a filter and narrows across filters', () => {
@@ -258,8 +354,6 @@ describe('search and filters (sc-30302)', () => {
   });
 
   it('reads When on the reader’s calendar', () => {
-    expect(whenSpan({ kind: 'week' }, reader)).toEqual({ from: '2026-11-02', to: '2026-11-08' });
-    expect(whenSpan({ kind: 'month' }, reader)).toEqual({ from: '2026-11-01', to: '2026-11-30' });
     expect(
       matchesFilters(event('evt-wed-4'), { ...NO_FILTERS, when: { kind: 'week' } }, reader),
     ).toBe(true);
@@ -277,21 +371,10 @@ describe('search and filters (sc-30302)', () => {
     ]);
   });
 
-  it('says what is chosen, and what matched nothing', () => {
+  it('matches nothing for the no-match board', () => {
     const wedding = { ...NO_FILTERS, types: ['wedding'] as const };
 
-    expect(filterWord(NO_FILTERS, LOCALE)).toBe('All');
-    expect(filterWord({ ...NO_FILTERS, types: ['wedding', 'birthday'] }, LOCALE)).toBe(
-      'Wedding, Birthday',
-    );
     expect(resultsOf(EVENTS, 'garden party', wedding, reader, LOCALE).count).toBe(0);
-    expect(noMatchLine('garden party', wedding, LOCALE)).toBe(
-      'You searched for “garden party” and filtered by Wedding.',
-    );
-    expect(noMatchLine('garden party', NO_FILTERS, LOCALE)).toBe(
-      'You searched for “garden party”.',
-    );
-    expect(noMatchLine('', wedding, LOCALE)).toBe('You filtered by Wedding.');
   });
 
   it('lists every host on the organisation’s events, A to Z', () => {
@@ -310,27 +393,93 @@ describe('the states', () => {
     expect(listStateOf('nonsense')).toBeNull();
   });
 
+  it.each(['manyFilters', 'manyFiltersOpen', 'longHost'] as const)(
+    'opens %s on results, not on no match',
+    (state) => {
+      const { typed, filters } = listStart(state);
+
+      expect(resultsOf(EVENTS, typed, filters, reader, LOCALE).count).toBeGreaterThan(0);
+    },
+  );
+
+  it('opens loading on Upcoming, with no tab emptied', () => {
+    expect(listStateOf('loading')).toBe('loading');
+    expect(listStart('loading').tab).toBe('upcoming');
+    expect(emptyTabOf('loading')).toBeNull();
+  });
+
+  it.each([
+    ['emptyUpcoming', 'upcoming'],
+    ['emptyDrafts', 'drafts'],
+    ['emptyPast', 'past'],
+  ] as const)('opens %s on %s, with nothing there and events on the other tabs', (state, tab) => {
+    expect(listStart(state).tab).toBe(tab);
+    expect(emptyTabOf(state)).toBe(tab);
+    const home = homeOf(withoutTab(EVENTS, tab, reader, LOCALE), reader, LOCALE);
+
+    expect(home[tab]).toEqual([]);
+    for (const other of (['upcoming', 'drafts', 'past'] as const).filter((each) => each !== tab))
+      expect(home[other].length).toBeGreaterThan(0);
+  });
+
+  describe('a guest tile left with no event (sc-23284)', () => {
+    const tileNone = (state: ListState, tile: GuestsTile) => {
+      const events = stateEventsOf(state, null);
+      const guests = sampleGuestsOf(state);
+      const upcoming = homeOf(events, reader, LOCALE).upcoming;
+      const none = tileNoneOf(
+        tile,
+        eventsOfTile(tile, upcoming, guests, reader).length,
+        guestCountsOf(events, guests, reader).invited,
+      );
+
+      return none == null ? null : GUEST_WORDS.tileNone[none].title;
+    };
+
+    it('says everyone has replied on tileRepliedNone', () => {
+      expect(tileNone('tileRepliedNone', 'replied')).toBe('Everyone has replied');
+    });
+
+    it('says nobody is invited when Replies in is pressed on eventsZero', () => {
+      expect(tileNone('eventsZero', 'replied')).toBe('No guests invited yet');
+      expect(tileNone('eventsZero', 'invited')).toBe('No guests invited yet');
+    });
+
+    it('narrows to events, with no words, while a tile still has some', () => {
+      expect(tileNone('tileReplied', 'replied')).toBeNull();
+      expect(tileNone('tileInvited', 'invited')).toBeNull();
+    });
+  });
+
+  it('a state that is not an empty tab empties none', () => {
+    expect(emptyTabOf('drafts')).toBeNull();
+    expect(emptyTabOf(null)).toBeNull();
+  });
+
   it('reads the clock and the edit from the event’s state', () => {
     expect(clockOf(eventStateOf('now')).toISOString()).toBe('2026-11-06T16:10:00.000Z');
     expect(clockOf(eventStateOf('finished')).toISOString()).toBe('2026-11-11T09:41:00.000Z');
     expect(clockOf(eventStateOf('nonsense')).toISOString()).toBe('2026-11-03T09:41:00.000Z');
+    expect(clockOf(eventStateOf('deleteRefusedStarted')).toISOString()).toBe(
+      '2026-11-06T16:10:00.000Z',
+    );
+    expect(clockOf(eventStateOf('deleteRefusedStartedRead')).toISOString()).toBe(
+      '2026-11-06T16:10:00.000Z',
+    );
+    expect(clockOf(eventStateOf('deleteRefusedRead')).toISOString()).toBe(
+      '2026-11-03T09:41:00.000Z',
+    );
+    expect(clockOf(eventStateOf('deleteRace')).toISOString()).toBe('2026-11-03T09:41:00.000Z');
+    expect(clockOf(eventStateOf('deleteRaceRead')).toISOString()).toBe('2026-11-03T09:41:00.000Z');
+    expect(clockOf(eventStateOf('deleteRefusedPaused')).toISOString()).toBe(
+      '2026-11-03T09:41:00.000Z',
+    );
     expect(editOf(eventStateOf('showLatest'))).toBe('dates');
     expect(editOf(eventStateOf('lastHost'))).toBe('hosts');
     expect(editOf(eventStateOf('pause'))).toBeNull();
     expect(editOf(eventStateOf('saved'))).toBeNull();
-  });
-});
-
-describe('the card’s scrim', () => {
-  it('keeps white words at 4.5:1 on every colour and on any photo', () => {
-    for (const base of [
-      tokens.optionRose,
-      tokens.optionTeal,
-      tokens.colorAccent,
-      tokens.optionAmber,
-    ])
-      expect(scrimContrast(base, false, tokens.colorInk)).toBeGreaterThanOrEqual(4.5);
-    expect(scrimContrast(tokens.colorInk, true, tokens.colorInk)).toBeGreaterThanOrEqual(4.5);
+    expect(eventStateOf('loading')).toBe('loading');
+    expect(editOf(eventStateOf('loading'))).toBeNull();
   });
 });
 
@@ -372,5 +521,17 @@ describe('the tabs’ widths', () => {
 
   it('keeps every tab’s words when the room is too small for them', () => {
     expect(tabWidths(200, [128, 79, 75])).toEqual([128, 79, 75]);
+  });
+});
+
+describe('the event state beside an area (sc-31370)', () => {
+  it('leaves Messages’ loading to Messages', () => {
+    expect(eventStateOf('loading')).toBe('loading');
+    expect(eventStateBeside('loading', messagesStateOf('loading'))).toBeNull();
+  });
+
+  it('keeps the event’s own state when no area took it', () => {
+    expect(eventStateBeside('loading', null)).toBe('loading');
+    expect(eventStateBeside('now', messagesStateOf('now'))).toBe('now');
   });
 });

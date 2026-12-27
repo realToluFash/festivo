@@ -33,7 +33,8 @@ create table if not exists work (
   first_seen real not null,
   done_at real,
   note text,
-  solo integer not null default 0
+  solo integer not null default 0,
+  reopened integer not null default 0
 );
 create index if not exists work_open on work (status, priority, first_seen);
 create table if not exists runs (role text primary key, last_done real);
@@ -56,6 +57,10 @@ create table if not exists claims (
 create table if not exists handled (
   role text not null, comment_id integer not null, primary key (role, comment_id)
 );
+create table if not exists places (
+  role text not null, work_id integer not null, place integer not null,
+  primary key (role, work_id)
+);
 create table if not exists moves (
   story_id integer not null, state text not null, moved_at text not null, role text not null,
   primary key (story_id, state, moved_at)
@@ -63,6 +68,16 @@ create table if not exists moves (
 """
 
 LEASE_MINUTES = 90
+# A review finished while its head still has no verdict was never posted (sc-56909).
+REVIEW_RETRY_MINUTES = 30
+REVIEW_RETRIES = 3
+# A tester that ended a run with a story still In QA under its claim was waiting on someone,
+# and nothing else wakes it for that story once the wait is over.
+HELD_RETRY_MINUTES = 120
+HELD_RETRY_MOST_MINUTES = 24 * 60
+# Work the owner put in a role's queue from `sq web`. No sync derives it, so none retires it.
+OWNER = "owner"
+OWNER_PRIORITY = 0
 
 
 def connect(path, threads=False):
@@ -78,6 +93,8 @@ def connect(path, threads=False):
         db.execute("alter table work add column worker text")
     if "solo" not in columns:
         db.execute("alter table work add column solo integer not null default 0")
+    if "reopened" not in columns:
+        db.execute("alter table work add column reopened integer not null default 0")
     if not get_meta(db, "linguists_merged"):
         db.execute("begin immediate")
         merge_linguists(db)
@@ -155,7 +172,9 @@ def record(db, items, now=None):
     """Adds new work and retires open work that no longer applies.
 
     Open work follows the roles it is now derived for. Claimed work is left alone: the run
-    holding it finishes or its lease runs out.
+    holding it finishes or its lease runs out. A finished review still derived comes back
+    up to `REVIEW_RETRIES` times, each wait twice the last. A finished reminder of a story
+    held In QA comes back for as long as it is derived, each wait twice the last up to a day.
     """
     now = now or time.time()
     db.execute("begin immediate")
@@ -172,11 +191,28 @@ def record(db, items, now=None):
                 (item["fingerprint"], item["pool"], ",".join(item["roles"]), item["kind"],
                  item.get("story_id"), item.get("pr"), item["reason"], item["priority"],
                  item.get("rank", 0), ",".join(map(str, item.get("comments") or [])), now))
-        for row in db.execute("select id, fingerprint from work where status = 'open'"):
+        for row in db.execute("select id, fingerprint from work where status = 'open' "
+                              "and kind != ?", (OWNER,)):
             if row["fingerprint"] not in current:
                 db.execute("update work set status = 'gone' where id = ?", (row["id"],))
         db.execute("update work set status = 'open', claimed_by = null, worker = null, "
                    "lease_until = null where status = 'claimed' and lease_until < ?", (now,))
+        for row in db.execute("select id, fingerprint from work where status = 'done' "
+                              "and kind = 'review' and reopened < ? "
+                              "and done_at <= ? - ? * (1 << reopened)",
+                              (REVIEW_RETRIES, now, REVIEW_RETRY_MINUTES * 60)).fetchall():
+            if row["fingerprint"] in current:
+                db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+                           "done_at = null, reopened = reopened + 1 where id = ?", (row["id"],))
+        for row in db.execute("select id, fingerprint from work where status = 'done' "
+                              "and kind = 'held' and done_at <= ? - min(?, ? * (1 << "
+                              "min(reopened, 20)))", (now, HELD_RETRY_MOST_MINUTES * 60,
+                                                      HELD_RETRY_MINUTES * 60)).fetchall():
+            if row["fingerprint"] in current:
+                db.execute("update work set status = 'open', claimed_by = null, worker = null, "
+                           "done_at = null, reopened = reopened + 1 where id = ?", (row["id"],))
+        db.execute("delete from places where work_id not in "
+                   "(select id from work where status in ('open', 'claimed'))")
         db.execute("commit")
     except BaseException:
         db.execute("rollback")
@@ -192,18 +228,59 @@ def held_by(db, role, now=None, worker=None):
 
 
 def held(db, role, now=None, worker=None):
-    """Every item the worker holds, in queue order: one, or an inbox batch."""
+    """Every item the worker holds, in the order `waiting` had them: one, or an inbox
+    batch."""
     now = now or time.time()
-    return db.execute("select * from work where status = 'claimed' and claimed_by = ? "
+    return db.execute("select work.*, places.place from work left join places "
+                      "on places.work_id = work.id and places.role = work.claimed_by "
+                      "where status = 'claimed' and claimed_by = ? "
                       "and lease_until >= ? and coalesce(worker, claimed_by) = "
                       "coalesce(?, worker, claimed_by) "
-                      "order by priority, rank, first_seen, id", (role, now, worker)).fetchall()
+                      "order by places.place is null, places.place, priority, rank, "
+                      "first_seen, id", (role, now, worker)).fetchall()
 
 
 def waiting(db, role):
-    return db.execute("select * from work where status = 'open' "
-                      "and ',' || roles || ',' like ? order by priority, rank, first_seen, id",
-                      (f"%,{role},%",)).fetchall()
+    """The role's open work in the order it is claimed: what the owner placed first, as
+    placed, then the rest in sq's order."""
+    return db.execute("select work.*, places.place from work left join places "
+                      "on places.work_id = work.id and places.role = ? "
+                      "where status = 'open' and ',' || roles || ',' like ? "
+                      "order by places.place is null, places.place, priority, rank, "
+                      "first_seen, id", (role, f"%,{role},%")).fetchall()
+
+
+def place(db, role, ids):
+    """Puts these open items at the top of the role's queue, in this order, ahead of
+    whatever sq derives later; none puts back sq's order. Returns the ids placed."""
+    db.execute("begin immediate")
+    try:
+        open_ids = {row["id"] for row in waiting(db, role)}
+        placed = [work_id for work_id in dict.fromkeys(ids) if work_id in open_ids]
+        db.execute("delete from places where role = ?", (role,))
+        db.executemany("insert into places (role, work_id, place) values (?, ?, ?)",
+                       [(role, work_id, at) for at, work_id in enumerate(placed)])
+        db.execute("commit")
+        return placed
+    except BaseException:
+        db.execute("rollback")
+        raise
+
+
+def add_owned(db, role, reason, story_id=None, now=None):
+    """Work the owner asks of one role, in their own words. Returns its id."""
+    return db.execute(
+        "insert into work (fingerprint, pool, roles, kind, story_id, reason, priority, "
+        "first_seen) values (?, ?, ?, ?, ?, ?, ?, ?)",
+        (f"{role}:{OWNER}:{time.time_ns()}", role, role, OWNER, story_id, reason,
+         OWNER_PRIORITY, now or time.time())).lastrowid
+
+
+def drop_owned(db, role, work_id):
+    """Takes back work the owner added, while nobody holds it. Whether there was any."""
+    return bool(db.execute(
+        "update work set status = 'gone' where id = ? and kind = ? and status = 'open' "
+        "and roles = ?", (work_id, OWNER, role)).rowcount)
 
 
 def claim_key(row):
@@ -219,7 +296,8 @@ def claim(db, role, now=None, kinds=None, skip=(), worker=None, workers=1, batch
 
     With `batch` from 2, a top `inbox` item brings the role's next open `inbox` items with
     it, up to `batch` in all, each on a story of its own. An item marked solo, or that
-    `alone` picks out, is neither batched nor joins a batch."""
+    `alone` picks out, is neither batched nor joins a batch. The batch ends at the first
+    item the owner placed that it cannot take, so nothing is claimed ahead of it."""
     now = now or time.time()
     db.execute("begin immediate")
     try:
@@ -253,6 +331,8 @@ def claim(db, role, now=None, kinds=None, skip=(), worker=None, workers=1, batch
                 if batched(row) and (row["story_id"] is None or row["story_id"] not in stories):
                     taken.append(row)
                     stories.add(row["story_id"])
+                elif row["place"] is not None:
+                    break
         db.executemany("update work set status = 'claimed', claimed_by = ?, worker = ?, "
                        "lease_until = ? where id = ?",
                        [(role, worker, now + LEASE_MINUTES * 60, row["id"]) for row in taken])

@@ -3,6 +3,7 @@ it is. A wake starts one worker, `sq worker`, which runs `claude -p` for that on
 
 Everything a run decides is printed, one line each, for the journal."""
 
+import contextlib
 import datetime
 import json
 import os
@@ -13,9 +14,10 @@ import sys
 import threading
 import time
 
-from . import (background, checkout, drawing, harness, leftovers, local, machine, permissions,
+from . import (background, checkout, desktop, drawing, harness, leftovers, local, machine, permissions,
                review,
-               roles, runlog, sessions, shared, store, sync, update)
+               roles, runlog, runtimes, sessions, shared, store, sync, update, work)
+from .runtimes import codex
 
 VERSION_EVERY_SECONDS = 10 * 60
 # `claude -p` stays up while a background shell it started still runs, so a run whose item
@@ -26,6 +28,9 @@ READER_SECONDS = 5
 MILESTONES = ("At each milestone (a branch pushed, a part built, a result found) write one "
               "line with `sq {role} note sc-<n> --text '…'` and push what you have, so a "
               "run stopped part way loses minutes, not the thread.")
+
+
+SLOW_SECONDS = 30
 
 
 def due(role, minute, every=3):
@@ -79,6 +84,22 @@ def drift(config, version):
             f"{version} once you are happy with it, or install {pinned} again")
 
 
+def codex_version(db, now, probe=codex.installed):
+    seen = store.get_meta(db, "codex_version") or {}
+    if now - seen.get("at", 0) >= VERSION_EVERY_SECONDS:
+        seen = {"at": now, "version": probe()}
+        store.set_meta(db, "codex_version", seen)
+    return seen.get("version")
+
+
+def codex_drift(config, version):
+    pinned = config.get("codexVersion")
+    if not pinned or not version or version == pinned:
+        return None
+    return (f"codex is {version}, but agents.json pins {pinned}: set codexVersion to "
+            f"{version} once you are happy with it, or install {pinned} again")
+
+
 def guards(config, home, platform, db, ready, say):
     """Reasons no new worker may start right now, each told to the owner once a day."""
     reasons = {}
@@ -125,10 +146,57 @@ def any_active(platform, config, role):
     return any(platform.worker_active(name) for name in machine.worker_names(role, count))
 
 
+MERGE_TRIES = 3
+
+
+def merge_passed(db, home, mine, now, say):
+    """Merges a pull request the lead passed with nothing left open, as `sq <role> merge` would,
+    rather than starting a worker only to run that command. A refusal (a conflict, a red
+    check, a thread opened since the pass) leaves the item to the role, and so does any merge
+    `work.merged_by_sq` keeps for it: a story in steps or split over pull requests, a
+    translation ticket, a demo-only story's design."""
+    import argparse
+
+    from . import actions
+    tried = store.get_meta(db, "merge_tried") or {}
+    rows = db.execute("select * from work where kind = 'merge' and status = 'open'").fetchall()
+    prs = store.prs(db)
+    tried = {key: count for key, count in tried.items() if key in {str(r["id"]) for r in rows}}
+    for row in rows:
+        role = row["roles"].split(",")[0]
+        pr = store.pr(db, row["pr"]) if row["pr"] else None
+        story = store.story(db, row["story_id"]) if row["story_id"] else None
+        if role not in mine or role in roles.LINGUISTS or not pr or not story \
+                or tried.get(str(row["id"]), 0) >= MERGE_TRIES \
+                or not work.merged_by_sq(story, pr, prs):
+            continue
+        taken = db.execute("update work set status = 'claimed', claimed_by = ?, worker = 'sq', "
+                           "lease_until = ? where id = ? and status = 'open'",
+                           (role, now + store.LEASE_MINUTES * 60, row["id"])).rowcount
+        if not taken:
+            continue
+        try:
+            said = actions.merge(actions.Context(db, role, home / "cache"),
+                                 argparse.Namespace(pr=row["pr"], text=None))
+        except Exception as error:  # noqa: BLE001 — Refused, or GitHub or Shortcut failing
+            store.release(db, row["id"])
+            # "Try again in a minute" while GitHub works out whether it merges; anything else
+            # is the role's to act on.
+            again = "try again" in str(error)
+            tried[str(row["id"])] = tried.get(str(row["id"]), 0) + 1 if again else MERGE_TRIES
+            if not again or tried[str(row["id"])] >= MERGE_TRIES:
+                say(f"{role}: PR #{row['pr']} left to {role} to merge: {str(error)[:200]}")
+            continue
+        store.finish(db, row["id"], note=f"merged by sq: {said}")
+        say(f"{role}: {said}")
+    store.set_meta(db, "merge_tried", tried)
+
+
 def agree(db, config, platform, now, say, remote, ready):
     """Settles with the other machines. Returns `(view, mine, elsewhere)`, or None when
     GitHub cannot be reached: then another machine may be taking this one's roles over, so
     nothing shared starts here, and only this machine's own ops work runs."""
+    held_before = (store.get_meta(db, "shared_view") or {}).get("mine")
     try:
         agreed = shared.reconcile(remote, db, config, started(db) & ready,
                                   lambda role: any_active(platform, config, role),
@@ -139,11 +207,87 @@ def agree(db, config, platform, now, say, remote, ready):
             "this machine's own ops work until it can")
         return None
     store.set_meta(db, "shared_unreachable", None)
+    if held_before is not None:
+        take_over_inbox(db, agreed[1] - set(held_before), now, say)
     return agreed
 
 
+TICK_SECONDS = 300
+STALLED_SECONDS = 180
+
+
+class TickTooLong(BaseException):
+    """A BaseException, like KeyboardInterrupt, so no `except Exception` in a step swallows it."""
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """Stops the tick `seconds` from now. Workers are their own units or sessions, so they
+    carry on; the timer starts the next tick."""
+    def stop(*_):
+        raise TickTooLong(f"the tick ran past {seconds}s and was stopped")
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def take_over_inbox(db, roles_, now, say):
+    """A role this machine has just taken from another starts from the comments of the last
+    hour: what is older, the machine that held it has read."""
+    if not roles_:
+        return
+    read = work.read_before_takeover(store.stories(db), sorted(roles_), store.handled(db),
+                                     machine.manual_testers(), now - work.TAKEN_OVER_GRACE)
+    for role in sorted(roles_):
+        store.mark_handled(db, role, read.get(role, []))
+        say(f"{role}: taken over here; {len(read.get(role, []))} comments older than an hour "
+            "count as read by the machine that held it")
+    if read:
+        from .cli import refresh_work
+        refresh_work(db, now)
+
+
+class Phases:
+    """How long each part of a tick took, said when the tick ran long or its sync stopped."""
+
+    def __init__(self, clock):
+        self.clock, self.began = clock, clock()
+        self.at, self.took = self.began, {}
+
+    def mark(self, name):
+        at = self.clock()
+        self.took[name] = self.took.get(name, 0) + at - self.at
+        self.at = at
+
+    def slow(self, db, now):
+        self.mark("roles")
+        total = self.at - self.began
+        report = store.get_meta(db, "sync_report") or {}
+        mine = report.get("at") == now
+        if total <= SLOW_SECONDS and not (mine and report.get("cut")):
+            return None
+        parts = []
+        for name, took in self.took.items():
+            if name == "sync" and mine:
+                inside = ", ".join(f"{part} {seconds:.1f}s"
+                                   for part, seconds in report["took"].items())
+                parts.append(f"sync {took:.1f}s ({inside})")
+            else:
+                parts.append(f"{name} {took:.1f}s")
+        line = f"tick took {total:.1f}s: {'; '.join(parts)}"
+        if mine and report.get("cut"):
+            line += (f". Sync stopped at its {sync.BUDGET_SECONDS}s budget in "
+                     f"{', '.join(report['cut'])}, so roles ticked from the last whole sync")
+        return line
+
+
 def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
-        load=machine.load, probe=installed_claude, remote=None):
+        load=machine.load, probe=installed_claude, remote=None, clock=time.monotonic,
+        codex_probe=codex.installed):
     now = now or time.time()
     try:
         config = load()
@@ -165,23 +309,57 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
             platform.notify("Soirely: claude version drifted", late)
         if config.get("onVersionDrift") == "stop":
             return say("held: onVersionDrift is stop, so no role ticks until the pin matches")
+    if any(values["runtime"] == runtimes.CODEX for values in ready.values()):
+        late = codex_drift(config, codex_version(db, now, codex_probe))
+        if late:
+            say(f"warning: {late}")
+            if once(db, "told:codex-drift", late):
+                platform.notify("Soirely: codex version drifted", late)
+            if config.get("onVersionDrift") == "stop":
+                return say("held: onVersionDrift is stop, so no role ticks until the pin "
+                           "matches")
     running = started(db)
     for role, why in refused.items():
         # A started role that cannot run is an error, for whatever alerts on the journal.
         say(f"{'error' if role in running else 'refused'}: {role}: {why}")
+    phases = Phases(clock)
+    try:
+        done = tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
+                    phases)
+        if not dry_run:
+            store.set_meta(db, "ticked_at", time.time())
+        return done
+    finally:
+        slow = phases.slow(db, now)
+        if slow:
+            say(slow)
+
+
+def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
+         phases):
     errors = sync.sync(db, now)
+    phases.mark("sync")
     if errors and not store.get_meta(db, "synced_ok_at"):
         return say(f"error: {'; '.join(errors)}")
+    if not dry_run:
+        try:
+            sync.rerun_red(db, now, say)
+        except Exception as error:  # noqa: BLE001 — a rerun is a saving, never a reason to stop
+            say(f"warning: could not rerun red checks ({str(error)[:160]})")
+        phases.mark("reruns")
     from .cli import refresh_work
     local.checks(db, config, now, dry_run=dry_run)
     if not dry_run:
-        local.sweep_scratch(db, config, now, say)
+        if local.sweep_scratch(db, config, now, say):
+            local.measure_litter(config, True)
         stop_leftovers(db, home, platform, say)
+    phases.mark("local checks")
     refresh_work(db, now)
     if not dry_run:
         void_passes(db, now, say)
     if not dry_run and update.check(db, home, now, say):
         say("the new sq takes over from the next minute")
+        platform.restart_web()
     if not dry_run:
         platform.install(sq, machine.env_file(), python)
     remote = remote or shared.GitHubRefs()
@@ -199,6 +377,11 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
         skip = view.taken_elsewhere()
     else:
         view, mine, elsewhere, skip = None, set(), {}, set()
+    if not dry_run:
+        desktop.wake_docker(db, now, say)
+    phases.mark("update and lease")
+    if not dry_run and not held:
+        merge_passed(db, home, mine, now, say)
     minute = int(now // 60)
     # A dry run previews every ready role, started or not, whatever the minute.
     for role in sorted(set(ready) if dry_run else set(ready) & started(db)):
@@ -223,6 +406,11 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
                 break
     if not dry_run and not held and "ux" in mine and "ux" in started(db):
         drawing.tick(db, home, config, ready["ux"], platform, now, say)
+    if not dry_run:
+        # Last, because a wedged Docker holds the probe for a minute.
+        phases.mark("roles")
+        desktop.probe_docker(db, now, say)
+        phases.mark("docker probe")
     return None
 
 
@@ -307,12 +495,12 @@ def testing(db, role, item):
     return (store.story(db, item["story_id"]) or {}).get("state") in ("Ready For QA", "In QA")
 
 
-def prompt(rows, role, main, note):
+def prompt(rows, role, main, note, runtime=runtimes.CLAUDE):
     from .cli import brief
     lines = [f"Your checkout was brought up to origin/main at {main[:7]} before this run."]
     if note:
         lines.append(note)
-    return "\n".join(lines + ["", brief(rows, role), MILESTONES.format(role=role)])
+    return "\n".join(lines + ["", brief(rows, role, runtime), MILESTONES.format(role=role)])
 
 
 def settled(db, ids, name):
@@ -340,14 +528,7 @@ def command(values, config_dir, allowed=(), denied=(), session=None):
 
 
 def account_env(config_dir):
-    env = dict(os.environ)
-    folder = machine.expand(config_dir)
-    # Claude's own folder runs as Claude does by default, with nothing set.
-    if machine.is_claude_default(folder):
-        env.pop("CLAUDE_CONFIG_DIR", None)
-    else:
-        env["CLAUDE_CONFIG_DIR"] = str(folder)
-    return env
+    return machine.account_env(machine.expand(config_dir))
 
 
 def process_table():
@@ -408,10 +589,12 @@ def stop_tree(pid, running, table=process_table, sleep=time.sleep):
 
 
 def run_until_done(argv, input, cwd, env, finished, poll=1.0, clock=time.monotonic,
-                   sleep=time.sleep, stop=stop_tree):
-    """Runs claude, reading its stream as it comes. Once the run has written its own answer
+                   sleep=time.sleep, stop=stop_tree, wrote_answer=None):
+    """Runs the model, reading its stream as it comes. Once the run has written its own answer
     and `finished()` says its item is done, anything it left running is ended. Returns
-    `(exit status, stdout, stderr, the commands that were ended)`."""
+    `(exit status, stdout, stderr, the commands that were ended)`. `wrote_answer` says
+    whether a stretch of the stream holds the answer; claude's result line unless given."""
+    wrote_answer = wrote_answer or (lambda fresh: own_result(fresh) is not None)
     child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     lines, errors = [], []
@@ -429,7 +612,7 @@ def run_until_done(argv, input, cwd, env, finished, poll=1.0, clock=time.monoton
         if not answered:
             fresh = lines[read:]
             read += len(fresh)
-            answered = own_result(fresh) is not None
+            answered = wrote_answer(fresh)
         if settled is None and answered and finished():
             settled = clock()
         if settled is not None and clock() - settled >= SETTLE_SECONDS:
@@ -499,8 +682,13 @@ def prompt_outcome(db, role, entry, told=None):
                          "wanted": entry.get("wanted"), "told": told})
 
 
+def unnamed(entry):
+    gap = entry.get("unnamed")
+    return "a command it did not name" + (f" ({gap})" if gap else "")
+
+
 def prompt_text(name, entry):
-    wanted = f"`{entry['wanted']}`" if entry.get("wanted") else "a command it did not name"
+    wanted = f"`{entry['wanted']}`" if entry.get("wanted") else unnamed(entry)
     story = f"sc-{entry['story']}" if entry.get("story") else "no story"
     return (f"{name}'s worker for item {entry['item']} ({story}) was stopped: its "
             f"`claude --bg` session {entry.get('bg') or ''} under "
@@ -517,7 +705,7 @@ def stopped_on_prompt(db, name, entry, ids, tell):
     role = entry["role"]
     told = set((store.get_meta(db, f"prompt:{role}") or {}).get("told") or ())
     entry["report"] = (f"stopped on a permission prompt, wanting "
-                       f"{entry.get('wanted') or 'a command it did not name'}"
+                       f"{entry.get('wanted') or unnamed(entry)}"
                        + (f"; it had said: {entry['report']}" if entry.get("report") else ""))
     if entry.get("story") and entry["story"] not in told:
         try:
@@ -534,17 +722,18 @@ def told_stories(db, role):
     return set((store.get_meta(db, f"artifact:{role}") or {}).get("told") or ())
 
 
-def end_run(scratch, session, stop=leftovers.stop_run):
+def end_run(scratch, session, stop=leftovers.stop_run, close=leftovers.close):
     """Whatever way a run ends: every process its session started is stopped, and its
     scratch and task-output folders go."""
     stop(scratch)
     shutil.rmtree(scratch, ignore_errors=True)
+    close(scratch)
     for folder in leftovers.task_folders(session) if session else []:
         shutil.rmtree(folder, ignore_errors=True)
 
 
 def stop_leftovers(db, home, platform, say, find=leftovers.ended, stop=leftovers.stop,
-                   big=leftovers.oversized):
+                   big=leftovers.oversized, prune=leftovers.prune):
     """The tick's net under `end_run`: a process still up from an ended run is named and
     stopped, and the owner told once for it, as for a task output past its limit."""
     for path, size in big():
@@ -560,6 +749,7 @@ def stop_leftovers(db, home, platform, say, find=leftovers.ended, stop=leftovers
             platform.notify("Soirely: a worker left a process running", said)
     if left:
         stop([each["pid"] for each in left])
+    prune(home)
 
 
 def in_background(db, platform, name, entry, values, folder, text, cwd, ids, allowed, denied,
@@ -573,13 +763,16 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     entry["session"] = None
     result, code, why, _ = run_background(
         values, folder, f"{name} item {entry['item']}", text, cwd,
-        lambda: settled(db, ids, name), allowed, denied, extra={"SQ_RUN_DIR": str(scratch)},
+        lambda: settled(db, ids, name), allowed, denied, extra=leftovers.run_env(scratch),
         on_start=begun, daemon=getattr(platform, "claude_daemon", None))
     if why not in ("ended", "settled"):
         entry["stopped"] = why
     if why == "prompt":
         entry["wanted"] = result.get("wanted")
+        if result.get("unnamed"):
+            entry["unnamed"] = result["unnamed"]
     result.pop("wanted", None)
+    result.pop("unnamed", None)
     refused = result.pop("artifact_refused", None)
     read = result.pop("artifact_read", False)
     if read:
@@ -590,9 +783,63 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     return result, code, None
 
 
+def git_folders(cwd):
+    """The repository a worktree commits into, and the worktree's own folder inside it, which
+    both lie outside the worktree. Codex holds a worktree's own git folder read-only even under
+    a writable repository, so it is named by itself: without it no index.lock, FETCH_HEAD or
+    switch can be written there."""
+    found = []
+    for asked in ("--git-common-dir", "--absolute-git-dir"):
+        try:
+            out = subprocess.run(["git", "rev-parse", "--path-format=absolute", asked],
+                                 cwd=cwd, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out.returncode == 0 and out.stdout.strip():
+            found.append(out.stdout.strip())
+    return list(dict.fromkeys(found))
+
+
+def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run_codex):
+    """The worker's item as `codex exec`. Returns what `claude -p` would have:
+    `(result, exit status, the commands that were ended)`."""
+    argv, env = codex.command(values, folder, cwd, scratch,
+                              [home, *git_folders(cwd)])
+    env.update(leftovers.run_env(scratch))
+    codex.install_rules(folder, home / "sq" / "sq",
+                        permissions.for_codex(permissions.applied()))
+    def begun(session):
+        entry["session"] = session
+        sessions.begin(db, name, entry)
+
+    entry["session"] = None
+    sessions.begin(db, name, entry)
+    code, stdout, stderr, ended = run_codex(argv, text, cwd, env,
+                                            lambda: settled(db, ids, name), begun)
+    try:
+        last = codex.last_message(scratch).read_text()
+    except OSError:
+        last = None
+    result = codex.summary(stdout, stderr, last, values["model"])
+    entry["session"] = result.pop("session") or entry["session"]
+    return result, code if code or not result["is_error"] else 1, ended
+
+
+def run_codex_until_done(argv, input, cwd, env, finished, begun):
+    """`begun` is told the session's id as soon as Codex writes it, so `sq web` can show the
+    run while it works rather than once it has ended."""
+    def answered(fresh):
+        session = codex.thread(codex.events("".join(fresh)))
+        if session:
+            begun(session)
+        return codex.answered(fresh)
+
+    return run_until_done(argv, input, cwd, env, finished, wrote_answer=answered)
+
+
 def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=machine.load,
            prepare=checkout.prepare, make_review=review.make, refresh_harness=harness.refresh,
-           now=None, run_background=None, tell=tell_ops):
+           now=None, run_background=None, tell=tell_ops, run_codex=run_codex_until_done):
     """Runs inside the worker's unit: prepares the checkout, runs the model, records the
     run. `name` is the role, or `pm-2` and on for a further worker of it."""
     role = machine.worker_role(name)
@@ -604,9 +851,14 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
     values = machine.settings(config, role)
     values = dict(values, effort=machine.effort_for(values, row["kind"] if row else None))
     story = store.story(db, row["story_id"]) if row and row["story_id"] else None
+    on_codex = values["runtime"] == runtimes.CODEX
     entry = {"at": now or time.time(), "item": item_id, "role": role,
-             "model": values["model"], "effort": values["effort"],
-             "claude": (store.get_meta(db, "claude_version") or {}).get("version")}
+             "model": values["model"], "effort": values["effort"]}
+    if on_codex:
+        entry["runtime"] = runtimes.CODEX
+        entry["codex"] = (store.get_meta(db, "codex_version") or {}).get("version")
+    else:
+        entry["claude"] = (store.get_meta(db, "claude_version") or {}).get("version")
     if name != role:
         entry["worker"] = name
     if len(batch) > 1:
@@ -630,8 +882,8 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
         platform.notify(f"Soirely: {name}'s worker stopped", entry["report"][:300])
         return entry
     entry["main"] = main
-    folder = machine.claude_dir(config, role)
-    entry["account"] = machine.account(folder)
+    folder = machine.run_folder(config, role, values["runtime"])
+    entry["account"] = machine.codex_account(folder) if on_codex else machine.account(folder)
     entry.update(session=sessions.new_id(), folder=str(folder), cwd=str(cwd),
                  story=row["story_id"] if row else None)
     allowed = permissions.for_role(permissions.applied(), role)
@@ -639,16 +891,19 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
     scratch = run_dir(home, name, item_id)
     scratch.mkdir(parents=True, exist_ok=True)
     ids = [r["id"] for r in batch] if row else [item_id]
-    text = prompt(batch, role, main, note)
+    text = prompt(batch, role, main, note, values["runtime"])
     try:
-        if roles.ROLES[role].get("background"):
+        if on_codex:
+            result, code, ended = in_codex(db, home, name, entry, values, folder, text, cwd,
+                                           ids, scratch, run_codex)
+        elif roles.ROLES[role].get("background"):
             result, code, ended = in_background(db, platform, name, entry, values, folder,
                                                 text, cwd, ids, allowed, denied, scratch,
                                                 run_background)
         else:
             argv, env = command(values, folder, allowed, denied, entry["session"])
             sessions.begin(db, name, entry)
-            env["SQ_RUN_DIR"] = str(scratch)
+            env.update(leftovers.run_env(scratch))
             code, stdout, stderr, ended = run_claude(argv, text, cwd, env,
                                                      lambda: settled(db, ids, name))
             every = results(stdout)

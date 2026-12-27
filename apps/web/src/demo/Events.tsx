@@ -1,43 +1,79 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { DemoBell } from './DemoBell.tsx';
+import { OfflineBox } from './DemoOffline.tsx';
+import { Glyph } from '../components/Glyph.tsx';
+import {
+  type EventsLook,
+  eventsLookOf,
+  eventsLookParams,
+  filtered,
+  firstDayOfWeek,
+  searching,
+  whenSpan,
+} from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import {
-  type Filters,
+  EventsEmptyTab,
+  EventsFirstRun,
+  EventsFooter,
+  EventsLoading,
+  EventsTabs,
+  EventsTop,
+  NewEventWords,
+} from '../components/EventsList.tsx';
+import { type Calendar, EventsResults, EventsSearchRow } from '../components/EventsSearch.tsx';
+import { summaryWords } from '../eventsList.ts';
+import { dateLocale } from '../i18n/index.ts';
+
+import {
   type SampleEvent,
   type Tab,
   CLOCKS,
+  DINER,
+  DISTINCT_HOSTS,
   EVENT_WORDS as W,
-  NO_FILTERS,
   PAST_PAGE,
   TABS,
   TODAY_IDS,
-  filtering,
-  filtersOf,
   listStart,
   listStateOf,
   listed,
+  localDay,
   matches,
-  noMatchLine,
-  paramsOf,
   rememberTab,
   rememberedTab,
   resetSample,
-  sampleEvent,
   sampleEvents,
-  searching,
+  withoutTab,
 } from './events.ts';
 import { DuplicateDialog } from './EventDialogs.tsx';
+import {
+  FIGURE_OPENS,
+  GUEST_WORDS as G,
+  type GuestsTile,
+  SAMPLE_GUESTS,
+  allRepliedOf,
+  eventsOfTile,
+  figureOf,
+  guestCountsOf,
+  rowGuests,
+  withReply,
+} from './guestCounts.ts';
+import { guestsAt } from './guests.ts';
 import { EventCard, EventRow, EventsShell } from './EventParts.tsx';
-import { FilterMenu } from './EventFilter.tsx';
-import { Glyph } from './Glyph.tsx';
-import { Bell, CardStep, Head, TextAction } from './SettingsParts.tsx';
-import type { Tell } from './TodayParts.tsx';
+import { DINER_ID, liveOneDayClock, seedRunOfShow } from './liveOneDay.ts';
+import { timelineOf } from './kitchen.ts';
+import { TextAction } from '../components/SettingsParts.tsx';
+import type { Tell } from '../components/SettingsParts.tsx';
 import { TodaySidebar } from './TodaySidebar.tsx';
-import { AccessPaused, Switched } from './OrgSwitcher.tsx';
-import { SIDEBAR_EVENTS } from './settings.ts';
-import { isFresh, usePaused, useSwitcherStart, useWhere } from './switcher.ts';
-
-const TAB_WORDS: Record<Tab, string> = { upcoming: W.upcoming, drafts: W.drafts, past: W.past };
+import { isLong, nameSample } from './longName.ts';
+import { HeldStandIn, Switched } from './OrgSwitcher.tsx';
+import { DemoRuleNotices } from './RuleNotices.tsx';
+import { SIDEBAR_EVENTS, VIEWERS } from './settings.ts';
+import type { EventKey } from './today.ts';
+import { isFresh, useHeld, useSwitcherStart, useWhere } from './switcher.ts';
 
 /** Events at a desk in A · Summary first (Events-A-Desk, page 29): the list from the Today sidebar, on sample data. */
 export function Events() {
@@ -46,7 +82,7 @@ export function Events() {
   const navigate = useNavigate();
   const state = listStateOf(params.get('state'));
   useSwitcherStart();
-  const paused = usePaused();
+  const held = useHeld();
   const fresh = isFresh(useWhere());
   const [told] = useState(() => (location.state as { told?: string } | null)?.told ?? null);
   const [start] = useState(() => {
@@ -54,6 +90,7 @@ export function Events() {
 
     return listStart(state);
   });
+  nameSample(isLong(params));
 
   useEffect(() => {
     if (location.state == null) return;
@@ -63,22 +100,21 @@ export function Events() {
 
   return (
     <EventsShell
+      fit
       told={told}
       renderSide={(tell, covered) => (
         <TodaySidebar
-          events={
-            start.first || fresh
-              ? []
-              : SIDEBAR_EVENTS.filter((key) => sampleEvent(TODAY_IDS[key]) != null)
-          }
+          phone
+          events={start.first || fresh ? [] : sidebarEvents(start.emptied)}
           tell={tell}
           listing
+          person={start.asks || start.reads ? VIEWERS.ana : VIEWERS.folake}
           inert={covered}
         />
       )}
     >
       {(tell) =>
-        paused ? (
+        held ? (
           <PausedPage />
         ) : (
           <EventsList
@@ -92,17 +128,46 @@ export function Events() {
   );
 }
 
+/** The sidebar's events as the page has them: an emptied tab's events leave the sidebar too. */
+function sidebarEvents(emptied: Tab | null): EventKey[] {
+  const events = sampleEvents();
+  const kept = emptied == null ? events : withoutTab(events, emptied, CLOCKS.rest);
+
+  return SIDEBAR_EVENTS.filter((key) => kept.some((event) => event.id === TODAY_IDS[key]));
+}
+
+const REPLY_AFTER_MS = 2500;
+const REPLYING = 'evt-wed-4';
+
 function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell: Tell }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const now = CLOCKS.rest;
-  const [events] = useState<SampleEvent[]>(() => (start.first ? [] : sampleEvents()));
+  const [now] = useState(() => (start.liveOneDay ? liveOneDayClock('liveOneDay') : CLOCKS.rest));
+  const [events] = useState<SampleEvent[]>(() => {
+    if (start.first) return [];
+    seedRunOfShow(null);
+    if (start.liveOneDay) return [...sampleEvents(), DINER];
+
+    return start.emptied == null ? sampleEvents() : withoutTab(sampleEvents(), start.emptied, now);
+  });
   const [tab, setTab] = useState<Tab>(start.tab ?? rememberedTab());
   const [offline, setOffline] = useState(start.offline);
   const [pastPages, setPastPages] = useState(start.pastPages);
+  const [failed, setFailed] = useState(start.failed);
+  const [moreFailed, setMoreFailed] = useState(start.moreFailed);
   const [copying, setCopying] = useState<SampleEvent | null>(null);
+  const calendar: Calendar = {
+    today: localDay(now, 'Europe/London'),
+    firstDay: firstDayOfWeek(dateLocale()),
+    locale: dateLocale(),
+  };
   const addressed = ['q', 'type', 'from', 'to', 'host'].some((name) => params.has(name));
-  const filters = !addressed && start.filters != null ? start.filters : filtersOf(params);
+  const look =
+    !addressed && start.look != null
+      ? start.look
+      : eventsLookOf(params, calendar.today, calendar.firstDay);
+  const span = whenSpan(look.filters.when, calendar.today, calendar.firstDay);
   const lists = listed(events, now);
   const upcoming = [...lists.happeningNow, ...lists.upcoming];
   const byTab: Record<Tab, SampleEvent[]> = {
@@ -110,11 +175,48 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
     drafts: lists.drafts,
     past: lists.past,
   };
-  const looking = searching(filters) || filtering(filters);
+  const looking = searching(look.q) || filtered(look.filters);
+  const counts: Record<Tab, number> = {
+    upcoming: upcoming.length,
+    drafts: lists.drafts.length,
+    past: lists.past.length,
+  };
+  const summary = summaryWords(
+    {
+      happeningNow: lists.happeningNow.length,
+      upcoming: lists.upcoming.length,
+      drafts: lists.drafts.length,
+    },
+    t,
+  );
+  const [sample, setSample] = useState(() =>
+    start.noGuests ? {} : start.allReplied ? allRepliedOf(SAMPLE_GUESTS) : SAMPLE_GUESTS,
+  );
+  const [tile, setTile] = useState<GuestsTile | null>(start.tile);
+  const guests = guestCountsOf(events, sample, now);
+  const figuresOf = (event: SampleEvent) => {
+    const figures = start.readsGuests ? rowGuests(event, sample, now) : null;
+
+    return figures == null ? null : <GuestLine event={event} {...figures} />;
+  };
+  const tileEvents = tile == null ? [] : eventsOfTile(tile, upcoming, sample, now);
+
+  useEffect(() => {
+    if (!start.replyLands) return;
+    const wait = window.setTimeout(
+      () => setSample((was) => withReply(was, REPLYING)),
+      REPLY_AFTER_MS,
+    );
+
+    return () => window.clearTimeout(wait);
+  }, [start.replyLands]);
   const firstNew = useRef<HTMLUListElement>(null);
 
-  function apply(next: Filters, replace = false): void {
-    setParams(paramsOf(next, params), { replace });
+  function apply(next: EventsLook, replace = false): void {
+    const kept = new URLSearchParams(params);
+
+    kept.delete('state');
+    setParams(eventsLookParams(next, kept, calendar.today, calendar.firstDay), { replace });
   }
 
   function pick(next: Tab): void {
@@ -130,13 +232,57 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
     };
   }
 
-  if (events.length === 0)
+  if (start.loading)
     return (
       <div className="desk-page">
         <div className="ev-column">
           <ListTop tell={tell} />
           <Switched />
-          <FirstRun tell={tell} />
+          <EventsSearchRow
+            look={look}
+            offline={false}
+            waiting
+            hosts={DISTINCT_HOSTS}
+            calendar={calendar}
+            onLook={apply}
+          />
+          <EventsLoading />
+        </div>
+      </div>
+    );
+
+  if (failed)
+    return (
+      <div className="desk-page">
+        <div className="ev-column">
+          <ListTop tell={tell} />
+          <Switched />
+          <div className="notice notice-broken" role="alert">
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <div className="notice-body">
+              <p>{t('events.failed')}</p>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setFailed(false)}
+              >
+                {t('events.retry')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+
+  if (events.length === 0)
+    return (
+      <div className="desk-page">
+        <div className="ev-column">
+          <ListTop tell={tell} creates={!start.asks} />
+          <Switched />
+          <FirstRun tell={tell} asks={start.asks} />
         </div>
       </div>
     );
@@ -144,61 +290,111 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
   return (
     <div className="desk-page">
       <div className="ev-column">
-        {offline && (
-          <div className="ev-offline" role="status">
-            <span className="ev-offline-mark" aria-hidden="true" />
-            <span className="today-grow">{W.offline('09:32')}</span>
-            <TextAction label={W.retry} onClick={() => setOffline(false)} />
-          </div>
-        )}
+        {offline && <OfflineBox onRetry={() => setOffline(false)} />}
+        <DemoRuleNotices />
         <div>
-          <ListTop tell={tell} />
-          <p className="desk-line">{W.summary(upcoming.length, lists.drafts.length)}</p>
+          <ListTop tell={tell} creates={!start.reads} />
+          {summary != null && <p className="desk-line">{summary}</p>}
         </div>
+        {start.readsGuests && (
+          <GuestTiles
+            counts={guests}
+            chosen={tile}
+            onTile={(next) => setTile((was) => (was === next ? null : next))}
+          />
+        )}
         <Switched />
-        <SearchRow
-          filters={filters}
+        <EventsSearchRow
+          look={look}
           offline={offline}
+          hosts={DISTINCT_HOSTS}
           menuStart={start.menu}
-          now={now}
-          onFilters={apply}
+          calendar={calendar}
+          onLook={apply}
         />
-        {looking ? (
-          <Results
-            filters={filters}
-            groups={TABS.map((one) => [one, byTab[one].filter((event) => matches(event, filters))])}
-            now={now}
-            onFilters={apply}
+        {tile != null && !looking ? (
+          <>
+            <div className="ev-tile-shown">
+              <p className="desk-line" role="status">
+                {G.tileShown[tile](tileEvents.length, upcoming.length)}
+              </p>
+              <TextAction label={G.clear} onClick={() => setTile(null)} />
+            </div>
+            {tileEvents.length === 0 ? (
+              <TileNone words={G.tileNone[guests.invited === 0 ? 'invited' : tile]} />
+            ) : (
+              <ul className="desk-rows ev-rows">
+                {tileEvents.map((event) => (
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    now={now}
+                    tab="upcoming"
+                    figures={figuresOf(event)}
+                  />
+                ))}
+              </ul>
+            )}
+          </>
+        ) : looking ? (
+          <EventsResults
+            look={look}
+            groups={TABS.map((one) => {
+              const found = byTab[one].filter((event) => matches(event, look, span));
+
+              return {
+                tab: one,
+                count: found.length,
+                rows: found.map((event) => (
+                  <EventRow key={event.id} event={event} now={now} tab="all" />
+                )),
+              };
+            })}
+            calendar={calendar}
+            onLook={apply}
           />
         ) : (
           <>
-            <Tabs tab={tab} counts={byTab} onPick={pick} />
-            <div
-              id={`ev-${tab}`}
-              role="tabpanel"
-              aria-labelledby={`ev-tab-${tab}`}
-              className="ev-panel"
-            >
+            <EventsTabs tab={tab} counts={counts} onPick={pick}>
               {tab !== 'past' && byTab[tab][0] != null && (
-                <EventCard
-                  event={byTab[tab][0]}
-                  now={now}
-                  level={2}
-                  onStep={stepOn(byTab[tab][0])}
-                />
+                <div className="ev-card-figured">
+                  <EventCard
+                    event={byTab[tab][0]}
+                    now={now}
+                    level={2}
+                    reads={start.reads}
+                    {...(byTab[tab][0].id === DINER_ID && {
+                      dates: timelineOf(byTab[tab][0], now),
+                      to: `/demo/events/${DINER_ID}?state=liveOneDay`,
+                    })}
+                    onStep={stepOn(byTab[tab][0])}
+                  />
+                  {figuresOf(byTab[tab][0])}
+                </div>
               )}
-              <ul className="desk-rows ev-rows" ref={firstNew}>
-                {(tab === 'past'
-                  ? byTab.past.slice(0, PAST_PAGE * pastPages)
-                  : byTab[tab].slice(1)
-                ).map((event) => (
-                  <EventRow key={event.id} event={event} now={now} tab={tab} />
-                ))}
-              </ul>
+              {byTab[tab].length === 0 ? (
+                <EventsEmptyTab tab={tab} />
+              ) : (
+                <ul className="desk-rows ev-rows" ref={firstNew}>
+                  {(tab === 'past'
+                    ? byTab.past.slice(0, PAST_PAGE * pastPages)
+                    : byTab[tab].slice(1)
+                  ).map((event) => (
+                    <EventRow
+                      key={event.id}
+                      event={event}
+                      now={now}
+                      tab={tab}
+                      figures={figuresOf(event)}
+                    />
+                  ))}
+                </ul>
+              )}
               {tab === 'past' && byTab.past.length > PAST_PAGE * pastPages && (
                 <TextAction
                   label={W.showMore}
                   onClick={() => {
+                    setMoreFailed(false);
                     setPastPages((pages) => pages + 1);
                     window.requestAnimationFrame(() => {
                       const links = firstNew.current?.querySelectorAll<HTMLElement>('a');
@@ -208,13 +404,19 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
                   }}
                 />
               )}
+              {tab === 'past' && moreFailed && (
+                <p className="desk-error" role="alert">
+                  <Glyph name="alert" size={15} weight={2.2} />
+                  {t('events.moreFailed')}
+                </p>
+              )}
               {tab === 'past' && pastPages > 1 && (
                 <p className="desk-note" role="status">
                   {W.moreShown(Math.min(byTab.past.length, PAST_PAGE * pastPages) - PAST_PAGE)}
                 </p>
               )}
-              <p className="desk-foot">{W.footer(byTab[tab].length)}</p>
-            </div>
+              {byTab[tab].length > 0 && <EventsFooter count={byTab[tab].length} />}
+            </EventsTabs>
           </>
         )}
       </div>
@@ -232,243 +434,122 @@ function EventsList({ start, tell }: { start: ReturnType<typeof listStart>; tell
   );
 }
 
+/** sc-3786: under the event's card or row, beside its link and never inside it, each figure its own link into the event's Guests. */
+function GuestLine({
+  event,
+  coming,
+  notReplied,
+}: {
+  event: SampleEvent;
+  coming: number;
+  notReplied: number;
+}) {
+  return (
+    <p className="ev-figures">
+      <Link
+        to={guestsAt(event.id, { filter: FIGURE_OPENS.coming })}
+        aria-label={`${G.coming(coming)}, ${G.comingOpens(event.name)}`}
+      >
+        {G.coming(coming)}
+      </Link>
+      <span aria-hidden="true">·</span>
+      <Link
+        to={guestsAt(event.id, { filter: FIGURE_OPENS.notReplied })}
+        aria-label={`${G.notReplied(notReplied)}, ${G.notRepliedOpens(event.name)}`}
+      >
+        {G.notReplied(notReplied)}
+      </Link>
+    </p>
+  );
+}
+
+/** sc-23284: a tile that narrows Events to no event says why, in Events' own no-match shape; Clear stays beside the line above. */
+function TileNone({ words }: { words: { title: string; line: string } }) {
+  return (
+    <div className="ev-none">
+      <h2>{words.title}</h2>
+      <p className="desk-line">{words.line}</p>
+    </div>
+  );
+}
+
+function GuestTiles({
+  counts,
+  chosen,
+  onTile,
+}: {
+  counts: ReturnType<typeof guestCountsOf>;
+  chosen: GuestsTile | null;
+  onTile: (tile: GuestsTile) => void;
+}) {
+  const tiles = [
+    { id: 'invited', name: G.invited, figure: counts.invited, line: G.coming(counts.coming) },
+    {
+      id: 'replied',
+      name: G.replied,
+      figure: counts.replied,
+      line: G.notReplied(counts.notReplied),
+    },
+  ] as const;
+
+  return (
+    <ul className="ev-guests" aria-label={G.label}>
+      {tiles.map((one) => (
+        <li key={one.id}>
+          <button
+            type="button"
+            className="ev-guest"
+            aria-pressed={chosen === one.id}
+            aria-label={`${one.name}, ${figureOf(one.figure)}, ${one.line}, ${G.tileOpens[one.id]}`}
+            onClick={() => onTile(one.id)}
+          >
+            <span className="ev-guest-name">
+              {one.name}
+              {chosen === one.id && <Glyph name="tick" size={16} weight={2.6} />}
+            </span>
+            <span className="ev-guest-figure">{figureOf(one.figure)}</span>
+            <span className="ev-guest-line">{one.line}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PausedPage() {
   return (
     <div className="desk-page">
       <Switched />
-      <AccessPaused />
+      <HeldStandIn />
     </div>
   );
 }
 
-function ListTop({ tell }: { tell: Tell }) {
+function ListTop({ tell, creates = true }: { tell: Tell; creates?: boolean }) {
+  const navigate = useNavigate();
+
   return (
-    <header className="desk-top ev-top">
-      <h1 className="desk-title ev-title" tabIndex={-1}>
-        {W.title}
-      </h1>
-      <button
-        type="button"
-        className="ev-new"
-        onClick={() => tell('Create an event has its own design.')}
-      >
-        <Glyph name="plus" size={18} weight={2.4} />
-        {W.newEvent}
-      </button>
-      <Bell tell={tell} />
-    </header>
+    <EventsTop
+      newEvent={
+        creates && (
+          <button
+            type="button"
+            className="ev-new"
+            onClick={() => void navigate('/demo/events/new')}
+          >
+            <NewEventWords />
+          </button>
+        )
+      }
+    >
+      <DemoBell tell={tell} />
+    </EventsTop>
   );
 }
 
-export function FirstRun({ tell }: { tell: Tell }) {
+/** The product's first run, its Create telling what it opens, and for a role without Create events the ask-an-owner Notice. */
+export function FirstRun({ tell, asks = false }: { tell: Tell; asks?: boolean }) {
   return (
-    <>
-      <section className="desk-card ev-first">
-        {[1, 2, 3, 4, 5, 6].map((piece) => (
-          <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
-        ))}
-        <div className="desk-card-inner">
-          <h2 className="ev-card-name">{W.firstRunTitle}</h2>
-          <CardStep
-            label={W.firstRunCreate}
-            onClick={() => tell('Create an event has its own design.')}
-          />
-        </div>
-      </section>
-      <ol className="desk-rows ev-steps">
-        {W.firstRunSteps.map((step, index) => (
-          <li key={step} className="desk-row">
-            <span className="ev-step-number" aria-hidden="true">
-              {index + 1}
-            </span>
-            <span className="desk-row-name">{step}</span>
-          </li>
-        ))}
-      </ol>
-    </>
-  );
-}
-
-function SearchRow({
-  filters,
-  offline,
-  menuStart,
-  now,
-  onFilters,
-}: {
-  filters: Filters;
-  offline: boolean;
-  menuStart: 'top' | 'type' | null;
-  now: Date;
-  onFilters: (next: Filters, replace?: boolean) => void;
-}) {
-  const id = useId();
-  const field = useRef<HTMLInputElement>(null);
-
-  return (
-    <div className="ev-search-row">
-      <div className="ev-search" role="search">
-        <div className={offline ? 'ev-field is-off' : 'ev-field'}>
-          <Glyph name="search" size={18} weight={2.2} />
-          <input
-            ref={field}
-            type="search"
-            aria-label={W.searchEvents}
-            placeholder={W.searchEvents}
-            value={filters.q}
-            readOnly={offline}
-            aria-disabled={offline}
-            aria-describedby={offline ? `${id}-off` : undefined}
-            spellCheck={false}
-            onChange={(event) => onFilters({ ...filters, q: event.target.value }, true)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && filters.q !== '') {
-                event.preventDefault();
-                onFilters({ ...filters, q: '' }, true);
-              }
-            }}
-          />
-          {filters.q !== '' && !offline && (
-            <button
-              type="button"
-              className="ev-clear"
-              aria-label={W.clearSearch}
-              onClick={() => {
-                onFilters({ ...filters, q: '' });
-                field.current?.focus();
-              }}
-            >
-              <span className="ev-clear-disc" aria-hidden="true">
-                <Glyph name="clear" size={12} weight={3} />
-              </span>
-            </button>
-          )}
-        </div>
-        {offline && (
-          <p id={`${id}-off`} className="desk-note">
-            {W.searchOff}
-          </p>
-        )}
-      </div>
-      <FilterMenu
-        filters={filters}
-        off={offline}
-        start={menuStart}
-        now={now}
-        onFilters={onFilters}
-      />
-    </div>
-  );
-}
-
-function Tabs({
-  tab,
-  counts,
-  onPick,
-}: {
-  tab: Tab;
-  counts: Record<Tab, readonly SampleEvent[]>;
-  onPick: (tab: Tab) => void;
-}) {
-  const list = useRef<HTMLDivElement>(null);
-  const keys = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const at = TABS.indexOf(tab);
-    const step =
-      event.key === 'ArrowRight'
-        ? 1
-        : event.key === 'ArrowLeft'
-          ? -1
-          : event.key === 'Home'
-            ? -at
-            : event.key === 'End'
-              ? TABS.length - 1 - at
-              : 0;
-
-    if (step === 0) return;
-    event.preventDefault();
-    const next = TABS[(at + step + TABS.length) % TABS.length] ?? tab;
-    onPick(next);
-    list.current?.querySelector<HTMLElement>(`#ev-tab-${next}`)?.focus();
-  };
-
-  return (
-    <div ref={list} className="ev-tabs" role="tablist" aria-label={W.title}>
-      {TABS.map((one) => (
-        <button
-          key={one}
-          id={`ev-tab-${one}`}
-          type="button"
-          role="tab"
-          className="ev-tab"
-          aria-selected={one === tab}
-          aria-controls={one === tab ? `ev-${one}` : undefined}
-          tabIndex={one === tab ? 0 : -1}
-          onClick={() => onPick(one)}
-          onKeyDown={keys}
-        >
-          {one === tab && <Glyph name="tick" size={14} weight={2.6} />}
-          {TAB_WORDS[one]}
-          <span className="ev-tab-count">{counts[one].length}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Results({
-  filters,
-  groups,
-  now,
-  onFilters,
-}: {
-  filters: Filters;
-  groups: readonly (readonly [Tab, SampleEvent[]])[];
-  now: Date;
-  onFilters: (next: Filters) => void;
-}) {
-  const count = groups.reduce((total, [, events]) => total + events.length, 0);
-  const clearFilters = () => onFilters({ ...NO_FILTERS, q: filters.q });
-
-  return (
-    <>
-      <div className="ev-count-row">
-        <p className="ev-count" role="status" aria-live="polite">
-          {W.count(count)}
-        </p>
-        {filtering(filters) && count > 0 && (
-          <TextAction label={W.clearFilters} onClick={clearFilters} />
-        )}
-      </div>
-      {count === 0 ? (
-        <div className="ev-none" role="status">
-          <h2>{W.noMatch}</h2>
-          <p className="desk-line">{noMatchLine(filters, now)}</p>
-          <div className="ev-none-actions">
-            {searching(filters) && (
-              <TextAction label={W.clearSearch} onClick={() => onFilters({ ...filters, q: '' })} />
-            )}
-            {filtering(filters) && <TextAction label={W.clearFilters} onClick={clearFilters} />}
-          </div>
-        </div>
-      ) : (
-        <div className="ev-groups">
-          {groups.map(
-            ([tab, events]) =>
-              events.length > 0 && (
-                <section key={tab} aria-label={TAB_WORDS[tab]}>
-                  <Head title={TAB_WORDS[tab]}>
-                    <span className="ev-group-count">{events.length}</span>
-                  </Head>
-                  <ul className="desk-rows ev-rows">
-                    {events.map((event) => (
-                      <EventRow key={event.id} event={event} now={now} tab="all" />
-                    ))}
-                  </ul>
-                </section>
-              ),
-          )}
-        </div>
-      )}
-    </>
+    <EventsFirstRun create={asks ? undefined : () => tell('Create an event has its own design.')} />
   );
 }

@@ -1,0 +1,65 @@
+# sc-163882: Automatic messages with both row marks (Reminders to answer, Before you come), beside the app demo's creditsWarningTwo, one screenshot each, scrolled to the Before you come mark. Needs: EV, an event with two warned sends. Vars: METRO_URL, EV, ORIENT (PORTRAIT or LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.automatic'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.short.reminders'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: product-reminders
+- scrollUntilVisible:
+    element:
+      id: 'auto.short.beforeYouCome'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'auto.short.beforeYouCome'
+- takeScreenshot: product-before
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=creditsWarningTwo
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.automatic'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      text: 'Not enough credits to send on Thursday.*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: demo-reminders
+- scrollUntilVisible:
+    element:
+      text: 'Not enough credits to send on Friday.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    text: 'Not enough credits to send on Friday.*'
+- takeScreenshot: demo-before

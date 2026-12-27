@@ -1,7 +1,16 @@
 import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LANGUAGE_KEY, currentLocale, dateLocale, setLanguage, storedLanguage } from './index.ts';
+import { type LocaleCode, pluralLocale } from '@soirely/domain';
+
+import {
+  LANGUAGE_KEY,
+  RESOURCES,
+  currentLocale,
+  dateLocale,
+  setLanguage,
+  storedLanguage,
+} from './index.ts';
 
 /**
  * How this app resolves a language.
@@ -71,16 +80,35 @@ describe('a number in a sentence (sc-15361)', () => {
     await setLanguage(locale);
 
     expect([
-      i18next.t('rolesScreen.holders', { count: 1000 }),
-      i18next.t('rolesScreen.holders', { count: 10_000 }),
+      i18next
+        .t('signInRules.everyoneStillWithout', { count: 1000 })
+        .split(' ')
+        .slice(0, 2)
+        .join(' '),
+      i18next
+        .t('signInRules.everyoneStillWithout', { count: 10_000 })
+        .split(' ')
+        .slice(0, 2)
+        .join(' '),
       i18next.t('ownership.events', { count: 1_000_000 }),
     ]).toEqual([thousand, tenThousand, million]);
+  });
+
+  it.each([
+    ['en', '150%'],
+    ['es', '150 %'],
+    ['fr', '150 %'],
+    ['pt', '150%'],
+  ])('writes a percent the way %s does', async (locale, shown) => {
+    await setLanguage(locale);
+
+    expect(i18next.t('seating.percent', { share: 1.5 })).toBe(shown);
   });
 
   it('reads as before under 1000', async () => {
     await setLanguage('fr');
 
-    expect(i18next.t('rolesScreen.holders', { count: 999 })).toBe('999 personnes');
+    expect(i18next.t('signInRules.days', { count: 999 })).toBe('999 jours');
   });
 });
 
@@ -114,14 +142,14 @@ describe('a value that ends its own sentence', () => {
   const org = 'Ọ̀ṣun Galas Ltd.';
 
   it.each([
-    ['en', 'Made by Ọ̀ṣun Galas Ltd. It can be removed.'],
-    ['es', 'Creado por Ọ̀ṣun Galas Ltd. Se puede eliminar.'],
-    ['fr', 'Créé par Ọ̀ṣun Galas Ltd. Il peut être supprimé.'],
-    ['pt', 'Criada por Ọ̀ṣun Galas Ltd. Pode ser removida.'],
+    ['en', 'Now working in Ọ̀ṣun Galas Ltd.'],
+    ['es', 'Ahora trabaja en Ọ̀ṣun Galas Ltd.'],
+    ['fr', 'Vous travaillez maintenant dans Ọ̀ṣun Galas Ltd.'],
+    ['pt', 'Agora a trabalhar em Ọ̀ṣun Galas Ltd.'],
   ])('takes no second full stop in %s', async (locale, shown) => {
     await setLanguage(locale);
 
-    expect(i18next.t('rolesScreen.describeCustom', { name: org })).toBe(shown);
+    expect(i18next.t('switcher.switched', { name: org })).toBe(shown);
   });
 
   it.each(['Party Time!', "Who's Next?", 'Galas…', 'Galas Ltd..'])(
@@ -129,16 +157,14 @@ describe('a value that ends its own sentence', () => {
     async (name) => {
       await setLanguage('en');
 
-      expect(i18next.t('rolesScreen.describeCustomReadOnly', { name })).toBe(`Made by ${name}`);
+      expect(i18next.t('switcher.switched', { name })).toBe(`Now working in ${name}`);
     },
   );
 
   it('gives a value ending in a letter the string’s full stop', async () => {
     await setLanguage('en');
 
-    expect(i18next.t('rolesScreen.describeCustomReadOnly', { name: 'Galas Ltd' })).toBe(
-      'Made by Galas Ltd.',
-    );
+    expect(i18next.t('switcher.switched', { name: 'Galas Ltd' })).toBe('Now working in Galas Ltd.');
   });
 
   it('drops only a full stop, never a comma, a question mark, a space or a closing quote', async () => {
@@ -158,11 +184,34 @@ describe('a value that ends its own sentence', () => {
   it('counts a plural line as before', async () => {
     await setLanguage('en');
 
-    expect(i18next.t('rolesScreen.unsaved', { role: 'Door team.', count: 2 })).toMatch(
-      /^Unsaved changes to Door team\. 2 people/,
-    );
-    expect(i18next.t('rolesScreen.unsavedNobody', { role: 'Door team.' })).toBe(
-      'Unsaved changes to Door team. Nobody holds this role yet.',
-    );
+    expect(
+      i18next.t('switcher.labelSwitchWaiting', { name: 'Ìrè', role: 'Door team.', count: 2 }),
+    ).toBe('Organisation: Ìrè, your role Door team. Switch organisation. 2 invitations waiting');
+    expect(
+      i18next.t('switcher.labelSwitchWaiting', { name: 'Ìrè', role: 'Door team.', count: 1 }),
+    ).toBe('Organisation: Ìrè, your role Door team. Switch organisation. 1 invitation waiting');
+  });
+});
+
+describe('a one-form in a locale that counts 0 as one (sc-163056)', () => {
+  const messages = (node: unknown, path = ''): [string, string][] =>
+    typeof node === 'string'
+      ? [[path, node]]
+      : Object.entries(node as object).flatMap(([k, v]) => messages(v, path ? `${path}.${k}` : k));
+
+  it.each(
+    Object.entries(RESOURCES).filter(
+      ([code]) => new Intl.PluralRules(pluralLocale(code as LocaleCode)).select(0) === 'one',
+    ),
+  )('takes its count in %s rather than writing the digit', (_code, catalogue) => {
+    expect(
+      messages(catalogue)
+        .filter(
+          ([key, text]) =>
+            key.endsWith('_one') && /\b1\b/.test(text) && !/\{\{\s*count\b/.test(text),
+        )
+        .map(([key]) => key),
+      'at 0 it reads «1 personne»',
+    ).toEqual([]);
   });
 });

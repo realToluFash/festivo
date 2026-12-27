@@ -1,0 +1,9 @@
+# sc-106642: Send back on seat ${SEAT} of the open table, the first reason.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: 'floor.sendBack.${SEAT}' }, timeout: 15000 }
+- tapOn: { id: 'floor.sendBack.${SEAT}' }
+- extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+- tapOn: { id: 'floor\.reason\..*', index: 0 }
+- tapOn: { id: floor.sendBack.send }
+- waitForAnimationToEnd: { timeout: 3000 }

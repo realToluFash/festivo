@@ -1,9 +1,11 @@
 import {
   ApiError,
+  type HeldFactors,
   type RecoveryOpening,
   type RecoveryState,
   type TwoFactorChallenge,
 } from '@soirely/api-client';
+import { PasteCode } from '../../components/PasteCode.tsx';
 import {
   cleanCode,
   codeProblem,
@@ -11,6 +13,7 @@ import {
   formatPhone,
   recoveryFirstStep,
   recoveryIntroKey,
+  listFormat,
 } from '@soirely/domain';
 import {
   type FormEvent,
@@ -34,6 +37,7 @@ import { focusWhereSent, offField } from '../../offField.ts';
 import { useOneAtATime } from '../../oneAtATime.ts';
 import { useResendCountdown } from '../../resendCountdown.ts';
 import { Pending } from '../../components/Pending.tsx';
+import { SupportReference } from '../../components/SupportReference.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../../heldRecovery.ts';
 import { currentLocale } from '../../i18n/index.ts';
 
@@ -49,7 +53,8 @@ type View =
       sending: boolean;
       asked?: Asked;
     }
-  | { kind: 'nobody'; supportAddress: string }
+  /** `reference` only when Soirely refused a press, never on arriving here (sc-138902). */
+  | { kind: 'nobody'; supportAddress: string; reference: string | null }
   | ({ kind: 'request'; opening?: RecoveryOpening } & Asked)
   | { kind: 'replaced' }
   | { kind: 'signIn' }
@@ -91,7 +96,7 @@ export function LostTwoFactor() {
       }
 
       return opening.nobody
-        ? { kind: 'nobody', supportAddress: opening.supportAddress }
+        ? { kind: 'nobody', supportAddress: opening.supportAddress, reference: null }
         : { kind: 'start', opening, limitedUntil: null, sending: false };
     } catch (refusal) {
       return refusal instanceof ApiError && refusal.is('two_factor_challenge_invalid')
@@ -164,7 +169,11 @@ export function LostTwoFactor() {
           sending: false,
         });
       } else if (refusal instanceof ApiError && refusal.is('recovery_nobody_to_approve')) {
-        setView({ kind: 'nobody', supportAddress: opening.supportAddress });
+        setView({
+          kind: 'nobody',
+          supportAddress: opening.supportAddress,
+          reference: refusal.reference,
+        });
       } else if (refusal instanceof ApiError && refusal.is('two_factor_challenge_invalid')) {
         setView({ kind: 'timedOut' });
       } else {
@@ -185,13 +194,16 @@ export function LostTwoFactor() {
       {view.kind === 'start' && (
         <Start
           opening={view.opening}
+          factors={signingIn?.factors}
           limitedUntil={view.limitedUntil}
           sending={view.sending}
           onSend={() => void start(view.opening, view.asked)}
           onBack={() => void navigate('/sign-in/code', { state: signingIn })}
         />
       )}
-      {view.kind === 'nobody' && <Nobody supportAddress={view.supportAddress} />}
+      {view.kind === 'nobody' && (
+        <Nobody supportAddress={view.supportAddress} reference={view.reference} />
+      )}
       {view.kind === 'replaced' && <Replaced onStartAgain={() => void startAgain()} />}
       {view.kind === 'request' && (
         <Request
@@ -210,9 +222,9 @@ export function LostTwoFactor() {
                     asked: { recovery: view.recovery, state: view.state },
                   })
           }
-          onNobody={() => {
+          onNobody={(reference) => {
             dropRecovery();
-            setView({ kind: 'nobody', supportAddress: view.state.supportAddress });
+            setView({ kind: 'nobody', supportAddress: view.state.supportAddress, reference });
           }}
           onAskAgain={() => {
             dropRecovery();
@@ -308,12 +320,15 @@ function BackToSignIn() {
 
 function Start({
   opening,
+  factors,
   limitedUntil,
   sending,
   onSend,
   onBack,
 }: {
   opening: RecoveryOpening;
+  /** What the sign-in asked for: the page names what was lost (sc-86885). */
+  factors?: HeldFactors | undefined;
   limitedUntil: string | null;
   sending: boolean;
   onSend: () => void;
@@ -321,11 +336,15 @@ function Start({
 }) {
   const { t } = useTranslation();
   const organisations = listed(opening.organisations, 'disjunction');
+  const lostSuffix = factors?.passkeys !== true ? '' : factors.app ? 'Both' : 'Passkeys';
 
   return (
     <>
       <ColumnBack onClick={onBack} />
-      <Heading title={t('lostTwoFactor.startTitle')} intro={t('lostTwoFactor.startIntro')}>
+      <Heading
+        title={t(`lostTwoFactor.startTitle${lostSuffix}`)}
+        intro={t(`lostTwoFactor.startIntro${lostSuffix}`)}
+      >
         {limitedUntil != null && (
           <Notice
             title={t('lostTwoFactor.limitedTitle')}
@@ -357,7 +376,9 @@ function Start({
           <span className="step-mark" aria-hidden="true">
             2
           </span>
-          <span>{t('lostTwoFactor.step2')}</span>
+          <span>
+            {opening.phone == null ? t('lostTwoFactor.step2EmailOnly') : t('lostTwoFactor.step2')}
+          </span>
         </li>
         <li>
           <span className="step-mark" aria-hidden="true">
@@ -375,19 +396,38 @@ function Start({
         {...offButton(limitedUntil != null)}
         onClick={onSend}
       >
-        {sending ? t('lostTwoFactor.sending') : t('lostTwoFactor.send')}
+        {opening.phone == null
+          ? t(sending ? 'lostTwoFactor.sendingEmailOnly' : 'lostTwoFactor.sendEmailOnly')
+          : t(sending ? 'lostTwoFactor.sending' : 'lostTwoFactor.send')}
       </button>
       <BackToSignIn />
     </>
   );
 }
 
-function Nobody({ supportAddress }: { supportAddress: string }) {
+/** Soirely support, where nobody can confirm it is you: from this page, or from a reset link's code step (sc-29067). */
+export function Nobody({
+  supportAddress,
+  intro,
+  reference = null,
+  onBack,
+}: {
+  supportAddress: string;
+  intro?: string;
+  reference?: string | null;
+  onBack?: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
     <>
-      <Heading title={t('lostTwoFactor.nobodyTitle')} intro={t('lostTwoFactor.nobodyIntro')} />
+      {onBack != null && <ColumnBack onClick={onBack} />}
+      <Heading
+        title={t('lostTwoFactor.nobodyTitle')}
+        intro={intro ?? t('lostTwoFactor.nobodyIntro')}
+      >
+        <SupportReference reference={reference} />
+      </Heading>
       <a className="button button-primary" href={`mailto:${supportAddress}`}>
         {t('lostTwoFactor.emailSupport', { address: supportAddress })}
       </a>
@@ -422,7 +462,7 @@ function Request({
   recovery: string;
   state: RecoveryState;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onAskAgain: () => void;
   onReplaced: () => void;
   onBack: (() => void) | undefined;
@@ -435,6 +475,37 @@ function Request({
   const waiting = state.status === 'waiting';
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [notCancelled, setNotCancelled] = useState(false);
+
+  async function cancel(): Promise<void> {
+    setNotCancelled(false);
+    setCancelling(true);
+
+    try {
+      onState(await api.cancelRecovery(recovery));
+      setConfirming(false);
+    } catch (refusal) {
+      if (replacedElsewhere(refusal)) {
+        onReplaced();
+        return;
+      }
+
+      // Answered before the cancel arrived: the page shows that answer, not a failure.
+      if (refusal instanceof ApiError && refusal.is('recovery_request_closed')) {
+        const answered = await api.recoveryState(recovery).catch(() => null);
+
+        if (answered != null) {
+          onState(answered);
+          setConfirming(false);
+          return;
+        }
+      }
+
+      setNotCancelled(true);
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   // Waiting, the answer arrives on its own; the page follows it within half a minute.
   useEffect(() => {
@@ -496,20 +567,23 @@ function Request({
             keep={t('lostTwoFactor.keepWaiting')}
             go={t('lostTwoFactor.cancel')}
             pending={cancelling}
-            onKeep={() => setConfirming(false)}
-            onGo={() => {
-              setCancelling(true);
-              api
-                .cancelRecovery(recovery)
-                .then(onState)
-                .catch((refusal: unknown) => {
-                  if (replacedElsewhere(refusal)) onReplaced();
-                })
-                .finally(() => {
-                  setCancelling(false);
-                  setConfirming(false);
-                });
+            refusal={
+              notCancelled ? (
+                <div className="notice notice-broken" role="alert">
+                  <span className="mark mark-broken" aria-hidden="true">
+                    ✕
+                  </span>
+                  <div className="notice-body">
+                    <p>{t('lostTwoFactor.notCancelled')}</p>
+                  </div>
+                </div>
+              ) : undefined
+            }
+            onKeep={() => {
+              setConfirming(false);
+              setNotCancelled(false);
             }}
+            onGo={() => void cancel()}
           >
             <p>{t('lostTwoFactor.cancelBody')}</p>
           </ConfirmDialog>
@@ -603,7 +677,7 @@ function Codes({
   recovery: string;
   state: RecoveryState;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onReplaced: () => void;
   onBack: (() => void) | undefined;
 }) {
@@ -701,7 +775,7 @@ function Codes({
 
       // The last approver left while the codes were out: the request is cancelled, nobody is told.
       if (refusal instanceof ApiError && refusal.is('recovery_nobody_to_approve')) {
-        onNobody();
+        onNobody(refusal.reference);
         return;
       }
 
@@ -798,13 +872,17 @@ function Codes({
         {spent && (
           <Notice
             title={
-              codes?.state === 'expired'
-                ? t('lostTwoFactor.expiredTitle')
-                : t('lostTwoFactor.exhaustedTitle')
+              codes?.state === 'exhausted'
+                ? t('lostTwoFactor.exhaustedTitle')
+                : hasPhone
+                  ? t('lostTwoFactor.expiredTitle')
+                  : t('verifyEmail.expiredTitle')
             }
             body={
               codes?.state === 'exhausted'
-                ? t('lostTwoFactor.exhaustedBody')
+                ? hasPhone
+                  ? t('lostTwoFactor.exhaustedBody')
+                  : t('verifyEmail.exhaustedBody')
                 : hasPhone
                   ? t('lostTwoFactor.expiredBody', {
                       message: wording.fromWhatsApp
@@ -882,6 +960,7 @@ function Codes({
                   )}
                 </div>
               ))}
+              {hasPhone && <PasteCode field="phoneCode" />}
             </div>
 
             <button className="button button-primary" type="submit" aria-busy={asking}>
@@ -913,5 +992,5 @@ function Codes({
 }
 
 function listed(names: string[], type: 'conjunction' | 'disjunction'): string {
-  return new Intl.ListFormat(currentLocale(), { type }).format(names);
+  return listFormat(currentLocale(), { type }).format(names);
 }

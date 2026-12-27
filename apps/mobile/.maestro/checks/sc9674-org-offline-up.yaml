@@ -1,7 +1,18 @@
 # Organisation: focus in Name, keys up, API stopped, Save changes. The error shows, keys stay up, the next key goes into Name. sc-9674.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil:
+    visible:
+      id: organisation.edit
+    timeout: 30000
+- tapOn:
+    id: organisation.edit
 - extendedWaitUntil:
     visible:
       id: organisation.name
@@ -16,10 +27,10 @@ appId: host.exp.Exponent
       ASK: /api?to=stopped
 - scrollUntilVisible:
     element:
-      id: organisation.save
+      id: organisation.details.save
     centerElement: true
 - tapOn:
-    id: organisation.save
+    id: organisation.details.save
 - extendedWaitUntil:
     visible: '{{t:orgGeneral.save}}'
     timeout: 45000
@@ -38,10 +49,10 @@ appId: host.exp.Exponent
     text: ${ORG_NAME}X
 - scrollUntilVisible:
     element:
-      id: organisation.save
+      id: organisation.details.save
     centerElement: true
 - tapOn:
-    id: organisation.save
+    id: organisation.details.save
 - extendedWaitUntil:
     visible: '{{t:orgGeneral.save}}'
     timeout: 45000

@@ -1,0 +1,19 @@
+# sc-108830: from the Drafts card's Make live, a Member with Can edit takes Make live on the event's page.
+# This makes the seeded draft live: reseed the stack after it, or run it last, or the next batch's Drafts card is a different event and sc108830-member-cards fails here too.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: '{{t:eventNav.overview}}', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: '{{t:eventLive.makeLive}}.*'
+- extendedWaitUntil: { visible: { id: 'events.makeLive.question' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: page-make-live-asked
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.phase.live' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: page-make-live-taken

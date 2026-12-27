@@ -9,9 +9,13 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import { FieldError } from '../components/FieldError.tsx';
 import { useShownAfter } from '../shownAfter.ts';
 import { BoardPage, Tick } from './BoardPage.tsx';
-import { CODE_LENGTH, RESEND_SECONDS, SAMPLE, TRIES, codeDigits, codeLine } from './rules.ts';
+import { PasteCode } from './PasteCode.tsx';
+import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
+import { usePasteCode } from './usePasteCode.ts';
+import { CODE_LENGTH, RESEND_SECONDS, SAMPLE, codeDigits } from './rules.ts';
 
 /** The parts the board's pages share, so each new board imports them rather than copying. */
 
@@ -40,15 +44,17 @@ export function Heading({
   step,
   title,
   done = false,
+  focus,
   children,
 }: {
   step?: 1 | 2 | undefined;
   title: string;
   done?: boolean;
+  focus?: RefObject<HTMLDivElement | null>;
   children?: ReactNode;
 }) {
   return (
-    <div className="demo-heading">
+    <div className="demo-heading" ref={focus} tabIndex={focus == null ? undefined : -1}>
       {step != null && <p className="demo-step">Step {step} of 2</p>}
       {done ? (
         <div className="demo-done">
@@ -67,15 +73,21 @@ export function Notice({
   title,
   body,
   alert = false,
+  late = false,
 }: {
   title: string;
   body?: string;
   alert?: boolean;
+  /** The words arrive a tick after the region, so a screen reader says them on a page that opens with them. */
+  late?: boolean;
 }) {
+  const ticked = useShownAfter(0);
+  const said = !late || ticked;
+
   return (
     <div className="demo-notice" role={alert ? 'alert' : 'status'}>
-      <p className="demo-notice-title">{title}</p>
-      {body != null && <p>{body}</p>}
+      {said && <p className="demo-notice-title">{title}</p>}
+      {said && body != null && <p>{body}</p>}
     </div>
   );
 }
@@ -153,8 +165,6 @@ export function PasswordField({
   );
 }
 
-type Dead = 'expired' | 'exhausted';
-
 export function CodeForm({
   opening,
   label,
@@ -166,6 +176,12 @@ export function CodeForm({
   below,
   resendNote,
   resend = true,
+  onRunOut,
+  pastes = false,
+  field: givenField,
+  wait = RESEND_SECONDS,
+  onSendNew,
+  deadNote = null,
 }: {
   opening: string;
   label: string;
@@ -180,18 +196,28 @@ export function CodeForm({
   resendNote?: ReactNode;
   /** False for an authenticator's code: nothing to send, so no resend and no end to the tries. */
   resend?: boolean;
+  /** The sign-up's hold has run out: Verify and Send a new code both end here. */
+  onRunOut?: (() => void) | undefined;
+  /** A code sent to a phone number: Paste code under the field (sc-99215). */
+  pastes?: boolean;
+  field?: RefObject<HTMLInputElement | null>;
+  /** Seconds until the first new code may go. */
+  wait?: number | undefined;
+  /** False when no code could go: the last one stays, and no countdown starts (sc-201615). */
+  onSendNew?: () => boolean;
+  /** Why no code could go, under Send a new code once the last one is dead. */
+  deadNote?: string | null;
 }) {
-  const [code, setCode] = useState(opening === 'wrong' ? '482193' : '');
-  const [line, setLine] = useState<string | null>(opening === 'wrong' ? wrong : null);
-  const [dead, setDead] = useState<Dead | null>(
-    opening === 'expired' || opening === 'exhausted' ? opening : null,
-  );
-  const [wrongs, setWrongs] = useState(opening === 'wrong' ? 1 : 0);
+  const check = useCodeCheck(opening, { from, wrong, limited: resend });
+  const { code, line, dead } = check;
   const [busy, after] = useBusy();
   const [sending, setSending] = useState(false);
   const [countFrom, setCountFrom] = useState(() => Date.now());
-  const field = useRef<HTMLInputElement>(null);
+  const [seconds, setSeconds] = useState(wait);
+  const ownField = useRef<HTMLInputElement>(null);
+  const field = givenField ?? ownField;
   const focusOnMount = useRef(false);
+  const paste = usePasteCode(field, check.fill);
 
   useEffect(() => {
     if (!focusOnMount.current || field.current == null) return;
@@ -205,32 +231,30 @@ export function CodeForm({
 
     field.current?.focus();
     field.current?.select();
-  }, [opening]);
+  }, [opening, field]);
 
   function verify(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (busy) return;
 
-    const refused = codeLine(code, from);
-    setLine(refused);
-    if (refused != null) {
+    if (check.refused()) {
       field.current?.focus();
       return;
     }
 
     after(() => {
-      if (code === SAMPLE.code) {
+      if (onRunOut != null) {
+        onRunOut();
+        return;
+      }
+
+      if (check.right()) {
         onVerified();
         return;
       }
 
-      if (resend && wrongs + 1 >= TRIES) {
-        setDead('exhausted');
-        return;
-      }
+      if (!check.wrongTry()) return;
 
-      setWrongs(wrongs + 1);
-      setLine(wrong);
       field.current?.focus();
       field.current?.select();
     });
@@ -241,11 +265,19 @@ export function CodeForm({
 
     setSending(true);
     after(() => {
+      if (onRunOut != null) {
+        onRunOut();
+        return;
+      }
+
       setSending(false);
-      setDead(null);
-      setCode('');
-      setLine(null);
-      setWrongs(0);
+      if (onSendNew?.() === false) {
+        field.current?.focus();
+        return;
+      }
+
+      check.renew();
+      setSeconds(RESEND_SECONDS);
       setCountFrom(Date.now());
       focusOnMount.current = true;
     });
@@ -254,20 +286,20 @@ export function CodeForm({
   if (dead != null) {
     return (
       <>
-        <Notice
-          title={dead === 'expired' ? 'That code has expired' : 'Too many wrong tries'}
-          body={
-            dead === 'expired' ? expired : 'That code no longer works. Send a new one to carry on.'
-          }
-        />
-        <button
-          className="button button-primary demo-wide"
-          type="button"
-          aria-busy={busy}
-          onClick={sendNew}
-        >
-          {busy ? 'Sending…' : 'Send a new code'}
-        </button>
+        <Notice title={DEAD_TITLE[dead]} body={dead === 'expired' ? expired : EXHAUSTED} />
+        <AfterResendWait sentAt={dead === 'exhausted' ? countFrom : null} wait={seconds}>
+          <button
+            className="button button-primary demo-wide"
+            type="button"
+            aria-busy={busy}
+            onClick={sendNew}
+          >
+            {busy ? 'Sending…' : 'Send a new code'}
+          </button>
+        </AfterResendWait>
+        <div role="status">
+          {deadNote != null && <FieldError id="code-dead-note" quiet message={deadNote} />}
+        </div>
       </>
     );
   }
@@ -282,14 +314,18 @@ export function CodeForm({
           field={field}
           value={code}
           busy={busy}
-          onChange={setCode}
+          onChange={(typed) => {
+            check.type(typed);
+            paste.typed();
+          }}
         />
+        {pastes && <PasteCode id="code-paste" paste={paste} />}
         <button className="button button-primary demo-wide" type="submit" aria-busy={busy}>
           {sending ? 'Sending…' : busy ? 'Verifying…' : submit}
         </button>
       </form>
       {resend && (
-        <Resend key={countFrom} onResend={sendNew}>
+        <Resend key={countFrom} seconds={seconds} onResend={sendNew}>
           {resendNote}
         </Resend>
       )}
@@ -311,6 +347,7 @@ export function CodeField({
   inputMode = 'numeric',
   shape = codeDigits,
   maxLength = CODE_LENGTH,
+  boxed = false,
 }: {
   id: string;
   label: string;
@@ -324,13 +361,14 @@ export function CodeField({
   inputMode?: 'numeric' | 'text';
   shape?: (typed: string) => string;
   maxLength?: number;
+  boxed?: boolean;
 }) {
   const described = [line == null ? null : `${id}-line`, sent == null ? null : `${id}-sent`]
     .filter((each) => each != null)
     .join(' ');
 
   return (
-    <div className={fieldClass(line != null)}>
+    <div className={fieldClass(line != null && !boxed)}>
       <label htmlFor={id}>{label}</label>
       <input
         ref={field}
@@ -348,11 +386,19 @@ export function CodeField({
         aria-describedby={described === '' ? undefined : described}
         onChange={(event) => onChange(shape(event.target.value))}
       />
-      {line != null && (
-        <p className="demo-line" id={`${id}-line`} role="alert">
-          {line}
-        </p>
-      )}
+      {line != null &&
+        (boxed ? (
+          <div className="field-error tm-refusal" id={`${id}-line`} role="alert">
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <p>{line}</p>
+          </div>
+        ) : (
+          <p className="demo-line" id={`${id}-line`} role="alert">
+            {line}
+          </p>
+        ))}
       {sent != null && (
         <p className="demo-help" id={`${id}-sent`}>
           {sent}
@@ -362,18 +408,55 @@ export function CodeField({
   );
 }
 
+/** Seconds left of the wait between codes, counted from the last send: a code that died doesn't lift it (sc-14611). */
+function useResendLeft(sentAt: number | null, wait: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  const left = sentAt == null ? 0 : Math.max(0, wait - Math.floor((now - sentAt) / 1000));
+
+  useEffect(() => {
+    if (left <= 0) return;
+
+    const tick = window.setTimeout(() => setNow(Date.now()), 1000);
+
+    return () => window.clearTimeout(tick);
+  }, [left, now]);
+
+  return left;
+}
+
+/** A dead code's Send a new code: "Send a new code in 0:41" while the wait lasts, the button once it ends. An expired code's wait ended long ago: `sentAt` null. */
+export function AfterResendWait({
+  sentAt,
+  wait = RESEND_SECONDS,
+  children,
+}: {
+  sentAt: number | null;
+  wait?: number;
+  children: ReactNode;
+}) {
+  const left = useResendLeft(sentAt, wait);
+
+  if (left > 0) {
+    return <p className="demo-resend-wait">Send a new code in {formatCountdown(left)}</p>;
+  }
+
+  return children;
+}
+
 /** "No code? Send a new code in 0:41", a link once the count ends; the note under it. */
 export function Resend({
   onResend,
+  seconds = RESEND_SECONDS,
   plural = false,
   children,
 }: {
   onResend: () => void;
+  seconds?: number;
   /** "No codes? Send new codes", where two codes went. */
   plural?: boolean;
   children?: ReactNode;
 }) {
-  const [left, setLeft] = useState(RESEND_SECONDS);
+  const [left, setLeft] = useState(seconds);
   const send = plural ? 'Send new codes' : 'Send a new code';
 
   useEffect(() => {
@@ -502,20 +585,26 @@ export function Organisation({
   line,
   name = SAMPLE.organisation,
   title = name,
+  invited = false,
+  until,
 }: {
   line: string;
   name?: string;
   /** The bold line, where it says more than the name. */
   title?: string;
+  /** An organisation you are invited to and not yet in: the dashed tile. */
+  invited?: boolean;
+  until?: string;
 }) {
   return (
     <div className="demo-organisation">
-      <span className="org-tile" aria-hidden="true">
+      <span className={invited ? 'org-tile org-tile-invited' : 'org-tile'} aria-hidden="true">
         {initials(name)}
       </span>
       <p className="demo-organisation-name">
         <span>{title}</span>
         <span className="demo-help">{line}</span>
+        {until != null && <span className="demo-help">{until}</span>}
       </p>
     </div>
   );

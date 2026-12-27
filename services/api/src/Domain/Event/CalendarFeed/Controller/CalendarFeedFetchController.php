@@ -5,16 +5,23 @@ declare(strict_types=1);
 namespace App\Domain\Event\CalendarFeed\Controller;
 
 use App\Deletion\RestoreWindow;
+use App\Domain\Enquiry\EnquiryViewers;
+use App\Domain\Event\CalendarFeed\CalendarFeedResponse;
 use App\Domain\Event\CalendarFeed\CalendarFeedWriter;
-use App\Domain\Event\CalendarFeed\FeedLinkIssuer;
 use App\Domain\User\Mail\AccountLanguage;
+use App\Entity\Consultation;
+use App\Entity\Organisation;
+use App\Entity\User;
+use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\Access\Policy\PublicAccess;
-use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
+use App\Http\LinkTokens;
 use App\Repository\CalendarFeedRepository;
+use App\Repository\ConsultationRepository;
 use App\Repository\EventRepository;
-use Psl\Str;
+use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
@@ -38,6 +45,9 @@ final readonly class CalendarFeedFetchController
         private LocaleSwitcher $localeSwitcher,
         private RateLimiterFactoryInterface $calendarFeedTokenLimiter,
         private ClockInterface $clock,
+        private ConsultationRepository $consultationRepository,
+        private EnquiryViewers $enquiryViewers,
+        private PlanFeaturesInterface $planFeatures,
     ) {
     }
 
@@ -45,7 +55,7 @@ final readonly class CalendarFeedFetchController
     #[Route('/api/calendar-feeds/{token}.ics', name: 'calendar_feed', requirements: ['token' => '[A-Za-z0-9_-]{43}'], methods: ['GET'])]
     public function fetch(Request $request, #[SensitiveParameter] string $token): Response
     {
-        $hash = FeedLinkIssuer::hash($token);
+        $hash = LinkTokens::hash($token);
         $limit = $this->calendarFeedTokenLimiter->create($hash)->consume();
 
         if (!$limit->isAccepted()) {
@@ -63,18 +73,24 @@ final readonly class CalendarFeedFetchController
 
         $now = $this->clock->now();
         $events = $this->eventRepository->findForCalendarFeed($organisation, RestoreWindow::openForDeletionsAfter($now), $scope->onlyFor);
+        $consultations = $this->consultations($organisation, $user, $now);
         $body = $this->localeSwitcher->runWithLocale(
             $this->accountLanguage->of($user),
-            fn (): string => $this->calendarFeedWriter->write($organisation, $events, $scope, $now),
+            fn (): string => $this->calendarFeedWriter->write($organisation, $events, $scope, $now, $consultations),
         );
-        $tag = '"' . Str\slice(\hash('sha256', $body), 0, 32) . '"';
-        $headers = ['ETag' => $tag, 'Cache-Control' => 'private, no-cache'];
-        $ifNoneMatch = $request->headers->get('If-None-Match');
 
-        if (null !== $ifNoneMatch && ('*' === Str\trim($ifNoneMatch) || EntityTag::matches($ifNoneMatch, $tag))) {
-            return new Response(null, Response::HTTP_NOT_MODIFIED, $headers);
+        return CalendarFeedResponse::of($request, $body);
+    }
+
+    /** @return list<Consultation> those the person sees, none off a plan with enquiries, a cancelled one while a called-off event would stay (sc-31228) */
+    private function consultations(Organisation $organisation, User $user, DateTimeImmutable $now): array
+    {
+        if (!$this->planFeatures->unlocks($organisation->getId(), PlanFeature::Enquiries)) {
+            return [];
         }
 
-        return new Response($body, Response::HTTP_OK, [...$headers, 'Content-Type' => 'text/calendar; charset=utf-8']);
+        $viewer = $this->enquiryViewers->of($organisation, $user);
+
+        return $this->consultationRepository->findSeenBy($organisation, $viewer->membership, $viewer->manages, RestoreWindow::openForDeletionsAfter($now));
     }
 }

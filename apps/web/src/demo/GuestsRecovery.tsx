@@ -1,0 +1,157 @@
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+
+import { useLater } from '../useLater.ts';
+import { Amber } from '../routes/app/events/Amber.tsx';
+import {
+  GuestEditRecoveryPanel,
+  GuestEditRefreshPanel,
+} from '../routes/app/events/GuestEditRecoveryPanel.tsx';
+import { type Guest, type Values, valuesOf } from './guests.ts';
+import { Differ, Pair, Pill } from './GuestsParts.tsx';
+import { GW } from './guestsWords.ts';
+import type { GuestGroup } from './guestGroups.ts';
+import {
+  type Elsewhere,
+  type Field,
+  type Opening,
+  type Refusal,
+  latestOf,
+  recoverDraft,
+  theirsFor,
+} from './erasedRecovery.ts';
+
+const LOAD_MS = 900;
+
+/** sc-188765: Save refused 409 guest_erased, Edit kept open and the draft replayed onto the latest guest. */
+export function useErasedRecovery({
+  guest,
+  opening,
+  values,
+  base,
+  setValues,
+  setBase,
+  focus,
+  onLatest,
+  groups,
+}: {
+  guest: Guest;
+  opening: Opening;
+  values: Values;
+  base: Values;
+  setValues: (values: Values) => void;
+  setBase: (values: Values) => void;
+  focus: (...keys: string[]) => void;
+  onLatest: (guest: Guest) => void;
+  groups: readonly GuestGroup[];
+}) {
+  const later = useLater();
+  const [elsewhere, setElsewhere] = useState<Elsewhere | null>(opening.elsewhere);
+  const [refusal, setRefusal] = useState<Refusal | null>(opening.refusal);
+  const [differs, setDiffers] = useState<readonly Field[]>(opening.differs);
+  const [renamed, setRenamed] = useState<readonly string[]>(opening.renamed);
+  const [latest, setLatest] = useState<Values | null>(opening.latest);
+  const now = useRef({ guest, values, base });
+
+  useEffect(() => {
+    now.current = { guest, values, base };
+  });
+
+  const opened = useEffectEvent(() => {
+    if (opening.latestGuest != null) onLatest(opening.latestGuest);
+  });
+
+  useEffect(() => opened(), []);
+
+  function recover(pending: Elsewhere): void {
+    const at = now.current;
+    const latestGuest = latestOf(at.guest, pending);
+    const current = valuesOf(latestGuest);
+    const got = recoverDraft(at.values, at.base, current);
+
+    onLatest(latestGuest);
+    setBase(current);
+    setValues(got.values);
+    setLatest(current);
+    setDiffers(got.differs);
+    setRenamed(got.renamed);
+    setElsewhere(pending.then ?? null);
+    setRefusal({ at: 'recovered', dropped: got.dropped });
+    focus(got.differs.length + got.renamed.length > 0 ? 'conflict' : 'recovery');
+  }
+
+  function load(pending: Elsewhere): void {
+    setRefusal({ at: 'loading' });
+    later(LOAD_MS, () => recover(pending));
+  }
+
+  /** The write as sent: refused while a companion was erased elsewhere, and nothing of it lands. */
+  function refused(): boolean {
+    if (elsewhere == null) return false;
+    setLatest(null);
+    setDiffers([]);
+    setRenamed([]);
+    focus('recovery');
+    load(elsewhere);
+    return true;
+  }
+
+  const waiting = refusal?.at === 'loading' || refusal?.at === 'failed';
+  const asking = differs.length + renamed.length > 0;
+
+  function settled(): void {
+    setDiffers([]);
+    setRenamed([]);
+  }
+
+  return {
+    refused,
+    /** sc-191694: a 412's read found a new erasure, so the draft recovers as a 409 would. */
+    recover,
+    recovered: refusal?.at === 'recovered',
+    held: waiting || asking,
+    placesHidden: waiting,
+    panel: (nothing: boolean): ReactNode => (
+      <>
+        <GuestEditRefreshPanel
+          at={waiting ? refusal.at : null}
+          erased
+          onRetry={() => {
+            if (elsewhere != null) load(elsewhere);
+          }}
+        />
+        {refusal?.at === 'recovered' && (
+          <GuestEditRecoveryPanel dropped={refusal.dropped} nothing={nothing} />
+        )}
+        {latest != null && asking && (
+          <Amber title={GW.conflict} focusKey="conflict">
+            <Differ
+              latest={latest}
+              values={values}
+              differs={differs}
+              renamed={renamed}
+              groups={groups}
+            />
+            <p className="gs-amber-line">{GW.erasedConflictLine}</p>
+            <Pair>
+              <Pill
+                label={GW.useTheirs}
+                onClick={() => {
+                  setValues(theirsFor(values, latest, differs, renamed));
+                  settled();
+                  focus(differs[0] === 'name' ? 'name' : 'recovery');
+                }}
+              />
+              <Pill
+                label={GW.keepMine}
+                onClick={() => {
+                  settled();
+                  focus('name');
+                }}
+              />
+            </Pair>
+          </Amber>
+        )}
+      </>
+    ),
+  };
+}

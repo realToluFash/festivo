@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -7,14 +6,15 @@ import { setLanguage } from '../../../i18n/index.ts';
 import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
-import { breaksAnywhere } from '../../../test-wrapping.ts';
+import { oneMember, pagedMembers } from '../../../test-members.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 const FOLAKE = { id: 'u_folake', name: 'Folake Adeyemi' };
 const BISI = { id: 'u_bisi', name: 'Bisi Adeyemi' };
 const OWNER = { id: 'role_1', seededAs: 'owner', name: null };
-const COORDINATOR = { id: 'role_4', seededAs: 'coordinator', name: null };
+const ADMIN = { id: 'role_4', seededAs: 'administrator', name: null };
 
 function role(id: string, seededAs: string, permissions: string[]) {
   return {
@@ -25,15 +25,14 @@ function role(id: string, seededAs: string, permissions: string[]) {
     removable: false,
     permissions,
     holders: 1,
-    holderNames: [{ name: 'Folake Adeyemi', suspended: false }],
   };
 }
 
 const ROLES = {
   roles: [
     role('role_1', 'owner', OWNER_PERMISSIONS),
-    role('role_4', 'coordinator', ['events.read', 'events.manage', 'budget.read']),
-    role('role_5', 'read_only', ['events.read', 'budget.read']),
+    role('role_4', 'administrator', ['events.read', 'events.manage', 'budget.read']),
+    role('role_5', 'member', []),
   ],
   areas: [],
 };
@@ -72,7 +71,7 @@ const LIST = {
     member({
       id: 'm_bisi',
       user: { ...BISI, email: 'bisi@ire.events' },
-      role: COORDINATOR,
+      role: ADMIN,
       status: 'suspended',
       channel: 'invitation',
       since: '2026-06-10T09:00:00+00:00',
@@ -99,7 +98,7 @@ const LIST = {
     member({
       id: 'm_chidi',
       user: { id: 'u_chidi', name: 'Chidi Okoro', email: 'chidi@ire.events' },
-      role: { id: 'role_5', seededAs: 'read_only', name: null },
+      role: { id: 'role_5', seededAs: 'member', name: null },
       status: 'left_or_removed',
       former: 'removed',
       channel: 'invitation',
@@ -120,10 +119,11 @@ const LIST = {
     {
       id: 'inv_1',
       email: 'amaka@ire.events',
-      role: COORDINATOR,
+      role: ADMIN,
       invitedBy: FOLAKE,
       status: 'pending',
       sentAt: '2026-10-10T09:00:00+00:00',
+      undelivered: false,
       expiresAt: '2026-10-17T09:00:00+00:00',
       acceptedAt: null,
       declinedAt: null,
@@ -132,10 +132,11 @@ const LIST = {
     {
       id: 'inv_2',
       email: 'yusuf.b@gmail.com',
-      role: COORDINATOR,
+      role: ADMIN,
       invitedBy: BISI,
       status: 'declined',
       sentAt: '2026-10-05T09:00:00+00:00',
+      undelivered: false,
       expiresAt: '2026-10-12T09:00:00+00:00',
       acceptedAt: null,
       declinedAt: '2026-10-09T09:00:00+00:00',
@@ -175,13 +176,6 @@ function listWith(bisi: ReturnType<typeof member>) {
   return { ...LIST, members: [LIST.members[0], bisi, LIST.members[2]] };
 }
 
-const ADMINISTRATOR = membership({
-  id: 'org_1',
-  name: 'Ìrè Events',
-  role: { id: 'role_2', seededAs: 'administrator', name: null },
-  permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-});
-
 function signedIn(organisation = IRE): void {
   const session: Session = {
     name: 'Folake Adeyemi',
@@ -210,6 +204,15 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const NO_RECOVERIES = { 'GET /api/auth/recovery-requests': () => json({ requests: [] }) };
+// The shell's own reads, answered as the server would: one left to fail is a lost connection, and the offline band shows over a loaded list (sc-120640).
+const SHELL_READS = {
+  'GET /api/invitations': () => json({ invitations: [] }),
+  'GET /api/join-offers': () => json({ domain: null, offers: [], request: null, managed: null }),
+  'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }),
+  'GET /api/orgs/org_1/events': () => json({ events: [], total: 0 }),
+};
+
 function answering(answers: Record<string, () => Response | Promise<Response>>) {
   const sent: { line: string; body: unknown }[] = [];
 
@@ -217,10 +220,22 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
 
-    const answer = answers[line];
+    const served: Record<string, () => Response | Promise<Response>> = {
+      ...SHELL_READS,
+      ...NO_RECOVERIES,
+      ...answers,
+    };
+    const one = /^(GET \/api\/orgs\/[^/]+\/members)\/([^/]+)$/.exec(line);
+    const whole = one == null ? undefined : served[one[1] ?? ''];
+    const answer = served[line];
+    // Nobody leads anything unless a test says so (sc-614).
+    if (answer == null && /^GET \/api\/orgs\/[^/]+(\/members\/[^/]+)?\/work$/.test(line))
+      return json({ events: [] });
+    if (answer == null && whole != null && one?.[2] != null)
+      return oneMember(await whole(), one[2]);
     if (answer == null) throw new TypeError('Failed to fetch');
 
-    return answer();
+    return line.endsWith('/members') ? pagedMembers(await answer(), String(input)) : answer();
   });
 
   return sent;
@@ -239,189 +254,15 @@ function open() {
   );
 }
 
-async function historyOf(name: string) {
-  await screen.findByRole('heading', { level: 1, name });
-  return screen.findByRole('region', { name: 'How they got here' });
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
 
-describe('Settings > Members', () => {
-  it('lists who is here, how they came, and counts what is pending', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    expect(await screen.findByText('Ìrè Events · 1 active · 1 invited')).toBeDefined();
-    expect(
-      screen.getByText('Owner · you · Created Ìrè Events · since Thursday, May 28'),
-    ).toBeDefined();
-    expect(
-      screen.getByText(
-        'Coordinator · Invitation from Folake Adeyemi · suspended Wednesday, Jun 10',
-      ),
-    ).toBeDefined();
-    expect(screen.queryByText('Chidi Okoro')).toBeNull();
-  });
-
-  it('keeps former members under Former, and opens their history with nothing to change', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Former/ }));
-
-    expect(screen.getByText('Removed')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /Chidi Okoro/ }));
-
-    expect(await screen.findByRole('heading', { name: 'Chidi Okoro' })).toBeDefined();
-    expect(screen.getByText(/^Turned down by /)).toBeDefined();
-    expect(screen.getByText('No role yet · Removed')).toBeDefined();
-    expect(screen.queryByText(/Read-only/)).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-  });
-
-  it('says so when a filter holds nobody', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Awaiting approval/ }));
-
-    expect(screen.getByText('Nobody is waiting')).toBeDefined();
-  });
-
-  it('shows invitations with their dates, and Revoke only on a pending one', async () => {
-    signedIn();
-    const sent = answering({
-      ...READS,
-      'DELETE /api/orgs/org_1/invitations/inv_1': () =>
-        json({
-          invitation: {
-            ...LIST.invitations[0],
-            status: 'revoked',
-            revokedAt: '2026-10-11T09:00:00+00:00',
-          },
-        }),
-    });
-    open();
-
-    expect(
-      await screen.findByText('Sent Saturday, Oct 10 · expires Saturday, Oct 17'),
-    ).toBeDefined();
-    expect(screen.getByText('Coordinator · invited by you')).toBeDefined();
-    expect(screen.getByText('Sent Monday, Oct 5 · declined Friday, Oct 9')).toBeDefined();
-    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-
-    expect(await screen.findByText('Sent Saturday, Oct 10 · revoked Sunday, Oct 11')).toBeDefined();
-    expect(sent.map((one) => one.line)).toContain('DELETE /api/orgs/org_1/invitations/inv_1');
-  });
-
-  it('says an invitation you sent in its own sentence, not with you in the inviter slot', async () => {
-    const you = i18next.t('membersScreen.you');
-    i18next.addResource('en', 'translation', 'membersScreen.you', 'SENTINEL');
-    signedIn();
-    answering(READS);
-    open();
-
-    try {
-      const yours = (await screen.findByText('amaka@ire.events')).parentElement!;
-      const bisis = screen.getByText('yusuf.b@gmail.com').parentElement!;
-      expect(within(yours).getByText('Coordinator · invited by you')).toBeDefined();
-      expect(within(yours).queryByText(/SENTINEL/)).toBeNull();
-      expect(within(bisis).getByText('Coordinator · invited by Bisi Adeyemi')).toBeDefined();
-    } finally {
-      i18next.addResource('en', 'translation', 'membersScreen.you', you);
-    }
-  });
-
-  it('tells how somebody got here, naming who moved them', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    const history = within(await historyOf('Bisi Adeyemi'));
-    expect(history.getByText('Invited by Folake Adeyemi')).toBeDefined();
-    expect(history.getByText('Accepted the invitation')).toBeDefined();
-    expect(history.getByText('Suspended by you')).toBeDefined();
-  });
-
-  it('puts the invitation where it happened among the steps, not first', async () => {
-    signedIn();
-    const kemi = { id: 'u_kemi', name: 'Kemi Lawal' };
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            ...LIST.members,
-            member({
-              id: 'm_kemi',
-              user: { ...kemi, email: 'kemi@ire.events' },
-              role: COORDINATOR,
-              channel: 'invitation',
-              since: '2026-06-03T09:00:00+00:00',
-              invitedBy: FOLAKE,
-              invitedAt: '2026-06-02T09:00:00+00:00',
-              self: false,
-              history: [
-                {
-                  from: null,
-                  to: 'pending_approval',
-                  channel: 'request',
-                  by: kemi,
-                  at: '2026-06-01T09:00:00+00:00',
-                },
-                {
-                  from: 'pending_approval',
-                  to: 'active',
-                  channel: 'invitation',
-                  by: kemi,
-                  at: '2026-06-03T09:00:00+00:00',
-                },
-              ],
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Kemi Lawal/ }));
-
-    const lines = within(await historyOf('Kemi Lawal'))
-      .getAllByRole('listitem')
-      .map((item) => item.textContent ?? '');
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toContain('Asked to join');
-    expect(lines[1]).toContain('Invited by Folake Adeyemi');
-    expect(lines[2]).toContain('Accepted the invitation');
-  });
-
-  it('offers no invite to a role that cannot manage members', async () => {
-    signedIn(membership({ permissions: ['members.read', 'events.read'] }));
-    answering(READS);
-    open();
-
-    expect(await screen.findByText('Invitations')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Invite somebody' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Awaiting approval/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
-  });
-});
-
 const ADA = member({
   id: 'm_ada',
   user: { id: 'u_ada', name: 'Ada Okeke', email: 'ada@okeke.ng' },
-  role: { id: 'role_5', seededAs: 'read_only', name: null },
+  role: { id: 'role_5', seededAs: 'member', name: null },
   status: 'pending_approval',
   channel: 'request',
   since: '2026-10-12T08:40:00+00:00',
@@ -443,1483 +284,153 @@ const WAITING_READS = {
   'GET /api/orgs/org_1/roles': () => json(ROLES),
 };
 
-describe('somebody awaiting approval (sc-392)', () => {
-  it('shows who asked, how, when, and the instant they are removed, above the list and not in it', async () => {
+const page = () => within(document.querySelector<HTMLElement>('.members-desk') ?? document.body);
+const done = () => new Response(null, { status: 204 });
+
+async function openPerson(name: string) {
+  fireEvent.click(await page().findByRole('button', { name: new RegExp(`^${name}`) }));
+  return page().findByRole('heading', { level: 1, name });
+}
+
+describe('Members at a desk (sc-34200)', () => {
+  it('opens on the summary card, then People, then the invitations', async () => {
+    signedIn();
+    answering(READS);
+    open();
+
+    expect(await page().findByText('2 people')).toBeDefined();
+    const headings = page()
+      .getAllByRole('heading')
+      .map((one) => one.textContent);
+    expect(headings).toEqual(['Members', 'People', 'Invitations']);
+    expect(page().getByRole('button', { name: 'All · 2' })).toBeDefined();
+    expect(page().getByText('Owner · you')).toBeDefined();
+    expect(page().getByText('Suspended')).toBeDefined();
+    expect(page().queryByText('Chidi Okoro')).toBeNull();
+  });
+
+  it('puts Waiting first, and the card’s one step answers the oldest request', async () => {
     signedIn();
     answering(WAITING_READS);
     open();
 
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-
-    expect(section.getByText('Ada Okeke')).toBeDefined();
-    expect(section.getByText('ada@okeke.ng')).toBeDefined();
-    expect(section.getByText('Asked to join · asked Monday, Oct 12')).toBeDefined();
+    expect(await page().findByText('2 people · 1 waiting')).toBeDefined();
+    const headings = page()
+      .getAllByRole('heading')
+      .map((one) => one.textContent);
+    expect(headings).toEqual(['Members', 'Waiting', 'People', 'Invitations']);
     expect(
-      section.getByText('Removed on Wednesday, Nov 11 at 09:40 WAT if nobody answers'),
+      page().getByText('Removed on Wednesday, Nov 11 at 09:40 WAT if nobody answers.'),
     ).toBeDefined();
-    expect(
-      within(screen.getByRole('region', { name: 'Members shown' })).queryByText('Ada Okeke'),
-    ).toBeNull();
+
+    fireEvent.click(page().getByRole('button', { name: 'Answer Ada Okeke' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ada’s request' }));
+    expect(dialog.queryByRole('radio', { name: /Owner/ })).toBeNull();
+    expect((dialog.getByRole('radio', { name: /^Member/ }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it('puts focus back on their row under Awaiting approval after ‹ Members (sc-11369)', async () => {
-    signedIn();
-    answering(WAITING_READS);
-    open();
-
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: /Ada Okeke/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
-
-    expect(document.activeElement).toBe(
-      within(screen.getByRole('region', { name: 'Awaiting approval' })).getByRole('button', {
-        name: /Ada Okeke/,
-      }),
-    );
-  });
-
-  it('approves as Read-only unless another role is picked, and says what happened', async () => {
+  it('approves with the role picked, and says so on the card with See ‹name›', async () => {
     signedIn();
     const sent = answering({
       ...WAITING_READS,
-      'POST /api/orgs/org_1/members/m_ada/approve': () => new Response(null, { status: 204 }),
+      'POST /api/orgs/org_1/members/m_ada/approve': done,
     });
     open();
 
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: 'Approve' }));
-    expect(document.activeElement).toBe(section.getByRole('radio', { name: /Read-only/ }));
-    fireEvent.click(section.getByRole('button', { name: 'Cancel' }));
-    expect(document.activeElement).toBe(section.getByRole('button', { name: 'Approve' }));
-    fireEvent.click(section.getByRole('button', { name: 'Approve' }));
-    expect(section.queryByRole('radio', { name: /Owner/ })).toBeNull();
-    expect((section.getByRole('radio', { name: /Read-only/ }) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    fireEvent.click(section.getByRole('radio', { name: /Coordinator/ }));
-    fireEvent.click(section.getByRole('button', { name: 'Approve as Coordinator' }));
+    fireEvent.click(await page().findByRole('button', { name: /^Ada Okeke/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ada’s request' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /^Admin/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
 
-    const done = (await screen.findByText('Ada Okeke is now a member, as Coordinator.')).closest(
-      '.notice',
-    );
-    expect(done).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(done));
-    expect(screen.getByRole('button', { name: 'See Ada Okeke' })).toBeDefined();
+    expect(await page().findByText('Ada Okeke joined as Admin')).toBeDefined();
     expect(sent.find((one) => one.line.endsWith('/approve'))?.body).toEqual({ roleId: 'role_4' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page().getByRole('button', { name: 'See Ada Okeke' })).toBeDefined();
   });
 
-  it('shows why an approve was refused, not the generic title', async () => {
+  it('refuses an approval over the plan’s team seats and keeps the request waiting (sc-3930)', async () => {
     signedIn();
-    answering({
+    const sent = answering({
       ...WAITING_READS,
       'POST /api/orgs/org_1/members/m_ada/approve': () =>
-        new Response(
-          JSON.stringify({
-            type: 'https://soirely.com/errors/validation_failed',
-            title: 'Some of the information provided is not valid.',
-            status: 422,
-            violations: [
-              {
-                propertyPath: 'roleId',
-                message: 'Approve them first, then make them an owner from Members.',
-                code: 'validation_failed',
-              },
-            ],
-          }),
-          { status: 422 },
-        ),
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
     });
     open();
 
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: 'Approve' }));
-    fireEvent.click(section.getByRole('button', { name: 'Approve as Read-only' }));
+    fireEvent.click(await page().findByRole('button', { name: /^Ada Okeke/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ada’s request' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
 
-    expect(
-      await screen.findByText('Approve them first, then make them an owner from Members.'),
-    ).toBeDefined();
-    expect(screen.queryByText('Some of the information provided is not valid.')).toBeNull();
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
+    );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('Ada Okeke’s request keeps waiting. Nothing is lost.')).toBeDefined();
+    const ways = refused.getAllByRole('link').map((one) => one.textContent);
+    expect(ways).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    expect(refused.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Ada’s request' })).toBeDefined();
+    expect(sent.filter((one) => one.line.endsWith('/turn-down'))).toEqual([]);
   });
 
-  it('turns down only once it is confirmed, and the request can be kept', async () => {
+  it('turns a request down only once it is confirmed', async () => {
     signedIn();
     const sent = answering({
       ...WAITING_READS,
-      'POST /api/orgs/org_1/members/m_ada/turn-down': () => new Response(null, { status: 204 }),
+      'POST /api/orgs/org_1/members/m_ada/turn-down': done,
     });
     open();
 
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down' }));
-    expect(document.activeElement).toBe(section.getByRole('heading', { name: /Turn down/ }));
-    fireEvent.click(section.getByRole('button', { name: 'Keep the request' }));
-    expect(document.activeElement).toBe(section.getByRole('button', { name: 'Turn down' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down' }));
-    expect(section.getByText(/The email does not say who turned it down/)).toBeDefined();
+    fireEvent.click(await page().findByRole('button', { name: 'Answer Ada Okeke' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn down the request…' }));
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Turn down Ada Okeke?' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Keep the request' }));
     expect(sent.some((one) => one.line.endsWith('/turn-down'))).toBe(false);
-    fireEvent.click(section.getByRole('button', { name: 'Turn down Ada Okeke' }));
 
-    const done = (await screen.findByText(/Ada Okeke’s request is turned down\./)).closest(
-      '.notice',
+    fireEvent.click(screen.getByRole('button', { name: 'Turn down the request…' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn down' }),
     );
-    expect(done).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(done));
-    expect(sent.some((one) => one.line.endsWith('/turn-down'))).toBe(true);
+
+    expect(await page().findByText('You turned down Ada Okeke')).toBeDefined();
+    expect(page().getByRole('button', { name: 'See Former' })).toBeDefined();
   });
 
-  it('holds Keep the request while the turn-down is on its way', async () => {
-    signedIn();
-    let finish = (): void => {};
-    answering({
-      ...WAITING_READS,
-      'POST /api/orgs/org_1/members/m_ada/turn-down': () =>
-        new Promise<Response>((resolve) => {
-          finish = () => resolve(new Response(null, { status: 204 }));
-        }),
-    });
-    open();
-
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down Ada Okeke' }));
-
-    const keep = section.getByRole('button', { name: 'Keep the request' });
-    await waitFor(() => expect(keep.getAttribute('aria-disabled')).toBe('true'));
-    fireEvent.click(keep);
-    expect(section.getByRole('alertdialog')).toBeDefined();
-
-    finish();
-    expect(await screen.findByText(/Ada Okeke’s request is turned down\./)).toBeDefined();
-  });
-
-  it('gives a pending person no role yet, and Approve and Turn down on their page', async () => {
-    signedIn();
-    answering(WAITING_READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Ada Okeke/ }));
-
-    expect(screen.getAllByText(/No role yet/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Turn down' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-  });
-
-  it('puts the server refusal on an answer somebody else gave first', async () => {
-    signedIn();
-    answering({
-      ...WAITING_READS,
-      'POST /api/orgs/org_1/members/m_ada/turn-down': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/join_request_answered',
-            title: 'This request has already been answered, or was removed.',
-            status: 409,
-          },
-          409,
-        ),
-    });
-    open();
-
-    const section = within(await screen.findByRole('region', { name: 'Awaiting approval' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down' }));
-    fireEvent.click(section.getByRole('button', { name: 'Turn down Ada Okeke' }));
-
-    expect(
-      await section.findByText('This request has already been answered, or was removed.'),
-    ).toBeDefined();
-  });
-});
-
-describe('inviting somebody', () => {
-  it('names a 100-character organisation in a line that can break inside the word (sc-486)', async () => {
-    const name = 'A'.repeat(100);
-    signedIn(membership({ ...IRE, name }));
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-
-    const shown = within(screen.getByRole('main')).getAllByText(new RegExp(name, 'u'));
-
-    expect(shown.filter((element) => !breaksAnywhere(element))).toEqual([]);
-  });
-
-  it('asks for the address before sending anything', async () => {
-    signedIn();
-    const sent = answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    expect(document.activeElement).toBe(
-      within(screen.getByRole('dialog', { name: 'Invite somebody' })).getByRole('heading', {
-        level: 2,
-        name: 'Invite somebody',
-      }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-
-    expect(screen.getByText('Enter their email address.')).toBeDefined();
-    expect(document.activeElement?.id).toBe('invite-email');
-
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amara' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-
-    expect(screen.getByText(/That does not look like an email address/)).toBeDefined();
-    expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
-  });
-
-  it('starts on Coordinator, offers Owner only to an owner, and sends the choice', async () => {
-    signedIn();
-    const sent = answering({
-      ...READS,
-      'POST /api/orgs/org_1/members/invite': () =>
-        json(
-          {
-            invitation: {
-              ...LIST.invitations[0],
-              id: 'inv_3',
-              email: 'amara.o@gmail.com',
-              role: { id: 'role_5', seededAs: 'read_only', name: null },
-            },
-          },
-          201,
-        ),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-
-    expect((screen.getByRole('radio', { name: /Coordinator/ }) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    expect(screen.getByRole('radio', { name: /Owner/ })).toBeDefined();
-
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: ' amara.o@gmail.com ' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Read-only/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-
-    expect(await screen.findByText('Invitation sent to amara.o@gmail.com.')).toBeDefined();
-    expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/members/invite')?.body).toEqual({
-      email: 'amara.o@gmail.com',
-      roleId: 'role_5',
-    });
-  });
-
-  it('keeps Owner and anything beyond the inviter off the list for a non-owner', async () => {
-    signedIn(
-      membership({
-        role: COORDINATOR,
-        permissions: [
-          'members.read',
-          'members.manage',
-          'events.read',
-          'events.manage',
-          'budget.read',
-        ],
-      }),
-    );
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-
-    expect(screen.queryByRole('radio', { name: /Owner/ })).toBeNull();
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
-  });
-
-  it('puts the server refusal for a member on the address', async () => {
-    signedIn();
-    answering({
-      ...READS,
-      'POST /api/orgs/org_1/members/invite': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/already_a_member',
-            title: 'bisi@ire.events is already a member of Ìrè Events.',
-            status: 409,
-          },
-          409,
-        ),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bisi@ire.events' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-
-    await waitFor(() =>
-      expect(screen.getByText('bisi@ire.events is already a member of Ìrè Events.')).toBeDefined(),
-    );
-  });
-
-  it("changes a member's role, which takes effect on their next request", async () => {
-    signedIn();
-    const sent = answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
-      'PATCH /api/orgs/org_1/members/m_bisi': () => new Response(null, { status: 204 }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    const save = screen.getByRole('button', { name: 'Pick a different role' });
-    expect(save.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(screen.getByRole('radio', { name: /Read-only/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Change their role to Read-only' }));
-
-    expect(
-      await screen.findByText(
-        'Bisi Adeyemi is now Read-only. Takes effect on their next request; nobody is signed out.',
-      ),
-    ).toBeDefined();
-    expect(sent.find((one) => one.line === 'PATCH /api/orgs/org_1/members/m_bisi')?.body).toEqual({
-      roleId: 'role_5',
-    });
-  });
-
-  it('removes a member only once it is confirmed', async () => {
-    signedIn();
-    const sent = answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
-      'DELETE /api/orgs/org_1/members/m_bisi': () => new Response(null, { status: 204 }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    expect(document.activeElement).toBe(
-      screen.getByRole('heading', { level: 1, name: 'Bisi Adeyemi' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    expect(document.activeElement).toBe(
-      screen.getByRole('heading', { level: 2, name: 'Remove Bisi Adeyemi?' }),
-    );
-    expect(sent.some((one) => one.line.startsWith('DELETE'))).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Bisi Adeyemi' }));
-
-    const removed = (
-      await screen.findByText('Bisi Adeyemi was removed. Their events stay with Ìrè Events.')
-    ).closest('.notice') as HTMLElement;
-    await waitFor(() => expect(document.activeElement).toBe(removed));
-    expect(removed.getAttribute('aria-describedby')).toBe('member-removed-next');
-    fireEvent.blur(removed);
-    expect(removed.hasAttribute('aria-describedby')).toBe(false);
-  });
-
-  it('names Remove from ‹organisation› by its whole label, shown rather than held in a title (sc-14816)', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    const remove = screen.getByRole('button', { name: 'Remove from Ìrè Events…' });
-
-    expect(remove.hasAttribute('title')).toBe(false);
-    expect(remove.querySelector('.button-label')?.textContent).toBe('Remove from Ìrè Events…');
-  });
-
-  it('keeps focus on Remove ‹name› while it runs and once it fails with no connection (sc-11487)', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    const remove = screen.getByRole('button', { name: 'Remove Bisi Adeyemi' });
-    remove.focus();
-    fireEvent.click(remove);
-
-    expect(remove.hasAttribute('disabled')).toBe(false);
-    expect(remove.getAttribute('aria-disabled')).toBe('true');
-    expect(
-      await screen.findByText(
-        'That did not go through. Nothing was changed. Try again in a moment.',
-      ),
-    ).toBeDefined();
-    expect(document.activeElement).toBe(remove);
-    expect(remove.getAttribute('aria-disabled')).toBe('false');
-  });
-
-  it('says why a domain member is suspended, when they go, and refuses Restore in the server words', async () => {
-    const suspended = {
-      members: [
-        LIST.members[0],
-        {
-          ...LIST.members[1],
-          channel: 'domain',
-          suspension: {
-            reason: 'address_gone',
-            domain: 'ire.events',
-            since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
-            removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
-          },
-        },
-      ],
-      invitations: [],
-    };
-    signedIn();
-    const sent = answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(suspended),
-      'POST /api/orgs/org_1/members/m_bisi/restore': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/restore_needs_address',
-            title: 'Their access cannot be restored yet.',
-            status: 409,
-          },
-          409,
-        ),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(screen.getByRole('heading', { name: /Suspended: company domain/ })).toBeDefined();
-    expect(
-      screen.getByText("Bisi Adeyemi's ire.events address is no longer on their account."),
-    ).toBeDefined();
-    expect(
-      screen.getByText('If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.'),
-    ).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Remove from Ìrè Events…' })).toBeDefined();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-
-    expect(
-      await screen.findByText('Bisi Adeyemi needs a verified ire.events address first.'),
-    ).toBeDefined();
-    expect(sent.map((one) => one.line)).toContain('POST /api/orgs/org_1/members/m_bisi/restore');
-  });
-
-  it('keeps saying a member is restored once the list reloads without their suspension', async () => {
-    const suspended = {
-      ...LIST.members[1],
-      channel: 'domain',
-      suspension: {
-        reason: 'address_gone',
-        domain: 'ire.events',
-        since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
-        removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
-      },
-    };
-    let restored = false;
-    signedIn();
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          members: [LIST.members[0], restored ? LIST.members[1] : suspended],
-          invitations: [],
-        }),
-      'POST /api/orgs/org_1/members/m_bisi/restore': () => {
-        restored = true;
-        return new Response(null, { status: 204 });
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-
-    expect(
-      await screen.findByText("Bisi Adeyemi's access to Ìrè Events is restored."),
-    ).toBeDefined();
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: /Suspended: company address gone/ })).toBeNull(),
-    );
-    expect(screen.getByText("Bisi Adeyemi's access to Ìrè Events is restored.")).toBeDefined();
-  });
-
-  it('shows no removal date for a suspended only owner', async () => {
-    signedIn();
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          members: [
-            LIST.members[0],
-            {
-              ...LIST.members[1],
-              channel: 'domain',
-              suspension: {
-                reason: 'address_gone',
-                domain: 'ire.events',
-                since: {
-                  at: '2026-10-17T13:20:00+00:00',
-                  written: 'Saturday, Oct 17 at 14:20 WAT',
-                },
-                removesAt: null,
-              },
-            },
-          ],
-          invitations: [],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(screen.getByRole('heading', { name: /Suspended: company domain/ })).toBeDefined();
-    expect(screen.queryByText(/if nobody answers/)).toBeNull();
-  });
-
-  it.each(['address_gone', 'domain_closed', 'domain_managed_elsewhere'])(
-    'says a %s suspension came through the company domain in the history',
-    async (reason) => {
-      signedIn();
-      answering({
-        ...READS,
-        'GET /api/orgs/org_1/members': () =>
-          json({
-            members: [
-              LIST.members[0],
-              {
-                ...LIST.members[1],
-                channel: 'domain',
-                status: 'suspended',
-                suspension: {
-                  reason,
-                  domain: 'ire.events',
-                  since: {
-                    at: '2026-10-17T13:20:00+00:00',
-                    written: 'Saturday, Oct 17 at 14:20 WAT',
-                  },
-                  removesAt: null,
-                },
-                history: [
-                  {
-                    from: 'active',
-                    to: 'suspended',
-                    channel: 'domain',
-                    by: null,
-                    at: '2026-10-17T13:20:00+00:00',
-                  },
-                ],
-              },
-            ],
-            invitations: [],
-          }),
-      });
-      open();
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      expect(
-        within(screen.getByRole('region', { name: 'How they got here' })).getByText(
-          'Suspended: company domain',
-        ),
-      ).toBeDefined();
-      expect(screen.queryByText(/no longer gives access/)).toBeNull();
-    },
-  );
-
-  it('lets an administrator restore the suspended only owner, and shows Remove refused in the server words', async () => {
-    signedIn(
-      membership({
-        id: 'org_1',
-        name: 'Ìrè Events',
-        role: { id: 'role_2', seededAs: 'administrator', name: null },
-        permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-      }),
-    );
-    const sent = answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            member({
-              self: false,
-              status: 'suspended',
-              channel: 'domain',
-              suspension: {
-                reason: 'address_gone',
-                domain: 'ire.events',
-                since: {
-                  at: '2026-10-17T13:20:00+00:00',
-                  written: 'Saturday, Oct 17 at 14:20 WAT',
-                },
-                removesAt: null,
-                onlyOwner: true,
-              },
-              history: [
-                {
-                  from: null,
-                  to: 'active',
-                  channel: 'domain',
-                  by: FOLAKE,
-                  at: '2026-05-28T09:00:00+00:00',
-                },
-                {
-                  from: 'active',
-                  to: 'suspended',
-                  channel: 'domain',
-                  by: FOLAKE,
-                  at: '2026-10-17T13:20:00+00:00',
-                },
-              ],
-            }),
-            member({
-              id: 'm_bisi',
-              user: { ...BISI, email: 'bisi@ire.events' },
-              role: { id: 'role_2', seededAs: 'administrator', name: null },
-              self: true,
-            }),
-          ],
-        }),
-      'DELETE /api/orgs/org_1/members/m_folake': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/last_owner',
-            title: 'An organisation always has at least one owner.',
-            status: 409,
-          },
-          409,
-        ),
-      'POST /api/orgs/org_1/members/m_folake/restore': () => new Response(null, { status: 204 }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
-
-    expect(screen.getByRole('heading', { name: /Suspended: company domain/ })).toBeDefined();
-    expect(
-      screen.getByText(
-        'Folake Adeyemi is the only owner of Ìrè Events, so they stay suspended, still an owner, and are not removed.',
-      ),
-    ).toBeDefined();
-    expect(
-      within(screen.getByRole('region', { name: 'How they got here' })).getByText(
-        'Suspended: company domain',
-      ),
-    ).toBeDefined();
-    expect(screen.queryByText(/Only an owner can change/)).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ìrè Events' }));
-
-    const refused = await screen.findByText('An organisation always has at least one owner.');
-    expect(sent.map((one) => one.line)).toContain('DELETE /api/orgs/org_1/members/m_folake');
-    expect(
-      screen.getByText('Folake Adeyemi is the only owner, so they cannot be removed.'),
-    ).toBeDefined();
-    expect(
-      screen.getByText(
-        'Restore works once their main email address is a verified ire.events address again.',
-      ),
-    ).toBeDefined();
-    await waitFor(() => expect(refused.closest('[tabindex="-1"]')).toBe(document.activeElement));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-
-    await waitFor(() =>
-      expect(sent.map((one) => one.line)).toContain(
-        'POST /api/orgs/org_1/members/m_folake/restore',
-      ),
-    );
-  });
-
-  it('shows a suspended owner read-only, removal date included, to an administrator beside another active owner', async () => {
-    signedIn(
-      membership({
-        id: 'org_1',
-        name: 'Ìrè Events',
-        role: { id: 'role_2', seededAs: 'administrator', name: null },
-        permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-      }),
-    );
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            member({
-              self: false,
-              status: 'suspended',
-              channel: 'domain',
-              suspension: {
-                reason: 'address_gone',
-                domain: 'ire.events',
-                since: {
-                  at: '2026-10-17T13:20:00+00:00',
-                  written: 'Saturday, Oct 17 at 14:20 WAT',
-                },
-                removesAt: {
-                  at: '2026-11-16T13:20:00+00:00',
-                  written: 'Monday, Nov 16 at 14:20 WAT',
-                },
-                onlyOwner: false,
-              },
-            }),
-            member({
-              id: 'm_tunde',
-              user: { id: 'u_tunde', name: 'Tunde Bakare', email: 'tunde@ire.events' },
-              self: false,
-            }),
-            member({
-              id: 'm_bisi',
-              user: { ...BISI, email: 'bisi@ire.events' },
-              role: { id: 'role_2', seededAs: 'administrator', name: null },
-              self: true,
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
-
-    expect(screen.getByRole('heading', { name: /Suspended: company domain/ })).toBeDefined();
-    expect(
-      screen.getByText("Folake Adeyemi's ire.events address is no longer on their account."),
-    ).toBeDefined();
-    expect(
-      screen.getByText('If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.'),
-    ).toBeDefined();
-    expect(screen.getAllByText(/Only an owner can change/)).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove from Ìrè Events…' })).toBeNull();
-  });
-
-  it('tells an administrator why an active owner beside another owner has no role picker', async () => {
-    signedIn(
-      membership({
-        id: 'org_1',
-        name: 'Ìrè Events',
-        role: { id: 'role_2', seededAs: 'administrator', name: null },
-        permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-      }),
-    );
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            member({ self: false }),
-            member({
-              id: 'm_tunde',
-              user: { id: 'u_tunde', name: 'Tunde Bakare', email: 'tunde@ire.events' },
-              self: false,
-            }),
-            member({
-              id: 'm_bisi',
-              user: { ...BISI, email: 'bisi@ire.events' },
-              role: { id: 'role_2', seededAs: 'administrator', name: null },
-              self: true,
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
-
-    expect(
-      await screen.findAllByText("Only an owner can change an owner's role or remove them."),
-    ).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Remove from Ìrè Events…' })).toBeNull();
-  });
-
-  describe('a member whose role holds a permission the viewer lacks (sc-11160)', () => {
-    const FINANCE = { id: 'role_9', seededAs: null, name: 'Finance' };
-    const BEYOND =
-      'Their role holds a permission yours does not, so you cannot change their role or their access.';
-    const withFinance = {
-      ...ROLES,
-      roles: [
-        ...ROLES.roles,
-        { ...role('role_9', 'custom', ['billing.manage']), seededAs: null, name: 'Finance' },
-      ],
-    };
-
-    function viewing(bisi: ReturnType<typeof member>, held = FINANCE): void {
-      signedIn(ADMINISTRATOR);
-      answering({
-        'GET /api/orgs/org_1/members': () => json(listWith(member({ ...bisi, role: held }))),
-        'GET /api/orgs/org_1/roles': () => json(withFinance),
-      });
-      open();
-    }
-
-    it("fixes an active member's role, with the line and no actions", async () => {
-      viewing(ACTIVE_BISI);
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      const card = screen.getByRole('region', { name: 'Role' });
-      expect(within(card).getByText('Finance')).toBeDefined();
-      expect(within(card).getByText(BEYOND)).toBeDefined();
-      expect(within(card).queryByRole('radio')).toBeNull();
-      expect(within(card).queryByRole('button')).toBeNull();
-      expect(within(card).queryByRole('link')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Suspend…' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Remove from Ìrè Events…' })).toBeNull();
-      expect(screen.queryByText(/Only an owner can change/)).toBeNull();
-    });
-
-    it("puts the line in place of a suspended member's buttons, and none under the role", async () => {
-      viewing(SUSPENDED_BISI);
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      expect(screen.getAllByText(BEYOND)).toHaveLength(1);
-      expect(
-        within(
-          screen.getByRole('region', { name: 'Access for Bisi Adeyemi is suspended' }),
-        ).getByText(BEYOND),
-      ).toBeDefined();
-      const card = screen.getByRole('region', { name: 'Role' });
-      expect(within(card).queryByText(BEYOND)).toBeNull();
-      expect(within(card).queryByText(/Their role is kept while/)).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Restore access' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Remove Bisi Adeyemi…' })).toBeNull();
-      expect(screen.queryByText(/Restore access returns them/)).toBeNull();
-    });
-
-    it('puts the line in place of the buttons for a member suspended through the company domain', async () => {
-      viewing(
-        member({
-          ...ACTIVE_BISI,
-          status: 'suspended',
-          channel: 'domain',
-          suspension: {
-            reason: 'address_gone',
-            domain: 'ire.events',
-            since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
-            removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
-            onlyOwner: false,
-          },
-        }),
-      );
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      const card = screen.getByRole('region', { name: /Suspended: company domain/ });
-      expect(within(card).getByText(BEYOND)).toBeDefined();
-      expect(
-        within(card).getByText(
-          'If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.',
-        ),
-      ).toBeDefined();
-      expect(screen.getAllByText(BEYOND)).toHaveLength(1);
-      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Remove from Ìrè Events…' })).toBeNull();
-    });
-
-    it('offers the picker for a role the loaded catalogue lacks, and leaves the refusal to the API', async () => {
-      viewing(ACTIVE_BISI, { id: 'role_10', seededAs: null, name: 'Door team' });
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      expect(screen.queryByText(BEYOND)).toBeNull();
-      const radio = screen.getByRole('radio', { name: /Door team/ });
-      expect((radio as HTMLInputElement).checked).toBe(true);
-      expect(screen.getByRole('button', { name: 'Remove from Ìrè Events…' })).toBeDefined();
-    });
-
-    it('lets an owner change the same member as today', async () => {
-      signedIn();
-      answering({
-        'GET /api/orgs/org_1/members': () =>
-          json(listWith(member({ ...ACTIVE_BISI, role: FINANCE }))),
-        'GET /api/orgs/org_1/roles': () => json(withFinance),
-      });
-      open();
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-      expect(screen.queryByText(BEYOND)).toBeNull();
-      expect(screen.getByRole('button', { name: 'Remove from Ìrè Events…' })).toBeDefined();
-    });
-  });
-
-  it('shows a suspended member read-only, removal date included, to a viewer who cannot manage members', async () => {
-    signedIn(membership({ permissions: ['members.read', 'events.read'] }));
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          members: [
-            { ...LIST.members[0], self: false },
-            {
-              ...LIST.members[1],
-              channel: 'domain',
-              suspension: {
-                reason: 'address_gone',
-                domain: 'ire.events',
-                since: {
-                  at: '2026-10-17T13:20:00+00:00',
-                  written: 'Saturday, Oct 17 at 14:20 WAT',
-                },
-                removesAt: {
-                  at: '2026-11-16T13:20:00+00:00',
-                  written: 'Monday, Nov 16 at 14:20 WAT',
-                },
-                onlyOwner: false,
-              },
-            },
-          ],
-          invitations: [],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(screen.getByRole('heading', { name: /Suspended: company domain/ })).toBeDefined();
-    expect(
-      screen.getByText("Bisi Adeyemi's ire.events address is no longer on their account."),
-    ).toBeDefined();
-    expect(
-      screen.getByText('If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.'),
-    ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove from Ìrè Events…' })).toBeNull();
-    expect(screen.queryByText(/Only an owner can change/)).toBeNull();
-  });
-
-  it('offers neither a role change nor removal on your own row', async () => {
+  it('filters People from its menu, with Former not opened and an empty filter said', async () => {
     signedIn();
     answering(READS);
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
+    fireEvent.click(await page().findByRole('button', { name: 'All · 2' }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Former/ }));
 
-    expect(screen.getByText(/You cannot change your own role. Another owner can/)).toBeDefined();
-    expect(screen.getByRole('link', { name: /Go to General/ }).getAttribute('href')).toBe(
-      '/app/settings',
-    );
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    expect(await page().findByText('Chidi Okoro')).toBeDefined();
+    expect(page().getByText('Removed')).toBeDefined();
+    expect(page().queryByRole('button', { name: /^Chidi Okoro/ })).toBeNull();
+
+    fireEvent.click(page().getByRole('button', { name: 'Former · 1' }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Awaiting approval/ }));
+    expect(page().getByText('Nobody is waiting')).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Show everyone' }));
+    expect(page().getByRole('button', { name: 'All · 2' })).toBeDefined();
   });
 
-  it('tells an administrator on their own row that an owner can change it, and offers nothing', async () => {
-    signedIn(
-      membership({
-        id: 'org_1',
-        name: 'Ìrè Events',
-        role: { id: 'role_2', seededAs: 'administrator', name: null },
-        permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-      }),
-    );
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            member({ self: false }),
-            member({
-              id: 'm_bisi',
-              user: { ...BISI, email: 'bisi@ire.events' },
-              role: { id: 'role_2', seededAs: 'administrator', name: null },
-              self: true,
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Bisi Adeyemi/ }));
-
-    expect(screen.getByText('You cannot change your own role. An owner can.')).toBeDefined();
-    expect(screen.queryByText(/Another owner can/)).toBeNull();
-    expect(screen.queryByRole('link', { name: /Go to General/ })).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-  });
-
-  it('says the only owner can be neither changed nor removed', async () => {
-    signedIn(
-      membership({
-        id: 'org_1',
-        name: 'Ìrè Events',
-        role: { id: 'role_2', seededAs: 'administrator', name: null },
-        permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
-      }),
-    );
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            member({ self: false }),
-            member({
-              id: 'm_bisi',
-              user: { ...BISI, email: 'bisi@ire.events' },
-              role: { id: 'role_2', seededAs: 'administrator', name: null },
-              self: true,
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
-
-    expect(screen.getByText(/Folake Adeyemi is the only owner/)).toBeDefined();
-    expect(
-      screen.getByText('Only an owner can make somebody else an owner. Ask Folake Adeyemi.'),
-    ).toBeDefined();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-  });
-});
-
-describe('suspending and restoring a member', () => {
-  it('suspends only once it is confirmed, and says so at the top', async () => {
+  it('shows each invitation’s dates, Revoke on a pending one, then Invite again in its place', async () => {
     signedIn();
-    let suspended = false;
     const sent = answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(suspended ? SUSPENDED_BISI : ACTIVE_BISI)),
-      'POST /api/orgs/org_1/members/m_bisi/suspend': () => {
-        suspended = true;
-        return new Response(null, { status: 204 });
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    expect(sent.some((one) => one.line.endsWith('/suspend'))).toBe(false);
-    expect(document.activeElement?.textContent).toBe('Suspend Bisi Adeyemi?');
-    expect(screen.getByRole('button', { name: 'Keep Bisi Adeyemi' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend Bisi Adeyemi' }));
-
-    expect(await screen.findByText('Bisi Adeyemi is suspended.')).toBeDefined();
-    expect(await screen.findByText('Access for Bisi Adeyemi is suspended')).toBeDefined();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByText(/Their role is kept while they're suspended/)).toBeDefined();
-  });
-
-  it('asks Suspend and Remove in the sc-22092 dialog, a sheet at phone width (sc-23172)', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    const suspending = screen.getByRole('alertdialog', { name: 'Suspend Bisi Adeyemi?' });
-    expect(suspending.className).toBe('dialog');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Remove from / }));
-    expect(screen.getByRole('alertdialog', { name: /Remove Bisi Adeyemi/ })).toBeDefined();
-  });
-
-  it('keeps focus on Suspend ‹name› while it runs and once it fails with no connection (sc-11487)', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    const suspend = screen.getByRole('button', { name: 'Suspend Bisi Adeyemi' });
-    suspend.focus();
-    fireEvent.click(suspend);
-
-    expect(suspend.hasAttribute('disabled')).toBe(false);
-    const refusal = await screen.findByText(
-      'That did not go through. Nothing was changed. Try again in a moment.',
-    );
-    expect(refusal.closest('.dialog-heading')).toBeNull();
-    expect(refusal.closest('.dialog')).not.toBeNull();
-    expect(document.activeElement).toBe(suspend);
-  });
-
-  it('leaves focus where it went while Suspend ‹name› runs, once it fails (sc-11487)', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend Bisi Adeyemi' }));
-    const keep = screen.getByRole('button', { name: 'Keep Bisi Adeyemi' });
-    keep.focus();
-
-    expect(
-      await screen.findByText(
-        'That did not go through. Nothing was changed. Try again in a moment.',
-      ),
-    ).toBeDefined();
-    expect(document.activeElement).toBe(keep);
-  });
-
-  it('offers no Suspend on your own detail, and says why on an owner', async () => {
-    signedIn();
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json({
-          ...LIST,
-          members: [
-            ...LIST.members,
-            member({
-              id: 'm_kemi',
-              user: { id: 'u_kemi', name: 'Kemi Lawal', email: null },
-              self: false,
-            }),
-          ],
-        }),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Folake Adeyemi/ }));
-    expect(screen.queryByRole('button', { name: 'Suspend…' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Members/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Kemi Lawal/ }));
-
-    expect(
-      screen.getByText(
-        'Owners cannot be suspended. To suspend Kemi Lawal, change their role first.',
-      ),
-    ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Suspend…' })).toBeNull();
-  });
-
-  it('offers neither Suspend nor Restore without members.manage', async () => {
-    signedIn(membership({ permissions: ['members.read', 'events.read'] }));
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(screen.queryByRole('button', { name: 'Restore access' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Suspend…' })).toBeNull();
-  });
-
-  it('restores without asking, with the role they held', async () => {
-    signedIn();
-    let restored = false;
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(restored ? ACTIVE_BISI : SUSPENDED_BISI)),
-      'POST /api/orgs/org_1/members/m_bisi/restore': () => {
-        restored = true;
-        return new Response(null, { status: 204 });
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Restore access' }));
-
-    expect(await screen.findByText('Bisi Adeyemi has access again, as Coordinator.')).toBeDefined();
-    expect(await screen.findByRole('button', { name: 'Suspend…' })).toBeDefined();
-  });
-
-  it('asks first before removing a suspended member, and keeps them suspended on Keep', async () => {
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Bisi Adeyemi…' }));
-
-    expect(document.activeElement).toBe(
-      screen.getByRole('heading', { level: 2, name: 'Remove Bisi Adeyemi?' }),
-    );
-    expect(
-      screen.getByText(
-        'Removing Bisi Adeyemi ends their membership of Ìrè Events. Their events stay with Ìrè Events.',
-      ),
-    ).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep them suspended' }));
-    expect(screen.getByRole('button', { name: 'Restore access' })).toBeDefined();
-  });
-
-  it('says every seat is in use, and names the plan only to an owner, with no plan link', async () => {
-    for (const [session, way] of [
-      [
-        IRE,
-        'To restore Bisi Adeyemi, free a seat by suspending or removing someone who no longer needs access, or change the plan.',
-      ],
-      [
-        ADMINISTRATOR,
-        'To restore Bisi Adeyemi, free a seat by suspending or removing someone who no longer needs access. Only an Owner can change the plan.',
-      ],
-    ] as const) {
-      signedIn(session);
-      answering({
-        ...READS,
-        'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
-        'POST /api/orgs/org_1/members/m_bisi/restore': () =>
-          json(
-            {
-              type: 'https://soirely.com/errors/team_seats_in_use',
-              title: "Every team seat on this organisation's plan is in use.",
-              status: 409,
-              limit: 5,
-            },
-            409,
-          ),
-      });
-      const view = open();
-
-      fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-      fireEvent.click(screen.getByRole('button', { name: 'Restore access' }));
-
-      expect(
-        await screen.findByText(
-          "All 5 team seats on this organisation's plan are in use, so nothing has changed.",
-        ),
-      ).toBeDefined();
-      expect(screen.getByText(way)).toBeDefined();
-      expect(screen.getByText('Suspended members do not take a seat.')).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Open Members ›' })).toBeDefined();
-      expect(screen.queryByRole('link', { name: 'Change the plan ›' })).toBeNull();
-      expect(
-        screen.getByRole('button', { name: 'Restore access' }).getAttribute('aria-disabled'),
-      ).toBe('false');
-      view.unmount();
-      vi.restoreAllMocks();
-    }
-  });
-
-  it('reloads and says why when somebody else changed their access first', async () => {
-    signedIn();
-    let reloaded = false;
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(reloaded ? SUSPENDED_BISI : ACTIVE_BISI)),
-      'POST /api/orgs/org_1/members/m_bisi/suspend': () => {
-        reloaded = true;
-        return json(
-          { type: 'https://soirely.com/errors/conflict', title: 'Conflict', status: 409 },
-          409,
-        );
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend Bisi Adeyemi' }));
-
-    expect(
-      await screen.findByText(
-        'Someone else changed the access for Bisi Adeyemi while this page was open, so your change was not made. This is how it stands now.',
-      ),
-    ).toBeDefined();
-    expect(await screen.findByRole('button', { name: 'Restore access' })).toBeDefined();
-  });
-
-  it('offers no role change on a member suspended through the company domain (sc-9549)', async () => {
-    const suspended = {
-      ...LIST,
-      members: [
-        LIST.members[0],
-        {
-          ...LIST.members[1],
-          status: 'suspended',
-          channel: 'domain',
-          suspension: {
-            reason: 'domain_closed',
-            domain: 'ire.events',
-            since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
-            removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
-            onlyOwner: false,
-          },
-        },
-      ],
-      invitations: [],
-    };
-    signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(suspended) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(screen.getByText(/Their role is kept while they're suspended/)).toBeDefined();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Pick a different role' })).toBeNull();
-  });
-
-  it('reloads and says why when a role change meets a member suspended meanwhile (sc-9549)', async () => {
-    signedIn();
-    let reloaded = false;
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () => json(listWith(reloaded ? SUSPENDED_BISI : ACTIVE_BISI)),
-      'PATCH /api/orgs/org_1/members/m_bisi': () => {
-        reloaded = true;
-        return json(
-          { type: 'https://soirely.com/errors/conflict', title: 'Conflict', status: 409 },
-          409,
-        );
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Read-only/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Change their role to Read-only' }));
-
-    expect(
-      await screen.findByText(
-        'Someone else changed the access for Bisi Adeyemi while this page was open, so your change was not made. This is how it stands now.',
-      ),
-    ).toBeDefined();
-    expect(await screen.findByRole('button', { name: 'Restore access' })).toBeDefined();
-    expect(screen.queryByRole('radio')).toBeNull();
-  });
-});
-
-describe('the dates the server wrote after a language change (sc-9267)', () => {
-  const WRITTEN: Record<string, { asked: string; suspended: string }> = {
-    en: { asked: 'Wednesday, Nov 11 at 09:40 WAT', suspended: 'Monday, Nov 16 at 14:20 WAT' },
-    es: { asked: 'miércoles, 11 nov a las 09:40 WAT', suspended: 'lunes, 16 nov a las 14:20 WAT' },
-  };
-
-  afterEach(async () => {
-    await act(() => setLanguage(null));
-  });
-
-  function listIn(language: string): Response {
-    const written = WRITTEN[language] ?? { asked: '', suspended: '' };
-
-    return json({
-      ...LIST,
-      members: [
-        LIST.members[0],
-        {
-          ...LIST.members[1],
-          channel: 'domain',
-          suspension: {
-            reason: 'address_gone',
-            domain: 'ire.events',
-            since: { at: '2026-10-17T13:20:00+00:00', written: written.suspended },
-            removesAt: { at: '2026-11-16T13:20:00+00:00', written: written.suspended },
-            onlyOwner: false,
-          },
-        },
-        { ...ADA, removesAt: { at: '2026-11-11T08:40:00+00:00', written: written.asked } },
-      ],
-    });
-  }
-
-  function answeringIn(spanish: () => Promise<Response> = async () => listIn('es')): string[] {
-    const asked: string[] = [];
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const path = new URL(String(input)).pathname;
-      if (path === '/api/orgs/org_1/roles') return json(ROLES);
-      if (path !== '/api/orgs/org_1/members') return new Response(null, { status: 500 });
-
-      const language = new Headers(init?.headers).get('Accept-Language') ?? '';
-      asked.push(language);
-
-      return language === 'es' ? spanish() : listIn(language);
-    });
-
-    return asked;
-  }
-
-  it('asks for the removal lines again in the picked language, without a reload', async () => {
-    signedIn();
-    const asked = answeringIn();
-    open();
-    expect(
-      await screen.findByText('Removed on Wednesday, Nov 11 at 09:40 WAT if nobody answers'),
-    ).toBeDefined();
-
-    await act(() => setLanguage('es'));
-
-    expect(
-      await screen.findByText('Se retirará el miércoles, 11 nov a las 09:40 WAT si nadie responde'),
-    ).toBeDefined();
-    expect(asked).toEqual(['en', 'es']);
-
-    fireEvent.click(screen.getByRole('button', { name: /Bisi Adeyemi/ }));
-
-    expect(
-      screen.getByText(
-        'Si nadie responde antes del lunes, 16 nov a las 14:20 WAT, se quitará a esta persona de la organización.',
-      ),
-    ).toBeDefined();
-  });
-
-  it('keeps the dates it had after a failed ask, with no error', async () => {
-    signedIn();
-    const asked = answeringIn(async () => new Response(null, { status: 500 }));
-    open();
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    expect(
-      screen.getByText('If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.'),
-    ).toBeDefined();
-
-    await act(() => setLanguage('es'));
-    await waitFor(() => expect(asked).toEqual(['en', 'es']));
-    await act(async () => {});
-
-    expect(
-      screen.getByText(
-        'Si nadie responde antes del Monday, Nov 16 at 14:20 WAT, se quitará a esta persona de la organización.',
-      ),
-    ).toBeDefined();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
-
-describe('where focus goes once a click on Members is answered (sc-11369)', () => {
-  it('puts focus back on Invite somebody after Cancel or Escape', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite somebody' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Invite somebody' }));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite somebody' }));
-  });
-
-  it('puts focus back on the Invite again that opened Invite somebody', async () => {
-    signedIn();
-    answering(READS);
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite again' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite again' }));
-  });
-
-  it('takes focus to the sent line after Send invitation, read once', async () => {
-    signedIn();
-    answering({
-      ...READS,
-      'POST /api/orgs/org_1/members/invite': () =>
-        json(
-          { invitation: { ...LIST.invitations[0], id: 'inv_3', email: 'amara.o@gmail.com' } },
-          201,
-        ),
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amara.o@gmail.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-
-    const sent = await screen.findByText('Invitation sent to amara.o@gmail.com.');
-    await waitFor(() => expect(document.activeElement).toBe(sent.closest('.notice')));
-    expect(sent.closest('[role="status"]')).toBeNull();
-  });
-
-  it('puts focus on Invite again in the row a Revoke changed', async () => {
-    signedIn();
-    answering({
       ...READS,
       'DELETE /api/orgs/org_1/invitations/inv_1': () =>
         json({
@@ -1932,167 +443,1170 @@ describe('where focus goes once a click on Members is answered (sc-11369)', () =
     });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+    expect(await page().findByText('amaka@ire.events')).toBeDefined();
+    expect(page().getByText('Admin · invited by you')).toBeDefined();
+    expect(page().getByText('Declined')).toBeDefined();
+    expect(page().getAllByRole('button', { name: 'Invite again' })).toHaveLength(1);
 
-    const row = (await screen.findByText('Sent Saturday, Oct 10 · revoked Sunday, Oct 11')).closest(
-      '.members-invitation',
-    ) as HTMLElement;
+    fireEvent.click(page().getByRole('button', { name: 'Revoke' }));
+
     await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(row).getByRole('button', { name: 'Invite again' }),
-      ),
+      expect(page().getAllByRole('button', { name: 'Invite again' })).toHaveLength(2),
     );
+    expect(sent.some((one) => one.line === 'DELETE /api/orgs/org_1/invitations/inv_1')).toBe(true);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Invite again'));
   });
 
-  it('puts focus back on Suspend and on Remove from ‹organisation› after Keep ‹name›', async () => {
+  it('asks for the address before inviting, then says the invitation went on the card', async () => {
     signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
+    const sent = answering({
+      ...READS,
+      'POST /api/orgs/org_1/members/invite': () =>
+        json(
+          {
+            invitation: {
+              ...LIST.invitations[0],
+              id: 'inv_3',
+              email: 'kemi@ire.events',
+              role: { id: 'role_5', seededAs: 'member', name: null },
+            },
+          },
+          201,
+        ),
+    });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep Bisi Adeyemi' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Suspend…' }));
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    const email = dialog.getByRole('textbox', { name: 'Email' });
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    expect((dialog.getByRole('radio', { name: /^Member/ }) as HTMLInputElement).checked).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep Bisi Adeyemi' }));
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Remove from Ìrè Events…' }),
-    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+    expect(dialog.getByText('Enter their email address.')).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/invite'))).toBe(false);
+
+    fireEvent.change(email, { target: { value: ' kemi@ire.events ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+
+    expect(await page().findByText('Invitation sent to kemi@ire.events')).toBeDefined();
+    expect(sent.find((one) => one.line.endsWith('/invite'))?.body).toMatchObject({
+      email: 'kemi@ire.events',
+      roleId: 'role_5',
+    });
   });
 
-  it('puts focus back on Remove ‹name› after Keep them suspended', async () => {
+  it('refuses an invitation over the plan’s team seats and keeps it as written (sc-3930)', async () => {
     signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)) });
+    answering({
+      ...READS,
+      'POST /api/orgs/org_1/members/invite': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
+    });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Bisi Adeyemi…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep them suspended' }));
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    const email = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Email' });
+    fireEvent.change(email, { target: { value: 'kemi@ire.events' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
 
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Remove Bisi Adeyemi…' }),
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
     );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('The invitation is kept as you wrote it.')).toBeDefined();
+    const ways = refused.getAllByRole('link').map((one) => one.textContent);
+    expect(ways).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    expect(refused.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Back to the invitation' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(email.value).toBe('kemi@ire.events');
   });
 
-  it("puts focus on the person's row after ‹ Members, or on Members when their row is not listed", async () => {
+  it('says Not delivered where Sent was, with the end kept and no reason (sc-46109)', async () => {
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json({
+          ...LIST,
+          invitations: LIST.invitations.map((one) => ({ ...one, undelivered: true })),
+        }),
+      'POST /api/orgs/org_1/members/invite': () =>
+        json(
+          {
+            invitation: {
+              ...LIST.invitations[0],
+              id: 'inv_3',
+              email: 'kemi@ire.events',
+              undelivered: true,
+              expiresAt: '2026-10-20T09:00:00+00:00',
+            },
+          },
+          201,
+        ),
+    });
+    open();
+
+    expect(await page().findByText('amaka@ire.events')).toBeDefined();
+    const lines = () =>
+      [...document.querySelectorAll('.not-delivered')].map((one) => one.textContent);
+    expect(lines()).toEqual([
+      '✕Not delivered · expires Saturday, Oct 17',
+      '✕Not delivered · declined Friday, Oct 9',
+    ]);
+    expect(page().queryByText(/^Sent /)).toBeNull();
+    expect(page().getByText('Declined')).toBeDefined();
+    expect(page().getByRole('button', { name: 'Revoke' })).toBeDefined();
+    expect(page().getByRole('button', { name: 'Invite again' })).toBeDefined();
+
+    fireEvent.click(page().getByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Email' }), {
+      target: { value: 'kemi@ire.events' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+
+    expect(await page().findByText('Invitation sent to kemi@ire.events')).toBeDefined();
+    await waitFor(() => expect(lines()).toContain('✕Not delivered · expires Tuesday, Oct 20'));
+  });
+
+  it('asks before throwing away a half-typed invitation', async () => {
     signedIn();
     answering(READS);
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bisi Adeyemi/ }));
-    expect(screen.getByRole('button', { name: /^All/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Email' }), { target: { value: 'k' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Former/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Chidi Okoro/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Members' }));
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Discard your change?' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('takes focus to the removed notice, then Back to Members to Members', async () => {
-    signedIn();
-    let removed = false;
-    answering({
-      ...READS,
-      'GET /api/orgs/org_1/members': () =>
-        json(listWith(removed ? { ...ACTIVE_BISI, status: 'left_or_removed' } : ACTIVE_BISI)),
-      'DELETE /api/orgs/org_1/members/m_bisi': () => {
-        removed = true;
-        return new Response(null, { status: 204 });
-      },
-    });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Bisi Adeyemi' }));
-
-    const line = await screen.findByText(
-      'Bisi Adeyemi was removed. Their events stay with Ìrè Events.',
+  it('offers no invite, and no Waiting, to a role that cannot manage members', async () => {
+    signedIn(
+      membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['members.read', 'events.read'] }),
     );
-    const notice = line.closest('.notice') as HTMLElement;
-    await waitFor(() => expect(document.activeElement).toBe(notice));
-    expect(notice.getAttribute('role')).toBeNull();
-    expect(
-      document.getElementById(notice.getAttribute('aria-describedby') ?? '')?.textContent,
-    ).toBe('They are listed under Former in Members, with everything they did kept.');
+    answering(WAITING_READS);
+    open();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Members' }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Members' }));
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Invite somebody' })).toBeNull();
+    expect(page().queryByText('Waiting')).toBeNull();
+    expect(page().queryByRole('button', { name: /^Answer/ })).toBeNull();
   });
 
-  it('takes focus to the restored line after Restore on a company-domain suspension', async () => {
-    const suspended = {
-      ...LIST.members[1],
-      channel: 'domain',
-      suspension: {
-        reason: 'address_gone',
-        domain: 'ire.events',
-        since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
-        removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
-      },
-    };
+  it('says the list did not load, and loads it again on Try again', async () => {
     signedIn();
+    let fails = true;
     answering({
-      ...READS,
+      'GET /api/orgs/org_1/members': () => {
+        if (fails) throw new TypeError('Failed to fetch');
+        return json(LIST);
+      },
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    expect(await page().findByRole('alert')).toBeDefined();
+    expect(page().getByText('We could not load the members.')).toBeDefined();
+    fails = false;
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+
+    expect(await page().findByText('2 people')).toBeDefined();
+  });
+
+  it('holds focus on Members from Try again until the list shows (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
       'GET /api/orgs/org_1/members': () =>
-        json({ members: [LIST.members[0], suspended], invitations: [] }),
-      'POST /api/orgs/org_1/members/m_bisi/restore': () => new Response(null, { status: 204 }),
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
     });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await page().findByText('We could not load the members.');
+    const retry = page().getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
 
-    const line = await screen.findByText("Bisi Adeyemi's access to Ìrè Events is restored.");
-    await waitFor(() => expect(document.activeElement).toBe(line.closest('.notice')));
-    expect(line.closest('[role="status"]')).toBeNull();
+    const waiting = page().getByRole('heading', { level: 1, name: 'Members' });
+    expect(document.activeElement).toBe(waiting);
+    await waitFor(() => expect(list.send).toBeDefined());
+    expect(document.activeElement).toBe(waiting);
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.activeElement).toBe(page().getByRole('heading', { level: 1, name: 'Members' }));
   });
 
-  it('puts focus on the first person after Show everyone', async () => {
+  it('leaves focus where the person moved it while the list loads, and says a second failure as a status (sc-119000)', async () => {
     signedIn();
-    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
-    open();
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Suspended/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show everyone' }));
-
-    expect(document.activeElement).toBe(
-      screen.getAllByRole('button', { name: /Folake Adeyemi/ })[0],
-    );
-  });
-
-  it('puts focus on Members after Try again, or on the line once it fails again', async () => {
-    signedIn();
-    let reads = 0;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const path = new URL(String(input)).pathname;
-      if (path === '/api/orgs/org_1/roles') return json(ROLES);
-      if (path !== '/api/orgs/org_1/members') throw new TypeError('Failed to fetch');
-      reads += 1;
-      if (reads < 3) throw new TypeError('Failed to fetch');
-
-      return json(LIST);
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json({ title: 'Down' }, 500));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
     });
     open();
 
-    const failed = 'We could not load the members. Check your connection and try again.';
-    expect(await screen.findByText(failed)).toBeDefined();
-    expect(document.activeElement).toBe(document.body);
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    const again = await screen.findByText(failed);
-    await waitFor(() => expect(document.activeElement).toBe(again));
-    expect(again.closest('[role="alert"]')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    list.send?.();
     await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('heading', { level: 1, name: 'Members' }),
+      expect(page().getByRole('status').textContent).toContain('We could not load the members.'),
+    );
+    expect(page().queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('keeps the header the wait showed once the list answers, so what the person focused in it stays focused (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const header = document.querySelector('.members-desk header');
+    const placed = document.createElement('button');
+    header?.append(placed);
+    placed.focus();
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.querySelector('.members-desk header')).toBe(header);
+    expect(document.activeElement).toBe(placed);
+  });
+
+  it('moves focus from Members to the notice when Try again fails again (sc-119000)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json({ title: 'Down' }, 500),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+
+    const notice = await page().findByRole('heading', { name: 'We could not load the members.' });
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(page().queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a person at a desk (sc-34200)', () => {
+  it('opens in the list’s place, with ‹ Members back to the list', async () => {
+    signedIn();
+    answering(READS);
+    open();
+
+    const name = await openPerson('Bisi Adeyemi');
+    await waitFor(() => expect(document.activeElement).toBe(name), { timeout: 3000 });
+    expect(page().getByText('bisi@ire.events')).toBeDefined();
+    expect(page().getByRole('heading', { name: 'How they got here' })).toBeDefined();
+    expect(page().getByText('Invited by you')).toBeDefined();
+
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+    expect(await page().findByText('2 people')).toBeDefined();
+  });
+
+  it('changes a role in its dialog, said on the person’s card', async () => {
+    signedIn();
+    let list: unknown = listWith(ACTIVE_BISI);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'PATCH /api/orgs/org_1/members/m_bisi': () => {
+        list = listWith(
+          member({ ...ACTIVE_BISI, role: { id: 'role_5', seededAs: 'member', name: null } }),
+        );
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Change role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bisi’s role' }));
+    expect(dialog.getByText('Now')).toBeDefined();
+    fireEvent.click(dialog.getByRole('radio', { name: /^Member/ }));
+    expect(
+      dialog.getByText('Bisi Adeyemi becomes Member on their next request. Nobody is signed out.'),
+    ).toBeDefined();
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(await page().findByText('Bisi Adeyemi is now Member.')).toBeDefined();
+    expect(sent.find((one) => one.line.startsWith('PATCH'))?.body).toMatchObject({
+      roleId: 'role_5',
+    });
+  });
+
+  it('suspends only once it is confirmed', async () => {
+    signedIn();
+    let list: unknown = listWith(ACTIVE_BISI);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'POST /api/orgs/org_1/members/m_bisi/suspend': () => {
+        list = listWith(SUSPENDED_BISI);
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Suspend…' }));
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Suspend Bisi Adeyemi?' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Suspend' }));
+
+    expect(await page().findByText(/listed under Suspended in Members/)).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/suspend'))).toBe(true);
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+  });
+
+  it('restores a suspended member from the card’s step', async () => {
+    signedIn();
+    let list: unknown = listWith(SUSPENDED_BISI);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'POST /api/orgs/org_1/members/m_bisi/restore': () => {
+        list = listWith(ACTIVE_BISI);
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().getByText(/Restore access returns them as Admin/)).toBeDefined();
+    expect(page().getByText(/^Their role is kept while they’re suspended\./)).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+
+    expect(await page().findByText('Bisi Adeyemi has access again, as Admin.')).toBeDefined();
+    expect(sent.some((one) => one.line.endsWith('/restore'))).toBe(true);
+  });
+
+  it('wraps Remove’s whole label, its last letters held with the “…”, and leaves Suspend on one line', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    const remove = page().getByRole('button', { name: 'Remove from Ìrè Events…' });
+
+    expect(remove.classList.contains('is-wraps')).toBe(true);
+    expect(remove.querySelector('.desk-tied')?.textContent).toBe('ts…');
+    expect(page().getByRole('button', { name: 'Suspend…' }).classList.contains('is-wraps')).toBe(
+      false,
+    );
+  });
+
+  it('removes only once it is confirmed, then says so on the list’s card, which takes the focus', async () => {
+    signedIn();
+    let list: unknown = listWith(ACTIVE_BISI);
+    answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'DELETE /api/orgs/org_1/members/m_bisi': () => {
+        list = listWith(member({ ...ACTIVE_BISI, status: 'left_or_removed', former: 'removed' }));
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    const ask = within(
+      await screen
+        .findByRole('button', { name: 'Remove' })
+        .then(() =>
+          screen.getByRole('alertdialog', { name: 'Remove Bisi Adeyemi from Ìrè Events?' }),
+        ),
+    );
+    fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
+
+    expect(await page().findByText('Bisi Adeyemi was removed')).toBeDefined();
+    expect(page().getByRole('button', { name: 'See Former' })).toBeDefined();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('.members-desk .desk-said-lines')),
+    );
+  });
+
+  it('says Also a member of only from 1 other organisation up (sc-563)', async () => {
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json({
+          ...LIST,
+          members: LIST.members.map((row, at) => ({ ...row, alsoMemberOf: at === 1 ? 2 : 0 })),
+        }),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().getByText('Also a member of 2 other organisations')).toBeDefined();
+
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+    await openPerson('Folake Adeyemi');
+    expect(page().queryByText(/Also a member of/)).toBeNull();
+  });
+
+  it('offers nothing to change on your own page', async () => {
+    signedIn();
+    answering(READS);
+    open();
+
+    await openPerson('Folake Adeyemi');
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+    expect(page().getByRole('button', { name: 'Go to General' })).toBeDefined();
+  });
+});
+
+const CLAIM_PATH = '/api/orgs/org_1/owner-claim';
+const LAPSES = { at: '2026-10-31T09:00:00+00:00', written: 'Saturday 31 Oct at 10:00 WAT' };
+const PASSES = { at: '2026-10-27T09:00:00+00:00', written: 'Tuesday 27 Oct at 10:00 WAT' };
+const AS_ADMIN = membership({
+  id: 'org_1',
+  name: 'Ìrè Events',
+  role: { id: 'role_4', seededAs: 'administrator', name: null },
+});
+
+// Every key OwnerClaimDescriber::forMembers writes; OwnerClaimTest asserts the same list.
+function banner(overrides: Record<string, unknown> = {}) {
+  return {
+    state: 'no_owner',
+    domain: 'ire.events',
+    claim: null,
+    stopped: null,
+    lapsed: null,
+    ...overrides,
+  };
+}
+
+function claimed(mine: boolean, found = false) {
+  return banner({
+    state: found ? 'found' : 'open',
+    claim: {
+      id: 'claim_1',
+      claimant: { id: 'u_bisi', name: 'Bisi', email: 'bisi@ire.events' },
+      mine,
+      domain: 'ire.events',
+      record: mine
+        ? { type: 'TXT', name: '_soirely-verify.ire.events', value: 'soirely-claim=abc123' }
+        : null,
+      startedAt: LAPSES,
+      lapsesAt: LAPSES,
+      foundAt: found ? PASSES : null,
+      passesAt: found ? PASSES : null,
+    },
+  });
+}
+
+function withClaim(answers: Record<string, () => Response>) {
+  signedIn(AS_ADMIN);
+
+  return answering({ ...READS, ...answers });
+}
+
+describe('the owner claim on the summary card (sc-34200, sc-6640)', () => {
+  it('says there is no active owner, and Become the owner opens the record to publish', async () => {
+    const sent = withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: banner() }),
+      [`POST ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true) }, 201),
+    });
+    open();
+
+    expect(await page().findByText('Ìrè Events has no active owner')).toBeDefined();
+    expect(
+      page().getByText(
+        'Events, guests and your permissions keep working. Only Owner actions, such as billing, wait for an owner.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Become the owner' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Become the owner' }));
+    expect(dialog.getByRole('heading', { name: 'Prove you control ire.events' })).toBeDefined();
+    expect(dialog.getByText('_soirely-verify.ire.events')).toBeDefined();
+    expect(dialog.getByText('soirely-claim=abc123')).toBeDefined();
+    expect(dialog.getByRole('button', { name: 'Copy Value' })).toBeDefined();
+    expect(sent.find((one) => one.line === `POST ${CLAIM_PATH}`)?.body).toEqual({});
+    expect(await page().findByText('Your claim is open')).toBeDefined();
+  });
+
+  it('says why when the claimant’s address is not at the domain', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: banner() }),
+      [`POST ${CLAIM_PATH}`]: () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/owner_claim_address',
+            title: 'Refused.',
+            status: 422,
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Become the owner' }));
+
+    expect(
+      await page().findByText('To become the owner, your main address must be at ire.events.'),
+    ).toBeDefined();
+    expect(page().queryByText('Reference', { exact: false })).toBeNull();
+  });
+
+  it('quotes the reference of a claim refused as managed, for Soirely support (sc-138902)', async () => {
+    const refused = (correlationId?: string) =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/owner_claim_managed',
+          title: 'Refused.',
+          status: 409,
+          ...(correlationId != null && { correlationId }),
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    let id: string | undefined = '7c9e6679-7425-40de-944b-e07fa1b2c3d4';
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: banner() }),
+      [`POST ${CLAIM_PATH}`]: () => refused(id),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Become the owner' }));
+
+    expect(
+      await page().findByText(
+        'ire.events is managed by another organisation. Contact Soirely support.',
+      ),
+    ).toBeDefined();
+    expect(document.querySelector('.support-reference-line')?.textContent).toBe(
+      'Reference A1B2-C3D4',
+    );
+    expect(page().getByRole('button', { name: 'Copy reference' })).toBeDefined();
+
+    id = undefined;
+    fireEvent.click(page().getByRole('button', { name: 'Become the owner' }));
+
+    await waitFor(() => expect(document.querySelector('.support-reference-line')).toBeNull());
+  });
+
+  it('checks the record from the card’s Check record, and says when it is not found yet', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true) }),
+      [`POST ${CLAIM_PATH}/check`]: () => json({ ownerClaim: claimed(true), found: false }),
+    });
+    open();
+
+    expect(await page().findByText('Your claim is open')).toBeDefined();
+    expect(
+      page().getByText('We check every hour until Saturday 31 Oct at 10:00 WAT.'),
+    ).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Check record' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Become the owner' }));
+    expect(
+      await dialog.findByText(
+        'We couldn’t find the record yet. DNS changes can take up to 48 hours.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('says Record found once the check finds it, with Withdraw my claim under the card', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true) }),
+      [`POST ${CLAIM_PATH}/check`]: () => json({ ownerClaim: claimed(true, true), found: true }),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Check record' }));
+
+    expect(await page().findByText('Record found')).toBeDefined();
+    expect(page().getByText('Ownership passes on Tuesday 27 Oct at 10:00 WAT.')).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: 'Become the owner' })).toBeNull();
+    expect(page().getByRole('button', { name: 'Withdraw my claim' })).toBeDefined();
+  });
+
+  it('withdraws only once it is confirmed, then offers Become the owner again', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true, true) }),
+      [`POST ${CLAIM_PATH}/withdraw`]: () =>
+        json({ ownerClaim: banner(), withdrawn: { told: true } }),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Withdraw my claim' }));
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Withdraw your claim?' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Withdraw' }));
+
+    expect(await page().findByText('You withdrew your claim')).toBeDefined();
+    expect(page().getByText('Everybody who was told is emailed.')).toBeDefined();
+    expect(page().getByRole('button', { name: 'Become the owner' })).toBeDefined();
+  });
+
+  it('lets another Administrator stop the claim, after confirming', async () => {
+    const sent = withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(false) }),
+      [`POST ${CLAIM_PATH}/stop`]: () =>
+        json({
+          ownerClaim: banner({
+            state: 'closed',
+            stopped: { by: 'Folake', claimant: 'Bisi', mine: true, at: PASSES },
+          }),
+        }),
+    });
+    open();
+
+    expect(
+      await page().findByText(
+        'Bisi is becoming the owner. Their DNS record has not been found yet. Without it, the claim lapses on Saturday 31 Oct at 10:00 WAT.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Stop this claim' }));
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Stop Bisi’s claim?' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Stop the claim' }));
+
+    expect(
+      await page().findByText('Ownership has to be restored by Soirely support.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.line === `POST ${CLAIM_PATH}/stop`)).toBe(true);
+  });
+
+  it('asks nothing of the claim for an Owner', async () => {
+    signedIn();
+    const sent = answering(READS);
+    open();
+
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(sent.some((one) => one.line.includes('owner-claim'))).toBe(false);
+  });
+});
+
+function problem(code: string, status = 409, extra: Record<string, unknown> = {}): Response {
+  return new Response(
+    JSON.stringify({
+      type: `https://soirely.com/errors/${code}`,
+      title: `Refused: ${code}.`,
+      status,
+      ...extra,
+    }),
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  );
+}
+
+const ADMINISTRATOR = membership({
+  id: 'org_1',
+  name: 'Ìrè Events',
+  role: { id: 'role_4', seededAs: 'administrator', name: null },
+  permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('billing')),
+});
+
+const DOMAIN_GONE = {
+  reason: 'address_gone',
+  domain: 'ire.events',
+  since: { at: '2026-10-17T13:20:00+00:00', written: 'Saturday, Oct 17 at 14:20 WAT' },
+  removesAt: { at: '2026-11-16T13:20:00+00:00', written: 'Monday, Nov 16 at 14:20 WAT' },
+  onlyOwner: false,
+};
+const HAND_GONE = {
+  reason: 'manual',
+  domain: null,
+  since: { at: '2026-06-10T09:00:00+00:00', written: 'Wednesday, Jun 10 at 10:00 WAT' },
+  removesAt: null,
+  onlyOwner: false,
+};
+const REMOVED_ON = 'If nobody answers by Monday, Nov 16 at 14:20 WAT, they are removed.';
+const ROLE_KEPT =
+  'Their role is kept while they’re suspended. You can change it once their access is restored.';
+
+function domainSuspended(suspension: Record<string, unknown> = {}) {
+  return member({
+    ...ACTIVE_BISI,
+    status: 'suspended',
+    channel: 'domain',
+    suspension: { ...DOMAIN_GONE, ...suspension },
+  });
+}
+
+/** Bisi, an Administrator, is the viewer; Folake is an owner unless told otherwise. */
+function adminViewing(folake: Record<string, unknown>, others: ReturnType<typeof member>[] = []) {
+  return {
+    ...LIST,
+    members: [
+      member({ self: false, ...folake }),
+      ...others,
+      member({
+        id: 'm_bisi',
+        user: { ...BISI, email: 'bisi@ire.events' },
+        role: ADMIN,
+        self: true,
+      }),
+    ],
+  };
+}
+
+const TUNDE = member({
+  id: 'm_tunde',
+  user: { id: 'u_tunde', name: 'Tunde Bakare', email: 'tunde@ire.events' },
+  self: false,
+});
+
+describe('restoring, and what a refusal says (sc-34200)', () => {
+  it('refuses a restore over the plan’s team seats and keeps them suspended (sc-3930)', async () => {
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'POST /api/orgs/org_1/members/m_bisi/restore': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+        }),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 3 team seats' }),
+    );
+    expect(refused.getByText('3 of 3 team seats · Free plan')).toBeDefined();
+    expect(refused.getByText('Bisi Adeyemi stays suspended. Nothing is lost.')).toBeDefined();
+    expect(refused.getAllByRole('link').map((one) => one.textContent)).toEqual([
+      'Withdraw an invitationAn invitation not yet accepted holds a seat.',
+      'Remove a memberA member removed frees their seat.',
+    ]);
+    fireEvent.click(refused.getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Your plan allows 3 team seats' })).toBeNull();
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+  });
+
+  it('says why a domain member is suspended, when they go, and refuses Restore without the address', async () => {
+    signedIn();
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(domainSuspended())),
+      'POST /api/orgs/org_1/members/m_bisi/restore': () => problem('restore_needs_address'),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(
+      page().getByText('Bisi Adeyemi’s ire.events address is no longer on their account.'),
+    ).toBeDefined();
+    expect(page().getByText(REMOVED_ON)).toBeDefined();
+    expect(page().getByText(ROLE_KEPT)).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    fireEvent.click(page().getByRole('button', { name: 'Restore' }));
+
+    expect(
+      await page().findByText('Bisi Adeyemi needs a verified ire.events address first.'),
+    ).toBeDefined();
+    expect(sent.map((one) => one.line)).toContain('POST /api/orgs/org_1/members/m_bisi/restore');
+  });
+
+  it('lets an administrator restore the suspended only owner, and says why Remove was refused', async () => {
+    signedIn(ADMINISTRATOR);
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({
+            status: 'suspended',
+            channel: 'domain',
+            suspension: { ...DOMAIN_GONE, removesAt: null, onlyOwner: true },
+          }),
+        ),
+      'DELETE /api/orgs/org_1/members/m_folake': () => problem('last_owner'),
+      'POST /api/orgs/org_1/members/m_folake/restore': done,
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    expect(
+      page().getByText(
+        'Folake Adeyemi is the only owner of Ìrè Events, so they stay suspended, still an owner, and are not removed.',
+      ),
+    ).toBeDefined();
+    expect(page().queryByText(/If nobody answers/)).toBeNull();
+    fireEvent.click(page().getByRole('button', { name: /^Remove from Ìrè Events/ }));
+
+    expect(
+      await page().findByText(
+        'Refused: last_owner. Folake Adeyemi is the only owner, so they cannot be removed. Restore works once their main email address is a verified ire.events address again.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    fireEvent.click(page().getByRole('button', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(sent.map((one) => one.line)).toContain(
+        'POST /api/orgs/org_1/members/m_folake/restore',
       ),
     );
+  });
+});
+
+describe('when somebody else changed their access first (sc-9549)', () => {
+  const CONFLICT =
+    'Someone else changed the access for Bisi Adeyemi while this page was open, so your change was not made. This is how it stands now.';
+
+  function racing(line: string, from: ReturnType<typeof member>, to: ReturnType<typeof member>) {
+    let reloaded = false;
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(reloaded ? to : from)),
+      [line]: () => {
+        reloaded = true;
+        return problem('conflict');
+      },
+    });
+    open();
+  }
+
+  it('reloads and says why on Suspend', async () => {
+    racing('POST /api/orgs/org_1/members/m_bisi/suspend', ACTIVE_BISI, SUSPENDED_BISI);
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Suspend…' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Suspend' }),
+    );
+
+    expect(await page().findByText(CONFLICT)).toBeDefined();
+    expect(await page().findByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('reloads and says why on Restore', async () => {
+    racing('POST /api/orgs/org_1/members/m_bisi/restore', SUSPENDED_BISI, ACTIVE_BISI);
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+
+    expect(await page().findByText(CONFLICT)).toBeDefined();
+    expect(await page().findByRole('button', { name: 'Change role' })).toBeDefined();
+  });
+
+  it('reloads and says why when a role change meets a member suspended meanwhile', async () => {
+    racing('PATCH /api/orgs/org_1/members/m_bisi', ACTIVE_BISI, SUSPENDED_BISI);
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Change role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bisi’s role' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /^Member/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(await page().findByText(CONFLICT)).toBeDefined();
+    expect(await page().findByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('what a person’s page lets the viewer do (sc-34200)', () => {
+  const BEYOND =
+    'Their role holds a permission yours does not, so you cannot change their role or their access.';
+  const FINANCE = { id: 'role_9', seededAs: null, name: 'Finance' };
+  const WITH_FINANCE = {
+    ...ROLES,
+    roles: [
+      ...ROLES.roles,
+      { ...role('role_9', 'custom', ['billing.manage']), seededAs: null, name: 'Finance' },
+    ],
+  };
+
+  function viewingFinance(bisi: ReturnType<typeof member>, session = ADMINISTRATOR): void {
+    signedIn(session);
+    answering({
+      'GET /api/orgs/org_1/members': () => json(listWith(member({ ...bisi, role: FINANCE }))),
+      'GET /api/orgs/org_1/roles': () => json(WITH_FINANCE),
+    });
+    open();
+  }
+
+  it('offers nothing on a member whose role holds a permission the viewer lacks (sc-11160)', async () => {
+    viewingFinance(ACTIVE_BISI);
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().getByText(BEYOND)).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  it('offers no Restore on such a member once suspended', async () => {
+    viewingFinance(SUSPENDED_BISI);
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().getAllByText(BEYOND)).toHaveLength(1);
+    expect(page().queryByRole('button', { name: /^Restore/ })).toBeNull();
+    expect(page().queryByText(/Restore access returns them/)).toBeNull();
+  });
+
+  it('lets an owner change the same member', async () => {
+    viewingFinance(ACTIVE_BISI, IRE);
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().queryByText(BEYOND)).toBeNull();
+    expect(page().getByRole('button', { name: 'Change role' })).toBeDefined();
+  });
+
+  it('says the only owner can be neither changed nor removed, nor suspended', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(adminViewing({})) });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    expect(page().getByText(/^Folake Adeyemi is the only owner\. /)).toBeDefined();
+    expect(
+      page().getByText('Only an owner can make somebody else an owner. Ask Folake Adeyemi.'),
+    ).toBeDefined();
+    expect(
+      page().getByText(
+        'Owners cannot be suspended. To suspend Folake Adeyemi, change their role first.',
+      ),
+    ).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  it('tells an administrator why an owner beside another owner offers nothing', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(adminViewing({}, [TUNDE])),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    expect(line[0]?.closest('.desk-after')).not.toBeNull();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  it('shows a suspended owner beside another owner read-only, removal date included', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({ status: 'suspended', channel: 'domain', suspension: DOMAIN_GONE }, [
+            TUNDE,
+          ]),
+        ),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    expect(
+      page().getByText('Folake Adeyemi’s ire.events address is no longer on their account.'),
+    ).toBeDefined();
+    expect(page().getByText(REMOVED_ON)).toBeDefined();
+    expect(page().queryByRole('button', { name: /^Restore/ })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
+  it('puts the owner-only line last in the band of a suspended owner, and not at the foot (sc-108797)', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({ status: 'suspended', channel: 'domain', suspension: DOMAIN_GONE }, [
+            TUNDE,
+          ]),
+        ),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    const band = line[0]?.closest('.desk-said-lines');
+    expect(band).not.toBeNull();
+    expect(band?.lastElementChild).toBe(line[0]);
+    expect(band?.textContent).toContain(REMOVED_ON);
+    expect(line[0]?.closest('.desk-after')).toBeNull();
+  });
+
+  it('puts the owner-only line last in the band of an owner suspended by hand, and not at the foot (sc-108797)', async () => {
+    signedIn(ADMINISTRATOR);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () =>
+        json(
+          adminViewing({ status: 'suspended', channel: 'settings', suspension: HAND_GONE }, [
+            TUNDE,
+          ]),
+        ),
+    });
+    open();
+
+    await openPerson('Folake Adeyemi');
+    const line = page().getAllByText('Only an owner can change an owner’s role or remove them.');
+    expect(line).toHaveLength(1);
+    const band = line[0]?.closest('.desk-said-lines');
+    expect(band).not.toBeNull();
+    expect(band?.lastElementChild).toBe(line[0]);
+    expect(line[0]?.closest('.desk-after')).toBeNull();
+  });
+
+  it('shows a domain suspension read-only to a viewer who cannot manage members', async () => {
+    signedIn(membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['members.read'] }));
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(domainSuspended())),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(page().getByText(REMOVED_ON)).toBeDefined();
+    expect(page().queryByText(ROLE_KEPT)).toBeNull();
+    expect(page().queryByRole('button', { name: /^Restore/ })).toBeNull();
+    expect(page().queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+});
+
+describe('the dates the server wrote, after a language change (sc-9267)', () => {
+  const WRITTEN: Record<string, { asked: string; suspended: string }> = {
+    'en-US': { asked: 'Wednesday, Nov 11 at 09:40 WAT', suspended: 'Monday, Nov 16 at 14:20 WAT' },
+    es: { asked: 'miércoles, 11 nov a las 09:40 WAT', suspended: 'lunes, 16 nov a las 14:20 WAT' },
+  };
+
+  afterEach(async () => {
+    await act(() => setLanguage(null));
+  });
+
+  function listIn(language: string): Response {
+    const written = WRITTEN[language] ?? { asked: '', suspended: '' };
+    const removes = { at: '2026-11-16T13:20:00+00:00', written: written.suspended };
+
+    return json({
+      ...LIST,
+      members: [
+        LIST.members[0],
+        domainSuspended({ since: removes, removesAt: removes }),
+        { ...ADA, removesAt: { at: '2026-11-11T08:40:00+00:00', written: written.asked } },
+      ],
+    });
+  }
+
+  function answeringIn(spanish: () => Promise<Response> = async () => listIn('es')): string[] {
+    const asked: string[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/api/orgs/org_1/roles') return json(ROLES);
+      if (path === '/api/auth/recovery-requests') return json({ requests: [] });
+      if (path.endsWith('/work')) return json({ events: [] });
+      if (path !== '/api/orgs/org_1/members') return new Response(null, { status: 500 });
+
+      const language = new Headers(init?.headers).get('Accept-Language') ?? '';
+      asked.push(language);
+
+      return pagedMembers(await (language === 'es' ? spanish() : listIn(language)), String(input));
+    });
+
+    return asked;
+  }
+
+  it('asks for the list again in the picked language, without a reload', async () => {
+    signedIn();
+    const asked = answeringIn();
+    open();
+    expect(
+      await page().findByText('Removed on Wednesday, Nov 11 at 09:40 WAT if nobody answers.'),
+    ).toBeDefined();
+
+    await act(() => setLanguage('es'));
+
+    expect(await page().findByText(/miércoles, 11 nov a las 09:40 WAT/)).toBeDefined();
+    expect(asked).toEqual(['en-US', 'es']);
+
+    fireEvent.click(page().getByRole('button', { name: /^Bisi Adeyemi/ }));
+    expect(
+      await page().findByText(
+        'Si nadie responde antes del lunes, 16 nov a las 14:20 WAT, se quitará a esta persona de la organización.',
+      ),
+    ).toBeDefined();
+    expect(
+      page().getByText(/^El rol se conserva mientras el acceso esté suspendido/),
+    ).toBeDefined();
+  });
+
+  it('keeps the dates it had after a failed ask, with no error', async () => {
+    signedIn();
+    const asked = answeringIn(async () => new Response(null, { status: 500 }));
+    open();
+    await openPerson('Bisi Adeyemi');
+    expect(page().getByText(REMOVED_ON)).toBeDefined();
+
+    await act(() => setLanguage('es'));
+    await waitFor(() => expect(asked).toEqual(['en-US', 'es']));
+    await act(async () => {});
+
+    expect(
+      page().getByText(
+        'Si nadie responde antes del Monday, Nov 16 at 14:20 WAT, se quitará a esta persona de la organización.',
+      ),
+    ).toBeDefined();
+    expect(page().queryByRole('alert')).toBeNull();
   });
 });
 
@@ -2121,7 +1635,7 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
       json({ proof: 'p-1', expiresAt: new Date(Date.now() + 300_000).toISOString() }),
   };
   const INTRO =
-    "To make somebody an owner of Ìrè Events, confirm it's you. You won't be asked again for 5 minutes.";
+    'To make somebody an owner of Ìrè Events, confirm it’s you. You won’t be asked again for 5 minutes.';
   const SENT = () =>
     json(
       {
@@ -2129,11 +1643,28 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
       },
       201,
     );
+  const INVITED = 'Invitation sent to kemi@ire.events';
+  const RETURNED = 'soirely.provider.returned';
 
-  function inviteAsOwner(): void {
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'kemi@ire.events' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Owner/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+  async function inviteAsOwner() {
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Email' }), {
+      target: { value: 'kemi@ire.events' },
+    });
+    fireEvent.click(dialog.getByRole('radio', { name: /^Owner/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+  }
+
+  function prove(): void {
+    fireEvent.change(screen.getByLabelText('Your password'), {
+      target: { value: 'a decent passphrase' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  }
+
+  function inviteSent(sent: { line: string; body: unknown }[]) {
+    return sent.find((one) => one.line === 'POST /api/orgs/org_1/members/invite')?.body;
   }
 
   it('confirms it is you before an Owner invitation is sent, then sends it with no second press', async () => {
@@ -2141,22 +1672,13 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
     const sent = answering({ ...READS, ...PROVING, 'POST /api/orgs/org_1/members/invite': SENT });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    inviteAsOwner();
-
+    await inviteAsOwner();
     expect(await screen.findByText(INTRO)).toBeDefined();
-    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/members/invite')).toBe(false);
-    fireEvent.change(screen.getByLabelText('Your password'), {
-      target: { value: 'a decent passphrase' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(inviteSent(sent)).toBeUndefined();
+    prove();
 
-    expect(await screen.findByText('Invitation sent to kemi@ire.events.')).toBeDefined();
-    expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/members/invite')?.body).toEqual({
-      email: 'kemi@ire.events',
-      roleId: 'role_1',
-      proof: 'p-1',
-    });
+    expect(await page().findByText(INVITED)).toBeDefined();
+    expect(inviteSent(sent)).toEqual({ email: 'kemi@ire.events', roleId: 'role_1', proof: 'p-1' });
   });
 
   it('returns to the form as it was on Cancel, with nothing sent', async () => {
@@ -2164,13 +1686,15 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
     const sent = answering({ ...READS, ...PROVING });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    inviteAsOwner();
+    await inviteAsOwner();
     await screen.findByText(INTRO);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // The dialog's own Cancel heads it; Confirm it's you's Cancel closes the form it adds.
+    const cancels = screen.getAllByRole('button', { name: 'Cancel' });
+    expect(cancels).toHaveLength(2);
+    fireEvent.click(cancels[1] as HTMLElement);
 
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('kemi@ire.events');
-    expect((screen.getByRole('radio', { name: /Owner/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: /^Owner/ }) as HTMLInputElement).checked).toBe(true);
     expect(sent.some((one) => one.line.startsWith('POST /api/orgs'))).toBe(false);
   });
 
@@ -2180,72 +1704,63 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
     const sent = answering({ ...READS, 'POST /api/orgs/org_1/members/invite': SENT });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    inviteAsOwner();
+    await inviteAsOwner();
 
-    expect(await screen.findByText('Invitation sent to kemi@ire.events.')).toBeDefined();
-    expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/members/invite')?.body).toEqual({
-      email: 'kemi@ire.events',
-      roleId: 'role_1',
-      proof: 'held',
-    });
+    expect(await page().findByText(INVITED)).toBeDefined();
+    expect(inviteSent(sent)).toEqual({ email: 'kemi@ire.events', roleId: 'role_1', proof: 'held' });
   });
 
-  it('asks again when the API finds the held proof has lapsed', async () => {
+  it('asks again when the API finds the held invitation proof has lapsed', async () => {
     holdProof({ proof: 'stale', expiresAt: new Date(Date.now() + 300_000).toISOString() });
     signedIn();
     answering({
       ...READS,
       ...PROVING,
-      'POST /api/orgs/org_1/members/invite': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/proof_required',
-            title: 'Confirm it is you',
-            status: 403,
-          },
-          403,
-        ),
+      'POST /api/orgs/org_1/members/invite': () => problem('proof_required', 403),
     });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
-    inviteAsOwner();
+    await inviteAsOwner();
 
     expect(await screen.findByText(INTRO)).toBeDefined();
   });
 
-  it('confirms it is you before Change their role to Owner', async () => {
+  it('asks again on a role change to Owner whose held proof has lapsed, then saves it', async () => {
+    holdProof({ proof: 'stale', expiresAt: new Date(Date.now() + 300_000).toISOString() });
     signedIn();
+    let lapsed = true;
     const sent = answering({
       ...READS,
       ...PROVING,
       'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
-      'PATCH /api/orgs/org_1/members/m_bisi': () => new Response(null, { status: 204 }),
+      'PATCH /api/orgs/org_1/members/m_bisi': () => {
+        if (!lapsed) return done();
+        lapsed = false;
+        return problem('proof_required', 403);
+      },
     });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Bisi Adeyemi/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Owner/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Change their role to Owner' }));
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Change role' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bisi’s role' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /^Owner/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(INTRO)).toBeDefined();
-    expect(sent.some((one) => one.line.startsWith('PATCH'))).toBe(false);
-    fireEvent.change(screen.getByLabelText('Your password'), {
-      target: { value: 'a decent passphrase' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('dialog', { name: 'Make Bisi an owner' })).toBeDefined();
+    prove();
 
     await waitFor(() =>
-      expect(sent.find((one) => one.line === 'PATCH /api/orgs/org_1/members/m_bisi')?.body).toEqual(
-        { roleId: 'role_1', proof: 'p-1' },
-      ),
+      expect(
+        sent.filter((one) => one.line === 'PATCH /api/orgs/org_1/members/m_bisi').at(-1)?.body,
+      ).toEqual({ roleId: 'role_1', proof: 'p-1' }),
     );
   });
 
-  it('finishes the invitation the form held, back from Google', async () => {
+  it('finishes the invitation the dialog held, back from Google', async () => {
     sessionStorage.setItem(
-      'soirely.provider.returned',
+      RETURNED,
       JSON.stringify({
         provider: 'google',
         purpose: {
@@ -2260,21 +1775,17 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
     const sent = answering({ ...READS, ...PROVING, 'POST /api/orgs/org_1/members/invite': SENT });
     open();
 
-    expect(await screen.findByText('Invitation sent to kemi@ire.events.')).toBeDefined();
+    expect(await page().findByText(INVITED)).toBeDefined();
     expect(sent.find((one) => one.line === 'POST /api/auth/proof')?.body).toEqual(
       expect.objectContaining({ provider: 'google' }),
     );
-    expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/members/invite')?.body).toEqual({
-      email: 'kemi@ire.events',
-      roleId: 'role_1',
-      proof: 'p-1',
-    });
-    expect(sessionStorage.getItem('soirely.provider.returned')).toBeNull();
+    expect(inviteSent(sent)).toEqual({ email: 'kemi@ire.events', roleId: 'role_1', proof: 'p-1' });
+    expect(sessionStorage.getItem(RETURNED)).toBeNull();
   });
 
-  it('finishes the role change the member page held, back from Google', async () => {
+  it('finishes the role change the person’s page held, back from Google', async () => {
     sessionStorage.setItem(
-      'soirely.provider.returned',
+      RETURNED,
       JSON.stringify({
         provider: 'google',
         purpose: { kind: 'makeOwner', roleId: 'role_1', to: { member: 'm_bisi' } },
@@ -2286,7 +1797,7 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
       ...READS,
       ...PROVING,
       'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
-      'PATCH /api/orgs/org_1/members/m_bisi': () => new Response(null, { status: 204 }),
+      'PATCH /api/orgs/org_1/members/m_bisi': done,
     });
     open();
 
@@ -2295,69 +1806,13 @@ describe('making somebody an owner asks for a recent proof (sc-18930)', () => {
         { roleId: 'role_1', proof: 'p-1' },
       ),
     );
-    expect(sent.find((one) => one.line === 'POST /api/auth/proof')?.body).toEqual(
-      expect.objectContaining({ provider: 'google' }),
-    );
     expect(sent.filter((one) => one.line === 'POST /api/auth/proof')).toHaveLength(1);
-    expect(sessionStorage.getItem('soirely.provider.returned')).toBeNull();
-  });
-});
-
-describe('opening Members by a click while the list loads (sc-23303)', () => {
-  function held(): { answer: (response: Response) => void } {
-    let answer: (response: Response) => void = () => {};
-    const members = new Promise<Response>((resolve) => {
-      answer = resolve;
-    });
-
-    answering({
-      'GET /api/orgs/org_1/members': () => members,
-      'GET /api/orgs/org_1/roles': () => json(ROLES),
-    });
-
-    return { answer };
-  }
-
-  async function openedByClick(): Promise<void> {
-    signedIn();
-    const router = createMemoryRouter(routes, { initialEntries: ['/app/account/security'] });
-    render(<RouterProvider router={router} />);
-    fireEvent.click(document.body);
-    await act(() => router.navigate('/app/settings/members'));
-    await screen.findByRole('heading', { level: 1, name: 'Members' });
-    expect(document.activeElement).toBe(document.body);
-  }
-
-  it('takes focus to the heading of the list once it arrives', async () => {
-    const { answer } = held();
-    await openedByClick();
-
-    answer(json(LIST));
-
-    await screen.findByText('Ìrè Events · 1 active · 1 invited');
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('heading', { level: 1, name: 'Members' }),
-      ),
-    );
-  });
-
-  it('takes focus to the line that says the list did not load', async () => {
-    const { answer } = held();
-    await openedByClick();
-
-    answer(json({}, 500));
-
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByText('We could not load the members. Check your connection and try again.'),
-      ),
-    );
+    expect(sessionStorage.getItem(RETURNED)).toBeNull();
   });
 });
 
 describe('offline (sc-22586)', () => {
-  it('refuses an invitation pressed offline with its own words, keeps the address, and sends nothing on coming back', async () => {
+  it('refuses an invitation pressed offline with its own words, and keeps the address', async () => {
     signedIn();
     let reachable = true;
     const sent = answering({
@@ -2365,54 +1820,778 @@ describe('offline (sc-22586)', () => {
         if (!reachable) throw new TypeError('Failed to fetch');
         return json(LIST);
       },
-      'GET /api/orgs/org_1/roles': () => {
-        if (!reachable) throw new TypeError('Failed to fetch');
-        return json(ROLES);
-      },
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
     });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite somebody' }));
+    fireEvent.click(await page().findByRole('button', { name: 'Invite somebody' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invite somebody' }));
     reachable = false;
     act(() => {
       window.dispatchEvent(new Event('offline'));
     });
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amara.o@gmail.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Email' }), {
+      target: { value: 'amara.o@gmail.com' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
 
     expect(
-      await screen.findByText(
+      await dialog.findByText(
         'We could not send the invitation. Check your connection and try again.',
       ),
     ).toBeDefined();
-    expect(document.querySelector('.offline-band')?.textContent).toMatch(/^Offline · as of /);
-    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('amara.o@gmail.com');
-    expect(
-      (screen.getByRole('button', { name: 'Send invitation' }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect((dialog.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe(
+      'amara.o@gmail.com',
+    );
 
     reachable = true;
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
-
-    await waitFor(() => expect(document.querySelector('.offline-band')).toBeNull());
-    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('amara.o@gmail.com');
+    await act(async () => {});
     expect(sent.filter((one) => one.line === 'POST /api/orgs/org_1/members/invite')).toHaveLength(
       1,
     );
   });
+});
 
-  it('shows no band on a first load that never reached Soirely', async () => {
-    signedIn();
-    answering({});
+describe('what the claim says when it is refused (sc-34200, sc-6640)', () => {
+  it('loads the claim again when another Administrator’s started first', async () => {
+    let started = false;
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: started ? claimed(false) : banner() }),
+      [`POST ${CLAIM_PATH}`]: () => {
+        started = true;
+        return problem('owner_claim_open');
+      },
+    });
     open();
 
-    await screen.findByText('We could not load the members. Check your connection and try again.');
-    act(() => {
-      window.dispatchEvent(new Event('offline'));
-    });
+    fireEvent.click(await page().findByRole('button', { name: 'Become the owner' }));
 
-    expect(document.querySelector('.offline-band')).toBeNull();
+    expect(await page().findByText(/^Bisi is becoming the owner\./)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page().getByRole('button', { name: 'Stop this claim' })).toBeDefined();
+  });
+
+  it('says so when the claim ended before the stop arrived', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(false) }),
+      [`POST ${CLAIM_PATH}/stop`]: () => problem('owner_claim_ended'),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Stop this claim' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Stop the claim',
+      }),
+    );
+
+    expect(
+      await page().findByText('This claim has already ended, so there was nothing to stop.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says so when the claim ended before the withdrawal arrived', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true, true) }),
+      [`POST ${CLAIM_PATH}/withdraw`]: () => problem('owner_claim_ended'),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Withdraw my claim' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }),
+    );
+
+    expect(await page().findByText('This claim has already ended.')).toBeDefined();
+  });
+
+  it('says only the claimant can withdraw, when the API refuses it', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true, true) }),
+      [`POST ${CLAIM_PATH}/withdraw`]: () => problem('forbidden', 403),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Withdraw my claim' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Withdraw' }),
+    );
+
+    expect(
+      await page().findByText('Only the person who started this claim can withdraw it.'),
+    ).toBeDefined();
+  });
+
+  it('keeps the ask open and says so when the withdrawal fails', async () => {
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: claimed(true, true) }),
+      [`POST ${CLAIM_PATH}/withdraw`]: () => problem('internal', 500),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Withdraw my claim' }));
+    const ask = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(ask.getByRole('button', { name: 'Withdraw' }));
+
+    expect(await ask.findByText('That did not work. Please try again.')).toBeDefined();
+    expect(page().getByText('Record found')).toBeDefined();
+  });
+});
+
+describe('requests to get back in on Members (sc-30189)', () => {
+  const asker = (id: string, name: string) =>
+    member({
+      id: `m_${id}`,
+      user: { id: `u_${id}`, name, email: `${id}@ire.events` },
+      role: { id: 'role_5', seededAs: 'member', name: null },
+      channel: 'invitation',
+      self: false,
+    });
+  const RECOVERY_LIST = {
+    ...WAITING,
+    members: [...WAITING.members, asker('kofi', 'Kofi Mensah'), asker('priya', 'Priya Shah')],
+  };
+  const request = (id: string, name: string, more: Record<string, unknown> = {}) => ({
+    id: `rq_${id}`,
+    userId: `u_${id}`,
+    name,
+    email: `${id}@ire.events`,
+    provedPhone: true,
+    own: false,
+    organisations: ['Ìrè Events'],
+    organisationIds: ['org_1'],
+    askedAt: '2026-11-03T12:05:00+00:00',
+    asked: 'Tuesday 3 Nov at 13:05 WAT',
+    expiresAt: '2026-11-10T12:05:00+00:00',
+    expires: 'Tuesday 10 Nov at 13:05 WAT',
+    ...more,
+  });
+  const KOFI = request('kofi', 'Kofi Mensah');
+  const PRIYA = request('priya', 'Priya Shah', {
+    provedPhone: false,
+    askedAt: '2026-11-04T08:40:00+00:00',
+  });
+  const ELSEWHERE = request('tunde', 'Tunde Bello', { organisationIds: ['org_2'] });
+  const reads = (requests: unknown[] = [KOFI, PRIYA, ELSEWHERE]) => ({
+    'GET /api/orgs/org_1/members': () => json(RECOVERY_LIST),
+    'GET /api/orgs/org_1/roles': () => json(ROLES),
+    'GET /api/auth/recovery-requests': () => json({ requests }),
+  });
+  const requestOf = (name: string) =>
+    within(page().getByRole('article', { name: new RegExp(`^${name}`) }));
+  const answerOf = async (name: string, action: string) =>
+    within(await page().findByRole('article', { name: new RegExp(`^${name}`) })).getByRole(
+      'button',
+      { name: action },
+    );
+  const cardSays = () => document.querySelector<HTMLElement>('.members-desk .desk-said-lines');
+
+  it('lists this organisation’s requests above Waiting, counts them on the card, and steps to the oldest', async () => {
+    signedIn();
+    answering(reads());
+    open();
+
+    expect(await page().findByText('4 people · 3 waiting')).toBeDefined();
+    expect(page().getByText('2 to get back in · 1 to join')).toBeDefined();
+    expect(
+      page()
+        .getAllByRole('heading')
+        .map((one) => one.textContent),
+    ).toEqual(['Members', 'Requests to get back in', 'Waiting', 'People', 'Invitations']);
+    expect(
+      page()
+        .getAllByRole('article')
+        .map((one) => one.id),
+    ).toEqual(['request-rq_kofi', 'request-rq_priya']);
+    expect(page().queryByText('Tunde Bello')).toBeNull();
+
+    const kofi = requestOf('Kofi Mensah');
+    expect(kofi.getByText('Waiting for an answer')).toBeDefined();
+    expect(
+      kofi.getByText('Asked to turn off two-factor · Proved with codes to their email and phone'),
+    ).toBeDefined();
+    expect(kofi.getByText('kofi@ire.events')).toBeDefined();
+    expect(
+      kofi.getByText(/^Asked Tuesday, Nov 3 at \d\d:\d\d · ends Tuesday, Nov 10 at \d\d:\d\d/),
+    ).toBeDefined();
+    expect(
+      requestOf('Priya Shah').getByText(
+        'Asked to turn off two-factor · Proved with a code to their email (no verified phone)',
+      ),
+    ).toBeDefined();
+    expect(
+      page().getByText(
+        'Only owners and admins see this. A request leaves it once somebody answers or it ends.',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(page().getByRole('button', { name: 'Answer Kofi Mensah' }));
+
+    const lit = document.getElementById('request-rq_kofi');
+    await waitFor(() => expect(document.activeElement).toBe(lit));
+    expect(lit?.classList.contains('is-on')).toBe(true);
+  });
+
+  it('approves only once confirmed, says so on the card, and steps on to the next request', async () => {
+    signedIn();
+    const sent = answering({
+      ...reads(),
+      'POST /api/auth/recovery-requests/rq_kofi/approve': done,
+    });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Approve'));
+    const ask = within(
+      await screen.findByRole('alertdialog', {
+        name: 'Approve, and turn off Kofi Mensah’s two-factor?',
+      }),
+    );
+    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual([
+      'Cancel',
+      'Turn off two-factor',
+    ]);
+    expect(sent.some((one) => one.line.endsWith('/approve'))).toBe(false);
+
+    fireEvent.click(ask.getByRole('button', { name: 'Turn off two-factor' }));
+
+    expect(await page().findByText('Kofi Mensah’s two-factor is off.')).toBeDefined();
+    expect(
+      page().getByText('They’re emailed now, and every session they had has ended.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(page().queryByRole('article', { name: /^Kofi Mensah/ })).toBeNull();
+    expect(page().getByRole('button', { name: 'Answer Priya Shah' })).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(cardSays()));
+  });
+
+  it('turns a request down, and Keep the request goes back to Turn down with nothing sent', async () => {
+    signedIn();
+    const sent = answering({
+      ...reads(),
+      'POST /api/auth/recovery-requests/rq_kofi/turn-down': done,
+    });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Turn down'));
+    const asked = await screen.findByRole('alertdialog', {
+      name: 'Turn down Kofi Mensah’s request?',
+    });
+    fireEvent.click(within(asked).getByRole('button', { name: 'Keep the request' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        requestOf('Kofi Mensah').getByRole('button', { name: 'Turn down' }),
+      ),
+    );
+    expect(sent.some((one) => one.line.endsWith('/turn-down'))).toBe(false);
+
+    fireEvent.click(requestOf('Kofi Mensah').getByRole('button', { name: 'Turn down' }));
+    const again = await screen.findByRole('alertdialog', {
+      name: 'Turn down Kofi Mensah’s request?',
+    });
+    fireEvent.click(within(again).getByRole('button', { name: 'Turn down the request' }));
+
+    expect(await page().findByText('Kofi Mensah’s request is turned down.')).toBeDefined();
+    expect(page().getByText('Two-factor stays on for them, and they’re emailed.')).toBeDefined();
+  });
+
+  it.each([
+    ['closed', () => problem('recovery_request_closed', 409)],
+    ['no longer theirs', () => problem('not_found', 404)],
+  ])('says a request %s has already been answered, with Close alone', async (_, refusal) => {
+    signedIn();
+    answering({ ...reads(), 'POST /api/auth/recovery-requests/rq_kofi/approve': refusal });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Approve'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Turn off two-factor',
+      }),
+    );
+
+    expect(
+      await screen.findByText('This request has already been answered, or it has ended.'),
+    ).toBeDefined();
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual(['Close']);
+    fireEvent.click(ask.getByRole('button', { name: 'Close' }));
+
+    expect(page().queryByRole('article', { name: /^Kofi Mensah/ })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById('request-rq_priya')),
+    );
+  });
+
+  it('closes on the last request’s Close with the focus on the card’s words', async () => {
+    signedIn();
+    answering({
+      ...reads([KOFI]),
+      'POST /api/auth/recovery-requests/rq_kofi/approve': () =>
+        problem('recovery_request_closed', 409),
+    });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Approve'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Turn off two-factor',
+      }),
+    );
+    await screen.findByText('This request has already been answered, or it has ended.');
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Close' }));
+
+    expect(page().queryByRole('article')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(cardSays()));
+  });
+
+  it('waits out Escape while the answer is sending', async () => {
+    signedIn();
+    let reply: (answer: Response) => void = () => undefined;
+    answering({
+      ...reads(),
+      'POST /api/auth/recovery-requests/rq_kofi/approve': () =>
+        new Promise<Response>((resolve) => {
+          reply = resolve;
+        }),
+    });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Approve'));
+    const ask = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(ask.getByRole('button', { name: 'Turn off two-factor' }));
+    expect(await ask.findByText('Sending your answer…')).toBeDefined();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    reply(done());
+    expect(await page().findByText('Kofi Mensah’s two-factor is off.')).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each([
+    ['no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 5xx', () => problem('server_error', 500)],
+  ])('keeps the confirm open on %s, and its verb tries again', async (_, failure) => {
+    signedIn();
+    let fails = true;
+    answering({
+      ...reads(),
+      'POST /api/auth/recovery-requests/rq_kofi/approve': () => (fails ? failure() : done()),
+    });
+    open();
+
+    fireEvent.click(await answerOf('Kofi Mensah', 'Approve'));
+    const ask = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(ask.getByRole('button', { name: 'Turn off two-factor' }));
+
+    expect(await ask.findByText('That did not work. Try again in a moment.')).toBeDefined();
+    fails = false;
+    fireEvent.click(ask.getByRole('button', { name: 'Turn off two-factor' }));
+
+    expect(await page().findByText('Kofi Mensah’s two-factor is off.')).toBeDefined();
+  });
+
+  it('shows your own request with who has to answer it, and never counts or steps to it', async () => {
+    signedIn();
+    answering(
+      reads([
+        request('folake', 'Folake Adeyemi', {
+          own: true,
+          organisations: ['Ìrè Events', 'Ìrè Weddings'],
+        }),
+      ]),
+    );
+    open();
+
+    expect(await page().findByText('Folake Adeyemi (you)')).toBeDefined();
+    expect(
+      page().getByText(
+        'This is your own request. Somebody else in Ìrè Events and Ìrè Weddings has to answer it.',
+      ),
+    ).toBeDefined();
+    expect(
+      page().getByText('Asked to turn off two-factor · Proved with codes to your email and phone'),
+    ).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(page().getByText('4 people · 1 waiting')).toBeDefined();
+    expect(page().getByRole('button', { name: 'Answer Ada Okeke' })).toBeDefined();
+  });
+
+  it('writes its dates in the page’s language', async () => {
+    signedIn();
+    answering(reads());
+    open();
+    await page().findByRole('article', { name: /^Kofi Mensah/ });
+
+    await act(() => setLanguage('fr'));
+
+    expect(await requestOf('Kofi Mensah').findByText(/mardi 3 nov/)).toBeDefined();
+    await act(() => setLanguage(null));
+  });
+
+  it('leaves nothing of the list once none waits', async () => {
+    signedIn();
+    answering(reads([]));
+    open();
+
+    expect(await page().findByText('4 people · 1 waiting')).toBeDefined();
+    expect(page().queryByText('Requests to get back in')).toBeNull();
+  });
+
+  it('takes a removed member’s request off the list', async () => {
+    signedIn();
+    answering({ ...reads(), 'DELETE /api/orgs/org_1/members/m_kofi': done });
+    open();
+
+    await openPerson('Kofi Mensah');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    const ask = within(
+      await screen
+        .findByRole('button', { name: 'Remove' })
+        .then(() =>
+          screen.getByRole('alertdialog', { name: 'Remove Kofi Mensah from Ìrè Events?' }),
+        ),
+    );
+    fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
+
+    expect(await page().findByText('Kofi Mensah was removed')).toBeDefined();
+    expect(page().queryByRole('article', { name: /^Kofi Mensah/ })).toBeNull();
+    expect(page().getByRole('button', { name: 'Answer Priya Shah' })).toBeDefined();
+  });
+
+  it('shows Members’ failed state when the requests do not load, and Try again loads both', async () => {
+    signedIn();
+    let fails = true;
+    const sent = answering({
+      ...reads(),
+      'GET /api/auth/recovery-requests': () => {
+        if (fails) throw new TypeError('Failed to fetch');
+        return json({ requests: [KOFI] });
+      },
+    });
+    open();
+
+    expect(await page().findByText('We could not load the members.')).toBeDefined();
+    fails = false;
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+
+    expect(await page().findByRole('article', { name: /^Kofi Mensah/ })).toBeDefined();
+    expect(sent.filter((one) => one.line === 'GET /api/auth/recovery-requests')).toHaveLength(2);
+  });
+
+  it('never asks for requests for a viewer who cannot manage members', async () => {
+    signedIn(
+      membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['members.read', 'events.read'] }),
+    );
+    const sent = answering(reads());
+    open();
+
+    expect(await page().findByText('4 people')).toBeDefined();
+    expect(page().queryByText('Requests to get back in')).toBeNull();
+    expect(sent.some((one) => one.line === 'GET /api/auth/recovery-requests')).toBe(false);
+  });
+});
+
+describe('People a page at a time (sc-49170)', () => {
+  const crowd = Array.from({ length: 52 }, (_, at) =>
+    member({
+      id: `m_${at}`,
+      user: { id: `u_${at}`, name: `Guest ${String(at).padStart(2, '0')}`, email: null },
+      role: ADMIN,
+      self: false,
+    }),
+  );
+  const CROWD = { ...LIST, members: [member({}), ...crowd] };
+
+  it('shows 50, says how many of the whole, and Show more adds the rest with focus on the first added', async () => {
+    signedIn();
+    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(CROWD) });
+    open();
+
+    expect(await page().findByText('Showing 50 of 53')).toBeDefined();
+    expect(page().getByText('53 people')).toBeDefined();
+    expect(page().queryByRole('button', { name: /^Guest 49/ })).toBeNull();
+
+    fireEvent.click(page().getByRole('button', { name: 'Show more' }));
+
+    const added = await page().findByRole('button', { name: /^Guest 49/ });
+    await waitFor(() => expect(document.activeElement).toBe(added));
+    expect(page().getByRole('button', { name: /^Guest 51/ })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(page().queryByText(/^Showing/)).toBeNull();
+  });
+
+  it('keeps the rows when a page fails, says so, and Show more tries again', async () => {
+    signedIn();
+    let reads = 0;
+    let fails = true;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => {
+        reads += 1;
+        if (reads > 1 && fails) throw new TypeError('Failed to fetch');
+        return json(CROWD);
+      },
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Show more' }));
+
+    expect((await page().findByRole('alert')).textContent).toContain(
+      'More people did not load. Check your connection and try again.',
+    );
+    expect(page().getByRole('button', { name: /^Guest 48/ })).toBeDefined();
+    expect(page().queryByText('We could not load the members.')).toBeNull();
+
+    fails = false;
+    fireEvent.click(page().getByRole('button', { name: 'Show more' }));
+
+    expect(await page().findByRole('button', { name: /^Guest 51/ })).toBeDefined();
+    expect(page().queryByRole('alert')).toBeNull();
+  });
+
+  it('starts a change of option from its first page, whatever Show more had shown before', async () => {
+    signedIn();
+    const FORMER = member({
+      id: 'm_gone',
+      user: { id: 'u_gone', name: 'Zara Gone', email: null },
+      role: ADMIN,
+      self: false,
+      status: 'left_or_removed',
+      former: 'removed',
+    });
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json({ ...CROWD, members: [...CROWD.members, FORMER] }),
+    });
+    const showMore = async () => {
+      fireEvent.click(await page().findByRole('button', { name: 'Show more' }));
+      return (await page().findByRole('button', { name: /^Guest 51/ })).closest('ul');
+    };
+    open();
+
+    await showMore();
+    fireEvent.click(page().getByRole('button', { name: 'All · 53' }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Invited/ }));
+    fireEvent.click(page().getByRole('button', { name: /^Invited/ }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^All/ }));
+
+    expect(await page().findByText('Showing 50 of 53')).toBeDefined();
+    expect(page().queryByRole('button', { name: /^Guest 51/ })).toBeNull();
+
+    const people = await showMore();
+    fireEvent.click(page().getByRole('button', { name: 'All · 53' }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Former/ }));
+
+    expect(await page().findByText('Zara Gone')).toBeDefined();
+    expect(page().getByText('Zara Gone').closest('ul')).not.toBe(people);
+    expect(String(vi.mocked(globalThis.fetch).mock.calls.at(-1)?.[0])).toMatch(
+      /\/members\?show=former$/,
+    );
+  });
+});
+
+describe('the Members title from 961 px (sc-61150)', () => {
+  it('stays whole, the bell going under it when both do not fit', () => {
+    const MEMBERS_CSS = stylesheet(import.meta.dirname, 'members.css');
+
+    expect(cssRule('.members-desk .desk-top', MEMBERS_CSS)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.members-desk .desk-title', MEMBERS_CSS)).toContain('min-width: auto;');
+  });
+});
+
+describe('the Members title holding focus while Try again loads (sc-119000)', () => {
+  it('is left to the global :focus-visible ring, which no rule of its own hides', () => {
+    const PARTS_CSS = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+
+    expect(cssRule(':focus-visible')).toContain('outline: 2px solid var(--colorAccent);');
+    expect(PARTS_CSS).not.toMatch(/\.desk-title:focus\b/u);
+  });
+});
+
+describe('handing over a departing member’s events (sc-614)', () => {
+  const LED = {
+    events: [
+      { id: 'evt_naming', title: 'Naming' },
+      { id: 'evt_owambe', title: 'Owambe' },
+    ],
+  };
+
+  it('asks who takes what they lead before removing, sends the choice, and says who leads them now', async () => {
+    signedIn();
+    let list: unknown = listWith(ACTIVE_BISI);
+    let answer: (response: Response) => void = () => {};
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(list),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+      'GET /api/orgs/org_1/members/m_bisi/work': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+      'DELETE /api/orgs/org_1/members/m_bisi': () => {
+        list = listWith(member({ ...ACTIVE_BISI, status: 'left_or_removed', former: 'removed' }));
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    expect((await page().findByRole('status')).textContent).toBe(
+      'Checking what Bisi Adeyemi leads…',
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    answer(json(LED));
+    const ask = within(
+      await screen
+        .findByText('Bisi Adeyemi leads 2 events. Hand them to:')
+        .then(() => screen.getByRole('alertdialog')),
+    );
+    expect(ask.getByRole('button', { name: 'Hand them to: Folake Adeyemi · you' })).toBeDefined();
+    expect(ask.getByRole('list', { name: 'What will move, 2 events' }).textContent).toBe(
+      'NamingOwambe',
+    );
+    fireEvent.click(ask.getByRole('button', { name: 'Remove' }));
+
+    expect(await page().findByText('Bisi Adeyemi was removed')).toBeDefined();
+    expect(
+      page().getByText(
+        'Their 2 events are now led by you. They are listed under Former, with everything they did kept.',
+      ),
+    ).toBeDefined();
+    expect(sent.find((one) => one.line === 'DELETE /api/orgs/org_1/members/m_bisi')?.body).toEqual({
+      handTo: 'm_folake',
+    });
+  });
+
+  it('opens the failed Ask with only its way back when the work list does not load, and Try again checks on the row (sc-120407)', async () => {
+    signedIn();
+    let fails = true;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () =>
+        fails ? new Response(null, { status: 500 }) : json(LED),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
+    const failed = within(await screen.findByRole('alertdialog'));
+    expect(failed.getByRole('alert').textContent).toBe(
+      'What Bisi Adeyemi leads did not load. Nothing was changed.',
+    );
+    expect(failed.getAllByRole('button').map((one) => one.textContent)).toEqual([
+      'Try again',
+      'Keep Bisi',
+    ]);
+    fails = false;
+    fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
+  });
+
+  it('says Hand over now is checking what a suspended member leads, as the other checks do (sc-120407)', async () => {
+    signedIn();
+    let reads = 0;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => {
+        reads += 1;
+        return reads === 1
+          ? json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] })
+          : new Promise<Response>(() => {});
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(await page().findByRole('heading', { name: 'Leads 1 event' })).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Hand over now' }));
+
+    expect((await page().findByRole('status')).textContent).toBe(
+      'Checking what Bisi Adeyemi leads…',
+    );
+  });
+
+  it('lists what a suspended member leads, and Hand over now moves it while they stay suspended', async () => {
+    signedIn();
+    let led: unknown = { events: [{ id: 'evt_owambe', title: 'Owambe' }] };
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => json(led),
+      'POST /api/orgs/org_1/members/m_bisi/handover': () => {
+        led = { events: [] };
+        return done();
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(await page().findByRole('heading', { name: 'Leads 1 event' })).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Hand over now' }));
+    const ask = within(
+      await screen
+        .findByText('Bisi Adeyemi leads 1 event. Hand it to:')
+        .then(() => screen.getByRole('alertdialog', { name: 'Hand over Bisi Adeyemi’s event?' })),
+    );
+    expect(ask.getByText('Restoring Bisi Adeyemi won’t give it back.')).toBeDefined();
+    fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
+
+    expect(await page().findByText('Their 1 event is now led by you.')).toBeDefined();
+    await waitFor(() =>
+      expect(page().queryByRole('heading', { name: 'Leads 1 event' })).toBeNull(),
+    );
+    expect(
+      sent.find((one) => one.line === 'POST /api/orgs/org_1/members/m_bisi/handover')?.body,
+    ).toEqual({ handTo: 'm_folake' });
+  });
+});
+
+describe('the first person opened at a desk keeps the focus on their row (sc-128630)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function atDesk(): void {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(width >= 96rem)',
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+  }
+
+  async function openRow(name: string) {
+    const row = await page().findByRole('button', { name: new RegExp(`^${name}`) });
+    row.focus();
+    fireEvent.click(row);
+    await page().findByRole('heading', { level: 2, name });
+    return () => page().getByRole('button', { name: new RegExp(`^${name}`) });
+  }
+
+  it('focuses the row on the first open, and keeps it there on the next', async () => {
+    atDesk();
+    signedIn();
+    answering(READS);
+    open();
+
+    const bisi = await openRow('Bisi Adeyemi');
+    await waitFor(() => expect(document.activeElement).toBe(bisi()));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+
+    const folake = await openRow('Folake Adeyemi');
+    await waitFor(() => expect(document.activeElement).toBe(folake()));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
   });
 });

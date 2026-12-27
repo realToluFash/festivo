@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { currentLocale } from '../i18n/index.ts';
 import { offField } from '../offField.ts';
+import { codeChoice } from '../phoneProblem.ts';
 import { FieldError } from './FieldError.tsx';
 
 /** The code and the number side by side, as Verify phone draws them; only countries that can be dialled. */
@@ -16,6 +17,8 @@ export function PhoneEntry({
   help,
   inputRef,
   countryRef,
+  closed = false,
+  onCarryOn,
   onCountry,
   onNumber,
 }: {
@@ -27,6 +30,10 @@ export function PhoneEntry({
   help: string;
   inputRef?: RefObject<HTMLInputElement | null>;
   countryRef?: RefObject<HTMLSelectElement | null>;
+  /** No code can reach the number: the refusal takes the help line's place until it is edited (sc-201615). */
+  closed?: boolean;
+  /** Carry on without it, under that refusal. */
+  onCarryOn?: (() => void) | undefined;
   onCountry: (code: string) => void;
   onNumber: (typed: string) => void;
 }) {
@@ -38,7 +45,7 @@ export function PhoneEntry({
   );
 
   return (
-    <>
+    <div className="field">
       <div className="phone-entry">
         <div className="field phone-country">
           <label htmlFor="phone-country">{t('verifyPhone.countryLabel')}</label>
@@ -53,7 +60,7 @@ export function PhoneEntry({
             <option value="" disabled hidden />
             {countries.map(({ code, name }) => (
               <option key={code} value={code}>
-                {`${callingCode(code) ?? ''} ${name}`}
+                {codeChoice(code, name)}
               </option>
             ))}
           </select>
@@ -70,7 +77,9 @@ export function PhoneEntry({
             value={number}
             {...offField(disabled)}
             aria-invalid={error != null}
-            aria-describedby={error == null ? 'phone-help' : 'phone-error phone-help'}
+            aria-describedby={
+              error == null ? 'phone-help' : closed ? 'phone-error' : 'phone-error phone-help'
+            }
             onChange={(event) => onNumber(event.target.value)}
           />
         </div>
@@ -78,9 +87,16 @@ export function PhoneEntry({
 
       {error != null && <FieldError id="phone-error" message={error} />}
 
-      <p className="field-help" id="phone-help">
-        {help}
-      </p>
-    </>
+      {!closed && (
+        <p className="field-help" id="phone-help">
+          {help}
+        </p>
+      )}
+      {closed && onCarryOn != null && (
+        <button className="link-button phone-carry-on" type="button" onClick={onCarryOn}>
+          {t('verifyPhone.carryOnWithout')}
+        </button>
+      )}
+    </div>
   );
 }

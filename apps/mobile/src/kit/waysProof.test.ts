@@ -8,10 +8,13 @@ import {
   keptOnceCodeAsked,
   keptProof,
   keptProofRanOut,
+  pressAfterLimit,
   provingRefusal,
+  refusalFocusTo,
   signedInWith,
   transferSentKept,
   tripRefused,
+  tripStartsOver,
   unlinkProofLapsed,
 } from './waysProof.ts';
 
@@ -43,6 +46,24 @@ describe('proving it is you, from Security', () => {
     expect(codeBeforeTrip('password', false)).toBe(false);
   });
 
+  it('starts a spent trip over, so the next press opens Google or Apple and asks no code first (sc-22601)', () => {
+    expect(tripStartsOver('google', true)).toEqual({
+      returned: null,
+      kept: null,
+      signedIn: null,
+      codeAsked: false,
+    });
+    expect(tripStartsOver('apple', false).codeAsked).toBe(false);
+    expect(tripStartsOver('password', true).codeAsked).toBe(true);
+  });
+
+  it('keeps the code step after a sign-out limit, re-sending the held proof and making the trip again only once it lapsed (sc-22601)', () => {
+    expect(pressAfterLimit('held-proof', true)).toEqual({ resend: 'held-proof' });
+    expect(pressAfterLimit('held-proof', false)).toEqual({ resend: 'held-proof' });
+    expect(pressAfterLimit(null, true)).toBe('startOver');
+    expect(pressAfterLimit(null, false)).toBe('startOverAndTrip');
+  });
+
   it('says a refused provider proof on the screen, not on a password field it does not show', () => {
     expect(provingRefusal(refusal('invalid_credentials', 401), t, 'Google', 'en')).toEqual({
       field: 'failed',
@@ -55,6 +76,25 @@ describe('proving it is you, from Security', () => {
     expect(provingRefusal(refusal('two_factor_code_invalid', 422), t, 'Apple', 'en').field).toBe(
       'code',
     );
+  });
+
+  it('carries when too many tries lift, so Sign out everywhere else can hold its button off until then (sc-22601)', () => {
+    const problem = {
+      type: 'https://soirely.com/errors/too_many_attempts',
+      title: 'No.',
+      status: 429,
+    };
+    const limited = new ApiError(
+      problem,
+      new Response(JSON.stringify(problem), { status: 429, headers: { 'Retry-After': '120' } }),
+    );
+    const said = provingRefusal(limited, t, 'Google', 'en');
+
+    expect(said.field).toBe('failed');
+    expect(said.until).toBeInstanceOf(Date);
+    expect(
+      provingRefusal(refusal('two_factor_code_invalid', 422), t, 'Google', 'en'),
+    ).not.toHaveProperty('until');
   });
 
   it('keeps the provider’s sign-in across a wrong code, and makes the trip again only when the trip was refused', () => {
@@ -145,5 +185,19 @@ describe('step two after Google or Apple (sc-2197)', () => {
     expect(unlinkProofLapsed(refusal('proof_required', 403))).toBe(true);
     expect(unlinkProofLapsed(refusal('last_sign_in_method', 409))).toBe(false);
     expect(unlinkProofLapsed(new Error('offline'))).toBe(false);
+  });
+});
+
+describe('refusalFocusTo', () => {
+  const password = { name: 'Your password' };
+  const code = { name: 'Code' };
+
+  it('leaves focus in the field that holds it, even when the refusal names the other one', () => {
+    expect(refusalFocusTo(password, code)).toBeNull();
+    expect(refusalFocusTo(password, password)).toBeNull();
+  });
+
+  it('takes focus to the field the refusal names when no field holds it', () => {
+    expect(refusalFocusTo(password, null)).toBe(password);
   });
 });

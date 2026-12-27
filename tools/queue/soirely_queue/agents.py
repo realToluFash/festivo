@@ -11,17 +11,22 @@ import sys
 import time
 
 from . import checkout, machine, permissions, runner, store, update
+from .runtimes import codex
 
 WAIT_SECONDS = 10 * 60
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 
-def prerequisites(env_file=None):
+def prerequisites(env_file=None, config=None):
+    """`config` is agents.json as read: Codex is needed only where a role runs on it."""
     env_file = env_file or machine.env_file()
     missing = []
     for tool in ("claude", "gh", "git", "docker"):
         if not shutil.which(tool):
             missing.append(f"{tool} is not installed")
+    if config and machine.uses_codex(config) and not shutil.which("codex"):
+        missing.append("codex is not installed, and a role's runtime is codex: "
+                       "npm install -g @openai/codex")
     if shutil.which("gh") and subprocess.run(["gh", "auth", "status"], capture_output=True) \
             .returncode:
         missing.append("gh is not signed in: gh auth login")
@@ -47,10 +52,14 @@ def compose_project(path):
     return None
 
 
-def role_stacks():
-    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table."""
-    found = re.search(r"export const STACKS = \{([^}]*)\}",
-                      (REPO / "scripts" / "dev-env.mjs").read_text())
+def role_stacks(repo=REPO):
+    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table, in `repo`.
+    The installed sq lives under .git, where REPO is not the repository, so a worker passes
+    its own checkout; one with no such script has no stack."""
+    script = pathlib.Path(repo) / "scripts" / "dev-env.mjs"
+    if not script.exists():
+        return []
+    found = re.search(r"export const STACKS = \{([^}]*)\}", script.read_text())
     return re.findall(r"^\s*([a-z0-9]+):", found.group(1), re.MULTILINE) if found else []
 
 
@@ -153,7 +162,13 @@ def setup(home, platform, say=print, ask=input, workspace=None):
         config["claudeVersion"] = runner.installed_claude()
         machine.save(config)
         say(f"Pinned claude {config['claudeVersion']}; a different version is reported.")
-    missing = prerequisites()
+    if machine.uses_codex(config) and not config.get("codexVersion"):
+        version = codex.installed()
+        if version:
+            config["codexVersion"] = version
+            machine.save(config)
+            say(f"Pinned codex {version}; a different version is reported.")
+    missing = prerequisites(config=config)
     for line in missing:
         say(f"missing: {line}")
     if missing:
@@ -203,26 +218,61 @@ def up(db, home, platform, say=print, only=None):
     update.check(db, home, time.time(), say, force=True)
     platform.install(home / "sq" / "sq", machine.env_file(), sys.executable)
     names = [r for r in (only or ready) if r in ready]
-    runner.set_started(db, names, True)
     store.set_meta(db, "paused", None)
-    for role in names:
-        note = machine.price_note(role, ready[role]["model"], config)
-        if note:
-            say(f"note: {note}")
-    start_stacks(config, names, say)
+    start_roles(db, config, ready, names, say)
     platform.enable()
     say(f"started {', '.join(names) or 'no role'}; the first tick is within a minute")
     return 1 if only and set(only) - set(names) else 0
 
 
-def start(db, home, platform, names, say=print):
-    listed = list(machine.load().get("roles") or {})
-    unlisted = [name for name in names if name not in listed]
-    if unlisted:
-        say(f"error: {', '.join(unlisted)} not in {machine.path()}, so not started here; "
+def start_roles(db, config, ready, names, say):
+    runner.set_started(db, names, True)
+    for role in names:
+        note = machine.price_note(role, ready[role]["model"], config)
+        if note:
+            say(f"note: {note}")
+    start_stacks(config, names, say)
+
+
+def unlisted(config, names, say):
+    missing = [name for name in names if name not in (config.get("roles") or {})]
+    if missing:
+        say(f"error: {', '.join(missing)} not in {machine.path()}, so not started here; "
             "which roles a machine runs is the owner's choice")
+    return missing
+
+
+def start(db, home, platform, names, say=print):
+    if unlisted(machine.load(), names, say):
         return 1
     return up(db, home, platform, say, only=names or None)
+
+
+def start_here(db, platform, names, say=print, load=machine.load):
+    """`sq web`'s start: the roles and their stacks, with the manager left as it is. The page
+    is served by the manager's own unit, which installing it again may restart under it, and
+    a paused machine stays paused until it is resumed."""
+    config = load()
+    if unlisted(config, names, say):
+        return 1
+    errors, refused, ready = machine.check(config)
+    for error in errors:
+        say(f"error: {error}")
+    for role in [name for name in names if name in refused]:
+        say(f"error: {role} is refused here: {refused[role]}")
+    if errors or set(names) - set(ready):
+        return 1
+    start_roles(db, config, ready, names, say)
+    started = f"started {', '.join(names)}"
+    if runner.paused(db):
+        say(f"{started}; it ticks once this machine is resumed")
+    elif (store.get_meta(db, "shared_view") or {}).get("paused"):
+        say(f"{started}; it ticks once every machine is resumed")
+    elif not platform.timer_active():
+        say(f"{started}; the manager is not running here: just agents up")
+    else:
+        say(f"{started}; the first tick is within a minute")
+    return 0
 
 
 def stop(db, names, say=print):

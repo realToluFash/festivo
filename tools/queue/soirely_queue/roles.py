@@ -2,7 +2,7 @@
 
 import re
 
-DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4"}
+DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4", "dev5": "dev5"}
 DEVS = tuple(DEVELOPERS)
 
 TRANSLATION_QUEUE = ["To Do", "Ready For Dev", "Failed Code Review", "In Progress", "Failed QA"]
@@ -15,7 +15,7 @@ BUILD_QUEUE = ["Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"
 PARALLEL = ("pm", "ux", "bm", "cd", "lead")
 # Taken epic by epic: the build, and the stories the product manager grooms for it.
 EPIC_ORDERED = (*BUILD_QUEUE, "To Do", "Backlog")
-TESTERS_LABELS = {"qa": "qa1", "qa2": "qa2", "qa3": "qa3"}
+TESTERS_LABELS = {"qa": "qa1", **{f"qa{n}": f"qa{n}" for n in range(2, 9)}}
 # A story failed and sent back is offered first to the tester who failed it, for this long.
 RETEST_MINUTES = 30
 
@@ -77,10 +77,17 @@ def everything(labels, state):
 
 
 ROLES = {
+    # A Backlog story reaches the product manager once, and it is as rarely quiet as the
+    # designer: it has the designer's `sweepOverdue` (sc-102264).
     "pm": {"skill": "soirely-product-manager", "queue": ["To Do", "Backlog"],
-           "filter": not_translation, "heartbeat": 120, "sweeps": True},
-    "ux": {"skill": "soirely-designer", "queue": ["Needs Design"],
-           "filter": not_translation, "heartbeat": 120, "sweeps": True},
+           "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
+    # A demo-only story's merged demo is its whole build, so its Failed QA is ux's rework,
+    # ahead of new drawing (`work.queued` keeps any other Failed QA story from ux).
+    # The designer is rarely quiet for its heartbeat, so a story left in Needs Design after
+    # its one offer would wait for good: `sweepOverdue` minutes after its last sweep it
+    # sweeps ahead of its comments, busy or not (sc-102245).
+    "ux": {"skill": "soirely-designer", "queue": ["Failed QA", "Needs Design"],
+           "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
     # `background`: the worker runs as `claude --bg`, which has the Artifact tool the design
     # is read with.
     **{role: {"skill": "soirely-developer", "queue": BUILD_QUEUE,
@@ -97,18 +104,47 @@ ROLES = {
     "qa3": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa3",
             "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 2,
             "memoryMax": "8G", "background": True},
+    "qa4": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa4",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 3,
+            "memoryMax": "8G", "background": True},
+    "qa5": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa5",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 4,
+            "memoryMax": "8G", "background": True},
+    "qa6": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa6",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 5,
+            "memoryMax": "8G", "background": True},
+    "qa7": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa7",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 6,
+            "memoryMax": "8G", "background": True},
+    "qa8": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa8",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 7,
+            "memoryMax": "8G", "background": True},
     "lead": {"skill": "soirely-tech-lead", "queue": [], "filter": everything,
              "heartbeat": 30, "reviews": True, "background": True},
     "bm": {"skill": "soirely-business-manager", "queue": ["Backlog"],
            "filter": not_translation, "heartbeat": 720, "sweeps": True},
+    # Ops sweeps as often as it did, and picks from its queue in between: a story it was woken
+    # for once, and left, otherwise never comes back to it. Merges and review threads wake ops
+    # all day, so its heartbeat counts from its last pick or sweep, not from its last run.
     "ops": {"skill": "soirely-ops", "queue": BUILD_QUEUE + ["To Do"],
-            "filter": ops_story, "heartbeat": 360, "sweeps": True, "main": True, "prs": True},
+            "filter": ops_story, "heartbeat": 120, "sweeps": True, "sweepEvery": 360,
+            "heartbeatFrom": "queue",
+            "main": True, "prs": True},
     # The linguist both files tickets and works them: a quiet half hour picks from its queue,
     # and a sweep comes once `sweepEvery` minutes have passed without one.
     "l10n": {"skill": "soirely-linguist", "queue": TRANSLATION_QUEUE, "filter": translation,
              "heartbeat": 30, "sweeps": True, "sweepEvery": 120},
     "cd": {"skill": "soirely-creative", "queue": [], "filter": everything, "heartbeat": 1440,
            "sweeps": True},
+    # Counsel and marketing answer what they are tagged on, and sweep once a day for what
+    # nobody asked: a story about to ship something the law or the launch plan touches.
+    "legal": {"skill": "soirely-legal", "queue": [], "filter": everything, "heartbeat": 1440,
+              "sweeps": True},
+    "mkt": {"skill": "soirely-marketing", "queue": [], "filter": everything,
+            "heartbeat": 1440, "sweeps": True},
+    # The studio renders in a headless browser and cuts video, so it gets a tester's memory.
+    "studio": {"skill": "soirely-studio", "queue": [], "filter": everything,
+               "heartbeat": 1440, "sweeps": True, "memoryMax": "8G"},
 }
 
 QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue"]}
@@ -118,6 +154,10 @@ QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue
 def invoke(role):
     config = ROLES[role]
     return config.get("invoke", f"/{config['skill']}")
+
+
+def skill_file(role):
+    return f".claude/skills/{ROLES[role]['skill']}/SKILL.md"
 
 
 def pool(role, state, labels):
@@ -165,7 +205,7 @@ def author(text):
 
 # Every role that opens pull requests merges its own, once the lead has passed it.
 BUILDERS = DEVS + ("l10n", "ops", "ux")
-TESTERS = ("qa", "qa2", "qa3")
+TESTERS = ("qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8")
 LINGUISTS = ("l10n",)
 
 # The designer builds a story's boards, working, in the dev-only design demos (the app's,
@@ -177,6 +217,13 @@ DEMO = ("apps/mobile/src/demo/", "apps/mobile/app/demo/", "apps/web/src/demo/")
 
 def is_design_branch(branch):
     return (branch or "").startswith(DESIGN_BRANCH)
+
+
+OPS_BRANCH = "ops/"
+
+
+def is_ops_branch(branch):
+    return (branch or "").startswith(OPS_BRANCH)
 
 
 def demo_file(path):
@@ -192,10 +239,21 @@ def needs_ios(story):
             or bool(IOS_NAME.match(story.get("name") or "")))
 
 
-def can_test(role, story, has_ios):
-    """A tester on a machine with no iOS simulator never takes a story that needs one.
-    `has_ios` asks the machine, and is called only for such a story."""
-    return role not in TESTERS or not needs_ios(story) or has_ios()
+NEEDS_XCODE = "needs xcode"
+
+
+def needs_xcode(story):
+    return NEEDS_XCODE in set(story.get("labels") or [])
+
+
+def can_take(role, story, has_ios):
+    """A tester on a machine with no iOS simulator never takes a story that needs one, and a
+    developer there never picks up one whose build needs Xcode from Ready For Dev. A
+    story already claimed stays with whoever holds it. `has_ios` asks the machine, and is
+    called only for such a story."""
+    held = (needs_ios(story) if role in TESTERS
+            else role in DEVS and story.get("state") == "Ready For Dev" and needs_xcode(story))
+    return not held or has_ios()
 
 
 EVERYONE = tuple(ROLES)
@@ -209,17 +267,19 @@ MAY = {
     "claim": DEVS + TESTERS,
     "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "ops"),
     "label": DEVS + TESTERS + LINGUISTS + ("pm", "cd", "ops"),
-    "edit": LINGUISTS + ("pm", "ux", "cd", "bm"),
+    "edit": LINGUISTS + ("pm", "ux", "cd", "bm", "legal", "mkt"),
     "new-story": DEVS + LINGUISTS + ("pm", "cd", "ops"),
     # Whoever files a story makes the epic it needs; a new epic waits for the owner.
     "new-epic": DEVS + LINGUISTS + ("pm", "cd", "ops"),
-    "task": LINGUISTS + ("pm",),
+    # A developer, or ops, ticks the tasks a story is built in: a merge with one left keeps it.
+    "task": DEVS + LINGUISTS + ("pm", "ops"),
     "relate": LINGUISTS + ("pm", "cd"),
     "archive": ("pm",),
     "to-draw": ("ux",),
     "drawn": ("ux",),
     "report": TESTERS,
-    "unclaim": TESTERS,
+    "unclaim": TESTERS + DEVS,
+    "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),
     "pr-reply": DEVS + LINGUISTS + ("lead", "ops", "ux"),
@@ -230,6 +290,9 @@ MAY = {
     "to-qa": DEVS + ("ops",),
     "rerun": DEVS + LINGUISTS + ("ops", "ux"),
 }
+
+# Counsel and marketing record a decision as a dated section, and rewrite nothing.
+DATED_ONLY = ("legal", "mkt")
 
 # The states each role may move a story into, and from. The product manager moves any
 # story anywhere.
@@ -254,10 +317,12 @@ MOVES = {
     "l10n": {"In Progress": ("To Do", "Ready For Dev", "Failed QA", "Failed Code Review",
                              *MERGING),
              "Ready For QA": ("In Progress", *MERGING)},
-    # Only on a story labelled ops. Ready For QA and Done come with the merge.
+    # Only on a story labelled ops. Ready For QA and Done come with the merge. Ops claims
+    # nothing, so a story it built may still be where it was filed when its PR opens.
     "ops": {"In Progress": ("Backlog", "To Do", "Ready For Dev", "Failed QA",
                             "Failed Code Review", "In Review"),
-            "In Review": ("In Progress", "Failed Code Review", "Passed Code Review"),
+            "In Review": ("Backlog", "To Do", "Ready For Dev", "In Progress",
+                          "Failed Code Review", "Passed Code Review"),
             WAITING: ("In Progress", "Ready For Dev")},
 }
 for _developer in DEVS:
@@ -267,13 +332,15 @@ for _tester in TESTERS:
 
 # A role that labels may only touch these labels; the product manager may touch any.
 OWN_LABELS = {**{d: {label} for d, label in DEVELOPERS.items()}, "cd": {"idea"},
-              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", TESTERS_LABELS[t]}
+              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", "device owed",
+                  TESTERS_LABELS[t]}
                  for t in TESTERS},
               "l10n": {"translation"}, "ops": {OPS_LABEL, "needs qa"}}
 
 CATALOGUES = [
     "apps/web/src/i18n/locales/{locale}.json",
     "apps/mobile/src/i18n/locales/{locale}.json",
+    "apps/mobile/locales/{locale}.json",
     "services/api/translations/messages.{locale}.json",
     "services/api/translations/messages+intl-icu.{locale}.json",
     "services/api/translations/errors.{locale}.json",
@@ -328,6 +395,14 @@ def claimant(claim):
 
 
 MANUAL_QA = "manual qa"
+# Off while Soirely has no manual tester (owner, 10 Dec 2026): nothing is kept or planned for
+# a person, and `manual qa` is not added. Set True to turn manual testing back on; a person
+# then owes every story labelled `device owed`.
+MANUAL_TESTING = False
+# Added by a tester to a story that passed with a bullet only a real device can show.
+DEVICE_OWED = "device owed"
+# Set by the product manager on a story whose every AC bullet is in a design demo.
+DEMO_ONLY = "demo only"
 
 
 def is_person(name):
@@ -352,8 +427,12 @@ def owner_of(story, testers):
 
 
 def kept_for_person(story, testers):
-    """A story a person tests, so no agent tester takes it: labelled `manual qa`, owned by
-    a listed tester, or under a person's claim."""
+    """A story a person tests, so no agent tester takes it, while manual testing is on."""
+    return MANUAL_TESTING and held_for_person(story, testers)
+
+
+def held_for_person(story, testers):
+    """Labelled `manual qa`, owned by a listed tester, or under a person's claim."""
     claim = last_claim(story)
     return (MANUAL_QA in set(story.get("labels") or []) or bool(owner_of(story, testers))
             or bool(claim and is_person(claimant(claim))))

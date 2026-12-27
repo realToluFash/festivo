@@ -1,10 +1,12 @@
-import { formattingLocale } from '@soirely/domain';
+import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
-import { type Href, router } from 'expo-router';
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -12,74 +14,134 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TextField } from '../../components/Field.tsx';
-import { useReadOut } from '../../components/ReadOut.tsx';
-import { Text } from '../../components/Text.tsx';
-import { tokens } from '../../theme/tokens.ts';
-import { Cover } from '../../components/Cover.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { SwitchedNotice } from '../OrgSwitcher.tsx';
-import { PhoneTabBar } from '../../components/TodayCover.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
+import { dateLocale } from '../../i18n/index.ts';
+import { tokens } from '../../theme/tokens.ts';
 import {
-  Bell,
-  Fade,
-  Landscape,
-  OrgPill,
-  PHONE_TAB_BAR,
-  PortraitTop,
-  useShell,
-} from '../settings/Frame.tsx';
-import { Pill } from '../settings/parts.tsx';
+  FIGURE_OPENS,
+  type GuestCounts,
+  type Guests,
+  type GuestsTile,
+  GUEST_WORDS as G,
+  eventsOfTile,
+  figureOf,
+  guestCountsOf,
+  rowGuests,
+  sampleGuestsOf,
+  tileNoneOf,
+  withReply,
+} from './GuestCounts.ts';
+import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
+import { Landscape, ListTopEnd, OrgPill, PortraitTop } from '../settings/Frame.tsx';
+import { EventCard } from '../../components/EventCard.tsx';
+import { EventThumb } from '../../components/EventThumb.tsx';
 import {
-  type Anchor,
-  CardSays,
-  HeadCount,
-  Row,
-  RowList,
-  SectionHead,
-  StepButton,
-  SummaryCard,
-  TextAction,
-  anchorUnder,
-} from '../settings/Summary.tsx';
-import { CardPieces, EventCard, EventThumb } from './EventCard.tsx';
-import { EventsFilterMenu, FilterButton } from './EventsFilter.tsx';
+  EventsEmptyTab,
+  EventsFirstRun,
+  EventsSummaryLine,
+  EventsTabs,
+  Said,
+  SaidLine,
+} from '../../components/EventsList.tsx';
+import {
+  type Calendar,
+  EventsFilterMenu,
+  EventsResults,
+  FilterButton,
+  SearchField,
+  SearchRow,
+  useFilterWords,
+} from '../../components/EventsSearch.tsx';
 import {
   type CardStep,
   type Filters,
   type ListState,
-  type ListTab,
   NO_FILTERS,
   PAST_PAGE,
   type Shown,
-  TAB_WORDS,
-  eventHref,
-  filterWord,
-  filtered,
+  emptyTabOf,
   homeOf,
   hostNames,
   howSoon,
   listStart,
-  noMatchLine,
+  pausedFirst,
   resultsOf,
   rowLine,
   rowTag,
-  searching,
+  stateEventsOf,
   summaryLine,
-  tabWidths,
+  withoutTab,
 } from './EventsModel.ts';
-import { CLOCKS, EVENTS, EVENT_OF_KEY, OFFLINE_AS_OF } from './EventsSample.ts';
+import {
+  CLOCKS,
+  DINER,
+  EVENTS,
+  OFFLINE_AS_OF,
+  READER_ZONE,
+  type SampleEvent,
+} from './EventsSample.ts';
+import { liveOneDayClock, seedRunOfShow, stepless } from './LiveOneDay.ts';
+import { KeepsHeight } from './LiveOneDayParts.tsx';
 import { W, say } from './EventsWords.ts';
+import { NewEventScreen } from './NewEvent.tsx';
+import { isNewState } from './NewEventModel.ts';
+import { kindOf, useShell } from '../../components/settingsShell.ts';
+import {
+  type Anchor,
+  anchorUnder,
+  LoadingBlock,
+  Row,
+  RowList,
+  SunkTabs,
+  TextAction,
+} from '../../components/Summary.tsx';
+import { openOnceSettled } from '../menuSettles.ts';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
+import { Notice } from '../../components/Notice.tsx';
+import { EventsFailed } from '../../components/Events.tsx';
+import { ListTop } from '../../components/ListTop.tsx';
+import { sideInsets } from '../../components/bodyEdges.ts';
+import {
+  OfflineBand as ProductOfflineBand,
+  useOfflineBand,
+} from '../../components/OfflineBand.tsx';
+import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
+import { openEvent } from './openEvent.ts';
+import {
+  OfflineAnchoredRows,
+  OfflineBandMeasure,
+  OfflineBandOverlay,
+  useOfflineRowsAnchor,
+  useOfflineScrollInset,
+} from '../../components/OfflineScrollHold.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
+import { useKeysOn, useSearchAtTop } from '../../components/eventsSearchKeyboard.ts';
+import { barAwayForSearch } from '../../kit/eventsSearchKeyboard.ts';
+import { createsIn, readerTakes, readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 const SEARCH_PAUSE_MS = 300;
 const MENU_AFTER_MS = 700;
-const TABS: readonly ListTab[] = ['upcoming', 'drafts', 'past'];
-const CELL_PAD = 12;
-const TRACK_PAD = 3;
-const TAB_GAP = 2;
+const REPLY_AFTER_MS = 2500;
+const REPLYING = 'evt-wed-4';
 
-export function openEvent(id: string, query?: Readonly<Record<string, string>>): void {
-  router.push(eventHref(id, query) as Href);
+const TILE_OF: Partial<Record<ListState, GuestsTile>> = {
+  tileInvited: 'invited',
+  tileReplied: 'replied',
+  tileRepliedNone: 'replied',
+};
+
+type Opens = (id: string, query?: Readonly<Record<string, string>>) => void;
+
+export interface ListFeed {
+  events: readonly SampleEvent[];
+  now: Date;
+  guests: Readonly<Record<string, Guests>>;
+  reads: boolean;
+  creates: boolean;
+  open: Opens;
 }
 
 /** The card's step from the list: the event opens where the step is. */
@@ -98,39 +160,97 @@ export function stepFrom(
 export function EventsList({
   state,
   deleted,
+  wayIn = null,
+  feed = null,
 }: {
   state: ListState | null;
   deleted: string | null;
+  wayIn?: ReactNode;
+  feed?: ListFeed | null;
 }) {
   const shell = useShell();
+  const viewing = feed?.reads ?? readsOnly(state);
+  const open: Opens = feed?.open ?? openEvent;
+  const takes = viewing ? readerTakes : () => true;
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
-  const now = useMemo(() => new Date(CLOCKS.reader), []);
+  const shownLocale = dateLocale();
+  const sampleNow = useMemo(
+    () => (state === 'liveOneDay' ? liveOneDayClock(state) : new Date(CLOCKS.reader)),
+    [state],
+  );
+  const now = feed?.now ?? sampleNow;
   const start = useMemo(() => listStart(state), [state]);
   const [tab, setTab] = useState(start.tab);
   const [typed, setTyped] = useState(start.typed);
   const [searched, setSearched] = useState(start.typed);
   const [filters, setFilters] = useState<Filters>(start.filters);
   const [pastShown, setPastShown] = useState(start.pastShown);
-  const [offline, setOffline] = useState(state === 'offline');
+  const [offlineState, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const reach = useReach();
+  const offline = offlineState || reach?.band != null;
+  const titleRef = useRef<TextHandle>(null);
+
+  // An answered Try again moves focus to the page's title, as the product's band does (sc-22586).
+  useEffect(() => {
+    reach?.onAnswered(() => moveScreenReaderFocus(titleRef.current));
+
+    return () => reach?.onAnswered(null);
+  }, [reach]);
+  const [failed, setFailed] = useState(state === 'failed');
+  const [moreFailed, setMoreFailed] = useState(state === 'pastFailed');
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
-  const first = state === 'first';
+  const searchBox = useRef<ViewInstance>(null);
+  const searchKeysUp = useKeysOn(field);
+  const asks = state === 'firstAsk';
+  const [making, setMaking] = useState(() => (isNewState(state) ? 1 : 0));
+  const [newOpen, setNewOpen] = useState(() => isNewState(state));
+  const newOpener = useRef<ViewInstance>(null);
+  const openNew = () => {
+    setMaking((times) => times + 1);
+    setNewOpen(true);
+  };
+  const loading = state === 'loading';
+  const first = state === 'first' || state === 'eventsFirst' || asks;
   const wide = shell.layout !== 'phone';
-  const events = useMemo(
-    () => (first ? [] : EVENTS.filter((event) => event.id !== deleted)),
-    [first, deleted],
-  );
+  const fed = feed?.events;
+  const events = useMemo(() => {
+    if (fed != null) return fed;
+    if (first) return [];
+    seedRunOfShow(state);
+    const all = stateEventsOf(state, deleted);
+    const emptied = emptyTabOf(state);
+    if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
+
+    return emptied == null ? all : withoutTab(all, emptied, now, locale);
+  }, [fed, first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
+  const [sampled, setSample] = useState(() => sampleGuestsOf(state));
+  const sample = feed?.guests ?? sampled;
+  const [tile, setTile] = useState<GuestsTile | null>(
+    state == null ? null : (TILE_OF[state] ?? null),
+  );
+  const reads = state !== 'noGuestsRead';
+  const guests = useMemo(() => guestCountsOf(events, sample, now), [events, sample, now]);
+  const tileEvents = useMemo(
+    () =>
+      tile == null ? [] : eventsOfTile(tile, homeOf(events, now, locale).upcoming, sample, now),
+    [tile, events, sample, now, locale],
+  );
+  const tileNone = tile == null ? null : tileNoneOf(tile, tileEvents.length, guests.invited);
   const results = useMemo(
     () => (looking ? resultsOf(events, searched, filters, now, locale) : null),
     [looking, events, searched, filters, now, locale],
   );
-  const hosts = useMemo(() => hostNames(EVENTS, locale), [locale]);
-  const word = filterWord(filters, locale);
-
-  useReadOut(results == null ? null : say.count(results.count));
+  const hosts = useMemo(() => hostNames(fed ?? EVENTS, locale), [fed, locale]);
+  const filterWords = useFilterWords(filters, shownLocale);
+  const calendar: Calendar = {
+    today: wallDay(now, READER_ZONE),
+    firstDay: 1,
+    locale: shownLocale,
+  };
 
   useEffect(() => {
     if (typed === searched) return;
@@ -140,78 +260,149 @@ export function EventsList({
   }, [typed, searched]);
 
   useEffect(() => {
-    if (state !== 'filterOpen') return;
-    const wait = setTimeout(() => anchorUnder(filterRef, setMenuAt), MENU_AFTER_MS);
+    if (state !== 'replyLands') return;
+    const wait = setTimeout(() => setSample((was) => withReply(was, REPLYING)), REPLY_AFTER_MS);
 
     return () => clearTimeout(wait);
+  }, [state]);
+
+  useEffect(() => {
+    if (state !== 'filterOpen' && state !== 'manyFiltersOpen') return;
+    return openOnceSettled((then) => anchorUnder(filterRef, then), setMenuAt, MENU_AFTER_MS);
   }, [state]);
 
   const clearSearch = () => {
     setTyped('');
     setSearched('');
   };
+  const guestLine = (event: Shown, inset: number) => {
+    const figures = reads ? rowGuests(event, sample, now) : null;
+
+    return (
+      figures != null && (
+        <GuestLine
+          event={event}
+          coming={figures.coming}
+          notReplied={figures.notReplied}
+          locale={locale}
+          inset={inset}
+          open={open}
+        />
+      )
+    );
+  };
+  const onStep = (event: Shown, step: Extract<CardStep, { kind: 'button' }>) =>
+    feed == null ? stepFrom(event, step, shell.tell) : feed.open(event.id);
   const row = (event: Shown, everyPhase: boolean) => ({
     key: event.id,
     inset: 60,
     row: (
-      <Row
-        title={event.name}
-        line={rowLine(event, locale)}
-        lead={<EventThumb event={event} />}
-        tag={rowTag(event, everyPhase)}
-        value={wide ? (howSoon(event, now) ?? undefined) : undefined}
-        opens
-        onPress={() => openEvent(event.id)}
-        testID={`events.row.${event.id}`}
-      />
+      <View>
+        <Row
+          title={event.name}
+          line={rowLine(event, shownLocale)}
+          lead={<EventThumb event={event} />}
+          tag={rowTag(event, everyPhase)}
+          value={wide ? (howSoon(event, now) ?? undefined) : undefined}
+          opens
+          onPress={() => open(event.id)}
+          testID={`events.row.${event.id}`}
+        />
+        {guestLine(event, 60)}
+      </View>
     ),
   });
 
+  const summary = first || loading || failed ? null : summaryLine(home);
+  const newScreen = making > 0 && (
+    <NewEventScreen
+      key={making}
+      open={newOpen}
+      start={making === 1 && isNewState(state) ? state : null}
+      locale={locale}
+      opener={newOpener}
+      onClose={() => setNewOpen(false)}
+    />
+  );
   const top = (
     <>
       <ListTop
-        summary={first ? null : summaryLine(home)}
-        wide={wide}
-        bell={shell.layout !== 'portrait'}
-        org={shell.layout === 'phone'}
-        onNew={() => shell.tell(say.ownDesign(W.newEvent))}
-        onBell={shell.tell}
+        kind={kindOf(shell.layout)}
+        title={W.events}
+        titleRef={titleRef}
+        pill={<OrgPill />}
+        bell={<ListTopEnd />}
+        primary={
+          asks || !(feed?.creates ?? createsIn(state))
+            ? undefined
+            : {
+                label: W.newEvent,
+                onPress: openNew,
+                testID: 'events.new',
+              }
+        }
+        under={summary != null && <EventsSummaryLine words={summary} />}
       />
+      {wayIn}
+      {!first && !loading && !failed && reads && (
+        <GuestTiles
+          counts={guests}
+          locale={locale}
+          chosen={tile}
+          onTile={(next) => setTile((was) => (was === next ? null : next))}
+        />
+      )}
       <SwitchedNotice />
     </>
   );
 
-  if (first)
+  if (loading)
     return (
       <ListFrame offline={null}>
         {top}
-        <SummaryCard
-          size={wide ? 'wide' : 'page'}
-          height={200}
-          backdrop={
-            <>
-              <Cover shade="side" pieces={[]} />
-              <CardPieces />
-            </>
-          }
-          testID="events.first"
-        >
-          <CardSays text={W.firstRunTitle} size={wide ? 28 : 24} heading />
-          <View style={styles.cardFoot}>
-            <StepButton
-              label={W.firstRunCreate}
-              onPress={() => shell.tell(say.ownDesign(W.firstRunCreate))}
-              testID="events.first.create"
+        <SearchRow
+          offline={false}
+          field={
+            <SearchField
+              typed=""
+              off
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => undefined}
+              onClear={clearSearch}
+              ref={field}
             />
-          </View>
-        </SummaryCard>
-        <RowList
-          items={W.firstRunSteps.map((step, index) => ({
-            key: step,
-            inset: 52,
-            row: <Row title={step} lead={<StepTile n={index + 1} />} />,
-          }))}
+          }
+          filter={
+            <FilterButton
+              ref={filterRef}
+              {...filterWords}
+              wraps={!wide}
+              off
+              open={false}
+              onPress={() => undefined}
+              unseen
+            />
+          }
         />
+        <SunkTabs />
+        <LoadingBlock words={W.loading} />
+      </ListFrame>
+    );
+
+  if (failed)
+    return (
+      <ListFrame offline={null}>
+        {top}
+        <EventsFailed onRetry={() => setFailed(false)} testID="events.failed.retry" />
+      </ListFrame>
+    );
+
+  if (first)
+    return (
+      <ListFrame offline={null} overlay={newScreen}>
+        {top}
+        <EventsFirstRun wide={wide} onCreate={asks ? undefined : openNew} />
       </ListFrame>
     );
 
@@ -222,50 +413,29 @@ export function EventsList({
   const shownMore =
     tab === 'past' ? Math.max(0, Math.min(pastShown, tabEvents.length) - PAST_PAGE) : 0;
 
-  return (
-    <ListFrame
-      offline={offline ? () => setOffline(false) : null}
-      overlay={
-        <EventsFilterMenu
-          at={menuAt}
-          onClose={() => setMenuAt(null)}
-          opener={filterRef}
-          filters={filters}
-          onFilters={setFilters}
-          hosts={hosts}
-          locale={locale}
-        />
-      }
-    >
-      {top}
-      <View style={styles.searchBlock}>
-        <View style={styles.searchRow}>
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
-          <FilterButton
-            ref={filterRef}
-            word={word}
-            off={offline}
-            open={menuAt != null}
-            onPress={() => anchorUnder(filterRef, setMenuAt)}
-          />
-        </View>
-        {offline && (
-          <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
-            {W.searchOffline}
-          </Text>
-        )}
-      </View>
-      {results == null ? (
+  const afterSearch = (
+    <View style={styles.blocks}>
+      {tile != null && results == null ? (
         <>
-          <Segment
+          <View style={styles.tileShown}>
+            <Text size={14} weight="medium" style={[styles.secondary, styles.figures, styles.grow]}>
+              {G.tileShown[tile](tileEvents.length, home.upcoming.length)}
+            </Text>
+            <TextAction
+              label={G.clear}
+              onPress={() => setTile(null)}
+              testID="events.guests.clear"
+            />
+          </View>
+          {tileNone != null ? (
+            <TileNone words={G.tileNone[tileNone]} />
+          ) : (
+            <RowList items={tileEvents.map((event) => row(event, false))} />
+          )}
+        </>
+      ) : results == null ? (
+        <>
+          <EventsTabs
             tab={tab}
             counts={{
               upcoming: home.upcoming.length,
@@ -274,110 +444,248 @@ export function EventsList({
             }}
             onTab={setTab}
           />
+          {tabEvents.length === 0 && <EventsEmptyTab tab={tab} />}
           {card != null && (
-            <EventCard
-              event={card}
-              now={now}
-              locale={locale}
-              wide={wide}
-              onOpen={() => openEvent(card.id)}
-              onStep={(step) => stepFrom(card, step, shell.tell)}
-              testID="events.card"
-            />
+            <ReaderWords reads={viewing}>
+              <View>
+                {stepless(card.phase, card.milestones ?? [], now, card.status === 'ended') ? (
+                  <KeepsHeight
+                    footed={
+                      <EventCard
+                        event={{ ...card, phase: 'finished' }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        takes={takes}
+                        onStep={() => undefined}
+                        testID="events.card.unseen"
+                      />
+                    }
+                  >
+                    {(height) => (
+                      <EventCard
+                        event={{ ...card, milestones: null }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        {...(height != null && { height })}
+                        onOpen={() =>
+                          open(card.id, card.id === DINER.id ? { state: 'liveOneDay' } : undefined)
+                        }
+                        takes={takes}
+                        onStep={(step) => onStep(card, step)}
+                        testID="events.card"
+                      />
+                    )}
+                  </KeepsHeight>
+                ) : (
+                  <EventCard
+                    event={card}
+                    now={now}
+                    locale={shownLocale}
+                    wide={wide}
+                    onOpen={() => open(card.id)}
+                    takes={takes}
+                    onStep={(step) => onStep(card, step)}
+                    testID="events.card"
+                  />
+                )}
+                {guestLine(card, 0)}
+              </View>
+            </ReaderWords>
           )}
           {rows.length > 0 && <RowList items={rows.map((event) => row(event, false))} />}
           {more && (
             <TextAction
               label={W.showMore}
-              onPress={() => setPastShown((shown) => shown + PAST_PAGE)}
+              onPress={() => {
+                setMoreFailed(false);
+                setPastShown((shown) => shown + PAST_PAGE);
+              }}
               testID="events.showMore"
             />
           )}
+          {tab === 'past' && moreFailed && (
+            <Notice tone="broken" mark={tokens.marks.broken.glyph} body={W.moreFailed} announce />
+          )}
           {shownMore > 0 && <Said words={say.moreShown(shownMore)} />}
-          <Text size={14} weight="medium" style={[styles.secondary, styles.figures, styles.said]}>
-            {say.footer(tabEvents.length)}
-          </Text>
+          {tabEvents.length > 0 && <SaidLine words={say.footer(tabEvents.length)} />}
         </>
       ) : (
-        <Results
-          count={results.count}
-          onClearFilters={filtered(filters) ? () => setFilters(NO_FILTERS) : null}
-        >
-          {results.count === 0 ? (
-            <View style={styles.noMatch} testID="events.noMatch">
-              <Text size={18} weight="bold" accessibilityRole="header" style={styles.noMatchTitle}>
-                {W.noMatch}
-              </Text>
-              <Text size={15} weight="medium" style={[styles.secondary, styles.noMatchLine]}>
-                {noMatchLine(searched, filters, locale)}
-              </Text>
-              <View style={styles.noMatchActions}>
-                {searching(searched) && (
-                  <TextAction
-                    label={W.clearSearch}
-                    onPress={clearSearch}
-                    testID="events.noMatch.clearSearch"
-                  />
-                )}
-                {filtered(filters) && (
-                  <TextAction
-                    label={W.clearFilters}
-                    onPress={() => setFilters(NO_FILTERS)}
-                    testID="events.noMatch.clearFilters"
-                  />
-                )}
-              </View>
-            </View>
-          ) : (
-            <View style={styles.groups}>
-              {results.groups.map((group) => (
-                <View key={group.tab}>
-                  <SectionHead
-                    title={TAB_WORDS[group.tab]}
-                    right={<HeadCount text={String(group.events.length)} />}
-                  />
-                  <RowList items={group.events.map((event) => row(event, true))} />
-                </View>
-              ))}
-            </View>
-          )}
-        </Results>
+        <EventsResults
+          typed={searched}
+          filters={filters}
+          groups={results.groups.map((group) => ({
+            tab: group.tab,
+            count: group.events.length,
+            rows: <RowList items={group.events.map((event) => row(event, true))} />,
+          }))}
+          locale={shownLocale}
+          onClearSearch={clearSearch}
+          onClearFilters={() => setFilters(NO_FILTERS)}
+        />
       )}
+    </View>
+  );
+
+  return (
+    <ListFrame
+      offline={offlineState ? () => setOffline(false) : null}
+      held
+      typing={
+        barAwayForSearch(Platform.OS, shell.layout === 'phone', searchKeysUp) ? searchBox : null
+      }
+      typed={typed}
+      rows={afterSearch}
+      overlay={
+        <>
+          <EventsFilterMenu
+            at={menuAt}
+            onAt={setMenuAt}
+            opener={filterRef}
+            filters={filters}
+            onFilters={setFilters}
+            hosts={hosts}
+            calendar={calendar}
+          />
+          {newScreen}
+        </>
+      }
+    >
+      {top}
+      <SearchRow
+        offline={offline}
+        withBand
+        field={
+          <View ref={searchBox} style={shell.layout === 'phone' && styles.searchBox}>
+            <SearchField
+              typed={typed}
+              off={offline}
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              ref={field}
+            />
+          </View>
+        }
+        filter={
+          <FilterButton
+            ref={filterRef}
+            {...filterWords}
+            wraps={!wide}
+            off={offline}
+            open={menuAt != null}
+            onPress={() => anchorUnder(filterRef, setMenuAt)}
+          />
+        }
+      />
     </ListFrame>
   );
 }
 
 /** The list in its frame: the tab bar on the phone, the capsule upright, the app's sidebar on its side. */
-function ListFrame({
+export function ListFrame({
   offline,
+  held = false,
+  typing = null,
+  typed = '',
+  rows,
   overlay,
   children,
 }: {
   offline: (() => void) | null;
+  /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
+  held?: boolean;
+  /** Search, while an Android phone's keyboard is up for it: the bottom navigation hides and the field goes to the top of the list (sc-201410). */
+  typing?: RefObject<ViewInstance | null> | null;
+  typed?: string;
+  rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
-  const band = offline != null && <OfflineBand onRetry={offline} />;
+  const reach = useReach();
+  const reaching = reach != null && held;
+  const list = useRef<ScrollViewInstance>(null);
+  const rest = useSearchAtTop(list, typing, typed);
+  const at = useSampleOfflineTime(OFFLINE_AS_OF);
+  const stale =
+    offline != null
+      ? { at, retry: offline, unanswered: 0 }
+      : reaching && reach.band != null
+        ? { ...reach.band, retry: reach.tryAgain }
+        : null;
+  const offlineBand = useOfflineBand(stale, true);
+  const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
+  const bandExpected = stale != null;
+  const anchor = useOfflineRowsAnchor(scrollInset.inset);
+  const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
+  const bandLayout = useMemo(
+    () => ({ expected: bandExpected, drawn: bandDrawn }),
+    [bandExpected, bandDrawn],
+  );
+  const band = reaching ? (
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
+  ) : (
+    offlineBand.band
+  );
+  const content = (
+    <OfflineBandMeasure.Provider value={bandLayout}>
+      {rows === undefined ? (
+        children
+      ) : (
+        <>
+          <View collapsable={false} style={styles.blocks}>
+            {children}
+          </View>
+          <OfflineAnchoredRows
+            inset={reaching ? scrollInset.inset : undefined}
+            onLayout={reaching ? anchor.onRowsLayout : undefined}
+          >
+            {rows}
+          </OfflineAnchoredRows>
+        </>
+      )}
+    </OfflineBandMeasure.Provider>
+  );
+  const scroll = {
+    maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
+    onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
+    onScroll: reaching ? anchor.onScroll : undefined,
+    scrollEventThrottle: 16,
+    refreshControl: reaching ? (
+      <RefreshControl refreshing={reach.refreshing} onRefresh={reach.refresh} />
+    ) : undefined,
+  };
 
   if (shell.layout === 'landscape')
     return (
-      <Landscape
-        column={null}
-        at="Events"
-        onEvent={(key) => openEvent(EVENT_OF_KEY[key])}
-        overlay={overlay}
-      >
-        {band}
-        <ScrollView
-          style={styles.grow}
-          contentContainerStyle={styles.pane}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+      <Landscape column={null} at="Events" overlay={overlay}>
+        {!reaching && band}
+        <View style={styles.grow}>
+          {reaching && band}
+          <ScrollView
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.pane,
+              LIST_EDGES.tabletLandscape,
+              reaching && {
+                paddingTop: LIST_EDGES.tabletLandscape.paddingTop + scrollInset.inset,
+                minHeight: anchor.minHeight,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
       </Landscape>
     );
 
@@ -387,31 +695,43 @@ function ListFrame({
   return (
     <View style={styles.page}>
       {phone ? <View style={{ height: insets.top }} /> : <PortraitTop at="Events" />}
-      {band}
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={[
-          styles.blocks,
-          phone
-            ? {
-                paddingTop: tokens.spaceXxs,
-                paddingHorizontal: tokens.spaceXxl,
-                paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
-              }
-            : {
-                paddingTop: 26,
-                paddingHorizontal: tokens.space5xl,
-                paddingBottom: insets.bottom + tokens.space6xl * 2,
+      {!reaching && band}
+      <View style={styles.grow}>
+        {reaching && band}
+        <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
+          <ScrollView
+            ref={list}
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.blocks,
+              phone
+                ? [LIST_EDGES.phone, { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 }]
+                : [
+                    LIST_EDGES.tabletPortrait,
+                    { paddingBottom: insets.bottom + tokens.space6xl * 2 },
+                  ],
+              reaching && {
+                paddingTop:
+                  (phone ? LIST_EDGES.phone.paddingTop : LIST_EDGES.tabletPortrait.paddingTop) +
+                  scrollInset.inset,
+                minHeight: anchor.minHeight,
               },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {children}
-      </ScrollView>
-      {phone && (
+              rest != null && {
+                paddingBottom: rest.covered + tokens.space6xl,
+                minHeight: Math.max(rest.minHeight, anchor.minHeight ?? 0),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
+      </View>
+      {phone && typing == null && (
         <>
-          <Fade />
+          <TabBarFade />
           <PhoneTabBar bottom={foot} onTab={shell.onTab} at="Events" />
         </>
       )}
@@ -420,458 +740,217 @@ function ListFrame({
   );
 }
 
-function ListTop({
-  summary,
-  wide,
-  bell,
-  org,
-  onNew,
-  onBell,
+/** sc-3786: under the event's card or row, beside its link and never inside it, each figure its own link into the event's Guests. */
+function GuestLine({
+  event,
+  coming,
+  notReplied,
+  locale,
+  inset,
+  open,
 }: {
-  summary: string | null;
-  wide: boolean;
-  bell: boolean;
-  org: boolean;
-  onNew: () => void;
-  onBell: (words: string) => void;
+  event: Shown;
+  coming: number;
+  notReplied: number;
+  locale: string;
+  inset: number;
+  open: Opens;
 }) {
   return (
-    <View>
-      {org && (
-        <View style={styles.orgRow}>
-          <OrgPill />
-          <View style={styles.grow} />
-          {bell && <Bell tell={onBell} />}
-        </View>
-      )}
-      <View style={styles.titleRow}>
-        <Text
-          size={wide ? 34 : 30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.grow, titled(wide ? 34 : 30)]}
-        >
-          {W.events}
-        </Text>
-        {wide ? (
-          <Pill
-            label={W.newEvent}
-            glyph="plus"
-            height={tokens.sizeHit}
-            full={false}
-            onPress={onNew}
-            testID="events.new"
-          />
-        ) : (
-          <Pressable
-            onPress={onNew}
-            style={({ pressed }) => [styles.newRound, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={W.newEvent}
-            testID="events.new"
-          >
-            <Glyph name="plus" size={20} ink={tokens.colorInkOnDark} weight={2.6} />
-          </Pressable>
-        )}
-        {bell && !org && <Bell tell={onBell} />}
-      </View>
-      {summary != null && (
-        <Text size={15} weight="medium" style={[styles.secondary, styles.figures, styles.summary]}>
-          {summary}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-function titled(size: number) {
-  return { lineHeight: size * 1.12, letterSpacing: size * -0.02 };
-}
-
-export function SearchField({
-  typed,
-  off,
-  width,
-  onTyped,
-  onSearch,
-  onClear,
-  label = W.search,
-  testID = 'events.search',
-  ref,
-}: {
-  typed: string;
-  off: boolean;
-  width: number | null;
-  onTyped: (typed: string) => void;
-  onSearch: () => void;
-  onClear: () => void;
-  label?: string;
-  testID?: string;
-  ref?: Ref<TextInputInstance>;
-}) {
-  const [focused, setFocused] = useState(false);
-
-  return (
-    <View accessibilityRole="search" style={width == null ? styles.searchPhone : { width }}>
-      <View
-        style={[
-          styles.search,
-          typed !== '' && styles.searchTyped,
-          off && styles.searchOff,
-          focused && styles.searchFocused,
-        ]}
-      >
-        <Glyph
-          name="search"
-          size={18}
-          ink={off ? tokens.colorInkTertiary : tokens.colorInkSecondary}
-          weight={2.2}
-        />
-        <TextField
-          ref={ref}
-          value={typed}
-          editable={!off}
-          placeholder={label}
-          placeholderTextColor={off ? tokens.colorInkTertiary : tokens.colorInkSecondary}
-          onChangeText={onTyped}
-          onSubmitEditing={onSearch}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          returnKeyType="search"
-          autoCorrect={false}
-          autoCapitalize="none"
-          accessibilityLabel={label}
-          style={styles.searchInput}
-          testID={testID}
-        />
-        {typed !== '' && (
-          <Pressable
-            onPress={onClear}
-            style={styles.clear}
-            accessibilityRole="button"
-            accessibilityLabel={W.clearSearch}
-            testID={`${testID}.clear`}
-          >
-            <View style={styles.clearDot}>
-              <Glyph name="x" size={12} ink={tokens.colorInkOnDark} weight={3} />
-            </View>
-          </Pressable>
-        )}
-      </View>
-    </View>
-  );
-}
-
-/** B's segment: the lit tab white with a tick, each with its count. */
-function Segment({
-  tab,
-  counts,
-  onTab,
-}: {
-  tab: ListTab;
-  counts: Record<ListTab, number>;
-  onTab: (tab: ListTab) => void;
-}) {
-  // Yoga neither keeps a tab's min-content width nor shares the rest as CSS does, so the tabs are sized here,
-  // from copies no tab squeezes.
-  const [words, setWords] = useState<Partial<Record<ListTab, number>>>({});
-  const [track, setTrack] = useState<number>();
-  const mins = TABS.map((each) => words[each]);
-  const sized =
-    track != null && mins.every((w) => w != null)
-      ? tabWidths(
-          track - 2 * TRACK_PAD - (TABS.length - 1) * TAB_GAP,
-          mins.map((w) => (w ?? 0) + 2 * CELL_PAD),
-        )
-      : undefined;
-
-  return (
-    <View
-      style={styles.segment}
-      accessibilityRole="tablist"
-      onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
-    >
-      {TABS.map((each, i) => {
-        const on = each === tab;
-        const width = sized?.[i];
-
-        return (
-          <Pressable
-            key={each}
-            onPress={() => onTab(each)}
-            style={[
-              styles.cell,
-              width != null && {
-                flexBasis: width,
-                minWidth: width,
-                maxWidth: width,
-                flexGrow: 0,
-                flexShrink: 0,
-              },
-              on && styles.cellOn,
-            ]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={`${TAB_WORDS[each]}, ${counts[each]}`}
-            testID={`events.tab.${each}`}
-          >
-            <TabWords tab={each} on={on} count={counts[each]} />
-          </Pressable>
-        );
-      })}
-      <View
-        style={styles.tabMeasures}
-        pointerEvents="none"
+    <View style={[styles.line, { marginLeft: inset }]} testID={`events.line.${event.id}`}>
+      <FigureLink
+        words={G.coming(coming, locale)}
+        opens={G.comingOpens(event.name)}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.coming })}
+        testID={`events.line.${event.id}.coming`}
+      />
+      <Text
+        size={14}
+        weight="medium"
+        style={styles.secondary}
+        accessible={false}
         accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+        importantForAccessibility="no"
       >
-        {TABS.map((each) => (
-          <View
-            key={each}
-            style={styles.tabMeasure}
-            onLayout={(event) => {
-              const width = Math.ceil(event.nativeEvent.layout.width);
-              setWords((was) => (was[each] === width ? was : { ...was, [each]: width }));
-            }}
-          >
-            <TabWords tab={each} on={each === tab} count={counts[each]} />
-          </View>
-        ))}
-      </View>
+        ·
+      </Text>
+      <FigureLink
+        words={G.notReplied(notReplied, locale)}
+        opens={G.notRepliedOpens(event.name)}
+        onPress={() => open(event.id, { area: 'guests', filter: FIGURE_OPENS.notReplied })}
+        testID={`events.line.${event.id}.notReplied`}
+      />
     </View>
   );
 }
 
-function TabWords({ tab, on, count }: { tab: ListTab; on: boolean; count: number }) {
-  const ink = on ? tokens.colorAccentText : tokens.colorInkSecondary;
-  const weight = on ? 'semibold' : 'medium';
-
-  return (
-    <View style={styles.tabContent}>
-      {on && <Glyph name="tick" size={14} ink={tokens.colorAccent} weight={2.6} />}
-      <View style={styles.tabWords}>
-        <Text
-          size={14.5}
-          weight={weight}
-          numberOfLines={1}
-          accessible={false}
-          style={{ color: ink }}
-        >
-          {TAB_WORDS[tab]}
-        </Text>
-        <Text size={14.5} weight={weight} accessible={false} style={[{ color: ink }, styles.count]}>
-          {String(count)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function Results({
-  count,
-  onClearFilters,
-  children,
+function FigureLink({
+  words,
+  opens,
+  onPress,
+  testID,
 }: {
-  count: number;
-  onClearFilters: (() => void) | null;
-  children: ReactNode;
+  words: string;
+  opens: string;
+  onPress: () => void;
+  testID: string;
 }) {
   return (
-    <View style={styles.results}>
-      <View style={styles.countRow}>
-        <Text
-          size={16}
-          weight="semibold"
-          style={[styles.grow, styles.figures]}
-          testID="events.count"
-        >
-          {say.count(count)}
-        </Text>
-        {onClearFilters != null && count > 0 && (
-          <TextAction
-            label={W.clearFilters}
-            onPress={onClearFilters}
-            testID="events.clearFilters"
-          />
-        )}
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function Said({ words }: { words: string }) {
-  useReadOut(words);
-
-  return (
-    <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
-      {words}
-    </Text>
-  );
-}
-
-function OfflineBand({ onRetry }: { onRetry: () => void }) {
-  useReadOut(say.offline(OFFLINE_AS_OF));
-
-  return (
-    <View style={styles.band} testID="events.offline">
-      <View style={styles.diamond} />
-      <Text size={14.5} weight="semibold" style={[styles.grow, styles.figures]}>
-        {say.offline(OFFLINE_AS_OF)}
-      </Text>
-      <TextAction label={W.tryAgain} onPress={onRetry} testID="events.offline.retry" />
-    </View>
-  );
-}
-
-function StepTile({ n }: { n: number }) {
-  return (
-    <View
-      style={styles.stepTile}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={`${words}, ${opens}`}
+      style={({ pressed }) => [styles.figureLink, pressed && styles.pressed]}
+      testID={testID}
     >
-      <Text size={16} weight="bold" accessible={false} style={[styles.accent, styles.figures]}>
-        {String(n)}
+      <Text size={14} weight="semibold" style={[styles.accent, styles.figures]}>
+        {words}
+      </Text>
+    </Pressable>
+  );
+}
+
+function GuestTiles({
+  counts,
+  locale,
+  chosen,
+  onTile,
+}: {
+  counts: GuestCounts;
+  locale: string;
+  chosen: GuestsTile | null;
+  onTile: (tile: GuestsTile) => void;
+}) {
+  return (
+    <View style={styles.guests} testID="events.guests">
+      <GuestTile
+        id="invited"
+        name={G.invited}
+        figure={figureOf(counts.invited, locale)}
+        line={G.coming(counts.coming, locale)}
+        on={chosen === 'invited'}
+        onPress={() => onTile('invited')}
+      />
+      <GuestTile
+        id="replied"
+        name={G.replied}
+        figure={figureOf(counts.replied, locale)}
+        line={G.notReplied(counts.notReplied, locale)}
+        on={chosen === 'replied'}
+        onPress={() => onTile('replied')}
+      />
+    </View>
+  );
+}
+
+function GuestTile({
+  id,
+  name,
+  figure,
+  line,
+  on,
+  onPress,
+}: {
+  id: GuestsTile;
+  name: string;
+  figure: string;
+  line: string;
+  on: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.guest, on && styles.guestOn, pressed && styles.pressed]}
+      onPress={onPress}
+      accessibilityRole="togglebutton"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${name}, ${figure}, ${line}, ${G.tileOpens[id]}`}
+      testID={`events.guests.${id}`}
+    >
+      <View style={styles.tileName}>
+        <Text size={14} weight="semibold" style={[styles.secondary, styles.grow]}>
+          {name}
+        </Text>
+        {on && <Glyph name="tick" size={16} ink={tokens.colorAccentText} weight={2.6} />}
+      </View>
+      <Text size={28} weight="bold" style={[styles.figures, styles.guestFigure]}>
+        {figure}
+      </Text>
+      <Text size={14} weight="medium" style={[styles.secondary, styles.figures, styles.said]}>
+        {line}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The product's band (sc-22586) over a sample Stale, its Try again clearing the demo's state and reaching no server. */
+export function OfflineBand({
+  onRetry,
+  at: clock = OFFLINE_AS_OF,
+}: {
+  onRetry: () => void;
+  at?: string;
+}) {
+  const at = useSampleOfflineTime(clock);
+
+  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+}
+
+function useSampleOfflineTime(clock: string) {
+  const [at] = useState(() => {
+    const day = new Date();
+    day.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3)), 0, 0);
+
+    return day;
+  });
+
+  return at;
+}
+
+/** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */
+function TileNone({ words }: { words: { title: string; line: string } }) {
+  return (
+    <View style={styles.none} testID="events.guests.none">
+      <Text size={18} weight="bold" accessibilityRole="header" style={styles.noneTitle}>
+        {words.title}
+      </Text>
+      <Text size={15} weight="medium" style={styles.noneLine}>
+        {words.line}
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  none: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
+  noneTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
+  noneLine: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.45 },
   grow: { flex: 1, minWidth: 0 },
   page: { flex: 1, backgroundColor: tokens.colorCard },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
-  pressed: { opacity: tokens.opacityPressed },
-  blocks: { gap: 18 },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
-  orgRow: { flexDirection: 'row', alignItems: 'center', marginBottom: tokens.spaceSm },
-  titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  summary: { marginTop: tokens.spaceHair, lineHeight: 15 * 1.45 },
-  said: { lineHeight: 14 * 1.45 },
-  newRound: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccent,
-  },
-  searchBlock: { gap: tokens.spaceXs },
-  searchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: tokens.spaceSm,
-    rowGap: tokens.spaceXxs,
-  },
-  searchPhone: { flexGrow: 1, flexBasis: 220 },
-  search: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingLeft: 14,
-    paddingRight: 14,
-    borderWidth: 1.5,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: 14,
-    backgroundColor: tokens.colorCard,
-  },
-  searchTyped: { paddingRight: tokens.spaceHair },
-  searchOff: { borderColor: tokens.colorBorder, backgroundColor: tokens.colorInset },
-  searchFocused: { borderWidth: 2, borderColor: tokens.colorAccent, paddingLeft: 13.5 },
-  searchInput: {
+  blocks: { gap: LIST_GAP },
+  searchBox: { flexDirection: 'row', flexGrow: 1, flexBasis: 220 },
+  pane: { paddingBottom: tokens.space6xl * 2, gap: LIST_GAP },
+  guests: { flexDirection: 'row', gap: tokens.spaceMd },
+  guest: {
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
+    gap: tokens.spaceHair,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
   },
-  clear: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInkTertiary,
-  },
-  segment: {
-    height: tokens.sizeHit,
-    flexDirection: 'row',
-    gap: TAB_GAP,
-    padding: TRACK_PAD,
-    borderRadius: 22,
-    backgroundColor: tokens.colorInsetBorder,
-  },
-  cell: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    height: 38,
-    paddingHorizontal: CELL_PAD,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 19,
-  },
-  cellOn: {
-    backgroundColor: tokens.colorCard,
-    shadowColor: tokens.colorInk,
-    shadowOpacity: 0.12,
-    shadowRadius: 1.5,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  tabContent: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tabMeasures: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
-  tabMeasure: { position: 'absolute', top: 0, left: 0 },
-  count: { opacity: 0.8, fontVariant: ['tabular-nums'] },
-  tabWords: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceXxs },
-  cardFoot: { marginTop: 'auto' },
-  results: { gap: 18 },
-  countRow: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-  },
-  groups: { gap: tokens.spaceMd },
-  noMatch: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
-  noMatchTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
-  noMatchLine: { lineHeight: 15 * 1.45 },
-  noMatchActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space3xl },
-  band: {
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXxl,
-    backgroundColor: tokens.colorNeutralFill,
-  },
-  diamond: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-    backgroundColor: tokens.colorInkSecondary,
-    transform: [{ rotate: '45deg' }],
-  },
-  stepTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccentTint,
-  },
+  guestOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  guestFigure: { lineHeight: 28 * 1.15 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: tokens.spaceXs },
+  figureLink: { minHeight: 44, justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  tileShown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  said: { lineHeight: 14 * 1.45 },
 });

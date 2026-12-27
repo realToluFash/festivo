@@ -1,29 +1,34 @@
 import { ApiError, type Membership } from '@soirely/api-client';
 import {
   ORGANISATION_FIELDS,
-  ORGANISATION_NAME_MAXIMUM,
   type OrganisationField,
   countryChoices,
   heldCurrencyLabel,
   keptBackBy,
   languageChoices,
   organisationChanges,
-  organisationProblem,
   roleName,
   timezoneLabel,
 } from '@soirely/domain';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { type TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { usePhoneWidth } from '../../../phoneWidth.ts';
 import { CompanyDomainsCard } from './CompanyDomainsCard.tsx';
+import { GeneralDesk } from './GeneralDesk.tsx';
+import {
+  checkBeforeSending,
+  languageName,
+  languageNameInSentence,
+  rereadOrganisation,
+} from './organisationDetails.ts';
 import { OwnershipCard } from './OwnershipCard.tsx';
-import { RecoveryRequestsCard } from './RecoveryRequestsCard.tsx';
 import { RequestLinkCard } from './RequestLinkCard.tsx';
-import { SettingsSections } from '../../../components/SettingsSections.tsx';
+import { SECURITY, securityOn } from './signInRulesDesk.ts';
 import { currentLocale } from '../../../i18n/index.ts';
 import { focusWhereSent, offField } from '../../../offField.ts';
 import { useOffline } from '../../../offline.ts';
@@ -31,6 +36,7 @@ import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { can, replaceOrganisation, useSession } from '../../../session.ts';
 import { useStepFocus } from '../../../stepFocus.ts';
 import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { usePickerZoneCity } from '../../../zoneCities.ts';
 
 type Field = OrganisationField;
 type Errors = Partial<Record<Field, string>>;
@@ -43,13 +49,19 @@ type Status =
 
 type Refusal = 'refused' | 'refusedByRule';
 
+/** At a desk, the desk page; in a phone's browser, sc-13348's page as it was (sc-30191). */
 export function General() {
+  return usePhoneWidth() ? <PhoneGeneral /> : <GeneralDesk />;
+}
+
+function PhoneGeneral() {
   const { t } = useTranslation();
   const session = useSession();
   const organisation = session.organisation;
   const [refusedIn, setRefusedIn] = useState<{ id: string; refusal: Refusal } | null>(null);
   const [refusal, arriveAtRefusal] = useStepFocus<HTMLDivElement>();
   const title = useRef<HTMLHeadingElement>(null);
+  const { layers, covered, setHost } = useDeskLayers();
   const organisationId = organisation?.id;
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -79,53 +91,53 @@ export function General() {
   const refused = refusedIn?.id === organisation.id ? refusedIn.refusal : null;
 
   return (
-    <div className="settings settings-wide settings-general">
-      <SettingsSections />
-      {refreshing && <Refreshing />}
-      <div className="settings-heading">
-        <h1 ref={title} tabIndex={-1}>
-          {t('orgGeneral.title')}
-        </h1>
-        <p className="settings-organisation">{organisation.name}</p>
-        <p>{t('orgGeneral.intro')}</p>
-      </div>
-
-      <RecoveryRequestsCard />
-
-      {refused != null && (
-        <div className="notice notice-broken" ref={refusal} tabIndex={-1}>
-          <span className="mark mark-broken" aria-hidden="true">
-            ✕
-          </span>
-          <p>{t(`orgGeneral.${refused}`)}</p>
+    <LayersContext value={layers}>
+      <div className="settings settings-wide settings-general" inert={covered}>
+        {refreshing && <Refreshing />}
+        <div className="settings-heading">
+          <h1 ref={title} tabIndex={-1}>
+            {t('orgGeneral.title')}
+          </h1>
+          <p className="settings-organisation">{organisation.name}</p>
+          <p>{t('orgGeneral.intro')}</p>
         </div>
-      )}
 
-      <section className="card settings-card" aria-labelledby="organisation-title">
-        <h2 id="organisation-title">{t('orgGeneral.section')}</h2>
-        {can(session, 'organisation.manage') && refused == null ? (
-          <Editable
-            key={organisation.id}
-            organisation={organisation}
-            onRefused={(why) => {
-              setRefusedIn({ id: organisation.id, refusal: why });
-              arriveAtRefusal();
-            }}
-          />
-        ) : (
-          <ReadOnly organisation={organisation} />
+        {refused != null && (
+          <div className="notice notice-broken" ref={refusal} tabIndex={-1}>
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <p>{t(`orgGeneral.${refused}`)}</p>
+          </div>
         )}
-      </section>
 
-      {can(session, 'members.manage') && (
-        <div className="settings-pair">
-          <CompanyDomainsCard key={organisation.id} organisation={organisation} />
-          <RequestLinkCard key={organisation.id} organisation={organisation} />
-        </div>
-      )}
+        <section className="card settings-card" aria-labelledby="organisation-title">
+          <h2 id="organisation-title">{t('orgGeneral.section')}</h2>
+          {can(session, 'organisation.manage') && refused == null ? (
+            <Editable
+              key={organisation.id}
+              organisation={organisation}
+              onRefused={(why) => {
+                setRefusedIn({ id: organisation.id, refusal: why });
+                arriveAtRefusal();
+              }}
+            />
+          ) : (
+            <ReadOnly organisation={organisation} />
+          )}
+        </section>
 
-      <OwnershipCard key={organisation.id} organisation={organisation} />
-    </div>
+        {can(session, 'members.manage') && (
+          <div className="settings-pair">
+            <CompanyDomainsCard key={`domains:${organisation.id}`} organisation={organisation} />
+            <RequestLinkCard key={`link:${organisation.id}`} organisation={organisation} />
+          </div>
+        )}
+
+        <OwnershipCard key={`ownership:${organisation.id}`} organisation={organisation} />
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
@@ -154,7 +166,11 @@ function Editable({
     () => currencyChoices(organisation.currency, values.currency, locale, t),
     [organisation.currency, values.currency, locale, t],
   );
-  const timezones = useMemo(() => timeZoneChoices(organisation.timezone), [organisation.timezone]);
+  const zoneCity = usePickerZoneCity();
+  const timezones = useMemo(
+    () => timeZoneChoices([organisation.timezone], zoneCity),
+    [organisation.timezone, zoneCity],
+  );
 
   const busy = status.kind === 'saving';
 
@@ -247,7 +263,6 @@ function Editable({
           error={errors.name}
           busy={busy}
           autoComplete="organization"
-          maxLength={ORGANISATION_NAME_MAXIMUM}
           onChange={change}
         />
         <Choice
@@ -315,6 +330,7 @@ function Editable({
 
 /** The controls are absent, not disabled: a control that refuses reads as broken (sc-66). */
 function ReadOnly({ organisation }: { organisation: Membership }) {
+  const zoneCity = usePickerZoneCity();
   const { t } = useTranslation();
   const locale = currentLocale();
   const country = countryChoices(locale).find(
@@ -346,7 +362,7 @@ function ReadOnly({ organisation }: { organisation: Membership }) {
         </div>
         <div>
           <dt>{t('orgGeneral.timezone')}</dt>
-          <dd>{timezoneLabel(organisation.timezone)}</dd>
+          <dd>{timezoneLabel(organisation.timezone, zoneCity(organisation.timezone))}</dd>
         </div>
       </dl>
       <DefaultsNote />
@@ -384,31 +400,16 @@ function WhyReadOnly({ organisation }: { organisation: Membership }) {
         )}
       </p>
       <p className="notice-action">
-        <Link className="link-button" to="/app/account/security">
+        <Link
+          className="link-button"
+          to={SECURITY}
+          state={securityOn(rule === 'linking' ? 'link' : 'turnOn')}
+        >
           {t(rule === 'linking' ? 'signInRules.unlinkedLink' : 'signInRules.gateTurnOn')}
         </Link>
       </p>
     </div>
   ));
-}
-
-/** In the reader's language alone, as a row names it. */
-function languageName(t: TFunction, code: string): string {
-  return t(`languageNames.${code}`, { defaultValue: code });
-}
-
-/** Mid-sentence, where es, fr and pt write a language's name in lowercase. */
-function languageNameInSentence(t: TFunction, code: string): string {
-  return t(`languageNamesInSentence.${code}`, { defaultValue: code });
-}
-
-/** The page's load, and the reread after a refusal: the session catches up so every other screen does too. */
-async function rereadOrganisation(
-  id: string,
-  watch: <T>(load: Promise<T>) => Promise<T> = (load) => load,
-): Promise<void> {
-  const fresh = (await watch(api.organisations())).find((membership) => membership.id === id);
-  if (fresh != null) replaceOrganisation(fresh);
 }
 
 function DefaultsNote() {
@@ -432,7 +433,6 @@ function Text({
   busy,
   type = 'text',
   autoComplete,
-  maxLength,
   onChange,
 }: {
   field: Field;
@@ -442,7 +442,6 @@ function Text({
   busy: boolean;
   type?: 'text' | 'email';
   autoComplete: string;
-  maxLength?: number;
   onChange: (field: Field, value: string) => void;
 }) {
   const id = `organisation-${field}`;
@@ -451,7 +450,6 @@ function Text({
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
-        maxLength={maxLength}
         className={error == null ? 'input' : 'input input-wrong'}
         id={id}
         type={type}
@@ -541,15 +539,4 @@ function FieldError({ id, message }: { id: string; message: string }) {
 function focusFirst(errors: Errors, focus: (id: string) => void): void {
   const first = ORGANISATION_FIELDS.find((field) => errors[field] != null);
   if (first != null) focus(`organisation-${first}`);
-}
-
-function checkBeforeSending(values: Record<Field, string>, t: (key: string) => string): Errors {
-  const errors: Errors = {};
-
-  for (const field of ORGANISATION_FIELDS) {
-    const problem = organisationProblem(field, values[field]);
-    if (problem != null) errors[field] = t(`orgGeneral.${problem}`);
-  }
-
-  return errors;
 }

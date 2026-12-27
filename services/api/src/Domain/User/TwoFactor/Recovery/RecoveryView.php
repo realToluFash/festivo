@@ -67,8 +67,12 @@ final readonly class RecoveryView
         ];
     }
 
-    /** @return array<string, mixed> one request on the approver's card */
-    public function request(TwoFactorRecovery $recovery, User $approver): array
+    /**
+     * @param list<Organisation> $shownIn named by id, since two organisations can share a name (sc-30894)
+     *
+     * @return array<string, mixed> one request on the approver's card
+     */
+    public function request(TwoFactorRecovery $recovery, User $approver, array $shownIn): array
     {
         $user = $recovery->getUser();
         $own = $user->getId()->equals($approver->getId());
@@ -76,11 +80,13 @@ final readonly class RecoveryView
 
         return [
             'id' => $recovery->getId()->toRfc4122(),
+            'userId' => $user->getId()->toRfc4122(),
             'name' => $user->getName(),
             'email' => $recovery->getEmailAddress()->getAddress(),
             'provedPhone' => null !== $recovery->getPhoneNumber(),
             'own' => $own,
             'organisations' => self::names($shared),
+            'organisationIds' => Vec\map($shownIn, static fn (Organisation $organisation): string => $organisation->getId()->toRfc4122()),
             ...$this->times($recovery, $approver),
         ];
     }
@@ -96,7 +102,7 @@ final readonly class RecoveryView
     /** @return array{askedAt: ?string, asked: ?string, expiresAt: ?string, expires: ?string} */
     private function times(TwoFactorRecovery $recovery, User $reader): array
     {
-        $locale = $this->userMailer->shownLocaleFor($reader);
+        $locale = $this->userMailer->formattingLocaleFor($reader);
         $written = fn (?DateTimeImmutable $at): ?string => null === $at ? null : $this->userMailer->deadline($at, $reader, $locale);
 
         return [

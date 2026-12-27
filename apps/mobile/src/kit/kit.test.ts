@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { tokens } from '../theme/tokens.ts';
+import { schemes, tokens, withScheme } from '../theme/tokens.ts';
 import {
   codeProps,
-  FIELD_DEFAULTS,
+  drawnAgain,
+  drawnHolding,
+  fieldDefaults,
   fieldName,
   type FieldText,
   fieldText,
@@ -13,13 +18,14 @@ import {
   nextPin,
   nextStrayed,
   passwordProps,
+  refusedHint,
+  refusedName,
   type Typing,
   valueHanded,
 } from './fields.ts';
 import {
   barFits,
   coveredBy,
-  fieldKeptInSight,
   groupInWindow,
   heightFromFocus,
   keyboardInWindow,
@@ -28,6 +34,8 @@ import {
   settledAnswer,
   keysOver,
   liftNeeded,
+  settleLifts,
+  liftUnderFocus,
   listRoom,
   notesGiveWay,
   offsetAboveKeyboard,
@@ -41,8 +49,8 @@ import {
   shortWhileTyping,
   shownAboveKeys,
   shownEnd,
-  titleScrollsWhileTyping,
 } from './keyboard.ts';
+import { contrast, mixed, rgbOf } from './scrim.ts';
 
 describe('the keyboard lifts the card once', () => {
   it('on iOS, by the scroll view alone', () => {
@@ -114,10 +122,14 @@ describe('the field typed in stays in sight above a group lifted under it (sc-11
     expect(offset).toBeLessThan(offsetAboveKeyboard(card));
   });
 
-  it('lifts the whole group when it fits under the focused field', () => {
+  it('lifts the whole group when it fits under the focused field, only ever taking the scroll back up (sc-35488)', () => {
     const tall = { ...card, keyboardTop: 900 };
+    const lift = offsetAboveKeyboard({ ...tall, focusY: current });
+    const under = { contentY: card.contentY, focusY: current };
 
-    expect(offsetAboveKeyboard({ ...tall, focusY: current })).toBe(offsetAboveKeyboard(tall));
+    expect(lift).toBe(offsetAboveKeyboard(tall));
+    expect(liftUnderFocus(lift, { ...under, offset: 300 })).toBe(lift);
+    expect(liftUnderFocus(lift, { ...under, offset: 0 })).toBe('stays');
   });
 
   it('keeps the group top when the focused field sits inside the group', () => {
@@ -136,6 +148,27 @@ describe('the field typed in stays in sight above a group lifted under it (sc-11
     const check = { shown: 400, group: { y: 150, height: 300 }, scrollTop: 100, margin: 16 };
 
     expect(liftNeeded({ ...check, focusTop: 120 })).toBe(true);
+  });
+});
+
+describe('a bar leaving the keys for the scroll settles the lifts made for less room (sc-35488)', () => {
+  it('lowers the scroll to the most any group needs', () => {
+    expect(settleLifts([120, 'stays', 80], 300)).toBe(120);
+    expect(settleLifts(['stays', 'stays'], 300)).toBe(0);
+  });
+
+  it('leaves the scroll when one group cannot be measured', () => {
+    expect(settleLifts([120, null], 300)).toBeNull();
+    expect(settleLifts([null, null], 300)).toBeNull();
+  });
+
+  it('leaves the scroll when no group can vouch for the focused field', () => {
+    expect(settleLifts([], 300)).toBeNull();
+  });
+
+  it('never raises the scroll', () => {
+    expect(settleLifts([400], 300)).toBeNull();
+    expect(settleLifts([300], 300)).toBeNull();
   });
 });
 
@@ -397,8 +430,8 @@ describe("change password's notes give way while the keys are up (sc-28122)", ()
   });
 });
 
-describe("a list's search moves beside its title on an iPhone on its side (sc-10118)", () => {
-  const onItsSide = { os: 'ios', phone: true, width: 667, height: 375 };
+describe("a list's search moves beside its title on a phone on its side (sc-10118, sc-35256)", () => {
+  const onItsSide = { phone: true, width: 667, height: 375 };
 
   it('on its side', () => {
     expect(searchBesideTitle(onItsSide)).toBe(true);
@@ -408,8 +441,8 @@ describe("a list's search moves beside its title on an iPhone on its side (sc-10
     expect(searchBesideTitle({ ...onItsSide, width: 375, height: 667 })).toBe(false);
   });
 
-  it('not on an Android phone', () => {
-    expect(searchBesideTitle({ ...onItsSide, os: 'android' })).toBe(false);
+  it('on an Android phone too', () => {
+    expect(searchBesideTitle({ ...onItsSide, width: 640, height: 360 })).toBe(true);
   });
 
   it('not on an iPad', () => {
@@ -442,57 +475,6 @@ describe('a short Android phone gives up the help line and back row while typing
   });
 });
 
-describe('an iPhone on its side scrolls the sheet title with its body while typing', () => {
-  const sideways = { os: 'ios', phone: true, width: 844, height: 390, keysUp: true };
-
-  it('on its side with the keys up', () => {
-    expect(titleScrollsWhileTyping(sideways)).toBe(true);
-  });
-
-  it('never in portrait', () => {
-    expect(titleScrollsWhileTyping({ ...sideways, width: 390, height: 844 })).toBe(false);
-  });
-
-  it('never with the keys down', () => {
-    expect(titleScrollsWhileTyping({ ...sideways, keysUp: false })).toBe(false);
-  });
-
-  it('never on a tablet', () => {
-    expect(titleScrollsWhileTyping({ ...sideways, phone: false })).toBe(false);
-  });
-
-  it('never on an Android phone', () => {
-    expect(titleScrollsWhileTyping({ ...sideways, os: 'android' })).toBe(false);
-  });
-});
-
-describe('a sheet keeps its field in sight while typing, and on an iPhone on its side with the keys down (sc-9442)', () => {
-  const sideways = { os: 'ios', phone: true, width: 667, height: 375, keysUp: true };
-
-  it('with the keys up', () => {
-    expect(fieldKeptInSight({ ...sideways, width: 375, height: 667 })).toBe(true);
-    expect(fieldKeptInSight({ ...sideways, os: 'android', width: 360, height: 640 })).toBe(true);
-  });
-
-  it('on an iPhone on its side with the keys down', () => {
-    expect(fieldKeptInSight({ ...sideways, keysUp: false })).toBe(true);
-  });
-
-  it('not with the keys down upright', () => {
-    expect(fieldKeptInSight({ ...sideways, width: 375, height: 667, keysUp: false })).toBe(false);
-  });
-
-  it('not with the keys down on an iPad', () => {
-    expect(
-      fieldKeptInSight({ ...sideways, phone: false, width: 1180, height: 820, keysUp: false }),
-    ).toBe(false);
-  });
-
-  it('not with the keys down on an Android phone on its side', () => {
-    expect(fieldKeptInSight({ ...sideways, os: 'android', keysUp: false })).toBe(false);
-  });
-});
-
 describe('an iPhone on its side rests the sheet body at its top once the keys go down (sc-9442)', () => {
   // An SE on its side, keys down: a 170 body under the fixed title; the 40 intro, the 16 gap, then the 76 name field, or a 40 notice and a 16 gap before it.
   const body = { scrollTop: 0, keyboardTop: 170, margin: 16 };
@@ -516,30 +498,55 @@ describe('an iPhone on its side rests the sheet body at its top once the keys go
 });
 
 describe('every field carries the caret colour', () => {
-  it('in the defaults, the password field and the code field', () => {
-    for (const props of [
-      FIELD_DEFAULTS,
-      passwordProps(false),
-      passwordProps(true),
-      codeProps(false),
-      codeProps(true),
-    ]) {
+  const everyField = (os: string) => [
+    fieldDefaults(os),
+    passwordProps(os, false),
+    passwordProps(os, true),
+    codeProps(os, false, false),
+    codeProps(os, true, false),
+  ];
+
+  it('in the defaults, the password field and the code field, on both platforms', () => {
+    for (const props of [...everyField('ios'), ...everyField('android')]) {
       expect(props.cursorColor).toBe(tokens.colorInk);
-      expect(props.selectionColor).toBe(tokens.colorInk);
+      expect(props.selectionHandleColor).toBe(tokens.colorInk);
       expect(props.autoCorrect).toBe(false);
       expect(props.spellCheck).toBe(false);
+      expect(props.disableFullscreenUI).toBe(true);
+    }
+  });
+
+  it('selects in ink on iOS, which draws its own tint from it', () => {
+    for (const props of everyField('ios')) expect(props.selectionColor).toBe(tokens.colorInk);
+  });
+
+  it('highlights a selection on Android in ink at 25%, never solid (sc-80268)', () => {
+    for (const props of everyField('android'))
+      expect(props.selectionColor).toBe(`${tokens.colorInk}40`);
+  });
+
+  it('keeps selected text at 4.5:1 over the Android highlight, in every scheme', () => {
+    for (const name of Object.keys(schemes)) {
+      const look = withScheme(name);
+      const alpha = Number.parseInt(fieldDefaults('android').selectionColor.slice(7), 16) / 255;
+
+      for (const fill of [look.colorCard, look.colorInset]) {
+        const highlight = mixed(rgbOf(fill), rgbOf(look.colorInk), alpha);
+
+        expect(contrast(look.colorInk, highlight), name).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });
 
 describe('the password field reveals', () => {
   it('hides by default and shows on request', () => {
-    expect(passwordProps(false).secureTextEntry).toBe(true);
-    expect(passwordProps(true).secureTextEntry).toBe(false);
+    expect(passwordProps('ios', false).secureTextEntry).toBe(true);
+    expect(passwordProps('ios', true).secureTextEntry).toBe(false);
   });
 
   it('keeps autocorrect off while revealed, and never blocks a paste', () => {
-    const revealed = passwordProps(true);
+    const revealed = passwordProps('ios', true);
 
     expect(revealed.autoCorrect).toBe(false);
     expect(revealed.autoCapitalize).toBe('none');
@@ -549,12 +556,17 @@ describe('the password field reveals', () => {
 
 describe('a code field offers the keyboard its code needs', () => {
   it('digits only, for a code that can only be digits', () => {
-    expect(codeProps(false).keyboardType).toBe('number-pad');
+    expect(codeProps('ios', false, false).keyboardType).toBe('number-pad');
+  });
+
+  it("the docked keyboard's figures on an iPad, whose number pad floats and loses the tap beside it (sc-149434)", () => {
+    expect(codeProps('ios', false, true).keyboardType).toBe('numbers-and-punctuation');
+    expect(codeProps('ios', true, true).keyboardType).toBe('default');
   });
 
   it('letters and the hyphen, for a field that also takes a recovery code', () => {
-    expect(codeProps(true).keyboardType).toBe('default');
-    expect(codeProps(true).autoCapitalize).toBe('none');
+    expect(codeProps('ios', true, false).keyboardType).toBe('default');
+    expect(codeProps('ios', true, false).autoCapitalize).toBe('none');
   });
 });
 
@@ -605,6 +617,45 @@ describe('a field held through a submit', () => {
     expect(fieldText({ ...typed, defaultValue: 'ada@example.com' })).toEqual({
       defaultValue: 'ada@example.com',
     });
+  });
+});
+
+describe('a field drawn from its children, held through a submit', () => {
+  const typedOn = () => undefined;
+  const stray = () => undefined;
+
+  it('is handed no text while held, and a key landing then is undone, not taken', () => {
+    expect(
+      drawnHolding({ value: 'Raffle at ten.', onChangeText: undefined }, true, true, stray),
+    ).toEqual({ onChangeText: stray });
+  });
+
+  it('is handed no text once released, and takes typing again', () => {
+    expect(
+      drawnHolding({ defaultValue: 'Raffle at ten.', onChangeText: typedOn }, true, false, stray),
+    ).toEqual({ onChangeText: typedOn });
+  });
+
+  it('leaves a field drawn from its value as it was', () => {
+    const holding = { value: 'Raffle at ten.', onChangeText: undefined };
+
+    expect(drawnHolding(holding, false, true, stray)).toBe(holding);
+  });
+
+  it('is drawn anew for every key undone, however many land at once, and as it was before any', () => {
+    expect(drawnAgain(0)).toBeUndefined();
+
+    const drawn = Array.from({ length: 300 }, (_, at) => drawnAgain(at + 1)?.textDecorationColor);
+
+    expect(new Set(drawn).size).toBe(300);
+    for (const colour of drawn) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('is wired so in the field the message is typed in (qa7’s #153709)', () => {
+    const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
+
+    expect(field).toContain('() => setStrays((count) => count + 1),');
+    expect(field).toContain('drawnAgain(strays),');
   });
 });
 
@@ -697,6 +748,58 @@ describe('a field held on Android is handed no text TalkBack would read as repla
 
   it('is handed its text throughout a hold on iOS', () => {
     expect(handsHeld('ios', false)).toBe(true);
+  });
+});
+
+describe('a refused control says "Invalid" with its name and its line as its hint (sc-31323)', () => {
+  const refused = { word: 'Invalid', line: 'Enter your password.', nameID: 'r9' };
+
+  it('says the word with its name on iOS, where hints can be turned off', () => {
+    expect(refusedName('ios', { accessibilityLabel: 'Password' }, refused)).toEqual({
+      accessibilityLabel: 'Password, Invalid',
+      accessibilityLabelledBy: undefined,
+    });
+  });
+
+  it('is named on Android by the unseen copy of its label with the word, so TalkBack still reads what it holds', () => {
+    expect(
+      refusedName(
+        'android',
+        { accessibilityLabel: undefined, accessibilityLabelledBy: 'r1' },
+        refused,
+      ),
+    ).toEqual({ accessibilityLabel: undefined, accessibilityLabelledBy: 'r9' });
+  });
+
+  it('adds the word to a content description where the control has one', () => {
+    expect(refusedName('android', { accessibilityLabel: 'Code from the email' }, refused)).toEqual({
+      accessibilityLabel: 'Code from the email, Invalid',
+      accessibilityLabelledBy: undefined,
+    });
+  });
+
+  it('takes the name it shows where it is given none', () => {
+    expect(
+      refusedName('ios', { accessibilityLabel: undefined }, refused, 'Name').accessibilityLabel,
+    ).toBe('Name, Invalid');
+  });
+
+  it('says what it says today when no line is about it', () => {
+    expect(refusedName('ios', { accessibilityLabel: 'Password' }, null)).toEqual({
+      accessibilityLabel: 'Password',
+    });
+    expect(refusedHint(null, 'Shown to guests.')).toBe('Shown to guests.');
+  });
+
+  it('says the line first in its hint, then any hint of its own', () => {
+    expect(refusedHint(refused, undefined)).toBe('Enter your password.');
+    expect(refusedHint(refused, 'Shown to guests.')).toBe('Enter your password. Shown to guests.');
+  });
+
+  it('says only the word when it has no line to give', () => {
+    expect(refusedHint({ word: 'Invalid', line: null }, 'Shown to guests.')).toBe(
+      'Shown to guests.',
+    );
   });
 });
 
@@ -958,5 +1061,49 @@ describe('a closing step puts the keys down through Gboard swapping them (sc-185
     vi.advanceTimersByTime(2000);
     expect(then).not.toHaveBeenCalled();
     expect(keys.heard.size).toBe(0);
+  });
+});
+
+describe('a field named on Android by words it never shows (sc-31323)', () => {
+  const src = join(import.meta.dirname, '..');
+  const named = ['components/Field.tsx', 'steps/InsideField.tsx', 'components/ListPicker.tsx'];
+
+  it.each(named)('%s mounts those words whenever the field is, not with a refusal', (path) => {
+    const code = readFileSync(join(src, path), 'utf8');
+
+    expect(code).toMatch(/<UnseenName nativeID=/u);
+    expect(code).not.toMatch(/&&\s*\(?\s*<UnseenName/u);
+    expect(code).not.toMatch(/<Text\s+nativeID=\{[^}]+\}\s+importantForAccessibility/u);
+  });
+
+  it('never takes a tap meant for what it is drawn over', () => {
+    const code = readFileSync(join(src, 'components/UnseenName.tsx'), 'utf8');
+
+    expect(code).toMatch(/<Text[^>]*\spointerEvents="none"/u);
+  });
+
+  it('stays in the accessibility tree, as a view left out of it names nothing', () => {
+    const code = readFileSync(join(src, 'components/UnseenName.tsx'), 'utf8');
+
+    expect(code).not.toMatch(/importantForAccessibility/u);
+    expect(code).toMatch(/width: 0, height: 0, overflow: 'hidden'/u);
+  });
+});
+
+describe('a group under the focused field leaves the title in sight (sc-35488)', () => {
+  // Full name focused at 96 under the title; the Password group at 330, lifting to 80 above a docked bar.
+  const under = { contentY: 330, focusY: 96 };
+
+  it('does not take the scroll down past the title on arrival', () => {
+    expect(liftUnderFocus(80, { ...under, offset: 0 })).toBe('stays');
+  });
+
+  it('still takes the scroll back up to a focused field scrolled out of sight', () => {
+    expect(liftUnderFocus(80, { ...under, offset: 300 })).toBe(80);
+  });
+
+  it('lifts as before the group holding the focused field, or with nothing focused', () => {
+    expect(liftUnderFocus(80, { contentY: 330, focusY: 340, offset: 0 })).toBe(80);
+    expect(liftUnderFocus(80, { contentY: 330, offset: 0 })).toBe(80);
   });
 });

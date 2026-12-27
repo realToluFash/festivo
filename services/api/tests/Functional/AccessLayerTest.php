@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\User\UserRegistrar;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Http\Access\FrameworkRoutes;
 use App\Http\Access\Grants;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\PolicedRouteLoader;
 use App\Http\Access\PolicyReader;
+use App\Repository\MembershipRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Fixtures\Access\FixtureTable;
@@ -21,6 +25,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -45,13 +50,15 @@ final class AccessLayerTest extends ApiTestCase
     {
         parent::setUp();
 
-        $this->organisation = Uuid::v7();
         $this->otherOrganisation = Uuid::v7();
         $this->event = Uuid::v7();
         $this->otherEvent = Uuid::v7();
 
         $user = self::service(UserRegistrar::class)->register('member@example.com', 'Member', self::PASSWORD)->user;
         self::onboard($user);
+        $membership = Iter\first(self::service(MembershipRepository::class)->findActiveFor($user))
+            ?? self::fail('The onboarded account has no organisation.');
+        $this->organisation = $membership->getOrganisation()->getId();
 
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -203,6 +210,48 @@ final class AccessLayerTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    /** sc-581: the setting is read on free, so it can be shown locked, and a change to it is refused naming the feature. */
+    #[Test]
+    public function aChangeToAnEnterpriseSettingOnFreeIsRefusedWithPlanRequired(): void
+    {
+        $this->client->disableReboot();
+        $this->directories([$this->organisation->toRfc4122() => Grants::everything()->onPlan(self::service(Catalogue::class)->inForce()->plan(Plan::Free)->features())]);
+        $path = '/api/_access/organisations/' . $this->organisation->toRfc4122() . '/enterprise';
+
+        self::assertSame(['reached' => true], $this->get($path));
+
+        $body = $this->send('PUT', $path);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
+        self::assertSame(ErrorCode::PlanRequired->type(), $body['type']);
+        self::assertSame(PlanFeature::EmailDomains->value, $body['feature']);
+        self::assertSame(Plan::Enterprise->value, $body['availableOn']);
+    }
+
+    #[Test]
+    public function aChangeToAnEnterpriseSettingOnEnterpriseIsLetThrough(): void
+    {
+        $this->directories([$this->organisation->toRfc4122() => Grants::everything()->onPlan(self::service(Catalogue::class)->inForce()->plan(Plan::Enterprise)->features())]);
+
+        $body = $this->send('PUT', '/api/_access/organisations/' . $this->organisation->toRfc4122() . '/enterprise');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['reached' => true], $body);
+    }
+
+    /** The permission is asked first: the plan says nothing to somebody who could not change the setting on any plan. */
+    #[Test]
+    public function thePermissionIsAskedBeforeThePlan(): void
+    {
+        $this->directories([$this->organisation->toRfc4122() => Grants::only([])->onPlan(self::service(Catalogue::class)->inForce()->plan(Plan::Free)->features())]);
+
+        $body = $this->send('PUT', '/api/_access/organisations/' . $this->organisation->toRfc4122() . '/enterprise');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::PermissionRequired->type(), $body['type']);
+    }
+
     /**
      * @param array<string, Grants> $grants
      * @param array<string, Uuid>   $events
@@ -226,7 +275,13 @@ final class AccessLayerTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function get(string $path): array
     {
-        $this->client->request('GET', $path);
+        return $this->send('GET', $path);
+    }
+
+    /** @return array<string, mixed> */
+    private function send(string $method, string $path): array
+    {
+        $this->client->request($method, $path);
 
         return Json\typed(
             (string) $this->client->getResponse()->getContent(),

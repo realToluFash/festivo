@@ -22,12 +22,13 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Repository\EventRepository;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\ScriptedActiveEventsLimit;
 use App\Tests\Double\ScriptedAddressProvider;
 use App\Tests\Double\ScriptedEventAmounts;
+use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,6 +39,8 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EventsTest extends ApiTestCase
 {
@@ -46,6 +49,8 @@ final class EventsTest extends ApiTestCase
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    private const string FORMATTED = 'Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria';
 
     /** Far enough ahead that its end has not passed. */
     private const string AHEAD = '2030-11-14T16:00';
@@ -86,6 +91,7 @@ final class EventsTest extends ApiTestCase
         self::assertSame('NGN', $event['currency']);
         self::assertSame(2, $event['dayCount']);
         self::assertSame($this->organisation->getId()->toRfc4122(), $event['organisationId']);
+        self::assertSame($this->organisation->getCountryCode(), $event['organisationCountry']);
 
         self::assertSame($event, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
     }
@@ -111,11 +117,13 @@ final class EventsTest extends ApiTestCase
         yield 'a type outside the list' => [['type' => 'burial'], 'type', 'Choose what kind of event it is.'];
         yield 'a type by its label' => [['type' => 'Wedding'], 'type', 'Choose what kind of event it is.'];
         yield 'a name past 120' => [['name' => Str\repeat('a', 121)], 'name', 'Shorten the name to 120 characters or fewer.'];
+        yield 'a name past 120 marked letters' => [['name' => Str\repeat("e\u{0323}\u{0300}", 121)], 'name', 'Shorten the name to 120 characters or fewer.'];
+        yield 'a name of one letter of many marks' => [['name' => 'a' . Str\repeat("\u{0301}", 480)], 'name', 'Shorten the name to 120 characters or fewer.'];
         yield 'no start' => [['startsAt' => ''], 'startsAt', 'Choose when the event starts.'];
         yield 'no end' => [['endsAt' => ''], 'endsAt', 'Choose when the event ends.'];
         yield 'an end before the start' => [['endsAt' => '2026-11-14T15:59'], 'endsAt', 'The end is before the start. Choose a later end.'];
         yield 'a start with an offset' => [['startsAt' => '2026-11-14T16:00+01:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
-        yield 'a start in UTC' => [['startsAt' => '2026-11-14T16:00:00Z'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
+        yield 'a start in UTC with a zone supplied' => [['startsAt' => '2026-11-14T16:00:00Z', 'timeZone' => 'Africa/Lagos'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a date that does not exist' => [['startsAt' => '2026-02-30T16:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a zone that is not IANA' => [['timeZone' => 'Lagos Time'], 'timeZone', 'Choose a time zone.'];
         yield 'a currency that is not ISO 4217' => [['currency' => 'NAI'], 'currency', 'Choose a currency.'];
@@ -309,6 +317,9 @@ final class EventsTest extends ApiTestCase
         yield 'page zero' => ['page=0'];
         yield 'a page that is not a number' => ['page=two'];
         yield 'finished that is not true or false' => ['finished=yes'];
+        yield 'a type there is no such kind of' => ['type=wedding,dinner'];
+        yield 'a from that is not a day' => ['from=2026-13-01'];
+        yield 'a to written another way' => ['to=14/11/2026'];
     }
 
     #[Test]
@@ -322,13 +333,128 @@ final class EventsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSearchFindsTheNameOrTheVenueWhateverItsCaseAndAccents(): void
+    {
+        $this->create('Lucía at 30', '2026-11-14T16:00');
+        $atTheVenue = $this->create('Adé at 40', '2026-11-21T16:00');
+        $this->create('Owambe', '2026-11-28T16:00');
+        self::service(Connection::class)->executeStatement("UPDATE events SET venue_name = 'Casa LUCIA' WHERE id = :id", ['id' => $atTheVenue]);
+
+        self::assertSame(['Lucía at 30', 'Adé at 40'], $this->listed('q=lucia'));
+        self::assertSame(['Lucía at 30', 'Adé at 40'], $this->listed('q=' . \rawurlencode('UCÍ')));
+        self::assertSame(['Adé at 40'], $this->listed('q=ade'));
+        self::assertSame(2, self::page($this->as($this->owner, 'GET', $this->path('events?q=lucia')))['total']);
+    }
+
+    #[Test]
+    public function aSearchIgnoresTheMarksOnYorubaLettersAndTheirTones(): void
+    {
+        $atTheVenue = $this->create('Owambe', '2026-11-14T16:00');
+        $this->create('Ọlọ́run Thanksgiving', '2026-11-21T16:00');
+        $this->create('Øre', '2026-11-28T16:00');
+        self::service(Connection::class)->executeStatement("UPDATE events SET venue_name = 'Ẹ̀kọ́ Hall' WHERE id = :id", ['id' => $atTheVenue]);
+
+        self::assertSame(['Ọlọ́run Thanksgiving'], $this->listed('q=olorun'));
+        self::assertSame(['Owambe'], $this->listed('q=eko'));
+        self::assertSame(['Owambe'], $this->listed('q=' . \rawurlencode('Ẹkọ')));
+        self::assertSame(['Øre'], $this->listed('q=ore'));
+    }
+
+    #[Test]
+    public function aSearchUnderTwoLettersIsIgnoredAndItsWildcardsAreLetters(): void
+    {
+        $this->create('Owambe', '2026-11-14T16:00');
+        $this->create('100% Owambe', '2026-11-21T16:00');
+
+        self::assertSame(['Owambe', '100% Owambe'], $this->listed('q=o'));
+        self::assertSame(['100% Owambe'], $this->listed('q=' . \rawurlencode('0% o')));
+        self::assertSame([], $this->listed('q=' . \rawurlencode('%a')));
+        self::assertSame([], $this->listed('q=o_a'));
+    }
+
+    #[Test]
+    public function choicesWithinAFilterWidenAndDifferentFiltersNarrow(): void
+    {
+        $this->hosted($this->create('Wedding with Funmi', '2026-11-14T16:00'), ['Funmi Adeyemi']);
+        $this->hosted($this->create('Wedding with Tunde', '2026-11-15T16:00'), ['Tunde Bakare', 'Ìyábọ̀ Ojo']);
+        $birthday = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'name' => 'Birthday with Funmi', 'type' => 'birthday', 'startsAt' => '2026-11-16T16:00', 'endsAt' => '2026-11-16T16:00']))['id'];
+        $this->hosted($birthday, ['Funmi Adeyemi']);
+        $this->create('A gala', '2026-11-17T16:00');
+
+        self::assertSame(['Wedding with Funmi', 'Wedding with Tunde', 'Birthday with Funmi', 'A gala'], $this->listed('type=wedding,birthday'));
+        self::assertSame(['Wedding with Funmi', 'Birthday with Funmi'], $this->listed('host=' . \rawurlencode('Funmi Adeyemi')));
+        self::assertSame(['Wedding with Funmi', 'Wedding with Tunde', 'Birthday with Funmi'], $this->listed('host[]=' . \rawurlencode('Funmi Adeyemi') . '&host[]=' . \rawurlencode('Ìyábọ̀ Ojo')));
+        self::assertSame(['Birthday with Funmi'], $this->listed('type=birthday&host=' . \rawurlencode('Funmi Adeyemi')));
+    }
+
+    #[Test]
+    public function aHostIsFoundUnderTheSpellingTheFilterOffers(): void
+    {
+        $this->hosted($this->create('One', self::AHEAD), ['funmi adeyemi']);
+        $this->hosted($this->create('Two', self::AHEAD), ['Funmi Adeyemi']);
+        $this->hosted($this->create('Three', self::AHEAD), ['Funmilayo Adeyemi']);
+
+        self::assertSame(['hosts' => ['funmi adeyemi', 'Funmilayo Adeyemi']], $this->as($this->owner, 'GET', $this->path('events/hosts')));
+        self::assertSame(['One', 'Two'], $this->listed('host=' . \rawurlencode('funmi adeyemi')));
+    }
+
+    #[Test]
+    public function anEventIsInARangeWhenAnyOfItsDaysIs(): void
+    {
+        $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'name' => 'Three days', 'startsAt' => '2026-11-14T16:00', 'endsAt' => '2026-11-16T23:00']);
+        self::assertSame(201, $this->statusCode());
+
+        self::assertSame(['Three days'], $this->listed('from=2026-11-16&to=2026-11-20'));
+        self::assertSame(['Three days'], $this->listed('from=2026-11-01&to=2026-11-14'));
+        self::assertSame(['Three days'], $this->listed('from=2026-11-15&to=2026-11-15'));
+        self::assertSame([], $this->listed('from=2026-11-17'));
+        self::assertSame([], $this->listed('to=2026-11-13'));
+    }
+
+    #[Test]
+    public function pagesAreOfTheMatches(): void
+    {
+        foreach (['Gala one', 'Owambe', 'Gala two', 'Gala three'] as $at => $name) {
+            $this->create($name, '2026-11-1' . $at . 'T16:00');
+        }
+
+        $second = self::page($this->as($this->owner, 'GET', $this->path('events?q=gala&page=2&itemsPerPage=2')));
+
+        self::assertSame([['Gala three'], 3], [Vec\map($second['events'], static fn (array $event): string => $event['name']), $second['total']]);
+    }
+
+    #[Test]
+    public function aMemberSearchesAndSeesTheHostsOfOnlyTheEventsTheyHaveARoleOn(): void
+    {
+        $theirs = $this->hosted($this->create('Gala of theirs', self::AHEAD), ['Tunde Bakare']);
+        $this->hosted($this->create('Gala of others', self::AHEAD), ['Funmi Adeyemi']);
+        $member = $this->member('member@ire.events', SeededRole::Member, $theirs, EventRole::CanView);
+
+        $found = self::page($this->as($member, 'GET', $this->path('events?q=gala')));
+        $hosts = $this->as($member, 'GET', $this->path('events/hosts'));
+
+        self::assertSame([['Gala of theirs'], 1], [Vec\map($found['events'], static fn (array $event): string => $event['name']), $found['total']]);
+        self::assertSame(['hosts' => ['Tunde Bakare']], $hosts);
+    }
+
+    #[Test]
+    public function theHostsAreEachNameOnceAlphabetically(): void
+    {
+        $this->hosted($this->create('One', self::AHEAD), ['Tunde Bakare', 'funmi adeyemi']);
+        $this->hosted($this->create('Two', self::AHEAD), ['Funmi Adeyemi', 'Ade Ojo']);
+        $this->create('None', self::AHEAD);
+
+        self::assertSame(['hosts' => ['Ade Ojo', 'funmi adeyemi', 'Tunde Bakare']], $this->as($this->owner, 'GET', $this->path('events/hosts')));
+    }
+
+    #[Test]
     public function eachListedEventCarriesItsTimeline(): void
     {
         $this->create('Owambe', self::AHEAD);
 
         $listed = self::page($this->as($this->owner, 'GET', $this->path('events')))['events'];
 
-        self::assertSame([['at' => '2030-11-14T16:00:00+01:00', 'title' => 'Owambe starts', 'note' => null, 'owner' => 'event', 'area' => 'events', 'action' => null]], $listed[0]['milestones']);
+        self::assertSame([['at' => '2030-11-14T16:00:00+01:00', 'title' => 'Owambe starts', 'note' => null, 'owner' => 'event', 'area' => 'events', 'action' => null, 'done' => false]], $listed[0]['milestones']);
     }
 
     /** @return iterable<string, array{SeededRole, ?EventRole, bool}> */
@@ -427,6 +553,22 @@ final class EventsTest extends ApiTestCase
         $edited = $this->event($this->edit($id, ['name' => 'Owambe at night'], $this->tagOf($id)));
 
         self::assertSame(['Owambe at night', '2026-11-14T16:00:00+01:00', 'NGN'], [$edited['name'], $edited['startsAt'], $edited['currency']]);
+    }
+
+    #[Test]
+    public function utcDatesKeepTheSavedZoneAndTheInstantOfAnOmittedEndpoint(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-11-06T23:00', 'endsAt' => '2027-11-07T03:00', 'timeZone' => 'America/New_York']))['id'];
+
+        $this->edit($id, ['startsAt' => '2027-11-07T06:30:27Z', 'endsAt' => '2027-11-07T09:00:00Z'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $this->edit($id, ['endsAt' => '2027-11-07T10:00Z', 'replyBy' => '2027-11-06'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $stored = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(['2027-11-07T01:30:27-05:00', '2027-11-07T05:00:00-05:00', 'America/New_York'], [$stored['startsAt'], $stored['endsAt'], $stored['timeZone']]);
+        self::assertSame('2027-11-06T23:59:59-04:00', $stored['repliesCloseAt']);
     }
 
     /** @param array<string, string> $change */
@@ -588,8 +730,8 @@ final class EventsTest extends ApiTestCase
     public function aDraftIsMadeLiveAndAudited(): void
     {
         $id = $this->hosted($this->create('Owambe', self::AHEAD));
-        $limit = self::service(ScriptedActiveEventsLimit::class);
-        $asked = $limit->consulted;
+        $limit = self::service(ScriptedHardLimits::class);
+        $asked = $limit->asked('requireLiveRoom');
 
         $event = $this->event($this->as($this->owner, 'POST', '/api/events/' . $id . '/make-live'));
 
@@ -598,7 +740,7 @@ final class EventsTest extends ApiTestCase
         self::assertNotNull($event['madeLiveAt']);
         self::assertEqualsWithDelta(new DateTimeImmutable()->getTimestamp(), new DateTimeImmutable($event['madeLiveAt'])->getTimestamp(), 5);
         self::assertNotSame('', $this->tag());
-        self::assertSame($asked + 1, $limit->consulted, 'the plan limit was not consulted');
+        self::assertSame($asked + 1, $limit->asked('requireLiveRoom'), 'the plan limit was not consulted');
         self::assertSame($event, $this->event($this->as($this->owner, 'GET', '/api/events/' . $id)));
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventLifecycle::MADE_LIVE, 'subjectType' => 'Event']);
@@ -665,33 +807,28 @@ final class EventsTest extends ApiTestCase
 
         self::assertSame(409, $this->statusCode());
         self::assertSame(ErrorCode::EventConcluded->type(), $this->last()['type'] ?? null);
-        self::assertSame("This event's end has passed, so it cannot be made live. Change its dates first.", $this->last()['detail'] ?? null);
+        self::assertSame('This event’s end has passed, so it cannot be made live. Change its dates first.', $this->last()['detail'] ?? null);
         $kept = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
         self::assertSame(['draft', null], [$kept['status'], $kept['madeLiveAt']]);
     }
 
-    /** @return iterable<string, array{int, string}> */
-    public static function planLimits(): iterable
-    {
-        yield 'three' => [3, 'Not made live. Your Free plan allows 3 events to be live or paused at a time.'];
-        yield 'one' => [1, 'Not made live. Your Free plan allows 1 event to be live or paused at a time.'];
-    }
-
     #[Test]
-    #[DataProvider('planLimits')]
-    public function overThePlansLimitItStaysADraftAndSaysWhichLimit(int $limit, string $detail): void
+    public function overThePlansLimitItStaysADraftAndSaysWhichLimitAndWhichEventEndsFirst(): void
     {
+        $this->live(self::AHEAD, '2030-11-16T02:00');
+        $first = $this->live(self::AHEAD, '2030-11-15T23:00');
         $id = $this->hosted($this->create('Owambe', self::AHEAD));
-        self::service(ScriptedActiveEventsLimit::class)->reach('Free', $limit);
+        self::service(ScriptedHardLimits::class)->enforce();
 
         $this->as($this->owner, 'POST', '/api/events/' . $id . '/make-live');
 
         self::assertSame(403, $this->statusCode());
-        self::assertSame(ErrorCode::PlanLimit->type(), $this->last()['type'] ?? null);
-        self::assertSame(['Free', $limit], [$this->last()['plan'] ?? null, $this->last()['limit'] ?? null]);
-        self::assertSame($detail, $this->last()['detail'] ?? null);
+        self::assertSame(ErrorCode::PlanLimitReached->type(), $this->last()['type'] ?? null);
+        self::assertSame(['live_events', 'free', 2, 2], [$this->last()['limit'] ?? null, $this->last()['plan'] ?? null, $this->last()['used'] ?? null, $this->last()['allowed'] ?? null]);
+        self::assertSame(['id' => $first['id'], 'name' => $first['name'], 'endsAt' => $first['endsAt'], 'timeZone' => $first['timeZone']], $this->last()['event'] ?? null);
+        self::assertSame('Not made live. Your Free plan allows 2 events to be live or paused at a time.', $this->last()['detail'] ?? null);
         self::assertSame('draft', $this->event($this->as($this->owner, 'GET', '/api/events/' . $id))['status']);
-        self::assertNull(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventLifecycle::MADE_LIVE]));
+        self::assertNull(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventLifecycle::MADE_LIVE, 'subjectId' => Uuid::fromString($id)]));
     }
 
     #[Test]
@@ -1045,15 +1182,16 @@ final class EventsTest extends ApiTestCase
     {
         $event = $this->live(self::AHEAD, '2030-11-15T02:00');
         $this->as($this->owner, 'POST', '/api/events/' . $event['id'] . '/pause');
-        $limit = self::service(ScriptedActiveEventsLimit::class);
-        $limit->reach('Free', 1);
-        $asked = $limit->consulted;
+        $this->live(self::AHEAD, '2030-11-15T02:00');
+        $limit = self::service(ScriptedHardLimits::class);
+        $limit->enforce();
+        $asked = $limit->asked('requireLiveRoom');
 
         $resumed = $this->event($this->as($this->owner, 'POST', '/api/events/' . $event['id'] . '/resume'));
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame('live', $resumed['status']);
-        self::assertSame($asked, $limit->consulted, 'Resume consulted the plan limit');
+        self::assertSame($asked, $limit->asked('requireLiveRoom'), 'Resume consulted the plan limit');
     }
 
     /** Make live and End now work as before around a pause, and the guest list, seating and replies are another table's: nothing here touches them. */
@@ -1107,6 +1245,67 @@ final class EventsTest extends ApiTestCase
         self::assertSame('This event is over, so its start, end and time zone cannot be changed.', $this->last()['detail'] ?? null);
         self::assertSame($event, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
         self::assertCount(1, self::em()->getRepository(AuditEntry::class)->findBy(['action' => EventEditor::UPDATED]), 'only the move into the past was recorded');
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function calledOffScheduleChanges(): iterable
+    {
+        yield 'the start' => [['startsAt' => '2030-11-14T17:00']];
+        yield 'the end' => [['endsAt' => '2030-11-15T03:00']];
+        yield 'the zone' => [['timeZone' => 'Europe/London']];
+    }
+
+    /** @param array<string, string> $change */
+    #[Test]
+    #[DataProvider('calledOffScheduleChanges')]
+    public function aCalledOffEventsScheduleSaysItWasCalledOff(array $change): void
+    {
+        $event = $this->live(self::AHEAD, '2030-11-15T02:00');
+        $this->as($this->owner, 'POST', '/api/events/' . $event['id'] . '/end');
+        $ended = $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id']));
+
+        $this->edit($event['id'], $change, $this->tagOf($event['id']));
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame(ErrorCode::EventConcluded->type(), $this->last()['type'] ?? null);
+        self::assertSame('This event was called off, so its start, end and time zone cannot be changed.', $this->last()['detail'] ?? null);
+        self::assertSame($ended, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
+    }
+
+    #[Test]
+    public function aScheduleSavedFromBeforeTheCallOffIsStale(): void
+    {
+        $event = $this->live(self::AHEAD, '2030-11-15T02:00');
+        $read = $this->tagOf($event['id']);
+        $this->as($this->owner, 'POST', '/api/events/' . $event['id'] . '/end');
+        $ended = $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id']));
+
+        $this->edit($event['id'], ['startsAt' => '2030-11-14T17:00'], $read);
+
+        self::assertSame(412, $this->statusCode());
+        self::assertSame($ended, $this->event($this->as($this->owner, 'GET', '/api/events/' . $event['id'])));
+    }
+
+    /** @return iterable<string, array{string, ?string, string}> */
+    public static function calledOffLanguages(): iterable
+    {
+        yield 'en by Accept-Language' => ['', 'en', 'en'];
+        yield 'es by ?locale=' => ['?locale=es', null, 'es'];
+        yield 'fr by Accept-Language' => ['', 'fr', 'fr'];
+        yield 'pt by ?locale=' => ['?locale=pt', null, 'pt'];
+    }
+
+    #[Test]
+    #[DataProvider('calledOffLanguages')]
+    public function aCalledOffEventsScheduleSaysItWasCalledOffInEachLanguage(string $query, ?string $language, string $locale): void
+    {
+        $event = $this->live(self::AHEAD, '2030-11-15T02:00');
+        $this->as($this->owner, 'POST', '/api/events/' . $event['id'] . '/end');
+
+        $this->as($this->owner, 'PATCH', '/api/events/' . $event['id'] . $query, ['timeZone' => 'Europe/London'], $this->tagOf($event['id']), $language);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame(self::service(TranslatorInterface::class)->trans('event.schedule_called_off', [], null, $locale), $this->last()['detail'] ?? null);
     }
 
     #[Test]
@@ -1173,6 +1372,60 @@ final class EventsTest extends ApiTestCase
         self::assertSame(404, $this->statusCode());
     }
 
+    /** @return iterable<string, array{string, string, string, string, string}> */
+    public static function savedZones(): iterable
+    {
+        yield 'New York' => ['America/New_York', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T18:00:00+00:00', '2027-03-21T03:00:00+00:00'];
+        yield 'UTC' => ['UTC', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T14:00:00+00:00', '2027-03-20T23:00:00+00:00'];
+    }
+
+    /** The saved zone is served as saved, and an end-only edit is read in it (sc-189553). */
+    #[Test]
+    #[DataProvider('savedZones')]
+    public function aSavedZoneIsServedOnReadAndThroughAnEndOnlyEdit(string $zone, string $startsAt, string $endsAt, string $startInstant, string $endInstant): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => $startsAt, 'endsAt' => $endsAt, 'timeZone' => $zone]))['id'];
+        self::em()->clear();
+
+        $read = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($zone, $read['timeZone']);
+        self::assertSame($startInstant, self::instant($read['startsAt']));
+
+        $edited = $this->event($this->edit($id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag()));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $reread = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+
+        foreach (['PATCH' => $edited, 'GET after the edit' => $reread] as $which => $served) {
+            self::assertSame([$zone, $startInstant, $endInstant], [$served['timeZone'], self::instant($served['startsAt']), self::instant($served['endsAt'])], $which);
+        }
+    }
+
+    #[Test]
+    public function aSavedZoneIsServedOnlyToThoseTheEventIsOpenTo(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-03-20T14:00', 'endsAt' => '2027-03-20T22:00', 'timeZone' => 'America/New_York']))['id'];
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, $id, EventRole::CanView);
+        $stranger = $this->account('stranger@elsewhere.events');
+        self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $tag = $this->tagOf($id);
+
+        $this->as($stranger, 'GET', '/api/events/' . $id);
+        self::assertSame(404, $this->statusCode());
+        $this->as($stranger, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $tag);
+        self::assertSame(404, $this->statusCode());
+
+        self::assertSame('America/New_York', $this->event($this->as($viewer, 'GET', '/api/events/' . $id))['timeZone']);
+        self::assertSame(200, $this->statusCode());
+        $this->as($viewer, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag());
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::PermissionRequired->type(), $this->last()['type'] ?? null);
+        self::assertSame($tag, $this->tagOf($id));
+    }
+
     #[Test]
     public function anEditIsAuditedWithWhatChangedFromWhatToWhat(): void
     {
@@ -1202,18 +1455,103 @@ final class EventsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPickedAddressIsSavedWithItsPartsAsTheClientsReadIt(): void
+    public function aPickedAddressIsSavedWithItsPartsAndPlaceIdAndNoCoordinatesAsTheClientsReadIt(): void
     {
         $id = $this->pick();
 
         $body = $this->as($this->owner, 'POST', $this->path('events'), [
             ...self::valid(),
-            'venue' => ['name' => '  The Civic Centre  ', 'address' => 'Ozumba Mbadiwe', 'addressId' => $id],
+            'venue' => ['name' => '  The Civic Centre  ', 'address' => self::FORMATTED, 'addressId' => $id],
         ]);
 
         self::assertSame(201, $this->statusCode(), Json\encode($body));
-        self::assertSame(self::picked(), $this->event($body)['venue']);
-        self::assertSame(self::picked(), $this->event($this->as($this->owner, 'GET', '/api/events/' . $this->event($body)['id']))['venue']);
+        self::assertSame(self::pickedAs($id), $this->event($body)['venue']);
+        self::assertSame(self::pickedAs($id), $this->event($this->as($this->owner, 'GET', '/api/events/' . $this->event($body)['id']))['venue']);
+        self::assertSame([null, null], self::em()->getConnection()->fetchNumeric('SELECT venue_latitude, venue_longitude FROM events WHERE id = ?', [$this->event($body)['id']]));
+    }
+
+    /** The planner's confirmed wording is kept, not Google's text (sc-141233). */
+    #[Test]
+    public function aPickedAddressKeepsTheWordsAsTheyReadAtTheSave(): void
+    {
+        $id = $this->pick();
+
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => 'Ozumba Mbadiwe Ave, VI', 'addressId' => $id]]);
+
+        $address = Type\shape(['formatted' => Type\string(), 'city' => Type\nullable(Type\string()), 'placeId' => Type\nullable(Type\string())], true)->coerce(Type\shape(['address' => Type\mixed()], true)->coerce($this->event($body)['venue'])['address']);
+        self::assertSame(['Ozumba Mbadiwe Ave, VI', 'Lagos', $id], [$address['formatted'], $address['city'], $address['placeId']]);
+    }
+
+    /** A pick is held for the planner who made it and their save alone (sc-141233). */
+    #[Test]
+    public function aPlaceIdAnotherPlannerPickedIsSavedAsTyped(): void
+    {
+        $id = $this->pick();
+        $other = $this->member('admin@ire.events', SeededRole::Admin);
+
+        $body = $this->as($other, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => self::FORMATTED, 'addressId' => $id]]);
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame(['name' => null, 'address' => self::typed(self::FORMATTED)], $this->event($body)['venue']);
+    }
+
+    #[Test]
+    public function theSaveSpendsThePickButARefusedSaveKeepsIt(): void
+    {
+        $id = $this->pick();
+        $venue = ['name' => null, 'address' => self::FORMATTED, 'addressId' => $id];
+
+        $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'name' => '', 'venue' => $venue]);
+        self::assertSame(422, $this->statusCode());
+
+        $saved = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => $venue]);
+        self::assertSame(self::pickedAs($id)['address'], Type\shape(['address' => Type\mixed()], true)->coerce($this->event($saved)['venue'])['address']);
+
+        $again = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => $venue]);
+        self::assertSame(['name' => null, 'address' => self::typed(self::FORMATTED)], $this->event($again)['venue']);
+    }
+
+    /** A form still open after its first save sends the same pick again. */
+    #[Test]
+    public function savingTheSamePickAgainKeepsWhatTheFirstSaveStored(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $venue = ['name' => 'The Civic Centre', 'address' => self::FORMATTED, 'addressId' => $this->pick()];
+        $this->edit($id, ['venue' => $venue], $this->tagOf($id));
+        $first = $this->event($this->last())['venue'];
+
+        $this->edit($id, ['name' => 'Owambe night', 'venue' => $venue], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($first, $this->event($this->last())['venue']);
+        self::assertSame(self::pickedAs($venue['addressId']), $first);
+    }
+
+    /** The saved place ID sent back with new words is not the place it was picked as: the words are kept as typed (sc-141233). */
+    #[Test]
+    public function theSavedPlaceIdWithNewWordsIsSavedAsTyped(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $picked = $this->pick();
+        $this->edit($id, ['venue' => ['name' => null, 'address' => self::FORMATTED, 'addressId' => $picked]], $this->tagOf($id));
+
+        $this->edit($id, ['venue' => ['name' => null, 'address' => '12 Bode Thomas Street, Surulere', 'addressId' => $picked]], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['name' => null, 'address' => self::typed('12 Bode Thomas Street, Surulere')], $this->event($this->last())['venue']);
+    }
+
+    /** An event saved before Google keeps its coordinates and has no place ID (sc-141233). */
+    #[Test]
+    public function anEventSavedBeforeGoogleKeepsWhatItHas(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        self::em()->getConnection()->executeStatement("UPDATE events SET venue_address = 'Victoria Island, Lagos', venue_city = 'Lagos', venue_latitude = 6.43, venue_longitude = 3.42 WHERE id = ?", [$id]);
+
+        $this->edit($id, ['name' => 'Renamed', 'venue' => ['name' => null, 'address' => 'Victoria Island, Lagos']], $this->tagOf($id));
+
+        $address = Type\shape(['address' => Type\shape(['city' => Type\nullable(Type\string()), 'latitude' => Type\nullable(Type\float()), 'longitude' => Type\nullable(Type\float()), 'placeId' => Type\nullable(Type\string())])], true)->coerce($this->event($this->last())['venue'])['address'];
+        self::assertSame(['city' => 'Lagos', 'latitude' => 6.43, 'longitude' => 3.42, 'placeId' => null], $address);
     }
 
     #[Test]
@@ -1231,6 +1569,7 @@ final class EventsTest extends ApiTestCase
         $id = $this->publishPicked();
 
         $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => 'Ozumba Mbadiwe Avenue', 'addressId' => $id]]);
+        self::assertSame([], self::service(ScriptedAddressProvider::class)->asked);
 
         self::assertSame(201, $this->statusCode());
         self::assertSame(['name' => null, 'address' => self::typed('Ozumba Mbadiwe Avenue')], $this->event($body)['venue']);
@@ -1249,6 +1588,10 @@ final class EventsTest extends ApiTestCase
     {
         yield 'a venue name past 120' => [['name' => Str\repeat('a', 121)], 'venueName', 'Shorten the venue name to 120 characters or fewer.'];
         yield 'an address past 300' => [['address' => Str\repeat('a', 301)], 'venueAddress', 'Shorten the address to 300 characters or fewer.'];
+        yield 'a venue name past 120 marked letters' => [['name' => Str\repeat("e\u{0323}\u{0300}", 121)], 'venueName', 'Shorten the venue name to 120 characters or fewer.'];
+        yield 'a venue name of one letter of many marks' => [['name' => 'a' . Str\repeat("\u{0301}", 480)], 'venueName', 'Shorten the venue name to 120 characters or fewer.'];
+        yield 'an address past 300 marked letters' => [['address' => Str\repeat("e\u{0323}\u{0300}", 301)], 'venueAddress', 'Shorten the address to 300 characters or fewer.'];
+        yield 'an address of one letter of many marks' => [['address' => 'a' . Str\repeat("\u{0301}", 1200)], 'venueAddress', 'Shorten the address to 300 characters or fewer.'];
     }
 
     /** @param array<string, string> $venue */
@@ -1266,6 +1609,22 @@ final class EventsTest extends ApiTestCase
 
         self::assertSame(422, $this->statusCode());
         self::assertSame([$field => $message], $this->violations());
+    }
+
+    #[Test]
+    public function theLimitInLettersWithADotAndAToneEachIsSavedAndReadBack(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+
+        foreach (["\u{1EB9}\u{0300}", "e\u{0323}\u{0300}"] as $letter) {
+            $this->edit($id, ['name' => Str\repeat($letter, 120), 'venue' => ['name' => Str\repeat($letter, 120), 'address' => Str\repeat($letter, 300)], 'arrivalNote' => Str\repeat($letter, 500)], $this->tagOf($id));
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+            $event = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+            $venue = Type\shape(['name' => Type\string(), 'address' => Type\shape(['formatted' => Type\string()], true)])->coerce($event['venue']);
+            self::assertSame([Str\repeat($letter, 120), Str\repeat($letter, 120), Str\repeat($letter, 300)], [$event['name'], $venue['name'], $venue['address']['formatted']]);
+            self::assertSame(Str\repeat($letter, 500), $event['arrivalNote']);
+        }
     }
 
     #[Test]
@@ -1302,12 +1661,13 @@ final class EventsTest extends ApiTestCase
     public function anAddressSentBackUnchangedKeepsItsParts(): void
     {
         $id = $this->create('Owambe', '2026-11-14T16:00');
-        $this->edit($id, ['venue' => ['address' => 'Ozumba', 'addressId' => $this->pick()]], $this->tagOf($id));
+        $picked = $this->pick();
+        $this->edit($id, ['venue' => ['address' => self::FORMATTED, 'addressId' => $picked]], $this->tagOf($id));
 
-        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::picked()['address']['formatted']]], $this->tagOf($id));
+        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::FORMATTED]], $this->tagOf($id));
 
         self::assertSame(200, $this->statusCode());
-        self::assertSame(self::picked(), $this->event($this->last())['venue']);
+        self::assertSame(self::pickedAs($picked), $this->event($this->last())['venue']);
 
         $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => 'Victoria Island']], $this->tagOf($id));
         self::assertSame(['name' => 'The Civic Centre', 'address' => self::typed('Victoria Island')], $this->event($this->last())['venue']);
@@ -1329,15 +1689,14 @@ final class EventsTest extends ApiTestCase
     {
         $id = $this->create('Owambe', '2026-11-14T16:00');
 
-        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => 'Ozumba', 'addressId' => $this->pick()]], $this->tagOf($id));
+        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::FORMATTED, 'addressId' => $this->pick()]], $this->tagOf($id));
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventEditor::UPDATED, 'subjectType' => 'Event']);
         self::assertInstanceOf(AuditEntry::class, $entry);
         self::assertSame([
             'venueName' => [null, 'The Civic Centre'],
-            'venueAddress' => [null, 'Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria'],
+            'venueAddress' => [null, self::FORMATTED],
             'venueCountryCode' => [null, 'NG'],
-            'venueCoordinates' => [null, [6.4316, 3.4246]],
         ], $entry->getChanges());
     }
 
@@ -1350,6 +1709,155 @@ final class EventsTest extends ApiTestCase
         self::assertInstanceOf(AuditEntry::class, $entry);
         self::assertSame([null, 'Victoria Island'], $entry->getChanges()['venueAddress'] ?? null);
         self::assertArrayNotHasKey('venueName', $entry->getChanges());
+    }
+
+    #[Test]
+    public function anArrivalNoteIsSavedTrimmedWithItsLineBreaks(): void
+    {
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => "\n  Side gate on Marylebone Road.\n\nDoors at 17:30.  \n "]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame("Side gate on Marylebone Road.\n\nDoors at 17:30.", $this->event($body)['arrivalNote']);
+    }
+
+    #[Test]
+    public function anArrivalNoteStaysWithNeitherVenueNameNorAddress(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+
+        $this->edit($id, ['venue' => null, 'arrivalNote' => 'Address to follow; doors at 8'], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([null, 'Address to follow; doors at 8'], [$this->event($this->last())['venue'], $this->event($this->last())['arrivalNote']]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function noNotes(): iterable
+    {
+        yield 'emptied' => [''];
+        yield 'only spaces and blank lines' => ["  \n\n \t "];
+    }
+
+    #[Test]
+    #[DataProvider('noNotes')]
+    public function anArrivalNoteEmptiedIsRemoved(string $typed): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $this->edit($id, ['arrivalNote' => 'Gate 2'], $this->tagOf($id));
+
+        $this->edit($id, ['arrivalNote' => $typed], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertNull($this->event($this->last())['arrivalNote']);
+    }
+
+    #[Test]
+    public function anArrivalNoteOf500DecomposedLettersIsSavedAsTyped(): void
+    {
+        $note = Str\repeat("o\u{0323}\u{0301}", 500);
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+
+        $this->edit($id, ['arrivalNote' => " {$note}\n"], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($note, $this->event($this->as($this->owner, 'GET', '/api/events/' . $id))['arrivalNote']);
+    }
+
+    #[Test]
+    public function anEditLeavingTheArrivalNoteOutKeepsIt(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $this->edit($id, ['arrivalNote' => 'Gate 2'], $this->tagOf($id));
+
+        $this->edit($id, ['venue' => null, 'name' => 'Renamed'], $this->tagOf($id));
+
+        self::assertSame('Gate 2', $this->event($this->last())['arrivalNote']);
+    }
+
+    #[Test]
+    public function anArrivalNoteOf500CodePointsWithAccentsAndAnEmojiIsSavedAnd501IsRefused(): void
+    {
+        $note = Str\repeat('a', 494) . 'éñç🚗 b';
+        self::assertSame(500, Str\length($note));
+
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => $note . '  ']);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame($note, $this->event($body)['arrivalNote']);
+
+        $id = $this->event($body)['id'];
+        $this->edit($id, ['arrivalNote' => $note . 'c'], $this->tagOf($id));
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['arrivalNote' => 'Shorten the arrival note to 500 characters or fewer.'], $this->violations());
+
+        $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => $note . 'c']);
+        self::assertSame(422, $this->statusCode());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function arrivalNotesPast500Letters(): iterable
+    {
+        yield 'marked letters' => [Str\repeat("e\u{0323}\u{0300}", 501)];
+        yield 'one letter of many marks' => ['a' . Str\repeat("\u{0301}", 2001)];
+    }
+
+    #[Test]
+    #[DataProvider('arrivalNotesPast500Letters')]
+    public function anArrivalNotePast500LettersIsRefused(string $note): void
+    {
+        $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => $note]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['arrivalNote' => 'Shorten the arrival note to 500 characters or fewer.'], $this->violations());
+    }
+
+    #[Test]
+    public function aNoteOf500EndingInSpacesTheClientsTrimIsSaved(): void
+    {
+        $note = Str\repeat('a', 500);
+
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => "\u{3000}" . $note . "\u{2028}\u{202F}\u{3000}"]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame($note, $this->event($body)['arrivalNote']);
+    }
+
+    #[Test]
+    public function anAccentTypedAsTwoCodePointsCountsAsOne(): void
+    {
+        $note = Str\repeat("e\u{301}", 500);
+
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'arrivalNote' => $note]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame($note, $this->event($body)['arrivalNote']);
+    }
+
+    #[Test]
+    public function aMemberWhoCannotChangeTheVenueCannotChangeTheArrivalNote(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $tag = $this->tagOf($id);
+        $member = $this->member('member@ire.events', SeededRole::Member, $id, EventRole::CanView);
+
+        $this->as($member, 'PATCH', '/api/events/' . $id, ['arrivalNote' => 'Theirs'], $tag);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::PermissionRequired->type(), $this->last()['type'] ?? null);
+        self::assertNull($this->event($this->as($member, 'GET', '/api/events/' . $id))['arrivalNote']);
+    }
+
+    #[Test]
+    public function anArrivalNoteIsAuditedAsPartOfTheEventsEdit(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+
+        $this->edit($id, ['arrivalNote' => 'Gate 2'], $this->tagOf($id));
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventEditor::UPDATED, 'subjectType' => 'Event']);
+        self::assertInstanceOf(AuditEntry::class, $entry);
+        self::assertSame(['arrivalNote' => [null, 'Gate 2']], $entry->getChanges());
     }
 
     #[Test]
@@ -1421,7 +1929,9 @@ final class EventsTest extends ApiTestCase
     public static function hostRefusals(): iterable
     {
         yield 'blank' => [['Funmi Adeyemi', " \n "], 'hosts[1]', 'Enter a name or remove this host.'];
-        yield 'over 60 characters' => [[Str\repeat('é', 61)], 'hosts[0]', "A host's name can be at most 60 characters. This one has 61."];
+        yield 'over 60 characters' => [[Str\repeat('é', 61)], 'hosts[0]', 'A host’s name can be at most 60 characters. This one has 61.'];
+        yield 'over 60 marked letters' => [[Str\repeat("e\u{0323}\u{0300}", 61)], 'hosts[0]', 'A host’s name can be at most 60 characters. This one has 61.'];
+        yield 'one letter of many marks' => [['a' . Str\repeat("\u{0301}", 240)], 'hosts[0]', 'A host’s name can be at most 60 characters. This one has 1.'];
         yield 'a repeat, regardless of case' => [['Funmi Adeyemi', 'Tayo', ' funmi ADEYEMI'], 'hosts[2]', 'Funmi Adeyemi is already a host.'];
         yield 'a seventh' => [['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'hosts', 'An event can have at most 6 hosts.'];
     }
@@ -1451,6 +1961,18 @@ final class EventsTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame($hosts, $this->event($this->last())['hosts']);
+    }
+
+    #[Test]
+    public function hostsOf60LettersWithADotAndAToneOrOfEmojiAreTaken(): void
+    {
+        $hosts = [Str\repeat("\u{1EB9}\u{0300}", 60), Str\repeat("e\u{0323}\u{0300}", 59) . 'a', Str\repeat('a', 57) . "👨\u{200D}👩\u{200D}👧 🇳🇬"];
+        $id = $this->create('Owambe', self::AHEAD);
+
+        $this->edit($id, ['hosts' => $hosts], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($hosts, $this->event($this->as($this->owner, 'GET', '/api/events/' . $id))['hosts']);
     }
 
     #[Test]
@@ -1594,7 +2116,15 @@ final class EventsTest extends ApiTestCase
     /** @return array<string, string|null> */
     private static function typed(string $formatted): array
     {
-        return ['formatted' => $formatted, 'line1' => null, 'line2' => null, 'city' => null, 'region' => null, 'postalCode' => null, 'countryCode' => null, 'latitude' => null, 'longitude' => null];
+        return ['formatted' => $formatted, 'line1' => null, 'line2' => null, 'city' => null, 'region' => null, 'postalCode' => null, 'countryCode' => null, 'latitude' => null, 'longitude' => null, 'placeId' => null];
+    }
+
+    /** @return array{name: string, address: array<string, mixed>} the fixture, picked from the place `$id` */
+    private static function pickedAs(string $id): array
+    {
+        $picked = self::picked();
+
+        return ['name' => $picked['name'], 'address' => [...$picked['address'], 'placeId' => $id]];
     }
 
     /** Picked as the clients pick it: the save reads the address their lookup resolved. */
@@ -1607,7 +2137,7 @@ final class EventsTest extends ApiTestCase
         return $id;
     }
 
-    /** A fresh id each time: the lookup's cache outlives a test. */
+    /** A fresh id each time: a held pick outlives a test. Google answers with coordinates, which the event never keeps. */
     private function publishPicked(): string
     {
         $address = Type\shape([
@@ -1618,12 +2148,10 @@ final class EventsTest extends ApiTestCase
             'region' => Type\string(),
             'postalCode' => Type\string(),
             'countryCode' => Type\string(),
-            'latitude' => Type\float(),
-            'longitude' => Type\float(),
         ])->coerce(self::picked()['address']);
-        $id = 'node:' . SecureRandom\int(1, \PHP_INT_MAX);
+        $id = 'ChIJ' . SecureRandom\string(16, 'abcdefghijklmnopqrstuvwxyz0123456789');
 
-        self::service(ScriptedAddressProvider::class)->publish($id, new Address(...$address));
+        self::service(ScriptedAddressProvider::class)->publish($id, new Address(...$address, latitude: 6.4316, longitude: 3.4246, placeId: $id));
 
         return $id;
     }
@@ -1645,7 +2173,7 @@ final class EventsTest extends ApiTestCase
     /**
      * Made live while its end is ahead, then moved to `$startsAt` and `$endsAt` in the database, as time would.
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, hosts: list<string>, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, createdAt: string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function live(string $startsAt, string $endsAt): array
     {
@@ -1690,9 +2218,10 @@ final class EventsTest extends ApiTestCase
     }
 
     /** @return list<string> */
-    private function listed(): array
+    private function listed(string $query = ''): array
     {
-        $body = $this->as($this->owner, 'GET', $this->path('events'));
+        $body = $this->as($this->owner, 'GET', $this->path('events' . ('' === $query ? '' : '?' . $query)));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
         return Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($body['events']), static fn (array $event): string => $event['name']);
     }
@@ -1700,13 +2229,14 @@ final class EventsTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return array{id: string, organisationId: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, hosts: list<string>, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, createdAt: string}
+     * @return array{id: string, organisationId: string, organisationCountry: string, name: string, type: string, status: string, startsAt: string, endsAt: string, timeZone: string, dayCount: int, currency: string, cover: null, venue: mixed, arrivalNote: ?string, guestsCanWrite: bool, replyBy: ?string, repliesCloseAt: ?string, repliesClosedOn: ?string, hosts: list<string>, thankYou: ?string, madeLiveAt: ?string, pausedAt: ?string, phase: string, concludedAt: ?string, deleteRefusedBecause: ?string, createdAt: string, permissions: list<string>, roleOnEvent: ?string}
      */
     private function event(array $body): array
     {
         return Type\shape([
             'id' => Type\string(),
             'organisationId' => Type\string(),
+            'organisationCountry' => Type\string(),
             'name' => Type\string(),
             'type' => Type\string(),
             'status' => Type\string(),
@@ -1717,12 +2247,21 @@ final class EventsTest extends ApiTestCase
             'currency' => Type\string(),
             'cover' => Type\null(),
             'venue' => Type\mixed(),
+            'arrivalNote' => Type\nullable(Type\string()),
+            'guestsCanWrite' => Type\bool(),
+            'replyBy' => Type\nullable(Type\string()),
+            'repliesCloseAt' => Type\nullable(Type\string()),
+            'repliesClosedOn' => Type\nullable(Type\string()),
             'hosts' => Type\vec(Type\string()),
+            'thankYou' => Type\nullable(Type\string()),
             'madeLiveAt' => Type\nullable(Type\string()),
             'pausedAt' => Type\nullable(Type\string()),
             'phase' => Type\string(),
             'concludedAt' => Type\nullable(Type\string()),
+            'deleteRefusedBecause' => Type\nullable(Type\string()),
             'createdAt' => Type\string(),
+            'permissions' => Type\vec(Type\string()),
+            'roleOnEvent' => Type\nullable(Type\string()),
         ])->assert($body['event'] ?? null);
     }
 
@@ -1782,13 +2321,14 @@ final class EventsTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null, ?string $ifMatch = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, ?string $ifMatch = null, ?string $language = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             ...null === $ifMatch ? [] : ['HTTP_IF_MATCH' => $ifMatch],
+            ...null === $language ? [] : ['HTTP_ACCEPT_LANGUAGE' => $language],
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();
@@ -1800,6 +2340,11 @@ final class EventsTest extends ApiTestCase
         $raw = (string) $this->client->getResponse()->getContent();
 
         return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+    }
+
+    private static function instant(string $served): string
+    {
+        return new DateTimeImmutable($served)->setTimezone(new DateTimeZone('UTC'))->format(\DATE_ATOM);
     }
 
     private function statusCode(): int

@@ -38,7 +38,7 @@ docker compose up -d   # the stack
 | `redis`    | 6379      | cache and queues                                 |
 | `mercure`  | 3000      | the hub that carries live updates to clients     |
 | `mailpit`  | 8025      | mail sink — every email the API sends lands here |
-| `smocker`  | 8088      | SMS mock — UI; mock endpoint on 8086             |
+| `smocker`  | 8088      | Provider mocks — UI; mock endpoint on 8086       |
 | `oidc`     | 8089      | stands in for Google and Apple sign-in           |
 | `storage`  | 4566      | S3, locally (LocalStack)                         |
 | `api`      | 8080      | the Symfony API                                  |
@@ -87,17 +87,23 @@ unavailable base image is a stack that cannot be brought up on a new machine.
 
 Two buckets. `soirely-public` is readable by anybody — an invitation page is opened by a
 guest with no account. `soirely-private` is not, and holds guest imports and support
-attachments.
+attachments. The API's tests use a third, `soirely-private-test`, so a scheduler running on
+the stack never deletes their files.
 
 > **Local storage is more permissive than production.** LocalStack does not enforce a
 > public access block, so an anonymous read of a private object succeeds here and would be
 > denied by real S3. The block is configured in `compose.yaml` and is what protects
 > production — but do not use this stack to check whether something is private.
 
-Re-run the bucket setup after changing it:
+The setup is `infra/storage/ready.d/buckets.sh`, which LocalStack runs on every start,
+so the buckets come back after Docker restarts. LocalStack keeps no objects of its own, so
+`infra/storage/persist.py` copies them (with content types) to the `storage-data` volume every
+5 seconds and puts them back before the store reports ready: uploaded covers survive a restart or
+`--force-recreate` of the store; a graceful stop saves once more first, so only a kill loses the last few seconds. A store started before this existed is copied into the volume by `just up` (or the QA rebuild) before it is recreated. `down -v` removes
+the volume, and the files with it. After changing the setup, recreate the store:
 
 ```bash
-docker compose up storage-init
+docker compose up -d --force-recreate --wait storage
 ```
 
 ### Addresses
@@ -106,23 +112,27 @@ docker compose up storage-init
 provider key never reaches a browser or a phone — and so rate limiting and caching live on
 one side of that boundary rather than in two client implementations.
 
-OpenStreetMap's Nominatim is the first adapter because it needs no key, so the whole path
-develops and tests without an account. A commercial provider is another class behind the
-same interface and one line of configuration.
+The adapter is Google Places API (New) (sc-141233). The local and QA stacks never call
+Google and hold no key: `ADDRESS_ENDPOINT` points at a stand-in in smocker that answers in
+Google's shape for the addresses the checks type, and with nothing for anything else.
+Another provider is another class behind the same interface and one line of configuration.
 
-Queries shorter than three characters are answered without asking anybody; identical
-queries are cached. Autocomplete fires on keystrokes, and every call is billable somewhere.
+Queries shorter than three characters are answered without asking anybody. Google's terms
+let nothing it answers be kept, so nothing is cached: a planner's suggestions and the pick
+that ends them share one session token, so Google bills them as one, and the pick is held
+for that planner's save alone, deleted by the save or after a day. An event keeps the
+address as the planner confirmed it, its parts and the place ID, never coordinates.
 
 A provider outage returns `503` with a specific type, distinct from `404`. Autocomplete
 being down is never a reason to stop somebody saving a venue they typed out themselves.
 
 ### Nothing reaches a real provider
 
-Mail, SMS and sign-in all go to local containers. No provider credentials are needed to
+Mail, SMS, WhatsApp, push, address suggestions and sign-in all go to local containers. No provider credentials are needed to
 develop or test any of it, and switching to a real provider is a change to `.env` only.
 
 - **Mail** — <http://localhost:8025>
-- **SMS** — <http://localhost:8088>, with captured requests under History
+- **SMS, WhatsApp, push, addresses** — <http://localhost:8088>, with captured requests under History
 - **Sign-in** — discovery at `localhost:8089/{google,apple}/.well-known/openid-configuration`
 
 Mint a token to test sign-in against:

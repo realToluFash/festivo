@@ -1,0 +1,101 @@
+# sc-105569: the app demo's guest requests in each state this story names, in orientation ${ORIENT} (LAND for tablet landscape), top and one scroll down, for the side-by-side pairs. L names the layout.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=untaken
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-untaken-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-untaken-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=yours
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-yours-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-yours-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=takenWork
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-takenWork-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-takenWork-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=takenManage
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-takenManage-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-takenManage-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=declining
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-declining-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-declining-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=closedDone
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-closedDone-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-closedDone-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=closedDeclined
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-closedDeclined-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-closedDeclined-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=closedFirst
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-closedFirst-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-closedFirst-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=closeFailed
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-closeFailed-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-closeFailed-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=declineFailed
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-declineFailed-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-declineFailed-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=moment
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-moment-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-moment-scrolled
+- openLink: ${METRO_URL}/--/demo/requests?state=offline
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: demo-${L}-offline-top
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'requests\..*' }, timeout: 10000 }
+- takeScreenshot: demo-${L}-offline-scrolled

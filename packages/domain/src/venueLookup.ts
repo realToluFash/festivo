@@ -15,6 +15,9 @@ export interface PickedAddressInput {
 
 export const ASK_AFTER_MS = 250;
 
+/** sc-141232: Google's logo under the suggestions, at the asset's own 98:18 and its native height, named in English in every language as Google asks. */
+export const GOOGLE_MAPS_CREDIT = { name: 'Google Maps', width: 98, height: 18 } as const;
+
 /** What the address field shows beside itself: the suggestions, the outage line, and the venue's zone offered. */
 export interface LookupSeen {
   suggestions: readonly AddressSuggestionInput[];

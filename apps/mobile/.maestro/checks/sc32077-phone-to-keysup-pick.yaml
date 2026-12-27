@@ -1,0 +1,72 @@
+# sc-32077: on the phone, To pressed while the keys are up opens its picker, a choice sticks, and the screen still answers. ${EV} is a live event with guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.mini'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- inputText: 'Parking is on the road behind the hall.'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'messages.to'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.coming'
+    timeout: 10000
+- takeScreenshot: picker-open
+- tapOn:
+    id: 'messages.to.coming'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to'
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.coming}}.*'
+    timeout: 10000
+- takeScreenshot: coming-picked
+- tapOn:
+    id: 'messages.to'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to.all'
+    timeout: 10000
+- takeScreenshot: picker-again
+- tapOn:
+    id: 'messages.to.all'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to'
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.allGuests}}.*'
+    timeout: 10000
+- takeScreenshot: all-picked
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.change'
+    timeout: 10000
+- takeScreenshot: check
+- tapOn:
+    id: 'messages.check.change'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- takeScreenshot: changed-back

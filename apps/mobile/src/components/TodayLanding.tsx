@@ -1,27 +1,46 @@
-import type { Account, ListedEvent, Membership } from '@soirely/api-client';
-import { roleName, serverClock } from '@soirely/domain';
+import { type Account, type ListedEvent, type Membership } from '@soirely/api-client';
+import {
+  firstName,
+  followedIds,
+  roleHolds,
+  roleName,
+  serverClock,
+  todayView,
+} from '@soirely/domain';
 import { router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefCallback,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AppState } from 'react-native';
 
 import { api } from '../api.ts';
 import type { Tab } from './TodayCover.tsx';
+import { followTodayFigures } from './todayFigures.ts';
 import { TodayScreen } from './TodayScreen.tsx';
+import { useRunSchedule } from './todayRunSchedule.ts';
+import { useBellOpens } from './BellOpens.tsx';
 import { type Opens, type TodayShell, TodayShellProvider } from './todayShell.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { DESTINATION_HREF, SECTION_HREF } from '../kit/appNav.ts';
-import { todayMoment } from '../kit/todayMoment.ts';
-import { SKELETON_AFTER_MS } from '../kit/skeleton.ts';
+import { SEARCH_HREF } from '../kit/searchLinks.ts';
+import { todayMoment, waitingMoment } from '../kit/todayMoment.ts';
+import { asOfWords, runNowOf } from '../kit/todayRun.ts';
 import { useLayout } from '../layout/useLayout.ts';
+import { publishSidebarEvents, useListedEvents } from '../sidebarEvents.ts';
 import { useUnread } from '../notificationsUnread.ts';
 import { type ScreenOffline, useHandOffline, useOffline } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
-import { tokens } from '../theme/tokens.ts';
-import { useOpenSwitcher } from './AppFrame.tsx';
-import { EventsFailed } from './Events.tsx';
-import { Pending } from './Pending.tsx';
+import { useFrameOrgOpener } from './AppFrame.tsx';
+import type { SightScroll } from './intoView.ts';
 import { Refreshing } from './Refreshing.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useCoverStatusBar } from './Welcome.tsx';
 
 type Load =
@@ -40,18 +59,21 @@ export function TodayLanding({
   account,
   organisation,
   notices,
+  firstHeading,
+  noticeScroll,
   onOffline,
 }: {
   account: Account;
   organisation: Membership;
   notices: ReactNode;
+  /** The first heading under the notices, where focus goes once the last of them is closed. */
+  firstHeading: RefCallback<ScreenReaderTarget>;
+  noticeScroll: RefObject<SightScroll | null>;
   onOffline: (offline: ScreenOffline) => void;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
   const unread = useUnread();
-  const openSwitcher = useOpenSwitcher();
-  const switchFrom = useRef<ViewInstance>(null);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -63,7 +85,8 @@ export function TodayLanding({
   });
 
   useHandOffline(onOffline, { stale, refreshing });
-  useCoverStatusBar(kind === 'tabletLandscape' ? 'dark' : 'light', false);
+  // With the band on top, the clock sits on the page, not on the cover (sc-93).
+  useCoverStatusBar(kind === 'tabletLandscape' || stale != null ? 'dark' : 'light', false);
 
   // The greeting and the week are the hour's and the day's, so coming back to the app reads them again.
   useEffect(() => {
@@ -78,87 +101,111 @@ export function TodayLanding({
     let live = true;
 
     watch(api.allEvents(organisation.id)).then(
-      (events) => live && setLoad({ kind: 'loaded', events, at: serverClock.now() }),
+      (events) => {
+        const at = serverClock.now();
+        publishSidebarEvents(account.id, organisation.id, { events, at });
+        if (live) setLoad({ kind: 'loaded', events, at });
+      },
       (error: unknown) => live && setLoad((was) => afterFailedLoad(was, error, { kind: 'failed' })),
     );
 
     return () => {
       live = false;
     };
-  }, [organisation.id, attempt, refresh, watch]);
+  }, [account.id, organisation.id, attempt, refresh, watch]);
 
-  const open = useCallback(
-    (opens: Opens) => {
-      switch (opens.to) {
-        case 'event':
-          router.push(`/events/${opens.id}`);
-          return;
-        case 'calendar':
-        case 'events':
-          router.navigate(DESTINATION_HREF[opens.to]);
-          return;
-        case 'create':
-          router.push('/events/new');
-          return;
-        case 'notifications':
-          router.push('/notifications');
-          return;
-        case 'account':
-          router.navigate(SECTION_HREF.account);
-          return;
-        case 'organisation':
-          openSwitcher?.(switchFrom);
-          return;
-        case 'search':
-          return;
-      }
-    },
-    [openSwitcher],
-  );
+  const followed = load.kind === 'loaded' ? followedIds(load.events).join(',') : '';
+
+  useEffect(() => {
+    if (followed === '') return;
+
+    return followTodayFigures(organisation.id, followed.split(','), (merge) =>
+      setLoad((was) => (was.kind === 'loaded' ? { ...was, events: merge(was.events) } : was)),
+    );
+  }, [organisation.id, followed]);
+
+  const open = useCallback((opens: Opens) => {
+    switch (opens.to) {
+      case 'event':
+        router.push(`/events/${opens.id}`);
+        return;
+      case 'runOfShow':
+        router.push({
+          pathname: '/events/[id]/night',
+          params: opens.track == null ? { id: opens.id } : { id: opens.id, track: opens.track },
+        });
+        return;
+      case 'calendar':
+      case 'events':
+        router.navigate(DESTINATION_HREF[opens.to]);
+        return;
+      case 'create':
+        router.push('/events/new');
+        return;
+      case 'notifications':
+        router.push('/notifications');
+        return;
+      case 'account':
+        router.navigate(SECTION_HREF.account);
+        return;
+      case 'search':
+        router.push(SEARCH_HREF);
+        return;
+    }
+  }, []);
   const shell = useMemo<TodayShell>(
     () => ({
       organisation: organisation.name,
       person: { name: account.name, role: roleName(t, organisation.role) },
       unread,
-      search: false,
+      creates: roleHolds(organisation, 'events.create'),
+      search: true,
       open,
+      useOrgOpener: useFrameOrgOpener,
+      useBell: useBellOpens,
     }),
-    [account.name, organisation.name, organisation.role, unread, open, t],
+    [account.name, organisation, unread, open, t],
   );
+  const reader = {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    locale: dateLocale(),
+  };
+  const underWay =
+    load.kind === 'loaded' ? (todayView(load, serverClock.now(), reader).now?.event ?? null) : null;
+  const { schedule, asOf } = useRunSchedule(underWay, refresh);
   const onTab = useCallback((tab: Tab) => {
     if (tab !== 'Today') router.navigate(TAB_HREF[tab]);
   }, []);
+  const retry = useCallback(() => {
+    setLoad({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+  const listed = useListedEvents(account.id, organisation.id);
 
-  if (load.kind !== 'loaded')
-    return (
-      <View style={styles.waiting}>
-        {load.kind === 'loading' ? (
-          <Pending after={SKELETON_AFTER_MS} stacked />
-        ) : (
-          <EventsFailed
-            onRetry={() => {
-              setLoad({ kind: 'loading' });
-              setAttempt((n) => n + 1);
-            }}
-            testID="today.retry"
-          />
-        )}
-      </View>
-    );
-
-  const moment = todayMoment(
-    load,
-    serverClock.now(),
-    { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: dateLocale() },
-    account.name.split(' ')[0] ?? '',
-    t,
-  );
+  const at = serverClock.now();
+  const shown =
+    load.kind === 'loaded'
+      ? todayMoment(load, at, reader, firstName(account.name), t)
+      : waitingMoment(at, reader, firstName(account.name), t);
+  const moment =
+    shown.now == null || schedule == null
+      ? shown
+      : {
+          ...shown,
+          run: runNowOf(shown.now.name, schedule, at, reader.locale, t),
+          asOf: asOfWords(asOf, at, schedule.timeZone, reader.locale, t),
+        };
 
   return (
     <TodayShellProvider value={shell}>
       <TodayScreen
         moment={moment}
         onTab={onTab}
+        firstHeading={firstHeading}
+        noticeScroll={noticeScroll}
+        waiting={
+          load.kind === 'loaded' ? undefined : { state: load.kind, onRetry: retry, sidebar: listed }
+        }
         notices={
           <>
             {refreshing && <Refreshing testID="today.refreshing" />}
@@ -169,13 +216,3 @@ export function TodayLanding({
     </TodayShellProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  waiting: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: tokens.spaceXl,
-    backgroundColor: tokens.colorPage,
-  },
-});

@@ -1,0 +1,10 @@
+# sc-59384: the app demo's run-out-tray at runOutHeld, scrolled to its first held guest's choices. L names the layout. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutHeld
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 10000 }
+- takeScreenshot: run-out-tray-${L}-runOutHeld-scrolled-demo

@@ -13,6 +13,8 @@
  * definition, and configIsNotBaked.test.ts fails if an API URL is read that way
  * again.
  */
+import { defaultScheme } from './scheme.ts';
+
 export interface Config {
   /** Where the API is, from this browser. */
   apiBaseUrl: string;
@@ -20,12 +22,21 @@ export interface Config {
   mercureUrl: string;
   /** Named so a support conversation can establish which deployment. */
   environment: string;
+  paddleReviewPreview?: boolean;
   /** Google's authorization endpoint and this client's id; the API redeems the code, so no token endpoint. */
   google: { authorizeUrl: string; clientId: string } | null;
   /** Apple's, the same way: the code is redeemed by the API. */
   apple: { authorizeUrl: string; clientId: string } | null;
-  /** One of B Confetti's colour schemes, laid over the base by tokens.css; null keeps the base. */
-  scheme: string | null;
+  /** One of B Confetti's colour schemes, laid over the base by tokens.css; a name with no block keeps the base. */
+  scheme: string;
+  /** Soirely support's address, the API's SUPPORT_EMAIL, for a page that asks the API nothing (sc-29067). */
+  supportAddress: string;
+  /** Where somebody who cannot delete their own account writes (sc-206806). */
+  privacyAddress: string;
+  /** Paddle's client-side token (sc-3933); null where none is configured, so no hosted page opens. */
+  paddleClientToken: string | null;
+  /** Where Paddle.js is loaded from; null is Paddle's own CDN. A QA stack points it at its stub (sc-135113). */
+  paddleScriptUrl: string | null;
 }
 
 const CONFIG_URL = '/config.json';
@@ -47,11 +58,17 @@ export function config(): Config {
   return loaded;
 }
 
-export async function load(fetcher: typeof fetch = fetch): Promise<Config> {
+export async function load(
+  fetcher: typeof fetch = fetch,
+  signal: AbortSignal | null = null,
+): Promise<Config> {
   // Cache-busted, because the whole point is that this file differs between
   // deployments while the bundle beside it does not. A cached config.json from
   // a previous deployment is the exact failure this design exists to prevent.
-  const response = await fetcher(`${CONFIG_URL}?t=${Date.now()}`, { cache: 'no-store' });
+  const response = await fetcher(`${CONFIG_URL}?t=${Date.now()}`, {
+    cache: 'no-store',
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error(
@@ -88,15 +105,32 @@ function parse(raw: unknown): Config {
     apiBaseUrl: apiBaseUrl.replace(/\/$/, ''),
     mercureUrl: typeof candidate.mercureUrl === 'string' ? candidate.mercureUrl : '',
     environment: typeof candidate.environment === 'string' ? candidate.environment : 'unknown',
+    paddleReviewPreview: candidate.paddleReviewPreview === true,
     google: providerFrom(candidate.google),
     apple: providerFrom(candidate.apple),
     scheme: schemeFrom(candidate.scheme),
+    privacyAddress:
+      typeof candidate.privacyAddress === 'string' && candidate.privacyAddress !== ''
+        ? candidate.privacyAddress
+        : 'support@soirely.com',
+    supportAddress:
+      typeof candidate.supportAddress === 'string' && candidate.supportAddress !== ''
+        ? candidate.supportAddress
+        : 'support@soirely.com',
+    paddleClientToken:
+      typeof candidate.paddleClientToken === 'string' && candidate.paddleClientToken !== ''
+        ? candidate.paddleClientToken
+        : null,
+    paddleScriptUrl:
+      typeof candidate.paddleScriptUrl === 'string' && candidate.paddleScriptUrl !== ''
+        ? candidate.paddleScriptUrl
+        : null,
   };
 }
 
-/** A plain name, or nothing: it goes into an attribute selector, and a name with no block keeps the base. */
-function schemeFrom(raw: unknown): string | null {
-  return typeof raw === 'string' && /^[a-z]+$/.test(raw) ? raw : null;
+/** A plain name, or the default: it goes into an attribute selector. */
+function schemeFrom(raw: unknown): string {
+  return typeof raw === 'string' && /^[a-z]+$/.test(raw) ? raw : defaultScheme;
 }
 
 /** Absent or half-filled is null: the button then says sign-in did not work, rather than guessing a host. */

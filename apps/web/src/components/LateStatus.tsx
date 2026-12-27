@@ -3,11 +3,15 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 /** In the page empty and filled a moment later: VoiceOver skips a status added with its words already inside. */
 export function LateStatus({
   words,
+  title,
+  lineClassName,
   className,
   mark,
   onShown,
 }: {
   words: string;
+  title?: ReactNode;
+  lineClassName?: string;
   className: string;
   mark?: ReactNode;
   onShown?: () => void;
@@ -34,7 +38,8 @@ export function LateStatus({
       {shown !== '' && (
         <>
           {mark}
-          <p>{shown}</p>
+          {title}
+          <p className={lineClassName}>{shown}</p>
         </>
       )}
     </div>

@@ -1,24 +1,35 @@
 # Add a domain: example.org sent by the return key with the keys up, held, return pressed again, then refused. Keys stay up, the value is edited at once and sent again by return. sc-9674.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
 - extendedWaitUntil:
     visible:
-      id: organisation.name
+      id: organisation.card
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: companyDomains.add
+      id: organisation.domain.add
     centerElement: true
 - swipe:
     start: '50%,40%'
     end: '50%,60%'
 - waitForAnimationToEnd
+- tapOn:
+    id: organisation.domain.add
+- extendedWaitUntil:
+    visible:
+      id: organisation.domain.field
+    timeout: 10000
 - repeat:
     times: 3
     commands:
       - tapOn:
-          id: companyDomains.domain
+          id: organisation.domain.field
       - eraseText: 80
 - inputText: 'example.org'
 - waitForAnimationToEnd
@@ -48,7 +59,7 @@ appId: host.exp.Exponent
 - assertVisible: '(?i)(shift|delete)'
 - inputText: x
 - assertVisible:
-    id: companyDomains.domain
+    id: organisation.domain.field
     text: 'example.orgx'
 - pressKey: Enter
 - extendedWaitUntil:

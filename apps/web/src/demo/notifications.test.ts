@@ -1,7 +1,8 @@
-import { NOTIFICATION_CATEGORY_ORDER, settingFlipped } from '@soirely/domain';
+import { NOTIFICATION_CATEGORY_ORDER, quietHoursIn, settingFlipped } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
+  EVENT_DAY_NOTE,
   NEVER_SAVED,
   NOTIFICATIONS_PAGES,
   NOTIFICATIONS_STATES,
@@ -39,10 +40,10 @@ describe('Notification settings at a desk, the model (sc-30243)', () => {
   it('says how you hear on the card, the switches that are on counted', () => {
     expect(cardOf(SAMPLE_SETTINGS)).toEqual({
       says: 'You hear by push and email',
-      summary: '5 of 6 by push · 5 of 6 by email',
+      summary: '6 of 7 by push · 6 of 7 by email',
     });
     expect(cardOf(settingFlipped(SAMPLE_SETTINGS, 'messages', 'email', false)).summary).toBe(
-      '5 of 6 by push · 4 of 6 by email',
+      '6 of 7 by push · 5 of 7 by email',
     );
     const pushOff = NOTIFICATION_CATEGORY_ORDER.reduce(
       (now, category) => settingFlipped(now, category, 'push', false),
@@ -72,14 +73,30 @@ describe('Notification settings at a desk, the model (sc-30243)', () => {
     );
   });
 
-  it('keeps the build’s switch names and says quiet hours in the reader’s clock', () => {
+  it('keeps the build’s switch names and says quiet hours as 21:00 and 08:00 in en-US and en-GB', () => {
+    const line = 'Between 21:00 and 08:00 your time, only Event day pushes come through.';
+
     expect(switchName('guest_replies', 'push')).toBe('Guest replies Push');
-    expect(quietHoursLine(L)).toBe(
-      'Between 9:00 PM and 8:00 AM your time, only Event day pushes come through.',
-    );
-    expect(quietHoursLine('en-GB')).toBe(
+    expect(quietHoursLine(L)).toBe(line);
+    expect(quietHoursLine('en-GB')).toBe(line);
+  });
+
+  it('writes quiet hours with no AM or PM in any language, fr-FR included', () => {
+    for (const locale of ['en', 'fr-FR', 'es-MX', 'pt-BR'])
+      expect(quietHoursLine(locale)).not.toMatch(/AM|PM|a\.m\.|p\.m\./iu);
+    expect(quietHoursLine('fr-FR')).toBe(
       'Between 21:00 and 08:00 your time, only Event day pushes come through.',
     );
+  });
+
+  it('takes both quiet hours from the product’s quietHoursIn, with no clock of its own', () => {
+    for (const locale of [L, 'en-GB', 'fr-FR']) {
+      const { start, end } = quietHoursIn(locale);
+
+      expect(quietHoursLine(locale)).toBe(
+        `Between ${start} and ${end} your time, only Event day pushes come through.`,
+      );
+    }
   });
 
   it('opens every app state and every web moment on something other than the page at rest', () => {
@@ -92,10 +109,20 @@ describe('Notification settings at a desk, the model (sc-30243)', () => {
       'saved',
       'loading',
       'failed',
+      'eventDay',
+      'eventDayPushOff',
     ]);
     for (const state of [...NOTIFICATIONS_STATES, ...WEB_MOMENTS])
       expect(notificationsStart(state), state).not.toEqual(rest);
     expect(notificationsStart('nonsense')).toEqual(rest);
+  });
+
+  it('opens Event day with its description naming the run-of-show card, and with its push off', () => {
+    expect(categoryNote('event_day', L)).toBe(EVENT_DAY_NOTE);
+    expect(EVENT_DAY_NOTE).toMatch(/Now and Next/);
+    expect(notificationsStart('eventDay').open).toBe('event_day');
+    const off = notificationsStart('eventDayPushOff');
+    expect(off.settings.find((row) => row.category === 'event_day')?.push.on).toBe(false);
   });
 
   it('refuses one switch’s save, and only once a save has failed', () => {

@@ -163,4 +163,28 @@ describe('continue with Apple', () => {
     );
     expect(screen.getByLabelText('Email')).toBeDefined();
   });
+
+  it('under required single sign-on, ends at the way to the provider (sc-610)', async () => {
+    const path = returningFromApple(FIRST_TIME);
+    answering({
+      'POST http://api.test/api/auth/oauth/apple': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+    at(path);
+
+    expect(
+      await screen.findByRole('button', { name: 'Continue to Okta' }, THE_WAY_BACK),
+    ).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe('Ìrè Events signs you in through Okta.');
+  });
 });

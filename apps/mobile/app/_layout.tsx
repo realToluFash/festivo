@@ -6,23 +6,31 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
+import { HostedDeletion } from '../src/components/DeleteAccount.tsx';
+import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
+import { opensOver } from '../src/steps/signInOver.ts';
 import { useStepsInSheet } from '../src/steps/StepScreen.tsx';
 import { Text } from '../src/components/Text.tsx';
 import { UpdateGate } from '../src/components/UpdateRequired.tsx';
 import { initI18n } from '../src/i18n/index.ts';
 import { loadInstallId } from '../src/installId.ts';
+import { startAfresh } from '../src/newInstall.ts';
 import { useReducedMotion } from '../src/reducedMotion.ts';
 import { useRereadOnMoves } from '../src/rereadOnMoves.ts';
+import { loadBoldText } from '../src/theme/boldText.ts';
 import { FONT_FACES, facesLoaded } from '../src/theme/fonts.ts';
 import { tokens } from '../src/theme/tokens.ts';
+import { useLayout } from '../src/layout/useLayout.ts';
+import { startZoneCities } from '../src/zoneCities.ts';
 
 void SplashScreen.preventAutoHideAsync();
 showPushInForeground();
 
 /**
- * The root. Localisation, the bundled faces, and the install identifier every sign-in carries, are awaited before anything renders, behind the splash.
+ * The root. Localisation, the bundled faces, the phone's Bold text, and the install identifier every sign-in carries, are awaited before anything renders, behind the splash.
  *
  * Rendering first and translating afterwards shows a French reader a flash of
  * English, which is brief and reads as a broken product rather than as loading.
@@ -33,13 +41,21 @@ export default function RootLayout() {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const reduced = useReducedMotion();
   const sheet = useStepsInSheet();
+  const phone = useLayout().kind === 'phone';
   useRereadOnMoves();
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     let live = true;
 
-    Promise.all([initI18n(), loadInstallId(), loadAsync(FONT_FACES).then(facesLoaded, () => {})])
+    Promise.all([
+      initI18n().then(startZoneCities),
+      loadInstallId().then((newInstall) => startAfresh(newInstall)),
+      loadAsync(FONT_FACES).then(facesLoaded, (error: unknown) => {
+        console.warn('A bundled face did not load, so the platform font draws:', error);
+      }),
+      loadBoldText().catch(() => {}),
+    ])
       .then(() => {
         if (live) setState('ready');
       })
@@ -59,6 +75,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (state !== 'loading') void SplashScreen.hideAsync();
+    if (state === 'ready') navigatorReady();
   }, [state]);
 
   if (state === 'loading') {
@@ -93,14 +110,36 @@ export default function RootLayout() {
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
               }}
             >
-              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). */}
               <Stack.Screen
-                name="sign-in"
-                options={({ navigation }) => ({
-                  presentation: sheet && navigation.canGoBack() ? 'formSheet' : 'card',
-                })}
+                name="sign-up-closed"
+                options={sheet ? { presentation: 'formSheet' } : {}}
+              />
+              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
+              <Stack.Screen
+                name="(sign-in)"
+                options={({ route }) =>
+                  sheet && route.key != null && opensOver(route.key)
+                    ? { presentation: 'formSheet' }
+                    : {}
+                }
+              />
+              {/* On a tablet Search is a palette over the page it was opened from (sc-39534). */}
+              <Stack.Screen
+                name="search"
+                options={
+                  phone
+                    ? {}
+                    : { presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }
+                }
+              />
+              {/* A reminder's Due now is a sheet over the screen that was open when its push or bell item was tapped (sc-102309). */}
+              <Stack.Screen
+                name="due/[reminderId]"
+                options={{ presentation: 'transparentModal', animation: 'none' }}
               />
             </Stack>
+            <LandingToast />
+            <HostedDeletion />
           </UpdateGate>
         </WindowOrigin>
       </ThemeProvider>

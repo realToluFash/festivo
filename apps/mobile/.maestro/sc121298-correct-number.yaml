@@ -1,0 +1,8 @@
+# sc-121298: on the refused step, with Mobile number focused, replace the number with ${NUMBER}.
+appId: host.exp.Exponent
+---
+- eraseText: 30
+- inputText: '${NUMBER}'
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: corrected

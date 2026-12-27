@@ -8,10 +8,10 @@ import unittest
 
 from soirely_queue import background
 
-VALUES = {"model": "claude-opus-5-5", "effort": "medium", "maxRuntime": "90m",
+VALUES = {"model": "claude-opus-5-6", "effort": "medium", "maxRuntime": "90m",
           "memoryMax": "3G", "maxBudgetUsd": None}
 SESSION = "1d923fe2-4377-4e69-8f14-303e43032a24"
-PRICES = {"claude-opus-5-5": {"usdPerMillion": {"input": 4, "output": 20}}}
+PRICES = {"claude-opus-5-6": {"usdPerMillion": {"input": 4, "output": 20}}}
 
 
 def said(stdout="", stderr=""):
@@ -107,7 +107,7 @@ class Summary(unittest.TestCase):
                  dict(assistant("s1", "a subagent's words", output_tokens=5), isSidechain=True),
                  assistant("m2", "Built sc-1; PR #9 open.", input_tokens=2, output_tokens=50),
                  {"type": "system", "subtype": "turn_duration", "durationMs": 7344}]
-        found = background.summary(lines, "claude-opus-5-5", PRICES)
+        found = background.summary(lines, "claude-opus-5-6", PRICES)
         self.assertEqual(found["result"], "Built sc-1; PR #9 open.")
         self.assertEqual((found["num_turns"], found["duration_ms"]), (2, 7344))
         self.assertEqual(found["usage"]["output_tokens"], 150)
@@ -117,7 +117,7 @@ class Summary(unittest.TestCase):
                                (12 * 4 + 150 * 20 + 1000 * 0.4 + 200 * 8) / 1e6)
 
     def test_a_session_that_said_nothing_is_an_error(self):
-        found = background.summary([], "claude-opus-5-5", PRICES)
+        found = background.summary([], "claude-opus-5-6", PRICES)
         self.assertEqual((found["result"], found["is_error"]), (None, True))
 
     def test_a_model_with_no_price_has_no_cost(self):
@@ -227,15 +227,36 @@ class Wanted(unittest.TestCase):
             (job / "state.json").write_text(json.dumps(
                 {"state": "blocked", "needs": {"tool": "Bash", "input": {
                     "command": "rm node_modules apps/web/node_modules; git add -A"}}}))
-            self.assertEqual(background.wanted("1d923fe2", {}, folder),
+            self.assertEqual(background.asked("1d923fe2", {}, folder)[0],
                              "rm node_modules apps/web/node_modules; git add -A")
 
     def test_the_listing_s_own_needs_come_first(self):
-        self.assertEqual(background.wanted("x", {"needs": "rm -rf build"}, "/nowhere"),
+        self.assertEqual(background.asked("x", {"needs": "rm -rf build"}, "/nowhere")[0],
                          "rm -rf build")
 
     def test_nothing_said_is_none(self):
-        self.assertIsNone(background.wanted("x", {}, "/nowhere"))
+        self.assertIsNone(background.asked("x", {}, "/nowhere")[0])
+
+    def test_when_every_source_is_empty_the_gap_names_each(self):
+        with tempfile.TemporaryDirectory() as folder:
+            job = pathlib.Path(folder) / "jobs" / "1d923fe2"
+            job.mkdir(parents=True)
+            (job / "state.json").write_text(json.dumps({"state": "blocked"}))
+            said, gap = background.asked("1d923fe2", {"waitingFor": "permission prompt"},
+                                         folder)
+        self.assertIsNone(said)
+        self.assertEqual(gap, "the listing had no `needs` (waiting for: permission prompt); "
+                              "the job's state.json had no `needs`")
+
+    def test_a_credential_in_waiting_for_is_masked_in_the_gap(self):
+        listing = {"waitingFor": "permission prompt: GH_TOKEN=ghp_abc123 git push"}
+        gap = background.asked("x", listing, "/nowhere")[1]
+        self.assertIn("GH_TOKEN=…", gap)
+        self.assertNotIn("ghp_abc123", gap)
+
+    def test_a_job_directory_already_gone_is_said_so(self):
+        self.assertEqual(background.asked("x", {}, "/nowhere")[1],
+                         "the listing had no `needs`; the job's state.json was gone")
 
     def test_a_tool_without_a_command_is_named_with_its_target(self):
         self.assertEqual(background.needs_text({"toolName": "Write",
@@ -303,6 +324,58 @@ class Run(unittest.TestCase):
             lines_of=lambda _: [GIVEN, assistant("m1", "Committing.", output_tokens=10)])
         self.assertEqual((why, code, result["wanted"]), ("prompt", 1, "rm node_modules"))
         self.assertEqual(commands[-1], ["claude", "stop", "1d923fe2"])
+
+    def test_a_prompt_nothing_named_says_which_sources_were_empty(self):
+        clock = Clock()
+        listing = {"1d923fe2": {"state": "blocked", "waitingFor": "permission prompt",
+                                "pid": 4, "sessionId": SESSION}}
+        result, _, why, _ = background.run(
+            VALUES, "/nowhere", "dev item 7", "Build.", "/x", lambda: False,
+            run_command=lambda *_, **__: said("backgrounded · 1d923fe2 · dev item 7\n"),
+            clock=clock, sleep=clock.sleep, ls=lambda _: listing, rss=lambda _: 0,
+            lines_of=lambda _: [GIVEN])
+        self.assertEqual((why, result["wanted"], result["unnamed"]),
+                         ("prompt", None, "the listing had no `needs` (waiting for: "
+                                          "permission prompt); the job's state.json was gone"))
+
+    def test_the_held_call_is_read_from_the_live_job_before_stop_clears_it(self):
+        clock = Clock()
+        listing = {"1d923fe2": {"state": "blocked", "waitingFor": "permission prompt",
+                                "pid": 4, "sessionId": SESSION}}
+        with tempfile.TemporaryDirectory() as folder:
+            state = pathlib.Path(folder) / "jobs" / "1d923fe2" / "state.json"
+            state.parent.mkdir(parents=True)
+            state.write_text(json.dumps({"state": "working", "tempo": "blocked", "needs":
+                                         'approve Bash: curl -s -H "Authorization: Bearer '
+                                         'pr0be" https://example.com/x'}))
+
+            def run_command(argv, **_):
+                if argv[:2] == ["claude", "stop"]:
+                    state.write_text(json.dumps({"state": "stopped", "needs": None}))
+                return said("backgrounded · 1d923fe2 · dev item 7\n")
+
+            result, _, why, _ = background.run(
+                VALUES, folder, "dev item 7", "Build.", "/x", lambda: False,
+                run_command=run_command, clock=clock, sleep=clock.sleep,
+                ls=lambda _: listing, rss=lambda _: 0, lines_of=lambda _: [GIVEN])
+        self.assertEqual((why, result["wanted"], result["unnamed"]),
+                         ("prompt", 'Bash: curl -s -H "Authorization: …" https://example.com/x',
+                          None))
+
+    def test_an_unanswered_call_in_the_transcript_is_not_read(self):
+        clock = Clock()
+        listing = {"1d923fe2": {"state": "blocked", "waitingFor": "permission prompt",
+                                "pid": 4, "sessionId": SESSION}}
+        held = {"type": "assistant", "message": {"id": "m1", "usage": {}, "content": [
+            {"type": "tool_use", "id": "t1", "name": "Bash",
+             "input": {"command": "git push --force origin main"}}]}}
+        result, _, why, _ = background.run(
+            VALUES, "/nowhere", "dev item 7", "Build.", "/x", lambda: False,
+            run_command=lambda *_, **__: said("backgrounded · 1d923fe2 · dev item 7\n"),
+            clock=clock, sleep=clock.sleep, ls=lambda _: listing, rss=lambda _: 0,
+            lines_of=lambda _: [GIVEN, held])
+        self.assertEqual((why, result["wanted"]), ("prompt", None))
+        self.assertNotIn("git push", json.dumps(result))
 
 
 class ArtifactTools(unittest.TestCase):

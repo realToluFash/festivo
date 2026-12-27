@@ -1,24 +1,73 @@
-let held: ((go: () => void) => void) | null = null;
+import { keepsWhatLoaded } from '@soirely/domain';
 
-/** A screen with unsaved work asks before the frame takes the reader elsewhere, a destination or another organisation, and calls `go` to leave anyway. */
-export function holdLeaving(ask: (go: () => void) => void): () => void {
-  held = ask;
+type Ask = (go: () => void) => void;
+type Hold = { ask: Ask; drop: () => void; close: () => void; sending: () => boolean };
+
+let held: Hold | null = null;
+let asking: { stay: (() => void) | undefined } | null = null;
+
+/** A form with unsaved work asks before any way out (sc-82245); `drop` lets its screen go without asking twice, and while `sending` it stays, since a discard could not stop the request (sc-7579). */
+export function holdLeaving(
+  ask: Ask,
+  drop: () => void = () => {},
+  close: () => void = () => {},
+  sending: () => boolean = () => false,
+): () => void {
+  const hold = { ask, drop, close, sending };
+  held = hold;
 
   return () => {
-    if (held === ask) held = null;
+    if (held !== hold) return;
+    held = null;
+    asking = null;
   };
 }
 
-/** `go` hears whether the reader discarded unsaved work, so the destination can take that screen off the stack. */
-export function leaveThen(go: (discarding: boolean) => void): void {
-  const ask = held;
-  if (ask == null) {
+/** `go` hears whether work was discarded; it can leave the form's screen mounted, so a discard shuts the form first. */
+export function leaveThen(
+  go: (discarding: boolean) => void,
+  stay?: () => void,
+  removesHolder = false,
+): void {
+  if (asking != null) {
+    stay?.();
+    return;
+  }
+  const hold = held;
+  if (hold == null) {
     go(false);
     return;
   }
+  if (hold.sending()) {
+    stay?.();
+    return;
+  }
 
-  ask(() => {
-    if (held === ask) held = null;
+  asking = { stay };
+  hold.ask(() => {
+    if (held === hold) held = null;
+    asking = null;
+    hold.drop();
+    if (!removesHolder) hold.close();
     go(true);
   });
+}
+
+/** A re-read that fails keeps the loaded page when it never reached Soirely, or while a form on it holds unsaved work (sc-7579). */
+export function failedReadKeepsPage(error: unknown): boolean {
+  return keepsWhatLoaded(error) || held != null;
+}
+
+export function keptEditing(): void {
+  const stay = asking?.stay;
+  asking = null;
+  stay?.();
+}
+
+/** A session that ended without the reader choosing it does not ask. */
+export function leaveWithoutAsking(): void {
+  const hold = held;
+  held = null;
+  asking = null;
+  hold?.drop();
 }

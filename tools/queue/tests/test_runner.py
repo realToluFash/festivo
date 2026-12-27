@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-from soirely_queue import (background, checkout, github, review, roles, runlog, runner,
+from soirely_queue import (actions, background, checkout, github, review, roles, runlog, runner,
                            sessions, shared, store)
 
 from .fakes import FakeRefs
@@ -36,6 +36,9 @@ class FakePlatform:
 
     def install(self, sq, env_file, python):
         self.installed += 1
+
+    def restart_web(self):
+        self.web_restarts = getattr(self, "web_restarts", 0) + 1
 
     def worker_active(self, role):
         return role in self.active
@@ -70,7 +73,7 @@ def config(root, **changes):
     base = {"machine": "here", "workspace": str(root), "mainCheckout": "festivo",
             "claudeConfigDir": str(pathlib.Path(root) / "claude"),
             "roles": {"ops": {}, "dev2": {}, "lead": {}},
-            "defaults": {"model": "claude-opus-5-5", "effort": "medium", "memoryMax": "3G",
+            "defaults": {"model": "claude-opus-5-6", "effort": "medium", "memoryMax": "3G",
                          "maxRuntime": "90m", "maxBudgetUsd": None}}
     base.update(changes)
     return base
@@ -98,7 +101,14 @@ class Run(unittest.TestCase):
                       mock.patch("soirely_queue.cli.refresh_work"),
                       mock.patch("soirely_queue.update.check", return_value=False),
                       mock.patch("soirely_queue.machine.free_gb", return_value=100.0),
-                      mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0)):
+                      mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0),
+                      mock.patch("soirely_queue.local.vm_disk_gb", return_value=None),
+                      mock.patch("soirely_queue.local.docker_df", return_value=None),
+                      # All three clear this machine's own folders, whatever `self.home` is.
+                      mock.patch("soirely_queue.local.sweep_maestro_runs"),
+                      mock.patch("soirely_queue.local.sweep_simulator_logs"),
+                      mock.patch("soirely_queue.local.sweep_temp_simulator_logs"),
+                      mock.patch.dict("soirely_queue.desktop.DOCKER_DESKTOP", clear=True)):
             patch.start()
             self.addCleanup(patch.stop)
         runner.set_started(self.db, ["ops", "dev2", "lead"], True)
@@ -113,12 +123,35 @@ class Run(unittest.TestCase):
                    probe=lambda: kwargs.pop("version", "2.1.304"),
                    remote=kwargs.pop("remote", self.remote), **kwargs)
 
+    def test_an_updated_sq_restarts_the_page_which_would_serve_the_old_one(self):
+        self.run_once()
+        self.assertEqual(getattr(self.platform, "web_restarts", 0), 0)
+        with mock.patch("soirely_queue.update.check", return_value=True):
+            self.run_once()
+        self.assertEqual(self.platform.web_restarts, 1)
+
+    def test_a_worker_is_given_its_folders_token_and_never_another_accounts(self):
+        mine, plain = "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_3", "CLAUDE_CODE_OAUTH_TOKEN"
+        theirs = "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_4"
+        with mock.patch.dict("os.environ", {mine: "m", theirs: "t"}):
+            env = runner.account_env("/home/x/.claude-3")
+            self.assertEqual({k: v for k, v in env.items() if k.startswith(plain)}, {plain: "m"})
+            env = runner.account_env("/home/x/.claude-5")
+            self.assertEqual([k for k in env if k.startswith(plain)], [])
+            with mock.patch.dict("os.environ", {plain: "p"}):
+                self.assertEqual(runner.account_env("/home/x/.claude-5")[plain], "p")
+                self.assertEqual(runner.account_env("/home/x/.claude-3")[plain], "m")
+
+    def test_a_worker_is_never_given_sq_webs_token_which_works_its_controls(self):
+        with mock.patch.dict("os.environ", {"SQ_WEB_TOKEN": "t" * 40}):
+            self.assertNotIn("SQ_WEB_TOKEN", runner.account_env("/home/x/.claude-3"))
+
     def test_a_due_role_with_work_gets_one_worker(self):
         store.record(self.db, [work("ops")], ON_ZERO)
         self.run_once()
         self.assertEqual([(r, v["model"], v["maxRuntimeMinutes"])
                           for r, _, v in self.platform.launched],
-                         [("ops", "claude-opus-5-5", 90)])
+                         [("ops", "claude-opus-5-6", 90)])
         self.assertTrue(store.held_by(self.db, "ops", ON_ZERO))
         self.assertIn("ops: woke for [ops] on sc-1 (item 1)", self.said)
 
@@ -263,6 +296,27 @@ class Run(unittest.TestCase):
         self.assertEqual(self.platform.installed, 0)
         self.assertFalse(store.held_by(self.db, "ops", ON_ZERO))
 
+    def test_a_tick_wakes_docker_and_a_dry_run_or_a_pause_does_not(self):
+        with mock.patch("soirely_queue.desktop.wake_docker") as woke, \
+                mock.patch("soirely_queue.desktop.probe_docker") as probed:
+            self.run_once(dry_run=True)
+            woke.assert_not_called()
+            probed.assert_not_called()
+            self.run_once()
+            woke.assert_called_once()
+            probed.assert_called_once()
+            woke.reset_mock()
+            probed.reset_mock()
+            store.set_meta(self.db, "paused", "now")
+            self.run_once(ON_ZERO + MINUTE)
+            woke.assert_not_called()
+            probed.assert_not_called()
+            store.set_meta(self.db, "paused", "")
+            shared.pause_everywhere(self.remote, "tolu-mac", ON_ZERO)
+            self.run_once(ON_ZERO + 2 * MINUTE)
+            woke.assert_not_called()
+            probed.assert_not_called()
+
     def test_a_drifted_claude_warns_every_run_and_notifies_once(self):
         self.config["claudeVersion"] = "2.1.300"
         store.record(self.db, [work("ops")], ON_ZERO)
@@ -278,6 +332,43 @@ class Run(unittest.TestCase):
         store.record(self.db, [work("ops")], ON_ZERO)
         self.run_once()
         self.assertEqual(self.platform.launched, [])
+
+    def on_codex(self, **pin):
+        home = self.root / "codex"
+        home.mkdir()
+        (home / "auth.json").write_text("{}")
+        self.config["roles"]["ops"] = {"runtime": "codex", "model": "gpt-6.2-sol",
+                                       "codexHome": str(home)}
+        self.config.update(pin)
+        store.record(self.db, [work("ops")], ON_ZERO)
+
+    def test_a_drifted_codex_warns_every_run_and_notifies_once(self):
+        self.on_codex(codexVersion="0.172.0")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.run_once(ON_ZERO + 11 * MINUTE, codex_probe=lambda: "0.173.0")
+        warnings = [s for s in self.said if s.startswith("warning: codex is 0.173.0")]
+        self.assertEqual(len(warnings), 2)
+        self.assertEqual([t for t, _ in self.platform.notes], ["Soirely: codex version drifted"])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_drift_can_stop_the_roles(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.assertEqual(self.platform.launched, [])
+        self.assertIn("held: onVersionDrift is stop, so no role ticks until the pin matches",
+                      self.said)
+
+    def test_a_matching_codex_pin_says_nothing_and_the_role_wakes(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.172.0")
+        self.assertFalse([s for s in self.said if s.startswith("warning")])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_is_not_asked_its_version_while_no_role_runs_on_it(self):
+        self.config.update(codexVersion="0.172.0", onVersionDrift="stop")
+        store.record(self.db, [work("ops")], ON_ZERO)
+        self.run_once(codex_probe=lambda: self.fail("codex was asked its version"))
+        self.assertEqual(len(self.platform.launched), 1)
 
     def test_a_matching_pin_says_nothing(self):
         self.config["claudeVersion"] = "2.1.304"
@@ -335,6 +426,58 @@ class Run(unittest.TestCase):
         return {"fingerprint": f"ops@here:{key}:1", "pool": "ops@here", "roles": ["ops"],
                 "kind": "machine", "reason": f"{key} on here", "priority": 20}
 
+    def merge_item(self, role="dev2", labels=("dev2",), branch="feature/sc-1/x",
+                   state="Passed Code Review"):
+        store.put_story(self.db, {"id": 1, "state": state, "labels": list(labels),
+                                  "comments": []})
+        store.put_pr(self.db, {"number": 9, "story_id": 1, "state": "open", "branch": branch,
+                               "head_sha": "a" * 40, "checks": "green"})
+        store.record(self.db, [dict(work(role, f"{role}:merge:#9"), kind="merge", pr=9,
+                                    story_id=1, reason="PR #9 passed: merge it")], ON_ZERO)
+
+    def test_a_pass_with_nothing_open_is_merged_without_a_worker(self):
+        self.merge_item()
+        with mock.patch("soirely_queue.actions.merge",
+                        return_value="merged PR #9 as m; sc-1 is Ready For QA") as merge:
+            self.run_once()
+        self.assertEqual(merge.call_args.args[0].role, "dev2")
+        self.assertEqual(merge.call_args.args[1].pr, 9)
+        self.assertEqual(self.platform.launched, [])
+        self.assertEqual(self.db.execute("select status, note from work where kind = 'merge'")
+                         .fetchone()[:], ("done", "merged by sq: merged PR #9 as m; sc-1 is "
+                                                  "Ready For QA"))
+        self.assertIn("dev2: merged PR #9 as m; sc-1 is Ready For QA", self.said)
+
+    def test_a_merge_sq_cannot_make_wakes_the_role_as_before(self):
+        self.merge_item()
+        refused = actions.Refused("it conflicts with main. Merge origin/main into the branch")
+        with mock.patch("soirely_queue.actions.merge", side_effect=refused) as merge:
+            self.run_once()
+            self.run_once(ON_ONE)
+        self.assertEqual(merge.call_count, 1)
+        self.assertEqual([r for r, _, _ in self.platform.launched], ["dev2"])
+        self.assertIn("dev2: PR #9 left to dev2 to merge: it conflicts with main. Merge "
+                      "origin/main into the branch", self.said)
+
+    def test_github_still_working_it_out_is_asked_again_a_few_times(self):
+        self.merge_item()
+        unknown = actions.Refused("GitHub says UNKNOWN; try again in a minute")
+        with mock.patch("soirely_queue.actions.merge", side_effect=unknown) as merge, \
+                mock.patch("soirely_queue.runner.wake", return_value=False):
+            for minute in range(5):
+                self.run_once(ON_ZERO + minute * MINUTE)
+        self.assertEqual(merge.call_count, runner.MERGE_TRIES)
+
+    def test_a_linguists_merge_and_a_demo_only_design_merge_stay_the_roles(self):
+        with mock.patch("soirely_queue.actions.merge") as merge, \
+                mock.patch("soirely_queue.runner.wake", return_value=False):
+            self.merge_item(role="ux", labels=("demo only",), branch="ux/sc-1-demo",
+                            state="Needs Design")
+            self.config["roles"]["ux"] = {}
+            runner.set_started(self.db, ["ux"], True)
+            self.run_once()
+        merge.assert_not_called()
+
     def test_a_role_another_machine_runs_does_not_wake_here(self):
         self.remote.beat("tolu-mac", ON_ONE, started={"dev2"})
         self.remote.create(shared.role_ref("dev2"), shared.record("role", role="dev2",
@@ -343,6 +486,35 @@ class Run(unittest.TestCase):
         self.run_once(ON_ONE + 30)
         self.assertEqual(self.platform.launched, [])
         self.assertIn("dev2: running on tolu-mac, last seen 30s ago", self.said)
+
+    def asked_lead(self, *ats):
+        def stamp(at):
+            return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+        store.put_story(self.db, {"id": 7, "state": "In Review", "labels": [], "comments": [
+            {"id": index + 1, "parent": None, "at": stamp(at),
+             "text": f"[lead] (from dev2)\nquestion {index + 1}"}
+            for index, at in enumerate(ats)]})
+
+    def test_a_role_taken_from_another_machine_starts_from_the_last_hours_comments(self):
+        self.remote.beat("tolu-mac", ON_ZERO, started={"lead"})
+        self.remote.create(shared.role_ref("lead"), shared.record("role", role="lead",
+                                                                  machine="tolu-mac"))
+        self.asked_lead(ON_ZERO - 3 * 3600, ON_ZERO - 600)
+        self.run_once(ON_ZERO)
+        self.assertEqual(store.handled(self.db), set())
+        later = ON_ZERO + 6 * MINUTE
+        self.run_once(later)
+        self.assertEqual(store.handled(self.db), {("lead", 1)})
+        self.assertIn("lead: taken over here; 1 comments older than an hour count as read by "
+                      "the machine that held it", self.said)
+        self.run_once(later + MINUTE)
+        self.assertEqual(store.handled(self.db), {("lead", 1)})
+
+    def test_a_role_held_here_from_the_first_minute_keeps_every_comment(self):
+        self.asked_lead(ON_ZERO - 3 * 3600)
+        self.run_once(ON_ZERO)
+        self.run_once(ON_ONE)
+        self.assertEqual(store.handled(self.db), set())
 
     def test_ops_on_a_machine_without_the_ops_lease_does_only_this_machines_work(self):
         self.remote.beat("tolu-mac", ON_ZERO, started={"ops"})
@@ -454,6 +626,51 @@ class Run(unittest.TestCase):
         self.assertIn("lead: held back, offline", self.said)
         self.assertTrue(any(s.startswith("warning: could not reach the shared leases")
                             for s in self.said))
+
+    def test_a_gh_that_never_returns_in_the_lease_step_ends_the_tick_as_unreachable(self):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "gh"
+        fake.write_text("#!/bin/sh\nexec sleep 60\n")
+        fake.chmod(0o755)
+        store.record(self.db, [work("ops"), work("lead"), self.machine_work()], ON_ZERO)
+        began = time.monotonic()
+        with mock.patch.dict("os.environ", {"PATH": f"{bin_dir}:{os.environ['PATH']}"}), \
+                mock.patch.object(github, "CALL_SECONDS", 0.5), \
+                mock.patch.object(github, "repo_path", return_value="o/r"), \
+                mock.patch.object(shared.GitHubRefs, "tree", return_value="t"):
+            self.run_once(ON_ZERO + 3 * MINUTE, remote=shared.GitHubRefs())
+        self.assertLess(time.monotonic() - began, 10)
+        self.assertTrue(any(s.startswith("warning: could not reach the shared leases")
+                            for s in self.said))
+        self.assertIn("lead: held back, offline", self.said)
+        self.assertEqual([r for r, _, _ in self.platform.launched], ["ops"])
+
+    def test_a_tick_past_its_limit_is_stopped(self):
+        with self.assertRaises(runner.TickTooLong):
+            with runner.time_limit(1):
+                time.sleep(5)
+
+    def test_a_step_that_catches_exception_cannot_swallow_the_stop(self):
+        def step():
+            try:
+                time.sleep(5)
+            except Exception:
+                pass
+        with self.assertRaises(runner.TickTooLong):
+            with runner.time_limit(1):
+                step()
+                time.sleep(5)
+
+    def test_status_says_the_manager_is_stalled_when_the_last_tick_is_old(self):
+        from soirely_queue import dashboard
+        self.platform.timer_active = lambda: True
+        errors = lambda at: dashboard.snapshot(self.db, self.platform, at, self.home,
+                                               load=lambda: self.config)["errors"]
+        self.run_once()
+        done = store.get_meta(self.db, "ticked_at")
+        self.assertFalse([e for e in errors(done + 170) if "stalled" in e])
+        self.assertTrue([e for e in errors(done + 200) if "manager is stalled" in e])
 
     def test_status_warns_while_the_shared_leases_are_out_of_reach(self):
         from soirely_queue import dashboard
@@ -592,8 +809,39 @@ class Run(unittest.TestCase):
         self.assertIn("paused everywhere by tolu-mac: sq resume --everywhere starts every "
                       "machine again", self.said)
 
+    def slow_sync(self, seconds, cut=()):
+        self.clock = 0.0
+
+        def synced(db, now):
+            self.clock += seconds
+            store.set_meta(db, "sync_report", {"at": now, "cut": list(cut),
+                                               "took": {"shortcut": seconds - 1, "github": 1}})
+            return []
+        return mock.patch("soirely_queue.sync.sync", side_effect=synced)
+
+    def test_a_tick_past_thirty_seconds_names_each_phase(self):
+        with self.slow_sync(31):
+            self.run_once(clock=lambda: self.clock)
+        slow = [line for line in self.said if line.startswith("tick took")]
+        self.assertEqual(slow, ["tick took 31.0s: sync 31.0s (shortcut 30.0s, github 1.0s); "
+                                "reruns 0.0s; local checks 0.0s; update and lease 0.0s; roles 0.0s; docker probe 0.0s"])
+
+    def test_a_quick_tick_says_nothing_about_time(self):
+        with self.slow_sync(5):
+            self.run_once(clock=lambda: self.clock)
+        self.assertFalse([line for line in self.said if line.startswith("tick took")])
+
+    def test_a_sync_cut_at_its_budget_still_wakes_the_roles_and_says_so(self):
+        store.record(self.db, [work("ops")], ON_ZERO)
+        with self.slow_sync(25, cut=["shortcut", "github"]):
+            self.run_once(clock=lambda: self.clock)
+        self.assertIn("ops: woke for [ops] on sc-1 (item 1)", self.said)
+        self.assertTrue(any("Sync stopped at its 25s budget in shortcut, github" in line
+                            for line in self.said))
+
+
 class Command(unittest.TestCase):
-    VALUES = {"model": "claude-opus-5-5", "effort": "medium"}
+    VALUES = {"model": "claude-opus-5-6", "effort": "medium"}
 
     def test_no_spending_ceiling_by_default(self):
         argv, env = runner.command(dict(self.VALUES, maxBudgetUsd=None), "~/.claude-soirely")
@@ -709,7 +957,7 @@ class Worker(unittest.TestCase):
         entry, calls = self.work_with({"total_cost_usd": 0.42, "num_turns": 9,
                                        "result": "Fixed the cache step."})
         argv, kwargs = calls[0]
-        self.assertEqual(argv[:6], ["claude", "-p", "--model", "claude-opus-5-5", "--effort",
+        self.assertEqual(argv[:6], ["claude", "-p", "--model", "claude-opus-5-6", "--effort",
                                     "medium"])
         self.assertIn("origin/main at ccccccc", kwargs["input"])
         self.assertEqual(kwargs["cwd"], self.root / "soirely-ops")
@@ -931,7 +1179,7 @@ class Worker(unittest.TestCase):
         sessions.begin(self.db, "ops", {"at": ON_ZERO, "item": 1, "role": "ops",
                                         "session": SESSION, "folder": str(claude),
                                         "cwd": str(self.root / "soirely-ops"),
-                                        "model": "claude-opus-5-5", "story": 1})
+                                        "model": "claude-opus-5-6", "story": 1})
         sessions.begin(self.db, "dev2", {"item": 1, "session": "another"})
         with mock.patch.dict("os.environ", {"SERVICE_RESULT": "timeout"}):
             entry = runner.worker_ended(self.home, self.platform, "ops", 1,
@@ -944,7 +1192,7 @@ class Worker(unittest.TestCase):
                               load=lambda: config(self.root))
         self.assertEqual((shown["transcript"], shown["model"], shown["ended"]["stopped"],
                           shown["ended"]["seconds"]),
-                         (str(path), "claude-opus-5-5", "timeout", 60))
+                         (str(path), "claude-opus-5-6", "timeout", 60))
         self.assertIn(f"claude --resume {SESSION}", shown["resume"])
 
     def test_a_session_left_from_an_earlier_item_is_not_named(self):
@@ -1149,12 +1397,12 @@ class BackgroundWorker(unittest.TestCase):
                       "artifact_refused": "No access."})
         self.assertIsNone(store.get_meta(self.db, "artifact:dev"))
 
-    def stuck(self, tell, wanted="rm node_modules apps/web/node_modules"):
+    def stuck(self, tell, wanted="rm node_modules apps/web/node_modules", unnamed=None):
         def run(values, folder, name, text, cwd, finished, allowed=(), denied=(), extra=None,
                 on_start=None, daemon=None):
             on_start("1d923fe2", SESSION)
-            return {"result": "Committing.", "is_error": False, "wanted": wanted}, 1, \
-                "prompt", SESSION
+            return {"result": "Committing.", "is_error": False, "wanted": wanted,
+                    "unnamed": unnamed}, 1, "prompt", SESSION
 
         return runner.worker(self.db, self.home, self.platform, "dev", self.item,
                              load=lambda: config(self.root, roles={"dev": {}}),
@@ -1175,6 +1423,15 @@ class BackgroundWorker(unittest.TestCase):
         self.assertEqual(store.item(self.db, self.item)["status"], "open")
         seen = store.get_meta(self.db, "prompt:dev")
         self.assertEqual((seen["story"], seen["told"]), (42, [42]))
+
+    def test_a_prompt_nothing_named_tells_ops_which_sources_were_empty(self):
+        self.on_story()
+        told = []
+        gap = "the listing had no `needs`; the job's state.json was gone"
+        self.stuck(lambda *a: told.append(a), wanted=None, unnamed=gap)
+        (_, _, text), = told
+        self.assertIn(f"asking to run a command it did not name ({gap})", text)
+        self.assertIn(gap, runlog.last(self.home, "dev")["report"])
 
     def test_ops_is_told_of_a_prompt_once_per_story(self):
         self.on_story()

@@ -1,9 +1,6 @@
-import { formattingLocale } from '@soirely/domain';
-import { getLocales } from 'expo-localization';
-import { router, useIsFocused, usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import {
   createContext,
-  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -16,92 +13,67 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Animated,
-  Easing,
-  type LayoutChangeEvent,
-  Modal,
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  type StyleProp,
-  StyleSheet,
-  type TextInputInstance,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-  type ViewStyle,
-} from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EventMesh, eventColour } from '../components/EventMesh.tsx';
-import { TextField } from '../components/Field.tsx';
-import { Glyph } from '../components/Glyph.tsx';
-import { Initials } from '../components/Initials.tsx';
-import { Notice } from '../components/Notice.tsx';
-import { useReadOut } from '../components/ReadOut.tsx';
-import { SETTLED_MS } from '../components/Screen.tsx';
-import { moveScreenReaderFocus } from '../components/screenReaderFocus.ts';
-import { useFocusBack, useWindowTurn } from '../components/Sheet.tsx';
-import { Text, type TextHandle } from '../components/Text.tsx';
-import { Glass } from '../components/TodayCover.tsx';
+import { arrive } from '../components/OrgMark.tsx';
+import { OrgDropDown } from '../components/OrgDropDown.tsx';
+import { SETTLED_MS, useWindowOrigin } from '../components/Screen.tsx';
+import { type Switched, SwitchedProvider } from '../components/SwitchedNotice.tsx';
 import type { Tell } from '../components/TodayParts.tsx';
-import type { OpenerAt } from '../components/todayShell.ts';
-import type { MeshKey } from '../kit/today.ts';
-import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
-import { useAccessibilitySizes, useLayout } from '../layout/useLayout.ts';
-import { glide } from '../motion.ts';
-import { useReducedMotion } from '../reducedMotion.ts';
-import { tokens } from '../theme/tokens.ts';
-import { useModalOpen } from '../updateRequired.ts';
+import type { OrgOpening } from '../components/todayShell.ts';
+import { useLayout } from '../layout/useLayout.ts';
+import { CreateWalkWindow, type WalkOpening, deviceNow } from '../components/CreateWalkWindow.tsx';
+import { TermsReadyWindow } from './termsAtFounding/TermsReadyWindow.tsx';
+import type { TermsMode } from './termsAtFounding/terms.ts';
+import { NotAvailableWindow } from './countryNotAvailable/NotAvailableWindow.tsx';
+import {
+  type NotAvailableOpening,
+  type NotAvailableState,
+  backFromReady,
+  openingOf,
+} from './countryNotAvailable/rules.ts';
+import { inModal } from '../kit/anchoredMenu.ts';
+import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
 import {
   type CreateState,
+  SAMPLE_CURRENCIES,
   SAMPLE_FOUNDED,
-  type Walk,
+  answerTo,
+  focusOf,
   foundedPlace,
-  freshWalk,
   walkFor,
 } from './createOrg/CreateWalk.ts';
-import { CreateWalkWindow, type WalkOpening, deviceNow } from './createOrg/CreateWalkWindow.tsx';
-import { DraftTile } from './createOrg/WalkParts.tsx';
-import { scrimFor } from './events/EventsModel.ts';
+import { linkMoved } from './events/EventLink.ts';
+import { ManagedBanner } from './Managed.tsx';
 import {
-  CELL_GAP,
   type DropFrame,
-  type Invite,
-  type Offer,
   type Place,
-  SW,
   type Session,
   type SwitcherState,
-  type Tile,
   VIEWER,
   answer,
   ask,
-  cellWidth,
-  columnsFor,
   currentPlace,
   expand,
   founded,
   frameFor,
-  noneMatch,
+  handedBack,
   notNow,
   openerLabel,
-  orgMesh,
   pick,
   placeOf,
-  rowsOf,
-  scrollToShow,
-  searchable,
+  sending,
   sessionFor,
   settled,
-  tileKey,
-  tilesOf,
-  untilIn,
   waitingOf,
   withoutPlaces,
 } from './OrgSwitcherModel.ts';
-import { Pill } from './settings/parts.tsx';
+
+const SENDING_MS = 900;
+const SEND_MS = 1200;
+/** A deep-linked Creating… holds long enough to be looked at, then lands. */
+const HELD_MS = 8000;
 
 const store = {
   session: sessionFor('populated'),
@@ -127,20 +99,18 @@ function useSession(): Session {
 
 export type OpenerRef = RefObject<ViewInstance | null>;
 
-interface Switched {
-  words: string;
-  /** Said after Create, which has moved to another screen: the notice takes focus. */
-  focus?: boolean;
-}
-
 interface Switcher {
   register: (opener: OpenerRef, primary: boolean) => () => void;
   show: (opener: OpenerRef) => void;
   openedBy: OpenerRef | null;
-  slot: () => () => void;
-  switched: Switched | null;
   startWalk: (opener: OpenerRef) => void;
   registerStart: (opener: OpenerRef) => () => void;
+  /** Accept and join or Decline, from the switcher or from no organisation's Invitations. */
+  answerInvite: (id: string, yes: boolean) => void;
+  /** Open, once joined from no organisation: into it, the notice focused. */
+  openJoined: (id: string) => void;
+  /** An event's link from another organisation, once the event has loaded: into it, the notice read where it lands (sc-80863). */
+  linkMove: (id: string) => void;
 }
 
 const SwitcherContext = createContext<Switcher | null>(null);
@@ -157,24 +127,36 @@ const TODAY = '/demo/today';
 
 /** Created from another page: Today says it once it is there. */
 const landing: { words: string | null } = { words: null };
-const arrival = { id: '', at: 0 };
-const ARRIVE_MS = 300;
-const ARRIVING_MS = SETTLED_MS * 4;
 
 /** One drop-down per route, opened from whichever opener was tapped; with ?switcher= it opens on load in that state. */
 export function OrgSwitcherProvider({
   state,
   create = null,
+  terms = null,
+  notAvailable = null,
   none = false,
+  invited = false,
+  place = null,
+  places = null,
   statusBar = 'dark',
   tell,
   children,
 }: {
   state: SwitcherState | null;
+  /** The one organisation the page is in, as the door code's Lumen Feiras (sc-31774); the demo's own session comes back when it closes, with any organisation created there. */
+  place?: Place | null;
+  /** The organisations the page may switch between, opened in the first (sc-205036); a constant, since a new list starts again. */
+  places?: readonly Place[] | null;
   /** ?create=: the walk opens on load in that state; `created` lands in the new organisation. */
   create?: CreateState | null;
+  /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
+  terms?: { mode: TermsMode; name: string } | null;
+  /** ?create=country-not-available…: step 2 with Cuba chosen (sc-150613, sc-158854), drawn alone. */
+  notAvailable?: NotAvailableState | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
+  /** With none, ?state=invitations: her two invitations waiting. */
+  invited?: boolean;
   statusBar?: 'light' | 'dark';
   tell: Tell;
   children: ReactNode;
@@ -184,12 +166,15 @@ export function OrgSwitcherProvider({
   const phone = useLayout().kind === 'phone';
   const { width, height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
+  const origin = useWindowOrigin();
+  const session = useSession();
   const [frame, setFrame] = useState<DropFrame | null>(null);
   const [openedBy, setOpenedBy] = useState<OpenerRef | null>(null);
   const [visit, setVisit] = useState(0);
   const [switched, setSwitched] = useState<Switched | null>(() => {
     if (landing.words != null) return { words: landing.words, focus: true };
-    if (create === 'created') return { words: SW.switched(SAMPLE_FOUNDED.name), focus: true };
+    if (create === 'created')
+      return { words: t('switcher.switched', { name: SAMPLE_FOUNDED.name }), focus: true };
 
     return null;
   });
@@ -202,13 +187,24 @@ export function OrgSwitcherProvider({
   const opening = useRef<OpenerRef | null>(null);
   const autoOpened = useRef(false);
 
+  const lent = useMemo(() => places ?? (place == null ? null : [place]), [place, places]);
+
   useLayoutEffect(() => {
-    if (state == null && create == null && !none) return;
+    const first = lent?.[0];
+    if (lent == null || first == null) return undefined;
+    const before = store.session;
+    setSession({ ...sessionFor('one'), places: lent, current: first.id });
+
+    return () => setSession(handedBack(before, store.session, lent));
+  }, [lent]);
+
+  useLayoutEffect(() => {
+    if (lent != null || (state == null && create == null && !none)) return;
     const base = sessionFor(state ?? 'one');
-    const start = none ? withoutPlaces(base) : base;
+    const start = none ? withoutPlaces(base, invited) : base;
     if (create === 'created') arrive(SAMPLE_FOUNDED.id);
     setSession(create === 'created' ? founded(start, SAMPLE_FOUNDED) : start);
-  }, [state, create, none]);
+  }, [state, create, none, invited, lent]);
 
   useEffect(() => {
     landing.words = null;
@@ -228,7 +224,7 @@ export function OrgSwitcherProvider({
         back.current = view;
         setFrame(
           frameFor({
-            opener: { x, y, width: w, height: h },
+            opener: { x, y: inModal(y, origin), width: w, height: h },
             window: { width, height },
             insets: { bottom },
             phone,
@@ -237,7 +233,7 @@ export function OrgSwitcherProvider({
         setOpenedBy(opener);
       });
     },
-    [width, height, bottom, phone],
+    [width, height, bottom, phone, origin],
   );
 
   useEffect(() => {
@@ -284,16 +280,33 @@ export function OrgSwitcherProvider({
       setSession(next);
       close();
 
-      const words = SW.switched(currentPlace(next).name);
+      const words = t('switcher.switched', { name: currentPlace(next).name });
       if (slots.current > 0) setSwitched({ words });
       else tell(words);
     },
-    [tell, close],
+    [t, tell, close],
   );
+  const held = useRef(create === 'creating');
   const openWalk = useCallback((opener: OpenerRef | null, walk: Walk, from: CreateState | null) => {
-    setWalking((last) => ({ visit: (last?.visit ?? 0) + 1, walk, state: from, opener }));
+    setWalking((last) => ({
+      visit: (last?.visit ?? 0) + 1,
+      walk,
+      focus: focusOf(from, walk),
+      toPick: from === 'country-list',
+      opener,
+    }));
     setWalkOpen(true);
   }, []);
+  /** Nothing is sent: Create answers from the sample. */
+  const sendWalk = useCallback(
+    (walk: Walk) =>
+      new Promise<WalkAnswer<Walk>>((resolve) => {
+        const wait = held.current ? HELD_MS : SEND_MS;
+        held.current = false;
+        setTimeout(() => resolve(answerTo(walk)), wait);
+      }),
+    [],
+  );
   const onCreate = useCallback(() => {
     const opener = opening.current;
     close();
@@ -311,6 +324,15 @@ export function OrgSwitcherProvider({
     };
   }, []);
   const onCancelWalk = useCallback(() => setWalkOpen(false), []);
+  const [refusing, setRefusing] = useState<NotAvailableOpening | null>(null);
+  const [readying, setReadying] = useState<Walk | null>(null);
+
+  useEffect(() => {
+    if (notAvailable == null) return undefined;
+    const wait = setTimeout(() => setRefusing(openingOf(notAvailable)), OPEN_AFTER_MS);
+
+    return () => clearTimeout(wait);
+  }, [notAvailable]);
   const onCreated = useCallback(
     (walk: Walk) => {
       const place = foundedPlace(walk);
@@ -319,14 +341,14 @@ export function OrgSwitcherProvider({
       arrive(place.id);
       setWalkOpen(false);
 
-      const words = SW.switched(place.name);
+      const words = t('switcher.switched', { name: place.name });
       if (pathname !== TODAY) {
         landing.words = words;
         setTimeout(() => router.replace(TODAY), SETTLED_MS);
       } else if (slots.current > 0 || fromNoOrganisation) setSwitched({ words, focus: true });
       else tell(words);
     },
-    [pathname, tell],
+    [pathname, t, tell],
   );
 
   useEffect(() => {
@@ -342,62 +364,184 @@ export function OrgSwitcherProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [create, none]);
 
+  const answerInvite = useCallback((id: string, yes: boolean) => {
+    setSession(sending(store.session, id, yes));
+    setTimeout(() => {
+      if (store.session.outcomes[id]?.kind !== 'busy') return;
+      setSession(answer(store.session, id, yes));
+    }, SENDING_MS);
+  }, []);
+  const openJoined = useCallback(
+    (id: string) => {
+      const next = pick(store.session, id);
+      setSession(next);
+      setSwitched({
+        words: t('switcher.switched', { name: currentPlace(next).name }),
+        focus: true,
+      });
+    },
+    [t],
+  );
+  const linkMove = useCallback(
+    (id: string) => {
+      const next = linkMoved(store.session, id);
+      setSession(next);
+      setSwitched({ words: t('switcher.switched', { name: currentPlace(next).name }) });
+    },
+    [t],
+  );
+  const termsUp = terms != null && walking?.walk.step === 3 && walkOpen;
+  const nigeriaUp = refusing != null || readying != null;
   const switcher = useMemo<Switcher>(
-    () => ({ register, show, openedBy, slot, switched, startWalk, registerStart }),
-    [register, show, openedBy, slot, switched, startWalk, registerStart],
+    () => ({
+      register,
+      show,
+      openedBy,
+      startWalk,
+      registerStart,
+      answerInvite,
+      openJoined,
+      linkMove,
+    }),
+    [register, show, openedBy, startWalk, registerStart, answerInvite, openJoined, linkMove],
   );
 
   return (
     <SwitcherContext.Provider value={switcher}>
-      {children}
+      <SwitchedProvider slot={slot} switched={switched}>
+        {terms == null && notAvailable == null ? (
+          children
+        ) : (
+          <View
+            style={styles.fill}
+            importantForAccessibility={termsUp || nigeriaUp ? 'no-hide-descendants' : 'auto'}
+          >
+            {children}
+          </View>
+        )}
+      </SwitchedProvider>
       {frame != null && (
-        <DropDown
+        <OrgDropDown
           key={visit}
+          session={session}
           frame={frame}
           open={openedBy != null}
           back={back}
+          email={VIEWER.email}
+          managed={
+            <ManagedBanner
+              onChange={() => {
+                close();
+                setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
+              }}
+              testID={`switcher.invitation.${session.managed ?? ''}.managed`}
+            />
+          }
           onClose={close}
           onPick={onPick}
           onCreate={onCreate}
+          onExpand={(id) => setSession(expand(store.session, id))}
+          onAnswer={(invite, yes) => answerInvite(invite.id, yes)}
+          onAsk={() => setSession(ask(store.session))}
+          onNotNow={() => setSession(notNow(store.session))}
         />
       )}
-      {walking != null && (
-        <CreateWalkWindow
-          key={`walk${walking.visit}`}
-          opening={walking}
-          open={walkOpen}
+      {refusing != null && (
+        <NotAvailableWindow
+          opening={refusing}
           email={VIEWER.email}
+          currencies={SAMPLE_CURRENCIES}
           statusBar={statusBar}
-          onCancel={onCancelWalk}
-          onCreated={onCreated}
+          onOnward={(walk) => {
+            setRefusing(null);
+            setReadying({ ...walk, step: 3, refusal: null });
+          }}
+          onClose={() => setRefusing(null)}
         />
       )}
+      {readying != null && (
+        <TermsReadyWindow
+          walk={readying}
+          terms="unpublished"
+          asksDiscard
+          email={VIEWER.email}
+          currencies={SAMPLE_CURRENCIES}
+          statusBar={statusBar}
+          create={sendWalk}
+          onBack={() => {
+            setReadying(null);
+            setRefusing(backFromReady(readying));
+          }}
+          onClose={() => setReadying(null)}
+          onCreated={(made) => {
+            setReadying(null);
+            onCreated(made);
+          }}
+        />
+      )}
+      {walking != null &&
+        (terms != null && walking.walk.step === 3 ? (
+          walkOpen && (
+            <TermsReadyWindow
+              key={`terms${walking.visit}`}
+              walk={{ ...walking.walk, name: terms.name }}
+              terms={terms.mode}
+              email={VIEWER.email}
+              currencies={SAMPLE_CURRENCIES}
+              statusBar={statusBar}
+              create={sendWalk}
+              onClose={onCancelWalk}
+              onCreated={onCreated}
+            />
+          )
+        ) : (
+          <CreateWalkWindow
+            key={`walk${walking.visit}`}
+            opening={walking}
+            open={walkOpen}
+            email={VIEWER.email}
+            statusBar={statusBar}
+            currencies={SAMPLE_CURRENCIES}
+            managedBanner={
+              <ManagedBanner
+                onChange={() => {
+                  onCancelWalk();
+                  setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
+                }}
+                testID="createWalk.managed"
+              />
+            }
+            create={sendWalk}
+            onCancel={onCancelWalk}
+            onCreated={onCreated}
+          />
+        ))}
     </SwitcherContext.Provider>
   );
 }
 
-export interface OrgOpener {
-  place: Place;
-  waiting: number;
-  expanded: boolean;
-  label: string;
-  onPress: () => void;
-}
+const styles = StyleSheet.create({ fill: { flex: 1 } });
+
+/** True under the paused page (?held=paused), where the openers name the paused organisation with no role (sc-83881). */
+export const PausedHere = createContext(false);
 
 /** What an opener draws and does; the one drawn first and in view is what ?switcher= opens from. */
-export function useOrgOpener(ref: OpenerRef, primary = true): OrgOpener {
+export function useOrgOpener(ref: OpenerRef, primary = true): OrgOpening {
+  const { t } = useTranslation();
   const { register, show, openedBy } = useSwitcher();
   const session = useSession();
+  const paused = useContext(PausedHere);
   const place = currentPlace(session);
   const waiting = waitingOf(session);
 
   useEffect(() => register(ref, primary), [register, ref, primary]);
 
   return {
-    place,
-    waiting,
+    id: place.id,
+    name: place.name,
+    waiting: waiting > 0 ? t('invitations.count', { count: waiting }) : null,
     expanded: openedBy === ref,
-    label: openerLabel(place, waiting),
+    label: openerLabel(place, waiting, paused),
     onPress: () => show(ref),
   };
 }
@@ -411,1304 +555,30 @@ export function useStartWalk(opener: OpenerRef): () => void {
   return () => startWalk(opener);
 }
 
+/** An event's link (sc-80863): `start` puts the account in Ire Events, as it was before the link; `move` moves it once the event has loaded. */
+export function useLinkMove(): { start: () => void; move: (id: string) => void } {
+  const { linkMove } = useSwitcher();
+
+  return useMemo(
+    () => ({ start: () => setSession(sessionFor('populated')), move: linkMove }),
+    [linkMove],
+  );
+}
+
 /** The organisation being worked in, or null for someone in none. */
 export function useCurrentPlace(): Place | null {
   return placeOf(useSession());
 }
 
-/** "Now working in ‹name›." in the page, under its head; a page without one says it in its toast. */
-export function SwitchedNotice({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { slot, switched } = useSwitcher();
-
-  useLayoutEffect(() => slot(), [slot]);
-
-  if (switched == null) return null;
-
-  return (
-    <View style={style}>
-      <Notice
-        tone="done"
-        mark={tokens.marks.done.glyph}
-        body={switched.words}
-        answer={switched}
-        takesFocus={switched.focus ?? false}
-        {...(switched.focus === true ? { readMs: SETTLED_MS * 2 } : {})}
-      />
-    </View>
-  );
-}
-
-interface Wash {
-  cover: MeshKey;
-  ink: string;
-  strength: number;
-}
-
-const washes = new Map<string, Wash>();
-
-function washOf(id: string): Wash {
-  const known = washes.get(id);
-  if (known != null) return known;
-
-  const cover = orgMesh(id);
-  const scrim = scrimFor(eventColour({ mesh: cover }), false, tokens.colorInk);
-  const wash = { cover, ink: scrim.ink, strength: scrim.middle };
-  washes.set(id, wash);
-
-  return wash;
-}
-
-/** An organisation's tile in its own colour: its B cover under a wash that keeps white initials at 4.5:1. */
-export function OrgMark({
-  id,
-  name,
-  side,
-  glass = false,
-}: {
-  id: string;
-  name: string;
-  side: number;
-  glass?: boolean;
-}) {
-  const wash = washOf(id);
-  const big = side >= 40;
-
-  return (
-    <View
-      style={[
-        styles.mark,
-        { width: side, height: side, borderRadius: Math.round(side / 3) },
-        glass && styles.markGlass,
-      ]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {!glass && <Washed wash={wash} />}
-      <Initials
-        name={name}
-        size={big ? Math.floor(side * 0.42) : 12}
-        weight="bold"
-        style={{ color: glass ? wash.ink : tokens.colorInkOnDark }}
-      />
-      <Arrival key={id} id={id} name={name} side={side} big={big} />
-    </View>
-  );
-}
-
-function arrive(id: string) {
-  arrival.id = id;
-  arrival.at = Date.now();
-}
-
-/** Once the walk has closed, the new organisation's tile crossfades from the draft to its colour; not motion, so Reduce Motion keeps it. */
-function Arrival({
-  id,
-  name,
-  side,
-  big,
-}: {
-  id: string;
-  name: string;
-  side: number;
-  big: boolean;
-}) {
-  const [draft] = useState(() =>
-    arrival.id === id && Date.now() - arrival.at < ARRIVING_MS ? new Animated.Value(1) : null,
-  );
-
-  useEffect(() => {
-    if (draft == null) return;
-    const wait = setTimeout(
-      () => glide(draft, 0, ARRIVE_MS).start(),
-      Math.max(0, arrival.at + SETTLED_MS - Date.now()),
-    );
-
-    return () => clearTimeout(wait);
-  }, [draft]);
-
-  if (draft == null) return null;
-
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: draft }]} pointerEvents="none">
-      <DraftTile
-        name={name}
-        side={side}
-        radius={Math.round(side / 3)}
-        initials={big ? Math.floor(side * 0.42) : 12}
-      />
-    </Animated.View>
-  );
-}
-
-function Washed({ wash }: { wash: Wash }) {
-  return (
-    <>
-      <EventMesh event={{ mesh: wash.cover, photo: null }} />
-      <View
-        style={[StyleSheet.absoluteFill, { backgroundColor: wash.ink, opacity: wash.strength }]}
-      />
-    </>
-  );
-}
-
-/** The opener's words: the name, and under it a ring and how many invitations wait. */
-export function OpenerWords({
-  opener,
-  onDark = false,
-  grow = false,
-  wrap = false,
-}: {
-  opener: OrgOpener;
-  onDark?: boolean;
-  grow?: boolean;
-  wrap?: boolean;
-}) {
-  const ink = { color: onDark ? tokens.colorInkOnDark : tokens.colorInk };
-
-  return (
-    <View style={[styles.openerWords, grow && styles.grow]}>
-      <Text
-        size={15}
-        weight="semibold"
-        numberOfLines={wrap ? undefined : 1}
-        accessible={false}
-        style={[styles.openerName, ink]}
-      >
-        {opener.place.name}
-      </Text>
-      {opener.waiting > 0 && (
-        <View style={styles.waitingLine}>
-          <View
-            style={[
-              styles.waitingRing,
-              { borderColor: onDark ? tokens.colorInkOnDark : tokens.colorInk },
-            ]}
-          />
-          <Text size={12.5} weight="semibold" accessible={false} style={[styles.waitingWords, ink]}>
-            {SW.count(opener.waiting)}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-export const OPENER = { rest: tokens.sizeHit, waiting: 56 } as const;
-
-/** Today's openers: glass on the cover and the band, and the sidebar's head. */
-export function DemoOrgOpener({ at }: { at: OpenerAt }) {
-  const ref = useRef<ViewInstance>(null);
-  const org = useOrgOpener(ref, at !== 'band');
-  const phone = useLayout().kind === 'phone';
-  const shared = {
-    ref,
-    onPress: org.onPress,
-    accessibilityRole: 'button',
-    accessibilityLabel: org.label,
-    accessibilityState: { expanded: org.expanded },
-  } as const;
-
-  if (at === 'sidebar')
-    return (
-      <Pressable
-        {...shared}
-        style={({ pressed }) => [
-          styles.sideOrg,
-          org.waiting > 0 && styles.sideOrgWaiting,
-          (org.expanded || pressed) && styles.sideOrgOpen,
-        ]}
-        testID="org.switch"
-      >
-        <OrgMark id={org.place.id} name={org.place.name} side={28} />
-        <OpenerWords opener={org} grow />
-        <Glyph name="updown" size={14} ink={tokens.colorInkSecondary} />
-      </Pressable>
-    );
-
-  if (at === 'band')
-    return (
-      <Pressable {...shared} hitSlop={tokens.spaceXxs} testID="org.switch.band">
-        <Glass style={styles.bandOrg}>
-          <OrgMark id={org.place.id} name={org.place.name} side={30} glass />
-        </Glass>
-      </Pressable>
-    );
-
-  const tall = org.waiting > 0 ? OPENER.waiting : 40;
-  // Clear of the bell by the cover's side margin; the phone's row already sets a gap either side of its spacer.
-  const clear = phone ? tokens.spaceXl - 2 * tokens.spaceSm : tokens.space3xl;
-
-  return (
-    <Pressable
-      {...shared}
-      hitSlop={tokens.spaceXxs}
-      style={[styles.coverOrg, { marginRight: clear }]}
-      testID="org.switch"
-    >
-      <Glass height={tall} style={[styles.coverGlass, { height: undefined, minHeight: tall }]}>
-        <OrgMark id={org.place.id} name={org.place.name} side={28} glass />
-        <OpenerWords opener={org} onDark wrap />
-        <Glyph name="updown" size={14} ink={tokens.colorInkOnDark} />
-      </Glass>
-    </Pressable>
-  );
-}
-
-const GROW_FROM = 0.92;
-const LEAVE = Easing.bezier(0.4, 0, 1, 1);
-const CARET = 16;
-
-interface Sizes {
-  fixed: boolean;
-  question: number;
-  name: number;
-  line: number;
-  note: number;
-  title: number;
-  body: number;
-  tile: number;
-  badge: number;
-}
-
-const GRID: Sizes = {
-  fixed: false,
-  question: 18,
-  name: 15,
-  line: 13,
-  note: 13,
-  title: 16,
-  body: 13.5,
-  tile: 48,
-  badge: 20,
-};
-const ROWS: Sizes = { ...GRID, tile: 56, badge: 26 };
-const DRAWN_LARGE: Sizes = {
-  fixed: true,
-  question: 36,
-  name: 30,
-  line: 26,
-  note: 26,
-  title: 32,
-  body: 27,
-  tile: 56,
-  badge: 26,
-};
-
-function DropDown({
-  frame,
-  open,
-  back,
-  onClose,
-  onPick,
-  onCreate,
-}: {
-  frame: DropFrame;
-  open: boolean;
-  back: RefObject<ViewInstance | null>;
-  onClose: () => void;
-  onPick: (id: string) => void;
-  onCreate: () => void;
-}) {
+/** No organisation's Invitations: the ones waiting, what came of each answer, and the switcher's own Accept and join, Decline and Open (sc-75471). */
+export function useNoOrgInvitations() {
+  const { answerInvite, openJoined } = useSwitcher();
   const session = useSession();
-  const here = useIsFocused();
-  const reduced = useReducedMotion();
-  const accessibilitySizes = useAccessibilitySizes();
-  const [present, setPresent] = useState(open);
-  if (open && !present) setPresent(true);
-  const { shown, gone } = useWindowTurn(useModalOpen(present && here));
-  const [fade] = useState(() => new Animated.Value(0));
-  const [grow] = useState(() => new Animated.Value(GROW_FROM));
-  const heading = useRef<TextHandle>(null);
-  const field = useRef<TextInputInstance>(null);
-  const scroller = useRef<ScrollViewInstance>(null);
-  const seen = useRef({ offset: 0, viewport: 0 });
-  const shownFor = useRef<string | null>(null);
-  const [typed, setTyped] = useState(session.query);
-  const [cleared, setCleared] = useState(0);
-  const [under, setUnder] = useState(false);
-  const [answered, setAnswered] = useState<object | undefined>(undefined);
-  const locale = useMemo(() => formattingLocale('en', getLocales()[0]?.languageTag), []);
-  const sizes = session.large ? DRAWN_LARGE : accessibilitySizes ? ROWS : GRID;
-  const large = sizes !== GRID;
 
-  useFocusBack(open, back);
-
-  useEffect(() => {
-    if (open && !here) onClose();
-  }, [open, here, onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    fade.setValue(0);
-    grow.setValue(reduced ? 1 : GROW_FROM);
-    Animated.parallel([
-      glide(fade, 1, tokens.motionBase),
-      glide(grow, 1, reduced ? 0 : tokens.motionBase),
-    ]).start();
-    const typing = searchable(store.session) && store.session.query !== '';
-    const focus = setTimeout(
-      () => (typing ? field.current?.focus() : moveScreenReaderFocus(heading.current)),
-      SETTLED_MS,
-    );
-
-    return () => clearTimeout(focus);
-  }, [open, fade, grow, reduced]);
-
-  useEffect(() => {
-    if (open || !present) return;
-    Animated.timing(fade, {
-      toValue: 0,
-      duration: tokens.motionFast,
-      easing: LEAVE,
-      useNativeDriver: true,
-    }).start(() => setPresent(false));
-  }, [open, present, fade]);
-
-  useEffect(() => {
-    if (cleared > 0) field.current?.focus();
-  }, [cleared]);
-
-  const query = searchable(session) ? typed : '';
-  const tiles = tilesOf(session, query);
-  const none = noneMatch(session, query);
-  const count = tiles.length - 1;
-  useReadOut(query.trim() === '' ? null : none ? SW.noMatch(query.trim()) : SW.matches(count), {
-    afterTyping: typed,
-    quietAtMount: true,
-  });
-
-  const across = large ? 1 : columnsFor(frame.width);
-  const cell = large ? 0 : cellWidth(frame.width);
-  const rows = rowsOf(tiles, across);
-
-  const clear = () => {
-    setTyped('');
-    setCleared((times) => times + 1);
+  return {
+    invitations: session.invitations,
+    outcomes: session.outcomes,
+    answer: answerInvite,
+    open: openJoined,
   };
-  const reveal = (top: number, bottom: number) => {
-    const to = scrollToShow({ top, bottom, ...seen.current });
-    if (to != null) scroller.current?.scrollTo({ y: to, animated: !reduced });
-  };
-  const onExpand = (id: string) => setSession(expand(store.session, id));
-  const onAnswer = (id: string, yes: boolean) => {
-    setAnswered({});
-    setSession(answer(store.session, id, yes));
-  };
-  const onAsk = () => {
-    setAnswered({});
-    setSession(ask(store.session));
-  };
-
-  return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      supportedOrientations={TURNS_WITH_THE_APP}
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
-      onDismiss={gone}
-    >
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel={SW.close}
-        testID="switcher.close"
-      />
-      <Animated.View
-        style={[
-          styles.drop,
-          {
-            left: frame.left,
-            top: frame.top,
-            width: frame.width,
-            maxHeight: frame.maxHeight,
-            opacity: fade,
-            transform: [{ scale: grow }],
-            transformOrigin: [frame.originX, 0, 0],
-          },
-        ]}
-        pointerEvents={open ? 'auto' : 'none'}
-        accessibilityViewIsModal
-        onAccessibilityEscape={onClose}
-        testID="switcher"
-      >
-        <View style={styles.clip}>
-          <View style={[styles.head, under && styles.headRuled]}>
-            <Text
-              ref={heading}
-              size={sizes.question}
-              weight="bold"
-              accessibilityRole="header"
-              maxFontSizeMultiplier={sizes.fixed ? 1 : undefined}
-              style={[styles.question, { lineHeight: sizes.question * (large ? 1.2 : 1.25) }]}
-            >
-              {SW.asks}
-            </Text>
-            {searchable(session) && (
-              <Search
-                key={cleared}
-                start={cleared > 0 ? '' : session.query}
-                typed={typed}
-                field={field}
-                onTyped={setTyped}
-                onClear={clear}
-              />
-            )}
-          </View>
-          <ScrollView
-            ref={scroller}
-            style={styles.scroll}
-            contentContainerStyle={styles.body}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-            scrollEventThrottle={16}
-            onLayout={(event) => {
-              seen.current.viewport = event.nativeEvent.layout.height;
-            }}
-            onScroll={(event) => {
-              const offset = event.nativeEvent.contentOffset.y;
-              seen.current.offset = offset;
-              setUnder(offset > 0);
-            }}
-          >
-            {none && (
-              <View style={styles.none}>
-                <Text
-                  size={15}
-                  weight="medium"
-                  maxFontSizeMultiplier={sizes.fixed ? 1 : undefined}
-                  style={styles.noneWords}
-                >
-                  {SW.noMatch(query.trim())}
-                </Text>
-                <View style={styles.noneClear}>
-                  <Pill
-                    label={SW.clearSearch}
-                    kind="quiet"
-                    full={false}
-                    height={tokens.sizeHit}
-                    onPress={clear}
-                    testID="switcher.search.clearAll"
-                  />
-                </View>
-              </View>
-            )}
-            <View style={large && styles.list}>
-              {rows.map((row, index) => {
-                const column = row.findIndex(
-                  (tile) =>
-                    tile.kind !== 'place' &&
-                    tile.kind !== 'create' &&
-                    tileKey(tile) === session.expanded,
-                );
-                const opened = row[column];
-                const hasCurrent = row.some((tile) => tile.kind === 'place' && tile.current);
-
-                return (
-                  <Fragment key={row.map(tileKey).join(':')}>
-                    <View
-                      style={[styles.row, !large && index > 0 && styles.rowGap]}
-                      onLayout={(event: LayoutChangeEvent) => {
-                        if (!hasCurrent || shownFor.current != null) return;
-                        shownFor.current = session.current;
-                        const { y, height } = event.nativeEvent.layout;
-                        reveal(y, y + height);
-                      }}
-                    >
-                      {row.map((tile) => (
-                        <Cell
-                          key={tileKey(tile)}
-                          tile={tile}
-                          width={large ? null : cell}
-                          sizes={sizes}
-                          open={tileKey(tile) === session.expanded}
-                          onPress={() => {
-                            if (tile.kind === 'create') onCreate();
-                            else if (tile.kind === 'place' && tile.current) onClose();
-                            else if (tile.kind === 'place') onPick(tile.place.id);
-                            else if (tile.kind === 'joined') onPick(tile.invite.id);
-                            else onExpand(tileKey(tile));
-                          }}
-                        />
-                      ))}
-                    </View>
-                    {opened != null && opened.kind !== 'place' && opened.kind !== 'create' && (
-                      <View
-                        style={styles.panel}
-                        onLayout={(event) => {
-                          const id = tileKey(opened);
-                          if (shownFor.current === id) return;
-                          shownFor.current = id;
-                          const { y, height } = event.nativeEvent.layout;
-                          reveal(y, y + height);
-                        }}
-                        testID={`switcher.panel.${tileKey(opened)}`}
-                      >
-                        <View
-                          style={[
-                            styles.caret,
-                            {
-                              left: large
-                                ? tokens.spaceLg + sizes.tile / 2 - CARET / 2
-                                : column * (cell + CELL_GAP) + cell / 2 - CARET / 2,
-                            },
-                          ]}
-                        />
-                        {opened.kind === 'offer' ? (
-                          <OfferPanel
-                            offer={opened.offer}
-                            sizes={sizes}
-                            answered={answered}
-                            onAsk={onAsk}
-                            onNotNow={() => setSession(notNow(store.session))}
-                          />
-                        ) : (
-                          <InvitationPanel
-                            invite={opened.invite}
-                            joined={opened.kind === 'joined'}
-                            outcome={
-                              opened.kind === 'invitation' ? opened.outcome?.kind : undefined
-                            }
-                            sizes={sizes}
-                            locale={locale}
-                            answered={answered}
-                            onAnswer={(yes) => onAnswer(opened.invite.id, yes)}
-                            onOpen={() => onPick(opened.invite.id)}
-                          />
-                        )}
-                      </View>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </View>
-            <Text
-              size={sizes.note}
-              weight="medium"
-              maxFontSizeMultiplier={sizes.fixed ? 1 : undefined}
-              style={[styles.note, { lineHeight: sizes.note * 1.45 }]}
-            >
-              {SW.remembered}
-            </Text>
-          </ScrollView>
-        </View>
-      </Animated.View>
-    </Modal>
-  );
 }
-
-function Search({
-  start,
-  typed,
-  field,
-  onTyped,
-  onClear,
-}: {
-  start: string;
-  typed: string;
-  field: RefObject<TextInputInstance | null>;
-  onTyped: (typed: string) => void;
-  onClear: () => void;
-}) {
-  const [focused, setFocused] = useState(false);
-
-  return (
-    <View accessibilityRole="search" style={[styles.search, focused && styles.searchFocused]}>
-      <Glyph name="search" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
-      <TextField
-        ref={field}
-        defaultValue={start}
-        placeholder={SW.search}
-        placeholderTextColor={tokens.colorInkSecondary}
-        onChangeText={onTyped}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        returnKeyType="search"
-        autoCorrect={false}
-        spellCheck={false}
-        autoCapitalize="none"
-        accessibilityLabel={SW.search}
-        style={styles.searchInput}
-        testID="switcher.search"
-      />
-      {typed !== '' && (
-        <Pressable
-          onPress={onClear}
-          style={styles.clear}
-          accessibilityRole="button"
-          accessibilityLabel={SW.clearSearch}
-          testID="switcher.search.clear"
-        >
-          <View style={styles.clearDot}>
-            <Glyph name="x" size={11} ink={tokens.colorInkOnDark} weight={3} />
-          </View>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
-function cellLabel(tile: Tile): string {
-  switch (tile.kind) {
-    case 'place':
-      return `${tile.place.name}, ${SW.yourRole(tile.place.role)}${tile.current ? `, ${SW.current}` : ''}`;
-    case 'joined':
-      return `${tile.invite.name}, ${SW.yourRole(tile.invite.role)}`;
-    case 'invitation':
-      return `${tile.invite.name}, ${SW.fromNobody(tile.invite.role)}`;
-    case 'offer':
-      return `${tile.offer.name}, ${SW.canAsk}`;
-    case 'create':
-      return SW.create;
-  }
-}
-
-function Cell({
-  tile,
-  width,
-  sizes,
-  open,
-  onPress,
-}: {
-  tile: Tile;
-  width: number | null;
-  sizes: Sizes;
-  open: boolean;
-  onPress: () => void;
-}) {
-  const lit = tile.kind === 'place' && tile.current;
-  const opens = tile.kind === 'invitation' || tile.kind === 'offer';
-  const cap = sizes.fixed ? 1 : undefined;
-  const beside = width == null;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        beside ? styles.entry : [styles.cell, { width }],
-        lit ? styles.lit : (open || pressed) && styles.surf,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={cellLabel(tile)}
-      accessibilityState={opens ? { expanded: open } : { selected: lit }}
-      testID={`switcher.tile.${tileKey(tile)}`}
-    >
-      {({ pressed }) => (
-        <>
-          <TileFace
-            tile={tile}
-            sizes={sizes}
-            open={open}
-            ground={
-              lit ? tokens.colorAccentTint : open || pressed ? tokens.colorInset : tokens.colorCard
-            }
-          />
-          <View style={beside ? styles.entryWords : styles.cellWords}>
-            <Text
-              size={sizes.name}
-              weight="semibold"
-              accessible={false}
-              maxFontSizeMultiplier={cap}
-              style={[
-                beside ? styles.left : styles.centred,
-                { lineHeight: sizes.name * (beside ? 1.25 : 1.3) },
-                tile.kind === 'create' && styles.violet,
-              ]}
-            >
-              {tile.kind === 'create'
-                ? SW.create
-                : tile.kind === 'place'
-                  ? tile.place.name
-                  : tile.kind === 'offer'
-                    ? tile.offer.name
-                    : tile.invite.name}
-            </Text>
-            {tile.kind !== 'create' && (
-              <Text
-                size={sizes.line}
-                weight={tile.kind === 'invitation' ? 'semibold' : 'medium'}
-                accessible={false}
-                maxFontSizeMultiplier={cap}
-                style={[
-                  beside ? styles.left : styles.centred,
-                  styles.line,
-                  { lineHeight: sizes.line * 1.35 },
-                  tile.kind === 'invitation' ? styles.invitationInk : styles.secondary,
-                ]}
-              >
-                {tile.kind === 'place'
-                  ? SW.yourRole(tile.place.role)
-                  : tile.kind === 'joined'
-                    ? SW.yourRole(tile.invite.role)
-                    : tile.kind === 'invitation'
-                      ? SW.fromNobody(tile.invite.role)
-                      : SW.canAsk}
-              </Text>
-            )}
-            {lit && (
-              <Text
-                size={sizes.line}
-                weight="semibold"
-                accessible={false}
-                maxFontSizeMultiplier={cap}
-                style={[
-                  beside ? styles.left : styles.centred,
-                  styles.line,
-                  styles.violet,
-                  { lineHeight: sizes.line * 1.35 },
-                ]}
-              >
-                {SW.current}
-              </Text>
-            )}
-          </View>
-        </>
-      )}
-    </Pressable>
-  );
-}
-
-function TileFace({
-  tile,
-  sizes,
-  open,
-  ground,
-}: {
-  tile: Tile;
-  sizes: Sizes;
-  open: boolean;
-  ground: string;
-}) {
-  const side = sizes.tile;
-  const radius = Math.round(side / 3);
-  const badge = {
-    width: sizes.badge + 4,
-    height: sizes.badge + 4,
-    borderRadius: (sizes.badge + 4) / 2,
-    borderColor: ground,
-  };
-
-  if (tile.kind === 'create')
-    return (
-      <View
-        style={[styles.tile, styles.create, { width: side, height: side, borderRadius: radius }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Glyph
-          name="plus"
-          size={Math.round(side * 0.42)}
-          ink={tokens.colorAccentText}
-          weight={2.4}
-        />
-      </View>
-    );
-
-  if (tile.kind === 'place' || tile.kind === 'joined') {
-    const { id, name } = tile.kind === 'place' ? tile.place : tile.invite;
-
-    return (
-      <View style={{ width: side, height: side }}>
-        <OrgMark id={id} name={name} side={side} />
-        {tile.kind === 'place' && tile.current && (
-          <View
-            style={[styles.badge, badge, styles.badgeCurrent]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Glyph
-              name="tick"
-              size={Math.round(sizes.badge * 0.55)}
-              ink={tokens.colorInkOnDark}
-              weight={3.2}
-            />
-          </View>
-        )}
-      </View>
-    );
-  }
-
-  const name = tile.kind === 'offer' ? tile.offer.name : tile.invite.name;
-
-  return (
-    <View style={{ width: side, height: side }}>
-      <View
-        style={[
-          styles.tile,
-          styles.dashed,
-          { width: side, height: side, borderRadius: radius },
-          open && styles.rimOpen,
-        ]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Initials
-          name={name}
-          size={Math.floor(side * 0.42)}
-          weight="bold"
-          style={styles.secondary}
-        />
-      </View>
-      <View
-        style={[
-          styles.badge,
-          badge,
-          tile.kind === 'offer' ? styles.badgeOffer : styles.badgeInvited,
-        ]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {tile.kind === 'offer' ? (
-          <Glyph
-            name="plus"
-            size={Math.round(sizes.badge * 0.6)}
-            ink={tokens.colorInkSecondary}
-            weight={2.6}
-          />
-        ) : (
-          <View
-            style={[
-              styles.invitedRing,
-              { width: sizes.badge / 2, height: sizes.badge / 2, borderRadius: sizes.badge / 4 },
-            ]}
-          />
-        )}
-      </View>
-    </View>
-  );
-}
-
-function PanelButtons({ children }: { children: ReactNode }) {
-  return <View style={styles.buttons}>{children}</View>;
-}
-
-function InvitationPanel({
-  invite,
-  joined,
-  outcome,
-  sizes,
-  locale,
-  answered,
-  onAnswer,
-  onOpen,
-}: {
-  invite: Invite;
-  joined: boolean;
-  outcome: 'failed' | 'declined' | 'busy' | 'accepted' | 'refused' | undefined;
-  sizes: Sizes;
-  locale: string;
-  answered: object | undefined;
-  onAnswer: (yes: boolean) => void;
-  onOpen: () => void;
-}) {
-  const cap = sizes.fixed ? 1 : undefined;
-  const full = sizes !== GRID;
-
-  if (joined)
-    return (
-      <View style={styles.panelBody}>
-        <Notice
-          tone="done"
-          mark={tokens.marks.done.glyph}
-          body={SW.joined(invite.name, invite.role)}
-          answer={answered}
-          takesFocus
-        />
-        <View style={styles.buttonsUnder}>
-          <Pill
-            label={SW.open(invite.name)}
-            height={full ? tokens.sizeHitPhoneHero : tokens.sizeHit}
-            onPress={onOpen}
-            testID={`switcher.invitation.${invite.id}.open`}
-          />
-        </View>
-      </View>
-    );
-
-  return (
-    <View style={styles.panelBody}>
-      <Text
-        size={sizes.title}
-        weight="bold"
-        maxFontSizeMultiplier={cap}
-        style={{ lineHeight: sizes.title * 1.3 }}
-      >
-        {invite.name}
-      </Text>
-      <View style={styles.panelLines}>
-        <Text
-          size={sizes.body}
-          weight="medium"
-          maxFontSizeMultiplier={cap}
-          style={[styles.secondary, { lineHeight: sizes.body * 1.4 }]}
-        >
-          {SW.from(invite.inviter, invite.role)}
-        </Text>
-        <Text
-          size={sizes.body}
-          weight="medium"
-          maxFontSizeMultiplier={cap}
-          style={[styles.secondary, styles.figures, { lineHeight: sizes.body * 1.4 }]}
-        >
-          {SW.until(untilIn(locale, invite.until))}
-        </Text>
-      </View>
-      {outcome === 'declined' ? (
-        <View style={styles.answerUnder}>
-          <Notice
-            tone="quiet"
-            mark="–"
-            body={SW.declined(invite.inviter)}
-            answer={answered}
-            takesFocus
-          />
-        </View>
-      ) : (
-        <View style={styles.answerUnder}>
-          {outcome === 'failed' && (
-            <View style={styles.failed}>
-              <Notice
-                tone="broken"
-                mark={tokens.marks.broken.glyph}
-                body={SW.failed}
-                answer={answered}
-              />
-            </View>
-          )}
-          <PanelButtons>
-            <Pill
-              label={SW.accept}
-              accessibilityLabel={SW.acceptLabel(invite.name)}
-              full={full}
-              height={full ? tokens.sizeHitPhoneHero : tokens.sizeHit}
-              onPress={() => onAnswer(true)}
-              testID={`switcher.invitation.${invite.id}.accept`}
-            />
-            <Pill
-              label={SW.decline}
-              accessibilityLabel={SW.declineLabel(invite.name)}
-              kind="secondary"
-              full={full}
-              height={full ? tokens.sizeHitPhoneHero : tokens.sizeHit}
-              onPress={() => onAnswer(false)}
-              testID={`switcher.invitation.${invite.id}.decline`}
-            />
-          </PanelButtons>
-          <Text
-            size={sizes.line}
-            weight="medium"
-            maxFontSizeMultiplier={cap}
-            style={[styles.secondary, styles.declineNote, { lineHeight: sizes.line * 1.4 }]}
-          >
-            {SW.declineNote(invite.inviter)}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function OfferPanel({
-  offer,
-  sizes,
-  answered,
-  onAsk,
-  onNotNow,
-}: {
-  offer: Offer;
-  sizes: Sizes;
-  answered: object | undefined;
-  onAsk: () => void;
-  onNotNow: () => void;
-}) {
-  const cap = sizes.fixed ? 1 : undefined;
-  const full = sizes !== GRID;
-  const refused = offer.status === 'unavailable';
-  const asked = offer.status === 'asked';
-
-  useReadOut(refused && answered != null ? SW.unavailable : null, { answer: answered });
-  useReadOut(
-    asked && answered != null ? `${SW.waiting}\n${SW.switcherAsked(VIEWER.email)}` : null,
-    {
-      answer: answered,
-    },
-  );
-
-  return (
-    <View style={styles.panelBody}>
-      <Text
-        size={sizes.title}
-        weight="bold"
-        maxFontSizeMultiplier={cap}
-        style={{ lineHeight: sizes.title * 1.3 }}
-      >
-        {SW.usesSoirely(offer.name)}
-      </Text>
-      <Text
-        size={sizes.body}
-        weight="medium"
-        maxFontSizeMultiplier={cap}
-        style={[styles.secondary, styles.offerBody, { lineHeight: sizes.body * 1.45 }]}
-      >
-        {SW.switcherBody(offer.domain)}
-      </Text>
-      {asked ? (
-        <View style={styles.asked}>
-          <View style={styles.askedRing} />
-          <View style={styles.grow} accessible>
-            <Text
-              size={sizes.body}
-              weight="semibold"
-              maxFontSizeMultiplier={cap}
-              style={{ lineHeight: sizes.body * 1.45 }}
-            >
-              {SW.waiting}
-            </Text>
-            <Text
-              size={sizes.body}
-              weight="medium"
-              maxFontSizeMultiplier={cap}
-              style={[styles.secondary, { lineHeight: sizes.body * 1.45 }]}
-            >
-              {`· ${SW.switcherAsked(VIEWER.email)}`}
-            </Text>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.answerUnder}>
-          {refused && (
-            <Text
-              size={sizes.body}
-              weight="semibold"
-              maxFontSizeMultiplier={cap}
-              style={[styles.refused, { lineHeight: sizes.body * 1.45 }]}
-            >
-              {SW.unavailable}
-            </Text>
-          )}
-          <PanelButtons>
-            <Pill
-              label={SW.ask}
-              full={full}
-              height={full ? tokens.sizeHitPhoneHero : tokens.sizeHit}
-              onPress={onAsk}
-              testID="switcher.offer.ask"
-            />
-            <Pill
-              label={SW.notNow}
-              kind="secondary"
-              full={full}
-              height={full ? tokens.sizeHitPhoneHero : tokens.sizeHit}
-              onPress={onNotNow}
-              testID="switcher.offer.notNow"
-            />
-          </PanelButtons>
-        </View>
-      )}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
-  mark: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  markGlass: { backgroundColor: tokens.colorInkOnDark },
-  openerWords: { flexShrink: 1, minWidth: 0, gap: tokens.spaceHair },
-  coverOrg: { flexShrink: 1 },
-  coverGlass: {
-    flexShrink: 1,
-    gap: tokens.spaceSm,
-    paddingVertical: tokens.spaceXs,
-    paddingLeft: tokens.spaceSm,
-    paddingRight: tokens.spacePillEnd,
-  },
-  bandOrg: { paddingHorizontal: 5 },
-  sideOrg: {
-    minHeight: OPENER.rest,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingLeft: tokens.spaceSm,
-    paddingRight: tokens.spaceMd,
-    borderRadius: tokens.radiusRow,
-  },
-  sideOrgWaiting: { minHeight: OPENER.waiting },
-  sideOrgOpen: {
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.card.ios,
-    elevation: tokens.elevationNative.card.android.elevation,
-  },
-  openerName: { lineHeight: 15 * 1.25 },
-  waitingLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
-  waitingRing: { width: 11, height: 11, borderRadius: 5.5, borderWidth: 2 },
-  waitingWords: { lineHeight: 12.5 * 1.3 },
-  drop: {
-    position: 'absolute',
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    borderRadius: tokens.space3xl,
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.dialog.ios,
-    elevation: tokens.elevationNative.dialog.android.elevation,
-  },
-  clip: { flexShrink: 1, borderRadius: tokens.space3xl - 1, overflow: 'hidden' },
-  head: {
-    paddingTop: tokens.spaceXl,
-    paddingHorizontal: tokens.spaceLg,
-    paddingBottom: tokens.spaceLg,
-    gap: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: 'transparent',
-  },
-  headRuled: { borderBottomColor: tokens.colorBorder },
-  question: { textAlign: 'center', letterSpacing: -0.18 },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { paddingHorizontal: tokens.spaceLg, paddingBottom: tokens.spaceLg },
-  search: {
-    height: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingLeft: tokens.spaceLg,
-    borderRadius: tokens.spaceLg,
-    backgroundColor: tokens.colorInset,
-  },
-  searchFocused: {
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-    paddingLeft: tokens.spaceLg - 2,
-  },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 40,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  clear: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearDot: {
-    width: tokens.spaceXxl,
-    height: tokens.spaceXxl,
-    borderRadius: tokens.spaceMd,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInkSecondary,
-  },
-  none: {
-    alignItems: 'center',
-    gap: tokens.spaceXxs,
-    paddingTop: tokens.spaceXxl,
-    paddingHorizontal: tokens.spaceSm,
-    paddingBottom: tokens.spaceSm,
-  },
-  noneWords: { textAlign: 'center', lineHeight: 15 * 1.4 },
-  noneClear: { alignSelf: 'center' },
-  list: { gap: tokens.spaceXxs },
-  row: { flexDirection: 'row', alignItems: 'stretch', gap: CELL_GAP },
-  rowGap: { marginTop: tokens.spaceSm },
-  cell: {
-    minHeight: tokens.sizeHit,
-    alignItems: 'center',
-    paddingVertical: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXxs,
-    borderRadius: tokens.spaceXl,
-  },
-  entry: {
-    flex: 1,
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXl,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.spaceXl,
-  },
-  lit: { backgroundColor: tokens.colorAccentTint },
-  surf: { backgroundColor: tokens.colorInset },
-  cellWords: { alignSelf: 'stretch', marginTop: tokens.spaceSm },
-  entryWords: { flex: 1, minWidth: 0, gap: tokens.spaceXxs },
-  centred: { textAlign: 'center' },
-  left: { textAlign: 'left' },
-  line: { marginTop: tokens.spaceHair },
-  violet: { color: tokens.colorAccentText },
-  secondary: { color: tokens.colorInkSecondary },
-  invitationInk: { color: tokens.colorPrimaryHover },
-  figures: { fontVariant: ['tabular-nums'] },
-  tile: { alignItems: 'center', justifyContent: 'center' },
-  create: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorAccent,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  dashed: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorFieldBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  rimOpen: { borderStyle: 'solid', borderColor: tokens.colorAccent },
-  badge: {
-    position: 'absolute',
-    right: -8,
-    bottom: -8,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeCurrent: { backgroundColor: tokens.colorAccent },
-  badgeInvited: { backgroundColor: tokens.colorAccentTint },
-  badgeOffer: { backgroundColor: tokens.colorNeutralFill },
-  invitedRing: { borderWidth: 2, borderColor: tokens.colorPrimaryHover },
-  panel: {
-    marginTop: tokens.spaceMd,
-    paddingVertical: tokens.spacePillEnd,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: tokens.spaceXl,
-    backgroundColor: tokens.colorInset,
-  },
-  caret: {
-    position: 'absolute',
-    top: -7,
-    width: CARET,
-    height: CARET,
-    borderRadius: 3,
-    backgroundColor: tokens.colorInset,
-    transform: [{ rotate: '45deg' }],
-  },
-  panelBody: { gap: 0 },
-  panelLines: { marginTop: tokens.spaceMd, gap: tokens.spaceHair },
-  answerUnder: { marginTop: tokens.spaceMd },
-  failed: { marginBottom: tokens.spaceSm },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
-  buttonsUnder: { marginTop: tokens.spaceMd, alignItems: 'flex-start' },
-  declineNote: { marginTop: tokens.spaceSm },
-  offerBody: { marginTop: tokens.spaceMd },
-  refused: { color: tokens.colorBroken, marginBottom: tokens.spaceSm },
-  asked: {
-    marginTop: tokens.spaceMd,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.spaceSm,
-  },
-  askedRing: {
-    width: tokens.spaceLg,
-    height: tokens.spaceLg,
-    marginTop: 4,
-    borderRadius: tokens.spaceXs,
-    borderWidth: 2,
-    borderColor: tokens.colorInkSecondary,
-  },
-  note: { marginTop: tokens.spaceXl, textAlign: 'center', color: tokens.colorInkSecondary },
-});

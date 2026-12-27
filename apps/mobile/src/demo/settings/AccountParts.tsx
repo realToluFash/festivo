@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
-import { Text } from '../../components/Text.tsx';
-import { tokens } from '../../theme/tokens.ts';
-import { type Channel, expiredLine, WORDS } from './AccountModel.ts';
-import { Line } from './Summary.tsx';
+import { ZONE_HELD_MS } from './AccountModel.ts';
 
 /** Seconds until a new code may be sent; an expired code starts with none to wait. */
 export function useCountdown(
@@ -35,20 +31,16 @@ export function useCountdown(
   };
 }
 
-export const CODE_FIGURES = { fontVariant: ['tabular-nums' as const], letterSpacing: 1.5 };
+/** True while the sample's zone list is held back, until it arrives ZONE_HELD_MS after the page opens. */
+export function useZoneHeld(held: boolean): boolean {
+  const [waiting, setWaiting] = useState(held);
 
-/** An expired code takes the field's place until a new one is sent. */
-export function CodeExpired({ channel }: { channel: Channel }) {
-  return (
-    <View style={styles.expired}>
-      <Text size={16} weight="semibold">
-        {WORDS.expiredTitle}
-      </Text>
-      <Line text={expiredLine(channel)} />
-    </View>
-  );
+  useEffect(() => {
+    if (!held) return undefined;
+    const timer = setTimeout(() => setWaiting(false), ZONE_HELD_MS);
+
+    return () => clearTimeout(timer);
+  }, [held]);
+
+  return waiting;
 }
-
-const styles = StyleSheet.create({
-  expired: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXs },
-});

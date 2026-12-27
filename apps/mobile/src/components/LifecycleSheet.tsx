@@ -1,6 +1,6 @@
 import { type OrganisationEvent } from '@soirely/api-client';
 import { type ReactNode, type RefObject, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -8,7 +8,7 @@ import { tokens } from '../theme/tokens.ts';
 import { AnswerHeading } from './AnswerHeading.tsx';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { useSendingWords } from './ReadOut.tsx';
-import { Sheet, SheetActions } from './Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 
@@ -45,21 +45,29 @@ export function useLifecycleAction<C extends object, R extends { kind: string }>
   const tell = (refusal: Exclude<R, { kind: 'failed' }>) => setAsking(refusal);
   const close = () => !pending && setAsking(null);
 
-  const go = (choice: C, call: () => Promise<{ event: OrganisationEvent }>) => {
+  /** `sendingSaid` is awaited before the answer closes the ask or a refusal replaces it (sc-166076). */
+  const go = (
+    choice: C,
+    call: () => Promise<{ event: OrganisationEvent }>,
+    sendingSaid: () => Promise<void>,
+  ) => {
     setAsking(confirming(choice, true, false));
     call().then(
-      ({ event: moved }) => {
+      async ({ event: moved }) => {
+        await sendingSaid();
         setAsking(null);
         onChange(moved);
         onDone?.();
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = refusalOf(error);
 
         if (refusal.kind === 'failed') {
           setAsking(confirming(choice, false, true));
           return;
         }
+
+        await sendingSaid();
 
         const shown = refusal as Exclude<R, { kind: 'failed' }>;
 
@@ -121,15 +129,15 @@ export function LifecycleSheet({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const sending = confirm?.pending === true ? confirm.sending : undefined;
-  const label = sending ?? confirm?.label ?? '';
+  const label = confirm?.label ?? '';
 
-  useSendingWords(sending);
+  useSendingWords(confirm?.pending === true ? confirm.sending : undefined);
 
   const go =
     confirm == null ? null : confirm.ends === true ? (
       <DestructiveButton
         label={label}
+        busyLabel={confirm.sending}
         onPress={confirm.onGo}
         busy={confirm.pending}
         testID={`${testID}Yes`}
@@ -137,6 +145,7 @@ export function LifecycleSheet({
     ) : (
       <PrimaryButton
         label={label}
+        busyLabel={confirm.sending}
         onPress={confirm.onGo}
         busy={confirm.pending}
         testID={`${testID}Yes`}
@@ -185,7 +194,7 @@ export function LifecycleSheet({
           <AnswerHeading answer={retold} size={tokens.typeTitleSection.size} weight="bold">
             {title}
           </AnswerHeading>
-          <ScrollView
+          <SheetScrollView
             style={styles.body}
             contentContainerStyle={styles.lines}
             keyboardShouldPersistTaps="handled"
@@ -196,7 +205,7 @@ export function LifecycleSheet({
               </Text>
             ))}
             {children}
-          </ScrollView>
+          </SheetScrollView>
           <SheetActions>
             {confirm != null ? (
               <>

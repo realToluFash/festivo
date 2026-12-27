@@ -9,6 +9,7 @@ use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\User;
 use App\Enum\EventChangeKind;
+use App\Locale\FormerMember;
 use App\Locale\SupportedLocales;
 use Closure;
 use DateTimeImmutable;
@@ -30,6 +31,7 @@ final readonly class EventChangeWording
         private EntityManagerInterface $entityManager,
         private AccountLanguage $accountLanguage,
         private UserMailer $userMailer,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -52,7 +54,7 @@ final readonly class EventChangeWording
 
     public function title(EventChangeSummary $summary, string $locale): string
     {
-        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $summary->leading->actorName ?? ''], 'messages', $locale);
+        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $this->formerMember->named($summary->leading->actorName, $locale) ?? ''], 'messages', $locale);
     }
 
     public function subject(EventChangeSummary $summary, string $event, string $locale): string
@@ -66,12 +68,7 @@ final readonly class EventChangeWording
         $lines = [];
 
         foreach ($summary->fields as $field => [$before, $after]) {
-            [$was, $is] = $this->sides($field, $before, $after, $locale);
-            $key = match (true) {
-                'venue' === $field && null === $was => 'eventChanges.line.venueAdded',
-                'venue' === $field && null === $is => 'eventChanges.line.venueRemoved',
-                default => 'eventChanges.line.' . $field,
-            };
+            [$was, $is, $key] = $this->sides($field, $before, $after, $locale);
             $lines[] = $this->translator->trans($key, ['new' => $is ?? '', 'old' => $was ?? ''], 'messages', $locale);
         }
 
@@ -86,13 +83,12 @@ final readonly class EventChangeWording
 
         if (null !== $other) {
             $key = Str\format('eventChanges.others.%s%s', null === $other->actorName ? 'support' : 'name', 0 === $summary->more ? '' : 'AndMore');
-            $lines[] = $this->translator->trans($key, ['name' => $other->actorName ?? '', 'count' => $summary->more], 'messages', $locale);
+            $lines[] = $this->translator->trans($key, ['name' => $this->formerMember->named($other->actorName, $locale) ?? '', 'count' => $summary->more], 'messages', $locale);
         }
 
         return $lines;
     }
 
-    /** The venue's address when its name stays and the address moves, so the line never reads "Hall A (was Hall A)" (AC 2). */
     public function newAddress(EventChangeSummary $summary): ?string
     {
         $venue = $summary->fields['venue'][1] ?? null;
@@ -100,22 +96,16 @@ final readonly class EventChangeWording
         return Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]))->coerce($venue)['address'] ?? null;
     }
 
-    /** @return array{0: ?string, 1: ?string} each side as its line shows it; a venue with no value is null */
+    /** @return array{0: ?string, 1: ?string, 2: string} each side as its line shows it, a side with no value null, and the line's key */
     private function sides(string $field, mixed $before, mixed $after, string $locale): array
     {
         if ('venue' === $field) {
             $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
-            $was = $venue->coerce($before);
-            $is = $venue->coerce($after);
 
-            if (null !== $was && null !== $is && null !== $was['name'] && $was['name'] === $is['name'] && null !== $was['address'] && null !== $is['address']) {
-                return [$was['address'], $is['address']];
-            }
-
-            return [null === $was ? null : $was['name'] ?? $was['address'], null === $is ? null : $is['name'] ?? $is['address']];
+            return VenueChange::sides($venue->coerce($before), $venue->coerce($after));
         }
 
-        return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale)];
+        return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale), 'eventChanges.line.' . $field];
     }
 
     private function value(string $field, string $stored, string $locale): string

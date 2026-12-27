@@ -47,7 +47,16 @@
   --optionPurple: #8B6CD6;
   --optionTeal: #2A9D8F;
   --optionRose: #D96C8A;
+  --sectionPlum: #B0479A;
+  --sectionWine: #8E3B5E;
+  --sectionBrown: #8A5A3C;
+  --sectionOlive: #6B8E23;
+  --coverParty: #5A3DF0;
   --optionNone: #D6D9E0;
+  --seatTaken: #34343F;
+  --seatEdge: #8B8B9A;
+  --seatUnusable: #D3D3DB;
+  --seatUnusableEdge: #6E6E7E;
   --scrimSheet: rgba(21,23,28,0.35);
   --scrimDialog: rgba(21,23,28,0.4);
   --colorPrintInk: #000000;
@@ -84,6 +93,8 @@
   --typeNumberTileTracking: -0.02em;
   --typeBody: 400 14px/1.5 var(--fontFamily);
   --typeBodyTracking: 0;
+  --typeBodyStrong: 500 14px/1.5 var(--fontFamily);
+  --typeBodyStrongTracking: 0;
   --typeBodyPhone: 400 15px/1.5 var(--fontFamily);
   --typeBodyPhoneTracking: 0;
   --typeBodyGuest: 400 17px/1.5 var(--fontFamily);
@@ -92,6 +103,8 @@
   --typeRowTitleTracking: 0;
   --typeSmall: 400 13px/1.45 var(--fontFamily);
   --typeSmallTracking: 0;
+  --typeSmallStrong: 500 13px/1.45 var(--fontFamily);
+  --typeSmallStrongTracking: 0;
   --typeMeta: 400 12px/1.4 var(--fontFamily);
   --typeMetaTracking: 0;
   --typeLabel: 600 12px/1 var(--fontFamily);
@@ -104,6 +117,8 @@
   --typeButtonTracking: 0;
   --typeCode: 600 14px/1 var(--fontFamily);
   --typeCodeTracking: 0.04em;
+  --typeCodeField: 500 18px/1 var(--fontFamily);
+  --typeCodeFieldTracking: 0.32em;
   --typeRoomNow: 700 64px/1.05 var(--fontFamily);
   --typeRoomNowTracking: -0.02em;
   --typeLandingH1: 700 60px/1.02 var(--fontFamily);

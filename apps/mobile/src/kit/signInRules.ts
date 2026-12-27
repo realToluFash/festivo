@@ -1,16 +1,13 @@
-import {
-  ApiError,
-  type Membership,
-  type Problem,
-  type SignInRuleChange,
-} from '@soirely/api-client';
+import { ApiError, type Membership, type Problem } from '@soirely/api-client';
 import { type TwoFactorStanding } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
 /** Why an organisation's sign-in rule (sc-69) sent somebody to sign-in, named so the screen can say whose rule it was. */
 export type RuleRefusal =
   | { kind: 'timedOut'; organisation: string; days: number; email: string }
-  | { kind: 'providerOnly'; organisation: string; providers: string[]; email: string };
+  | { kind: 'providerOnly'; organisation: string; providers: string[]; email: string }
+  /** Required single sign-on (sc-610). */
+  | { kind: 'ssoRequired'; organisation: string; provider: string; email: string };
 
 /** From the API's refusal: a session the inactivity limit ended, or a password the provider-only rule turned away. */
 export function ruleRefusal(why: Problem | undefined): RuleRefusal | null {
@@ -23,6 +20,15 @@ export function ruleRefusal(why: Problem | undefined): RuleRefusal | null {
       kind: 'timedOut',
       organisation: why.organisation,
       days: why.days,
+      email: why.email ?? '',
+    };
+  }
+
+  if (error.is('sso_sign_in_required') && why.provider != null) {
+    return {
+      kind: 'ssoRequired',
+      organisation: why.organisation,
+      provider: why.provider,
       email: why.email ?? '',
     };
   }
@@ -60,7 +66,14 @@ export function signInRoute(
     query.set('email', refusal.email);
   }
 
-  return refusal?.kind === 'providerOnly'
+  if (refusal?.kind === 'ssoRequired') {
+    query.set('rule', 'ssoRequired');
+    query.set('organisation', refusal.organisation);
+    query.set('provider', refusal.provider);
+    query.set('email', refusal.email);
+  }
+
+  return refusal?.kind === 'providerOnly' || refusal?.kind === 'ssoRequired'
     ? `/sign-in?${query.toString()}`
     : `/welcome?${query.toString()}`;
 }
@@ -76,6 +89,14 @@ export function refusalFromParams(params: Partial<Record<string, string>>): Rule
     return Number.isInteger(days) && days > 0
       ? { kind: 'timedOut', organisation, days, email: params.email ?? '' }
       : null;
+  }
+
+  if (params.rule === 'ssoRequired') {
+    const provider = params.provider ?? '';
+
+    return provider === ''
+      ? null
+      : { kind: 'ssoRequired', organisation, provider, email: params.email ?? '' };
   }
 
   if (params.rule === 'providerOnly') {
@@ -119,13 +140,13 @@ export function saidOnWelcome(
   return params.signedOut == null ? null : [t('signIn.endedTitle'), t('signIn.endedBody')];
 }
 
-/** The providers named in the refusal, Google and Apple when it named none. */
+/** The providers named in the refusal, Google first whatever order the API lists them in, as the heading names them (sc-96668); Google and Apple when it named none. */
 export function providerNames(providers: readonly string[]): string[] {
   const names: Record<string, string> = { google: 'Google', apple: 'Apple' };
 
-  return (providers.length > 0 ? providers : ['google', 'apple']).map(
-    (provider) => names[provider] ?? provider,
-  );
+  return [...(providers.length > 0 ? providers : ['google', 'apple'])]
+    .sort((a, b) => Number(b === 'google') - Number(a === 'google'))
+    .map((provider) => names[provider] ?? provider);
 }
 
 export type RulesNotice = 'due' | 'readOnly' | 'twoFactor' | 'changed';
@@ -158,18 +179,4 @@ export function limitFromElsewhere(
   if (limit == null || limit.organisationId === organisationId) return null;
 
   return { organisation: limit.organisation, days: limit.days };
-}
-
-/** One rule's value as the member's view words it, for what holds now and for what it was. */
-export function ruleValue(t: TFunction, rule: SignInRuleChange['rule'], value: unknown): string {
-  if (rule === 'providerOnly')
-    return t(value === true ? 'signInRules.valueProviderOnly' : 'signInRules.valueAnyMethod');
-  if (rule === 'inactivityTimeoutDays')
-    return typeof value === 'number'
-      ? t('signInRules.valueIdle', { count: value })
-      : t('signInRules.valueNoLimit');
-  if (rule === 'everyoneNeedsTwoFactor')
-    return t(value === true ? 'signInRules.valueEveryone' : 'signInRules.valueNoEveryone');
-
-  return t(value === true ? 'signInRules.valueTwoFactor' : 'signInRules.valueNoTwoFactor');
 }

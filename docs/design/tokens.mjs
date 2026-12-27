@@ -95,7 +95,17 @@ export const tokens = {
   optionPurple: '#8B6CD6',
   optionTeal: '#2A9D8F',
   optionRose: '#D96C8A',
+  sectionPlum: '#B0479A', // SETTLED (sc-4027): sc-3998's eight section colours are Blue, Purple, Plum, Wine, Rose, Brown, Olive, Teal; four are the option colours above
+  sectionWine: '#8E3B5E',
+  sectionBrown: '#8A5A3C',
+  sectionOlive: '#6B8E23',
+  coverParty: '#5A3DF0', // SETTLED (sc-89272, sc-89932): a party event's own colour on every screen and its link card, and a party organisation tile's, whatever scheme the person looking picked. Violet's base
   optionNone: '#D6D9E0', // "no pick". SETTLED: deliberately the same hex as colorTrack — both mean absence, and changing one does not imply changing the other
+  // ── Colour · seating chairs (sc-4027). Always with a shape. ──────────────────
+  seatTaken: '#34343F',
+  seatEdge: '#8B8B9A',
+  seatUnusable: '#D3D3DB',
+  seatUnusableEdge: '#6E6E7E',
   // ── Colour · scrims (web: rgba; native: same rgba on a full-screen View) ───
   scrimSheet: 'rgba(21,23,28,0.35)', // bottom sheets. Screens also use 0.25 and 0.3 – accidents
   scrimDialog: 'rgba(21,23,28,0.4)', // centred dialogs
@@ -122,10 +132,12 @@ export const tokens = {
   typeTitleDialog: { size: 20, weight: 700, lineHeight: 1.2, letterSpacing: '0' }, // dialog and sheet titles; 22 on tablet sheets
   typeNumberTile: { size: 30, weight: 700, lineHeight: 1, letterSpacing: '-0.02em' }, // tile numbers; 32 and 34 also appear
   typeBody: { size: 14, weight: 400, lineHeight: 1.5, letterSpacing: '0' }, // desktop default (730 uses)
+  typeBodyStrong: { size: 14, weight: 500, lineHeight: 1.5, letterSpacing: '0' }, // body at 500: Back, a field's label, a row's lead (sc-29065)
   typeBodyPhone: { size: 15, weight: 400, lineHeight: 1.5, letterSpacing: '0' }, // phone body and row titles
   typeBodyGuest: { size: 17, weight: 400, lineHeight: 1.5, letterSpacing: '0' }, // guest pages only
   typeRowTitle: { size: 15, weight: 600, lineHeight: 1.3, letterSpacing: '0' },
   typeSmall: { size: 13, weight: 400, lineHeight: 1.45, letterSpacing: '0' }, // secondary lines under titles
+  typeSmallStrong: { size: 13, weight: 500, lineHeight: 1.45, letterSpacing: '0' }, // a step line, a rule's line, a tab's count (sc-29065)
   typeMeta: { size: 12, weight: 400, lineHeight: 1.4, letterSpacing: '0' }, // timestamps, footnotes
   typeLabel: { size: 12, weight: 600, lineHeight: 1, letterSpacing: '0.1em' }, // UPPERCASE section labels
   // SETTLED (sc-80). The screens mostly use 11; this file declared 12. 12 wins:
@@ -137,6 +149,7 @@ export const tokens = {
   typePillWrapped: { size: 12, weight: 600, lineHeight: 1.25, letterSpacing: '0' }, // a status chip whose words wrap onto a second line at 320
   typeButton: { size: 14, weight: 600, lineHeight: 1, letterSpacing: '0' }, // 44px buttons; 15 on phone primaries; 13 inside dense rows
   typeCode: { size: 14, weight: 600, lineHeight: 1, letterSpacing: '0.04em' }, // codes read or copied by character, in Instrument Sans with tabular figures
+  typeCodeField: { size: 18, weight: 500, lineHeight: 1, letterSpacing: '0.32em' }, // the one field a code is typed into, six digits wide (sc-29065)
   typeRoomNow: { size: 64, weight: 700, lineHeight: 1.05, letterSpacing: '-0.02em' }, // room screen only; 30 for "coming up", 20 for labels
   typeLandingH1: { size: 60, weight: 700, lineHeight: 1.02, letterSpacing: '-0.03em' }, // public pages only
 
@@ -310,7 +323,7 @@ export const tokens = {
   // makes, and because Held stops being a shade away from No reply.
   replyStates: {
     coming: { word: 'Coming', dot: '#1E9A64', ring: '0' }, // solid green
-    maybe: { word: 'Maybe', dot: '#FBF1DC', ring: '3px solid #B7791F' }, // amber ring
+    maybe: { word: 'Not sure yet', dot: '#FBF1DC', ring: '3px solid #B7791F' }, // amber ring
     notComing: { word: 'Not coming', dot: '#6B7280', ring: '0' }, // solid grey
     held: { word: 'Held', dot: 'half #6B7280 / #FFFFFF', ring: '1px solid #6B7280' }, // half grey · web: linear-gradient 90deg 50%; native: two Views
     noReply: { word: 'No reply', dot: 'transparent', ring: '1.5px solid #6B7280' }, // empty grey ring
@@ -368,7 +381,9 @@ export const tokens = {
 };
 
 // ── B Confetti's colour schemes (owner, 3 Nov 2026; page 29, Colours.dc.html). ──
-// EXPO_PUBLIC_SCHEME lays one over the tokens above; unset, they stay as they are.
+// EXPO_PUBLIC_SCHEME lays one over the tokens above; unset, it is defaultScheme (sc-30410).
+export const defaultScheme = 'violet';
+
 export const schemes = {
   violet: {
     colorInk: '#0D0D12',
@@ -545,6 +560,119 @@ export const schemes = {
     colorFieldBorder: '#918880',
     colorBroken: '#C42B1C',
     colorBrokenText: '#A3241A',
+  },
+};
+
+// ── Each scheme's Confetti (sc-30441; page 29, Colours.dc.html, v294). ──
+// An event's cover keeps its own colour (meshFor) in every scheme, never this.
+export const confetti = {
+  violet: {
+    ground: {
+      base: '#5A3DF0',
+      glows: [
+        { x: 0, y: 0, colour: '#8B73FF', fade: 0.5 },
+        { x: 1, y: 0.08, colour: '#F24FD0', fade: 0.44 },
+        { x: 1, y: 1, colour: '#FF7A59', fade: 0.46 },
+        { x: 0, y: 0.96, colour: '#3D8BFF', fade: 0.44 },
+      ],
+    },
+    pieces: ['#FFC75F', 'rgba(255,255,255,0.92)', '#FF7A59', '#FF8AD8'],
+    on: '#FFFFFF',
+    wash: { band: '#281496', strength: 1 },
+  },
+  cobalt: {
+    ground: {
+      base: '#1F47D6',
+      glows: [
+        { x: 0, y: 0, colour: '#5FA8FF', fade: 0.5 },
+        { x: 1, y: 0.1, colour: '#3B6BFF', fade: 0.44 },
+        { x: 1, y: 1, colour: '#FFD43B', fade: 0.4 },
+        { x: 0, y: 1, colour: '#F0533A', fade: 0.36 },
+      ],
+    },
+    pieces: ['#FFD43B', 'rgba(255,255,255,0.92)', '#FF6A4D', '#7CC8FF'],
+    on: '#FFFFFF',
+    wash: { band: '#0A196E', strength: 1 },
+  },
+  garden: {
+    ground: {
+      base: '#1E6B4F',
+      glows: [
+        { x: 0, y: 0, colour: '#4E9C76', fade: 0.5 },
+        { x: 1, y: 0.06, colour: '#2E8B66', fade: 0.44 },
+        { x: 1, y: 1, colour: '#F4A7B9', fade: 0.42 },
+        { x: 0, y: 1, colour: '#EAA23A', fade: 0.36 },
+      ],
+    },
+    pieces: ['#F4A7B9', 'rgba(255,253,248,0.92)', '#FFD36B', '#C9B8FF'],
+    on: '#FFFFFF',
+    wash: { band: '#0A2D1E', strength: 1 },
+  },
+  citrus: {
+    ground: {
+      base: '#D9480F',
+      glows: [
+        { x: 0, y: 0, colour: '#FFB020', fade: 0.5 },
+        { x: 1, y: 0.1, colour: '#FF4F9A', fade: 0.42 },
+        { x: 1, y: 1, colour: '#FFC46B', fade: 0.4 },
+      ],
+    },
+    pieces: ['#FFE066', 'rgba(255,255,255,0.92)', '#FF8AC2', '#B8F05A'],
+    on: '#FFFFFF',
+    wash: { band: '#6E1E00', strength: 2.75 },
+  },
+  berry: {
+    ground: {
+      base: '#B5175A',
+      glows: [
+        { x: 0, y: 0, colour: '#7B3FB0', fade: 0.5 },
+        { x: 1, y: 0.08, colour: '#E0457B', fade: 0.44 },
+        { x: 1, y: 1, colour: '#FF9E7A', fade: 0.44 },
+      ],
+    },
+    pieces: ['#FFC2A8', 'rgba(255,255,255,0.92)', '#FF8AC2', '#FFC75F'],
+    on: '#FFFFFF',
+    wash: { band: '#460828', strength: 1 },
+  },
+  blacktie: {
+    ground: {
+      base: '#FBF6EC',
+      glows: [
+        { x: 0, y: 0, colour: '#F3E6C8', fade: 0.55 },
+        { x: 1, y: 0.1, colour: '#EBDDBE', fade: 0.45 },
+        { x: 1, y: 1, colour: '#E2CC9A', fade: 0.45 },
+      ],
+    },
+    pieces: ['#C9A55A', '#141414', '#E2CC9A', '#A3203F'],
+    on: '#141414',
+    wash: null,
+  },
+  sorbet: {
+    ground: {
+      base: '#F4E6FF',
+      glows: [
+        { x: 0, y: 0, colour: '#D6C8FF', fade: 0.52 },
+        { x: 1, y: 0.08, colour: '#FFD3B8', fade: 0.46 },
+        { x: 1, y: 1, colour: '#B8F0DA', fade: 0.46 },
+        { x: 0, y: 1, colour: '#FFEFA8', fade: 0.4 },
+      ],
+    },
+    pieces: ['#5B2A86', '#FF9F7A', '#4FC79E', '#F2C744'],
+    on: '#22152E',
+    wash: null,
+  },
+  terracotta: {
+    ground: {
+      base: '#A3401D',
+      glows: [
+        { x: 0, y: 0, colour: '#D0643F', fade: 0.5 },
+        { x: 1, y: 0.08, colour: '#C9787A', fade: 0.44 },
+        { x: 1, y: 1, colour: '#E0A030', fade: 0.42 },
+      ],
+    },
+    pieces: ['#F2C266', 'rgba(255,252,247,0.92)', '#C5D98A', '#F2B5A5'],
+    on: '#FFFFFF',
+    wash: { band: '#461608', strength: 1 },
   },
 };
 

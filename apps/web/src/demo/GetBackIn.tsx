@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, SignedInAs } from './BoardPage.tsx';
+import { NoBrowser, PasskeyStep } from './Passkeys.tsx';
+import { LOST_WORDS } from './passkeys.ts';
 import {
   CodeForm,
   Heading,
@@ -66,13 +68,15 @@ export function GetBackInBoard() {
     case 'done':
       return <Changed key={key} email={reset.email} />;
     case 'code':
-      return <CodeFirst key={key} email={reset.email} />;
+      return <CodeFirst key={key} email={reset.email} state={state} />;
+    case 'code-passkey':
+      return <PasskeyFirst key={key} email={reset.email} state={state} />;
+    case 'support':
+      return <Support key={key} />;
     case 'link':
-      return state === 'offline' ? (
-        <Unreachable key={key} to={backIn('new')} signedIn={false} />
-      ) : (
-        <DeadLink key={key} state={state} />
-      );
+      if (state === 'offline') return <Unreachable key={key} to={backIn('new')} signedIn={false} />;
+      if (state === 'failed') return <ReadFailed key={key} />;
+      return <DeadLink key={key} state={state} />;
     default:
       return <ResetPassword key={key} state={state} reset={reset} />;
   }
@@ -312,26 +316,22 @@ function Changed({ email }: { email: string }) {
   );
 }
 
+/** The API names no address for a dead token, so the form starts empty. */
 function DeadLink({ state }: { state: string }) {
-  const navigate = useNavigate();
   const dead = DEAD[state] ?? BROKEN;
-  const [busy, after] = useBusy();
 
   return (
     <BoardPage end={null}>
       <Heading title={dead.title}>
         <p className="demo-muted">{dead.body}</p>
       </Heading>
-      <button
+      <Link
         className="button button-primary demo-wide"
-        type="button"
-        aria-busy={busy}
-        onClick={() => {
-          if (!busy) after(() => void navigate(backIn('sent')));
-        }}
+        to={backIn('reset')}
+        state={{ email: '', back: backIn('link', state) } satisfies Reset}
       >
-        {busy ? 'Sending…' : 'Send a new link'}
-      </button>
+        Send a new link
+      </Link>
       <p className="demo-aside">
         <span>Remembered it after all?</span>
         <Link className="link-button demo-link" to="/demo/sign-in">
@@ -342,9 +342,78 @@ function DeadLink({ state }: { state: string }) {
   );
 }
 
-/** Two-factor on: the code passes before the password can change. */
-function CodeFirst({ email }: { email: string }) {
+const NEXT_READS = [
+  { name: 'fails again', to: null },
+  { name: 'a live link', to: backIn('new') },
+  { name: 'a live link, two-factor on', to: backIn('code') },
+  { name: 'an expired link', to: backIn('link', 'expired') },
+  { name: 'a used link', to: backIn('link', 'used') },
+  { name: 'a link that doesn’t work', to: backIn('link', 'broken') },
+  { name: 'no answer', to: backIn('link', 'offline') },
+];
+
+/** The server answered, but with none of the three refusals, so the link is not called dead. */
+function ReadFailed() {
   const navigate = useNavigate();
+  const [next, setNext] = useState(0);
+  const [busy, after] = useBusy();
+  const heading = useRef<HTMLDivElement>(null);
+
+  function tryAgain(): void {
+    if (busy) return;
+
+    after(() => {
+      const to = NEXT_READS[next]?.to;
+      if (to == null) {
+        heading.current?.focus();
+        return;
+      }
+
+      void navigate(to, { replace: true, state: { email: SAMPLE.email } });
+    });
+  }
+
+  return (
+    <BoardPage
+      end={null}
+      controls={
+        <label className="demo-switch">
+          Demo: the next read answers
+          <select
+            className="demo-input demo-select"
+            value={next}
+            onChange={(event) => setNext(Number(event.target.value))}
+          >
+            {NEXT_READS.map((read, index) => (
+              <option key={read.name} value={index}>
+                {read.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    >
+      <Heading title="That did not work" focus={heading}>
+        <p className="demo-muted">Something went wrong on the way. Try again in a moment.</p>
+      </Heading>
+      <button
+        className="button button-primary demo-wide"
+        type="button"
+        aria-busy={busy}
+        onClick={tryAgain}
+      >
+        {busy ? 'Trying again…' : 'Try again'}
+      </button>
+    </BoardPage>
+  );
+}
+
+/** Two-factor on: the code passes before the password can change. */
+function CodeFirst({ email, state }: { email: string; state: string }) {
+  const navigate = useNavigate();
+  const noBrowser = state === 'no-passkeys';
+  /** sc-86885: reached from the passkey step, or a browser without passkeys, so the member holds both. */
+  const held = noBrowser || state === 'has-passkey' ? 'both' : 'app';
 
   return (
     <BoardPage end={null}>
@@ -353,6 +422,7 @@ function CodeFirst({ email }: { email: string }) {
           Your account uses two-factor, so the reset asks for a code first. Open your authenticator
           app and enter the 6-digit code for {email}. Nothing changes until it passes.
         </p>
+        {noBrowser && <NoBrowser />}
       </Heading>
       <CodeForm
         opening=""
@@ -365,13 +435,70 @@ function CodeFirst({ email }: { email: string }) {
         onVerified={() => void navigate(backIn('new'), { state: { email } })}
       />
       <div className="demo-asides">
-        <Link className="link-button demo-link" to={twoFactorAt('recovery')}>
+        {state === 'has-passkey' && (
+          <Link className="link-button demo-link" to={backIn('code-passkey')} state={{ email }}>
+            Use a passkey instead
+          </Link>
+        )}
+        <Link
+          className="link-button demo-link"
+          to={twoFactorAt('recovery', held === 'both' ? state : undefined)}
+        >
           Use a recovery code instead
         </Link>
-        <Link className="link-button demo-link" to={twoFactorAt('start')}>
-          Lost your authenticator and your recovery codes?
+        <Link className="link-button demo-link" to={backIn('support')} state={{ email }}>
+          {LOST_WORDS[held]}
         </Link>
       </div>
+    </BoardPage>
+  );
+}
+
+/** sc-86885: two-factor with a passkey, so the reset asks for it first, in the code's place. */
+function PasskeyFirst({ email, state }: { email: string; state: string }) {
+  const navigate = useNavigate();
+  const passkeysOnly = state.endsWith('passkeys-only');
+
+  return (
+    <BoardPage end={null}>
+      <PasskeyStep
+        lead={`Your account uses two-factor, so the reset asks for your passkey first. Nothing changes until it passes.`}
+        start={{ sheet: !state.startsWith('cancelled') }}
+        onPassed={() => void navigate(backIn('new'), { state: { email } })}
+        onCode={() =>
+          void navigate(
+            passkeysOnly ? twoFactorAt('recovery', 'passkeys-only') : backIn('code', 'has-passkey'),
+            { state: { email } },
+          )
+        }
+        onLapse={null}
+      />
+      <div className="demo-asides">
+        <Link className="link-button demo-link" to={backIn('support')} state={{ email }}>
+          {LOST_WORDS[passkeysOnly ? 'passkeys' : 'both']}
+        </Link>
+      </div>
+    </BoardPage>
+  );
+}
+
+function Support() {
+  const location = useLocation();
+
+  return (
+    <BoardPage end={null} back={{ to: backIn('code'), state: location.state }}>
+      <Heading title="Contact Soirely support">
+        <p className="demo-muted">
+          Your organisation can confirm it’s you only once you’ve signed in with your password. If
+          you’ve lost your password too, contact Soirely support.
+        </p>
+      </Heading>
+      <a className="button button-primary demo-wide" href="mailto:support@soirely.com">
+        Email support@soirely.com
+      </a>
+      <Link className="link-button demo-link" to="/demo/sign-in" state={location.state}>
+        Back to sign in
+      </Link>
     </BoardPage>
   );
 }

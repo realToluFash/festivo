@@ -18,6 +18,16 @@ export interface Rect {
   height: number;
 }
 
+/** Only an iPhone's step is lifted by the avoiding view, which never hears of keys already up as a step opens. Android's and an iPad's, a sheet or full screen, pad by what the keys cover of the measured page (sc-82164). */
+export function stepAvoidsKeys(os: string, phone: boolean): boolean {
+  return phone && os === 'ios';
+}
+
+/** How far under the status bar UIKit pins an iPad's sheet too tall to clear the keys: 14pt on iPadOS 26, taken a little lower so the foot never runs under; 44pt on iPadOS 27, as qa8 measured it (sc-155979). */
+export function sheetPinnedBelowTop(os: string, osVersion: string | number): number {
+  return os === 'ios' && Number.parseInt(String(osVersion), 10) >= 27 ? 44 : 16;
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);
@@ -28,6 +38,78 @@ export function shownAboveKeys(keyboardTop: number | null, scrollView: Rect): nu
   return keyboardTop == null
     ? scrollView.height
     : Math.max(0, shownEnd(keyboardTop, scrollView) - scrollView.y);
+}
+
+/** The shortest on-screen keys: an iPhone's on its side are some 160pt, and the bar iOS 26 floats over a hardware keyboard, or an iPad's keys hidden to their bar, well under half that. */
+export const ON_SCREEN_KEYS_MIN = 120;
+
+/** Whether keys reported at `frame` are on-screen keys, not only a bar over a hardware keyboard: a bar runs no keys-up rule (sc-121298). */
+export function keysOnScreen(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): boolean {
+  return keysReach(frame, screenHeight) >= ON_SCREEN_KEYS_MIN;
+}
+
+/** How far up from the screen's foot keys reported at `frame` reach: on-screen keys, a bar over a hardware keyboard, or 0 with nothing on screen. */
+export function keysReach(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): number {
+  return Math.max(0, Math.min(frame.height, screenHeight - frame.screenY));
+}
+
+/** How far up from the screen's foot a bar over a hardware keyboard reaches, from the keys' end frame on any event, a hide too: iOS says the keys hide as they go down to the bar it floats with Go, and only the frame says the bar stays (sc-121298). 0 for on-screen keys, or nothing on screen. */
+export function barOver(frame: { screenY: number; height: number }, screenHeight: number): number {
+  const reach = keysReach(frame, screenHeight);
+
+  return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
+}
+
+/** The higher of the keys' top in the window and the top of iOS's bar over a hardware keyboard: after a refusal iOS can last report the keys hidden, or at the screen's foot, while the bar stays (sc-121298). Null with neither. */
+export function keysOrBarTop(
+  keysTop: number | null,
+  bar: number,
+  screenHeight: number,
+  origin: number,
+): number | null {
+  if (bar <= 0) return keysTop;
+  const barTop = keyboardInWindow(screenHeight - bar, origin);
+
+  return keysTop == null ? barTop : Math.min(keysTop, barTop);
+}
+
+export interface StepFootKeys {
+  /** The step pads by what the keys cover of the measured page, and no avoiding view lifts it. */
+  measured: boolean;
+  keysOnScreen: boolean;
+  barOver: number;
+  keysUp: boolean;
+  inSheet: boolean;
+  safeBottom: number;
+  /** The gap between the foot and the keys, or the bar. */
+  gap: number;
+  /** The least the foot sits off the screen's edge. */
+  edge: number;
+}
+
+export interface StepFoot {
+  bottom: number;
+  /** Whether the avoiding view lifts the step. */
+  avoids: boolean;
+}
+
+/** The step's foot padding, and whether its avoiding view runs: over iOS's bar the foot rests on the bar and the avoiding view stays off, as it hears the keys going down to the bar as a hide (sc-121298). */
+export function stepFoot(keys: StepFootKeys): StepFoot {
+  const overBar = keys.measured || keys.keysOnScreen ? 0 : keys.barOver;
+  const bottom =
+    overBar > 0
+      ? overBar + keys.gap
+      : keys.keysUp || keys.inSheet
+        ? keys.gap
+        : Math.max(keys.safeBottom, keys.edge);
+
+  return { bottom, avoids: !keys.measured && overBar === 0 };
 }
 
 export interface DockRoom {
@@ -41,6 +123,42 @@ export interface DockRoom {
 /** Whether a bar may dock on the keys: only when the field it saves, and its margins, still fit above it (sc-7099). */
 export function barFits({ room, field, bar, margin }: DockRoom): boolean {
   return field + 2 * margin + bar <= room;
+}
+
+export interface DockSizes {
+  shown: number;
+  foot: number;
+  field: number;
+  group: number;
+}
+
+/** Whether the bar leaves the keys for the page: with the keys up, when the focused input or its group would not fit above it. */
+export function dockInline({
+  keysUp,
+  hasFoot,
+  sizes,
+  inline,
+  margin,
+}: {
+  keysUp: boolean;
+  hasFoot: boolean;
+  sizes: DockSizes;
+  inline: boolean;
+  margin: number;
+}): boolean {
+  const field = Math.max(sizes.field, sizes.group);
+
+  return (
+    hasFoot &&
+    keysUp &&
+    field > 0 &&
+    !barFits({
+      room: sizes.shown + (inline ? 0 : sizes.foot),
+      field,
+      bar: sizes.foot,
+      margin,
+    })
+  );
 }
 
 export interface ScrollInsets {
@@ -111,6 +229,24 @@ export function keyboardInWindow(screenY: number, origin: number): number {
   return screenY + origin;
 }
 
+/** How much of a scroll view's foot the first of `tops` to reach into it hides: a composer's top edge, the keyboard's (null while down). */
+export function hiddenAtFoot(scrollView: Rect, tops: readonly (number | null)[]): number {
+  const reached = tops.filter((top): top is number => top != null);
+  const end = reached.length === 0 ? null : Math.min(...reached);
+
+  return scrollView.height - shownAboveKeys(end, scrollView);
+}
+
+/** A view's distance from the window's bottom that keeps it `gap` above the keys while they are up, and never lower than `rest`. */
+export function bottomOverKeys(
+  rest: number,
+  windowHeight: number,
+  keyboardTop: number | null,
+  gap: number,
+): number {
+  return keyboardTop == null ? rest : Math.max(rest, windowHeight - keyboardTop + gap);
+}
+
 /** How much of a view, measured in the window, the keyboard covers from its bottom up. */
 export function keysOver(view: Rect, keyboardTop: number | null): number {
   return keyboardTop == null ? 0 : Math.max(0, view.y + view.height - keyboardTop);
@@ -143,6 +279,27 @@ export function offsetAboveKeyboard({
   return Math.max(0, Math.min(bottomAboveKeys, Math.min(contentY, focusY) - margin));
 }
 
+/** A group under the focused field may only take the scroll back up to that field, never further down: the title above the field outranks the rest of the form, and only the field outranks the title (sc-35488). */
+export function liftUnderFocus(
+  lift: number,
+  { contentY, offset, focusY }: { contentY: number; offset: number; focusY?: number | undefined },
+): number | 'stays' {
+  if (focusY == null || focusY >= contentY) return lift;
+
+  return lift < offset ? lift : 'stays';
+}
+
+/** A lift group's answer from the scroll's top: the offset it needs, `'stays'` when it needs none, or null when it cannot be measured now. */
+export type LiftFromTop = number | 'stays' | null;
+
+/** The lower offset a settle brings the scroll to, the most any group needs; null to leave it, when there is no group, a group cannot be measured, or none needs less than `offset` (sc-35488). */
+export function settleLifts(lifts: readonly LiftFromTop[], offset: number): number | null {
+  if (lifts.length === 0 || lifts.some((lift) => lift == null)) return null;
+  const y = Math.max(0, ...lifts.filter((lift) => typeof lift === 'number'));
+
+  return y < offset ? y : null;
+}
+
 export interface InScroll {
   /** The view's top inside the scroll content. */
   contentY: number;
@@ -166,6 +323,49 @@ export function offsetIntoView({
   if (contentY < offset) return Math.max(0, contentY - margin);
 
   return Math.max(0, Math.min(contentY + height + margin - shown, contentY - margin));
+}
+
+/** As offsetIntoView, its margins narrowed to what the sight has left, so a field that fits keeps its label in sight; only a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
+export function offsetShowingFoot(at: InScroll): number | null {
+  const { contentY, height, offset, shown, margin } = at;
+  if (height <= shown)
+    return offsetIntoView({ ...at, margin: Math.min(margin, (shown - height) / 2) });
+
+  const foot = contentY + height + margin;
+  if (foot >= offset && foot <= offset + shown) return null;
+
+  return Math.max(0, foot - shown);
+}
+
+export interface ListUnderField {
+  /** The field's top inside the scroll content, its label's. */
+  fieldY: number;
+  /** The top of the field's box, under its label. */
+  boxY: number;
+  /** The first suggestion's top and foot inside the scroll content. */
+  firstY: number;
+  firstFoot: number;
+  offset: number;
+  shown: number;
+  margin: number;
+}
+
+/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot. A sight too short for both gives up the margins first, then the label, keeping the box and the first suggestion whole, and only then the box. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
+export function offsetShowingList(at: ListUnderField, fresh: boolean): number | null {
+  const { fieldY, boxY, firstY, firstFoot, offset, shown, margin } = at;
+  if (!fresh && firstY >= offset && firstFoot <= offset + shown) return null;
+  const whole = firstFoot - fieldY;
+  const to =
+    whole + 2 * margin <= shown
+      ? fieldY - margin
+      : whole <= shown
+        ? fieldY - (shown - whole) / 2
+        : firstFoot - boxY <= shown
+          ? Math.min(boxY, firstFoot + margin - shown)
+          : firstFoot + margin - shown;
+  const rest = Math.max(0, to);
+
+  return Math.abs(rest - offset) < 1 ? null : rest;
 }
 
 /** Whether no part of a view is in sight. TalkBack's focus rests on a view partly in sight, and a scroll under it moves that focus on (sc-18588). */
@@ -250,20 +450,24 @@ export function notesGiveWay({ room, step, notes, away }: NotesGiveWay): boolean
   return room != null && step + (away ? notes : 0) > room;
 }
 
+/** Whether a field focused as its screen opens waits for the screen to arrive. Android raises keys asked for mid-slide, and the form lifted then is measured where it is passing, a title too high (sc-35488). */
+export function focusWaitsForArrival(os: string): boolean {
+  return os === 'android';
+}
+
 export interface Turned {
-  os: string;
   phone: boolean;
   width: number;
   height: number;
 }
 
-export function iPhoneOnItsSide({ os, phone, width, height }: Turned): boolean {
-  return os === 'ios' && phone && width > height;
+export function phoneOnItsSide({ phone, width, height }: Turned): boolean {
+  return phone && width > height;
 }
 
-/** Whether a list's search sits beside its title: an iPhone on its side leaves little more than a row above the keys (sc-10118). */
-export function searchBesideTitle(turned: Turned): boolean {
-  return iPhoneOnItsSide(turned);
+/** Whether a list's search sits beside its title: a phone on its side, either OS, leaves little more than a row above the keys (sc-10118, sc-35256). */
+export function searchBesideTitle(screen: Turned): boolean {
+  return phoneOnItsSide(screen);
 }
 
 /** On an Android phone this tall or shorter, in dp, the keys leave no room for the help line and back row (sc-3132). */
@@ -280,26 +484,6 @@ export interface Typing {
 /** Whether a card gives up its help line and the header its back row while the keys are up. */
 export function shortWhileTyping({ os, phone, height, keysUp }: Typing): boolean {
   return os === 'android' && phone && keysUp && height <= SHORT_ANDROID_HEIGHT;
-}
-
-export interface SidewaysTyping {
-  os: string;
-  phone: boolean;
-  /** The window's width, in dp. */
-  width: number;
-  /** The window's height, in dp. */
-  height: number;
-  keysUp: boolean;
-}
-
-/** Whether an iPhone on its side with the keys up scrolls a sheet's title with its body, leaving the field room (sc-9442). */
-export function titleScrollsWhileTyping({ keysUp, ...turned }: SidewaysTyping): boolean {
-  return keysUp && iPhoneOnItsSide(turned);
-}
-
-/** Whether a sheet keeps its field in the body's sight: while typing, and on an iPhone on its side once the keys go down too, resting the body at its top (sc-9442). */
-export function fieldKeptInSight({ keysUp, ...turned }: SidewaysTyping): boolean {
-  return keysUp || iPhoneOnItsSide(turned);
 }
 
 /** The keyboard as a close puts it down: whether it is up, what hides it, and its hidden event. */
@@ -361,4 +545,114 @@ export function settledAnswer(
   }
 
   return end;
+}
+
+// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
+export const SETTLED_MS = 500;
+
+export interface AskKeys<Field> {
+  /** The field holding input focus, if any. */
+  focused: () => Field | null;
+  up: () => boolean;
+  putDown: () => void;
+  raise: (field: Field) => void;
+  /** Android only: makes the field take no focus while the ask is open, as out of touch mode a field that lets go of focus is handed it straight back (sc-117893). Returns what lets it take focus again. */
+  inert?: ((field: Field) => () => void) | undefined;
+  /** Android only: gives focus back to a field whose keys were down as the ask opened, leaving them down (sc-123319). */
+  focusKeysDown?: ((field: Field) => void) | undefined;
+  /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
+  retry?:
+    | undefined
+    | {
+        everyMs: number;
+        times: number;
+        later: (run: () => void, afterMs: number) => () => void;
+        onShown: (shown: () => void) => () => void;
+        mounted: (field: Field) => boolean;
+      };
+}
+
+export const ANDROID_RAISE_LOOK_MS = 350;
+export const ANDROID_RAISE_LOOKS = 6;
+
+let endWatch: (() => void) | null = null;
+
+/** Ends the looks that follow the last Keep editing. Whatever puts the keys away or takes focus off a field on purpose calls it first, as a look cannot tell that from the focus Android loses. */
+export function endRaiseWatch(): void {
+  endWatch?.();
+  endWatch = null;
+}
+
+/** Raises the keys on `field`, the first time by `first` where it is given, then again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as does `field` leaving the screen, or keys that came up and went down under it, which the person put away. */
+export function raiseAndWatch<Field>(
+  keys: Pick<AskKeys<Field>, 'focused' | 'up' | 'raise' | 'retry'>,
+  field: Field,
+  first: () => void = () => keys.raise(field),
+): void {
+  endRaiseWatch();
+  const retry = keys.retry;
+  if (retry == null) {
+    first();
+
+    return;
+  }
+  let left = retry.times;
+  let cameUp = false;
+  let cancelLook = () => {};
+  const unwatchShown = retry.onShown(() => {
+    cameUp = true;
+  });
+  const end = () => {
+    cancelLook();
+    unwatchShown();
+  };
+  const raise = () => {
+    cameUp = false;
+    keys.raise(field);
+  };
+  const lookLater = () => {
+    cancelLook = retry.later(look, retry.everyMs);
+  };
+  const look = () => {
+    if (!retry.mounted(field)) return endRaiseWatch();
+    const holder = keys.focused();
+    if (holder != null && holder !== field) return endRaiseWatch();
+    const up = keys.up();
+    if (holder === field && cameUp && !up) return endRaiseWatch();
+    if (holder === field && up) cameUp = true;
+    else if (holder == null || !up) raise();
+    left -= 1;
+    if (left === 0) return endRaiseWatch();
+    lookLater();
+  };
+  endWatch = end;
+  first();
+  lookLater();
+}
+
+/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down, and where `focusKeysDown` is given a kept ask hands the field its focus back under them (sc-123319). A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
+  endRaiseWatch();
+  const up = keys.up();
+  const field = keys.focused();
+  if (field == null || (!up && keys.inert == null)) return () => null;
+  const release = keys.inert?.(field) ?? (() => {});
+  if (!up) {
+    return (kept) => {
+      release();
+      if (!kept || keys.focusKeysDown == null) return null;
+      keys.focusKeysDown(field);
+
+      return field;
+    };
+  }
+  keys.putDown();
+
+  return (kept) => {
+    release();
+    if (!kept) return null;
+    raiseAndWatch(keys, field);
+
+    return field;
+  };
 }

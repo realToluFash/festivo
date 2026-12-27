@@ -17,6 +17,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\MilestoneOwner;
 use App\Enum\PermissionArea;
 use App\Enum\SeededRole;
+use App\Http\LinkTokens;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Double\ScriptedMilestones;
@@ -187,14 +188,14 @@ final class CalendarFeedTest extends ApiTestCase
     {
         $id = $this->create('Owambe', '2030-11-14T16:00', '2030-11-14T23:00', 'Africa/Lagos');
         $this->balanceDue($id, '2030-11-10T12:00:00+01:00');
-        $eventsOnly = $this->member('events@ire.events', $id, EventRole::CanCheckIn);
+        $door = $this->member('door@ire.events', $id, EventRole::CanCheckIn);
         $stranger = $this->account('stranger@elsewhere.events');
         $elsewhere = self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
         self::em()->flush();
         $this->create('Their party', '2030-11-14T16:00', '2030-11-14T23:00', 'Africa/Lagos', $stranger, $elsewhere);
 
         self::assertSame(['Owambe', 'Balance due'], $this->summaries($this->link($this->owner)));
-        self::assertSame(['Owambe'], $this->summaries($this->link($eventsOnly)));
+        self::assertSame(['Owambe'], $this->summaries($this->link($door)));
     }
 
     #[Test]
@@ -310,7 +311,7 @@ final class CalendarFeedTest extends ApiTestCase
         self::getContainer()->set('limiter.calendar_feed_token', $limits);
         $path = $this->link($this->owner);
         $other = $this->link($this->member('planner@ire.events'));
-        $limits->spent = FeedLinkIssuer::hash(Str\strip_suffix(Str\strip_prefix($path, FeedLinkIssuer::PATH), FeedLinkIssuer::SUFFIX));
+        $limits->spent = LinkTokens::hash(Str\strip_suffix(Str\strip_prefix($path, FeedLinkIssuer::PATH), FeedLinkIssuer::SUFFIX));
 
         $this->fetch($path);
         self::assertSame(429, $this->statusCode());

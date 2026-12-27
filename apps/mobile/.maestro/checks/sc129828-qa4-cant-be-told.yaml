@@ -1,0 +1,59 @@
+# sc-129828: a new message's check names who can't be told, "Has not agreed to WhatsApp" and "Stopped WhatsApp", for event ${EV}, the device turned by the harness to ${TURN}, WhatsApp ticked at the check. Sends nothing.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open at 18:00.'
+- hideKeyboard
+- assertVisible:
+    id: 'messages.send'
+- takeScreenshot: compose
+- tapOn:
+    id: 'messages.send'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check-1
+- tapOn:
+    id: 'messages.check.whatsapp'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check'
+    timeout: 15000
+- takeScreenshot: check-wa
+- runFlow:
+    when:
+      visible:
+        id: 'messages.check.seeAll'
+    commands:
+      - tapOn:
+          id: 'messages.check.seeAll'
+      - waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.check'
+- takeScreenshot: check-2
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.check'
+- takeScreenshot: check-3

@@ -1,0 +1,19 @@
+# sc-3894 (qa1): on EV's night at ORIENT, choose ITEM in Later, open Move, choose PLACE (start, end, or the id of the item it goes after), wait for Move's confirm and shoot the preview as P-list, then leave it.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/night
+- extendedWaitUntil: { visible: { id: 'night.later' }, timeout: 40000 }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'night.later.${ITEM}' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'night.later.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.chosen.move.${ITEM}' }, timeout: 15000 }
+- tapOn: { id: 'night.chosen.move.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.leaveIt' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'night.move.place.${PLACE}' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'night.move.place.${PLACE}' }
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-list

@@ -1,4 +1,4 @@
-import { ApiUnreachableError, awaiting } from '@soirely/api-client';
+import { ApiUnreachableError, gateOf } from '@soirely/api-client';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,6 +9,7 @@ import { Pending } from '../src/components/Pending.tsx';
 import { DevTools } from '../src/components/DevTools.tsx';
 import { Welcome } from '../src/components/Welcome.tsx';
 import { followAccount } from '../src/accountLanguage.ts';
+import { landingAfterRestart } from '../src/colourScheme.ts';
 import { landingFor } from '../src/landing.ts';
 import { dropRegistration, heldRegistration } from '../src/pendingRegistration.ts';
 import { launchRoute } from '../src/resumeSignUp.ts';
@@ -17,6 +18,7 @@ import { SKELETON_AFTER_MS } from '../src/kit/skeleton.ts';
 import { launchSignedIn, resumesSession } from '../src/signedIn.ts';
 import { tokens } from '../src/theme/tokens.ts';
 import { unreachableFrom } from '../src/unreachable.ts';
+import { signInOver } from '../src/steps/signInOver.ts';
 
 /**
  * Launch: the signed-in home once somebody is in (sc-722), else welcome (sc-29076).
@@ -52,11 +54,14 @@ export default function Home() {
         void followAccount(signedIn);
 
         // Behind the onboarding gate, the gate's screen opens rather than the app.
-        const landing = landingFor(awaiting(signedIn));
+        const landing = landingFor(gateOf(signedIn));
         if (landing !== '/') router.replace(landing);
         else
           void launchSignedIn().then((loaded) => {
-            if (live && loaded) setLaunching('signedIn');
+            if (!live || !loaded) return;
+            // A restart into new colours comes back where it was asked from (sc-30441).
+            setLaunching('signedIn');
+            for (const screen of landingAfterRestart()) router.push(screen);
           });
         return;
       }
@@ -84,6 +89,7 @@ export default function Home() {
       ).then((route) => {
         if (route == null) return;
         // An organisation's rule that ended the session is named on sign-in (sc-69).
+        signInOver(false);
         router.replace(
           route === '/sign-in?signedOut=1' ? signInRoute(ruleRefusal(answer.why), true) : route,
         );

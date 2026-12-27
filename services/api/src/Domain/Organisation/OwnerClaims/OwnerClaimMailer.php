@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\OwnerClaims;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\OwnerClaim;
 use App\Entity\User;
+use App\Enum\AccountMail;
 use App\Enum\OwnerClaimOutcome;
 use App\Repository\UserRepository;
 use DateTimeImmutable;
@@ -39,7 +40,7 @@ final readonly class OwnerClaimMailer
         $this->send($claim, 'ownerClaim.stopped', static fn (User $reader, string $locale, UserMailer $mailer): array => [
             '{name}' => OwnerClaimDescriber::named($by),
             '{deadline}' => $mailer->deadline($at, $reader, $locale),
-        ], 'ownerClaim.openLink');
+        ], 'ownerClaim.openLink', by: $by);
     }
 
     public function sendWithdrawn(OwnerClaim $claim): void
@@ -72,12 +73,12 @@ final readonly class OwnerClaimMailer
     }
 
     /** @param callable(User, string, UserMailer): array<string, string> $moment the instants, written for each reader */
-    private function send(OwnerClaim $claim, string $key, callable $moment, string $linkKey, ?string $reasonKey = null): void
+    private function send(OwnerClaim $claim, string $key, callable $moment, string $linkKey, ?string $reasonKey = null, ?User $by = null): void
     {
         $claimant = $claim->getClaimant();
         $named = [
             '{claimant}' => OwnerClaimDescriber::named($claimant),
-            '{email}' => $claimant->getPrimaryEmailAddress()?->getAddress() ?? '',
+            '{email}' => $claimant?->getPrimaryEmailAddress()?->getAddress() ?? '',
             '{organisation}' => $claim->getOrganisation()->getName(),
             '{domain}' => $claim->getDomain(),
         ];
@@ -94,7 +95,7 @@ final readonly class OwnerClaimMailer
             $locale = $this->userMailer->localeFor($reader);
             $words = [...$named, ...$moment($reader, $locale, $this->userMailer), '{link}' => $link];
 
-            $this->userMailer->send($primary->getAddress(), $locale, $key . '.subject', [
+            $this->userMailer->send(AccountMail::OwnerClaim, $primary->getAddress(), $locale, $key . '.subject', [
                 $this->userMailer->line($key . '.heading', $locale, $words),
                 ...(null === $reasonKey ? [] : [$this->userMailer->line($reasonKey, $locale, $words)]),
                 $this->userMailer->line($words['{claimant}'] === $words['{email}'] ? 'ownerClaim.claimantAddress' : 'ownerClaim.claimant', $locale, $words),
@@ -103,7 +104,7 @@ final readonly class OwnerClaimMailer
                 $this->userMailer->line($linkKey, $locale, $words),
                 '--',
                 $this->userMailer->line(OwnerClaimHandler::TOLD_AS_OWNER === $told['as'] ? 'ownerClaim.footer.owner' : 'ownerClaim.footer.administrator', $locale, $words),
-            ], $words);
+            ], $words, headed: true, naming: [$claimant, $by]);
         }
     }
 }

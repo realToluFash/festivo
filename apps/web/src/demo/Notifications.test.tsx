@@ -51,7 +51,7 @@ describe('Notification settings at a desk (sc-30243)', () => {
     await notifications('/demo/settings/notifications');
 
     expect(screen.getByText('You hear by push and email')).toBeDefined();
-    expect(screen.getByText('5 of 6 by push · 5 of 6 by email')).toBeDefined();
+    expect(screen.getByText('6 of 7 by push · 6 of 7 by email')).toBeDefined();
     expect(screen.queryByRole('button', { name: /How to allow push/ })).toBeNull();
     expect(
       within(block())
@@ -62,6 +62,7 @@ describe('Notification settings at a desk (sc-30243)', () => {
       'MessagesPush and email',
       'Event dayPush only',
       'Event changesPush and email',
+      'EnquiriesPush and email',
       'MoneyPush and email',
       'Account & securityEmail only · email always on',
     ]);
@@ -111,7 +112,7 @@ describe('Notification settings at a desk (sc-30243)', () => {
     expect(email.getAttribute('aria-busy')).toBe('true');
     expect(within(row(/^Messages/)).getByText('Saving…')).toBeDefined();
     expect(within(row(/^Messages/)).getByText('Push only')).toBeDefined();
-    expect(screen.getByText('5 of 6 by push · 4 of 6 by email')).toBeDefined();
+    expect(screen.getByText('6 of 7 by push · 5 of 7 by email')).toBeDefined();
 
     expect(await within(row(/^Messages/)).findByText('Saved', {}, SLOW)).toBeDefined();
     expect(screen.getByText('Saved.')).toBeDefined();
@@ -164,7 +165,7 @@ describe('Notification settings at a desk (sc-30243)', () => {
     await notifications('/demo/settings/notifications?state=pushBlocked');
 
     expect(
-      screen.getByText("Push is off in this browser, so pushes won't reach you here."),
+      screen.getByText('Push is off in this browser, so pushes will not reach you here.'),
     ).toBeDefined();
     fireEvent.click(row(/^Event day/));
     expect(
@@ -195,7 +196,9 @@ describe('Notification settings at a desk (sc-30243)', () => {
       'Your notification settings did not load.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(screen.getByRole('status', { name: 'Loading…' })).toBeDefined();
+    expect(
+      screen.getByRole('status', { name: 'Loading your notification settings…' }),
+    ).toBeDefined();
     expect(await screen.findByText('You hear by push and email', {}, SLOW)).toBeDefined();
   });
 
@@ -203,6 +206,6 @@ describe('Notification settings at a desk (sc-30243)', () => {
     await notifications('/demo/settings/notifications?as=ana');
 
     expect(screen.getByText('You hear by push and email')).toBeDefined();
-    expect(within(block()).getAllByRole('button')).toHaveLength(6);
+    expect(within(block()).getAllByRole('button')).toHaveLength(7);
   });
 });

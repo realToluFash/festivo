@@ -1,4 +1,4 @@
-import { REQUEST_MESSAGE_MAXIMUM } from '@soirely/domain';
+import { REQUEST_MESSAGE_MAXIMUM, callingCode } from '@soirely/domain';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -15,10 +15,18 @@ import {
   fieldClass,
   useBusy,
 } from './parts.tsx';
+import { NEW_ORG } from './createOrg.ts';
+import { ManagedBanner } from './managed.tsx';
 import { type AccountLines, BREACHED, SAMPLE, accountLines, way } from './rules.ts';
+import { maskedNumber } from './staffSignIn.ts';
 
 const FLOW: Flow = { name: SAMPLE.name, email: SAMPLE.email, phone: '' };
 const INVITED_BY = `Invitation from ${SAMPLE.inviter} · ${SAMPLE.role}`;
+/** A phone-only account has no email to name, so "Signed in as" names its primary number, masked in code (sc-4235). */
+const PHONE_ONLY = maskedNumber(
+  `${callingCode(SAMPLE.country) ?? ''}${SAMPLE.number}`,
+  SAMPLE.country,
+);
 
 export function WaysInBoard() {
   const [params] = useSearchParams();
@@ -69,6 +77,16 @@ function AskToJoin({ state }: { state: string }) {
   const [busy, after] = useBusy();
   const field = useRef<HTMLTextAreaElement>(null);
   const title = `Ask to join ${SAMPLE.organisation}`;
+
+  if (state === 'managed') {
+    return (
+      <BoardPage end={<SignedInAs />}>
+        <Heading title={`Ask to join ${NEW_ORG.name}`} />
+        <Organisation name={NEW_ORG.name} line="Request link" />
+        <ManagedBanner alert />
+      </BoardPage>
+    );
+  }
 
   if (state === 'dead') {
     return (
@@ -124,7 +142,10 @@ function AskToJoin({ state }: { state: string }) {
       {asked != null ? (
         <>
           <Notice title={asked.title} body={asked.body} />
-          <Link className="button button-primary demo-wide" to="/demo/signed-in">
+          <Link
+            className="button button-primary demo-wide"
+            to={asked.open === true ? '/demo/today' : way('waiting')}
+          >
             {asked.open === true ? `Open ${SAMPLE.organisation}` : 'Continue'}
           </Link>
         </>
@@ -215,7 +236,7 @@ function Invitation({ state }: { state: string }) {
           </p>
         </Heading>
         <Organisation line={INVITED_BY} />
-        <Link className="button button-primary demo-wide" to="/demo/signed-in">
+        <Link className="button button-primary demo-wide" to="/demo/today">
           Open {SAMPLE.organisation}
         </Link>
       </BoardPage>
@@ -229,8 +250,25 @@ function Invitation({ state }: { state: string }) {
           <p className="demo-muted">You declined. {SAMPLE.inviter} will see that you said no.</p>
         </Heading>
         <Organisation line={INVITED_BY} />
-        <Link className="button demo-wide" to="/demo/signed-in">
+        <Link className="button demo-wide" to="/demo/today">
           Go to Soirely
+        </Link>
+      </BoardPage>
+    );
+  }
+
+  if (state === 'no-email') {
+    return (
+      <BoardPage end={<SignedInAs email={PHONE_ONLY} />}>
+        <Heading title="Add your email address first">
+          <p className="demo-muted">
+            This invitation is for {SAMPLE.email}. Add that address to your account and verify it,
+            then accept the invitation.
+          </p>
+        </Heading>
+        <Organisation line={INVITED_BY} />
+        <Link className="button button-primary demo-wide" to="/demo/settings/account">
+          Add an email address
         </Link>
       </BoardPage>
     );
@@ -250,7 +288,7 @@ function Invitation({ state }: { state: string }) {
             Sign out and use {SAMPLE.email}
           </Link>
         ) : (
-          <Link className="button demo-wide" to="/demo/signed-in">
+          <Link className="button demo-wide" to="/demo/today">
             Go to Soirely
           </Link>
         )}
@@ -411,8 +449,14 @@ function YourDetails({ state }: { state: string }) {
       return <Details state="" flow={{ ...FLOW, name: '' }} arrival="Apple" />;
     case 'invitation':
       return <Details state="" flow={FLOW} offer="invitation" />;
+    case 'accepted':
+      return <Details state="" flow={FLOW} offer="invitation" accepted />;
     case 'own':
       return <Details state="" flow={FLOW} />;
+    case 'managed':
+      return <Details state="" flow={FLOW} offer="company" managed />;
+    case 'managedNone':
+      return <Details state="" flow={FLOW} managed />;
     default:
       return <Details state="" flow={FLOW} offer="company" />;
   }

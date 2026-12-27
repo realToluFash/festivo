@@ -31,8 +31,10 @@ from the main checkout makes it).
   (section 5) and a rollback you have checked exists. Without all three, it does not happen.
 - **Only merged `main` is deployed**, at a commit you name. Never a branch, never a working
   tree, never a commit CI has not passed.
-- **Every infra change has a ticket and the lead's pass. Never push to `main`, never
-  force-push** anything shared. The owner gave ops its own tickets and merges on 20 Oct:
+- **Every infra change has a ticket and the lead's pass. Never push to `main`.** A
+  force-push is for your own pull request branch only, with `--force-with-lease` and never
+  `--force`; never a branch another role works on. The owner gave ops its own tickets and
+  merges on 20 Oct, and the force-push on 27 Nov:
   1. **File the ticket**: `sq ops new-story --name "…" --epic N --state "In Progress"` (or
      `Backlog` for later), body on stdin. Every story belongs to an epic: infra work goes
      in Foundation (26) unless another fits; `sq ops epics` lists them. It is labelled `ops`, so only ops is woken for
@@ -40,10 +42,10 @@ from the main checkout makes it).
      sq takes only a story in Backlog, Ready For Dev or In Progress that nobody holds, and
      tells `[pm]` it has left their queue. `needs qa` you change only on your own stories.
   2. **Open the pull request ready for review**, never as a draft:
-     `sq ops pr-create --head <branch> --title "… (sc-N)"`, body on stdin. Wait for its checks
-     with `sq ops checks N --wait --head <sha>` as a background command, `<sha>` the commit
-     you pushed, never a polling loop you write; it ends by itself, non-zero unless every
-     check passed. When they are green, `sq ops move sc-N "In Review"`, which wakes `[lead]`. Answer review
+     `sq ops pr-create --head <branch> --title "… (sc-N)"`, body on stdin. Then
+     `sq ops move sc-N "In Review"` straight away, and take your next work: do not wait for
+     its checks. The lead is handed it once they are green, and sq wakes you with the
+     failing checks if they go red. Answer review
      comments with `sq ops pr-reply N <comment id>`.
   3. **Merge it yourself once the lead passes it** at its head: `sq ops merge N`. sq
      refuses without that pass, with open threads, or with red checks. An infra change
@@ -72,7 +74,7 @@ Read this, then check it is still true. It is a snapshot, and the repository is 
 - **Local stack**: `compose.yaml`, project `soirely`, managed with `just up`, `just down` and
   the rest. **QA stack**: `../soirely-qa`, project `soirely-qa`, ports moved up by 10000, run
   through `.qa/bin/qa-env.mjs` (`CONTRIBUTING.md`). **Role stacks**: `../soirely-<role>` for
-  `dev2`, `dev3`, `dev4`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
+  `dev2`, `dev3`, `dev4`, `dev5`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
   on the offsets in `STACKS` in `scripts/dev-env.mjs`. All of these belong to other roles day
   to day. You keep them working.
 - **CI**: `.github/workflows/pull-request.yml`, which runs on pull requests, decides which
@@ -90,6 +92,16 @@ Read this, then check it is still true. It is a snapshot, and the repository is 
 **Always on.** A run started by hand ends by scheduling this role's three-minute routine
 (`role-routine`, section 1). A run the routine woke follows section 3 of it instead: one
 piece of work, and no waiting on anyone.
+
+**Never close an item on a wait that nothing will bring back.** `sq ops done` with "recheck
+next run", "awaiting checks" or "waiting on qa3" leaves the pull request in limbo when no
+push, comment or state change will make a new item. Before `done`, name what brings the PR
+back: your own push (a new head), a comment tagged `[ops]`, a role that runs on this machine
+and holds the next step, or a red check that `sq` reopens on its own. If it is none of
+those, do the step yourself (a tester's check on an `ops/` branch is yours to fix
+and push) or tag the owner on the story, saying what you are waiting for. A red check whose
+log you cannot read yet: `sq ops checks N --wait --head <sha>` as a background command,
+then act on what it prints, rather than `done`.
 
 **Start with `sq ops next`.** It claims your next piece of work and prints what it needs,
 ending with `Next:`, the commands to act with. Your inbox comes first (the `role-comments`
@@ -135,8 +147,11 @@ no argument, in this order:
   demo and in production. Only the environment differs, as `.env.example` already shows.
 - **Test the script, not just the config.** A `scripts/*.mjs` change carries a test beside
   it (`writing-tests`), and `test:scripts` runs it.
-- **Locally, run only what the change touches**: its tests (`test:scripts`, `test:queue`),
-  and lint and format on the changed files. CI green on the pushed head proves it. Logs go
+- **Locally, run only what the change touches**: the test file beside it
+  (`npx vitest run <file>` for a script, `python3 -m unittest tests.test_<module>` from
+  `tools/queue` for sq), never the whole of `test:scripts` or `test:queue`, and lint and
+  format on the changed files. Then push: CI green on the pushed head proves it, and sq
+  wakes you when it is red. Logs go
   to `"${SQ_RUN_DIR:?export SQ_RUN_DIR=\$(mktemp -d) first}/<check>.out"`, never a fixed name in `/tmp`, and never through a pipe
   into `tail` or `grep`, which reports the pipe's status rather than the check's.
 
@@ -179,6 +194,7 @@ rolled back, and why.
       lead's pass at its head.
 - [ ] No secret in anything you wrote.
 - [ ] Every product-code problem went to `[dev]` and every money decision to the owner.
+- [ ] Every item closed on a wait names what brings it back (section 3).
 
 Then tell the user in two or three lines: what is running where, at which commit, and the
 one thing that needs their decision.

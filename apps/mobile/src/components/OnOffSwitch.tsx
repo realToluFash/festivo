@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../theme/tokens.ts';
 import { Text } from './Text.tsx';
@@ -15,6 +16,7 @@ export function OnOffSwitch({
   stacked = false,
   steady = false,
   onChange,
+  ref,
   testID,
 }: {
   on: boolean | null;
@@ -28,6 +30,7 @@ export function OnOffSwitch({
   stacked?: boolean;
   steady?: boolean;
   onChange: (next: boolean) => void;
+  ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
   const lit = on === true;
@@ -37,6 +40,7 @@ export function OnOffSwitch({
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityHint={hint}

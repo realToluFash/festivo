@@ -29,12 +29,14 @@ function event(overrides: Record<string, unknown> = {}) {
     currency: 'NGN',
     cover: null,
     venue: null,
+    arrivalNote: null,
     hosts: ['Funmi Adeyemi'],
     madeLiveAt: null,
     pausedAt: null,
     phase: 'draft',
     concludedAt: null,
     createdAt: '2026-10-21T09:00:00+00:00',
+    permissions: OWNER_PERMISSIONS,
     ...overrides,
   };
 }
@@ -110,12 +112,20 @@ async function opened(shown: ReturnType<typeof event>, answers: Record<string, A
   const sent = await onTheEvent(shown, answers);
   fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
 
-  return { sent, dialog: await screen.findByRole('dialog', { name: `Duplicate ${shown.name}` }) };
+  return { sent, dialog: await screen.findByRole('dialog', { name: 'Duplicate' }) };
 }
 
-function start(dialog: HTMLElement, date: string, time: string): void {
-  fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: date } });
-  fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: time } });
+function date(dialog: HTMLElement): HTMLInputElement {
+  return within(dialog).getByLabelText<HTMLInputElement>('Starts, Date');
+}
+
+function time(dialog: HTMLElement): HTMLInputElement {
+  return within(dialog).getByLabelText<HTMLInputElement>('Starts, Time');
+}
+
+function start(dialog: HTMLElement, day: string, clock: string): void {
+  fireEvent.change(date(dialog), { target: { value: day } });
+  fireEvent.change(time(dialog), { target: { value: clock } });
 }
 
 function duplicates(sent: { line: string }[]): boolean {
@@ -131,30 +141,34 @@ describe('Duplicate an event (sc-3593)', () => {
     signedIn();
     await onTheEvent(live({ phase: 'finished', concludedAt: '2026-10-20T01:00:00+01:00' }));
 
-    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeDefined();
+    expect(screen.getAllByRole('button', { name: 'Duplicate' })).toHaveLength(2);
   });
 
   it('is not offered without events.create, even to somebody who manages events', async () => {
     signedIn(MANAGER);
-    await onTheEvent(event());
+    await onTheEvent(event({ permissions: MANAGER.permissions }));
 
     expect(screen.getByRole('button', { name: 'Make live' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Duplicate' })).toBeNull();
   });
 
-  it('opens on its title with what is copied and works out the end as the start is chosen', async () => {
+  it('opens as the desk dialog, its start filled in 52 weeks on, and works out the end as the start is chosen', async () => {
     signedIn();
     const { dialog } = await opened(event());
 
-    expect(document.activeElement).toBe(
+    expect(document.activeElement).toBe(dialog);
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDefined();
+    expect(
       within(dialog).getByRole('heading', { name: 'Duplicate Adaeze and Tunde' }),
-    );
+    ).toBeDefined();
     expect(within(dialog).getByText('Cover and its description')).toBeDefined();
     expect(within(dialog).getByText('Anything that happened at the event')).toBeDefined();
     expect(within(dialog).getByText('Hosts')).toBeDefined();
+    expect(date(dialog).value).toBe('2031-11-13');
+    expect(time(dialog).value).toBe('16:00');
     expect(
       within(dialog).getByText(
-        'It ends 10 hours after it starts, like the original. Times in Africa/Lagos.',
+        'It ends Fri, Nov 14, 2031, 02:00, 10 hours later, like the original. Times in Africa/Lagos.',
       ),
     ).toBeDefined();
 
@@ -170,6 +184,8 @@ describe('Duplicate an event (sc-3593)', () => {
   it('gives a length that is not whole hours in hours and minutes', async () => {
     signedIn();
     const { dialog } = await opened(event({ endsAt: '2030-11-14T18:20:00+01:00' }));
+
+    fireEvent.change(time(dialog), { target: { value: '' } });
 
     expect(
       within(dialog).getByText(
@@ -220,20 +236,21 @@ describe('Duplicate an event (sc-3593)', () => {
     signedIn();
     const { sent, dialog } = await opened(event());
 
+    start(dialog, '', '');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
 
     expect(within(dialog).getByText('Choose when the copy starts.')).toBeDefined();
-    expect(document.activeElement).toBe(within(dialog).getByLabelText('Date'));
+    expect(document.activeElement).toBe(date(dialog));
 
-    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2027-05-15' } });
+    fireEvent.change(date(dialog), { target: { value: '2027-05-15' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
 
     expect(within(dialog).getByText('Choose the time the copy starts.')).toBeDefined();
-    expect(document.activeElement).toBe(within(dialog).getByLabelText('Time'));
+    expect(document.activeElement).toBe(time(dialog));
     expect(duplicates(sent)).toBe(false);
   });
 
-  it('creates the draft from the start typed and lands on its page', async () => {
+  it('creates the draft from the start typed and lands on its page, which says so in a toast', async () => {
     signedIn();
     const copy = event({
       id: 'ev_2',
@@ -248,10 +265,12 @@ describe('Duplicate an event (sc-3593)', () => {
     start(dialog, '2027-05-15', '16:00');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
 
-    expect(await within(dialog).findByText('Draft created. Opening it.')).toBeDefined();
     await waitFor(() =>
       expect(sent.some(({ line }) => line === 'GET /api/events/ev_2')).toBe(true),
     );
+    expect(
+      (await screen.findByText('Draft created. Opening it.')).closest('.toast'),
+    ).not.toBeNull();
     expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/duplicate')?.body).toEqual({
       startsAt: '2027-05-15T16:00',
     });
@@ -270,8 +289,8 @@ describe('Duplicate an event (sc-3593)', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
       'Not created. Nothing was saved. Try again.',
     );
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Date').value).toBe('2027-05-15');
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Time').value).toBe('16:00');
+    expect(date(dialog).value).toBe('2027-05-15');
+    expect(time(dialog).value).toBe('16:00');
   });
 
   it('closes on Escape and gives focus back to Duplicate', async () => {
@@ -284,5 +303,180 @@ describe('Duplicate an event (sc-3593)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Duplicate' })),
     );
+  });
+});
+
+describe('Duplicate can also copy the guest list (sc-3656)', () => {
+  const listed = (guests: number) => () =>
+    json({ guests: [], counts: { people: guests + 24, guests, companions: 24 } });
+
+  function list(dialog: HTMLElement, heading: string): string[] {
+    let around: HTMLElement | null = within(dialog).getByRole('heading', {
+      level: 3,
+      name: heading,
+    });
+    while (around != null && around.querySelector('ul') == null) around = around.parentElement;
+
+    return [...(around?.querySelector('ul')?.querySelectorAll('li') ?? [])].map(
+      (item) => item.textContent ?? '',
+    );
+  }
+
+  it('offers the tick off, with its hint, and leaves the lists as they were', async () => {
+    signedIn();
+    const { dialog } = await opened(event(), { 'GET /api/events/ev_1/guests': listed(1180) });
+
+    const box = await within(dialog).findByRole('checkbox', {
+      name: 'Also copy the guest list (1,180 guests)',
+    });
+
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Replies are not copied, and nobody is invited or contacted.',
+    );
+    expect(list(dialog, 'Not copied')).toEqual(expect.arrayContaining(['Guests', 'Replies']));
+  });
+
+  it('moves the guests to Copied and replies to what is never copied once ticked', async () => {
+    signedIn();
+    const { dialog } = await opened(event(), { 'GET /api/events/ev_1/guests': listed(1) });
+
+    fireEvent.click(
+      await within(dialog).findByRole('checkbox', { name: 'Also copy the guest list (1 guest)' }),
+    );
+
+    expect(list(dialog, 'Copied')).toContain('1 guest: name, contact details and companions');
+    expect(list(dialog, 'Not copied')).not.toContain('Guests');
+    expect(list(dialog, 'Not copied')).not.toContain('Replies');
+    expect(list(dialog, 'Not copied')).toContain(
+      'Replies, invitations, invitation links, check-ins, meal choices, seating, messages and history',
+    );
+  });
+
+  it('shows no tick on an event with no guests', async () => {
+    signedIn();
+    const { sent, dialog } = await opened(event(), { 'GET /api/events/ev_1/guests': listed(0) });
+
+    await waitFor(() =>
+      expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/guests')).toBe(true),
+    );
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('shows no tick, and asks for no list, without guests.manage', async () => {
+    signedIn();
+    const { sent, dialog } = await opened(
+      event({
+        permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'guests.manage'),
+      }),
+      { 'GET /api/events/ev_1/guests': listed(3) },
+    );
+
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/guests')).toBe(false);
+  });
+
+  it('refuses a copy over the plan’s people per event in the dialog’s place, and goes back with the tick kept (sc-3930)', async () => {
+    signedIn();
+    const { dialog } = await opened(live(), {
+      'GET /api/events/ev_1/guests': listed(118),
+      'POST /api/events/ev_1/duplicate': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/plan_limit_reached',
+            title: 'No.',
+            status: 403,
+            limit: 'guests_per_event',
+            plan: 'free',
+            used: 0,
+            allowed: 100,
+            adding: 142,
+          },
+          403,
+        ),
+    });
+
+    start(dialog, '2027-05-15', '16:00');
+    fireEvent.click(await within(dialog).findByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
+
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'Your plan allows 100 people per event' }),
+    );
+    expect(
+      refused.getByText(
+        'Not created. The guest list would bring 142 people, and your plan has room for 100 in a new event.',
+      ),
+    ).toBeDefined();
+    expect(refused.getByText('142 people · companions count as people · Free plan')).toBeDefined();
+    expect(refused.getByText('The form is kept as you left it.')).toBeDefined();
+    expect(
+      refused.getByText('To duplicate without guests, untick Also copy the guest list.'),
+    ).toBeDefined();
+    expect(refused.queryByText('Remove a guest')).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Back to the form' }));
+
+    const back = await screen.findByRole('dialog', { name: 'Duplicate' });
+    expect(within(back).getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
+  });
+
+  it('refuses a copy over the ceiling with no plan named (sc-3930)', async () => {
+    signedIn();
+    const { dialog } = await opened(live(), {
+      'GET /api/events/ev_1/guests': listed(118),
+      'POST /api/events/ev_1/duplicate': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/event_capacity_reached',
+            title: 'No.',
+            status: 403,
+            ceiling: 10000,
+            onEvent: 0,
+            adding: 10040,
+          },
+          403,
+        ),
+    });
+
+    start(dialog, '2027-05-15', '16:00');
+    fireEvent.click(await within(dialog).findByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
+
+    const refused = within(
+      await screen.findByRole('dialog', { name: 'An event can have up to 10,000 people' }),
+    );
+    expect(
+      refused.getByText(
+        'Not created. The guest list would bring 10,040 people, more than the 10,000 an event can hold.',
+      ),
+    ).toBeDefined();
+    expect(refused.getByText('10,040 people · companions count as people')).toBeDefined();
+  });
+
+  it('sends the tick and says on the copy how many guests came and that nobody was contacted', async () => {
+    signedIn();
+    const copy = event({ id: 'ev_2', startsAt: '2027-05-15T16:00:00+01:00' });
+    const { sent, dialog } = await opened(live(), {
+      'GET /api/events/ev_1/guests': listed(118),
+      'POST /api/events/ev_1/duplicate': () => json({ event: copy, guestsCopied: 118 }, 201),
+      'GET /api/events/ev_2': () => json({ event: copy }),
+    });
+
+    start(dialog, '2027-05-15', '16:00');
+    fireEvent.click(await within(dialog).findByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft' }));
+
+    expect(
+      (
+        await screen.findByText(
+          'Draft created. Opening it. 118 guests copied. Nobody was invited or contacted.',
+        )
+      ).closest('.toast'),
+    ).not.toBeNull();
+    expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/duplicate')?.body).toEqual({
+      startsAt: '2027-05-15T16:00',
+      copyGuests: true,
+    });
   });
 });

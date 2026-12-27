@@ -1,25 +1,33 @@
-import {
-  CONTACTS_MOST,
-  contactsLeft,
-  emailProblem,
-  exactZone,
-  formerName,
-  matchingZones,
-  phoneLengthProblem,
-  type ZoneRow,
-  zoneLabel,
-} from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
+import type { ConfirmSays, ProofAsks } from '../../components/AccountConfirm.tsx';
 import {
   type Contact,
-  countryName,
+  type ContactKind,
+  type CodeLine,
+  type NotAdded,
+  type NumberDraft,
+  verifiedWords,
+} from '../../kit/accountPage.ts';
+import {
+  closedCountry,
+  CODE_CASES,
+  type CodeCase,
+  codeCase,
+  NIGERIA_PHONE,
+  NO_TEXT,
+  numberDraft,
+  US_NUMBER,
+  US_PHONE,
+} from '../numberNoText.ts';
+import {
   EMAILS,
   passwordProblem,
+  PHONE_COUNTRY,
   PHONES,
-  plural,
+  phoneShown,
   SECOND_PHONE,
   secondFactorProblem,
-  ZONES,
 } from './AccountSample.ts';
 
 /** Each starting state a board frame drew, as `/demo/settings/account?state=<name>`. */
@@ -31,26 +39,45 @@ export const ACCOUNT_STATES = [
   'remove',
   'addEmail',
   'addPhone',
+  'addPhoneNoCountry',
   'zone',
+  'zoneWaiting',
   'verifyEmail',
   'verifyEmailWrong',
   'verifyEmailExpired',
   'verifyEmailDone',
   'verifyPhone',
   'verifyPhoneExpired',
+  'verifyPhoneRefused',
   'verifyPhoneDone',
+  'undeliverable',
+  'undeliverableTwo',
+  'undeliverableUnverified',
+  'addPhoneNoText',
+  'replacePhoneNoText',
+  'editFailedPhone',
+  'codeSpentRefused',
+  ...CODE_CASES,
 ] as const;
 
 export type AccountState = (typeof ACCOUNT_STATES)[number];
-export type ContactKind = 'email' | 'phone';
 export type AccountScreen = 'name' | 'zone' | 'addEmail' | 'addPhone' | 'confirm' | 'verify';
-export type VerifyStage = 'entering' | 'wrong' | 'expired';
-export type Channel = 'email' | 'whatsApp' | 'text';
+/** `refused`: a number Twilio refuses, with `12` typed and the keys up, so a text or a new code fails (sc-149434). */
+export type VerifyStage = 'entering' | 'wrong' | 'expired' | 'refused';
+export type Channel = 'email' | 'whatsApp' | 'text' | 'textOnly';
 
 export interface Verifying {
   kind: ContactKind;
   id: string;
   stage: VerifyStage;
+  /** The number's codes route (sc-201615). */
+  code?: CodeCase;
+}
+
+/** What Add a phone number opens holding. */
+export interface NumberStart extends NumberDraft {
+  /** Add already pressed, so it opens on its refusal. */
+  tried: boolean;
 }
 
 export interface AccountStart {
@@ -62,14 +89,25 @@ export interface AccountStart {
   screen: AccountScreen | null;
   verifying: Verifying | null;
   typedZone: string;
+  /** The zone list held back, as sc-27219's check holds it, so the Time zone row waits. */
+  zoneHeld: boolean;
+  /** Add a phone number's Code as it opens: blank when the device names no country. */
+  phoneCountry: string;
+  draft: NumberStart | null;
+  /** The addresses sc-4332 stopped sending to, by id: AC, not yet built, so the sample says which. */
+  undeliverable: readonly string[];
 }
 
+export const PRIMARY_EMAIL_ID = 'email-1';
 export const SECOND_EMAIL_ID = 'email-2';
 export const SECOND_PHONE_ID = 'phone-2';
 export const WRONG_CODE = '482170';
+export const PART_CODE = '12';
 export const ZONE_TYPED = 'San';
 export const COUNTDOWN_SECONDS = 42;
-export const ZONES_SHOWN = 8;
+export const ZONE_HELD_MS = 3000;
+/** How long the sample's add answer takes, long enough to see Add while it sends (sc-149967). */
+export const ADD_SENDING_MS = 1500;
 
 export function accountStateOf(name: string | undefined): AccountState {
   return ACCOUNT_STATES.find((state) => state === name) ?? 'rest';
@@ -77,8 +115,8 @@ export function accountStateOf(name: string | undefined): AccountState {
 
 const proved = (): Contact[] => EMAILS.map((row) => ({ ...row, verified: true }));
 
-function withSecondPhone(verified: boolean): Contact[] {
-  return [...PHONES, { id: SECOND_PHONE_ID, shown: SECOND_PHONE, verified, primary: false }];
+function withSecondPhone(verified: boolean, shown = SECOND_PHONE): Contact[] {
+  return [...PHONES, { id: SECOND_PHONE_ID, shown, verified, primary: false }];
 }
 
 const AT_REST: AccountStart = {
@@ -90,10 +128,14 @@ const AT_REST: AccountStart = {
   screen: null,
   verifying: null,
   typedZone: '',
+  zoneHeld: false,
+  phoneCountry: PHONE_COUNTRY,
+  draft: null,
+  undeliverable: [],
 };
 
 /** What a state link opens on: the rows as its board frame drew them, and the screen or Ask over them. */
-export function accountStart(state: AccountState): AccountStart {
+export function accountStart(state: AccountState, t: TFunction): AccountStart {
   const email = (stage: VerifyStage): AccountStart => ({
     ...AT_REST,
     screen: 'verify',
@@ -113,8 +155,12 @@ export function accountStart(state: AccountState): AccountStart {
     case 'name':
     case 'addPhone':
       return { ...AT_REST, screen: state };
+    case 'addPhoneNoCountry':
+      return { ...AT_REST, screen: 'addPhone', phoneCountry: '' };
     case 'zone':
       return { ...AT_REST, screen: 'zone', typedZone: ZONE_TYPED };
+    case 'zoneWaiting':
+      return { ...AT_REST, zoneHeld: true };
     case 'promote':
     case 'remove':
       return { ...AT_REST, emails: proved(), opened: SECOND_EMAIL_ID, ask: state };
@@ -131,200 +177,115 @@ export function accountStart(state: AccountState): AccountStart {
     case 'verifyEmailDone': {
       const emails = proved();
 
-      return { ...AT_REST, emails, said: verifiedWords(shownOf(emails, SECOND_EMAIL_ID), 'email') };
+      return {
+        ...AT_REST,
+        emails,
+        said: verifiedWords(rowOf(emails, SECOND_EMAIL_ID), 'email', t),
+      };
     }
     case 'verifyPhone':
       return phone('entering');
     case 'verifyPhoneExpired':
       return phone('expired');
-    case 'verifyPhoneDone':
+    case 'verifyPhoneRefused':
+      return phone('refused');
+    case 'addPhoneNoText':
+    case 'replacePhoneNoText':
+      return {
+        ...AT_REST,
+        phones: state === 'addPhoneNoText' ? [] : [...PHONES],
+        screen: 'addPhone',
+        draft: { country: 'US', number: US_NUMBER, replaces: null, tried: true },
+      };
+    case 'editFailedPhone': {
+      const phones = withSecondPhone(false, NIGERIA_PHONE);
+
       return {
         ...AT_REST,
         emails: proved(),
-        phones: withSecondPhone(true),
-        said: verifiedWords(SECOND_PHONE, 'phone'),
+        phones,
+        screen: 'addPhone',
+        draft: editing(rowOf(phones, SECOND_PHONE_ID)),
       };
+    }
+    case 'codeWhatsAppOnly':
+    case 'codeWhatsAppFails':
+    case 'codeWhatsAppFailed':
+    case 'codeTextCloses':
+    case 'codeTextRefused':
+    case 'codeResendRefused':
+    case 'codeCanada': {
+      const code = codeCase(state, SECOND_PHONE);
+
+      return {
+        ...AT_REST,
+        emails: proved(),
+        phones: withSecondPhone(false, code.phone),
+        screen: 'verify',
+        verifying: { kind: 'phone', id: SECOND_PHONE_ID, stage: 'entering', code },
+      };
+    }
+    case 'codeSpentRefused':
+      return {
+        ...AT_REST,
+        emails: proved(),
+        phones: withSecondPhone(false, US_PHONE),
+        screen: 'verify',
+        verifying: {
+          kind: 'phone',
+          id: SECOND_PHONE_ID,
+          stage: 'expired',
+          code: codeCase(state, US_PHONE),
+        },
+      };
+    case 'undeliverable':
+      return {
+        ...AT_REST,
+        emails: EMAILS.filter((row) => row.primary),
+        undeliverable: [PRIMARY_EMAIL_ID],
+      };
+    case 'undeliverableTwo':
+      return { ...AT_REST, emails: proved(), undeliverable: [PRIMARY_EMAIL_ID, SECOND_EMAIL_ID] };
+    case 'undeliverableUnverified':
+      return { ...AT_REST, undeliverable: [SECOND_EMAIL_ID] };
+    case 'verifyPhoneDone': {
+      const phones = withSecondPhone(true);
+
+      return {
+        ...AT_REST,
+        emails: proved(),
+        phones,
+        said: verifiedWords(rowOf(phones, SECOND_PHONE_ID), 'phone', t),
+      };
+    }
   }
 }
 
-export function shownOf(rows: readonly Contact[], id: string): string {
-  return rows.find((row) => row.id === id)?.shown ?? '';
+/** Add a phone number, opened on an unverified number to edit it. */
+export function editing(row: Contact): NumberStart {
+  const held = numberDraft(row.shown);
+
+  return {
+    country: held?.country ?? PHONE_COUNTRY,
+    number: held?.number ?? '',
+    replaces: row.id,
+    tried: false,
+  };
 }
 
-export function primaryFirst(rows: readonly Contact[]): Contact[] {
-  return [...rows].sort((a, b) => Number(b.primary) - Number(a.primary));
+/** The new number takes the place of the one it replaces, or joins the end. */
+export function entered(
+  rows: readonly Contact[],
+  row: Contact,
+  replaces: string | null,
+): Contact[] {
+  if (replaces == null) return [...rows, row];
+
+  return rows.map((each) => (each.id === replaces ? { ...row, primary: each.primary } : each));
 }
 
-export function primaryOf(rows: readonly Contact[]): Contact | null {
-  return rows.find((row) => row.primary) ?? null;
-}
-
-export function firstUnverified(
-  emails: readonly Contact[],
-  phones: readonly Contact[],
-): { kind: ContactKind; row: Contact } | null {
-  const email = primaryFirst(emails).find((row) => !row.verified);
-  if (email != null) return { kind: 'email', row: email };
-  const phone = primaryFirst(phones).find((row) => !row.verified);
-
-  return phone == null ? null : { kind: 'phone', row: phone };
-}
-
-export type CardLine = { kind: 'done' | 'todo'; text: string } | null;
-
-/** The one line under you: what just happened until the page is left, else what is not verified yet. */
-export function cardLine(
-  emails: readonly Contact[],
-  phones: readonly Contact[],
-  said: string | null,
-): CardLine {
-  if (said != null) return { kind: 'done', text: said };
-  const waiting = firstUnverified(emails, phones);
-
-  return waiting == null
-    ? null
-    : { kind: 'todo', text: `${waiting.row.shown} is not verified yet.` };
-}
-
-export const WORDS = {
-  title: 'Your account',
-  aboutYou: 'About you',
-  yourName: 'Your name',
-  sendCode: 'Send a code',
-  makePrimary: 'Make primary',
-  remove: 'Remove',
-  removeAsking: 'Remove…',
-  removeLine: 'Soirely stops sending anything to it. You can add it again later, with a new code.',
-  discardTitle: 'Discard your change?',
-  keepEditing: 'Keep editing',
-  discard: 'Discard',
-  save: 'Save',
-  add: 'Add',
-  nameTitle: 'Name',
-  nameLabel: 'Full name',
-  nameBlank: 'Enter your name.',
-  zoneTitle: 'Time zone',
-  zoneLead: 'Times in the emails and texts Soirely sends you are written in this zone.',
-  zoneLabel: 'Find your time zone',
-  zonePlaceholder: 'Lagos, Ghana or UTC+01',
-  nothingAdded: 'Nothing is added.',
-  added: 'Added. It is unverified until you enter the code we sent.',
-  promoteTitle: 'Make this your primary address?',
-  makeItPrimary: 'Make it primary',
-  keepIt: 'Keep it',
-  removeIt: 'Remove it',
-  confirmTitle: 'Confirm it’s you',
-  confirmLead: 'Confirm it’s you before changing the address you sign in with.',
-  continue: 'Continue',
-  verify: 'Verify',
-  expiredTitle: 'That code has expired',
-  resend: 'Send a new code',
-  resendNote: 'A new code replaces the last one.',
-  textInstead: 'Text it to me instead',
-  codeShort: 'The code is 6 digits.',
-} as const;
-
-export const KIND_WORDS: Record<
-  ContactKind,
-  {
-    section: string;
-    addTitle: string;
-    label: string;
-    help: string;
-    blank: string;
-    linked: string;
-    removeTitle: string;
-    many: string;
-    one: string;
-  }
-> = {
-  email: {
-    section: 'Email addresses',
-    addTitle: 'Add an email address',
-    label: 'Email address to add',
-    help: 'We email a code to prove it is yours. Until then it stays unverified.',
-    blank: 'Enter your email address.',
-    linked: 'That address is already linked to an account.',
-    removeTitle: 'Remove this address?',
-    many: 'email addresses',
-    one: 'address',
-  },
-  phone: {
-    section: 'Phone numbers',
-    addTitle: 'Add a phone number',
-    label: 'Mobile number to add',
-    help: 'We text a code to prove it is yours. Until then it stays unverified.',
-    blank: 'Enter your mobile number.',
-    linked: 'That number is already linked to an account.',
-    removeTitle: 'Remove this number?',
-    many: 'phone numbers',
-    one: 'number',
-  },
-};
-
-const LINES: Record<ContactKind, { primary: string; other: string }> = {
-  email: { primary: 'Primary · signs you in', other: 'Can reach you, cannot sign you in' },
-  phone: { primary: 'Primary · on your profile', other: 'Can reach you' },
-};
-
-export function contactLine(kind: ContactKind, row: Contact): string {
-  return row.primary ? LINES[kind].primary : LINES[kind].other;
-}
-
-export function zoneLine(zone: ZoneRow): string {
-  return `Time zone · ${zone.id.replace(/_/gu, ' ')}`;
-}
-
-export function contactsFoot(kind: ContactKind, rows: readonly Contact[]): string {
-  const left = contactsLeft(rows);
-  if (left === 0)
-    return `You have ${CONTACTS_MOST}, the most an account can hold. Remove one to add another.`;
-
-  return `${plural(left, 'You can add one more.', `You can add ${left} more.`)} An account holds up to ${CONTACTS_MOST} ${KIND_WORDS[kind].many}, including the primary.`;
-}
-
-export const RESULTS = {
-  name: (name: string) => `Name changed to ${name}.`,
-  zone: (zone: ZoneRow) =>
-    `Time zone changed to ${zoneLabel(zone)}. Times in your emails now use it.`,
-  primary: (kind: ContactKind, shown: string) =>
-    kind === 'email'
-      ? `${shown} is now your primary address. Sign in with it from now on.`
-      : `${shown} is now your primary number.`,
-  removed: (shown: string) => `${shown} has been removed.`,
-} as const;
-
-export function verifiedWords(shown: string, kind: ContactKind): string {
-  return `${shown} is verified. It stays an alternative ${KIND_WORDS[kind].one} until you make it primary.`;
-}
-
-export const keepPrimary = (primary: string) => `Keep ${primary}`;
-
-export function promoteLine(primary: string): string {
-  return `You will sign in with it from now on, and account mail goes there. ${primary} stays linked and stops signing you in.`;
-}
-
-export const nameStays = (name: string) => `Your name stays ${name}.`;
-export const zoneStays = (zone: ZoneRow) => `Your time zone stays ${zoneLabel(zone)}.`;
-
-/** What only the client can know about an address or number to add: blank, the shape, the country's lengths. */
-export function addCheck(kind: ContactKind, typed: string, country: string): string | null {
-  const problem = kind === 'email' ? emailProblem(typed) : phoneLengthProblem(typed, country);
-  if (problem == null) return null;
-  const name = countryName(country);
-
-  switch (problem) {
-    case 'blank':
-      return KIND_WORDS[kind].blank;
-    case 'shape':
-      return 'That does not look like an email address. Check it has an @ and a domain.';
-    case 'noCountry':
-      return 'Choose a country.';
-    case 'tooShort':
-      return `That number looks too short for ${name}. Check it and try again.`;
-    case 'tooLong':
-      return `That number looks too long for ${name}. Check it and try again.`;
-  }
+function rowOf(rows: readonly Contact[], id: string): Contact {
+  return rows.find((row) => row.id === id) ?? { id, shown: '', verified: true, primary: false };
 }
 
 /** The server's refusal of one already linked, which the demo knows only for the account's own rows. */
@@ -332,47 +293,45 @@ export function addRefusal(
   kind: ContactKind,
   shown: string,
   rows: readonly Contact[],
+  t: TFunction,
 ): string | null {
   const taken = rows.some((row) => row.shown.toLowerCase() === shown.toLowerCase());
+  if (!taken) return null;
 
-  return taken ? KIND_WORDS[kind].linked : null;
+  return t(kind === 'email' ? 'contacts.alreadyLinked' : 'contacts.alreadyLinkedPhone');
 }
 
-export function zoneMatches(typed: string): ZoneRow[] {
-  return typed.trim() === '' ? [] : matchingZones(ZONES, typed).slice(0, ZONES_SHOWN);
-}
-
-/** Save's answer on the time zone screen: the zone picked or named exactly, or why there is none. */
-export function zoneToSave(
+/** What the server says of a number: no code can reach its country, or the account holds it already. */
+export function numberRefusal(
   typed: string,
-  picked: ZoneRow | null,
-): { zone: ZoneRow } | { problem: string } {
-  const zone = picked ?? exactZone(ZONES, typed);
-  if (zone != null) return { zone };
-  const wanted = typed.trim();
-  const choose = 'Choose a time zone from the list.';
+  country: string,
+  rows: readonly Contact[],
+  t: TFunction,
+): NotAdded | null {
+  const closed = closedCountry(typed, country);
+  if (closed != null) return { words: NO_TEXT.settings(closed, rows.length > 0), closed: true };
+  const linked = addRefusal('phone', phoneShown(country, typed), rows, t);
 
-  return {
-    problem:
-      wanted === '' || zoneMatches(typed).length > 0
-        ? choose
-        : `${choose} Nothing matches “${wanted}”.`,
-  };
+  return linked == null ? null : { words: linked, closed: false };
 }
 
-export function zoneHelp(zone: ZoneRow): string {
-  return `Type a city, a country or an offset, then pick from the list. Now: ${zoneLabel(zone)}.`;
-}
+/** The demo's channels as the product's code lines: a text chosen instead is "the same code". */
+export const CHANNEL_LINE: Record<Channel, CodeLine> = {
+  email: 'email',
+  whatsApp: 'whatsapp',
+  text: 'chosen',
+  textOnly: 'texted',
+};
 
-export function matchLine(zone: ZoneRow, typed: string): string {
-  const was = formerName(zone, typed);
-
-  return was == null ? zone.country : `${zone.country} · was ${was}`;
-}
-
-export function noZoneLine(typed: string): string {
-  return `No time zone matches “${typed.trim()}”. Try a city, a country or an offset like UTC+01.`;
-}
+/** Security's own screens' words, until Security moves to the product. */
+export const WORDS = {
+  save: 'Save',
+  continue: 'Continue',
+  resend: 'Send a new code',
+  resendNote: 'A new code replaces the last one.',
+  expiredTitle: 'That code has expired',
+  expiredEmail: 'Codes only work for a while. Send a new one and use the code in the newest email.',
+} as const;
 
 export const PASSWORD_SAYS = {
   blank: 'Enter your password.',
@@ -384,38 +343,29 @@ export const CODE_SAYS = {
   wrong: 'That code did not work. Check your app and try again.',
 } as const;
 
-export interface ConfirmSays {
-  password: string | null;
-  code: string | null;
-  checked: boolean;
-}
-
-export interface ProofAsks {
-  lead: string;
-  note?: string | undefined;
-  password: boolean;
-  code: boolean;
-  codeHelp: string;
+/** The demo's asks carry the words a wrong code gets, which the product hears from the server. */
+export interface SampleProofAsks extends ProofAsks {
   codeWrong: string;
-  instead: string | null;
 }
 
 export const CODE_HELP = 'From your authenticator app, or one of your recovery codes.';
 
-export const ACCOUNT_PROOF: ProofAsks = {
-  lead: WORDS.confirmLead,
-  password: true,
-  code: true,
-  codeHelp: CODE_HELP,
-  codeWrong: CODE_SAYS.wrong,
-  instead: null,
-};
+export function accountProof(t: TFunction): SampleProofAsks {
+  return {
+    lead: t('contacts.proveIntro'),
+    password: true,
+    code: true,
+    codeHelp: t('waysCard.codeHelp'),
+    codeWrong: CODE_SAYS.wrong,
+    instead: null,
+  };
+}
 
 /** The blanks first, both at once, as the client knows them; then the server's answer, one field at a time. */
 export function confirmSays(
   password: string,
   code: string,
-  asks: Pick<ProofAsks, 'password' | 'code' | 'codeWrong'> = ACCOUNT_PROOF,
+  asks: Pick<SampleProofAsks, 'password' | 'code' | 'codeWrong'>,
 ): ConfirmSays {
   const blank = {
     password: asks.password && password === '' ? PASSWORD_SAYS.blank : null,
@@ -429,49 +379,18 @@ export function confirmSays(
   return { password: null, code: wrongCode, checked: false };
 }
 
-export const CHANNELS: Record<
-  Channel,
-  { title: string; label: string; from: string; wrong: string; newest: string }
-> = {
-  email: {
-    title: 'Check your email',
-    label: 'Code from the email',
-    from: 'the email',
-    wrong: 'That code does not match. Check the newest email from Soirely and try again.',
-    newest: 'email',
-  },
-  whatsApp: {
-    title: 'Check your messages',
-    label: 'Code from WhatsApp',
-    from: 'WhatsApp',
-    wrong:
-      'That code does not match. Check the newest WhatsApp message from Soirely and try again.',
-    newest: 'text',
-  },
-  text: {
-    title: 'Check your messages',
-    label: 'Code from the text',
-    from: 'the text',
-    wrong: 'That code does not match. Check the newest text from Soirely and try again.',
-    newest: 'text',
-  },
-};
+/** Continue on the sample: a provider confirms at once, else the sample's password and code. */
+export function sampleContinue(
+  asks: SampleProofAsks,
+  onProved: () => void,
+): (password: string, code: string) => Promise<ConfirmSays | null> {
+  return (password, code) => {
+    if (asks.instead == null) {
+      const says = confirmSays(password, code, asks);
+      if (says.password != null || says.code != null) return Promise.resolve(says);
+    }
+    onProved();
 
-export function verifyLead(channel: Channel, shown: string): string {
-  if (channel === 'email')
-    return `We sent a code to ${shown}. Enter it here to show the address is yours.`;
-
-  return channel === 'text'
-    ? `We texted the same code to ${shown}. The one on WhatsApp works too.`
-    : `We sent a code to your WhatsApp on ${shown}.`;
-}
-
-export function codeMessage(channel: Channel, problem: 'blank' | 'short' | 'wrong'): string {
-  if (problem === 'blank') return `Enter the 6-digit code from ${CHANNELS[channel].from}.`;
-
-  return problem === 'short' ? WORDS.codeShort : CHANNELS[channel].wrong;
-}
-
-export function expiredLine(channel: Channel): string {
-  return `Codes only work for a while. Send a new one and use the code in the newest ${CHANNELS[channel].newest}.`;
+    return Promise.resolve(null);
+  };
 }

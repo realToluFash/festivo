@@ -1,3 +1,5 @@
+import { DemoBell } from './DemoBell.tsx';
+import { DemoOffline } from './DemoOffline.tsx';
 import { formattingLocale, normaliseDomain } from '@soirely/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -28,13 +30,28 @@ import {
   domainLine,
   domainsFoot,
   generalStart,
+  leaveAsk,
   ownershipSteps,
   requestLink,
 } from './general.ts';
 import { AddDomainDialog, DeleteDialog, DetailsDialog, TransferDialog } from './GeneralDialogs.tsx';
-import { Glyph } from './Glyph.tsx';
+import {
+  Bones,
+  CardLock,
+  DetailsBlock,
+  OrganisationWho,
+  Switch,
+} from '../components/GeneralParts.tsx';
+import { Glyph } from '../components/Glyph.tsx';
+import { HandoverAsk, NotLoadedAsk } from './Handover.tsx';
+import { HANDOVER_WORDS as H, handStart, ledBy, offeredFor } from './handover.ts';
+import { CheckingAction } from './CheckingAction.tsx';
+import { useLeadsCheck } from './useLeadsCheck.ts';
+import { focusWhenFree } from '../layers.ts';
+import { samplePeople } from './members.ts';
+import { PreviewTransferDialog, PreviewWords } from './PreviewWords.tsx';
 import { heldStepPath } from './security.ts';
-import type { Viewer } from './settings.ts';
+import { type Viewer, copyText } from './settings.ts';
 import {
   Ask,
   Card,
@@ -46,10 +63,11 @@ import {
   Tag,
   TextAction,
   TitleRow,
-} from './SettingsParts.tsx';
-import type { Tell } from './TodayParts.tsx';
-import { useLater } from './useLater.ts';
-import './general.css';
+} from '../components/SettingsParts.tsx';
+import type { Tell } from '../components/SettingsParts.tsx';
+import { useLater } from '../useLater.ts';
+
+const SWITCH_WORDS = { on: 'On', off: 'Off' };
 
 const DETAIL_ROWS: readonly Picked[] = ['countryCode', 'currency', 'timezone', 'locale'];
 
@@ -58,7 +76,11 @@ export function General({ viewer, state, tell }: { viewer: Viewer; state: string
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale('en', navigator.language), []);
   const [start] = useState(() => generalStart(state, viewer));
-  const [details, setDetails] = useState(SAMPLE_DETAILS);
+  const [details, setDetails] = useState({
+    ...SAMPLE_DETAILS,
+    ...(start.timezone == null ? {} : { timezone: start.timezone }),
+    ...(start.savedCountry == null ? {} : { countryCode: start.savedCountry }),
+  });
   const [said, setSaid] = useState(start.said);
   const [role, setRole] = useState(start.role);
   const [editing, setEditing] = useState(start.dialog === 'details');
@@ -69,7 +91,8 @@ export function General({ viewer, state, tell }: { viewer: Viewer; state: string
   return (
     <div className="desk-page">
       <div className="desk-column">
-        <TitleRow title="General" tell={tell} />
+        <DemoOffline />
+        <TitleRow title="General" bell={<DemoBell tell={tell} />} />
         <OrganisationCard
           words={words}
           onStep={() => {
@@ -82,21 +105,19 @@ export function General({ viewer, state, tell }: { viewer: Viewer; state: string
             setEditing(true);
           }}
         />
-        <section className="desk-block">
-          <Head title={W.details} />
-          <ul className="desk-rows">
-            {DETAIL_ROWS.map((field) => (
-              <li key={field} className="desk-row is-plain">
-                <RowWords title={choiceName(field, details[field])} lines={[W[field]]} />
-              </li>
-            ))}
-          </ul>
-          <p className="desk-foot">{W.defaultsNote}</p>
-        </section>
+        <DetailsBlock
+          title={W.details}
+          rows={DETAIL_ROWS.map((field) => ({
+            label: W[field],
+            value: choiceName(field, details[field]),
+          }))}
+          note={W.defaultsNote}
+        />
         {changes && <Domains start={start} tell={tell} />}
         {changes && <RequestLink start={start} tell={tell} />}
         <Ownership
           start={start}
+          viewer={viewer}
           role={role}
           locale={locale}
           onTransferred={(to) => {
@@ -132,23 +153,10 @@ function OrganisationCard({ words, onStep }: { words: CardWords; onStep: () => v
             <OnCard>{words.line}</OnCard>
           </>
         ) : (
-          <div className="desk-who">
-            <span className="desk-disc general-tile" aria-hidden="true">
-              IE
-            </span>
-            <div className="desk-who-words">
-              <p className="desk-name">{words.says}</p>
-              <OnCard>{words.line}</OnCard>
-            </div>
-          </div>
+          <OrganisationWho tile="IE" name={words.says} line={words.line} />
         )}
       </div>
-      {words.lock != null && (
-        <div className="general-lock">
-          <Glyph name="lock" size={16} weight={2.2} />
-          <OnCard>{words.lock}</OnCard>
-        </div>
-      )}
+      {words.lock != null && <CardLock line={words.lock} />}
       {words.step != null && <CardStep label={words.step} onClick={onStep} />}
     </Card>
   );
@@ -177,7 +185,7 @@ function Domains({ start, tell }: { start: GeneralStart; tell: Tell }) {
         {!loading && !full && <TextAction label={D.add} onClick={() => setAdding(true)} />}
       </Head>
       {loading ? (
-        <Bones count={3} />
+        <Bones count={3} label={LOADING} />
       ) : domains.length === 0 ? (
         <div className="desk-empty">
           <p className="desk-empty-title">{D.off}</p>
@@ -192,7 +200,13 @@ function Domains({ start, tell }: { start: GeneralStart; tell: Tell }) {
               </span>
               <RowWords
                 title={domain.name}
-                tag={domain.stopped && <Tag kind="waiting" word={D.stopped} />}
+                tag={
+                  domain.stopped ? (
+                    <Tag kind="waiting" word={D.stopped} />
+                  ) : (
+                    domain.proved === true && <Tag kind="yes" word={D.proved} />
+                  )
+                }
                 lines={[domainLine(domain, added)]}
               />
               <button
@@ -225,7 +239,7 @@ function Domains({ start, tell }: { start: GeneralStart; tell: Tell }) {
           title={D.removeTitle(removing)}
           line={D.removeBody(removing)}
           keep={D.keep}
-          go={D.confirmRemove}
+          go={D.removeLabel(removing)}
           onKeep={() => setRemoving(null)}
           onGo={() => {
             setDomains((listed) => listed.filter((other) => other.name !== removing));
@@ -236,25 +250,6 @@ function Domains({ start, tell }: { start: GeneralStart; tell: Tell }) {
         />
       )}
     </section>
-  );
-}
-
-function Bones({ count }: { count: number }) {
-  return (
-    <div className="desk-loading" role="status" aria-label={LOADING}>
-      <span className="desk-unseen">{LOADING}</span>
-      <ul className="desk-rows general-domains" aria-hidden="true">
-        {Array.from({ length: count }, (_, bar) => (
-          <li key={bar} className="desk-row is-bones">
-            <span className="desk-sunk general-globe-bone" />
-            <span className="desk-row-words">
-              <span className={`desk-sunk is-title b${bar + 1}`} />
-              <span className={`desk-sunk is-line b${bar + 1}`} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -287,7 +282,7 @@ function RequestLink({ start, tell }: { start: GeneralStart; tell: Tell }) {
       <section className="desk-block">
         <Head title={L.title} />
         {status === 'loading' ? (
-          <Bones count={1} />
+          <Bones count={1} label={LOADING} />
         ) : (
           <div className="desk-failed" role="alert">
             <p className="desk-empty-title">{L.unreadable}</p>
@@ -312,7 +307,7 @@ function RequestLink({ start, tell }: { start: GeneralStart; tell: Tell }) {
             title={L.linkLabel}
             lines={[on ? <span className="general-link">{link}</span> : L.off]}
           />
-          <Switch on={on} label={L.title} busy={busy} onChange={turn} />
+          <Switch on={on} label={L.title} words={SWITCH_WORDS} busy={busy} onChange={turn} />
         </li>
       </ul>
       {on && (
@@ -322,7 +317,7 @@ function RequestLink({ start, tell }: { start: GeneralStart; tell: Tell }) {
               label={L.copy}
               before="copy"
               onClick={() =>
-                void Promise.resolve(navigator.clipboard?.writeText(link)).then(
+                void copyText(link).then(
                   () => tell(L.copied),
                   () => {},
                 )
@@ -354,40 +349,6 @@ function RequestLink({ start, tell }: { start: GeneralStart; tell: Tell }) {
   );
 }
 
-/** B's switch with its On or Off word beside it, so the state is never colour alone. */
-function Switch({
-  on,
-  label,
-  busy,
-  onChange,
-}: {
-  on: boolean;
-  label: string;
-  busy: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="general-switch"
-      aria-checked={on}
-      aria-label={label}
-      aria-busy={busy}
-      onClick={() => {
-        if (!busy) onChange(!on);
-      }}
-    >
-      <span className="general-track" aria-hidden="true">
-        <span className="general-knob" />
-      </span>
-      <span className="general-word" aria-hidden="true">
-        {on ? 'On' : 'Off'}
-      </span>
-    </button>
-  );
-}
-
 const STEPS: Record<OwnershipStep, { label: string; note: string; red: boolean }> = {
   transfer: { label: O.transfer, note: O.transferNote, red: false },
   leave: { label: O.leaveOpener, note: O.leaveNote, red: true },
@@ -396,11 +357,13 @@ const STEPS: Record<OwnershipStep, { label: string; note: string; red: boolean }
 
 function Ownership({
   start,
+  viewer,
   role,
   locale,
   onTransferred,
 }: {
   start: GeneralStart;
+  viewer: Viewer;
   role: GeneralStart['role'];
   locale: string;
   onTransferred: (name: string) => void;
@@ -414,11 +377,25 @@ function Ownership({
   const [ask, setAsk] = useState<'leave' | 'onlyOwner' | null>(
     start.ask === 'leave' || start.ask === 'onlyOwner' ? start.ask : null,
   );
+  const [hand, setHand] = useState(start.hand);
   const toToday = () => later(SEND_MS, () => void navigate('/demo/today'));
+  const events = ledBy({ [viewer.id]: start.leads }, viewer.id);
+  const leaveCheck = useLeadsCheck(start.leaveChecking, () => {
+    setHand(handStart(null));
+    setAsk('leave');
+  });
+  const backToLeave = () =>
+    focusWhenFree(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('.desk-main button')].find(
+          (one) => one.textContent === O.leaveOpener,
+        ) ?? null,
+    );
 
   function open(step: OwnershipStep): void {
     if (step === 'leave') {
-      setAsk(role === 'Owner' ? 'onlyOwner' : 'leave');
+      if (role === 'Owner') setAsk('onlyOwner');
+      else leaveCheck.tap();
       return;
     }
     setVisit((count) => count + 1);
@@ -431,12 +408,24 @@ function Ownership({
       <ul className="general-steps">
         {ownershipSteps(role).map((step) => (
           <li key={step} className="desk-red">
-            <TextAction
-              label={STEPS[step].label}
-              red={STEPS[step].red}
-              onClick={() => open(step)}
-            />
-            <p className="desk-note">{STEPS[step].note}</p>
+            {step === 'leave' ? (
+              <CheckingAction
+                label={STEPS[step].label}
+                line={STEPS[step].note}
+                checkingWords={H.checking(null)}
+                checking={leaveCheck.checking}
+                onClick={() => open(step)}
+              />
+            ) : (
+              <>
+                <TextAction
+                  label={STEPS[step].label}
+                  red={STEPS[step].red}
+                  onClick={() => open(step)}
+                />
+                <p className="desk-note">{STEPS[step].note}</p>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -454,7 +443,36 @@ function Ownership({
           }}
         />
       )}
-      {ask === 'leave' && (
+      {ask === 'leave' && hand.phase === 'notLoaded' && (
+        <NotLoadedAsk
+          words={leaveAsk(events.length)}
+          onKeep={() => {
+            setAsk(null);
+            backToLeave();
+          }}
+          onTryAgain={() => {
+            setAsk(null);
+            backToLeave();
+            leaveCheck.tap();
+          }}
+        />
+      )}
+      {ask === 'leave' && hand.phase !== 'notLoaded' && events.length > 0 && (
+        <HandoverAsk
+          words={leaveAsk(events.length)}
+          nobody
+          events={events}
+          offered={offeredFor(samplePeople(), viewer.id)}
+          viewer={viewer.id}
+          start={hand}
+          onKeep={() => {
+            setAsk(null);
+            backToLeave();
+          }}
+          onDone={() => void navigate('/demo/today')}
+        />
+      )}
+      {ask === 'leave' && hand.phase !== 'notLoaded' && events.length === 0 && (
         <Ask
           title={O.leaveTitle}
           line={O.leaveBody}
@@ -467,7 +485,21 @@ function Ownership({
           }}
         />
       )}
-      {dialog === 'transfer' && (
+      {dialog === 'transfer' && start.preview && (
+        <PreviewWords>
+          <PreviewTransferDialog
+            picked={false}
+            wrong={visit === 0 && start.transferWrong}
+            candidates={CANDIDATES}
+            onClose={() => setDialog(null)}
+            onDone={(name) => {
+              setDialog(null);
+              onTransferred(name);
+            }}
+          />
+        </PreviewWords>
+      )}
+      {dialog === 'transfer' && !start.preview && (
         <TransferDialog
           picked={visit === 0 && start.transferPicked}
           candidates={CANDIDATES}
@@ -483,6 +515,7 @@ function Ownership({
           locale={locale}
           mistyped={visit === 0 && start.deleteMistyped}
           counted={visit > 0 || start.counted}
+          onlyOwner={start.deleteOnlyOwner}
           onClose={() => setDialog(null)}
           onDeleted={toToday}
         />

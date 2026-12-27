@@ -1,20 +1,17 @@
-import { EVENT_AREAS, type EventArea, type EventState, type EventType } from '@soirely/domain';
+import type { HostCard } from './HostCard.ts';
+import {
+  EVENT_AREAS,
+  type EventArea,
+  type EventState,
+  type EventType,
+  currencyChoices,
+} from '@soirely/domain';
 
 import { ORGANISATION } from '../settings/MembersSample.ts';
 import type { EventKey } from '../today.ts';
+import { ARRIVAL_NOTE } from './ArrivalNote.ts';
 
 export { ORGANISATION };
-
-export type MeshKey = 'rose' | 'teal' | 'accent' | 'amber';
-
-const MESHES: readonly MeshKey[] = ['rose', 'teal', 'accent', 'amber'];
-
-/** Main's `meshFor` (apps/mobile/src/kit/today.ts), which this branch does not have yet: the colour is the event's id. */
-export function meshFor(id: string): MeshKey {
-  const sum = [...id].reduce((total, char) => (total * 31 + char.charCodeAt(0)) >>> 0, 7);
-
-  return MESHES[sum % MESHES.length] ?? 'accent';
-}
 
 export interface SampleVenue {
   name: string;
@@ -28,6 +25,7 @@ export interface SampleEvent {
   name: string;
   type: EventType;
   venue: SampleVenue | null;
+  arrivalNote: string | null;
   timeZone: string;
   startsAt: string;
   endsAt: string;
@@ -36,6 +34,8 @@ export interface SampleEvent {
   status: EventState;
   concludedAt: string | null;
   photo: boolean;
+  /** sc-203585's cover, in that story's states alone; null once it has no photo. */
+  card?: HostCard | null;
 }
 
 /** The reader's clock, Tue, Nov 3, 2026, 09:41 in London; then the wedding's second day, and the week after it. */
@@ -48,13 +48,14 @@ export const CLOCKS = {
 export const READER_ZONE = 'Europe/London';
 export const OFFLINE_AS_OF = '09:32';
 export const RESTORE_UNTIL = 'Monday, Nov 16 at 14:20 GMT';
-export const PHOTO_DESCRIPTION = 'Adaeze and Tunde under the arch at The Landmark';
+export const PHOTO_DESCRIPTION = 'Adaeze and Tunde under the arch at The Ashcombe Rooms';
 
 interface Row {
   id: string;
   name: string;
   type: EventType;
   venue: SampleVenue | null;
+  arrivalNote?: string;
   timeZone: string;
   at: readonly [string, string];
   hosts: readonly string[];
@@ -70,14 +71,14 @@ function venue(name: string, address: string, town: string): SampleVenue {
 
 const LONDON = 'Europe/London';
 const LISBON = 'Europe/Lisbon';
-const LAGOS = 'Africa/Lagos';
 
 const ROWS: readonly Row[] = [
   {
     id: 'evt-wed-4',
     name: 'Adaeze & Tunde’s wedding',
     type: 'wedding',
-    venue: venue('The Landmark', '222 Marylebone Road, London NW1 6JQ', 'London'),
+    venue: venue('The Ashcombe Rooms', '14 Wrenfield Square, London W1', 'London'),
+    arrivalNote: ARRIVAL_NOTE,
     timeZone: LONDON,
     at: ['2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'],
     hosts: ['Adaeze Obi', 'Tunde Bakare'],
@@ -88,7 +89,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-ireti-2',
     name: 'Ireti at 40',
     type: 'birthday',
-    venue: venue('Oslo Hall', '1 Oslo Street, London E2 8AB', 'London'),
+    venue: venue('Larkspur Hall', '3 Tallow Yard, London E2', 'London'),
     timeZone: LONDON,
     at: ['2026-11-13T19:00:00Z', '2026-11-14T01:00:00Z'],
     hosts: ['Ireti Bankole'],
@@ -111,7 +112,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-party-2',
     name: 'Ire Events end-of-year party',
     type: 'corporate',
-    venue: venue('The Clerk’s House', '235 Shoreditch High Street, London E1 6PJ', 'London'),
+    venue: venue('The Copperfield Loft', '41 Fennel Street, London E1', 'London'),
     timeZone: LONDON,
     at: ['2026-12-03T18:30:00Z', '2026-12-03T23:30:00Z'],
     hosts: ['Ire Events'],
@@ -122,7 +123,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-shower-2',
     name: 'Kemi’s baby shower',
     type: 'baby_shower',
-    venue: venue('The Orangery', 'Kensington Gardens, London W8 4PX', 'London'),
+    venue: venue('The Glasshouse at Linden Park', 'Linden Park, London W8', 'London'),
     timeZone: LONDON,
     at: ['2026-10-24T12:00:00Z', '2026-10-24T16:00:00Z'],
     hosts: ['Kemi Adebayo'],
@@ -217,7 +218,7 @@ const ROWS: readonly Row[] = [
     'birthday',
     ['2026-09-26T18:00:00Z', '2026-09-26T22:00:00Z'],
     {
-      venue: venue('The Book Club', 'London', 'London'),
+      venue: venue('The Fernley Club', 'London', 'London'),
       timeZone: LONDON,
       hosts: ['Chidi Okafor'],
       currency: 'GBP',
@@ -229,10 +230,10 @@ const ROWS: readonly Row[] = [
     'cultural',
     ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z'],
     {
-      venue: venue('The Wheatbaker', 'Lagos', 'Lagos'),
-      timeZone: LAGOS,
+      venue: venue('Bramwell House', 'London', 'London'),
+      timeZone: LONDON,
       hosts: ['Nkem Eze'],
-      currency: 'NGN',
+      currency: 'GBP',
     },
   ),
   past(
@@ -241,7 +242,7 @@ const ROWS: readonly Row[] = [
     'party',
     ['2026-08-22T12:00:00Z', '2026-08-22T17:00:00Z'],
     {
-      venue: venue('Sky Garden', 'London', 'London'),
+      venue: venue('Marlowe Terrace', 'London', 'London'),
       timeZone: LONDON,
       hosts: ['Ire Events'],
       currency: 'GBP',
@@ -253,10 +254,10 @@ const ROWS: readonly Row[] = [
     'anniversary',
     ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z'],
     {
-      venue: venue('Eko Hotel', 'Lagos', 'Lagos'),
-      timeZone: LAGOS,
-      hosts: ['Funmi Ade'],
-      currency: 'NGN',
+      venue: venue('The Kestrel Hotel', 'Southwark, London', 'London'),
+      timeZone: LONDON,
+      hosts: ['Funmilayo Adéṣínà-Ọláolúwa'],
+      currency: 'GBP',
     },
   ),
   past(
@@ -324,6 +325,7 @@ export const EVENTS: readonly SampleEvent[] = ROWS.map((row) => ({
   name: row.name,
   type: row.type,
   venue: row.venue,
+  arrivalNote: row.arrivalNote ?? null,
   timeZone: row.timeZone,
   startsAt: row.at[0],
   endsAt: row.at[1],
@@ -340,6 +342,7 @@ export const REUNION: SampleEvent = {
   name: 'Okafor family reunion',
   type: 'other',
   venue: venue('Hampton Manor', 'Shadowbrook Lane, Hampton-in-Arden B92 0EN', 'Solihull'),
+  arrivalNote: null,
   timeZone: LONDON,
   startsAt: '2026-11-28T15:00:00Z',
   endsAt: '2026-12-01T11:00:00Z',
@@ -350,8 +353,42 @@ export const REUNION: SampleEvent = {
   photo: false,
 };
 
+/** Not one of the twenty either: the door code's event, Lumen Feiras's in Portugal, which People draws in its event's frame (sc-72). */
+export const DOOR_WEDDING: SampleEvent = {
+  id: 'evt-joana-rui',
+  name: 'Joana & Rui’s wedding',
+  type: 'wedding',
+  venue: venue('Quinta do Torneiro', 'Oeiras, Portugal', 'Oeiras'),
+  arrivalNote: null,
+  timeZone: LISBON,
+  startsAt: '2026-11-14T15:00:00Z',
+  endsAt: '2026-11-14T23:30:00Z',
+  hosts: ['Joana & Rui'],
+  currency: 'EUR',
+  status: 'live',
+  concludedAt: null,
+  photo: false,
+};
+
+/** Not one of the twenty: the one-day event happening tonight, 19:00 to 23:30 on the reader's day (sc-93858). */
+export const DINER: SampleEvent = {
+  id: 'evt-diner-1',
+  name: 'Dîner en direct',
+  type: 'party',
+  venue: venue('The Copperfield Loft', '41 Fennel Street, London E1', 'London'),
+  arrivalNote: null,
+  timeZone: LONDON,
+  startsAt: '2026-11-03T19:00:00Z',
+  endsAt: '2026-11-03T23:30:00Z',
+  hosts: ['Ire Events'],
+  currency: 'GBP',
+  status: 'live',
+  concludedAt: null,
+  photo: false,
+};
+
 export function sampleEvent(id: string | undefined): SampleEvent | null {
-  return [...EVENTS, REUNION].find((event) => event.id === id) ?? null;
+  return [...EVENTS, REUNION, DOOR_WEDDING, DINER].find((event) => event.id === id) ?? null;
 }
 
 export const TYPE_WORDS: Record<EventType, string> = {
@@ -371,25 +408,24 @@ export const TYPE_WORDS: Record<EventType, string> = {
   other: 'Other',
 };
 
-export const CURRENCIES: readonly { code: string; name: string }[] = [
-  { code: 'GBP', name: 'Pound sterling' },
-  { code: 'EUR', name: 'Euro' },
-  { code: 'USD', name: 'US dollar' },
-  { code: 'CAD', name: 'Canadian dollar' },
-  { code: 'NGN', name: 'Nigerian naira' },
-  { code: 'GHS', name: 'Ghanaian cedi' },
-  { code: 'BRL', name: 'Brazilian real' },
-  { code: 'MXN', name: 'Mexican peso' },
-];
+const OFFERED: readonly { code: string; name: string }[] = currencyChoices(
+  '',
+  'en',
+  (code) => code,
+).map(({ code, name }) => ({ code, name: name.replace(` (${code})`, '') }));
 
-export function currencyWords(code: string): string {
-  const named = CURRENCIES.find((currency) => currency.code === code);
-
-  return named == null ? code : `${named.code} · ${named.name}`;
+function named(code: string): { code: string; name: string } {
+  return OFFERED.find((one) => one.code === code) ?? { code, name: code };
 }
 
-/** The zones the sample's events are in, for the Dates edit's picker. */
-export const ZONES: readonly string[] = [...new Set(ROWS.map((row) => row.timeZone))].sort();
+export function currencyRows(held: string): readonly { code: string; name: string }[] {
+  return held === '' ? OFFERED : [named(held), ...OFFERED.filter((one) => one.code !== held)];
+}
+
+/** The zones the sample's events are in, for the Dates edit's picker, with sc-190508's Lagos, Aden and New York. */
+export const ZONES: readonly string[] = [
+  ...new Set([...ROWS.map((row) => row.timeZone), 'Africa/Lagos', 'Asia/Aden', 'America/New_York']),
+].sort();
 
 export interface Suggestion {
   name: string;
@@ -398,18 +434,10 @@ export interface Suggestion {
 }
 
 export const SUGGESTIONS: readonly Suggestion[] = [
-  {
-    name: 'Eko Hotel',
-    address: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    timeZone: LAGOS,
-  },
-  {
-    name: 'Eko Hotel Convention Centre',
-    address: '1415 Adetokunbo Ademola Street, Lagos',
-    timeZone: LAGOS,
-  },
-  { name: 'Eko Signature', address: 'Plot 1415 Adetokunbo Ademola Street, Lagos', timeZone: LAGOS },
-  { name: 'The Landmark', address: '222 Marylebone Road, London NW1 6JQ', timeZone: LONDON },
+  { name: 'Ashcombe House', address: '9 Rue des Tanneurs, 75003 Paris', timeZone: 'Europe/Paris' },
+  { name: 'The Ashcombe Rooms', address: '14 Wrenfield Square, London W1', timeZone: LONDON },
+  { name: 'Ashcombe Court Hotel', address: '2 Wrenfield Mews, London W1', timeZone: LONDON },
+  { name: 'Larkspur Hall', address: '3 Tallow Yard, London E2', timeZone: LONDON },
 ];
 
 export const SIX_HOSTS: readonly string[] = [

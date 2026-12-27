@@ -5,13 +5,17 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Cover, OnCover } from './Cover.tsx';
+import { Cover, OnCover, useWordsBox } from './Cover.tsx';
 import { saidOnWelcome } from '../kit/signInRules.ts';
+import { openSignup } from '../signupClosed.ts';
+import { signInOver } from '../steps/signInOver.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Brand } from './Brand.tsx';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { LanguageChoice } from './LanguageChoice.tsx';
+import { LegalLinks } from './LegalLinks.tsx';
+import { OneHeight } from './OneHeight.tsx';
 import { ProviderButtons } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
@@ -34,9 +38,9 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
   const said = saidOnWelcome(params, providerFailed, t);
   const line = useLineSize();
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
-      top={<LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -55,30 +59,41 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
         </>
       }
       choices={
-        <View style={styles.choices}>
-          <View style={styles.buttons}>
-            <PrimaryButton
-              label={t('welcome.withEmail')}
-              onPress={() =>
-                router.push({
-                  pathname: '/sign-in',
-                  params: params.email ? { email: params.email } : {},
-                })
-              }
-              testID="welcome.email"
+        <View>
+          <View style={styles.choices}>
+            <OneHeight style={styles.buttons}>
+              <PrimaryButton
+                label={t('welcome.withEmail')}
+                onPress={() => {
+                  signInOver(true);
+                  router.push({
+                    pathname: '/sign-in',
+                    params: params.email ? { email: params.email } : {},
+                  });
+                }}
+                testID="welcome.email"
+              />
+              <ProviderButtons onFailed={setProviderFailed} />
+            </OneHeight>
+            <QuietButton
+              label={t('signIn.createAccount')}
+              onPress={() => void openSignup()}
+              testID="welcome.register"
             />
-            <ProviderButtons onFailed={setProviderFailed} />
+            <QuietButton
+              label={t('welcome.doorCode')}
+              onPress={() => router.push('/d')}
+              testID="welcome.doorCode"
+            />
           </View>
-          <QuietButton
-            label={t('signIn.createAccount')}
-            onPress={() => router.push('/register')}
-            testID="welcome.register"
-          />
+          <LegalLinks />
           {devTools}
         </View>
       }
     />
   );
+
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} keepFocusOnTurn />;
 }
 
 /** The welcome's line, smaller under 380 wide and larger on a tablet. */
@@ -118,6 +133,7 @@ export function WelcomeFrame({
   const left = Math.max(insets.left, side);
   const right = Math.max(insets.right, side);
   const foot = Math.max(insets.bottom, tokens.spaceLg);
+  const words = useWordsBox();
   useCoverStatusBar(kind === 'tabletLandscape' ? 'dark' : 'light', kind === 'tabletPortrait');
 
   if (kind === 'tabletLandscape')
@@ -126,9 +142,13 @@ export function WelcomeFrame({
         <View
           style={[styles.cover, styles.coverHalf, { paddingTop: insets.top, paddingLeft: left }]}
         >
-          <Cover scale={1.5} />
+          <Cover scale={1.5} words={words.box && [words.box]} />
           <OnCover.Provider value>
-            <View style={styles.brandBeside}>{brand}</View>
+            <View style={styles.brandBeside} onLayout={words.onArea}>
+              <View style={styles.words} onLayout={words.onWords}>
+                {brand}
+              </View>
+            </View>
           </OnCover.Provider>
         </View>
         <ScrollView
@@ -155,15 +175,23 @@ export function WelcomeFrame({
           tablet ? { height: Math.round(height * COVER_SHARE) } : styles.coverPhone,
         ]}
       >
-        <Cover scale={tablet ? 1.5 : side < tokens.space3xl ? 0.76 : 1} />
+        <Cover
+          scale={tablet ? 1.5 : side < tokens.space3xl ? 0.76 : 1}
+          words={words.box && [words.box]}
+        />
         <OnCover.Provider value>
           <View
             style={[styles.top, { marginTop: insets.top, paddingLeft: left, paddingRight: right }]}
           >
             {top}
           </View>
-          <View style={[styles.brandOnCover, { paddingLeft: left, paddingRight: right }]}>
-            {brand}
+          <View
+            style={[styles.brandOnCover, { paddingLeft: left, paddingRight: right }]}
+            onLayout={words.onArea}
+          >
+            <View style={styles.words} onLayout={words.onWords}>
+              {brand}
+            </View>
           </View>
         </OnCover.Provider>
       </View>
@@ -216,7 +244,10 @@ export function OnBrand({ title, body, size }: { title: string; body: string; si
   useReadOut(`${title}. ${body}`);
 
   return (
-    <View style={styles.notice} testID="welcome.notice">
+    <View
+      style={[styles.notice, kind === 'phone' ? styles.noticePhone : styles.noticeTablet]}
+      testID="welcome.notice"
+    >
       <Text
         size={size}
         weight="bold"
@@ -311,10 +342,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: tokens.spaceXxl,
     paddingBottom: SHEET_RISE + tokens.spaceXxl,
   },
-  brandBeside: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: tokens.spaceXxl },
+  brandBeside: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  words: { alignItems: 'center', gap: tokens.spaceXxl },
   sheet: {
     marginTop: -SHEET_RISE,
     paddingTop: tokens.spaceXxl,
@@ -326,7 +357,9 @@ const styles = StyleSheet.create({
   choicesMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   choicesWidth: { width: 400, maxWidth: '100%' },
   onCover: { color: tokens.colorInkOnDark },
-  notice: { maxWidth: 330, gap: tokens.spaceSm, alignItems: 'center' },
+  notice: { gap: tokens.spaceSm, alignItems: 'center' },
+  noticePhone: { maxWidth: 330 },
+  noticeTablet: { maxWidth: 480 },
   centre: { textAlign: 'center' },
   choices: { gap: tokens.spaceSm },
   buttons: { gap: tokens.spaceLg },

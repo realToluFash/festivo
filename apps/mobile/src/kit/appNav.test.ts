@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -9,8 +9,11 @@ import {
   INTERIM_HREF,
   SECTION_HREF,
   destinationOf,
+  dataAndControlListed,
   destinations,
+  listedFor,
   settingsGroups,
+  settingsListRows,
 } from './appNav.ts';
 
 const APP = join(import.meta.dirname, '..', '..', 'app');
@@ -26,7 +29,9 @@ describe('sign-in lands on the signed-in home', () => {
     const launch = source(join(APP, 'index.tsx'));
 
     expect(launch).toMatch(/if \(launching === 'signedIn'\) return <SignedInHome \/>;/u);
-    expect(launch).toMatch(/if \(live && loaded\) setLaunching\('signedIn'\);/u);
+    expect(launch).toMatch(
+      /setLaunching\('signedIn'\);\s+for \(const screen of landingAfterRestart\(\)\)/u,
+    );
     expect(launch).not.toMatch(/href="\/security"|href="\/account"/u);
   });
 });
@@ -41,8 +46,8 @@ describe('the frame shows only what is built', () => {
     ]);
   });
 
-  it('leaves Events out for a role whose Events level is Nothing, and with no organisation (sc-1593)', () => {
-    expect(destinations({ permissions: ['members.read'] })).toEqual(['home', 'settings']);
+  it('gives a Member Events and Calendar, and leaves them out with no organisation (sc-29914)', () => {
+    expect(destinations({ permissions: [] })).toEqual(['home', 'events', 'calendar', 'settings']);
     expect(destinations(null)).toEqual(['home', 'settings']);
   });
 
@@ -69,9 +74,15 @@ describe('the frame shows only what is built', () => {
   });
 });
 
-describe('Settings > Security holds every card', () => {
-  it.each(['WaysCard', 'TwoFactorCard', 'DevicesCard'])('%s', (card) => {
-    expect(source(join(APP, 'settings', 'security.tsx'))).toMatch(new RegExp(`<${card}\\b`, 'u'));
+describe('Settings > Security holds every section', () => {
+  it('through the page its demo draws', () => {
+    expect(source(join(APP, 'settings', 'security.tsx'))).toMatch(/<SecurityPage\b/u);
+  });
+
+  it.each(['WaysSection', 'TwoFactorSection', 'DevicesSection'])('%s', (section) => {
+    expect(source(join(SRC, 'components', 'SecurityPage.tsx'))).toMatch(
+      new RegExp(`<${section}\\b`, 'u'),
+    );
   });
 });
 
@@ -86,15 +97,34 @@ describe('the interim screens open their Settings page', () => {
 
 describe('"Sign out" on the Settings list', () => {
   it('is wired to the same sign-out as the "This device" row, whose outcome signedIn.test.ts checks', () => {
-    expect(source(join(SRC, 'components', 'SettingsList.tsx'))).toContain('onPress={signOutHere}');
+    expect(source(join(SRC, 'components', 'SettingsList.tsx'))).toContain(
+      'onSignOut={signOutHere}',
+    );
     expect(source(join(APP, 'settings', 'security.tsx'))).toContain('onSignOutHere={signOutHere}');
   });
 });
 
 describe('the Settings list', () => {
+  it('lists the paused organisation’s Organisation and Sign-in rules alone, whatever the role in use (sc-86077)', () => {
+    const owner = {
+      name: 'Ìrè Events',
+      permissions: ['members.read', 'members.manage', 'organisation.manage'],
+    };
+    const listed = listedFor(owner, { name: 'Casa Lumen Eventos' });
+
+    expect(listed?.name).toBe('Casa Lumen Eventos');
+    expect(settingsGroups(listed)[1]?.sections).toEqual(['organisation', 'signInRules']);
+    expect(dataAndControlListed(listed)).toBe(false);
+    expect(settingsGroups(listedFor(null, { name: 'Casa Lumen Eventos' }))).toHaveLength(2);
+    expect(listedFor(owner, null)).toBe(owner);
+  });
+
   it('has Organisation, Members and Sign-in rules rows below Security, under their own heading', () => {
     expect(settingsGroups({ permissions: ['members.read'] })).toEqual([
-      { heading: 'yourAccount', sections: ['account', 'security', 'notifications'] },
+      {
+        heading: 'yourAccount',
+        sections: ['account', 'security', 'notifications', 'personalisation'],
+      },
       { heading: 'organisationHeading', sections: ['organisation', 'members', 'signInRules'] },
     ]);
   });
@@ -106,27 +136,53 @@ describe('the Settings list', () => {
     ]);
   });
 
-  it('shows Roles only to a role that can change them (sc-1931)', () => {
+  it('shows no Roles, even to a role that changes members (sc-29914)', () => {
     expect(
       settingsGroups({ permissions: ['members.read', 'members.manage'] })[1]?.sections,
-    ).toEqual(['organisation', 'members', 'roles', 'signInRules']);
-    expect(settingsGroups({ permissions: ['members.read'] })[1]?.sections).not.toContain('roles');
+    ).toEqual(['organisation', 'members', 'signInRules']);
+  });
+
+  it('puts Plan straight after Organisation for an Owner, and Data and control last (sc-3948)', () => {
+    const owner = {
+      permissions: ['members.read', 'organisation.manage', 'billing.read', 'billing.manage'],
+    };
+
+    expect(settingsListRows(owner)).toEqual([
+      { heading: 'yourAccount', rows: ['security', 'notifications', 'personalisation'] },
+      {
+        heading: 'organisationHeading',
+        rows: ['organisation', 'plan', 'members', 'signInRules', 'dataAndControl'],
+      },
+    ]);
+  });
+
+  it('lists Plan for a role that reads billing and manages nothing else (sc-3948)', () => {
+    expect(settingsListRows({ permissions: ['billing.read'] })[1]?.rows).toEqual([
+      'organisation',
+      'plan',
+      'signInRules',
+    ]);
+  });
+
+  it('lists neither Plan nor Data and control for a Member (sc-3948)', () => {
+    expect(settingsListRows({ permissions: ['events.read'] })[1]?.rows).toEqual([
+      'organisation',
+      'signInRules',
+    ]);
   });
 
   it('leaves the Organisation rows out while the account is in no organisation', () => {
     expect(settingsGroups(null)).toEqual([
-      { heading: 'yourAccount', sections: ['account', 'security', 'notifications'] },
+      {
+        heading: 'yourAccount',
+        sections: ['account', 'security', 'notifications', 'personalisation'],
+      },
     ]);
   });
 
   it('opens the Organisation page under Settings', () => {
     expect(SECTION_HREF.organisation).toBe('/settings/organisation');
     expect(destinationOf(SECTION_HREF.organisation)).toBe('settings');
-  });
-
-  it('opens Roles under Settings (sc-1931)', () => {
-    expect(SECTION_HREF.roles).toBe('/settings/roles');
-    expect(destinationOf(SECTION_HREF.roles)).toBe('settings');
   });
 
   it('opens Members under Settings (sc-3404)', () => {
@@ -151,53 +207,140 @@ describe('Events titles itself once, in the frame header (sc-17559)', () => {
   it('leaves no head row on a tablet on its side when there is nothing to put in it', () => {
     const split = source(join(SRC, 'components', 'ListAndPage.tsx'));
 
-    expect(split).toMatch(/\{landscape && \(heading \|\| besideHeading\) && \(/u);
+    expect(split).toMatch(/\{headingAbove && \(heading \|\| besideHeading\) && \(/u);
   });
 });
 
 describe("A phone's event page keeps its name out of the header (sc-22871)", () => {
   it('titles the header Events with an event open, and the name is the heading on the card', () => {
     const events = source(join(SRC, 'components', 'EventsScreen.tsx'));
-    const page = source(join(SRC, 'components', 'Events.tsx'));
+    const card = source(join(SRC, 'components', 'EventCard.tsx'));
 
-    expect(events).toMatch(/<AppFrame\s+current="events"\s+title=\{t\('eventsScreen\.title'\)\}/u);
-    expect(page).toMatch(/accessibilityRole="header">\s*\{event\.name\}/u);
+    expect(events).toMatch(
+      /<AppFrame\s+current="events"\s+top="scrolls"\s+title=\{t\('eventsScreen\.title'\)\}/u,
+    );
+    expect(card).toMatch(
+      /<CardSays ref=\{nameRef\} text=\{event\.name\} heading=\{onOpen == null\} \/>/u,
+    );
   });
 });
 
-describe('The bell titles itself once, in the frame header (sc-3980)', () => {
-  it('gives the feed no heading of its own on any layout', () => {
-    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+describe('A screen whose top scrolls places it, and the band is gone (sc-39471)', () => {
+  const tsx = (dir: string): string[] =>
+    readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.tsx') && !path.includes('.test.'))
+      .map((path) => join(dir, path));
+  const scrolling = [...tsx(APP), ...tsx(join(SRC, 'components'))].filter((path) =>
+    /top=(?:"scrolls"|\{[^}]*'scrolls')/u.test(source(path)),
+  );
 
-    expect(feed).not.toMatch(/notifications\.heading/u);
+  it('finds the screens it guards', () => {
+    expect(scrolling.length).toBeGreaterThanOrEqual(8);
   });
 
-  it('moves focus after the push ask to the frame title, which is a header', () => {
+  it.each(scrolling)('%s renders its top, directly or through the list that places it', (path) => {
+    expect(source(path)).toMatch(/<(?:FrameTop|ListAndPage|SettingsList)\b/u);
+  });
+
+  it('has the list and the Settings column place the top', () => {
+    expect(source(join(SRC, 'components', 'ListAndPage.tsx'))).toMatch(/<FrameTop\b/u);
+    expect(source(join(SRC, 'components', 'SettingsList.tsx'))).toMatch(/<FrameTop\b/u);
+  });
+
+  it('leaves the body its foot room while a paused or overdue screen stands in for the list', () => {
+    expect(source(join(SRC, 'components', 'AppFrame.tsx'))).toMatch(
+      /const underTabs =\s*\(\(floatingTabs && listUnderTabs\) \|\| \(eventTabs && inEvent\?\.underTabs === true\)\) &&\s*standIn == null\s*\?/u,
+    );
+  });
+
+  it('draws no band behind the frame', () => {
+    expect(source(join(SRC, 'components', 'AppFrame.tsx'))).not.toMatch(/colorHeader/u);
+  });
+});
+
+describe('The bell titles itself once (sc-3980)', () => {
+  it("gives the feed no heading of its own: the B frame titles it, or main's frame on a phone on its side", () => {
     const screen = source(join(APP, 'notifications.tsx'));
     const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+    const parts = source(join(SRC, 'components', 'BellParts.tsx'));
 
+    expect(feed).not.toMatch(/notifications\.heading/u);
+    expect(parts.match(/t\('notifications\.heading'\)/gu)).toHaveLength(2);
     expect(screen).toMatch(/title=\{t\('notifications\.heading'\)\}\s*titleRef=\{title\}/u);
-    expect(screen).toMatch(/<NotificationsFeed heading=\{title\} onOffline=\{setOffline\} \/>/u);
-    expect(feed).toMatch(/moveScreenReaderFocus\(heading\.current\)/u);
+    expect(screen).toMatch(/kind: 'framed', heading: title, onOffline: setOffline/u);
+  });
+
+  it('spends the push ask on its answer alone, and reads it again on each opening (sc-110164)', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed.match(/markPushAsked\(\)/gu)).toHaveLength(1);
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);\s*await markPushAsked\(\);\s*if \(turnOn\) await turnOnAppPush\(\)/u,
+    );
+    expect(feed).toMatch(
+      /if \(!opened\) return undefined;[\s\S]{0,80}void pushAskDue\(\)[\s\S]{0,240}\}, \[opened\]\);/u,
+    );
+  });
+
+  it('moves focus after the push ask to the title, which is a header', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{[\s\S]*?moveScreenReaderFocus\(heading\.current\)/u,
+    );
   });
 });
 
-describe('The bell in [fd] (sc-23233)', () => {
+describe('The bell in the B frame (sc-83081)', () => {
   const feed = (): string => source(join(SRC, 'components', 'NotificationsFeed.tsx'));
-  const skeleton = (): string => source(join(SRC, 'components', 'Skeleton.tsx'));
+  const parts = (): string => source(join(SRC, 'components', 'BellParts.tsx'));
 
-  it('draws Muted with the slashed bell beside the word, hidden from a screen reader', () => {
-    expect(feed()).toMatch(
-      /accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s*>\s*<BellMark [^>]*slashed[^>]*\/>\s*<\/View>\s*<Text[^>]*>\s*\{t\('notifications\.muted'\)\}/u,
+  it('opens Notifications as its own screen on a phone either way up, with the frame moved in past the side insets (sc-62023)', () => {
+    expect(source(join(APP, 'notifications.tsx'))).toMatch(
+      /if \(kind === 'phone'\)\s*return <NotificationsFeed where=\{\{ kind: 'screen', onBack: back \}\} \/>;/u,
+    );
+    expect(parts()).toMatch(/const sides = sidePadding\(tokens\.spaceXxl, insets\)/u);
+    expect(parts()).toMatch(/\[styles\.bellTop, sides\]/u);
+    expect(parts()).toMatch(/styles\.bellPage,\s*sides/u);
+  });
+
+  it('puts Back and Mark all read on one row where both fit whole, else Mark all read under the title, and no card (sc-107962)', () => {
+    const source = parts();
+
+    expect(source).toMatch(
+      /<BackPill\s+place=\{where\.back\}[\s\S]*?onPress=\{where\.onBack\}\s*\/>\s*\{!top\.under && \(\s*<>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
+    );
+    expect(source).toMatch(/<PageTitle heading[^\n]*\/>\s*\{top\.under && markAll\}/u);
+    expect(feed()).not.toMatch(/cardTop|cardFoot|radiusCardPhone/u);
+  });
+
+  it("opens a 380 popover under the bell on a tablet, its right edge in line with the bell's", () => {
+    expect(parts()).toMatch(/<AnchoredMenu[\s\S]*?width=\{380\}\s*align="end"/u);
+    expect(source(join(SRC, 'components', 'BellButton.tsx'))).toMatch(/useBellOpens\(\)/u);
+  });
+
+  it('marks each item with its category in a tinted 40 square, hidden from a screen reader', () => {
+    const source = parts();
+
+    expect(source).toMatch(
+      /<View\s+style=\{styles\.tile\}\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s*>\s*<Glyph name=\{markOf\(row\.category\)\}/u,
+    );
+    expect(source).toMatch(
+      /tile: \{\s*width: 40,\s*height: 40,[\s\S]*?backgroundColor: tokens\.colorInset,/u,
     );
   });
 
-  it('shows Mark all read that did not save on screen, read out once by the notice alone', () => {
+  it('opens Mute this event inline under the item, not in a sheet', () => {
+    expect(feed()).not.toMatch(/<Sheet\b/u);
+    expect(parts()).toMatch(
+      /\{menu && row\.more != null && <View style=\{styles\.mute\}>\{row\.more\.mute\}<\/View>\}/u,
+    );
+  });
+
+  it('shows Mark all read that did not save on screen, read out once by its line alone', () => {
     const source = feed();
 
-    expect(source).toMatch(
-      /<Notice tone="attention" mark="!" body=\{notSaved\} announce wordsInTone \/>/u,
-    );
+    expect(source).toMatch(/notice=\{notSaved\}/u);
     expect(source).toMatch(/setNotSaved\(t\(outcome\.said\)\)/u);
     expect(source.indexOf('setNotSaved(t(outcome.said))')).toBeLessThan(
       source.indexOf('setSaid({ words: t(outcome.said) })'),
@@ -213,134 +356,142 @@ describe('The bell in [fd] (sc-23233)', () => {
       /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);/u,
       /function openItem\(item: NotificationItem\): void \{\s*nextAction\(\);/u,
       /function showMore\(after: string\): void \{\s*nextAction\(\);/u,
-      /onPress=\{\(\) => \{\s*onOpened\(\);\s*setOpen\(true\);/u,
+      /onMenu=\{\(id\) => \{\s*nextAction\(\);/u,
     ]) {
       expect(source).toMatch(action);
     }
   });
 
-  it('draws the rows in one card, its top on whichever row or block is first, its foot in the footer', () => {
-    const source = feed();
+  it('draws the demo from the same parts', () => {
+    const demo = source(join(SRC, 'demo', 'messages', 'BellPlace.tsx'));
 
-    expect(source).toMatch(/opensCard=\{index === 0 && !asking\}/u);
-    expect(source).toMatch(/\[styles\.card, opensCard && styles\.cardTop\]/u);
-    expect(source).toMatch(
-      /\(asking \|\| rows\.length === 0\) && \(\s*<View style=\{\[styles\.card, styles\.cardTop\]\}>/u,
+    expect(demo).toMatch(
+      /import \{ BellBody, BellFrame, BellMute \} from '\.\.\/\.\.\/components\/BellParts\.tsx';/u,
     );
-    expect(source).toMatch(
-      /ListFooterComponent=\{\s*<View style=\{\[styles\.card, styles\.cardFoot\]\}>/u,
-    );
-    expect(source.match(/styles\.cardFoot/gu)).toHaveLength(1);
-    expect(source).toMatch(/cardTop: \{\s*paddingTop: tokens\.spaceXxs,/u);
-    expect(source).toMatch(/borderTopLeftRadius: tokens\.radiusCardPhone/u);
-    expect(source).not.toMatch(/ItemSeparatorComponent/u);
+    expect(demo).not.toMatch(/AnchoredMenu|RowList|Skeleton/u);
   });
 
-  it('keeps Mark all read and its line above the card, the push ask and the states inside it', () => {
-    const source = feed();
-    const card = source.indexOf('(asking || rows.length === 0) && (');
-
-    expect(source.indexOf("t('notifications.markAllRead')")).toBeLessThan(card);
-    expect(source.indexOf('body={notSaved}')).toBeLessThan(card);
-    for (const state of [
-      'notifications.pushAsk.title',
-      'notifications.loading',
-      'notifications.couldNotLoad',
-      'notifications.empty',
-    ]) {
-      expect(source.indexOf(state)).toBeGreaterThan(card);
-    }
-    expect(source).toMatch(/rowHeight=\{64\}\s+rows=\{3\}\s+inCard/u);
-  });
-
-  it('closes the card on Show more and Notification settings, each under a rule', () => {
-    const source = feed();
-    const foot = source.indexOf('ListFooterComponent={');
-
-    expect(source.indexOf("t('notifications.showMore')")).toBeGreaterThan(foot);
-    expect(source.indexOf("t('notifications.settings')")).toBeGreaterThan(foot);
-    expect(source).toMatch(
-      /more: \{\s*gap: tokens\.spaceSm,\s*paddingVertical: tokens\.spaceSm,\s*paddingHorizontal: tokens\.spaceXl,\s*borderTopWidth: 1,\s*borderTopColor: tokens\.colorInsetBorder,/u,
-    );
-    expect(source).toMatch(
-      /settings: \{\s*minHeight: tokens\.sizeHit,\s*justifyContent: 'center',\s*paddingHorizontal: tokens\.spaceXl,\s*borderTopWidth: 1,\s*borderTopColor: tokens\.colorInsetBorder,/u,
-    );
-    expect(source).toMatch(/accessibilityRole="link"\s+testID="notifications\.settings"/u);
-  });
-
-  it('centres the empty line under the bell', () => {
-    const source = feed();
-
-    expect(source).toMatch(
-      /<BellMark ink=\{tokens\.colorInkSecondary\} \/>\s*<\/View>\s*<Text[^>]*style=\{styles\.centred\}>\s*\{t\('notifications\.empty'\)\}/u,
-    );
-    expect(source).toMatch(
-      /empty: \{\s*alignItems: 'center',\s*gap: tokens\.spaceSm,\s*paddingVertical: tokens\.space3xl,\s*paddingHorizontal: tokens\.spaceXl,/u,
-    );
-  });
-
-  it("insets More's sheet as the app's other sheets", () => {
-    expect(feed()).toMatch(/sheet: \{ gap: tokens\.spaceLg, padding: tokens\.space3xl \}/u);
-  });
-
-  it('draws Unread in the accent, its mark 4 from the word', () => {
-    const source = feed();
-
-    expect(source).toMatch(
-      /<Text[^>]*style=\{styles\.accent\}>\s*\{t\('notifications\.unread'\)\}/u,
-    );
-    expect(source).toMatch(
-      /mark: \{ flexDirection: 'row', alignItems: 'center', gap: tokens\.spaceXxs \}/u,
-    );
-  });
-
-  it('insets a row 12 by 16 under a rule, with no gap to the next, and More 8 from the edge', () => {
-    const source = feed();
-
-    expect(source).toMatch(
-      /row: \{\s*borderTopWidth: 1,\s*borderTopColor: tokens\.colorInsetBorder,\s*\}/u,
-    );
-    expect(source).toMatch(
-      /minHeight: tokens\.sizeHit,\s*paddingVertical: tokens\.spaceLg,\s*paddingHorizontal: tokens\.spaceXl,/u,
-    );
-    expect(source).toMatch(
-      /moreButton: \{\s*marginTop: tokens\.spaceSm,\s*marginRight: tokens\.spaceSm,/u,
-    );
-    expect(source).toMatch(
-      /goneLine: \{ marginHorizontal: tokens\.spaceXl, marginBottom: tokens\.spaceLg \}/u,
-    );
-  });
-
-  it('builds the badge to the frame, at the size and place the web has', () => {
+  it('draws the bell as the demos do: a dot while anything is unread, the count in its name', () => {
     const button = source(join(SRC, 'components', 'BellButton.tsx'));
 
-    expect(button).toMatch(/const BADGE_SIDE = 18;/u);
-    expect(button).toMatch(
-      /badge: \{\s*position: 'absolute',\s*top: tokens\.spaceXxs,\s*right: tokens\.spaceXxs,\s*minWidth: BADGE_SIDE,\s*minHeight: BADGE_SIDE,\s*paddingHorizontal: tokens\.spaceXxs,[\s\S]*?justifyContent: 'center',/u,
-    );
-    expect(button).toMatch(
-      /<Text\s+size=\{tokens\.typePill\.size\}\s+weight="semibold"\s+numberOfLines=\{1\}\s+maxFontSizeMultiplier=\{BADGE_TEXT_SCALE\}/u,
+    expect(button).toMatch(/<RoundButton\s+ref=\{ref\}\s+glyph="bell"/u);
+    expect(button).toMatch(/t\('notifications\.bellUnread', \{ count: unread \}\)/u);
+    expect(button).toMatch(/dot=\{unread > 0\}/u);
+  });
+});
+
+describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)", () => {
+  it('is presented as the (sign-in) group, which renders a Stack of its own', () => {
+    expect(source(join(APP, '_layout.tsx'))).toMatch(/<Stack\.Screen\s+name="\(sign-in\)"/u);
+    expect(readdirSync(APP)).not.toContain('sign-in.tsx');
+    expect(source(join(APP, '(sign-in)', '_layout.tsx'))).toMatch(
+      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
     );
   });
 
-  it('insets the skeleton once, its rules running to the card edge and its words with its rows', () => {
-    const source = feed();
-
-    expect(source).toMatch(/<View style=\{styles\.loading\}>\s*<Skeleton[^>]*inCard\s+edgeToEdge/u);
-    expect(source).toMatch(/loading: \{ paddingVertical: tokens\.spaceSm \}/u);
-    expect(skeleton()).toMatch(/wordsInset: \{ paddingHorizontal: tokens\.spaceXl \}/u);
-    expect(skeleton()).toMatch(/row: \{[^}]*paddingHorizontal: tokens\.spaceXl,/u);
+  it('puts the demo steps sheet’s scroll view before its Stack, as sign-in does (sc-155979)', () => {
+    expect(source(join(APP, 'demo', '(steps)', '_layout.tsx'))).toMatch(
+      /<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
   });
 
-  it('starts Mark all read 12pt under the tablet Back, with no gap from the route body, and leaves the phone as it was', () => {
-    const source = feed();
+  it('puts a step’s own offstage scroll view before its page, where the sheet reads a pushed screen’s content (sc-155979)', () => {
+    expect(source(join(SRC, 'steps', 'StepScreen.tsx'))).toMatch(
+      /return \(\s*<>\s*\{\/\*[^*]*\*\/\}\s*<SheetsScrollView on=\{inSheet\} \/>\s*<View\s+ref=\{page\}\s+testID="step\.page"/u,
+    );
+  });
+});
 
-    expect(source).toMatch(/\[styles\.feed, kind !== 'phone' && styles\.feedUnderBack\]/u);
-    expect(source).toMatch(/feedUnderBack: \{ paddingTop: tokens\.spaceXxs \}/u);
-    expect(source).toMatch(/part: \{ gap: tokens\.spaceLg, paddingVertical: tokens\.spaceSm \}/u);
-    expect(source).toMatch(/feed: \{\s*paddingTop: tokens\.spaceXl,/u);
-    expect(readFileSync(join(APP, 'notifications.tsx'), 'utf8')).toMatch(
-      /body: \{ padding: 0, gap: 0 \}/u,
+describe('iPad Reset your password is pushed inside the Sign in sheet, as the demo draws it (sc-82164)', () => {
+  it('is a screen of the (sign-in) group, not a modal of its own over the sheet', () => {
+    expect(readdirSync(join(APP, '(sign-in)'))).toContain('forgot-password.tsx');
+    expect(readdirSync(APP)).not.toContain('forgot-password.tsx');
+  });
+});
+
+describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () => {
+  it('is opened only where its opener says what stays under it, wherever under app/ and src/ a push or a replace reaches it', () => {
+    const SIGN_IN = /'\/sign-in[?']|['`]\/forgot-password[?'`]|timedOutSignIn\(|signInRoute\(/u;
+    const openers = (text: string): number[] =>
+      [...text.matchAll(/router\.(?:push|replace|navigate)\(\s*(\{[^}]*\}|[^,)]+)/gu)]
+        .filter(([, to = '']) =>
+          /^\w+$/u.test(to)
+            ? new RegExp(`\\b${to}\\s*=[^;]*(?:${SIGN_IN.source})`, 'u').test(text)
+            : SIGN_IN.test(to),
+        )
+        .map(({ index }) => text.slice(0, index).split('\n').length);
+    const unsaid = (text: string): number[] =>
+      openers(text).filter(
+        (line) =>
+          !/signInOver\(/u.test(
+            text
+              .split('\n')
+              .slice(Math.max(0, line - 3), line - 1)
+              .join('\n'),
+          ),
+      );
+    const files = [APP, SRC].flatMap((root) =>
+      readdirSync(root, { recursive: true, encoding: 'utf8' })
+        .filter((path) => /\.tsx?$/u.test(path) && !/\.test\.tsx?$/u.test(path))
+        .map((path) => join(root, path)),
+    );
+    const named = (file: string): string => file.slice(join(APP, '..').length + 1);
+
+    expect(files.filter((file) => openers(source(file)).length > 0).map(named)).toEqual(
+      expect.arrayContaining(['src/components/Welcome.tsx', 'src/steps/leaveTimedOutSignIn.ts']),
+    );
+    expect(
+      files.flatMap((file) => unsaid(source(file)).map((line) => `${named(file)}:${line}`)),
+    ).toEqual([]);
+  });
+
+  it('is not read from the stack while Sign in is drawn, which expo-router hands over as it was before the push', () => {
+    expect(source(join(APP, '(sign-in)', 'sign-in.tsx'))).not.toMatch(/navigation\.canGoBack\(\)/u);
+    expect(source(join(APP, '_layout.tsx'))).toMatch(/opensOver\(route\.key\)/u);
+  });
+});
+
+describe('An area that is not built opens with its top and its name as a plain line (sc-102550)', () => {
+  const screen = source(join(SRC, 'components', 'EventScreen.tsx'));
+  const placeholder = screen.slice(
+    screen.indexOf('function PlaceholderArea('),
+    screen.indexOf('function RunViewEntry('),
+  );
+
+  it('puts no header role on the area name', () => {
+    expect(placeholder).toMatch(/t\(`eventNav\.\$\{area\}`\)/u);
+    expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
+  });
+
+  it("draws the coming card as its demo's AreaPage does, not as the settings card (QA #109421)", () => {
+    expect(placeholder).not.toMatch(/cardFrame/u);
+    expect(placeholder).toMatch(/style=\{styles\.coming\}/u);
+  });
+
+  it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
+    expect(screen).toMatch(/\.\.\.\(underAreaTitle \? AREA_UNDER_TITLE\[kind\] : null\)/u);
+    expect(screen).toMatch(
+      /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'reports'\]/u,
+    );
+    expect(placeholder).toMatch(/<View style=\{styles\.comingStack\}/u);
+    expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
+  });
+
+  it('gives an area but Overview the same gap while its event loads or has failed (sc-133431, #146501)', () => {
+    expect(screen).toMatch(
+      /underAreaTitle = comingArea \|\| \(event == null && top\.inEvent && area !== 'overview'\)/u,
+    );
+  });
+
+  it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
+    expect(screen).toMatch(
+      /AREA_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+    );
+  });
+
+  it('draws the event card inside the placeholder branch, as the area top', () => {
+    expect(screen).toMatch(
+      /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,
     );
   });
 });

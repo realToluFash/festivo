@@ -1,28 +1,34 @@
 # Change your password: keys hidden (card), Save new password tapped with the API held, then refused. Keys stay down throughout. sc-13408.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/security
 - scrollUntilVisible:
     element:
-      id: 'password.change'
+      id: 'security.password'
     timeout: 60000
     centerElement: true
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.change.current'
 - tapOn:
-    id: 'password.change'
-- extendedWaitUntil:
-    visible:
-      id: 'password.current'
-    timeout: 15000
-- tapOn:
-    id: 'password.current'
+    id: 'security.change.current'
 - inputText: 'not-my-password-at-all'
 - tapOn:
-    id: 'password.new'
+    id: 'security.change.new'
 - inputText: 'a-long-new-password-2026'
 - waitForAnimationToEnd
 - takeScreenshot: keys-up
 - assertVisible: '(?i)(shift|delete)'
-- tapOn: '{{t:passwordCard.signsOut}}'
+- tapOn:
+    text: '{{t:passwordCard.new}}'
+    above:
+      id: 'security.change.new'
 - waitForAnimationToEnd
 - takeScreenshot: keys-hidden
 - assertNotVisible: '(?i)(shift|delete)'
@@ -31,11 +37,13 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=paused
 - tapOn:
-    id: 'password.save'
+    id: 'security.change.save'
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'
-- assertVisible: '{{t:passwordCard.saving}}'
+- assertVisible:
+    id: 'security.change.cancel'
+    enabled: false
 - waitForAnimationToEnd:
     timeout: 3000
 - waitForAnimationToEnd
@@ -46,7 +54,7 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=up
 - extendedWaitUntil:
-    visible: '{{t:passwordCard.save}}'
+    visible: '{{t:passwordCard.wrongCurrent}}'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: refused

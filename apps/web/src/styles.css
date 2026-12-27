@@ -13,6 +13,7 @@
  * for the design rather than a number to invent.
  */
 
+@import url('./fonts.css');
 @import url('./tokens.css');
 @import url('./brand.css');
 
@@ -296,84 +297,39 @@ span {
 
   display: grid;
   flex: 1 0 auto;
-  grid-template-columns: var(--sizeRail) minmax(0, 1fr);
+  grid-template-columns: var(--todaySide) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
+  background: var(--colorNeutralFill);
 }
 
-/* Page 29's header band: the crumb, the bell and the language (sc-26270). */
+/* At a phone, the bell beside the bar (sc-26270); wider, each page's own top has the bell (sc-39509, sc-60699). */
 .shell-band {
   display: flex;
   align-items: center;
   gap: var(--spaceMd);
   min-height: calc(var(--sizeHit) + 2 * var(--spaceSm));
   box-sizing: border-box;
+  margin: var(--spaceMd) var(--spaceMd) 0 0;
   padding: var(--spaceSm) var(--shellInline);
   background: var(--colorHeader);
+  border: 1px solid var(--colorBorder);
   border-bottom: var(--borderHeader);
+  border-radius: var(--radiusCardLarge) var(--radiusCardLarge) 0 0;
 }
 
-.shell-crumb {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font: var(--typeBody);
-  color: var(--colorInkSecondary);
-  overflow-wrap: anywhere;
-}
-
-.shell-crumb b {
-  font-weight: 600;
-  color: var(--colorInk);
-}
-
+/* Today's desk frame (sc-30410): the sidebar stays in view on the fill while the page scrolls in its card,
+   on a layer above the page's cards and Seating's bar so the switcher's menu paints over them. */
 .shell-sidebar {
+  position: sticky;
+  top: 0;
   grid-row: 1 / span 2;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space3xl);
-  padding: var(--spaceXxl) var(--spaceLg);
-  background: var(--colorCard);
-  border-right: var(--borderCard);
+  align-self: start;
+  z-index: 9;
+  height: 100vh;
 }
 
-.shell-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceHair);
-}
-
-/* 44px on the desktop too: a laptop has a touchscreen, and a nav item is the
-   most-pressed thing on the page. */
-.shell-nav a {
-  display: flex;
-  align-items: center;
-  min-height: var(--sizeHit);
-  padding: 0 var(--spaceMd);
-  border: 1px solid transparent;
-  border-radius: var(--radiusNav);
-  color: var(--colorInk);
-  text-decoration: none;
-}
-
-.shell-nav a:hover {
-  background: var(--colorInset);
-}
-
-/* Selected is a tint with green ink, not a solid green fill: the fill is for
-   the one primary action on a screen, and a sidebar has no primary action. */
-.shell-nav a.active {
-  background: var(--colorAccentTint);
-  border-color: var(--colorAccentTintBorder);
-  color: var(--colorAccentText);
-  font-weight: 600;
-}
-
-.shell-account {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  margin-top: auto;
-  font: var(--typeSmall);
+.shell-sidebar .today-side {
+  width: auto;
 }
 
 .shell-menu-button {
@@ -388,8 +344,101 @@ span {
 /* The width is used rather than reserved: a 1200px content column on a 2560px
    monitor is the layout this product exists to avoid. */
 .shell-content {
+  margin: 0 var(--spaceMd) var(--spaceMd) 0;
   padding: var(--shellBlock) var(--shellInline);
-  max-width: 100rem;
+  border: 1px solid var(--colorBorder);
+  border-top: 0;
+  border-radius: 0 0 var(--radiusCardLarge) var(--radiusCardLarge);
+  background: var(--colorCard);
+}
+
+/* In the shell a page that borrows Settings' .desk-page never scrolls itself: the card scrolls it from 641 px and the window under that. A page that scrolled itself would clip a part opened past its rows into sideways scroll, and hold its sticky bars and panels where they sit (sc-98499). */
+.shell-content .desk-page {
+  overflow: visible;
+}
+
+/* From 641 px the sidebar is beside the page (sc-60699). */
+@media (width > 40rem) {
+  /* At a desk no page has the band (sc-39471, sc-39509): the page is one card 10 from the window's edges, and it scrolls inside the card. */
+  .shell.is-bandless {
+    grid-template-rows: 1fr;
+  }
+
+  /* Positioned, so the page's hidden live regions stay inside the card's scroll and the window never scrolls beside it (sc-157847). */
+  .shell-content.is-card {
+    position: relative;
+    box-sizing: border-box;
+    height: calc(100vh - 2 * var(--spaceMd));
+    margin: var(--spaceMd) var(--spaceMd) var(--spaceMd) 0;
+    padding: var(--space3xl) var(--space6xl) 48px;
+    overflow-y: auto;
+    border: 0;
+    border-radius: var(--radiusCardLarge);
+    box-shadow: var(--deskShadow);
+  }
+
+  /* The Calendar fills its card, as its demo does, and only its weeks or agenda scroll. */
+  .shell-content.is-card:has(.cal-page) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: var(--space3xl);
+    overflow: hidden;
+  }
+
+  .shell-content.is-card > .desk:has(> .cal-page) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .shell-content.is-card .cal-page {
+    flex: 1;
+    height: auto;
+  }
+
+  /* The card already pads the page, so a page that borrows Settings' padded .desk-page is padded once (sc-57523). */
+  .shell-content.is-card .desk-page {
+    padding: 0;
+  }
+
+  /* Seating and Messages fill their card edge to edge, as their demos' desk-main does (sc-58064, sc-3942): the room is the card's, not a band inside it. */
+  .shell-content.is-card:has(> :is(.st, .ev-msgs)) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .shell-content.is-card > .st .st-main {
+    min-height: 0;
+  }
+
+  .shell-content.is-card > .ev-msgs {
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* What the shell puts above Seating or Messages keeps the card's padding the room gave up. */
+  .shell-content.is-card:has(> :is(.st, .ev-msgs)) > :not(.st, .ev-msgs) {
+    flex-shrink: 0;
+    margin-inline: var(--space6xl);
+  }
+
+  /* The offline band's wrapper stays in the page while online, holding only its hidden announcer: it takes no room, so the first notice after it does. */
+  .shell-content.is-card:has(> :is(.st, .ev-msgs))
+    > :not(.st, .ev-msgs):first-child:not(:has(> .visually-hidden:only-child)),
+  .shell-content.is-card:has(> :is(.st, .ev-msgs))
+    > :first-child:has(> .visually-hidden:only-child)
+    + :not(.st, .ev-msgs) {
+    margin-top: var(--space3xl);
+  }
+}
+
+.shell-sidebar :is(a, button):focus-visible {
+  outline: none;
+  box-shadow: var(--swRing);
 }
 
 .brand {
@@ -734,43 +783,13 @@ span {
 /* Honoured rather than ignored: a spinner is decoration, and somebody who has
    asked for less motion should not get it anyway. */
 @media (prefers-reduced-motion: reduce) {
-  .pending-spinner {
+  .pending-spinner,
+  .colours-spin {
     animation: none;
   }
 }
 
-/* ── Narrower than a tablet ───────────────────────────────────────────────────
- *
- * Only the surfaces that exist at this width: billing, account and
- * organisation settings, the guest pages and the public pages. Event
- * management is not responsive down to a phone — it is in the app, and a
- * narrow browser reaching for it gets the handoff rather than a cramped table.
- */
-
 @media (width <= 60rem) {
-  /* One column filling the window would share the spare height with the sidebar. */
-  .shell {
-    --shellBlock: var(--spaceXl);
-    --shellInline: var(--spaceXl);
-
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-  }
-
-  .shell-sidebar {
-    grid-row: auto;
-    border-right: 0;
-    border-bottom: var(--borderCard);
-  }
-
-  .shell-nav {
-    flex-flow: row wrap;
-  }
-
-  .shell-account {
-    margin-top: 0;
-  }
-
   .public-header {
     padding: var(--spaceXl);
   }
@@ -779,10 +798,39 @@ span {
 /* ── A phone: one bar, its links behind Menu (sc-13413) ───────────────────── */
 
 @media (width <= 40rem) {
-  /* The bar keeps the bell at its end; the crumb and the language go (the picker is in Menu's sheet). */
+  /* The bar keeps the bell at its end (the language picker is in Menu's sheet). */
   .shell {
+    --shellBlock: var(--spaceXl);
+    --shellInline: var(--spaceXl);
+
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto 1fr;
+  }
+
+  .shell-sidebar {
+    position: static;
+    grid-row: auto;
+    height: auto;
+    border-bottom: var(--borderCard);
+  }
+
+  .shell-sidebar .today-places {
+    flex-flow: row wrap;
+  }
+
+  .shell-sidebar .today-place {
+    width: auto;
+  }
+
+  .shell-sidebar :is(.today-side-gap, .today-side-events) {
+    display: none;
+  }
+
+  .shell-band,
+  .shell-content {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
   }
 
   .shell-band {
@@ -791,36 +839,34 @@ span {
     border-bottom: var(--borderCard);
   }
 
-  .shell-crumb,
-  .shell-band .language-pill {
-    display: none;
-  }
-
   .shell-content {
     grid-column: 1 / -1;
   }
 
-  .shell-sidebar {
+  .shell-sidebar .today-side {
     flex-direction: row;
+    height: auto;
     align-items: center;
     gap: var(--spaceMd);
     padding: var(--spaceSm) var(--spaceLg);
+    background: var(--colorCard);
   }
 
-  .shell-sidebar .brand,
+  .shell-sidebar .today-logo,
+  .shell-sidebar .today-side > .today-places,
   .shell-links {
     display: none;
   }
 
   /* An account in no organisation has no switcher, so the bar says whose it is instead. */
-  .shell-sidebar:not(:has(.org-switcher)) .brand {
+  .shell-sidebar .today-side:not(:has(.org-switcher)) .today-logo {
     display: flex;
     flex: 1;
   }
 
   .shell-sidebar .org-switcher {
     flex: 1;
-    min-width: 0;
+    min-width: var(--sizeHit);
   }
 
   .shell-menu-button {
@@ -838,11 +884,68 @@ span {
     font: var(--typeButton);
     cursor: pointer;
   }
+
+  /* Where the sparkle alone still leaves the name short, Menu keeps its icon alone, still named Menu; then the switcher drops its up-down mark (sc-169519). */
+  .shell-sidebar.is-menu-icon .shell-menu-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .shell-sidebar.is-menu-icon .shell-menu-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .shell-sidebar.is-markless .sw-opener > svg {
+    display: none;
+  }
 }
 
 .shell-menu-button svg {
   width: 16px;
   height: 16px;
+}
+
+/* Today, Events, Calendar and Enquiries (sc-42749) fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
+@media (width <= 40rem) {
+  .shell.fits-phone .shell-sidebar {
+    grid-column: 1 / -1;
+  }
+
+  .shell.fits-phone .shell-content {
+    padding: var(--spaceXl) var(--spaceLg) var(--space3xl);
+  }
+
+  /* Calendar keeps the window's height, so its weeks scroll inside the page and the month's name follows them. */
+  .shell.fits-phone:has(.cal-page) {
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .shell.fits-phone .shell-content:has(.cal-page) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .shell.fits-phone .shell-content > .desk:has(> .cal-page) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .shell.fits-phone .shell-content .cal-page {
+    flex: 1;
+    height: auto;
+    padding-bottom: var(--spaceLg);
+  }
 }
 
 .shell-menu {
@@ -864,21 +967,8 @@ span {
   min-height: var(--sizeHit);
 }
 
-.shell-menu .shell-nav {
-  flex-direction: column;
-}
-
-.shell-menu .shell-nav a {
-  min-height: var(--sizeHitPhonePrimary);
-  font-size: 16px;
-}
-
 .shell-menu:focus {
   outline: none;
-}
-
-.shell-menu .shell-account {
-  margin-top: 0;
 }
 
 /* ── Sign in ──────────────────────────────────────────────────────────────── */
@@ -909,8 +999,10 @@ span {
 .button.auth-new-button {
   --buttonHit: var(--sizeControlDense);
 
+  flex: none;
   padding-block: 0;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .auth-footer {
@@ -925,6 +1017,44 @@ span {
   color: var(--colorInkSecondary);
 }
 
+.auth-footer-links {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+}
+
+.link-button.auth-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+/* The copyright on its own line, then the policy links and the language, each 44 high for a thumb (sc-150305). */
+@media (width <= 40rem) {
+  .auth-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spaceXxs);
+    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  }
+
+  .auth-footer-links {
+    flex-wrap: wrap;
+    gap: 0 var(--spaceXl);
+  }
+
+  .link-button.auth-footer-link,
+  .auth-footer .language-menu-button {
+    min-height: var(--sizeHit);
+  }
+
+  .auth-footer .language-menu {
+    margin-left: auto;
+  }
+}
+
 .back-control {
   display: inline-flex;
   align-items: center;
@@ -933,8 +1063,7 @@ span {
   text-decoration: none;
 }
 
-.auth-header .brand,
-.auth-header .auth-back {
+.auth-header .brand {
   margin-right: auto;
 }
 
@@ -1143,6 +1272,15 @@ span {
   margin: 0;
 }
 
+.phone-carry-on {
+  align-self: flex-start;
+}
+
+/* The line stays in the page, so what is put in it is read out. */
+.code-refused:not(:empty) {
+  margin-top: var(--spaceSm);
+}
+
 .button-primary:disabled,
 .button-primary[data-off] {
   background: var(--colorBorder);
@@ -1261,14 +1399,80 @@ span {
   flex: 1;
   align-items: baseline;
   gap: var(--spaceSm);
-  font: var(--typeBody);
-  font-weight: 500;
+  font: var(--typeBodyStrong);
   color: var(--colorInk);
 }
 
 .language-menu-english {
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
+}
+
+/* ── Settings at a desk (sc-30190) ────────────────────────────────────────── */
+
+/* The list and the page run to the content card's edges, the list's line from top to bottom, as Web-Settings draws them. */
+.settings-desk {
+  display: flex;
+  margin: 0 calc(-1 * var(--shellInline)) calc(-1 * var(--shellBlock));
+}
+
+.shell-content > .settings-desk:first-child {
+  margin-top: calc(-1 * var(--shellBlock));
+}
+
+.settings-desk-page {
+  flex: 1;
+  min-width: 0;
+  padding: var(--shellBlock) var(--shellInline);
+}
+
+@media (width > 60rem) {
+  /* Settings fills the card: the list stays put and only the open page scrolls. */
+  .shell-content.is-card:has(> .settings-desk) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .shell-content.is-card > .settings-desk {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+  }
+
+  .shell-content.is-card .settings-desk-page {
+    padding: var(--space3xl) var(--space6xl) 48px;
+    overflow-y: auto;
+  }
+}
+
+/* At a phone the page's gutter is the frame's own, so a desk page inside Settings adds none (sc-91831). */
+@media (width <= 40rem) {
+  .settings-desk-page .desk > .desk-page {
+    padding-inline: 0;
+  }
+}
+
+/* The reading column stops at 680, so a wider window leaves the room at the right. A column cap leaves out .dialog, .dialog-scrim and a page's layers, which are fixed to the window. */
+.settings-desk
+  .settings-desk-page
+  > :not(.desk-layers)
+  > :not(.account-header, .toast, .dialog, .dialog-scrim) {
+  max-width: 42.5rem;
+}
+
+@media (width <= 60rem) {
+  .settings-desk {
+    flex-direction: column;
+  }
+
+  .settings-desk .desk-list {
+    width: auto;
+    padding-bottom: var(--spaceLg);
+    border-right: 0;
+    border-bottom: 1px solid var(--colorBorder);
+  }
 }
 
 /* ── Your account ─────────────────────────────────────────────────────────── */
@@ -1279,7 +1483,7 @@ span {
   gap: var(--spaceXxl);
 }
 
-.account > :not(.account-header) {
+.account > :not(.account-header, .dialog, .dialog-scrim) {
   max-width: 47.5rem;
 }
 
@@ -1302,32 +1506,8 @@ span {
     border-bottom: var(--borderHeader);
   }
 
-  .shell-content > .account:first-child > .account-header {
+  .settings-desk-page > .account:first-child > .account-header {
     margin-top: calc(-1 * var(--shellBlock));
-  }
-
-  .account-header .account-sections {
-    flex-wrap: nowrap;
-    align-self: flex-start;
-    gap: var(--spaceHair);
-    min-width: 26.25rem;
-    padding: var(--spaceXxs);
-    border-radius: var(--radiusPill);
-    background: var(--colorHeaderTrack);
-  }
-
-  .account-header .account-section {
-    flex: 1;
-    justify-content: center;
-    border: 0;
-    white-space: nowrap;
-  }
-
-  .account-header .account-section[aria-current='page'] {
-    border: 0;
-    background: var(--colorCard);
-    box-shadow: var(--shadowCard);
-    color: var(--colorInk);
   }
 }
 
@@ -1646,30 +1826,6 @@ span {
   color: var(--colorInkSecondary);
 }
 
-.request-state {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceSm);
-  margin: 0;
-  font: var(--typeButton);
-}
-
-.request-state-attention {
-  color: var(--colorAttentionText);
-}
-
-.request-state-done {
-  color: var(--colorAccentText);
-}
-
-.request-state-broken {
-  color: var(--colorBrokenText);
-}
-
-.request-state-ended {
-  color: var(--colorInkSecondary);
-}
-
 .mark-ended {
   border: var(--borderMark) var(--colorInkSecondary);
   color: var(--colorInkSecondary);
@@ -1677,32 +1833,6 @@ span {
 
 .button-danger {
   color: var(--colorInk);
-}
-
-.request-card-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  padding-bottom: var(--spaceMd);
-  border-bottom: var(--borderInset);
-}
-
-.request {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
-}
-
-.request h3 {
-  margin: 0;
-}
-
-.request-card-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
-  padding-top: var(--spaceMd);
-  border-top: var(--borderInset);
 }
 
 /* ── A code from an email ─────────────────────────────────────────────────── */
@@ -2004,21 +2134,6 @@ span {
   position: relative;
 }
 
-.org-switcher-button {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceMd);
-  width: 100%;
-  min-height: var(--sizeHitPhonePrimary);
-  padding: var(--spaceXxs) var(--spaceMd) var(--spaceXxs) var(--spaceXs);
-  border: var(--borderControl);
-  border-radius: var(--radiusRow);
-  background: var(--colorCard);
-  color: var(--colorInk);
-  text-align: left;
-  cursor: pointer;
-}
-
 .org-tile {
   display: flex;
   flex: none;
@@ -2054,113 +2169,6 @@ span {
 .org-role {
   font: var(--typeMeta);
   color: var(--colorInkSecondary);
-}
-
-.org-switcher-chevron {
-  flex: none;
-  fill: none;
-  stroke: var(--colorInkSecondary);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.org-switcher-menu {
-  position: absolute;
-  top: calc(100% + var(--spaceSm));
-  left: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  width: max(100%, 22rem);
-  max-width: calc(100vw - 2 * var(--spaceLg));
-  padding: var(--spaceSm) 0;
-  background: var(--colorCard);
-  border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
-  box-shadow: var(--shadowDialog);
-  animation: rise-in var(--motionBase) var(--motionEase);
-}
-
-.org-switcher-menu ul {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.org-switcher-heading {
-  margin: 0;
-  padding: var(--spaceMd) var(--spaceXl) var(--spaceXs);
-  font: var(--typeLabel);
-  letter-spacing: var(--typeLabelTracking);
-  text-transform: uppercase;
-  color: var(--colorInkSecondary);
-}
-
-.org-switcher-option {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceLg);
-  width: 100%;
-  min-height: var(--sizeListRow);
-  padding: var(--spaceXs) var(--spaceXl);
-  border: 0;
-  background: var(--colorCard);
-  color: var(--colorInk);
-  text-align: left;
-  cursor: pointer;
-}
-
-.org-switcher-option:hover,
-.org-switcher-option-current {
-  background: var(--colorInset);
-}
-
-/* The current row differs in fill and in weight, never by colour alone (1.4.1). */
-.org-switcher-option:not(.org-switcher-option-current) .org-name {
-  font-weight: 500;
-}
-
-.org-switcher-current {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--spaceXs);
-  font: var(--typeButton);
-  color: var(--colorAccentText);
-}
-
-.org-switcher-waiting {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceXs);
-  margin-top: var(--spaceHair);
-  font: var(--typeMeta);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.org-switcher-ring {
-  flex: none;
-  width: var(--spaceMd);
-  height: var(--spaceMd);
-  box-sizing: border-box;
-  border: 2px solid var(--colorInkSecondary);
-  border-radius: var(--radiusPill);
-}
-
-.org-switcher-invitations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  min-width: 0;
-  margin: var(--spaceXs) var(--spaceXl) var(--spaceSm);
-}
-
-.org-switcher-invitations .org-switcher-heading {
-  padding: var(--spaceXs) 0 0;
 }
 
 .org-tile-invited {
@@ -2280,99 +2288,6 @@ span {
 .profile-invitations-intro {
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
-}
-
-.or-rule {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceLg);
-  min-width: 0;
-  margin: 0;
-  font: var(--typeButton);
-  color: var(--markInfoInk);
-}
-
-.or-rule::before,
-.or-rule::after {
-  flex: 1;
-  height: 1px;
-  background: var(--colorInsetBorder);
-  content: '';
-}
-
-.no-organisation-invitations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-}
-
-.no-organisation-start {
-  padding-top: var(--spaceMd);
-  border-top: var(--borderDivider);
-}
-
-.no-organisation-start .field,
-.no-organisation-start .notice {
-  max-width: 27.5rem;
-}
-
-.no-organisation-start .button {
-  align-self: flex-start;
-}
-
-.no-organisation-footnote {
-  justify-content: space-between;
-}
-
-.no-organisation .no-organisation-heading {
-  margin-top: var(--spaceXs);
-  font: var(--typeLabel);
-  letter-spacing: var(--typeLabelTracking);
-  text-transform: uppercase;
-  color: var(--colorInkSecondary);
-}
-
-.org-switcher-note {
-  margin: 0;
-  padding: var(--spaceSm) var(--spaceXl) var(--spaceXs);
-  border-top: var(--borderInset);
-  font: var(--typeSmall);
-  color: var(--colorInkSecondary);
-}
-
-.org-switcher-create {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceLg);
-  width: 100%;
-  min-height: var(--sizeHitPhonePrimary);
-  margin-top: var(--spaceXs);
-  padding: var(--spaceXs) var(--spaceXl);
-  border: 0;
-  border-top: var(--borderInset);
-  background: var(--colorCard);
-  color: var(--colorAccentText);
-  font: var(--typeButton);
-  text-align: left;
-  cursor: pointer;
-}
-
-.org-switcher-create:hover {
-  background: var(--colorInset);
-}
-
-.org-tile-create {
-  box-sizing: border-box;
-  border: var(--borderMark) var(--colorAccentTintBorder);
-  border-style: dashed;
-  background: var(--colorCard);
-}
-
-.org-tile-create svg {
-  fill: none;
-  stroke: var(--colorAccentText);
-  stroke-width: 2.2;
-  stroke-linecap: round;
 }
 
 /* A dialog over the whole shell: centred on a desk, a sheet at phone width. */
@@ -2521,7 +2436,6 @@ span {
 
 @media (prefers-reduced-motion: reduce) {
   .dialog,
-  .org-switcher-menu,
   #content[data-enter] {
     animation-name: fade-in;
     animation-duration: var(--motionBase);
@@ -2554,53 +2468,26 @@ span {
 
 /* ── The sign-in rule notices and the overdue card (sc-23252) ─────────────── */
 
-.shell-content > .notice-rule:has(+ :not(.notice)) {
+.shell-content > .rn-box:has(+ :not(.rn-box)) {
   margin-bottom: var(--space3xl);
 }
 
-.notice-rule .notice-body {
-  flex: 1;
-  min-width: 0;
-  gap: var(--spaceSm);
+[data-notice-landing],
+[data-control-landing] {
+  scroll-margin-block: var(--spaceLg);
 }
 
-.notice-words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  max-width: 47.5rem;
-  border-radius: var(--radiusCheckbox);
-  font: var(--typeBody);
+/* A heading opening a page scrolls to rests where a notice does, its ring clear of the edge (sc-126196). */
+[data-arrival-landing] {
+  scroll-margin-block: var(--spaceLg);
 }
 
-/* A click on Close rings where focus lands as a key does. A click on the words themselves does not. */
+/* A click on Close rings where focus lands as a key does. A click on the words themselves does not.
+   Important, because a page heading's own :focus { outline: none } would otherwise hide it (sc-74701);
+   a scope whose ring is another colour sets --noticeRing. */
 [data-notice-landing]:focus {
-  outline: 2px solid var(--colorAccent);
-  outline-offset: 2px;
-}
-
-.notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceXxs) var(--spaceSm);
-}
-
-.notice-actions .button {
-  padding: var(--spaceMd) var(--spaceXl);
-  overflow-wrap: anywhere;
-}
-
-.notice-text-action {
-  max-width: 100%;
-  padding: var(--spaceMd) var(--spaceLg);
-  border-radius: var(--radiusPill);
-  line-height: 1.3;
-  text-align: start;
-}
-
-.notice-text-action:hover {
-  background: var(--colorInsetBorder);
+  outline: 2px solid var(--noticeRing, var(--colorAccent)) !important;
+  outline-offset: 2px !important;
 }
 
 .two-factor-overdue {
@@ -2642,7 +2529,7 @@ span {
 }
 
 @media (width <= 40rem) {
-  .shell-content > .notice-rule:has(+ :not(.notice)) {
+  .shell-content > .rn-box:has(+ :not(.rn-box)) {
     margin-bottom: var(--spaceXl);
   }
 
@@ -3157,7 +3044,7 @@ span {
 }
 
 .no-organisation-main {
-  padding: var(--space6xl) var(--spaceXl);
+  padding: 0 var(--spaceXl);
 }
 
 .no-organisation-account {
@@ -3168,14 +3055,9 @@ span {
   margin: 0 auto;
 }
 
-.no-organisation {
-  max-width: 35rem;
-  margin: 0 auto;
-}
-
-.no-organisation h1,
-.no-organisation p {
-  margin: 0;
+/* The Settings list takes its 272 beside the account page, which keeps the width it had alone. */
+.no-organisation-account:has(> .settings-desk) {
+  max-width: calc(47.5rem + 2 * var(--space5xl) + 17rem);
 }
 
 /* ── A phone number: its country code, then the number ───────────────────── */
@@ -3408,33 +3290,7 @@ span {
   }
 }
 
-/* ── Your account's sections, and the time zone (sc-868) ─────────────────── */
-
-.account-sections {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm);
-}
-
-.account-section {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--sizeHit);
-  padding: 0 var(--spaceLg);
-  border: var(--borderSelected);
-  border-color: transparent;
-  border-radius: var(--radiusPill);
-  color: var(--colorInkSecondary);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-/* [fd]'s selected row: the accent edge and tint, never a dark pill (sc-23172). */
-.account-section[aria-current='page'] {
-  border: var(--borderSelected);
-  background: var(--colorRowSelected);
-  color: var(--colorAccentText);
-}
+/* ── The time zone (sc-868) ─────────────────────────────────────────────────── */
 
 .current-value {
   display: flex;
@@ -3484,8 +3340,7 @@ span {
   text-align: right;
 }
 
-.tz-option-active,
-.tz-option:hover {
+.tz-option-active {
   background: var(--colorInset);
 }
 
@@ -3622,6 +3477,15 @@ span {
   }
 }
 
+.actions-pair.is-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.actions-pair.is-stacked {
+  flex-direction: column;
+}
+
 /* ── An invitation to join ────────────────────────────────────────────────── */
 
 .join-org {
@@ -3647,42 +3511,7 @@ span {
 
 /* ── Settings > Members ───────────────────────────────────────────────────── */
 
-.members {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceLg);
-}
-
-.members-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  align-items: flex-start;
-}
-
-@media (width > 40rem) {
-  .members-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--spaceLg);
-    align-items: center;
-  }
-
-  .members-head > .button {
-    grid-area: 1 / 2 / span 2;
-  }
-}
-
-.members-head h1,
-.members h1 {
-  margin: 0;
-}
-
-.members-back {
-  align-self: flex-start;
-}
-
-/* The banner while an organisation has no active Owner (sc-6640): wraps rather than truncates at every width. */
+/* Who is becoming the owner, on the paused screen (sc-6640): wraps rather than truncates at every width. */
 .owner-claim {
   display: flex;
   flex-direction: column;
@@ -3701,48 +3530,12 @@ span {
   gap: var(--spaceSm);
 }
 
-.owner-claim-skeleton {
-  min-height: calc(var(--sizeHit) * 2);
-  background: var(--colorInset);
-}
-
 .mark-waiting {
   border: var(--borderMark) var(--colorInkSecondary);
   color: var(--colorInkSecondary);
 }
 
-.owner-claim-record {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  margin: 0;
-  padding: var(--spaceLg);
-  background: var(--colorInset);
-  border: var(--borderInset);
-  border-radius: var(--radiusInset);
-}
-
-.owner-claim-record-row dt {
-  color: var(--colorInkSecondary);
-}
-
-.owner-claim-record-row dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceSm);
-  margin: 0;
-}
-
-.owner-claim-record-row code {
-  flex: 1;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
-  word-break: break-all;
-}
-
-/* Withdraw your claim? (sc-8204): the scrim is not a way out, and the sheet stacks its buttons. */
+/* The scrim is not a way out. */
 .dialog-scrim[aria-hidden='true'] {
   cursor: default;
 }
@@ -3758,22 +3551,6 @@ span {
   background: transparent;
   color: var(--colorInkSecondary);
   cursor: pointer;
-}
-
-.owner-claim-withdraw .dialog-actions {
-  justify-content: flex-start;
-}
-
-@media (width <= 40rem) {
-  .owner-claim-withdraw {
-    border-radius: var(--radiusSheet) var(--radiusSheet) 0 0;
-  }
-}
-
-.members-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm);
 }
 
 .chip {
@@ -3817,60 +3594,9 @@ button.members-row {
   cursor: pointer;
 }
 
-.members-row-text,
-.members-role-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  min-width: 0;
-}
-
 .members-row-name {
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.members-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceXs) var(--spaceSm);
-}
-
-/* The desktop board's status column: the chip leaves the line under the name for a column of its own. */
-@media (width > 40rem) {
-  .members-list .members-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 15rem auto;
-    column-gap: var(--spaceMd);
-  }
-
-  .members-list .members-row-text,
-  .members-list .members-row-meta {
-    display: contents;
-  }
-
-  .members-list .members-row-name {
-    grid-area: 1 / 2;
-  }
-
-  .members-list .members-row-meta > .muted {
-    grid-area: 2 / 2;
-  }
-
-  .members-list .status-chip {
-    grid-area: 1 / 3 / span 2;
-    justify-self: start;
-  }
-
-  .members-list .person-tile {
-    grid-area: 1 / 1 / span 2;
-  }
-
-  .members-list .members-row > [aria-hidden='true']:last-child {
-    grid-area: 1 / 4 / span 2;
-  }
 }
 
 /* A person's initials: the neutral tile, as the green one is the organisation's alone (sc-23172). */
@@ -3885,44 +3611,6 @@ button.members-row {
   background: var(--colorNeutralFill);
   color: var(--colorInkSecondary);
   font: var(--typeButton);
-}
-
-.members-empty,
-.members-invitation {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
-  align-items: flex-start;
-  padding: var(--spaceSm) 0;
-}
-
-.members-invitation-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceMd);
-  align-items: center;
-}
-
-.members-person {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceMd);
-}
-
-.members-history {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.members-history li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--spaceXs) var(--spaceMd);
 }
 
 .members-roles {
@@ -3941,18 +3629,6 @@ button.members-row {
   min-height: var(--sizeHit);
   padding: var(--spaceSm) 0;
   cursor: pointer;
-}
-
-.members-request,
-.members-answer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  padding: var(--spaceSm) 0;
-}
-
-.members-answer h3 {
-  margin: 0;
 }
 
 /* ── Settings > Sign-in rules (sc-69): the rules beside what saving does ─── */
@@ -4243,52 +3919,6 @@ button.members-row {
   min-width: 0;
 }
 
-.org-switcher-offer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceMd);
-  min-width: 0;
-  margin: var(--spaceXs) var(--spaceXl) var(--spaceSm);
-  padding: var(--spaceLg) var(--spaceXl);
-  border: var(--borderInset);
-  border-radius: var(--radiusInset);
-  background: var(--colorInset);
-}
-
-.org-switcher-offer p {
-  margin: 0;
-}
-
-.org-switcher-offer-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceHair);
-  font: var(--typeSmall);
-  color: var(--colorInkSecondary);
-}
-
-.org-switcher-offer-title {
-  font: var(--typeRowTitle);
-  color: var(--colorInk);
-}
-
-.org-switcher-offer-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm);
-}
-
-.org-switcher-offer-asked {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceSm);
-  font: var(--typeSmall);
-}
-
-.org-switcher-offer-asked .org-switcher-ring {
-  border-color: var(--colorAttention);
-}
-
 /* ── Events: the list, a new event and an event's page (sc-1486) ────────── */
 
 .events,
@@ -4301,59 +3931,14 @@ button.members-row {
 }
 
 .event-form-page {
-  max-width: 47.5rem;
-}
-
-.event-page {
   max-width: 72rem;
 }
 
-.events-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spaceMd);
-}
-
-.events-head h1,
 .event-form-page h1,
 .event-page h1,
 .event-form h2,
-.event-page h2,
-.events-first-run h2 {
+.event-page h2 {
   margin: 0;
-}
-
-.events-title {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  min-width: 0;
-}
-
-.events-summary {
-  margin: 0;
-  color: var(--colorInkSecondary);
-  font: var(--typeBodyPhone);
-}
-
-.events-type-place {
-  color: var(--colorInkSecondary);
-  overflow-wrap: anywhere;
-}
-
-.events-home,
-.events-tabs,
-.events-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space3xl);
-  min-width: 0;
-}
-
-.events-panel {
-  gap: 0;
 }
 
 /* A placeholder keeps the figure's height, so a row of tiles stays level (sc-22103). */
@@ -4407,287 +3992,9 @@ button.members-row {
   text-transform: uppercase;
 }
 
-.events-tile-number {
-  font: var(--typeNumberTile);
-  letter-spacing: var(--typeNumberTileTracking);
-  font-variant-numeric: tabular-nums;
-}
-
 .events-tile .placeholder-soon {
   font-size: 15px;
   line-height: 30px;
-}
-
-.events-now-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXl);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.events-now-card {
-  display: flex;
-  flex-direction: column;
-  border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
-  background: var(--colorCard);
-  box-shadow: var(--shadowRaised);
-  color: var(--colorInk);
-  text-decoration: none;
-}
-
-.events-now-card:hover {
-  border-color: var(--colorControlBorder);
-}
-
-.events-now-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space5xl);
-  padding: var(--spaceXxl) var(--space3xl);
-}
-
-.events-now-main {
-  display: flex;
-  flex: 1 1 17.5rem;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  min-width: 0;
-}
-
-.events-now-when {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceMd);
-}
-
-.events-now-dates,
-.events-now-next-word,
-.events-row-next-word {
-  color: var(--colorInkSecondary);
-  font: var(--typeLabel);
-  letter-spacing: var(--typeLabelTracking);
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-
-.events-now-name {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-}
-
-.events-now-title {
-  font: var(--typeTitleDialog);
-  font-size: 22px;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
-
-.events-now-name .events-type-place {
-  font: var(--typeBody);
-  line-height: 1.4;
-}
-
-.events-now-figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 36px;
-}
-
-.events-now-figures .placeholder {
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  min-width: 96px;
-}
-
-.events-now-figures .placeholder-soon {
-  font-size: 15px;
-  line-height: 28px;
-}
-
-.events-now-next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spaceLg);
-  padding: var(--spaceLg) var(--space3xl);
-  border-top: var(--borderInset);
-  border-radius: 0 0 var(--radiusCardDesktop) var(--radiusCardDesktop);
-  background: var(--colorInset);
-  font: var(--typeBody);
-}
-
-.events-tab-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-self: flex-start;
-  gap: var(--spaceHair);
-  padding: 3px;
-  border-radius: 23px;
-  background: var(--colorBorder);
-}
-
-.events-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spaceSm);
-  min-height: var(--sizeHit);
-  padding-inline: var(--spaceXl);
-  border: 0;
-  border-radius: 22px;
-  background: transparent;
-  color: var(--colorInkSecondary);
-  font: var(--typeButton);
-  cursor: pointer;
-}
-
-.events-tab[aria-selected='true'] {
-  background: var(--colorCard);
-  box-shadow: var(--shadowKnob);
-  color: var(--colorInk);
-}
-
-.events-tab-count {
-  color: var(--colorInkSecondary);
-  font: var(--typeSmall);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.events-table {
-  container: events-table / inline-size;
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--space3xl);
-  overflow: hidden;
-  border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
-  background: var(--colorCard);
-  box-shadow: var(--shadowCard);
-}
-
-.events-table-head,
-.events-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 170px 130px 104px 104px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--spaceXl);
-  padding: var(--spaceLg) var(--space3xl);
-}
-
-.events-table-head {
-  border-bottom: var(--borderCard);
-  background: var(--colorInset);
-  color: var(--colorInkSecondary);
-  font: var(--typeLabel);
-  letter-spacing: var(--typeLabelTracking);
-  text-transform: uppercase;
-}
-
-.events-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.events-row {
-  min-height: 72px;
-  border-bottom: var(--borderInset);
-  color: var(--colorInk);
-  text-decoration: none;
-}
-
-.events-row:hover {
-  background: var(--colorRowHover);
-}
-
-.events-row-event,
-.events-row-dates {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceHair);
-  min-width: 0;
-}
-
-.events-row-name {
-  font: var(--typeRowTitle);
-  overflow-wrap: anywhere;
-}
-
-.events-row-event .events-type-place,
-.events-row-time {
-  color: var(--colorInkSecondary);
-  font: var(--typeSmall);
-}
-
-/* How soon moves to the next line whole, leaving the separator where the line before ends (sc-25008). */
-.events-soon {
-  display: inline-block;
-  max-width: 100%;
-}
-
-.events-row-dates {
-  font: var(--typeBody);
-  line-height: 1.35;
-}
-
-.events-row .placeholder-soon {
-  font: var(--typeBody);
-  font-weight: 500;
-}
-
-.events-row-next {
-  min-width: 0;
-  font: var(--typeBody);
-  line-height: 1.4;
-}
-
-.events-row-next-word {
-  color: var(--colorInk);
-  font: var(--typeBody);
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.events-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spaceXs);
-  padding: 48px var(--space3xl);
-  text-align: center;
-}
-
-.events-empty h3 {
-  margin: 0;
-  font: var(--typeTitleSection);
-}
-
-.events-empty p {
-  max-width: 30rem;
-  margin: 0;
-}
-
-.events-more {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spaceSm);
-  padding: var(--spaceLg) 0 var(--spaceSm);
-}
-
-.events-footer {
-  margin: 0;
-  padding: var(--spaceLg) var(--space3xl);
-  color: var(--colorInkSecondary);
-  font: var(--typeSmall);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (width <= 60rem) {
@@ -4696,42 +4003,19 @@ button.members-row {
   }
 }
 
-/* By the table's own width, not the window's: beside the sidebar at 1024, its two shared columns kept 80 px between them. */
-@container events-table (width < 60rem) {
-  .events-table-head {
-    display: none;
-  }
-
-  .events-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .events-row-event,
-  .events-row-next {
-    grid-column: 1 / -1;
-  }
-
-  .events-row .placeholder {
-    flex-direction: row;
-  }
-}
-
-.events-first-run-create,
 .event-back {
   align-self: flex-start;
-}
-
-.event-crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceXl);
 }
 
 .event-form {
   display: flex;
   flex-direction: column;
   gap: var(--spaceXxl);
+}
+
+/* The crumb row spans the page, so the bell ends it as on an event's page; the form keeps its width (sc-39509). */
+.event-form-page > .event-form {
+  max-width: 47.5rem;
 }
 
 .event-form .field {
@@ -5435,23 +4719,7 @@ button.members-row {
 
 /* ── End now and Call off (sc-3585) ───────────────────────────────────────── */
 
-.event-called-off p {
-  margin: 0;
-}
-
 /* ── Delete an event (sc-3592): under a rule, apart from the actions ───────── */
-
-.event-mute {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spaceSm);
-  background: var(--colorInset);
-}
-
-.event-mute > * {
-  margin: 0;
-}
 
 .event-delete {
   display: flex;
@@ -5470,18 +4738,6 @@ button.members-row {
 
 .event-delete > .field-error {
   flex-basis: 100%;
-}
-
-.event-delete-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-}
-
-.event-delete-list {
-  margin: 0;
-  padding-left: var(--spaceXl);
-  color: var(--colorInkSecondary);
 }
 
 /* ── Duplicate an event (sc-3593) ─────────────────────────────────────────── */
@@ -5584,6 +4840,11 @@ button.members-row {
   visibility: hidden;
 }
 
+/* Above phone width the card's own width, not the window's, decides a row's shape, so the assistant panel narrowing Overview stacks every row of the card at once, in every language (sc-169714). */
+.coming-up {
+  container: coming-up / inline-size;
+}
+
 /* Held at the height of the event's own two milestones, so the panels below do not move between states. */
 .coming-up-rows {
   display: flex;
@@ -5606,7 +4867,7 @@ button.members-row {
     'title title'
     'note note'
     'action action';
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
   gap: var(--spaceXxs) var(--spaceMd);
   padding-block: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
@@ -5618,6 +4879,15 @@ button.members-row {
 
 .timeline-row p {
   margin: 0;
+}
+
+/* Beside the assistant panel the card is about 210 px wide (sc-161863): a word breaks only when it alone is wider than its column, and the tags take at most half the row, so the date never shrinks to a letter a line. */
+.timeline-when,
+.timeline-when span,
+.timeline-title,
+.timeline-note,
+.timeline-marks > .pill-quiet {
+  overflow-wrap: break-word;
 }
 
 .timeline-when {
@@ -5636,17 +4906,37 @@ button.members-row {
   font: var(--typeSmall);
 }
 
-.timeline-row > .link-button {
+.timeline-action {
+  text-decoration: none;
+}
+
+.timeline-row > .link-button,
+.timeline-row > .timeline-action {
   grid-area: action;
   justify-self: start;
+}
+
+.timeline-row > .desk-text.is-wraps.timeline-action {
+  display: inline-flex;
 }
 
 .timeline-marks {
   display: flex;
   flex-wrap: wrap;
   grid-area: marks;
-  justify-content: flex-end;
+  place-content: flex-start flex-end;
+  align-items: flex-start;
   gap: var(--spaceXs);
+}
+
+.timeline-marks > .pill-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--sizePill);
+  padding-block: var(--spaceXxs);
+  font: var(--typePillWrapped);
+  white-space: normal;
 }
 
 .timeline-row-passed .timeline-when,
@@ -5713,25 +5003,6 @@ button.members-row {
   color: var(--colorBroken);
 }
 
-.timeline-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm) var(--spaceXl);
-  margin: var(--spaceLg) 0 0;
-}
-
-.timeline-key div {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceSm);
-}
-
-.timeline-key dd {
-  margin: 0;
-  color: var(--colorInkSecondary);
-  font: var(--typeSmall);
-}
-
 /* On a phone the pills leave the date line for their own, as in the app, so a far-off date in another zone and the longer fr and pt words wrap within the rows' floor rather than past it. */
 @media (width <= 40rem) {
   .coming-up-rows {
@@ -5745,7 +5016,7 @@ button.members-row {
       'marks'
       'note'
       'action';
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .timeline-marks {
@@ -5754,6 +5025,23 @@ button.members-row {
 
   .timeline-failed .button {
     width: 100%;
+  }
+}
+
+/* Below 16rem the date and its tags no longer fit side by side: the row stacks as it does on a phone, tags left under the title. */
+@container coming-up (width < 16rem) {
+  .timeline-row {
+    grid-template-areas:
+      'when'
+      'title'
+      'marks'
+      'note'
+      'action';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-marks {
+    justify-content: flex-start;
   }
 }
 
@@ -5804,254 +5092,6 @@ button.members-row {
   font: var(--typePill);
   line-height: 18px;
   text-align: center;
-}
-
-.notifications-panel {
-  position: absolute;
-  top: calc(100% + var(--spaceSm));
-  left: 0;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  width: 24rem;
-  max-width: calc(100vw - 48px);
-  max-height: 80vh;
-  overflow-y: auto;
-  background: var(--colorCard);
-  border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
-  box-shadow: var(--shadowPopover);
-  animation: rise-in var(--motionBase) var(--motionEase);
-}
-
-/* It opens from the header band's end, so it reaches back across the page. */
-.shell-band .notifications-panel {
-  right: 0;
-  left: auto;
-}
-
-.notifications-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spaceSm);
-  padding: var(--spaceLg) var(--spaceXl);
-  border-bottom: var(--borderCard);
-}
-
-.notifications-header h2 {
-  flex: none;
-  margin: 0;
-  font: var(--typeTitleSection);
-}
-
-.notifications-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceXs) var(--spaceMd);
-}
-
-/* The feed's own band (sc-27096): under the popover's header, at its width, with the popover's sides. */
-.notifications-band {
-  flex: none;
-  margin: 0;
-  padding-inline: var(--spaceXl);
-}
-
-.notifications-band.still {
-  animation: none;
-}
-
-.notifications-header .link-button {
-  text-align: start;
-}
-
-.notifications-header [aria-disabled='true'] {
-  color: var(--colorInkSecondary);
-  cursor: default;
-}
-
-.notifications-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notifications-list[aria-busy='true'] {
-  padding-block: var(--spaceSm);
-}
-
-.notification-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXxs);
-  width: 100%;
-  min-height: var(--sizeHit);
-  padding: var(--spaceLg) var(--spaceXl);
-  border: 0;
-  background: var(--colorCard);
-  color: var(--colorInk);
-  font: var(--typeBody);
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.notification-item:hover {
-  background: var(--colorInset);
-}
-
-.notification-title {
-  font: var(--typeBodyPhone);
-}
-
-.notification-item.unread .notification-title {
-  font-weight: 700;
-}
-
-.notification-where {
-  font: var(--typeMeta);
-  color: var(--colorInkSecondary);
-}
-
-.notification-marks {
-  display: flex;
-  gap: var(--spaceLg);
-  font: var(--typeMeta);
-}
-
-.notification-unread,
-.notification-muted {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spaceXxs);
-}
-
-.notification-unread {
-  color: var(--colorAccentText);
-  font-weight: 600;
-}
-
-.notification-muted {
-  color: var(--colorInkSecondary);
-}
-
-.notification-muted .bell-mark {
-  width: 14px;
-  height: 14px;
-}
-
-.notification-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radiusPill);
-  background: var(--colorAccent);
-}
-
-.notification-gone {
-  margin: 0;
-  padding: 0 var(--spaceXl) var(--spaceLg);
-  font: var(--typeSmall);
-  color: var(--colorInkSecondary);
-}
-
-.notifications-skeleton {
-  height: 64px;
-  margin: var(--spaceSm) var(--spaceXl);
-  border-radius: var(--radiusSmall);
-  background: var(--colorInset);
-  animation: skeleton-pulse var(--motionPulse) ease-in-out var(--motionPulseTimes);
-}
-
-.notifications-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spaceSm);
-  padding: var(--space3xl) var(--spaceXl);
-  color: var(--colorInkSecondary);
-  text-align: center;
-}
-
-.notifications-empty p {
-  margin: 0;
-}
-
-.notifications-failed {
-  margin: var(--spaceLg) var(--spaceXl);
-  padding: var(--spaceLg);
-  animation: drop-in var(--motionFast) var(--motionEase);
-}
-
-.notifications-failed .notice-body {
-  flex: 1;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-.notifications-failed .notice-title {
-  font: var(--typeBody);
-  font-weight: 600;
-}
-
-/* The bell's two failure lines, Mark all read's and Show more's. */
-.notifications-failure-line {
-  gap: var(--spaceSm);
-  padding: var(--spaceMd) var(--spaceLg);
-  border-radius: var(--radiusRow);
-  color: var(--colorAttentionText);
-  font: var(--typeBody);
-  font-weight: 600;
-  animation: drop-in var(--motionFast) var(--motionEase);
-}
-
-.notifications-panel > .notifications-failure-line {
-  flex: none;
-  margin: var(--spaceLg) var(--spaceXl) 0;
-}
-
-.notifications-failure-line .mark {
-  width: var(--sizeMark);
-  height: var(--sizeMark);
-  background: var(--colorAttention);
-  color: var(--colorInkOnDark);
-}
-
-.notifications-failure-line p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-
-.notifications-more {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spaceSm);
-  padding: var(--spaceSm) var(--spaceXl);
-  border-top: var(--borderCard);
-}
-
-.notifications-more button {
-  min-height: var(--sizeHit);
-}
-
-.notifications-more p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.notifications-settings {
-  display: flex;
-  align-items: center;
-  min-height: var(--sizeHit);
-  padding: 0 var(--spaceXl);
-  border-top: var(--borderCard);
-  color: var(--colorAccentText);
-  font: var(--typeButton);
-  text-decoration: none;
 }
 
 /* One card with no padding of its own: the blocked line is an inset band, rows divide, the footer sits under a rule. */
@@ -6131,19 +5171,6 @@ button.members-row {
   border-top: var(--borderInset);
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
-}
-
-.notification-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spaceXs);
-  min-width: 88px;
-  min-height: var(--sizeHit);
-}
-
-.notification-switch span {
-  overflow-wrap: normal;
-  white-space: nowrap;
 }
 
 /* The checkbox lies over the pill it draws, so a click and Space still switch it. */
@@ -6232,12 +5259,6 @@ button.members-row {
   .notification-settings-grid .notification-settings-channel {
     padding-inline: var(--spaceXxs);
     text-align: center;
-  }
-
-  .notification-switch {
-    flex-direction: column;
-    justify-content: center;
-    min-width: var(--sizeHit);
   }
 
   .notification-settings-switch {
@@ -6337,163 +5358,6 @@ button.members-row {
   }
 }
 
-.notification-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  border-top: var(--borderInset);
-}
-
-.notification-row > :not(.notification-item, .notification-more) {
-  grid-column: 1 / -1;
-}
-
-.notification-more {
-  width: var(--sizeHit);
-  height: var(--sizeHit);
-  margin: var(--spaceSm) var(--spaceSm) 0 0;
-  border: 0;
-  border-radius: var(--radiusNav);
-  background: var(--colorCard);
-  color: var(--colorInk);
-  cursor: pointer;
-}
-
-.notification-more:hover {
-  background: var(--colorInset);
-}
-
-.notification-mute {
-  padding: var(--spaceSm) var(--spaceXl) var(--spaceLg);
-  background: var(--colorInset);
-  animation: rise-in var(--motionBase) var(--motionEase);
-}
-
-.notification-switch-track {
-  display: none;
-}
-
-/* In More the name comes first and the switch is drawn at the row's end; the checkbox lies over the row, so a click and Space still switch it. */
-.notification-mute .notification-switch {
-  position: relative;
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: var(--spaceLg);
-  font: var(--typeButton);
-}
-
-.notification-mute .notification-switch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.notification-mute .notification-switch input:disabled,
-.notification-mute .notification-switch input[aria-disabled='true'] {
-  cursor: default;
-}
-
-.notification-mute .notification-switch-name {
-  flex: 1;
-  order: -1;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.notification-mute .notification-switch-track {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  width: var(--sizeToggleW);
-  height: var(--sizeToggleH);
-  padding: var(--spaceHair);
-  border-radius: var(--radiusPill);
-  background: var(--colorMarkEmpty);
-  transition: background var(--motionBase) var(--motionEase);
-}
-
-.notification-mute .notification-switch-knob {
-  width: var(--sizeToggleKnob);
-  height: var(--sizeToggleKnob);
-  border-radius: var(--radiusPill);
-  background: var(--colorCard);
-  box-shadow: var(--shadowKnob);
-  transition: transform var(--motionBase) var(--motionEase);
-}
-
-.notification-mute .notification-switch:has(input:checked) .notification-switch-track {
-  background: var(--colorAccent);
-}
-
-.notification-mute .notification-switch:has(input:checked) .notification-switch-knob {
-  transform: translateX(calc(var(--sizeToggleW) - var(--sizeToggleKnob) - var(--spaceHair) * 2));
-}
-
-.notification-mute .notification-switch:has(input:disabled) .notification-switch-track {
-  background: var(--colorInset);
-  box-shadow: inset 0 0 0 1px var(--colorBorder);
-}
-
-.notification-mute .notification-switch:has(input:disabled) .notification-switch-knob {
-  background: var(--colorBorder);
-}
-
-.notification-mute .notification-switch:has(input:focus-visible) .notification-switch-track {
-  outline: 2px solid var(--colorAccent);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notifications-panel,
-  .notification-mute,
-  .notifications-failure-line,
-  .notifications-failed {
-    animation-name: fade-in;
-  }
-
-  .notifications-skeleton {
-    animation: none;
-  }
-
-  .notification-mute .notification-switch-track,
-  .notification-mute .notification-switch-knob {
-    transition: none;
-  }
-}
-
-.notifications-push-ask {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-  margin: var(--spaceLg) var(--spaceXl) 0;
-  padding: var(--spaceLg);
-  border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
-  background: var(--colorInset);
-}
-
-.notifications-push-ask h3,
-.notifications-push-ask p {
-  margin: 0;
-}
-
-.notifications-push-ask h3 {
-  font: var(--typeRowTitle);
-  font-weight: 700;
-}
-
-.notifications-push-ask-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spaceLg);
-}
-
 /* ── Toast (sc-22092): the dark surface, its Undo a text action on it ───────── */
 
 .toast {
@@ -6541,6 +5405,25 @@ button.members-row {
 .toast-undo {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* A counted toast (sc-3774): its seconds beside Undo, and at 320 CSS px it spans the screen. */
+.toast.is-counted {
+  gap: var(--spaceXs);
+}
+
+.toast-count {
+  flex: none;
+  min-width: 3ch;
+  font: var(--typeButton);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width <= 40rem) {
+  .toast.is-counted {
+    width: calc(100% - var(--spaceXl) * 2);
+    max-width: none;
+  }
 }
 
 .toast-undo:hover,
@@ -7091,6 +5974,13 @@ button.members-row {
   border-radius: var(--radiusRow);
 }
 
+/* A list's search field, where it will stand above the rows (sc-3772). */
+.skeleton-find {
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: var(--radiusInset);
+}
+
 .skeleton-option {
   height: 52px;
 }
@@ -7148,8 +6038,7 @@ button.members-row {
 }
 
 .arrives,
-.arrived > :not(h1, h2, .card-heading, .card, .members, .roles, .dialog, .dialog-scrim),
-.arrived > .members > :not(.members-head, .dialog, .dialog-scrim),
+.arrived > :not(h1, h2, .card-heading, .card, .roles, .dialog, .dialog-scrim),
 .arrived > .roles > :not(.roles-list, .dialog, .dialog-scrim),
 .arrived .roles-list > :not(.roles-list-head, .dialog, .dialog-scrim),
 .arrived > .card > :not(h2, .card-heading, .contacts-head, .dialog, .dialog-scrim) {
@@ -7159,8 +6048,7 @@ button.members-row {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shown .skeleton-blocks,
   .arrives,
-  .arrived > :not(h1, h2, .card-heading, .card, .members, .roles, .dialog, .dialog-scrim),
-  .arrived > .members > :not(.members-head, .dialog, .dialog-scrim),
+  .arrived > :not(h1, h2, .card-heading, .card, .roles, .dialog, .dialog-scrim),
   .arrived > .roles > :not(.roles-list, .dialog, .dialog-scrim),
   .arrived .roles-list > :not(.roles-list-head, .dialog, .dialog-scrim),
   .arrived > .card > :not(h2, .card-heading, .contacts-head, .dialog, .dialog-scrim) {
@@ -7585,12 +6473,6 @@ button.members-row {
   gap: var(--spaceSm);
 }
 
-.event-manage .event-mute {
-  padding: var(--spaceXl);
-  border-radius: var(--radiusCardDesktop);
-  box-shadow: none;
-}
-
 /* ── The desktop sign-in (sc-28983), last so its column outranks the shared rules ── */
 
 .auth-header .brand img {
@@ -7614,6 +6496,11 @@ button.members-row {
   max-width: 440px;
 }
 
+.auth-column-wide {
+  align-items: center;
+  max-width: none;
+}
+
 .auth-column h1 {
   margin: 0;
 }
@@ -7629,8 +6516,7 @@ button.members-row {
 }
 
 .auth-column .field label {
-  font: var(--typeBody);
-  font-weight: 500;
+  font: var(--typeBodyStrong);
 }
 
 .auth-column .field-wrong label {
@@ -7734,11 +6620,11 @@ button.members-row {
 }
 
 .auth-column .auth-step {
-  font: 500 13px/18px var(--fontFamily);
+  font: var(--typeSmallStrong);
   color: var(--colorInkSecondary);
 }
 
-/* Back is 20 high with the column's 24 under it, so the title stays 88 under the header. */
+/* Back takes 20 in the flow with the column's 24 under it, so the title stays 88 under the header. */
 .auth-bare .auth-main:has(.auth-column-back) {
   padding-top: 44px;
 }
@@ -7748,10 +6634,10 @@ button.members-row {
   align-self: flex-start;
   align-items: center;
   gap: var(--spaceXxs);
-  height: 20px;
-  min-height: 20px;
+  min-height: var(--sizeHit);
+  margin-block: -12px;
   margin-left: calc(-1 * var(--spaceHair));
-  font: 500 14px/20px var(--fontFamily);
+  font: var(--typeBodyStrong);
   color: var(--colorInk);
   text-decoration: none;
 }
@@ -7798,8 +6684,7 @@ button.members-row {
   display: flex;
   align-items: center;
   gap: var(--spaceXs);
-  font: var(--typeSmall);
-  font-weight: 500;
+  font: var(--typeSmallStrong);
   color: var(--colorInkSecondary);
 }
 
@@ -7824,9 +6709,9 @@ button.members-row {
 /* One field the width of its answer, six digits (GOV.UK). */
 .auth-column .input.code-field {
   width: 200px;
-  font: 500 18px/1 var(--fontFamily);
+  font: var(--typeCodeField);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.32em;
+  letter-spacing: var(--typeCodeFieldTracking);
 }
 
 .auth-resend {
@@ -8040,4 +6925,446 @@ button.members-row {
   border-top: var(--borderInset);
   border-radius: 0;
   background: none;
+}
+
+/* ── Personalisation, A · Swatches (sc-30441) ─────────────────────────────── */
+
+.personalisation {
+  --personalisationOnCard: color-mix(in srgb, var(--colorInkOnDark) 96%, transparent);
+  --personalisationGreen: color-mix(in srgb, var(--optionTeal) 70%, var(--colorInk));
+}
+
+.account.personalisation > :not(.account-header, .dialog, .dialog-scrim) {
+  max-width: 680px;
+}
+
+@media (width > 60rem) {
+  .account.personalisation {
+    gap: 18px;
+  }
+}
+
+.scheme-ground,
+.scheme-pieces {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.scheme-ground {
+  width: 100%;
+  height: 100%;
+}
+
+.scheme-dots {
+  display: block;
+  flex: none;
+}
+
+.personalisation-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+  overflow: hidden;
+  border-radius: 26px;
+  color: var(--colorInkOnDark);
+}
+
+.personalisation-card-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl) var(--space3xl) 22px;
+}
+
+.personalisation-card p {
+  margin: 0;
+}
+
+.personalisation-says {
+  max-width: 80%;
+  font: 700 26px/1.15 var(--fontFamily);
+  letter-spacing: -0.015em;
+}
+
+.personalisation-line {
+  max-width: 80%;
+  color: var(--personalisationOnCard);
+  font: 500 14.5px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.personalisation-done {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  max-width: 80%;
+  color: var(--personalisationOnCard);
+  font: 600 14.5px/1.4 var(--fontFamily);
+}
+
+.personalisation-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: var(--spaceHair);
+  border-radius: 50%;
+  background: var(--personalisationGreen);
+  color: var(--colorInkOnDark);
+  font: 600 10px/1 var(--fontFamily);
+}
+
+.personalisation-mark.is-small {
+  width: 13px;
+  height: 13px;
+  margin-top: 0;
+  font-size: 8px;
+}
+
+.personalisation-card.is-light
+  :is(.personalisation-says, .personalisation-line, .personalisation-done) {
+  color: var(--colorInk);
+}
+
+.personalisation-step {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--spaceSm);
+  height: var(--sizeHit);
+  margin-top: auto;
+  padding: 0 var(--spaceXl) 0 18px;
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  color: var(--colorAccentText);
+  font: 600 15px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.personalisation-step:focus-visible {
+  outline: 3px solid var(--colorInkOnDark);
+  outline-offset: 3px;
+}
+
+.personalisation-card.is-light .personalisation-step {
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+}
+
+.personalisation-card.is-light .personalisation-step:focus-visible {
+  outline-color: var(--colorInk);
+}
+
+.personalisation-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.personalisation-after p {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.dialog.colours-dialog {
+  top: 50%;
+  animation: none;
+  gap: 0;
+  width: 540px;
+  max-height: calc(100% - 2 * var(--space6xl));
+  overflow: hidden;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--space3xl);
+}
+
+.colours-nav.actions-pair {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 var(--spaceSm);
+  border-bottom: 1px solid var(--colorBorder);
+}
+
+.colours-nav-cancel,
+.colours-nav-verb {
+  min-width: var(--sizeHit);
+  height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border: 0;
+  background: none;
+  color: var(--colorAccent);
+  font: 500 17px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.colours-nav-verb {
+  font-weight: 600;
+}
+
+.colours-nav-verb.is-off,
+.colours-nav-cancel.is-waiting {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.colours-nav-verb.is-saving {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
+.colours-nav-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 700 17px/1.2 var(--fontFamily);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colours-spin {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--colorInsetBorder);
+  border-top-color: currentcolor;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.colours-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  min-height: 0;
+  padding: var(--spaceXl) var(--spaceXxl) var(--space5xl);
+  overflow-y: auto;
+}
+
+.colours-lead,
+.colours-status {
+  margin: 0;
+  font: 500 15px/1.45 var(--fontFamily);
+}
+
+.colours-status {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.colours-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.colours-preview {
+  position: relative;
+  flex: none;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 26px;
+}
+
+.colours-preview-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  box-sizing: border-box;
+  height: 100%;
+  padding: 18px;
+}
+
+.colours-preview-name {
+  display: block;
+  width: 80%;
+  height: 25px;
+  overflow: visible;
+  font: 700 22px/1.15 var(--fontFamily);
+  letter-spacing: -0.015em;
+}
+
+.colours-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spaceLg);
+}
+
+.colours-swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--colorCard);
+  box-shadow: 0 0 0 1px var(--colorBorder);
+  cursor: pointer;
+}
+
+.colours-swatch.is-picked {
+  outline: 2.5px solid var(--colorAccent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.colours-swatch:has(input:focus-visible) {
+  box-shadow:
+    0 0 0 6px var(--colorCard),
+    0 0 0 8px var(--colorAccent),
+    0 0 0 12px color-mix(in srgb, var(--colorAccent) 18%, transparent);
+}
+
+.colours-swatches.is-still .colours-swatch {
+  cursor: default;
+}
+
+.colours-mesh {
+  position: relative;
+  display: block;
+  height: 48px;
+  overflow: hidden;
+}
+
+.colours-current {
+  position: absolute;
+  top: var(--spaceMd);
+  left: var(--spaceMd);
+  z-index: 3;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 var(--spaceMd) 0 7px;
+  border-radius: 13px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1px var(--colorBorder);
+  color: var(--colorInk);
+  font: 600 12.5px/1 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.colours-swatch-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--spaceMd);
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  padding: var(--spaceSm) var(--spaceLg);
+}
+
+.colours-radio {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sizePill);
+  height: var(--sizePill);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--colorFieldBorder);
+}
+
+.colours-radio.is-on {
+  background: var(--colorAccent);
+  box-shadow: none;
+}
+
+.colours-radio-dot {
+  width: var(--spaceSm);
+  height: var(--spaceSm);
+  border-radius: 50%;
+  background: var(--colorInkOnDark);
+}
+
+.colours-swatch-name {
+  min-width: 0;
+  color: var(--colorInk);
+  font: 600 15.5px/1.2 var(--fontFamily);
+  overflow-wrap: break-word;
+}
+
+/* sc-55397: at 640 px or narrower an event's page opens on its handoff to the app, under the shell's phone bar. */
+.ho-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding-top: var(--spaceXl);
+}
+
+.ho-glyph {
+  display: grid;
+  place-items: center;
+  width: var(--sizeHit);
+  height: var(--sizeHit);
+  margin-bottom: var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.ho-area {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+  letter-spacing: var(--typeLabelTracking);
+}
+
+.ho-title {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeTitlePhone);
+  letter-spacing: var(--typeTitlePhoneTracking);
+  overflow-wrap: anywhere;
+}
+
+.ho-title:focus {
+  outline: none;
+}
+
+.ho-line {
+  margin: 0 0 var(--spaceMd);
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+  letter-spacing: var(--typeBodyTracking);
+}
+
+.ho-anyway {
+  width: 100%;
+  min-height: var(--sizeHit);
+}
+
+.auth-heading .field-error p {
+  color: inherit;
 }

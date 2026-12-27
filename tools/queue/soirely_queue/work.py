@@ -13,7 +13,9 @@ DAY = 24 * 60 * 60
 # has waiting, its comments included; so does a pull request waiting on the lead's review,
 # one passed and waiting to merge, and one that conflicts with main.
 FINISHING_STATES = ("Passed Code Review", "Failed QA", "Failed Code Review")
-FINISHING_KINDS = ("to-qa", "review", "threads", "merge", "conflict")
+# A role's own pull request that is red, reviewed or passed comes before any comment.
+FINISHING_KINDS = ("to-qa", "review", "threads", "merge", "conflict", "checks-red",
+                   "answer-threads", "to-review", "findings")
 
 
 def threads(story):
@@ -134,11 +136,14 @@ def _item(fingerprint, pool, roles, kind, reason, priority, story=None, pr=None,
             "story_id": story["id"] if story else None, "pr": pr["number"] if pr else None}
 
 
+IDEA_ACCEPTED = "idea accepted"
+
+
 def open_ideas(stories):
-    """The creative director's ideas still waiting on the product manager's decision: the
-    cap and the digest count these, while the idea label stays on in every state."""
+    """The creative director's ideas the cap and both digests count: in Backlog and not yet
+    accepted, parked ones included. An accepted idea may wait in Backlog for its epic."""
     return [s for s in stories if "idea" in s["labels"] and s["state"] == "Backlog"
-            and not s.get("done")]
+            and IDEA_ACCEPTED not in s["labels"] and not s.get("done")]
 
 
 def finished(story):
@@ -153,6 +158,40 @@ def follow_up(story):
     return finished(story) or story["state"] in R.FOLLOWING_UP and not story.get("archived")
 
 
+# The notes `review` and `to-qa` post as they move a story: the move queues the role told,
+# whose run on the story reads the note, so the note itself wakes nobody.
+HANDOFF = re.compile(r"PR #\d+ passed review at \w+:|Review of PR #\d+ at \w+: \d+ blocking\.|"
+                     r"PR #\d+ merged as \w+\.")
+
+
+def wakes(role, comment, story):
+    """Whether a comment open for the role is a reason to run it now. A story in Ready For QA
+    waits there until a tester picks it, and the pick shows every comment to the testers."""
+    body = (comment["text"] or "").partition("\n")[2]
+    if HANDOFF.match(body):
+        return False
+    return not (role in R.TESTERS and story["state"] == "Ready For QA")
+
+
+TAKEN_OVER_GRACE = 60 * 60
+
+
+def read_before_takeover(stories, roles, handled, testers, before):
+    """Comments still open for roles this machine has just taken from another, posted before
+    `before`. The machine that held the role read them, and only its own queue knows which it
+    settled without a reply, so they would all wake the role here at once."""
+    found = {}
+    for story in stories:
+        if story.get("archived"):
+            continue
+        for role in roles:
+            for comment in open_for(role, story, handled, testers):
+                at = T.epoch(comment.get("at"))
+                if at is not None and at < before:
+                    found.setdefault(role, []).append(comment["id"])
+    return found
+
+
 def inbox_items(stories, handled=frozenset(), testers=None):
     """A comment on a Done story wakes as on any other, if it came after the story was done:
     what was left open before then was settled by finishing it."""
@@ -161,7 +200,8 @@ def inbox_items(stories, handled=frozenset(), testers=None):
         if story.get("archived"):
             continue
         for role in R.ROLES:
-            waiting = open_for(role, story, handled, testers)
+            waiting = [c for c in open_for(role, story, handled, testers)
+                       if wakes(role, c, story)]
             if finished(story):
                 waiting = [c for c in waiting if (c["at"] or "") > (story["moved_at"] or "")]
             if waiting:
@@ -218,12 +258,71 @@ def held_by(holders):
     return "held by " + ", ".join(f"sc-{s['id']} ({s['state']})" for s in holders)
 
 
+# A blocker in one of these is waiting for a role to pick it up; from Needs Design on, one is.
+IDLE_BLOCKER = ("Backlog", "To Do", R.WAITING)
+
+
+def idle(blocker, epics):
+    """A blocker no role will pick up: one waiting in an idle state, or one ready to build
+    whose own epic is not in progress, so no developer is offered it."""
+    return not blocker.get("archived") and (blocker["state"] in IDLE_BLOCKER
+                                            or bool(held_epic(blocker, epics)))
+
+
+def stuck_blockers(stories, epics):
+    """Each idle blocker with the stories it holds in epics in progress, most held first:
+    the holds no role will clear, because nobody is working on the story that clears them."""
+    by_id = {s["id"]: s for s in stories}
+    held = {}
+    for story in stories:
+        if story.get("archived") or held_epic(dict(story, state="Ready For Dev"), epics):
+            continue
+        for blocker in holding(story, by_id):
+            if idle(blocker, epics):
+                held.setdefault(blocker["id"], []).append(story)
+    found = [(by_id[b], sorted(h, key=lambda s: s["id"])) for b, h in held.items()]
+    return sorted(found, key=lambda pair: (-len(pair[1]), pair[0]["id"]))
+
+
+
+def blocking_loops(stories):
+    """The stories whose blocks links run in a circle, each loop once with its stories in id
+    order. Each waits on the next to merge, so no builder is ever offered any of them, and
+    no blocker is idle for `stuck_blockers` to name."""
+    by_id = {s["id"]: s for s in stories if not s.get("archived") and not s["done"]}
+    waits = {i: [b["id"] for b in holding(s, by_id) if b["id"] in by_id]
+             for i, s in by_id.items()}
+    reach = {}
+    for start, first in waits.items():
+        seen, todo = set(), list(first)
+        while todo:
+            n = todo.pop()
+            if n not in seen:
+                seen.add(n)
+                todo.extend(waits.get(n, ()))
+        reach[start] = seen
+    loops = {frozenset({n} | {m for m in reach[n] if n in reach[m]})
+             for n in reach if n in reach[n]}
+    return sorted(([by_id[i] for i in sorted(loop)] for loop in loops),
+                  key=lambda loop: loop[0]["id"])
+
+
+def loop_items(stories):
+    """The product manager breaks each blocking loop: the links say which story is built
+    first, and a loop has no first."""
+    return [_item("pm:loop:" + "-".join(str(s["id"]) for s in loop), "pm", ["pm"], "loop",
+                  ", ".join(f"sc-{s['id']}" for s in loop) + " block each other in a loop: "
+                  "remove the link that is wrong, so one of them can be built",
+                  QUEUE - 1, loop[0])
+            for loop in blocking_loops(stories)]
+
 def builds(role):
     return role in R.DEVS or role == "ops"
 
 
-def queued(role, stories, epics=None, ios=None, testers=None):
+def queued(role, stories, epics=None, ios=None, testers=None, prs=None):
     config = R.ROLES[role]
+    only = demo_only(stories, prs or [])
     has_ios = machine.has_xcode if ios is None else lambda: ios
     if testers is None and role in R.TESTERS:
         testers = machine.manual_testers()
@@ -231,10 +330,37 @@ def queued(role, stories, epics=None, ios=None, testers=None):
     return [story for story in stories
             if not story["done"] and story["state"] in config["queue"]
             and config["filter"](set(story["labels"]), story["state"])
-            and R.can_test(role, story, has_ios)
+            and R.can_take(role, story, has_ios)
             and not (role in R.TESTERS and R.kept_for_person(story, testers))
             and not held_epic(story, epics)
-            and not (builds(role) and holding(story, by_id))]
+            and not (builds(role) and holding(story, by_id))
+            and not (builds(role) and story["id"] in only)
+            and not (role == "ux" and story["state"] == "Failed QA"
+                     and (story["id"] not in only or demo_fixing(story, prs or [])))
+            and not (builds(role) and demo_open(story, prs or []))]
+
+
+DEMO_LINE = re.compile(r"^[\s*_>-]*demo[*_]*:", re.I)
+SHOWS_NOTHING = re.compile(r"^[\s*_>-]*demo[*_]*:[\s*_]*none(?:\s*[:.]|[\s*_]*$)", re.I)
+
+
+def demo_line(story):
+    design = T.find(story.get("description"), "Design")
+    if not design:
+        return None
+    return next((x for x in design[2].splitlines() if DEMO_LINE.match(x)), None)
+
+
+def demo_open(story, prs):
+    """The pull requests a Ready For Dev story's Demo: line names that are still open. Its demo
+    is drawn and waiting to merge, so no builder is offered it until then."""
+    if story["state"] != "Ready For Dev":
+        return []
+    line = demo_line(story)
+    if not line or SHOWS_NOTHING.match(line):
+        return []
+    open_ = {pr["number"] for pr in prs if pr.get("state") == "open"}
+    return [n for n in dict.fromkeys(int(x) for x in re.findall(r"#(\d+)", line)) if n in open_]
 
 
 def retester(story, now=None):
@@ -258,8 +384,11 @@ def epic_order(epics):
     return key
 
 
+HELD_AT_MERGE = "In Progress, tasks left at its merge"
+
+
 def queue_items(stories, moves=None, now=None, epics=None, ios=None, released=None,
-                unlinked=None, testers=None):
+                unlinked=None, testers=None, prs=None):
     """A story entering a role's queue is work once, unless the role moved it there itself.
     One sitting there waits for a pick. A failed story back in Ready For QA is offered only
     to the tester who failed it, until its retest window closes."""
@@ -268,16 +397,25 @@ def queue_items(stories, moves=None, now=None, epics=None, ios=None, released=No
     unlinked = unlinked or {}
     merged = {}
     build_order = {s["id"]: i for i, s in enumerate(sorted(stories, key=epic_order(epics)))}
+    by_id = {s["id"]: s for s in stories}
     for role, config in R.ROLES.items():
-        for story in queued(role, stories, epics, ios, testers):
-            if moves.get((story["id"], story["state"], story["moved_at"])) == role:
+        for story in queued(role, stories, epics, ios, testers, prs):
+            # The product manager takes a story up into To Do, then grooms it there. Its own
+            # move parks a story only while a blocker holds it, and the last one merging
+            # wakes it as a builder's is woken.
+            grooming = role == "pm" and story["state"] == "To Do" \
+                and not holding(story, by_id)
+            # A merge with tasks left is the builder's own move, and still its next work.
+            if moves.get((story["id"], story["state"], story["moved_at"])) == role \
+                    and (story["id"], HELD_AT_MERGE, story["moved_at"]) not in moves \
+                    and not grooming:
                 continue
             pool = R.pool(role, story["state"], story["labels"])
             fingerprint = f"{pool}:story:sc-{story['id']}:{story['state']}:{story['moved_at']}"
             # Offered once its last blocker merges, as new work, though it was offered before
             # the link was made.
             after = sorted({*blockers(story), *unlinked.get(str(story["id"]), [])})
-            if builds(role) and story["state"] in HOLDABLE and after:
+            if (builds(role) and story["state"] in HOLDABLE or grooming) and after:
                 fingerprint += ":after:" + ",".join(f"sc-{b}" for b in after)
             # Or once the link that last held it is removed, though merged blockers stay linked.
             if builds(role) and story["state"] in HOLDABLE and str(story["id"]) in released:
@@ -298,10 +436,12 @@ def queue_items(stories, moves=None, now=None, epics=None, ios=None, released=No
     return list(merged.values())
 
 
-def held_items(stories):
+def held_items(stories, prs=None, moves=None, now=0, ios=None):
     """A story left In QA under a tester's claim is that tester's before anything new in Ready
-    For QA, to test or to give back with `unclaim`, so no tester strands one and moves on."""
-    items = []
+    For QA, to test or to give back with `unclaim`, so no tester strands one and moves on.
+    A story left In Progress with no open pull request is its builder's the same way, and
+    comes back each day it stays so."""
+    items = held_builds(stories, prs or [], moves or {}, now, ios)
     for story in stories:
         if story["done"] or story["state"] != "In QA":
             continue
@@ -311,6 +451,30 @@ def held_items(stories):
                                [tester], "held",
                                f"sc-{story['id']} is In QA under your claim with no report",
                                QUEUE - 1, story))
+    return items
+
+
+def held_builds(stories, prs, moves, now, ios=None):
+    has_ios = machine.has_xcode if ios is None else lambda: ios
+    building = {pr["story_id"] for pr in prs if pr["state"] == "open" and pr.get("story_id")}
+    items = []
+    for story in stories:
+        if story["done"] or story.get("archived") or story["state"] != "In Progress" \
+                or story["id"] in building or "translation" in story["labels"]:
+            continue
+        if (story["id"], HELD_AT_MERGE, story["moved_at"]) in moves:
+            continue
+        role = R.builder_of(story["labels"])
+        if not R.can_take(role, story, has_ios):
+            continue
+        moved = T.epoch(story.get("moved_at"))
+        if moves.get((story["id"], story["state"], story["moved_at"])) != role \
+                and moved is not None and 0 <= now - moved < DAY:
+            continue
+        items.append(_item(
+            f"{role}:held:sc-{story['id']}:{story['moved_at']}:{int(now // DAY)}", role, [role],
+            "held", f"sc-{story['id']} is In Progress under your claim with no pull request",
+            QUEUE - 1, story))
     return items
 
 
@@ -331,6 +495,8 @@ def plan_items(stories, testers, here):
     """A story a person on this machine is to test, owned by them in Ready For QA or In QA,
     or reaching Ready For QA labelled `manual qa`: one plan for the testers to write, until
     a plan claims it for them. Back in Ready For QA after that claim, it is planned again."""
+    if not R.MANUAL_TESTING:
+        return []
     items = []
     for story in stories:
         if story["done"] or story["state"] not in PLANNING:
@@ -354,9 +520,12 @@ def plan_items(stories, testers, here):
 # A push after the pass leaves the story in Passed Code Review, but the pass no longer
 # covers its head, so the lead looks again.
 REVIEWED = ("In Review", "Passed Code Review")
+REVIEW_COMING = ("In Progress", "Failed Code Review", "In Review")
 
 
 def review_items(stories, prs):
+    only = demo_only(stories, prs)
+    demo_merged = {sid for sid, own in only.items() if any(pr["state"] == "merged" for pr in own)}
     by_story = {}
     for pr in prs:
         if pr["state"] == "open" and not pr["draft"] and pr["story_id"]:
@@ -374,16 +543,17 @@ def review_items(stories, prs):
         merged = any(pr["story_id"] == story["id"] and pr["state"] == "merged"
                      and not design_pr(pr) for pr in prs)
         if not [pr for pr in open_prs if not design_pr(pr)] and not merged \
-                and story["state"] == "In Review":
+                and story["state"] == "In Review" and story["id"] not in demo_merged:
             items.append(_item(f"lead:review:sc-{story['id']}:none:{story['moved_at']}", "lead",
                                ["lead"], "review",
                                f"sc-{story['id']} is In Review with no open pull request",
                                REVIEW, story))
         for pr in open_prs:
             design = design_pr(pr)
-            # On a follow-up the lead cannot send red checks back; the builder is woken.
-            if pr["checks"] == "pending" or pr["checks"] == "red" and (follow_up(story)
-                                                                       or design):
+            # A story is In Review from the moment its pull request opens. The lead reads
+            # only a green head that merges; red checks and a conflict wake the builder,
+            # and a conflict keeps the checks of the head it had before main moved.
+            if pr["checks"] != "green" or pr.get("mergeable") == "conflicting":
                 continue
             verdict = latest_verdict(pr)
             sha = pr["head_sha"]
@@ -402,17 +572,24 @@ def review_items(stories, prs):
             items.append(_item(f"lead:review:#{pr['number']}@{sha[:7]}:{moment}",
                                "lead", ["lead"], "review",
                                f"review sc-{story['id']}, {'design ' if design else ''}"
-                               f"PR #{pr['number']} at {sha[:7]}: {why}"
-                               f"{', checks red' if pr['checks'] == 'red' else ''}",
+                               f"PR #{pr['number']} at {sha[:7]}: {why}",
                                REVIEW, story, pr))
     # A review item already shows every open thread; otherwise a reply in an open thread
-    # is work of its own, whatever state the story is in.
+    # is work of its own. Not while the story's own pull request has no pass at its head and
+    # is still its builder's or waiting for green checks: the builder answers every thread
+    # and hands it back, and the review that follows reads the replies.
     reviewing = {item["pr"] for item in items}
     by_id = {story["id"]: story for story in stories}
     for pr in prs:
         story = by_id.get(pr["story_id"])
         if pr["state"] != "open" or pr["number"] in reviewing or not story \
                 or story.get("archived"):
+            continue
+        verdict = latest_verdict(pr)
+        passed = verdict and verdict["verdict"] == "pass" \
+            and covers(verdict, pr["head_sha"], pr.get("carried"))
+        if story["state"] in REVIEW_COMING and not passed \
+                and not (design_pr(pr) or side_pr(story, pr) or follow_up(story)):
             continue
         answered = answered_threads(pr)
         if answered:
@@ -428,14 +605,109 @@ def side_pr(story, pr):
     """A developer's pull request on a linguist's ticket, such as a test that has to take the
     new wording. The lead reviews it and its developer merges it, while the ticket keeps the
     state the linguist gives it."""
-    return linguists(story) and not (pr.get("branch") or "").startswith("l10n/") \
-        and not design_pr(pr)
+    return ops_pr(story, pr) or linguists(story) \
+        and not (pr.get("branch") or "").startswith("l10n/") and not design_pr(pr)
+
+
+def ops_pr(story, pr):
+    """Ops's pull request, from an ops/ branch, on a story another role builds, such as a
+    tester's check put in the repository. The lead reviews it and ops answers its threads
+    and merges it, while the story keeps its state."""
+    return R.is_ops_branch(pr.get("branch")) and R.builder_of(story["labels"]) != "ops"
+
+
+def merged_by_sq(story, pr, prs):
+    """A passed pull request sq merges itself, since nothing around its merge is a judgment:
+    one whose story stays where it is (a design pull request, ops's on another role's story,
+    a follow-up's), or a story's only open one in Passed Code Review with no task left to
+    tick. A story built in steps or split over pull requests, a translation ticket, and a
+    demo-only story's design are left to their role, who ticks the task or moves the story."""
+    if linguists(story) or side_pr(story, pr) and not ops_pr(story, pr):
+        return False
+    if design_pr(pr):
+        return not (R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design")
+    if ops_pr(story, pr) or follow_up(story):
+        return True
+    others = [other for other in prs if other.get("story_id") == story["id"]
+              and other["state"] == "open" and other["number"] != pr["number"]
+              and not design_pr(other)]
+    return story["state"] == "Passed Code Review" and not others \
+        and not any(not task["done"] for task in story.get("tasks") or [])
 
 
 def design_pr(pr):
     """The designer's pull request, from a ux/ branch: the lead reviews it and the designer
     merges it whatever state its story is in, and the story stays there."""
     return R.is_design_branch(pr.get("branch"))
+
+
+# Where a story waits on its build; a demo-only story's build is its merged demo.
+DEMO_WAITING = ("Ready For Dev", "In Progress", "In Review", "Failed Code Review",
+                "Passed Code Review")
+# Where only a demo merged after the story's move counts: one merged before it is the demo
+# the story was failed on, or sent back to the designer for.
+DEMO_AFTER_MOVE = ("Failed QA", "Needs Design")
+
+
+def demo_only(stories, prs):
+    """Each story labelled `demo only` with no pull request off a ux/ branch, with its pull
+    requests: its merged demo is its whole build, so no developer is offered it."""
+    by_story = {}
+    for pr in prs:
+        if pr.get("story_id"):
+            by_story.setdefault(pr["story_id"], []).append(pr)
+    return {story["id"]: by_story.get(story["id"], []) for story in stories
+            if R.DEMO_ONLY in story["labels"]
+            and all(design_pr(pr) for pr in by_story.get(story["id"], []))}
+
+
+def demo_fixing(story, prs):
+    """Whether a failed demo-only story's fix is open, or pm's demo-merged item has it: ux's
+    hold ends there. Read from `demo_items`, so it ends exactly where pm's begins."""
+    return any(pr.get("story_id") == story["id"] and design_pr(pr) and pr["state"] == "open"
+               for pr in prs) or bool(demo_items([story], prs))
+
+
+def demo_items(stories, prs):
+    """A demo-only story moves on once its demo merges and none of its pull requests is open:
+    the designer hands it from Needs Design to Ready For Dev, and from there the product
+    manager moves it to Ready For QA, since no developer has anything to build. In Needs
+    Design and Failed QA only a demo merged after the move counts."""
+    items = []
+    by_id = {story["id"]: story for story in stories}
+    for story_id, own in demo_only(stories, prs).items():
+        story = by_id[story_id]
+        merged_ = sorted((pr for pr in own if pr["state"] == "merged"),
+                         key=lambda pr: pr.get("merged_at") or "")
+        if not merged_ or any(pr["state"] == "open" for pr in own) \
+                or story.get("archived") or story["done"]:
+            continue
+        pr = merged_[-1]
+        if story["state"] in DEMO_AFTER_MOVE:
+            moved, merged_at = T.epoch(story.get("moved_at")), T.epoch(pr.get("merged_at"))
+            if moved is None or merged_at is None or merged_at <= moved:
+                continue
+        elif story["state"] not in DEMO_WAITING:
+            continue
+        sha = pr["head_sha"][:7]
+        verdict = latest_verdict(pr)
+        reviewed = covers(verdict, pr["head_sha"], pr.get("carried")) \
+            and verdict["verdict"] == "pass"
+        if story["state"] == "Needs Design":
+            # The designer hands a drawn story on once its demo is whole, and may open more
+            # than one pull request for it, so the move is the designer's to make.
+            items.append(_item(f"ux:demo-merged:sc-{story['id']}:#{pr['number']}@{sha}", "ux",
+                               ["ux"], "demo-merged",
+                               f"sc-{story['id']}: its demo merged in PR #{pr['number']} at "
+                               f"{sha}: move it to Ready For Dev once the demo is whole",
+                               PULL_REQUEST, story, pr))
+            continue
+        items.append(_item(f"pm:demo-merged:sc-{story['id']}:#{pr['number']}@{sha}", "pm",
+                           ["pm"], "demo-merged",
+                           f"sc-{story['id']}: its demo merged in PR #{pr['number']} at {sha}: "
+                           f"move it to Ready For QA{'' if reviewed else ' (no lead review)'}",
+                           PULL_REQUEST, story, pr))
+    return items
 
 
 def linguists(story):
@@ -465,6 +737,7 @@ def voided_passes(stories, prs):
 
 def developer_items(stories, prs):
     by_id = {story["id"]: story for story in stories}
+    building = {pr["story_id"] for pr in prs if pr["state"] == "open" and not design_pr(pr)}
     items = []
     for pr in prs:
         story = by_id.get(pr["story_id"])
@@ -488,8 +761,13 @@ def developer_items(stories, prs):
                              "close it, saying why", f"{role}:close:#{number}")
             continue
         if pr["state"] == "merged":
-            if story["state"] in R.MERGING and not linguists(story) and not design:
+            if story["state"] in R.MERGING and not linguists(story) and not design \
+                    and not side:
                 if covered and verdict["verdict"] == "pass":
+                    if story["id"] in building \
+                            or any(not t["done"] for t in story.get("tasks") or []):
+                        # A step of a story built in steps: the last one's merge hands it over.
+                        continue
                     after = "Ready For QA" if role != "ops" or "needs qa" in story["labels"] \
                         else "Done"
                     add("to-qa", f"PR #{number} merged at the passed {sha}: "
@@ -518,9 +796,12 @@ def developer_items(stories, prs):
         elif pr["checks"] == "red":
             add("checks-red", f"PR #{number} checks are red at {sha}")
         elif pr["checks"] == "green" and story["state"] in ("In Progress", "Failed Code Review") \
-                and not covered and not linguists(story) and not design:
+                and not covered and not linguists(story) and not design and not side:
             add("to-review", f"PR #{number} is green at {sha}: move sc-{story['id']} "
                              "to In Review")
+        elif (side or follow or design) and covered and verdict["verdict"] == "back":
+            # Its story is not in Failed Code Review, so no queue offers the findings.
+            add("findings", f"PR #{number} failed review at {sha}: fix the findings and push")
         elif pr["checks"] == "green" and (side or follow or design
                                           or story["state"] in R.MERGING
                                           and not linguists(story)) \
@@ -604,24 +885,35 @@ def main_items(main_run):
 
 
 def heartbeat_items(stories, last_runs, busy_roles, now, epics=None, last_sweeps=None,
-                    testers=None):
+                    testers=None, prs=None, last_picks=None):
     """After a quiet spell, a sweeping role sweeps and any other role with a queue picks. A
-    role with `sweepEvery` picks too, and sweeps once that long has passed since its last."""
+    role with `sweepEvery` picks too, and sweeps once that long has passed since its last.
+    A role with `sweepOverdue` never goes longer than that without a sweep: once it is
+    overdue the sweep is offered though the role is busy, ahead of its comments, and stays
+    the same work until a sweep is finished. A role whose `heartbeatFrom` is "queue" counts
+    its quiet spell from its last pick or sweep, so other work cannot keep its queue away."""
     items = []
     for role, config in R.ROLES.items():
+        overdue = config.get("sweepOverdue")
+        last_sweep = (last_sweeps or {}).get(role)
+        if overdue and not (last_sweep and now - last_sweep < overdue * 60):
+            items.append(_item(f"{role}:sweep:overdue:{int(last_sweep or 0)}", role, [role],
+                               "sweep", f"your sweep, overdue: none for {overdue} minutes",
+                               INBOX - 1))
+            continue
         if role in busy_roles:
             continue
         period = config["heartbeat"] * 60
-        last = last_runs.get(role)
+        last = ((last_picks or {}) if config.get("heartbeatFrom") == "queue"
+                else last_runs).get(role)
         if last and now - last < period:
             continue
         every = config.get("sweepEvery")
         swept = (last_sweeps or {}).get(role)
         if config.get("sweeps") and not (every and swept and now - swept < every * 60):
             kind, reason = "sweep", f"your sweep, {every or config['heartbeat']} minutes on"
-        elif queued(role, stories, epics, testers=testers):
-            count = len(queued(role, stories, epics, testers=testers))
-            kind, reason = "pick", f"{count} stories in your queue"
+        elif (waiting := queued(role, stories, epics, testers=testers, prs=prs)):
+            kind, reason = "pick", f"{len(waiting)} stories in your queue"
         else:
             continue
         items.append(_item(f"{role}:{kind}:{int(now // period)}", role, [role], kind, reason,
@@ -645,6 +937,8 @@ def machine_items(checks):
 def builder(story, pr):
     if design_pr(pr):
         return "ux"
+    if ops_pr(story, pr):
+        return "ops"
     return "l10n" if linguists(story) and not side_pr(story, pr) else R.builder_of(story["labels"])
 
 
@@ -679,6 +973,8 @@ def waits_on(story, pr):
     if story["state"] in ("In Progress", "Failed Code Review") and not side_pr(story, pr) \
             and not design_pr(pr):
         return role, f"{role} to move sc-{story['id']} to In Review"
+    if story["state"] == R.WAITING and not side_pr(story, pr) and not design_pr(pr):
+        return "owner", f"the owner: sc-{story['id']} is in {R.WAITING}"
     return "lead", "lead to review it"
 
 
@@ -720,14 +1016,17 @@ def finishing_first(items, stories):
 
 def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
            handled=frozenset(), moves=None, checks=None, epics=None, translated=None,
-           raised=(), last_sweeps=None, released=None, unlinked=None, testers=None, here=None):
+           raised=(), last_sweeps=None, released=None, unlinked=None, testers=None, here=None,
+           last_picks=None):
     return finishing_first(
         inbox_items(stories, handled, testers) + developer_items(stories, prs)
+        + demo_items(stories, prs)
+        + loop_items(stories)
         + unblocked_items(stories, prs, translated, raised)
-        + review_items(stories, prs) + held_items(stories) + plan_items(stories, testers, here)
+        + review_items(stories, prs) + held_items(stories, prs, moves, now) + plan_items(stories, testers, here)
         + queue_items(stories, moves, now, epics, released=released, unlinked=unlinked,
-                      testers=testers)
+                      testers=testers, prs=prs)
         + main_items(main_run)
         + heartbeat_items(stories, last_runs or {}, set(busy_roles), now, epics, last_sweeps,
-                          testers)
+                          testers, prs, last_picks)
         + machine_items(checks) + stranded_items(stories, prs, now), stories)

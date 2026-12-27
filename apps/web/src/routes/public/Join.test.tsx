@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -13,7 +13,7 @@ const PREVIEW = {
   id: 'inv_1',
   organisation: { id: 'org_1', name: 'Ìrè Events' },
   email: 'kemi.l@gmail.com',
-  role: { id: 'role_3', seededAs: 'event_manager', name: null },
+  role: { id: 'role_3', seededAs: 'administrator', name: null },
   invitedBy: { name: 'Bisi Adeyemi' },
   expiresAt: '2026-10-23T09:00:00+00:00',
   refusal: null,
@@ -99,6 +99,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('an invitation while sign-up is closed', () => {
+  it('opens the closed page when the link is refused', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({ [LINK]: () => problem(403, 'signup_closed') });
+    open();
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+  });
+
+  it('opens the closed page when registering is refused', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({
+      [LINK]: () => json(PREVIEW),
+      'POST /api/auth/register': () => problem(403, 'signup_closed'),
+    });
+    open();
+
+    fireEvent.change(await screen.findByLabelText('Full name'), {
+      target: { value: 'Kemi Lawal' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'lagos-evening-air' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account and join' }));
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+  });
+});
+
 describe('an invitation, signed out', () => {
   it('names who invited whom, and locks the address it was sent to', async () => {
     __setSessionState({ status: 'signedOut', ended: false });
@@ -107,7 +136,7 @@ describe('an invitation, signed out', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Join Ìrè Events' })).toBeDefined();
     expect(
-      screen.getByText('Bisi Adeyemi invited kemi.l@gmail.com to join as Event manager.'),
+      screen.getByText('Bisi Adeyemi invited kemi.l@gmail.com to join as Admin.'),
     ).toBeDefined();
     expect(screen.getByText('This invitation works until Friday, Oct 23.')).toBeDefined();
 
@@ -175,7 +204,7 @@ describe('an invitation, signed out', () => {
       'GET /api/orgs': () =>
         json({
           organisations: [
-            membership({ role: { id: 'role_3', seededAs: 'event_manager', name: null } }),
+            membership({ role: { id: 'role_3', seededAs: 'administrator', name: null } }),
           ],
         }),
       'PUT /api/auth/locale': () => json({}),
@@ -192,7 +221,7 @@ describe('an invitation, signed out', () => {
 
     const joined = await screen.findByRole('heading', { level: 1, name: 'You are in' });
     await waitFor(() => expect(document.activeElement).toBe(joined));
-    expect(screen.getByText('You joined Ìrè Events as Event manager.')).toBeDefined();
+    expect(screen.getByText('You joined Ìrè Events as Admin.')).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open Ìrè Events' }).getAttribute('href')).toBe('/app');
     expect(sent.find((one) => one.line === 'POST /api/auth/register')?.body).toMatchObject({
@@ -230,7 +259,7 @@ describe('an invitation, signed out', () => {
     expect(sessionStorage.getItem('soirely.invitation')).toBe(TOKEN);
   });
 
-  it('heads back from Reset your password with the invitation’s title, the step Back reopens', async () => {
+  it('heads back from Reset your password with ‹ Back to the invitation it was opened from', async () => {
     __setSessionState({ status: 'signedOut', ended: false });
     answering({
       [LINK]: () => json(PREVIEW),
@@ -246,9 +275,7 @@ describe('an invitation, signed out', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Forgot your password?' }));
 
     await screen.findByRole('heading', { level: 1, name: 'Reset your password' });
-    const back = screen.getByRole('button', { name: 'Join Ìrè Events' });
-    expect(back.textContent).toBe('‹Join Ìrè Events');
-    fireEvent.click(back);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Join Ìrè Events' })).toBeDefined();
   });
@@ -356,12 +383,12 @@ describe('an invitation, signed in', () => {
 
   it('names the role the API joined with, which a newer invitation may have changed', async () => {
     signedIn();
-    const joinedAs = membership({ role: { id: 'role_3', seededAs: 'event_manager', name: null } });
+    const joinedAs = membership({ role: { id: 'role_3', seededAs: 'administrator', name: null } });
     answering({
       [LINK]: () =>
         json({
           ...PREVIEW,
-          role: { id: 'role_5', seededAs: 'coordinator', name: null },
+          role: { id: 'role_5', seededAs: 'member', name: null },
           forYou: true,
           signedInAs: 'kemi.l@gmail.com',
         }),
@@ -375,8 +402,8 @@ describe('an invitation, signed in', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Accept and join' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'You are in' })).toBeDefined();
-    expect(screen.getByText('Invitation from Bisi Adeyemi · Event manager')).toBeDefined();
-    expect(screen.getByText('You joined Ìrè Events as Event manager.')).toBeDefined();
+    expect(screen.getByText('Invitation from Bisi Adeyemi · Admin')).toBeDefined();
+    expect(screen.getByText('You joined Ìrè Events as Admin.')).toBeDefined();
   });
 
   it('takes focus to the refusal’s heading when the invitation changed in the meantime', async () => {
@@ -397,6 +424,38 @@ describe('an invitation, signed in', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('refuses a join when every team seat is in use, and keeps the invitation open (sc-3930)', async () => {
+    signedIn();
+    answering({
+      [LINK]: () => json({ ...PREVIEW, forYou: true, signedInAs: 'kemi.l@gmail.com' }),
+      'POST /api/invitations/inv_1/accept': () =>
+        problem(403, 'plan_limit_reached', {
+          limit: 'team_seats',
+          plan: 'free',
+          used: 3,
+          allowed: 3,
+          organisation: 'Ìrè Events',
+        }),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept and join' }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Every team seat at Ìrè Events is in use',
+    });
+    expect(dialog.closest('.desk')).not.toBeNull();
+    const refused = within(dialog);
+    expect(refused.getByText('Your invitation stays open. Nothing is lost.')).toBeDefined();
+    expect(refused.queryByText(/team seats ·/u)).toBeNull();
+    expect(refused.queryByRole('link')).toBeNull();
+    expect(refused.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    fireEvent.click(refused.getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Accept and join' })).toBeDefined();
+  });
+
   it('declines, and creates nothing', async () => {
     signedIn();
     const sent = answering({
@@ -415,6 +474,8 @@ describe('an invitation, signed in', () => {
         screen.getByRole('heading', { level: 1, name: 'Invitation declined' }),
       ),
     );
+    expect(screen.getByRole('link', { name: 'Go to Soirely' }).getAttribute('href')).toBe('/app');
+    expect(screen.queryByText('Go to your events')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(sent.map((one) => one.line)).not.toContain('POST /api/invitations/inv_1/accept');
   });
@@ -524,6 +585,35 @@ describe('an invitation, signed in', () => {
     expect(document.activeElement).toBe(button);
     expect(screen.getByRole('link', { name: 'Stay signed in as folake@ire.events' })).toBeDefined();
     expect(screen.queryByText('Cannot reach Soirely')).toBeNull();
+  });
+
+  it('asks an account with only a number to add the invited address first (sc-4235)', async () => {
+    signedIn('');
+    answering({
+      [LINK]: () =>
+        json({
+          ...PREVIEW,
+          forYou: false,
+          signedInAs: null,
+          signedInAsPhone: { countryCode: 'NG', lastDigits: '0009' },
+          needsEmail: true,
+        }),
+    });
+    open();
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Add your email address first' }),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        'This invitation is for kemi.l@gmail.com. Add that address to your account and verify it, then accept the invitation.',
+      ),
+    ).toBeDefined();
+    expect(screen.getByText('+234 ••• ••• 0009')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Add an email address' }).getAttribute('href')).toBe(
+      '/app/account',
+    );
+    expect(screen.queryByRole('button', { name: /Accept/u })).toBeNull();
   });
 
   it('says whose it is when somebody else already accepted it, and offers no Open', async () => {

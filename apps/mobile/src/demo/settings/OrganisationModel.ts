@@ -1,21 +1,20 @@
-import {
-  companyDomainProblem,
-  domainOf,
-  normaliseDomain,
-  type OrganisationDetails,
-  type OrganisationField,
-  organisationProblem,
-} from '@soirely/domain';
+import { domainOf, normaliseDomain, type OrganisationDetails } from '@soirely/domain';
 
+import type { Picked } from '../../components/OrganisationPicker.tsx';
+import type { CardSaid } from '../../kit/organisationSave.ts';
+import { writtenTime, zoneName } from '../clock.ts';
 import { SAMPLE } from '../samples.ts';
-import { clockTime } from './NotificationsModel.ts';
-import { DETAILS_WORDS, DOMAIN_WORDS, OWNERSHIP_WORDS } from './OrganisationWords.ts';
+import type { LeadsCheckStart } from './leadsCheck.ts';
+import { ASKING, type HandoverStart } from './MembersSample.ts';
+import { DETAILS_WORDS, DOMAIN_WORDS } from './OrganisationWords.ts';
 import { MEMBERS } from './sample.ts';
+import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
 /** The starting states a link can open: /demo/settings/organisation?state=delete. */
 export const ORGANISATION_STATES = [
   'edit',
   'contactError',
+  'currencyBlank',
   'currency',
   'language',
   'saved',
@@ -28,7 +27,42 @@ export const ORGANISATION_STATES = [
   'transferred',
   'onlyOwner',
   'leave',
+  'leaveMenu',
+  'leavePicked',
+  'leaveSending',
+  'leaveFailed',
+  'leaveNoWork',
+  'leaveOne',
+  'leaveChecking',
+  'leaveLoadFailed',
   'delete',
+  'deleteOnlyOwner',
+  'deleteOnlyOwnerMistyped',
+  'deleteOnlyOwnerUncounted',
+  'domainBoth',
+  'transferGoogle',
+  'transferApple',
+  'transferGoogleCode',
+  'zone',
+  'zoneCity',
+  'zoneCountry',
+  'zoneCountryPt',
+  'zoneOffset',
+  'zoneFormer',
+  'zoneFormerPt',
+  'zoneUtc',
+  'zoneNone',
+  'zoneOffsetNone',
+  'zoneNoneLong',
+  'countryNone',
+  'currencyNone',
+  'languageNone',
+  'zoneHeld',
+  'zoneFr',
+  'zonePt',
+  'countryNotAvailable',
+  'countryChange',
+  'countryKept',
 ] as const;
 
 export type OrganisationState = (typeof ORGANISATION_STATES)[number];
@@ -37,35 +71,140 @@ export function organisationStateOf(name: string | undefined): OrganisationState
   return ORGANISATION_STATES.find((state) => state === name) ?? null;
 }
 
-export type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
-export type OwnershipStep = 'transfer' | 'leave' | 'delete';
-export type CardSaid = { kind: 'saved'; words: string } | { kind: 'transferred'; to: string };
+/** The time zone list's states (sc-125903): what its search holds, and the reader's language. */
+export const ZONE_STATES: Partial<
+  Record<OrganisationState, { typed: string; language: ZoneLanguage }>
+> = {
+  zone: { typed: '', language: 'en' },
+  zoneCity: { typed: 'New York', language: 'en' },
+  zoneCountry: { typed: 'Iran', language: 'en' },
+  zoneCountryPt: { typed: 'Irão', language: 'pt' },
+  zoneOffset: { typed: '+5', language: 'en' },
+  zoneFormer: { typed: 'Calcutta', language: 'en' },
+  zoneFormerPt: { typed: 'Calcutta', language: 'pt' },
+  zoneUtc: { typed: 'UTC', language: 'en' },
+  zoneNone: { typed: 'Atlantis', language: 'en' },
+  zoneOffsetNone: { typed: '+13:15', language: 'en' },
+  zoneNoneLong: { typed: 'zzqq'.repeat(10), language: 'en' },
+  zoneHeld: { typed: '', language: 'en' },
+  zoneFr: { typed: '+5', language: 'fr' },
+  zonePt: { typed: 'Terr', language: 'pt' },
+};
+
+/** The other pickers open on a search that finds nothing (sc-200765). */
+const NO_MATCH: Partial<Record<OrganisationState, Picked>> = {
+  countryNone: 'countryCode',
+  currencyNone: 'currency',
+  languageNone: 'locale',
+};
+
+export const NO_MATCH_TYPED = 'zzqq';
+
+/** A zone held in the spelling a venue gave it, which the list does not carry. */
+export const HELD_SPELLING = 'Asia/Calcutta';
 
 export interface OrganisationStart {
   role: string;
+  /** The time zone list open over the details, with this in its search (sc-125903). */
+  zone: { typed: string; language: ZoneLanguage } | null;
+  /** The zone the organisation holds, when not the sample's. */
+  timezone: string | null;
   said: CardSaid | null;
   screen: 'details' | 'addDomain' | 'transfer' | 'delete' | null;
   picking: Picked | null;
+  /** What that picker's search already holds. */
+  searched: string;
   contactWrong: boolean;
+  /** Its currency never chosen (sc-909), Save refused with "Choose a currency.". */
+  currencyBlank: boolean;
   ask: 'removeDomain' | 'replaceLink' | 'leave' | 'onlyOwner' | null;
   domainsLoading: boolean;
   link: 'on' | 'turnedOff' | 'failed';
   transferPicked: boolean;
   deleteMistyped: boolean;
+  /** Delete with what a restore needs, for the only owner (sc-206806). */
+  onlyOwnerDelete: boolean;
+  deleteUncounted: boolean;
+  /** Joining's domains also proved in Email domains (sc-560), which carry the Proved tag. */
+  proved: readonly string[];
+  /** Leave's handover (sc-614): where its Ask opens, and whether the one leaving leads anything in this state's sample. */
+  leaving: HandoverStart | null;
+  leadsAny: boolean;
+  /** The one leaving leads a single event: Leave's words for 1. */
+  leadsOne: boolean;
+  /** Leave checking what you lead on its own row, or its failed Ask, before any Ask opens (sc-120407). */
+  leaveCheck: LeadsCheckStart;
+  /** An owner with no password, who confirms Transfer ownership with Google or Apple (sc-22601). */
+  transferVia: 'google' | 'apple' | null;
+  transferTwoFactor: boolean;
+  /** Transfer ownership opens with Google or Apple already answered and the first candidate chosen, at the code step. */
+  transferCodeStep: boolean;
+  /** sc-150613, sc-158854: the organisation in the UK with Cuba picked under Country or nothing changed yet, or already in Cuba. */
+  country: { saved: string; picked: string | null } | null;
+}
+
+/** Leave's states, as Ana Souza: the Ask with her two events, or today's when she leads none. */
+export const LEAVE_STATES: readonly OrganisationState[] = [
+  'leave',
+  'leaveMenu',
+  'leavePicked',
+  'leaveSending',
+  'leaveFailed',
+  'leaveNoWork',
+  'leaveOne',
+  'leaveChecking',
+  'leaveLoadFailed',
+];
+
+const JULIEN = 'julien@ire.events';
+
+const CHECKS: Partial<Record<OrganisationState, LeadsCheckStart>> = {
+  leaveChecking: 'checking',
+  leaveLoadFailed: 'notLoaded',
+};
+
+function leavingStart(state: OrganisationState): HandoverStart {
+  switch (state) {
+    case 'leaveMenu':
+      return { ...ASKING, menu: true };
+    case 'leavePicked':
+      return { ...ASKING, taker: JULIEN };
+    case 'leaveSending':
+      return { ...ASKING, phase: 'sending' };
+    case 'leaveFailed':
+      return { ...ASKING, phase: 'failed' };
+    default:
+      return ASKING;
+  }
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
 
 const AT_REST: Omit<OrganisationStart, 'role'> = {
+  zone: null,
+  timezone: null,
   said: null,
   screen: null,
   picking: null,
+  searched: '',
   contactWrong: false,
+  currencyBlank: false,
   ask: null,
   domainsLoading: false,
   link: 'on',
   transferPicked: false,
   deleteMistyped: false,
+  onlyOwnerDelete: false,
+  deleteUncounted: false,
+  proved: [],
+  leaving: null,
+  leadsAny: true,
+  leadsOne: false,
+  leaveCheck: null,
+  transferVia: null,
+  transferTwoFactor: false,
+  transferCodeStep: false,
+  country: null,
 };
 
 /** What a state link opens on; an owner's states open on the page at rest for a member, who has no way to them. */
@@ -74,19 +213,40 @@ export function organisationStart(
   role: string,
 ): OrganisationStart {
   const page = { ...AT_REST, role };
-  if (state === 'leave' || state === 'onlyOwner')
-    return { ...page, ask: role === 'Owner' ? 'onlyOwner' : 'leave' };
+  if (state === 'onlyOwner' || (state != null && LEAVE_STATES.includes(state)))
+    return role === 'Owner'
+      ? { ...page, ask: 'onlyOwner' }
+      : {
+          ...page,
+          ask: CHECKS[state] == null ? 'leave' : null,
+          leaving: leavingStart(state),
+          leadsAny: state !== 'leaveNoWork',
+          leadsOne: state === 'leaveOne',
+          leaveCheck: CHECKS[state] ?? null,
+        };
   if (role !== 'Owner' || state == null) return page;
+  const zone = ZONE_STATES[state];
+  if (zone != null)
+    return {
+      ...page,
+      screen: 'details',
+      zone,
+      timezone: state === 'zoneHeld' ? HELD_SPELLING : null,
+    };
+  const picking = NO_MATCH[state];
+  if (picking != null) return { ...page, screen: 'details', picking, searched: NO_MATCH_TYPED };
 
   switch (state) {
     case 'edit':
     case 'contactError':
+    case 'currencyBlank':
     case 'currency':
     case 'language':
       return {
         ...page,
         screen: 'details',
         contactWrong: state === 'contactError',
+        currencyBlank: state === 'currencyBlank',
         picking: state === 'currency' ? 'currency' : state === 'language' ? 'locale' : null,
       };
     case 'saved':
@@ -100,32 +260,54 @@ export function organisationStart(
       return { ...page, domainsLoading: true, link: 'failed' };
     case 'linkOff':
       return { ...page, link: 'turnedOff' };
+    case 'leave':
+    case 'leaveMenu':
+    case 'leavePicked':
+    case 'leaveSending':
+    case 'leaveFailed':
+    case 'leaveNoWork':
+    case 'leaveOne':
+    case 'leaveChecking':
+    case 'leaveLoadFailed':
+      return page;
     case 'transfer':
       return { ...page, screen: 'transfer', transferPicked: true };
+    case 'transferGoogle':
+    case 'transferApple':
+    case 'transferGoogleCode':
+      return {
+        ...page,
+        transferVia: state === 'transferApple' ? 'apple' : 'google',
+        transferTwoFactor: state === 'transferGoogleCode',
+        transferCodeStep: state === 'transferGoogleCode',
+      };
     case 'transferred':
       return { ...page, role: 'Admin', said: { kind: 'transferred', to: TRANSFERRED_TO } };
+    case 'deleteOnlyOwner':
+    case 'deleteOnlyOwnerMistyped':
+    case 'deleteOnlyOwnerUncounted':
+      return {
+        ...page,
+        onlyOwnerDelete: true,
+        deleteMistyped: state === 'deleteOnlyOwnerMistyped',
+        deleteUncounted: state === 'deleteOnlyOwnerUncounted',
+      };
     case 'delete':
       return { ...page, screen: 'delete', deleteMistyped: true };
+    case 'domainBoth':
+      return { ...page, proved: [YOUR_DOMAIN] };
+    case 'countryNotAvailable':
+    case 'countryChange':
+      return {
+        ...page,
+        screen: 'details',
+        country: { saved: 'GB', picked: state === 'countryNotAvailable' ? 'CU' : null },
+      };
+    case 'countryKept':
+      return { ...page, screen: 'details', country: { saved: 'CU', picked: null } };
+    default:
+      return page;
   }
-}
-
-/** The card's sentence and its line: the organisation at rest, or what just happened until the page is left. */
-export function cardWords(
-  details: OrganisationDetails,
-  said: CardSaid | null,
-): { says: string; line: string; said: boolean } {
-  if (said == null) return { says: details.name, line: details.contactAddress, said: false };
-  if (said.kind === 'saved') return { says: DETAILS_WORDS.savedSays, line: said.words, said: true };
-
-  return {
-    says: OWNERSHIP_WORDS.transferred(said.to),
-    line: OWNERSHIP_WORDS.transferredLine,
-    said: true,
-  };
-}
-
-export function ownershipSteps(role: string): OwnershipStep[] {
-  return role === 'Owner' ? ['transfer', 'leave', 'delete'] : ['leave'];
 }
 
 export const SEND_MS = 500;
@@ -135,42 +317,37 @@ export const RETRY_MS = 1500;
 /** Ire Events' details, as the board drew them; the contact is at the demo's own domain. */
 export const SAMPLE_DETAILS: OrganisationDetails = {
   name: SAMPLE.organisation,
-  countryCode: 'NG',
+  countryCode: 'GB',
   contactAddress: 'hello@ire.events',
-  currency: 'NGN',
-  timezone: 'Africa/Lagos',
+  currency: 'GBP',
+  timezone: 'Europe/London',
   locale: 'en',
 };
 
-export const MALFORMED_CONTACT = 'hello@ireevents';
-
-export function detailProblem(field: OrganisationField, value: string): string | null {
-  const problem = organisationProblem(field, value);
-
-  return problem == null ? null : DETAILS_WORDS[problem];
-}
-
-export const LANGUAGE_IN_SENTENCE: Record<string, string> = {
-  en: 'English',
-  es: 'Spanish',
-  fr: 'French',
-  pt: 'Portuguese',
+export const UK_DETAILS: OrganisationDetails = {
+  ...SAMPLE_DETAILS,
+  countryCode: 'GB',
+  currency: 'GBP',
+  timezone: 'Europe/London',
 };
 
-export function savedWords(locale: string, savedLocale: string): string {
-  return locale === savedLocale
-    ? DETAILS_WORDS.saved
-    : DETAILS_WORDS.savedLanguage(LANGUAGE_IN_SENTENCE[locale] ?? locale);
+export const CUBA_DETAILS: OrganisationDetails = {
+  ...SAMPLE_DETAILS,
+  countryCode: 'CU',
+  currency: 'USD',
+  timezone: 'America/Havana',
+};
+
+export function startingDetails(country: { saved: string } | null): OrganisationDetails {
+  if (country == null) return SAMPLE_DETAILS;
+
+  return country.saved === 'CU' ? CUBA_DETAILS : UK_DETAILS;
 }
+
+export const MALFORMED_CONTACT = 'hello@ireevents';
 
 export const DOMAINS_MOST = 5;
 export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? 'ire.events';
-
-export function domainsFoot(listed: number): string {
-  return listed >= DOMAINS_MOST
-    ? `${DOMAIN_WORDS.lead} ${DOMAIN_WORDS.full(DOMAINS_MOST)}`
-    : DOMAIN_WORDS.lead;
-}
 
 /** Free mail domains, refused as the API refuses them: nobody owns gmail.com. */
 const PUBLIC_DOMAINS = new Set([
@@ -191,14 +368,6 @@ const PUBLIC_DOMAINS = new Set([
   'zoho.com',
 ]);
 
-export function domainProblem(typed: string): string | null {
-  const problem = companyDomainProblem(typed);
-
-  if (problem == null) return null;
-
-  return problem === 'blank' ? DOMAIN_WORDS.blank(YOUR_DOMAIN) : DOMAIN_WORDS.shape(YOUR_DOMAIN);
-}
-
 /** What the API refuses once it is sent: a full list, a domain listed already, a public one, one that is not yours. */
 export function domainRefusal(typed: string, listed: readonly string[]): string | null {
   const domain = normaliseDomain(typed);
@@ -215,48 +384,10 @@ export const CANDIDATES = MEMBERS.filter(
   (member) => member.status === 'active' && member.role != null && member.role !== 'Owner',
 ).map((member) => ({ name: member.name, initials: member.initials, role: member.role ?? '' }));
 
-export type TransferField = 'owner' | 'password';
-
-export function transferProblems(
-  owner: string | null,
-  password: string,
-): Partial<Record<TransferField, string>> {
-  return {
-    ...(owner == null && { owner: OWNERSHIP_WORDS.ownerBlank }),
-    ...(password === '' && { password: OWNERSHIP_WORDS.passwordBlank }),
-  };
-}
-
-export function passwordRefused(password: string): string | null {
-  return password === SAMPLE.password ? null : OWNERSHIP_WORDS.passwordWrong;
-}
-
 export const DELETE_COUNTS = { events: 4, guests: 512, members: 8 } as const;
 export const RESTORE_DAYS = 30;
 
-const NOUNS = {
-  events: ['event', 'events'],
-  guests: ['guest', 'guests'],
-  members: ['member', 'members'],
-} as const;
-
-export function countsLine(
-  locale: string,
-  counts: Record<keyof typeof NOUNS, number> = DELETE_COUNTS,
-): string {
-  const plural = new Intl.PluralRules(locale);
-  const number = new Intl.NumberFormat(locale);
-  const each = (kind: keyof typeof NOUNS) => {
-    const count = counts[kind];
-    const [one, other] = NOUNS[kind];
-
-    return `${number.format(count)} ${plural.select(count) === 'one' ? one : other}`;
-  };
-
-  return `${each('events')}, ${each('guests')} and ${each('members')} are deleted with it.`;
-}
-
-/** Thirty days on, in Lagos and the reader's clock, named WAT as the server names a zone: Friday, Dec 4 at 10:15 AM WAT. */
+/** Thirty days on in London, the day in the locale's order, the time as the API writes it, `H:i`, and the zone as the server names it on that date: Friday, Dec 4 at 09:15 GMT. */
 export function restoreDeadline(now: Date, locale: string): string {
   const zone = SAMPLE_DETAILS.timezone;
   const at = new Date(now.getTime() + RESTORE_DAYS * 24 * 60 * 60 * 1000);
@@ -266,13 +397,7 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone: zone,
   });
-  const time = clockTime(locale, { timeZone: zone });
-
-  return `${day.format(at)} at ${time.format(at)} WAT`;
-}
-
-export function deleteBody(now: Date, locale: string): string {
-  return `${countsLine(locale)} ${OWNERSHIP_WORDS.deleteWindow(restoreDeadline(now, locale))}`;
+  return `${day.format(at)} at ${writtenTime(at, locale, zone)} ${zoneName(at, zone)}`;
 }
 
 const LINK_KEYS = ['7f3k9q', 'm2w8xd', 'q9h4tz', 'c6r1vb', 'x3n7pk'] as const;

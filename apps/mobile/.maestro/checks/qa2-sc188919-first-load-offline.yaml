@@ -1,0 +1,25 @@
+# sc-188919 (qa2) regression: after a fresh reload, Soirely stopped before Events or Calendar has loaded once. Events shows Your events did not load with no Offline band; Calendar keeps its own failure state. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 90000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: events-first-load-failed
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: '{{t:calendar.failed}}', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: calendar-first-load-failed

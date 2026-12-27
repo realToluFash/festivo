@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../config.ts';
+import { cssRule } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 function at(path: string) {
@@ -76,7 +78,10 @@ function fillIn(password = 'lagos-evening-air') {
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
+const originalConfig = config();
+
 afterEach(() => {
+  __setConfig(originalConfig);
   sessionStorage.clear();
   vi.restoreAllMocks();
 });
@@ -103,6 +108,13 @@ describe('the way back from Create your account (sc-23277)', () => {
     expect(screen.queryByRole('button', { name: 'Back to sign in' })).toBeNull();
   });
 
+  it('keeps the header button on one line beside its question', () => {
+    const rule = cssRule('.button.auth-new-button');
+
+    expect(rule, 'without these, Se connecter wraps from 320 to 352 px').toContain('flex: none;');
+    expect(rule).toContain('white-space: nowrap;');
+  });
+
   it('opens Sign in from the header', async () => {
     const router = from(['/register']);
 
@@ -113,6 +125,32 @@ describe('the way back from Create your account (sc-23277)', () => {
 });
 
 describe('creating an account', () => {
+  it('carries only the allowed source to Sign in and the registration request', async () => {
+    const sent = answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'held', email: 'folake@ire.events' }, 202),
+    });
+    at('/register?utm_source=EMAIL-CO&fbclid=abc&utm_campaign=x');
+
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      '/sign-in?utm_source=email-co',
+    );
+    fillIn();
+    await waitFor(() => expect(sessionStorage.getItem('soirely.registration')).toContain('held'));
+
+    const request = sent.find(({ path }) => path === '/api/auth/register');
+    expect(JSON.parse(request?.body ?? '{}')).toEqual({
+      email: 'folake@ire.events',
+      name: 'Folake Adeyemi',
+      password: 'lagos-evening-air',
+      source: 'email-co',
+    });
+    expect(JSON.parse(sessionStorage.getItem('soirely.registration') ?? '{}')).toEqual({
+      registration: 'held',
+      email: 'folake@ire.events',
+    });
+  });
+
   it('asks for a name, an email and a password, and states the rule before submit', () => {
     at('/register');
 
@@ -121,7 +159,7 @@ describe('creating an account', () => {
       screen.getByText('Next, we email you a code to check the address is yours.'),
     ).toBeDefined();
     expect(screen.getByLabelText('Full name').getAttribute('autocomplete')).toBe('name');
-    expect((screen.getByLabelText('Full name') as HTMLInputElement).maxLength).toBe(180);
+    expect((screen.getByLabelText('Full name') as HTMLInputElement).maxLength).toBe(-1);
     expect(screen.getByLabelText('Email').getAttribute('autocomplete')).toBe('email');
     expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('new-password');
     expect(screen.getByText('At least 15 characters')).toBeDefined();
@@ -169,6 +207,31 @@ describe('creating an account', () => {
 });
 
 describe('creating an account, for real', () => {
+  it('opens the closed page directly in a preview', async () => {
+    __setConfig({ ...originalConfig, paddleReviewPreview: true });
+    at('/register');
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole('link', { name: 'See Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      screen.getByRole('link', { name: originalConfig.supportAddress }).getAttribute('href'),
+    ).toBe(`mailto:${originalConfig.supportAddress}`);
+    expect(screen.queryByLabelText('Email')).toBeNull();
+  });
+
+  it('replaces an open form when the server closes sign-up', async () => {
+    answering({ 'POST /api/auth/register': () => problem(403, 'signup_closed') });
+    const router = createMemoryRouter(routes, { initialEntries: ['/sign-in', '/register'] });
+    render(<RouterProvider router={router} />);
+    fillIn();
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(screen.queryByLabelText('Password')).toBeNull();
+  });
+
   it('registers once and lands on Check your email by its handle, signed in to nothing', async () => {
     const sent = answering({
       'POST /api/auth/register': () =>
@@ -239,6 +302,45 @@ describe('creating an account, for real', () => {
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('folake@ire.events');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
     expect(screen.queryByText('Register again with the right one')).toBeNull();
+  });
+
+  it('says nothing under the title when Back from the email code reaches it (sc-29923)', async () => {
+    answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'the-handle', email: 'folake@ire.events' }, 202),
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0 }),
+    });
+
+    at('/register');
+    fillIn();
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Create your account' });
+    expect(screen.getByText(/Next, we email you a code/)).toBeDefined();
+    expect(screen.queryByText(TIMED_OUT)).toBeNull();
+  });
+
+  it('keeps Register again with the right one under the resend line, going where Back goes (sc-29065)', async () => {
+    answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'the-handle', email: 'folake@ire.events' }, 202),
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0 }),
+    });
+
+    at('/register');
+    fillIn();
+    const again = await screen.findByRole('button', { name: 'Register again with the right one' });
+    expect(again.closest('p')?.textContent).toMatch(/^Not your address\?/);
+    expect(
+      screen.getByText('A new code replaces the last one.').compareDocumentPosition(again) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(again);
+
+    await screen.findByRole('heading', { level: 1, name: 'Create your account' });
+    expect(sessionStorage.getItem('soirely.registration')).toBeNull();
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('folake@ire.events');
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
   });
 
   it('says a short password is short on submit, and sends nothing (sc-29065)', () => {
@@ -332,5 +434,133 @@ describe('creating an account, for real', () => {
       expect(screen.getByRole('alert').textContent).toMatch(/Too many sign-ups from this network/),
     );
     expect(screen.getByRole('alert').textContent).toMatch(/Try again at \d{2}:\d{2}\./);
+  });
+});
+
+const TIMED_OUT =
+  'Your sign-up timed out, so we did not keep the password. Enter it again to get a new code.';
+
+describe('a sign-up that runs out on the email code (sc-29923)', () => {
+  function signUp(answers: Record<string, () => Response>) {
+    const sent = answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'the-handle', email: 'folake@ire.events' }, 202),
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0, codeState: 'live' }),
+      ...answers,
+    });
+
+    at('/register');
+    fillIn();
+
+    return sent;
+  }
+
+  async function timedOut() {
+    await screen.findByRole('heading', { level: 1, name: 'Create your account' });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(TIMED_OUT));
+    expect(sessionStorage.getItem('soirely.registration')).toBeNull();
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('folake@ire.events');
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(screen.getByLabelText('Password'));
+  }
+
+  it('goes back to Create your account from Verify email, keeping the name and email', async () => {
+    signUp({ 'POST /api/auth/register/verify': () => problem(410, 'registration_expired') });
+
+    fireEvent.change(await screen.findByLabelText('Code from the email'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+
+    await timedOut();
+    expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Folake Adeyemi');
+    expect(screen.getByText(TIMED_OUT).className).toBe('auth-notice-title');
+    expect(screen.queryByText(/Next, we email you a code/)).toBeNull();
+  });
+
+  it('sends a short code nowhere, and says so under the field instead', async () => {
+    const sent = signUp({
+      'POST /api/auth/register/verify': () => problem(410, 'registration_expired'),
+    });
+
+    fireEvent.change(await screen.findByLabelText('Code from the email'), {
+      target: { value: '123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Check your email' }),
+    ).toBeDefined();
+    expect(sent.some((request) => request.path === '/api/auth/register/verify')).toBe(false);
+  });
+
+  it('goes back to Create your account from Send a new code', async () => {
+    signUp({ 'POST /api/auth/register/resend': () => problem(410, 'registration_expired') });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+
+    await timedOut();
+    expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Folake Adeyemi');
+  });
+
+  it('opens on Create your account, with the name empty, when the tab no longer has it', async () => {
+    sessionStorage.setItem(
+      'soirely.registration',
+      JSON.stringify({ registration: 'the-handle', email: 'folake@ire.events' }),
+    );
+    answering({ 'GET /api/auth/register/resend': () => problem(410, 'registration_expired') });
+
+    at('/verify-email');
+
+    await timedOut();
+    expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('');
+  });
+
+  it('lets the line go once Create account is pressed, even when a field check refuses', async () => {
+    signUp({ 'POST /api/auth/register/verify': () => problem(410, 'registration_expired') });
+
+    fireEvent.change(await screen.findByLabelText('Code from the email'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+    await timedOut();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('Enter a password.')).toBeDefined();
+    expect(screen.queryByText(TIMED_OUT)).toBeNull();
+  });
+  it('keeps the line gone on Back from the new sign-up, and on a reload after a refused check', async () => {
+    answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'the-handle', email: 'folake@ire.events' }, 202),
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0, codeState: 'live' }),
+      'POST /api/auth/register/verify': () => problem(410, 'registration_expired'),
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/register'] });
+    const { unmount } = render(<RouterProvider router={router} />);
+    fillIn();
+
+    fireEvent.change(await screen.findByLabelText('Code from the email'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+    await timedOut();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Enter a password.')).toBeDefined();
+    unmount();
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { level: 1, name: 'Create your account' });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('folake@ire.events');
+
+    typePassword('lagos-evening-air');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await screen.findByRole('heading', { level: 1, name: 'Check your email' });
+
+    await act(() => router.navigate(-1));
+    await screen.findByRole('heading', { level: 1, name: 'Create your account' });
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

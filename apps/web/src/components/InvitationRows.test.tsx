@@ -1,4 +1,5 @@
 import type { Membership } from '@soirely/api-client';
+import { rememberedFor } from '@soirely/domain';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -12,7 +13,7 @@ const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 const ADUNNI = membership({
   id: 'org_7',
   name: 'Adunni Weddings',
-  role: { id: 'role_3', seededAs: 'event_manager', name: null },
+  role: { id: 'role_3', seededAs: 'administrator', name: null },
 });
 
 // Every key InvitationsController::preview writes, as GET /api/invitations lists them.
@@ -20,7 +21,7 @@ const PREVIEW = {
   id: 'inv_1',
   organisation: { id: 'org_7', name: 'Adunni Weddings' },
   email: 'folake@ire.events',
-  role: { id: 'role_3', seededAs: 'event_manager', name: null },
+  role: { id: 'role_3', seededAs: 'administrator', name: null },
   invitedBy: { name: 'Bisi Adeyemi' },
   expiresAt: '2026-10-23T09:00:00+00:00',
   refusal: null,
@@ -90,6 +91,7 @@ function at(path: string) {
 
 async function openSwitcher(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: /1 invitation waiting/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Adunni Weddings, Invitation · Admin' }));
 
   return screen.getByRole('group', { name: 'Adunni Weddings' });
 }
@@ -100,7 +102,7 @@ afterEach(() => {
 });
 
 describe('an invitation in the organisation switcher', () => {
-  it('rings the switcher and lists it under Invitations, even for somebody in one organisation', async () => {
+  it('rings the switcher and gives it a tile that opens, even for somebody in one organisation', async () => {
     signedIn([IRE]);
     answering(waiting(PREVIEW));
     at('/app');
@@ -111,9 +113,15 @@ describe('an invitation in the organisation switcher', () => {
     expect(within(trigger).getByText('1 invitation')).toBeDefined();
 
     fireEvent.click(trigger);
+    const tile = screen.getByRole('button', { name: 'Adunni Weddings, Invitation · Admin' });
+    expect(tile.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(tile);
     const row = screen.getByRole('group', { name: 'Adunni Weddings' });
 
-    expect(within(row).getByText('Invitation from Bisi Adeyemi · Event manager')).toBeDefined();
+    expect(tile.getAttribute('aria-expanded')).toBe('true');
+
+    expect(within(row).getByText('Invitation from Bisi Adeyemi · Admin')).toBeDefined();
     expect(within(row).getByText('Works until Friday, Oct 23')).toBeDefined();
     expect(
       within(row).getByText('Declining tells Bisi Adeyemi you said no. Nothing else changes.'),
@@ -134,24 +142,20 @@ describe('an invitation in the organisation switcher', () => {
     const row = await openSwitcher();
     fireEvent.click(within(row).getByRole('button', { name: 'Accept and join Adunni Weddings' }));
 
-    expect(
-      await within(row).findByText('You joined Adunni Weddings as Event manager.'),
-    ).toBeDefined();
+    expect(await screen.findByText('You joined Adunni Weddings as Admin.')).toBeDefined();
     expect(sent).toContain(ACCEPT);
+    expect(row.isConnected).toBe(false);
     expect(screen.getByRole('option', { name: /Adunni Weddings/ })).toBeDefined();
     expect(screen.getByRole('option', { name: /Ìrè Events/ }).getAttribute('aria-selected')).toBe(
       'true',
     );
     expect(screen.queryByText('1 invitation')).toBeNull();
 
-    const open = within(row).getByRole('button', { name: 'Open Adunni Weddings' });
-    expect(open.querySelector('.button-label-cut')?.textContent).toBe('Open Adunni Weddings');
-    expect(open.getAttribute('title')).toBe('Open Adunni Weddings');
-
-    fireEvent.click(open);
+    const joined = screen.getByRole('group', { name: 'Adunni Weddings' });
+    fireEvent.click(within(joined).getByRole('button', { name: 'Open Adunni Weddings' }));
 
     expect(screen.getByText('Now working in Adunni Weddings.')).toBeDefined();
-    expect(window.localStorage.getItem('soirely.organisation')).toBe('org_7');
+    expect(rememberedFor(window.localStorage.getItem('soirely.organisation'), 'u1')).toBe('org_7');
   });
 
   it('cuts a long name in Open with an ellipsis, keeping Open in view (sc-15414)', () => {
@@ -173,7 +177,7 @@ describe('an invitation in the organisation switcher', () => {
 
     expect(await within(row).findByText('Expired')).toBeDefined();
     expect(
-      within(row).getByText('This invitation has expired. Ask Bisi Adeyemi to send a new one.'),
+      within(row).getByText(/This invitation has expired\. Ask Bisi Adeyemi to send a new one\./u),
     ).toBeDefined();
     expect(within(row).queryByRole('button')).toBeNull();
   });
@@ -191,7 +195,7 @@ describe('an invitation in the organisation switcher', () => {
     expect(await within(row).findByText('Withdrawn')).toBeDefined();
     expect(
       within(row).getByText(
-        'This invitation was withdrawn by Adunni Weddings. If you think this is a mistake, ask the person who invited you.',
+        /This invitation was withdrawn by Adunni Weddings\. If you think this is a mistake, ask the person who invited you\./u,
       ),
     ).toBeDefined();
   });
@@ -220,7 +224,7 @@ describe('an invitation in the organisation switcher', () => {
 
     const row = await openSwitcher();
 
-    expect(within(row).getByText('Invitation · Event manager')).toBeDefined();
+    expect(within(row).getByText('Invitation · Admin')).toBeDefined();
     expect(
       within(row).getByText('Works until Friday, Oct 23 · Sent to folake.o@gmail.com'),
     ).toBeDefined();

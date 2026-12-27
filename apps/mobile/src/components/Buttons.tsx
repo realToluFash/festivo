@@ -1,12 +1,17 @@
 import { type ReactNode, type Ref, createContext, useContext, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Animated, Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CONTROL_TEXT_SIZE } from './Field.tsx';
+import { controlTaken, controlTakenThen } from './focusedField.ts';
+import { useOneHeight } from './OneHeight.tsx';
 import { Text } from './Text.tsx';
+import { GrownWords } from './Title.tsx';
 
 const PressFade = Animated.createAnimatedComponent(Pressable);
+
+const SECONDARY_SIDES = 2 * tokens.spaceXl + 2;
 
 /** A pressed button drops to `opacityPressed` and comes back, in `motionFast`, on the native driver. */
 function usePressFade() {
@@ -24,6 +29,7 @@ function usePressFade() {
 /** Loading changes the words, never a bare spinner; `off` is for a lock the person is told about. */
 export function PrimaryButton({
   label,
+  busyLabel,
   onPress,
   busy = false,
   off = false,
@@ -32,9 +38,13 @@ export function PrimaryButton({
   accessibilityLabel,
   accessibilityHint,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   onPress: () => void;
   busy?: boolean;
   off?: boolean;
@@ -45,20 +55,27 @@ export function PrimaryButton({
   accessibilityLabel?: string;
   accessibilityHint?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const inactive = busy || off;
+  const sending = busy ? busyLabel : undefined;
   const fade = usePressFade();
+  const oneHeight = useOneHeight();
 
   return (
     <PressFade
+      key={oneHeight.key}
       ref={ref}
       style={[
         styles.primary,
         off && styles.primaryOff,
         grow && styles.grow,
+        oneHeight.style,
         { opacity: fade.opacity },
       ]}
+      onLayout={oneHeight.onLayout}
       onPressIn={inactive ? undefined : fade.onPressIn}
       onPressOut={fade.onPressOut}
       onPress={busy ? undefined : onPress}
@@ -66,19 +83,21 @@ export function PrimaryButton({
       // Pressable lets any non-null disabled overwrite accessibilityState.disabled, so busy leaves it unset.
       disabled={off || undefined}
       // Android names an unlabelled busy view "busy" alone, and keeps that name once it is idle.
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
+      onFocus={controlTakenThen(onFocus)}
+      onBlur={onBlur}
       testID={testID}
     >
-      <Text
+      <GrownWords
         size={paired ? tokens.typeBodyPhone.size : CONTROL_TEXT_SIZE}
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.onAccent]}
       >
-        {label}
-      </Text>
+        {sending ?? label}
+      </GrownWords>
     </PressFade>
   );
 }
@@ -90,9 +109,13 @@ export function SecondaryButton({
   stacked = false,
   paired = false,
   grow = false,
+  tall = false,
   link = false,
+  room,
   accessibilityLabel,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
@@ -106,9 +129,15 @@ export function SecondaryButton({
   paired?: boolean;
   /** Fills its line once a wrapping row breaks. */
   grow?: boolean;
+  /** At the phone primary's height, keeping its own width and label. */
+  tall?: boolean;
+  /** The row's width: the label wraps between words within it, its lines at the left, and from AX1 a word too wide steps down (sc-137720). */
+  room?: number | undefined;
   /** When the visible label leans on its row, as "Unlink" does beside "Google". */
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const fade = usePressFade();
@@ -121,6 +150,8 @@ export function SecondaryButton({
         stacked && styles.secondaryStacked,
         paired && styles.inRow,
         grow && styles.grow,
+        tall && styles.secondaryTall,
+        room != null && styles.shrinks,
         off && styles.secondaryOff,
         { opacity: fade.opacity },
       ]}
@@ -131,15 +162,28 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityState={{ disabled: off }}
+      onFocus={controlTakenThen(onFocus)}
+      onBlur={onBlur}
       testID={testID}
     >
-      <Text
-        size={paired ? tokens.typeBodyPhone.size : tokens.typeButton.size}
-        weight="semibold"
-        style={[styles.label, off ? styles.secondaryInk : styles.ink]}
-      >
-        {label}
-      </Text>
+      {room == null ? (
+        <Text
+          size={paired ? tokens.typeBodyPhone.size : tokens.typeButton.size}
+          weight="semibold"
+          style={[styles.label, off ? styles.secondaryInk : styles.ink]}
+        >
+          {label}
+        </Text>
+      ) : (
+        <GrownWords
+          size={tokens.typeButton.size}
+          weight="semibold"
+          style={off ? styles.secondaryInk : styles.ink}
+          room={Math.max(0, room - SECONDARY_SIDES)}
+        >
+          {label}
+        </GrownWords>
+      )}
     </PressFade>
   );
 }
@@ -147,6 +191,7 @@ export function SecondaryButton({
 /** Never red, and named for what it ends: "Sign out…" opens a confirm, "Sign it out" confirms. */
 export function DestructiveButton({
   label,
+  busyLabel,
   onPress,
   busy = false,
   off = false,
@@ -156,6 +201,8 @@ export function DestructiveButton({
   testID,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   onPress: () => void;
   busy?: boolean;
   off?: boolean;
@@ -166,6 +213,7 @@ export function DestructiveButton({
   testID: string;
 }) {
   const inactive = busy || off;
+  const sending = busy ? busyLabel : undefined;
   const fade = usePressFade();
 
   return (
@@ -181,9 +229,10 @@ export function DestructiveButton({
       onPressOut={fade.onPressOut}
       onPress={busy ? undefined : onPress}
       disabled={off || undefined}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
+      onFocus={controlTaken}
       testID={testID}
     >
       <Text
@@ -191,7 +240,7 @@ export function DestructiveButton({
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.ink]}
       >
-        {label}
+        {sending ?? label}
       </Text>
     </PressFade>
   );
@@ -203,12 +252,14 @@ export function QuietButton({
   onPress,
   off = false,
   inset = false,
+  accessibilityLabel,
   ref,
   testID,
 }: {
   label: string;
   onPress: () => void;
   off?: boolean;
+  accessibilityLabel?: string;
   /** Beside a pill, in a row: clear of it by its own padding, as a text action inside a notice is. */
   inset?: boolean;
   ref?: Ref<ViewInstance> | undefined;
@@ -221,7 +272,9 @@ export function QuietButton({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: off }}
+      onFocus={controlTaken}
       testID={testID}
     >
       <Text
@@ -232,54 +285,6 @@ export function QuietButton({
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-export interface HeaderPrimaryProps {
-  label: string;
-  onPress: () => void;
-  testID: string;
-}
-
-/** A screen's one primary in the header band, where [fd] puts it: a round + named for screen readers on a phone, the + and its label on a tablet (sc-22103). */
-export function HeaderPrimary({
-  label,
-  onPress,
-  round,
-  testID,
-}: HeaderPrimaryProps & { round: boolean }) {
-  const fade = usePressFade();
-  const mark = round ? 20 : 16;
-
-  return (
-    <PressFade
-      style={[styles.headerPrimary, round && styles.round, { opacity: fade.opacity }]}
-      onPressIn={fade.onPressIn}
-      onPressOut={fade.onPressOut}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID={testID}
-    >
-      <Svg
-        width={mark}
-        height={mark}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={tokens.colorInkOnDark}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <Path d="M5 12h14" />
-        <Path d="M12 5v14" />
-      </Svg>
-      {!round && (
-        <Text size={tokens.typeBody.size} weight="semibold" style={styles.onAccent}>
-          {label}
-        </Text>
-      )}
-    </PressFade>
   );
 }
 
@@ -296,15 +301,16 @@ export function FootnoteInAuthFrame({
   return <InAuthFrame.Provider value={{ atFoot }}>{children}</InAuthFrame.Provider>;
 }
 
+/** Whether the signed-out frame puts what closes the form at the screen's foot. */
+export function useAtFoot(): boolean {
+  return useContext(InAuthFrame)?.atFoot === true;
+}
+
 /** Footnotes one after another, which go to the foot together rather than share the room above them. */
 export function Footnotes({ children }: { children: ReactNode }) {
-  const inAuthFrame = useContext(InAuthFrame);
+  const atFoot = useAtFoot();
 
-  return (
-    <View style={[styles.footnotes, inAuthFrame?.atFoot === true && styles.footnoteAtFoot]}>
-      {children}
-    </View>
-  );
+  return <View style={[styles.footnotes, atFoot && styles.footnoteAtFoot]}>{children}</View>;
 }
 
 /** "New here? Create an account": the question, the action, and anything said after it. */
@@ -342,6 +348,7 @@ export function Footnote({
         style={styles.footnoteAction}
         onPress={onPress}
         accessibilityRole={role}
+        onFocus={controlTaken}
         testID={testID}
       >
         <Text size={tokens.typeBodyPhone.size} weight="semibold" style={styles.accent}>
@@ -368,18 +375,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentHover,
   },
   primaryOff: { backgroundColor: tokens.colorBorder },
-  headerPrimary: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: tokens.spaceXs,
-    paddingLeft: 14,
-    paddingRight: 18,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
-    backgroundColor: tokens.colorAccentHover,
-  },
-  round: { width: tokens.sizeHitPhonePrimary, paddingLeft: 0, paddingRight: 0 },
   secondary: {
     alignSelf: 'flex-start',
     minHeight: tokens.sizeHit,
@@ -397,6 +392,10 @@ const styles = StyleSheet.create({
     minHeight: tokens.sizeHitPhonePrimary,
     borderRadius: tokens.sizeHitPhonePrimary / 2,
   },
+  secondaryTall: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    borderRadius: tokens.sizeHitPhonePrimary / 2,
+  },
   inRow: {
     alignItems: 'center',
     minHeight: tokens.sizeHitPhonePrimary,
@@ -404,6 +403,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHitPhonePrimary / 2,
   },
   grow: { flexGrow: 1 },
+  shrinks: { flexShrink: 1 },
   secondaryOff: { backgroundColor: tokens.colorInset, borderColor: tokens.colorBorder },
   quiet: { minHeight: tokens.sizeHit, alignItems: 'center', justifyContent: 'center' },
   quietInset: { paddingHorizontal: tokens.spaceLg },

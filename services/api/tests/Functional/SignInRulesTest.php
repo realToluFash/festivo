@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\SignInRules\SignInRulesNotice;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\TokenIssuer;
@@ -20,11 +21,13 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
 use App\Enum\MembershipStatus;
+use App\Enum\NotificationPriority;
 use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\OpenIdConnect\TestSigningKeys;
 use App\Tests\Traits\OnboardsAccounts;
+use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -107,7 +110,7 @@ final class SignInRulesTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertSame(['Bisi Adeyemi', 'Chidi Okoro'], Vec\map(
-            Type\vec(Type\shape(['name' => Type\string()], true))->coerce($body['passwordOnly'] ?? null),
+            Type\shape(['named' => Type\vec(Type\shape(['name' => Type\string()], true))], true)->coerce($body['passwordOnly'] ?? null)['named'],
             static fn (array $member): string => $member['name'],
         ));
         self::assertArrayNotHasKey('passwordOnly', $this->as($linked, 'GET', $this->path()));
@@ -227,6 +230,21 @@ final class SignInRulesTest extends ApiTestCase
         $this->refresh($refreshToken);
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aRetriedRenewalMeetsTheInactivityLimitLikeAnyRefresh(): void
+    {
+        $this->set(['inactivityTimeoutDays' => 7]);
+        $spent = $this->signedInToken('folake@ire.events');
+        $successor = Type\string()->coerce($this->refresh($spent, 'left-mid-load')['refreshToken'] ?? null);
+
+        self::mockTime('+8 days');
+        $body = $this->refresh($spent, 'left-mid-load');
+
+        self::assertSame(401, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::SessionTimedOut->type(), $body['type'] ?? null);
+        self::assertSame(ErrorCode::InvalidRefreshToken->type(), $this->refresh($successor)['type'] ?? null, 'the session ended, not only the request');
     }
 
     #[Test]
@@ -390,7 +408,7 @@ final class SignInRulesTest extends ApiTestCase
         $body = $this->as($this->owner, 'GET', $this->path());
 
         self::assertSame(['Bisi Adeyemi'], Vec\map(
-            Type\vec(Type\shape(['name' => Type\string()], true))->coerce($body['passwordOnly'] ?? null),
+            Type\shape(['named' => Type\vec(Type\shape(['name' => Type\string()], true))], true)->coerce($body['passwordOnly'] ?? null)['named'],
             static fn (array $member): string => $member['name'],
         ));
     }
@@ -432,6 +450,60 @@ final class SignInRulesTest extends ApiTestCase
         self::assertStringNotContainsString('Passwords stop working', (string) $toBisi?->getTextBody());
         $toFolake = Iter\first(Vec\filter($mails, static fn (Email $mail): bool => 'folake@ire.events' === $mail->getTo()[0]->getAddress()));
         self::assertStringNotContainsString('until you link Google or Apple', (string) $toFolake?->getTextBody());
+    }
+
+    #[Test]
+    public function upToThreeWhoARuleLeavesShortAreNamedAndPastThatOnlyCounted(): void
+    {
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+        $this->member('tope@ire.events', 'Tope Bello', SeededRole::Member);
+
+        self::assertSame(['count' => 3, 'named' => ['Bisi Adeyemi', 'Chidi Okoro', 'Tope Bello']], $this->shortOn('passwordOnly'));
+        self::assertSame(['count' => 3, 'named' => ['Bisi Adeyemi', 'Chidi Okoro', 'Tope Bello']], $this->shortOn('withoutTwoFactor'));
+
+        $this->member('ada@ire.events', 'Ada Eze', SeededRole::Member);
+
+        self::assertSame(['count' => 4, 'named' => []], $this->shortOn('passwordOnly'));
+        self::assertSame(['count' => 4, 'named' => []], $this->shortOn('withoutTwoFactor'));
+    }
+
+    #[Test]
+    public function theSaveAnswersBeforeAnyMemberIsWrittenToAndTheWorkerEmailsEachOnce(): void
+    {
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+
+        $this->set(['inactivityTimeoutDays' => 30]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(0, $this->deliveriesOf(SignInRulesNotice::NAME), 'the save writes one row for the worker, never one per member');
+        self::assertSame(
+            [NotificationPriority::Info->value],
+            Vec\map(self::service(Connection::class)->fetchFirstColumn('SELECT priority FROM scheduled_notifications WHERE type = :type', ['type' => SignInRulesNotice::NAME]), static fn (mixed $priority): int => Type\int()->coerce($priority)),
+            'a verification code somebody asks for goes out ahead of every rule-change email',
+        );
+        self::assertSame(['bisi@ire.events', 'chidi@ire.events', 'folake@ire.events'], Vec\sort(Vec\map($this->mails(), static fn (Email $mail): string => $mail->getTo()[0]->getAddress())));
+        self::assertSame(3, $this->deliveriesOf(SignInRulesNotice::NAME));
+    }
+
+    #[Test]
+    public function somebodyWhoJoinsAfterTheSaveIsSentNeitherEmail(): void
+    {
+        self::mockTime('+1 day');
+        $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
+        $this->turnOnTwoFactor($this->owner);
+
+        $this->set(['everyoneNeedsTwoFactor' => true, 'inactivityTimeoutDays' => 30]);
+        self::mockTime('+1 minute');
+        $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member);
+
+        $to = Vec\map(Vec\filter(
+            self::getMailerMessages(),
+            static fn (object $message): bool => $message instanceof Email && Str\contains((string) $message->getSubject(), 'Ìrè Events'),
+        ), static fn (object $message): string => Type\instance_of(Email::class)->coerce($message)->getTo()[0]->getAddress());
+
+        self::assertSame(['bisi@ire.events', 'bisi@ire.events', 'folake@ire.events'], Vec\sort($to), 'Bisi hears of both changes and of the deadline, as before; Chidi of neither');
     }
 
     #[Test]
@@ -659,19 +731,22 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aCompletedResetSetsThePasswordButIsRefusedLikeASignInUnderTheRule(): void
+    public function aResetTheRuleRefusesLeavesThePasswordAndTheLinkAsTheyWere(): void
     {
         $this->set(['providerOnly' => true]);
 
         $this->forgot('folake@ire.events');
         self::assertSame([202, []], [$this->statusCode(), $this->last()], 'the request answers as for any address');
-        $body = $this->reset($this->linkTo('folake@ire.events'));
+        $link = $this->linkTo('folake@ire.events');
+        $body = $this->reset($link);
 
         self::assertSame(403, $this->statusCode(), Json\encode($body));
         self::assertSame(ErrorCode::OAuthOnly->type(), $body['type'] ?? null);
         self::assertSame(['Ìrè Events', ['google']], [$body['organisation'] ?? null, $body['providers'] ?? null]);
         self::assertArrayNotHasKey('accessToken', $body, 'nobody is signed in');
-        self::assertTrue(self::service(PasswordResolver::class)->verify($this->fresh($this->owner), self::NEW_PASSWORD), 'the password is set');
+        self::assertFalse(self::service(PasswordResolver::class)->verify($this->fresh($this->owner), self::NEW_PASSWORD), 'the password is not set');
+        $again = $this->resetWith($link, '1');
+        self::assertSame([403, ErrorCode::OAuthOnly->type()], [$this->statusCode(), $again['type'] ?? null], 'the link still works, and is refused before the password is checked');
     }
 
     #[Test]
@@ -713,6 +788,20 @@ final class SignInRulesTest extends ApiTestCase
         self::assertSame([ErrorCode::OAuthOnly->type(), 'Ìrè Events'], [$body['type'] ?? null, $body['organisation'] ?? null]);
         $this->refresh($refreshToken);
         self::assertSame(ErrorCode::InvalidRefreshToken->type(), $this->last()['type'] ?? null, 'the session ended, not only the request');
+    }
+
+    #[Test]
+    public function aRetriedRenewalMeetsThePasswordRuleLikeAnyRefresh(): void
+    {
+        $spent = $this->signedInToken('folake@ire.events');
+        $successor = Type\string()->coerce($this->refresh($spent, 'left-mid-load')['refreshToken'] ?? null);
+        $this->set(['providerOnly' => true]);
+
+        $body = $this->refresh($spent, 'left-mid-load');
+
+        self::assertSame(403, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::OAuthOnly->type(), $body['type'] ?? null);
+        self::assertSame(ErrorCode::InvalidRefreshToken->type(), $this->refresh($successor)['type'] ?? null, 'the session ended, not only the request');
     }
 
     #[Test]
@@ -868,9 +957,9 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function refresh(#[SensitiveParameter] string $refreshToken): array
+    private function refresh(#[SensitiveParameter] string $refreshToken, ?string $renewal = null): array
     {
-        $this->client->request('POST', '/api/auth/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['refreshToken' => $refreshToken]));
+        $this->client->request('POST', '/api/auth/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['refreshToken' => $refreshToken, ...(null === $renewal ? [] : ['renewal' => $renewal])]));
 
         return $this->last();
     }
@@ -884,7 +973,7 @@ final class SignInRulesTest extends ApiTestCase
     {
         $mail = Iter\last(Vec\filter(
             self::getMailerMessages(),
-            static fn (object $message): bool => $message instanceof Email && $address === $message->getTo()[0]->getAddress(),
+            static fn (object $message): bool => $message instanceof Email && $address === $message->getTo()[0]->getAddress() && Str\contains((string) $message->getTextBody(), 'reset-password?token='),
         ));
 
         return Regex\first_match((string) Type\instance_of(Email::class)->coerce($mail)->getTextBody(), '/reset-password\?token=([0-9a-f]+)/')[1] ?? '';
@@ -893,7 +982,13 @@ final class SignInRulesTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function reset(#[SensitiveParameter] string $token): array
     {
-        $this->client->request('POST', '/api/auth/password/reset', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'password' => self::NEW_PASSWORD]));
+        return $this->resetWith($token, self::NEW_PASSWORD);
+    }
+
+    /** @return array<string, mixed> */
+    private function resetWith(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password): array
+    {
+        $this->client->request('POST', '/api/auth/password/reset', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'password' => $password]));
 
         return $this->last();
     }
@@ -905,6 +1000,19 @@ final class SignInRulesTest extends ApiTestCase
             self::getMailerMessages(),
             static fn (object $message): bool => $message instanceof Email && Str\contains((string) $message->getSubject(), 'sign-in rules'),
         ), static fn (object $message): Email => Type\instance_of(Email::class)->coerce($message));
+    }
+
+    /** @return array{count: int, named: list<string>} */
+    private function shortOn(string $list): array
+    {
+        $short = Type\shape(['count' => Type\int(), 'named' => Type\vec(Type\shape(['name' => Type\string()], true))], true)->coerce($this->as($this->owner, 'GET', $this->path())[$list] ?? null);
+
+        return ['count' => $short['count'], 'named' => Vec\map($short['named'], static fn (array $member): string => $member['name'])];
+    }
+
+    private function deliveriesOf(string $type): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM notification_deliveries WHERE type = :type', ['type' => $type]));
     }
 
     private function path(): string

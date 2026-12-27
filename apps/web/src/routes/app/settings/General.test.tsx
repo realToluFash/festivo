@@ -2,13 +2,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
-import { __setSessionState, type Session } from '../../../session.ts';
+import { __setSessionState, switchOrganisation, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { atPhoneWidth } from '../../../test-widths.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
-function signedIn(organisation = IRE): void {
+function signedIn(organisation = IRE, others: Session['organisations'] = []): void {
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -20,7 +21,7 @@ function signedIn(organisation = IRE): void {
     needsOrganisation: false,
     hasPassword: true,
     organisation,
-    organisations: [organisation],
+    organisations: [organisation, ...others],
     organisationCountry: null,
     timezone: null,
     waitingFor: null,
@@ -64,7 +65,10 @@ function answering(answer: (body: unknown) => Response) {
   return sent;
 }
 
-beforeEach(() => signedIn());
+beforeEach(() => {
+  atPhoneWidth();
+  signedIn();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -142,7 +146,7 @@ describe('Settings > General', () => {
 
   it('turns read-only under the refusal when the role lost the permission while the page was open', async () => {
     const coordinator = membership({
-      role: { id: 'role_2', seededAs: 'coordinator', name: null },
+      role: { id: 'role_2', seededAs: 'member', name: null },
       permissions: ['events.read'],
     });
     const refusal = {
@@ -180,7 +184,9 @@ describe('Settings > General', () => {
     expect(readOnlyLanguage().textContent).toBe('English');
     await waitFor(() =>
       expect(
-        screen.getByText(/Your role, Coordinator, can see these but not change them/),
+        screen.getByText(
+          'Your role, Member, can see these but not change them. Owners and admins can.',
+        ),
       ).toBeDefined(),
     );
   });
@@ -218,7 +224,7 @@ describe('Settings > General', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(screen.getByText("Enter the organisation's name.")).toBeDefined();
+    expect(screen.getByText('Enter the organisation’s name.')).toBeDefined();
     expect(screen.getByText(/That does not look like an email address/)).toBeDefined();
     expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(screen.getByLabelText('Name'));
@@ -320,7 +326,7 @@ describe('Settings > General', () => {
   it('shows the details as text, with no controls, to a role that cannot change them', () => {
     signedIn(
       membership({
-        role: { id: 'role_2', seededAs: 'coordinator', name: null },
+        role: { id: 'role_2', seededAs: 'member', name: null },
         permissions: ['events.read', 'events.manage', 'budget.read'],
       }),
     );
@@ -329,9 +335,7 @@ describe('Settings > General', () => {
     expect(screen.getByText('hello@ire.events')).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
-    expect(
-      screen.getByText(/Your role, Coordinator, can see these but not change them/),
-    ).toBeDefined();
+    expect(screen.getByText(/Your role, Member, can see these but not change them/)).toBeDefined();
   });
 
   it('names Google or Apple, not the role, to an Owner the rule keeps read-only', () => {
@@ -340,6 +344,7 @@ describe('Settings > General', () => {
         permissions: ['events.read', 'members.read'],
         readOnlyUntilLinked: true,
         withheldUntilLinked: ['events.manage', 'organisation.manage'],
+        onAnEvent: [],
       }),
     );
     settings();
@@ -366,6 +371,7 @@ describe('Settings > General', () => {
         permissions: ['events.read'],
         readOnlyUntilLinked: true,
         withheldUntilLinked: ['events.manage', 'organisation.manage'],
+        onAnEvent: [],
         withheldUntilTwoFactor: ['members.read', 'organisation.manage'],
       }),
     );
@@ -373,7 +379,7 @@ describe('Settings > General', () => {
 
     const linking = within(detailsCard()).getByText(/signs in with Google or Apple only/);
     const twoFactor = within(detailsCard()).getByText(
-      'Ìrè Events asks people who can manage members, roles, billing or security to use two-factor. Until you turn it on, you can see these but not change them.',
+      'Ìrè Events asks its owners and admins to use two-factor. Until you turn it on, you can see these but not change them.',
     );
 
     expect(linking.compareDocumentPosition(twoFactor)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -384,20 +390,45 @@ describe('Settings > General', () => {
     expect(within(detailsCard()).queryByText(/Your role/)).toBeNull();
   });
 
-  it('keeps the role line for a Coordinator the Google-or-Apple rule also holds', () => {
+  it('opens the two-factor choice on Security from the held Turn on two-factor, and the link step at rest', async () => {
     signedIn(
       membership({
-        role: { id: 'role_2', seededAs: 'coordinator', name: null },
+        role: { id: 'role_2', seededAs: 'administrator', name: null },
+        permissions: ['events.read'],
+        readOnlyUntilLinked: true,
+        withheldUntilLinked: ['events.manage', 'organisation.manage'],
+        onAnEvent: [],
+        withheldUntilTwoFactor: ['members.read', 'organisation.manage'],
+      }),
+    );
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/settings'] });
+    render(<RouterProvider router={router} />);
+    const arrivals: unknown[] = [];
+    router.subscribe((state) => arrivals.push(state.location.state));
+
+    fireEvent.click(within(detailsCard()).getByRole('link', { name: 'Link Google or Apple' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/account/security'));
+    expect(arrivals.at(-1)).toBeNull();
+
+    await act(() => router.navigate('/app/settings'));
+    fireEvent.click(within(detailsCard()).getByRole('link', { name: 'Turn on two-factor' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/account/security'));
+    expect(arrivals.at(-1)).toEqual({ opens: 'turnOn' });
+  });
+
+  it('keeps the role line for a Member the Google-or-Apple rule also holds', () => {
+    signedIn(
+      membership({
+        role: { id: 'role_2', seededAs: 'member', name: null },
         permissions: ['events.read'],
         readOnlyUntilLinked: true,
         withheldUntilLinked: ['events.manage'],
+        onAnEvent: [],
       }),
     );
     settings();
 
-    expect(
-      screen.getByText(/Your role, Coordinator, can see these but not change them/),
-    ).toBeDefined();
+    expect(screen.getByText(/Your role, Member, can see these but not change them/)).toBeDefined();
     expect(within(detailsCard()).queryByRole('link', { name: 'Link Google or Apple' })).toBeNull();
   });
 
@@ -407,6 +438,7 @@ describe('Settings > General', () => {
       permissions: ['events.read'],
       readOnlyUntilLinked: true,
       withheldUntilLinked: ['organisation.manage'],
+      onAnEvent: [],
     });
     const refusal = {
       type: 'https://soirely.com/errors/oauth_only_unlinked',
@@ -436,7 +468,7 @@ describe('Settings > General', () => {
   it('lists the details in the order of the form, then the defaults note, then the role line', () => {
     signedIn(
       membership({
-        role: { id: 'role_2', seededAs: 'coordinator', name: null },
+        role: { id: 'role_2', seededAs: 'member', name: null },
         permissions: ['events.read'],
       }),
     );
@@ -456,7 +488,7 @@ describe('Settings > General', () => {
     const note = screen.getByText(
       'Currency and time zone: new events start with these. Events you already have keep theirs.',
     );
-    const role = screen.getByText(/Your role, Coordinator, can see these but not change them/);
+    const role = screen.getByText(/Your role, Member, can see these but not change them/);
     const list = document.querySelector('dl.settings-read-only');
 
     expect(list?.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -465,89 +497,104 @@ describe('Settings > General', () => {
   });
 });
 
-describe('Settings > General, a request to get back in', () => {
-  const REQUEST = {
-    id: 'rq_1',
-    name: 'Tope Bello',
-    email: 'tope.bello@ire.events',
-    provedPhone: false,
-    own: false,
-    organisations: ['Ìrè Events'],
-    asked: 'Saturday, Oct 17 at 14:20 WAT',
-    expires: 'Saturday, Oct 24 at 14:20 WAT',
-  };
+describe('Settings > General, cards for one who manages members (sc-38891)', () => {
+  const OSUN = membership({ id: 'org_2', name: 'Ọ̀ṣun Weddings' });
+  const IRE_LINK = 'https://soirely.test/join/' + 'cd'.repeat(16);
+  const OSUN_LINK = 'https://soirely.test/join/' + 'ef'.repeat(16);
 
-  it('shows who asked, what they proved and when it ends, and approves only once confirmed', async () => {
-    const sent = answering(
-      () => new Response(JSON.stringify({ requests: [REQUEST] }), { status: 200 }),
+  function json(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  function domains(domain: string, ownAddress: string) {
+    return json({ domains: [{ domain, stopped: false }], most: 5, ownAddress });
+  }
+
+  function titles(): (string | null)[] {
+    return [...document.querySelectorAll('section.settings-card h2')].map(
+      (title) => title.textContent,
     );
+  }
+
+  function requestLink(): string {
+    return (screen.getByLabelText('Request link') as HTMLInputElement).value;
+  }
+
+  it('draws each card once, in order, for each organisation switched to and back, with no two siblings sharing a key', async () => {
+    signedIn(IRE, [OSUN]);
+    const osunAnswers: (() => void)[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/orgs/org_1/domains') return domains('ire.events', 'folake@ire.events');
+      if (line === 'GET /api/orgs/org_1/request-link') return json({ on: true, url: IRE_LINK });
+      if (line === 'GET /api/orgs/org_2/domains' || line === 'GET /api/orgs/org_2/request-link') {
+        await new Promise<void>((answer) => osunAnswers.push(answer));
+
+        return line.endsWith('/domains')
+          ? domains('osun.weddings', 'folake@osun.weddings')
+          : json({ on: true, url: OSUN_LINK });
+      }
+
+      return new Response(null, { status: 404 });
+    });
+    const warned = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const inOrder = [
+      'Organisation',
+      'Company domain joining',
+      'Requests to join',
+      'Ownership and leaving',
+    ];
     settings();
 
-    expect(await screen.findByText('Tope Bello')).toBeDefined();
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Requests to get back in' }),
-    ).toBeDefined();
-    expect(document.getElementById('requests')).not.toBeNull();
-    expect(screen.getByText('Proved with a code to their email (no verified phone)')).toBeDefined();
-    expect(
-      screen.getByText(
-        'Asked Saturday, Oct 17 at 14:20 WAT · ends Saturday, Oct 24 at 14:20 WAT if nobody answers',
-      ),
-    ).toBeDefined();
+    expect(await screen.findByText('ire.events')).toBeDefined();
+    await waitFor(() => expect(requestLink()).toBe(IRE_LINK));
+    expect(titles()).toEqual(inOrder);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(
-      screen.getByRole('heading', { name: 'Approve, and turn off Tope Bello’s two-factor?' }),
-    ).toBeDefined();
-    expect(sent.some((request) => request.path.endsWith('/approve'))).toBe(false);
+    act(() => switchOrganisation('org_2'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off two-factor' }));
-    expect(await screen.findByText('Tope Bello’s two-factor is off.')).toBeDefined();
-    expect(sent.filter((request) => request.path !== '/api/notifications').at(-1)).toEqual({
-      method: 'POST',
-      path: '/api/auth/recovery-requests/rq_1/approve',
-      body: null,
-    });
-    expect(screen.queryByText('Proved with a code to their email (no verified phone)')).toBeNull();
+    expect(screen.queryByText('ire.events')).toBeNull();
+    expect(screen.queryByLabelText('Request link')).toBeNull();
+    await waitFor(() => expect(osunAnswers).toHaveLength(2));
+    act(() => osunAnswers.forEach((answer) => answer()));
+    expect(await screen.findByText('osun.weddings')).toBeDefined();
+    await waitFor(() => expect(requestLink()).toBe(OSUN_LINK));
+    expect(titles()).toEqual(inOrder);
+
+    act(() => switchOrganisation('org_1'));
+
+    expect(screen.queryByText('osun.weddings')).toBeNull();
+    expect(await screen.findByText('ire.events')).toBeDefined();
+    await waitFor(() => expect(requestLink()).toBe(IRE_LINK));
+    expect(titles()).toEqual(inOrder);
+    expect(
+      warned.mock.calls.some((call) => String(call[0]).includes('two children with the same key')),
+    ).toBe(false);
   });
+});
 
-  it.each([
-    ['Approve', 'Cancel'],
-    ['Turn down', 'Keep the request'],
-  ])('puts focus back on %s for that request after %s (sc-11369)', async (opener, closer) => {
-    answering(
+describe('Settings > General, requests to get back in (sc-30189)', () => {
+  it('has no requests card: they are answered on Members, so General never asks for them', async () => {
+    const sent = answering(
       () =>
         new Response(
           JSON.stringify({
-            requests: [{ ...REQUEST, id: 'rq_0', name: 'Ada Obi' }, REQUEST],
+            requests: [
+              { id: 'rq_1', userId: 'u_tope', name: 'Tope Bello', email: 'tope@ire.events' },
+            ],
           }),
           { status: 200 },
         ),
     );
     settings();
 
-    const request = (await screen.findByText('Tope Bello')).closest('article')!;
-    fireEvent.click(within(request).getByRole('button', { name: opener }));
-    fireEvent.click(within(request).getByRole('button', { name: closer }));
-
-    expect(document.activeElement).toBe(within(request).getByRole('button', { name: opener }));
-  });
-
-  it('never offers an answer to your own request', async () => {
-    answering(
-      () =>
-        new Response(
-          JSON.stringify({ requests: [{ ...REQUEST, own: true, name: 'Folake Adeyemi' }] }),
-          { status: 200 },
-        ),
-    );
-    settings();
-
-    expect(await screen.findByText('Folake Adeyemi (you)')).toBeDefined();
-    expect(
-      screen.getByText('This is your own request. Somebody else in Ìrè Events has to answer it.'),
-    ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: 'General' })).toBeDefined();
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(screen.queryByText('Requests to get back in')).toBeNull();
+    expect(screen.queryByText('Tope Bello')).toBeNull();
+    expect(sent.some((request) => request.path === '/api/auth/recovery-requests')).toBe(false);
   });
 });
 

@@ -1,9 +1,10 @@
 # How a session is held
 
 A session is two tokens. The **access token** is a JWT, good for fifteen minutes, and
-every request carries it. The **refresh token** is a random 256-bit value stored as a
+every request carries it. The **refresh token** is a 256-bit value stored as a
 SHA-256 hash, good for thirty days, rotated on every use, and a replay of a used one
-revokes the whole chain it belongs to.
+revokes the whole chain it belongs to. It is random, and a used one is always a replay,
+except when the web names its renewal with a key ([What a reload does](#what-a-reload-does)).
 
 Where the client **keeps** those two is the decision this page records, because it is the
 one that cannot be changed quietly later.
@@ -60,6 +61,25 @@ abuse.** A script running in the page can still call the API as the signed-in pe
 as long as the page is open; what it cannot do is take the session away with it. That is
 a real difference and a smaller one than it sounds, which is why the content security
 policy below matters more than this choice does.
+
+### The one exception: a deletion that leaves for a provider
+
+Deleting an account (sc-206806) can need a trip to Apple, Google or single sign-on after the
+person has already proved who they are. The trip replaces the page and its memory, so
+`apps/web/src/accountDeletion.ts` keeps the flow in `sessionStorage` across it. That holds the
+proof and, on the public `/delete-account`, that page's access token. A script running on the
+page could use the two together to delete the account. Asking the person to prove who they are
+a second time after the trip was rejected: for an account with two-factor verification it is
+the whole sign-in again. The exception is limited to this:
+
+- The token reaches the deletion and nothing else, lasts half an hour, and has no refresh token.
+- The proof lasts five minutes. Without a live one, nothing is accepted.
+- `sessionStorage` is that tab's alone and goes when the tab closes.
+- It is written only as the page leaves for a provider. It is removed when the flow picks the
+  trip up, when the trip could not start, and when the person comes back to the flow without
+  finishing it.
+
+Nothing else may put a token in storage.
 
 ## The hostnames this depends on
 
@@ -132,20 +152,20 @@ Two things to know before changing it:
   deployed build while working perfectly in `vite dev`, where no policy is served. The
   `react/forbid-dom-props` rule in `eslint.config.mjs` is what keeps that from being
   found in production instead of at commit time.
-- **Google Fonts is the one third party the page loads** — the stylesheet from
-  `fonts.googleapis.com`, the font files it names from `fonts.gstatic.com`. Self-hosting
-  Instrument Sans would remove both sources and is the better end
-  state.
+- **The page loads no third party, its fonts included.** Instrument Sans and Google Sans
+  are served from the web client's own origin (`apps/web/src/fonts.css`), so `style-src`
+  and `font-src` are `'self'` alone (sc-80882).
 - The object store's public origin is in `connect-src`, because the browser uploads a cover
   or avatar with a `PUT` to it, and in `img-src` beside `'self' data: blob:`, because it
   serves them. The container takes it from `SOIRELY_STORAGE_URL` (compose passes
   `STORAGE_PUBLIC_ENDPOINT`). A store moved behind another host, a CDN say, is a change to
   that variable.
 - The policy only lets the browser try that `PUT`; the store has to admit it too. Locally,
-  `storage-init` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
+  `infra/storage/ready.d/buckets.sh` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
   from `CORS_WEB_ORIGIN` alone, never `*`. A deployed store needs the same rule on its
   private bucket, for that deployment's web origin, or every cover upload fails its
-  preflight.
+  preflight: in production, `deploy/storage/buckets.sh` puts it there
+  (`docs/ops/storage-credentials.md`).
 
 `Strict-Transport-Security` is deliberately absent. TLS terminates upstream, so it belongs
 on the terminator where its `max-age` sits beside the certificate it depends on.
@@ -156,6 +176,23 @@ Nothing, from the person's point of view. The access token is gone, the cookie i
 the first request after a reload goes out unauthenticated, comes back `401`, and
 `ApiClient` renews from the cookie and retries it. One wasted request per page load and no
 sign-in screen, which is the right way round.
+
+**A page left mid-load does not end the session** (sc-211559). Leaving before the refresh
+answers loses the answer: the API has rotated the token and the browser still holds the spent
+one, so the next load would look like a replay. The web therefore names each renewal with a
+random key (`apps/web/src/renewalKeys.ts`), sent as `renewal` and kept in `localStorage` until
+an answer lands. The new refresh token is derived from the spent one and that key
+(`TokenIssuer::successorFor()`), so asking again with both gets the same new token.
+
+- Without the key, or with another, a spent token is a replay and the whole chain is revoked.
+- So is a retry whose new token has itself been used: the answer had arrived.
+- A retry passes the same checks as any refresh, so an ended, expired or idle session stays over.
+- The key is no credential. It opens nothing without the cookie, which the page cannot read.
+
+**A browser that holds no session is told so** (sc-213237). A refresh asked for in a cookie the
+browser does not have is `unauthenticated`; a cookie that no longer opens a session is
+`invalid_refresh_token`. On a page load the web says "You were signed out" only for the second,
+so a first visit to a protected link, or one after **Sign out**, opens plain **Sign in**.
 
 ## Lifetimes
 
@@ -207,7 +244,10 @@ told apart from an unknown one: delete it and a replay no longer revokes the cha
 thief keeps the newest token, and the response looks exactly the same.
 
 **It runs once a day, at 03:00 UTC**, from `services/api/config/crontab`, alongside
-`app:prune-unverified-accounts` at 03:10 and `app:prune-pending-registrations` at 03:20.
+`app:prune-unverified-accounts` at 03:10, `app:prune-pending-registrations` at 03:20 and
+`app:prune-sso-sign-ins` (expired single sign-on attempts and handles) at 03:28.
+`app:prune-phone-sign-ins` runs every five minutes instead, because its rows hold a phone
+number and an age confirmation.
 The prod image carries [supercronic](https://github.com/aptible/supercronic), pinned by
 version and checksum; every deployed environment runs one more container from that image
 with `supercronic /app/config/crontab` as its command. Each run logs its count, 0 included;
@@ -263,9 +303,9 @@ outcome: the alternative is writing a thirty-day credential somewhere readable.
 `POST /api/auth/password/forgot` always answers `202 {}`, so it cannot be used to find out
 who has an account: a password account is emailed a link, an account with no password is
 told how it signs in, and an unknown address is sent nothing. The answer is also the same
-in time: the lookup and the email happen on `kernel.terminate`, after the response has
-gone (`AfterResponse`, the one home for work the client must not wait for), so a
-registered address is no slower to answer. Under
+in time: the lookup and the queueing of the email happen on `kernel.terminate`, after the
+response has gone (`AfterResponse`, the one home for work the client must not wait for), so a
+registered address is no slower to answer. The worker sends it (notifications.md). Under
 FrankenPHP that needs `FinishResponseListener`, which ends the response first: Symfony
 only does so itself for FastCGI and LiteSpeed. It is limited per
 address (keyed on what was typed) and per IP, and a refusal states a time.
@@ -298,7 +338,7 @@ answers `{signedOut}`, the number of other sessions it ended.
   every live refresh token but the chain of the session named, in the same transaction as
   the new hash. A `sessionId` that is not this account's keeps nothing. Other devices are
   refused on their next request (see above).
-- **The primary address is emailed** after the response (`AfterResponse`): when, and the
+- **The primary address is emailed** through the notification queue: when, and the
   device as the devices card reads it (`ReadableAgent`, the PHP twin of `readableAgent()`)
   with the network address and no place, and to reset by "Forgot your password?" if it was
   not them. It links only to sign-in, carries no part of either password, and a failed send
@@ -313,6 +353,11 @@ phone's button: every session but this device's ends at once.
 - **The proof comes first**, the same five-minute proof that linking a provider takes: the
   password or Google or Apple, then the code with two-factor on, an app code or an unused
   recovery code, which is spent. Without one it is `proof_required` and nothing ends.
+- **An account with a password proves with it** (sc-164865), as `confirmWith` asks on every
+  screen: a Google or Apple sign-in sent for it is `401 invalid_credentials`, and no code step
+  follows. Only an account with no password proves with a provider. Its five minutes count
+  from the token's `iat`; `auth_time` is not read, because Google ignores `prompt=login` and
+  `max_age=0`, so its `auth_time` is the last sign-in at Google, often days old.
 - **A refused code keeps the first factor.** With two-factor on, a passed password or
   provider sign-in is held as a proof awaiting its code, and the code's refusal carries it
   as `pendingProof`. The retry sends `{pendingProof, code}` in place of the first factor,
@@ -367,8 +412,8 @@ address is proved first:
 
 A password sign-up does not sign in, and does not make the account. `POST /api/auth/register`
 answers `202 {registration, email}` for every address, new or held by an account, with the
-same shape and in the same time: the password is hashed either way, and every email goes
-after the response (`RegistrationMail`, through `AfterResponse`). The handle lasts 24 hours and works once.
+same shape and in the same time: the password is hashed either way, and either email is one
+queued row (`RegistrationMail`), sent by the worker. The handle lasts 24 hours and works once.
 
 - **New address:** the code goes to it. `POST /api/auth/register/verify` with the handle and
   the code makes the account, its address verified, and signs it in. An unverified holder of
@@ -383,12 +428,44 @@ Google and Apple sign-up are unchanged: the provider vouches for the address.
 
 ## Signing in with Google
 
-`POST /api/auth/oauth/google` answers as password sign-in does. Both clients run the
+`POST /api/auth/oauth/google` answers as password sign-in does. The web and the iPhone run the
 provider's authorization-code flow with PKCE, sending the provider the nonce's SHA-256 (hex)
 and keeping the nonce itself, which they give the API. What they send differs:
 
-- **The app** redeems its own code, as a native client may without a secret, and sends the
-  ID token with the raw nonce.
+- **The iPhone** redeems its own code, as a native client may without a secret, and sends the
+  ID token with the raw nonce. Google's iOS client comes back only on its own id reversed as
+  the scheme (`com.googleusercontent.apps.<id>:/oauth2redirect/google`), so a real id gets
+  that redirect; the sandbox's `soirely-app` keeps `soirely://`.
+- **Android** uses no browser and no PKCE: Google's own account chooser opens over the app
+  through Credential Manager (`GetSignInWithGoogleOption`, the `google-credential` module), and
+  its ID token goes to the same endpoint with the raw nonce (sc-554). The app asks with the
+  **web** client's id as the server client id (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`), so the
+  token's `aud` is the web client and the Android client appears only as `azp`; Google
+  matches the Android client by package and signing certificate, and its id is in neither the
+  app nor the API. The nonce's hash is set on every request, always. Dismissing the chooser,
+  or leaving its Add account with nothing, is a cancellation; anything else that ends it,
+  missing Google Play services included, is a failure. With no web client id configured,
+  Android keeps the browser and the sandbox.
+- **Confirm it's you with Google on Android** cannot use the chooser, which has no `prompt=login`
+  or `max_age`, and Google refuses the app's scheme. So it runs as Apple does on Android (below):
+  `POST /api/auth/oauth/google/attempts` answers with the redirect URI, `OAUTH_GOOGLE_RETURN_URI`,
+  and the app opens Google's own sign-in page in Custom Tabs with the web client, `prompt=login`
+  and `max_age=0`. Google answers `GET /api/auth/oauth/google/return`, which 303s to
+  `OAUTH_GOOGLE_APP_LINK` with a one-time handle, `error=cancelled` (Google's Cancel,
+  `access_denied`) or `error=expired` (past the attempt's ten minutes, or a state it never
+  held; the app shows it as a failure). The handle goes to `POST /api/auth/proof` as the
+  `providerSignIn`, and the API redeems the code with `OAUTH_GOOGLE_APP_CLIENT_ID` (the web
+  client's id when it is empty), the web secret and `OAUTH_GOOGLE_APP_TOKEN_URI`: in production the web client and Google's token
+  endpoint, and on development and QA stacks the testing web client and the real Google
+  while the web keeps the sandbox. A Google handle never signs in. In production the App
+  Link is `https://<web origin>/oauth/google/app`; a build without `EXPO_PUBLIC_GOOGLE_APP_LINK`
+  comes back on `soirely://oauth/google/app`, the API's hop to the app, never Google's
+  redirect (sc-135116).
+- **Development and QA trust the real Google beside the sandbox**, as they trust the real
+  Apple for the iPhone: `OAUTH_GOOGLE_ISSUERS` adds `https://accounts.google.com,accounts.google.com`
+  and `OAUTH_GOOGLE_JWKS_URI` adds `https://www.googleapis.com/oauth2/v3/certs`, so Android
+  signs in against Google with the testing clients. `OAUTH_GOOGLE_CLIENT_IDS` adds the testing
+  web client's id, never an Android id. The web secret and token URI stay the sandbox's.
 - **The web** sends the code, its PKCE verifier and the redirect URI with the raw nonce, and
   the API redeems the code with the client secret (`HttpCodeRedeemer`). A browser is a
   public client and cannot keep a secret (RFC 6749 §2.1); PKCE binds the code to the
@@ -397,6 +474,8 @@ and keeping the nonce itself, which they give the API. What they send differs:
   `OAUTH_GOOGLE_JWKS_URI` is `https://www.googleapis.com/oauth2/v3/certs`,
   `OAUTH_GOOGLE_TOKEN_URI` is `https://oauth2.googleapis.com/token`, and the client ids and
   the web client's secret come from the owner's Google Cloud project.
+  `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids. Which id goes where, and how the
+  secret is rotated, is in [`docs/ops/google-sign-in-credentials.md`](../ops/google-sign-in-credentials.md).
 
 - **The token is checked in full** (`OpenIdTokenVerifier`): RS256 only, the signature
   against the provider's published keys, the issuer, an audience that is one of our client
@@ -438,18 +517,23 @@ the same checks, nonce binding and account paths. What differs is what Apple sen
 - **Production values:** `OAUTH_APPLE_ISSUERS` is `https://appleid.apple.com`,
   `OAUTH_APPLE_JWKS_URIS` is `https://appleid.apple.com/auth/keys`, `OAUTH_APPLE_TOKEN_URI`
   is `https://appleid.apple.com/auth/token`, and the client ids are the Services ID (web) and
-  the bundle id (iOS). Apple's client secret is not a fixed string but a JWT signed with the
-  team's Sign in with Apple key, which expires within six months and has to be issued again.
+  the bundle id (iOS). Apple's client secret is not a fixed string but an ES256 JWT, which
+  the API signs itself for each web redemption (`AppleClientSecret`, five minutes) from the
+  Sign in with Apple key: `OAUTH_APPLE_WEB_PRIVATE_KEY` (the `.p8`, with its newlines or as
+  `\n`), `OAUTH_APPLE_WEB_KEY_ID` and `OAUTH_APPLE_TEAM_ID`. A missing or unreadable key is
+  logged and answers web sign-in with Apple with `provider.code_not_redeemed`; Google and the
+  app are unaffected (sc-80881).
 
 - **Android.** Apple will not redirect to an app's custom scheme, and returns the name only
   by `form_post`, so on Android the app starts an attempt with the API first
   (`POST /api/auth/oauth/apple/attempts`, its state and PKCE challenge), then opens Apple in
   Custom Tabs. Apple posts to `/api/auth/oauth/apple/return`, which recognises the app's
   state, keeps Apple's code, and 303s to the verified App Link `OAUTH_APPLE_APP_LINK` with a
-  one-time handle (60 seconds, `AppleAppAttempt::HANDLE_SECONDS`). The app trades the handle
+  one-time handle (60 seconds, `ProviderAppAttempt::HANDLE_SECONDS`). The app trades the handle
   and its PKCE verifier at `POST /api/auth/oauth/apple/handle`, and the API redeems the code
   at `OAUTH_APPLE_RETURN_URI`, its own return route; a different `redirectUri` from the client
-  is refused. Neither the code nor tokens travel in the App Link URL. An app state already
+  is refused. Neither the code nor tokens travel in the App Link URL. The attempt is
+  `ProviderAppAttempt`, shared with Google's Confirm it's you. An app state already
   spent or expired goes back to the App Link with `error=expired` and no code; only a state
   the API never saw is the web's.
 

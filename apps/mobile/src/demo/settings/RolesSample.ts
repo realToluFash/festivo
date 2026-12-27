@@ -3,6 +3,7 @@ import {
   HOLDERS_SHOWN,
   type Level,
   levelOf,
+  listFormat,
   lockedAreas,
   MARGIN,
   replacementsFor,
@@ -24,7 +25,7 @@ export interface Area {
 
 const READ_AND_CHANGE = (area: string) => [`${area}.read`, `${area}.manage`];
 
-/** The app's thirteen areas in its order, with en.json's words. */
+/** The app's fourteen areas in its order, with en.json's words. */
 export const AREAS: readonly Area[] = [
   {
     area: 'events',
@@ -53,7 +54,6 @@ export const AREAS: readonly Area[] = [
   {
     area: 'run_of_show',
     name: 'Run of show',
-    // The owner's words (3 Nov): en.json still says "on the night" until the linguist's change lands.
     means: 'The schedule, and marking items done on the day.',
     permissions: READ_AND_CHANGE('run_of_show'),
   },
@@ -104,6 +104,12 @@ export const AREAS: readonly Area[] = [
     name: 'Organisation',
     means: 'The name, country, contact address and the defaults new events start with.',
     permissions: ['organisation.manage'],
+  },
+  {
+    area: 'people',
+    name: 'People on events',
+    means: 'Who is on each event, and the role each person has there.',
+    permissions: READ_AND_CHANGE('people'),
   },
 ];
 
@@ -218,10 +224,10 @@ const GRANTS: Record<string, string[]> = {
     [],
     ['events.create', MARGIN],
   ),
-  'Event manager': grantOf(UP_TO_BUDGET, [], ['events.create']),
-  Coordinator: grantOf(RUNNING, ['staff', 'reports', 'budget']),
-  'Read-only': grantOf([], UP_TO_BUDGET),
-  'Door staff': grantOf(['guests'], ['events', 'seating', 'run_of_show', 'members']),
+  'Event manager': grantOf([...UP_TO_BUDGET, 'people'], [], ['events.create']),
+  Coordinator: grantOf(RUNNING, ['staff', 'reports', 'budget', 'people']),
+  'Read-only': grantOf([], [...UP_TO_BUDGET, 'people']),
+  'Door staff': grantOf(['guests'], ['events', 'seating', 'run_of_show', 'members', 'people']),
 };
 
 export function idOf(name: string): string {
@@ -266,7 +272,7 @@ export function suspendedHolder(name: string): boolean {
 }
 
 export function people(count: number): string {
-  return count === 1 ? '1 person' : `${count} people`;
+  return count === 1 ? '1 person' : `${count.toLocaleString('en')} people`;
 }
 
 export function describeRole(role: Pick<DemoRole, 'owner' | 'builtIn'> | null): string {
@@ -277,11 +283,8 @@ export function describeRole(role: Pick<DemoRole, 'owner' | 'builtIn'> | null): 
   return `Made by ${ORGANISATION}. It can be removed.`;
 }
 
-/** English's list, with the serial comma Intl.ListFormat gives en. */
 export function andList(words: readonly string[]): string {
-  if (words.length <= 2) return words.join(' and ');
-
-  return `${words.slice(0, -1).join(', ')}, and ${words.at(-1) ?? ''}`;
+  return listFormat('en', { style: 'long', type: 'conjunction' }).format(words);
 }
 
 const AREA_NAMES = new Map(AREAS.map(({ area, name }) => [area, name]));

@@ -18,6 +18,7 @@ SLICE = "soirely.slice"
 # What a notification needs to reach the desktop from a unit.
 DESKTOP = ("DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY")
 DAEMON_WAIT_SECONDS = 10
+TOKEN = machine.TOKEN
 
 
 def daemon_status(env, run=subprocess.run):
@@ -39,7 +40,7 @@ def search_path():
     """The PATH the units run with: a user unit starts with systemd's short default, which
     finds neither claude nor a version manager's node."""
     found = [str(pathlib.Path(shutil.which(tool)).parent)
-             for tool in ("claude", "gh", "git", "docker", "python3") if shutil.which(tool)]
+             for tool in ("claude", "codex", "gh", "git", "docker", "python3") if shutil.which(tool)]
     return ":".join(dict.fromkeys(machine.tool_folders() + found +
                                   ["/usr/local/bin", "/usr/bin", "/bin"]))
 
@@ -54,8 +55,12 @@ def units(sq, env_file, python="/usr/bin/python3", slice_memory=machine.SLICE_ME
             "Type=oneshot",
             f"EnvironmentFile=-{env_file}",
             f"Environment=PATH={search_path()}",
+            # Each line reaches the journal when it is said, so its time shows a slow phase.
+            "Environment=PYTHONUNBUFFERED=1",
             *[f"Environment={key}={os.environ[key]}" for key in DESKTOP if key in os.environ],
             f"ExecStart={python} {sq} run",
+            # Backstop for sq's own 5-minute limit; workers run as their own units.
+            "RuntimeMaxSec=330",
             "",
         ]),
         f"{TIMER}.timer": "\n".join([
@@ -151,6 +156,10 @@ class Linux:
             systemctl("start", f"{WEB}.service", check=False)
         return changed
 
+    def restart_web(self):
+        """The page is one long run, so it serves the `sq` it started with until restarted."""
+        systemctl("try-restart", f"{WEB}.service", check=False)
+
     def enable(self):
         systemctl("enable", "--now", f"{TIMER}.timer")
 
@@ -199,7 +208,10 @@ class Linux:
              f"--slice={SLICE}", f"--setenv=PATH={search_path()}",
              *[f"--setenv={key}={env[key]}" for key in ("CLAUDE_CONFIG_DIR", "HOME")
                if key in env],
-             "--", "claude", "daemon", "run"], capture_output=True, text=True, check=False)
+             # By name, so systemd-run takes the value from `env` and no command line shows it.
+             *[f"--setenv={key}" for key in (TOKEN,) if key in env],
+             "--", "claude", "daemon", "run"], capture_output=True, text=True, check=False,
+            env=env)
         for _ in range(DAEMON_WAIT_SECONDS):
             if "not running" not in daemon_status(env, run):
                 return

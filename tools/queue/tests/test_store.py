@@ -124,6 +124,69 @@ class Claims(unittest.TestCase):
         store.record(self.db, [item("a", ["dev"])], NOW + 60)
         self.assertIsNone(store.claim(self.db, "dev", NOW + 60))
 
+    def finish_review(self, at):
+        row = store.claim(self.db, "lead", at)
+        store.finish(self.db, row["id"], "read, not posted", at)
+
+    def test_a_finished_review_still_due_comes_back_after_half_an_hour(self):
+        review = item("lead:review:#40@abc", ["lead"], "review")
+        store.record(self.db, [review], NOW)
+        self.finish_review(NOW)
+        store.record(self.db, [review], NOW + 29 * 60)
+        self.assertEqual(store.waiting(self.db, "lead"), [])
+        store.record(self.db, [review], NOW + 30 * 60)
+        self.assertIsNotNone(store.claim(self.db, "lead", NOW + 30 * 60))
+
+    def test_a_finished_review_comes_back_three_times_each_wait_twice_the_last(self):
+        review = item("lead:review:#40@abc", ["lead"], "review")
+        store.record(self.db, [review], NOW)
+        at = NOW
+        for minutes in (30, 60, 120):
+            self.finish_review(at)
+            store.record(self.db, [review], at + (minutes - 1) * 60)
+            self.assertEqual(store.waiting(self.db, "lead"), [])
+            at += minutes * 60
+            store.record(self.db, [review], at)
+            self.assertEqual(len(store.waiting(self.db, "lead")), 1)
+        self.finish_review(at)
+        store.record(self.db, [review], at + 24 * 60 * 60)
+        self.assertEqual(store.waiting(self.db, "lead"), [])
+
+    def finish_held(self, at):
+        row = store.claim(self.db, "qa4", at)
+        store.finish(self.db, row["id"], "waiting on [ops] for the app rows", at)
+
+    def test_a_story_left_in_qa_reminds_its_tester_again_each_wait_twice_the_last(self):
+        held = item("qa4:held:sc-7:2026-11-16", ["qa4"], "held")
+        store.record(self.db, [held], NOW)
+        at = NOW
+        for hours in (2, 4, 8, 16, 24, 24):
+            self.finish_held(at)
+            store.record(self.db, [held], at + hours * 3600 - 60)
+            self.assertEqual(store.waiting(self.db, "qa4"), [])
+            at += hours * 3600
+            store.record(self.db, [held], at)
+            self.assertEqual(len(store.waiting(self.db, "qa4")), 1)
+
+    def test_a_story_that_left_in_qa_reminds_nobody(self):
+        store.record(self.db, [item("qa4:held:sc-7:2026-11-16", ["qa4"], "held")], NOW)
+        self.finish_held(NOW)
+        store.record(self.db, [], NOW + 48 * 3600)
+        self.assertEqual(store.waiting(self.db, "qa4"), [])
+
+    def test_a_finished_review_no_longer_due_stays_finished(self):
+        store.record(self.db, [item("lead:review:#40@abc", ["lead"], "review")], NOW)
+        self.finish_review(NOW)
+        store.record(self.db, [], NOW + 60 * 60)
+        self.assertEqual(store.waiting(self.db, "lead"), [])
+
+    def test_finished_work_other_than_a_review_stays_finished_while_still_derived(self):
+        inbox = item("lead:inbox", ["lead"], "inbox", [11])
+        store.record(self.db, [inbox], NOW)
+        store.finish(self.db, store.claim(self.db, "lead", NOW)["id"], None, NOW)
+        store.record(self.db, [inbox], NOW + 60 * 60)
+        self.assertEqual(store.waiting(self.db, "lead"), [])
+
     def test_work_that_no_longer_applies_is_retired(self):
         store.record(self.db, [item("a", ["dev"])], NOW)
         store.record(self.db, [], NOW + 60)
@@ -248,6 +311,108 @@ class FormerLinguists(unittest.TestCase):
             db = store.connect(path)
             self.assertNotIn(("l10n", 51), store.handled(db))
             db.close()
+
+
+class OwnersOrder(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [dict(item(f, ["dev", "dev2"]), story_id=n)
+                               for n, f in enumerate("abcd", 1)], NOW)
+        self.ids = {row["reason"]: row["id"] for row in store.waiting(self.db, "dev")}
+
+    def order(self, role="dev"):
+        return "".join(row["reason"] for row in store.waiting(self.db, role))
+
+    def test_what_the_owner_places_is_claimed_first_and_the_rest_follow_in_sqs_order(self):
+        store.place(self.db, "dev", [self.ids["c"], self.ids["a"]])
+        self.assertEqual(self.order(), "cabd")
+        self.assertEqual(store.claim(self.db, "dev", NOW)["reason"], "c")
+
+    def test_one_roles_order_leaves_a_shared_item_where_it_was_for_the_others(self):
+        store.place(self.db, "dev", [self.ids["d"]])
+        self.assertEqual((self.order(), self.order("dev2")), ("dabc", "abcd"))
+
+    def test_an_item_that_no_longer_waits_is_left_out_and_none_puts_sqs_order_back(self):
+        store.claim(self.db, "dev2", NOW)
+        self.assertEqual(store.place(self.db, "dev", [self.ids["a"], self.ids["d"], 999]),
+                         [self.ids["d"]])
+        self.assertEqual(self.order(), "dbc")
+        self.assertEqual(store.place(self.db, "dev", []), [])
+        self.assertEqual(self.order(), "bcd")
+
+    def test_a_sync_keeps_the_order_and_new_work_joins_behind_what_was_placed(self):
+        store.place(self.db, "dev", [self.ids["d"], self.ids["b"]])
+        store.record(self.db, [dict(item(f, ["dev", "dev2"]), story_id=n, priority=5 if f == "e"
+                                    else 40) for n, f in enumerate("abcde", 1)], NOW + 60)
+        self.assertEqual(self.order(), "dbeac")
+
+    def test_a_place_goes_with_its_item_once_it_is_finished(self):
+        store.place(self.db, "dev", [self.ids["d"]])
+        store.finish(self.db, store.claim(self.db, "dev", NOW)["id"])
+        store.record(self.db, [], NOW + 60)
+        self.assertEqual(self.db.execute("select count(*) from places").fetchone()[0], 0)
+
+
+class OwnersOrderAndBatches(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [dict(item(f, ["pm"], kind="inbox" if f in "abc" else "story"),
+                                    story_id=n, priority=10 if f in "abc" else 40)
+                               for n, f in enumerate("abcs", 1)], NOW)
+        self.ids = {row["reason"]: row["id"] for row in store.waiting(self.db, "pm")}
+
+    def held(self):
+        return "".join(row["reason"] for row in store.held(self.db, "pm", NOW))
+
+    def waiting(self):
+        return "".join(row["reason"] for row in store.waiting(self.db, "pm"))
+
+    def test_a_batch_ends_at_a_placed_story_so_no_comment_is_claimed_ahead_of_it(self):
+        store.place(self.db, "pm", [self.ids["a"], self.ids["s"]])
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((self.held(), self.waiting()), ("a", "sbc"))
+
+    def test_a_placed_comment_does_not_jump_a_placed_story_above_it(self):
+        store.place(self.db, "pm", [self.ids["a"], self.ids["s"], self.ids["b"]])
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((self.held(), self.waiting()), ("a", "sbc"))
+
+    def test_a_batch_runs_on_through_unplaced_work_as_it_always_did(self):
+        store.record(self.db, [dict(item(f, ["pm"], kind="inbox" if f in "abc" else "story"),
+                                    story_id=n, priority=10 if f in "ac" else 40)
+                               for n, f in enumerate("abcs", 1)], NOW)
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual(self.held(), "acb")
+
+    def test_a_batch_is_held_in_the_order_the_owner_placed_it(self):
+        store.place(self.db, "pm", [self.ids["c"], self.ids["a"]])
+        top = store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((top["reason"], self.held()), ("c", "cab"))
+        self.assertEqual(store.held_by(self.db, "pm", NOW)["reason"], "c")
+
+
+class OwnersWork(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [item("a", ["dev"])], NOW)
+
+    def test_work_the_owner_adds_is_first_and_outlives_a_sync_that_never_derived_it(self):
+        added = store.add_owned(self.db, "dev", "tidy the seed script", None, NOW)
+        store.record(self.db, [item("a", ["dev"])], NOW + 60)
+        first = store.waiting(self.db, "dev")[0]
+        self.assertEqual((first["id"], first["kind"], first["reason"], first["story_id"]),
+                         (added, store.OWNER, "tidy the seed script", None))
+
+    def test_it_is_taken_back_only_while_it_waits_and_only_if_the_owner_added_it(self):
+        added = store.add_owned(self.db, "dev", "tidy the seed script", None, NOW)
+        derived = store.waiting(self.db, "dev")[1]["id"]
+        self.assertFalse(store.drop_owned(self.db, "dev", derived))
+        self.assertFalse(store.drop_owned(self.db, "pm", added))
+        self.assertTrue(store.drop_owned(self.db, "dev", added))
+        self.assertEqual([row["id"] for row in store.waiting(self.db, "dev")], [derived])
+        held = store.add_owned(self.db, "dev", "again", None, NOW)
+        store.claim(self.db, "dev", NOW)
+        self.assertFalse(store.drop_owned(self.db, "dev", held))
 
 
 if __name__ == "__main__":

@@ -26,10 +26,12 @@ use Imagick;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Encoding\Base64;
 use Psl\Encoding\Hex;
 use Psl\Hash;
 use Psl\Json;
+use Psl\Math;
 use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Str\Byte;
@@ -129,13 +131,13 @@ final class EventCoverTest extends ApiTestCase
     /** @return iterable<string, array{string, string}> */
     public static function refusedPreviews(): iterable
     {
-        yield 'smaller than 1200 × 675' => [self::photo(1600, 674), '1200 × 675'];
         yield 'not a photo' => ['<?php echo 1;', 'JPEG, PNG, WebP or HEIC'];
+        yield 'a JPEG cut off halfway' => [Byte\slice(self::photo(1600, 900), 0, 4000), 'JPEG, PNG, WebP or HEIC'];
     }
 
     #[Test]
     #[DataProvider('refusedPreviews')]
-    public function aPreviewOfASmallOrUnreadablePhotoIsRefusedWithTheSavesLineAndDeletesIt(string $bytes, string $line): void
+    public function aPreviewOfAnUnreadablePhotoIsRefusedWithTheSavesLineAndDeletesIt(string $bytes, string $line): void
     {
         $key = $this->upload($bytes, 'image/heic');
 
@@ -227,17 +229,135 @@ final class EventCoverTest extends ApiTestCase
         self::assertArrayHasKey('uploadKey', $this->violations());
     }
 
-    #[Test]
-    public function aPhotoSmallerThan1200By675IsRefusedAndLeavesThePreviousCover(): void
+    /** @return iterable<string, array{int, int}> */
+    public static function smallPhotos(): iterable
     {
-        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1600, 900), 'image/jpeg'), 'position' => 20]);
-        $before = $this->cover($this->last());
+        yield 'a portrait card 1080 across' => [1080, 1920];
+        yield 'a small landscape' => [800, 450];
+        yield 'a strip' => [12, 4000];
+    }
 
-        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1199, 900), 'image/jpeg'), 'position' => 50]);
+    #[Test]
+    #[DataProvider('smallPhotos')]
+    public function aPhotoSmallerThan1200By675IsTakenAtThePreviewAndTheSaveAndStillMakesItsLinkCard(int $width, int $height): void
+    {
+        $preview = $this->as($this->owner, 'POST', $this->path('event-cover-uploads/preview'), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg')]);
+        self::assertSame([200, $width, $height], [$this->statusCode(), $preview['width'] ?? null, $preview['height'] ?? null]);
+
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg'), 'position' => 50]));
+
+        self::assertSame([200, $width, $height], [$this->statusCode(), $cover['width'] ?? null, $cover['height'] ?? null]);
+        $card = self::read($this->fetch(self::service(ObjectStore::class)->publicUrl(EventCoverEditor::cardKey($this->photoKey()))));
+        self::assertSame([1200, 675], [$card->getImageWidth(), $card->getImageHeight()]);
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function shapes(): iterable
+    {
+        yield 'a pixel off 16:9' => [1920, 1081, false];
+        yield 'exactly 1% off' => [1616, 900, false];
+        yield 'past 1% off' => [1617, 900, true];
+        yield 'a portrait card' => [1080, 1920, true];
+        yield 'a card wider than its largest copy' => [2000, 2800, true];
+    }
+
+    #[Test]
+    #[DataProvider('shapes')]
+    public function guestsOpenThePictureOnlyWhenThereIsMoreOfItThanTheFrame(int $width, int $height, bool $opens): void
+    {
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo($width, $height), 'image/jpeg'), 'position' => 50, 'guestsCanOpen' => true]));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($opens, $cover['guestsCanOpen'] ?? null);
+        self::assertSame($opens, $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
+    }
+
+    #[Test]
+    public function theSwitchIsOffUntilTurnedOnKeptByASaveThatLeavesItOutAndOffAgainForANewPhoto(): void
+    {
+        self::assertFalse($this->portrait()['guestsCanOpen'] ?? null);
+        self::assertTrue($this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]))['guestsCanOpen'] ?? null);
+        self::assertTrue($this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 10]))['guestsCanOpen'] ?? null);
+        self::assertFalse($this->portrait()['guestsCanOpen'] ?? null, 'a replacement starts off');
+    }
+
+    #[Test]
+    public function aFailedSaveKeepsTheSwitchAsItWasSaved(): void
+    {
+        $this->portrait(guestsCanOpen: true);
+
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'description' => Str\repeat('a', 251), 'guestsCanOpen' => false]);
 
         self::assertSame(422, $this->statusCode());
-        self::assertStringContainsString('1200 × 675', $this->violations()['file'] ?? '');
-        self::assertSame($before, $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId)));
+        self::assertTrue($this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function changedDetails(): iterable
+    {
+        yield 'the start' => [['startsAt' => '2026-11-14T17:00'], ['startsAt' => '2026-11-14T16:00']];
+        yield 'the end' => [['endsAt' => '2026-11-15T03:00'], ['endsAt' => '2026-11-15T02:00']];
+        yield 'the venue' => [['venue' => ['name' => 'The Landmark', 'address' => null]], ['venue' => null]];
+    }
+
+    /**
+     * @param array<string, mixed> $change
+     * @param array<string, mixed> $back
+     */
+    #[Test]
+    #[DataProvider('changedDetails')]
+    public function aCardIsOutOfDateWhileTheEventDiffersFromWhenItWasSaved(array $change, array $back): void
+    {
+        self::assertFalse($this->portrait(guestsCanOpen: true)['outOfDate'] ?? null);
+
+        $this->edit($change);
+        self::assertTrue($this->outOfDate());
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => false]);
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]);
+        self::assertTrue($this->outOfDate(), 'off and on again still checks against the day it was saved');
+
+        $this->edit($back);
+        self::assertFalse($this->outOfDate());
+
+        $this->edit($change);
+        $this->portrait(guestsCanOpen: true);
+        self::assertFalse($this->outOfDate(), 'a new photo is checked against the event as it now is');
+    }
+
+    #[Test]
+    public function aCoverSavedBeforeItsSizeWasKeptIsMeasuredOnTheEventAndCheckedFromItsFirstOptIn(): void
+    {
+        $this->portrait();
+        self::service(Connection::class)->executeStatement('UPDATE event_covers SET width = NULL, height = NULL, saved_starts_at = NULL, saved_ends_at = NULL');
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-11-14T17:00']);
+
+        $cover = $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId));
+        self::assertSame([1080, 1920, false], [$cover['width'] ?? null, $cover['height'] ?? null, $cover['outOfDate'] ?? null]);
+        self::assertSame(1080, self::service(Connection::class)->fetchOne('SELECT width FROM event_covers'));
+
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => true]);
+        self::assertFalse($this->outOfDate());
+        $this->edit(['startsAt' => '2026-11-14T18:00']);
+        self::assertTrue($this->outOfDate());
+    }
+
+    #[Test]
+    #[TestWith([null], 'missing')]
+    #[TestWith(['not a picture'], 'damaged')]
+    public function anEventWhoseCoverCannotBeReadStillOpens(?string $stored): void
+    {
+        $this->portrait();
+        $key = EventCoverEditor::sizeKey($this->photoKey(), 'large');
+        null === $stored ? self::service(ObjectStore::class)->unpublish($key) : self::service(ObjectStore::class)->publish($key, $stored, 'image/webp');
+        self::service(Connection::class)->executeStatement('UPDATE event_covers SET width = NULL, height = NULL');
+        self::em()->clear();
+
+        $cover = $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertNotNull($cover);
+        self::assertNull($cover['width']);
     }
 
     /** @return iterable<string, array{string}> */
@@ -313,13 +433,37 @@ final class EventCoverTest extends ApiTestCase
         self::assertArrayHasKey('uploadKey', $this->violations());
     }
 
-    #[Test]
-    public function aDescriptionOver250CharactersIsRefused(): void
+    /** @return iterable<string, array{string}> */
+    public static function descriptionsOver250Letters(): iterable
     {
-        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1600, 900), 'image/jpeg'), 'position' => 50, 'description' => Str\repeat('a', 251)]);
+        yield 'latin letters' => [Str\repeat('a', 251)];
+        yield 'marked letters' => [Str\repeat("e\u{0323}\u{0300}", 251)];
+        yield 'one letter of many marks' => ['a' . Str\repeat("\u{0301}", 1000)];
+    }
+
+    #[Test]
+    #[DataProvider('descriptionsOver250Letters')]
+    public function aDescriptionOver250CharactersIsRefused(string $description): void
+    {
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1600, 900), 'image/jpeg'), 'position' => 50, 'description' => $description]);
 
         self::assertSame(422, $this->statusCode());
-        self::assertArrayHasKey('description', $this->violations());
+        self::assertSame(['description' => 'Shorten the description to 250 characters or fewer.'], $this->violations());
+    }
+
+    #[Test]
+    public function aDescriptionOf250LettersWithADotAndAToneEachIsReadBackAsTyped(): void
+    {
+        $composed = Str\repeat("\u{1EB9}\u{0300}", 250);
+        $decomposed = Str\repeat("e\u{0323}\u{0300}", 250);
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1600, 900), 'image/jpeg'), 'position' => 50, 'description' => $composed]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        foreach ([$decomposed, $composed] as $description) {
+            $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 50, 'description' => $description]);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+            self::assertSame($description, $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['description'] ?? null);
+        }
     }
 
     #[Test]
@@ -340,6 +484,27 @@ final class EventCoverTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
         self::assertSame($first['sizes'] ?? null, $moved['sizes'] ?? null);
         self::assertSame([90, 'The arch'], [$moved['position'] ?? null, $moved['description'] ?? null]);
+    }
+
+    /** A guest's link shows it in a chat (sc-89272): the frame the host set, as a JPEG of at most 300 KB, made again when the frame moves and deleted with the photo. */
+    #[Test]
+    public function aSavedPhotoPublishesItsLinkCardAtItsFrame(): void
+    {
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::halves(1600, 1800), 'image/jpeg'), 'position' => 0]);
+        self::assertSame(200, $this->statusCode());
+        $card = self::service(ObjectStore::class)->publicUrl(EventCoverEditor::cardKey($this->photoKey()));
+
+        $top = self::read($this->fetch($card));
+        self::assertSame(['JPEG', 1200, 675], [$top->getImageFormat(), $top->getImageWidth(), $top->getImageHeight()]);
+        self::assertLessThanOrEqual(300_000, Str\Byte\length($this->fetch($card)));
+        self::assertGreaterThan(0.9, $top->getImagePixelColor(600, 337)->getColorValue(Imagick::COLOR_RED), 'the top of the photo is red');
+
+        $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 100]);
+        self::assertSame(200, $this->statusCode());
+        self::assertGreaterThan(0.9, self::read($this->fetch($card))->getImagePixelColor(600, 337)->getColorValue(Imagick::COLOR_BLUE), 'the bottom of the photo is blue');
+
+        $this->as($this->owner, 'DELETE', $this->coverPath());
+        self::assertSame(404, $this->statusOf($card));
     }
 
     #[Test]
@@ -401,8 +566,10 @@ final class EventCoverTest extends ApiTestCase
         $this->as($reader, 'POST', $this->path('event-cover-uploads'), ['contentType' => 'image/jpeg', 'size' => 1000, 'filename' => 'photo.jpg']);
         self::assertSame(403, $this->statusCode());
 
-        $this->as($reader, 'PUT', $this->coverPath(), ['position' => 50]);
+        $this->portrait(guestsCanOpen: true);
+        $this->as($reader, 'PUT', $this->coverPath(), ['position' => 50, 'guestsCanOpen' => false]);
         self::assertSame(403, $this->statusCode());
+        self::assertTrue($this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['guestsCanOpen'] ?? null);
 
         $this->as($reader, 'DELETE', $this->coverPath());
         self::assertSame(403, $this->statusCode());
@@ -458,14 +625,36 @@ final class EventCoverTest extends ApiTestCase
         self::assertSame(50, $listed[0]['cover']['position'] ?? null);
     }
 
+    /** @return ?array<string, mixed> */
+    private function portrait(?bool $guestsCanOpen = null): ?array
+    {
+        $cover = $this->cover($this->as($this->owner, 'PUT', $this->coverPath(), ['uploadKey' => $this->upload(self::photo(1080, 1920), 'image/jpeg'), 'position' => 50, 'guestsCanOpen' => $guestsCanOpen]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        return $cover;
+    }
+
+    /** @param array<string, mixed> $change */
+    private function edit(array $change): void
+    {
+        $this->as($this->owner, 'GET', '/api/events/' . $this->eventId);
+        $this->as($this->owner, 'PATCH', '/api/events/' . $this->eventId, $change, (string) $this->client->getResponse()->headers->get('ETag'));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function outOfDate(): ?bool
+    {
+        return $this->cover($this->as($this->owner, 'GET', '/api/events/' . $this->eventId))['outOfDate'] ?? null;
+    }
+
     private function upload(string $bytes, string $contentType, ?int $declaredSize = null): string
     {
         $body = $this->as($this->owner, 'POST', $this->path('event-cover-uploads'), ['contentType' => $contentType, 'size' => $declaredSize ?? Str\Byte\length($bytes), 'filename' => 'photo']);
         self::assertSame(201, $this->statusCode());
         $upload = Type\shape(['url' => Type\string(), 'key' => Type\string()], true)->coerce($body['upload'] ?? null);
 
-        $handle = \curl_init(self::insideTheNetwork($upload['url']));
-        \curl_setopt_array($handle, [
+        $handle = \curl_init($upload['url']);
+        \curl_setopt_array($handle, [\CURLOPT_CONNECT_TO => ['::storage:4566'],
             \CURLOPT_CUSTOMREQUEST => 'PUT',
             \CURLOPT_POSTFIELDS => $bytes,
             \CURLOPT_HTTPHEADER => ['Content-Type: ' . $contentType],
@@ -480,8 +669,8 @@ final class EventCoverTest extends ApiTestCase
 
     private function fetch(string $url): string
     {
-        $handle = \curl_init(self::insideTheNetwork($url));
-        \curl_setopt_array($handle, [\CURLOPT_RETURNTRANSFER => true, \CURLOPT_TIMEOUT => 10]);
+        $handle = \curl_init($url);
+        \curl_setopt_array($handle, [\CURLOPT_CONNECT_TO => ['::storage:4566'], \CURLOPT_RETURNTRANSFER => true, \CURLOPT_TIMEOUT => 10]);
         $body = \curl_exec($handle);
         self::assertSame(200, \curl_getinfo($handle, \CURLINFO_HTTP_CODE));
 
@@ -490,19 +679,28 @@ final class EventCoverTest extends ApiTestCase
 
     private function statusOf(string $url): int
     {
-        $handle = \curl_init(self::insideTheNetwork($url));
-        \curl_setopt_array($handle, [\CURLOPT_NOBODY => true, \CURLOPT_RETURNTRANSFER => true, \CURLOPT_TIMEOUT => 10]);
+        $handle = \curl_init($url);
+        \curl_setopt_array($handle, [\CURLOPT_CONNECT_TO => ['::storage:4566'], \CURLOPT_NOBODY => true, \CURLOPT_RETURNTRANSFER => true, \CURLOPT_TIMEOUT => 10]);
         \curl_exec($handle);
 
         return (int) \curl_getinfo($handle, \CURLINFO_HTTP_CODE);
     }
 
-    /** A URL names the store as a browser reaches it; this test reaches it inside the compose network. */
-    private static function insideTheNetwork(string $url): string
+    private static function halves(int $width, int $height): string
     {
-        $parts = Type\shape(['path' => Type\string(), 'query' => Type\optional(Type\string())], true)->coerce(\parse_url($url));
+        $image = new Imagick();
+        $image->newImage($width, $height, 'blue');
+        $red = new Imagick();
+        $red->newImage($width, Math\div($height, 2), 'red');
+        $image->compositeImage($red, Imagick::COMPOSITE_OVER, 0, 0);
+        $image->setImageFormat('jpeg');
 
-        return 'http://storage:4566' . $parts['path'] . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        return $image->getImageBlob();
+    }
+
+    private function photoKey(): string
+    {
+        return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT photo_key FROM event_covers WHERE event_id = :id', ['id' => $this->eventId]));
     }
 
     private static function photo(int $width, int $height, bool $withGps = false, string $format = 'jpeg'): string
@@ -566,7 +764,7 @@ final class EventCoverTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      *
-     * @return ?array{position: int, description: ?string, sizes: list<array{width: int, url: string}>}
+     * @return ?array{position: int, description: ?string, sizes: list<array{width: int, url: string}>, width: ?int, height: ?int, guestsCanOpen: bool, outOfDate: bool}
      */
     private function cover(array $body): ?array
     {
@@ -574,6 +772,10 @@ final class EventCoverTest extends ApiTestCase
             'position' => Type\int(),
             'description' => Type\nullable(Type\string()),
             'sizes' => Type\vec(Type\shape(['width' => Type\int(), 'url' => Type\string()])),
+            'width' => Type\nullable(Type\int()),
+            'height' => Type\nullable(Type\int()),
+            'guestsCanOpen' => Type\bool(),
+            'outOfDate' => Type\bool(),
         ]))->coerce(Type\shape(['cover' => Type\mixed()], true)->coerce($body['event'] ?? null)['cover']);
     }
 
@@ -622,12 +824,13 @@ final class EventCoverTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, string $ifMatch = ''): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_IF_MATCH' => $ifMatch,
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();

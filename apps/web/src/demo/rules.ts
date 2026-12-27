@@ -6,8 +6,23 @@ import {
   formatDay,
   formatTimeOfDay,
   meetsPasswordLength,
+  phoneFields,
   phoneLengthProblem,
 } from '@soirely/domain';
+import i18next from 'i18next';
+
+import { CODE_CASES, CODE_CASE_NAMES } from './numberNoText.ts';
+import { codeChoice as productCodeChoice, phoneProblemMessage } from '../phoneProblem.ts';
+
+const DRAMA = /^\+447700900\d{3}$/u;
+
+/** The samples' own people are in Ofcom's drama range, +44 7700 900000 to 900999, which the library places in no country: read it as the United Kingdom, as the samples mean it. */
+export function sampleFields(e164: string): { country: string; number: string } | null {
+  return (
+    phoneFields(e164) ??
+    (DRAMA.test(e164) ? { country: 'GB', number: `0${e164.slice(3, 7)} ${e164.slice(7)}` } : null)
+  );
+}
 
 /** What the demo is filled with and answers to. Nothing here reaches the API. */
 export const SAMPLE = {
@@ -18,7 +33,7 @@ export const SAMPLE = {
   /** The right code from the email and from the phone. */
   code: '482913',
   country: 'GB',
-  number: '7400 123456',
+  number: '7700 900142',
   /** The authenticator's code, and the recovery codes: one unused, one used already. */
   authenticator: '714302',
   recovery: 'vtxp-rh7y',
@@ -52,18 +67,46 @@ export function emailLine(email: string): string | null {
     : 'That does not look like an email address. Check it has an @ and a domain.';
 }
 
+/** After a refused sign-in, typing clears a line once something is there, and leaves a shape line for leaving the field (sc-190501). */
+export function lineAfterTyping(shown: string | undefined, typed: string): string | undefined {
+  if (shown == null) return undefined;
+
+  return shown === emailLine('') || shown === PASSWORD_BLANK
+    ? typed.trim() === ''
+      ? shown
+      : undefined
+    : shown;
+}
+
+/** Leaving Email rechecks its shape: a wrong address says so, a right or empty one clears it, and Enter your email address waits for the next submit. */
+export function emailLineOnLeave(shown: string | undefined, typed: string): string | undefined {
+  if (shown === emailLine('')) return shown;
+  if (typed.trim() === '') return undefined;
+
+  return emailLine(typed) ?? undefined;
+}
+
+const PASSWORD_BLANK = 'Enter your password.';
+
+export function withLine(
+  lines: FieldLines,
+  field: keyof FieldLines,
+  line: string | undefined,
+): FieldLines {
+  const rest = { ...lines };
+  delete rest[field];
+
+  return line == null ? rest : { ...rest, [field]: line };
+}
+
 export function fieldLines(email: string, password: string): FieldLines {
   const lines: FieldLines = {};
   const line = emailLine(email);
 
   if (line != null) lines.email = line;
-  if (password === '') lines.password = 'Enter your password.';
+  if (password === '') lines.password = PASSWORD_BLANK;
 
   return lines;
-}
-
-export function samplePair(email: string, password: string): boolean {
-  return email.trim().toLowerCase() === SAMPLE.email && password === SAMPLE.password;
 }
 
 /** The refusal count after one more, and when sign-in opens again if that one locked it. */
@@ -111,10 +154,7 @@ export function passwordLine(password: string, blank: string): string | null {
     : `Use at least ${PASSWORD_MINIMUM_LENGTH} characters.`;
 }
 
-/** Only the digits of what was typed or pasted, at most a code's length. */
-export function codeDigits(typed: string): string {
-  return typed.replace(/\D/g, '').slice(0, CODE_LENGTH);
-}
+export { codeDigits } from '@soirely/domain';
 
 export function codeLine(code: string, from: string): string | null {
   if (code === '') return `Enter the ${CODE_LENGTH}-digit code from ${from}.`;
@@ -129,22 +169,17 @@ export function countryName(code: string): string {
   return COUNTRIES.find((each) => each.code === code)?.name ?? code;
 }
 
-/** "+44 United Kingdom", the compact code beside the number. */
 export function codeChoice(code: string): string {
-  return `${callingCode(code) ?? ''} ${countryName(code)}`.trim();
+  return productCodeChoice(code, countryName(code));
 }
+
+const ENGLISH = i18next.getFixedT('en');
 
 /** The number's refusal, or null; a blank number is refused only where it is not optional. */
 export function numberLine(typed: string, country: string, optional: boolean): string | null {
   const problem = phoneLengthProblem(typed, country);
 
-  if (problem == null || (problem === 'blank' && optional)) return null;
-  if (problem === 'blank') return 'Enter your mobile number.';
-  if (problem === 'noCountry') return 'Choose a country.';
-
-  const length = problem === 'tooShort' ? 'short' : 'long';
-
-  return `That number looks too ${length} for ${countryName(country)}. Check it and try again.`;
+  return problem === 'blank' && optional ? null : phoneProblemMessage(problem, country, ENGLISH);
 }
 
 export function fullNumber(typed: string, country: string): string {
@@ -160,11 +195,13 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
   {
     name: 'Create your account',
     states: [
-      { name: 'First visit', to: at('register') },
-      { name: 'Left blank', to: at('register', 'blank') },
+      { name: 'First visit, Privacy above Create account (sc-23907)', to: at('register') },
+      { name: 'Left blank, Privacy still there (sc-23907)', to: at('register', 'blank') },
       { name: 'Too short', to: at('register', 'short') },
       { name: 'A breached password', to: at('register', 'breached') },
       { name: 'Too many sign-ups', to: at('register', 'limited') },
+      { name: 'The sign-up timed out', to: at('register', 'timed-out') },
+      { name: 'The sign-up timed out, in a new tab', to: at('register', 'timed-out-new-tab') },
     ],
   },
   {
@@ -174,6 +211,7 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
       { name: 'A wrong code', to: at('email', 'wrong') },
       { name: 'The code has expired', to: at('email', 'expired') },
       { name: 'Too many wrong tries', to: at('email', 'exhausted') },
+      { name: 'The sign-up has run out', to: at('email', 'run-out') },
       { name: 'Email verified', to: at('email', 'verified') },
     ],
   },
@@ -182,6 +220,19 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
     states: [
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
+      { name: 'A number we can’t text (sc-201615)', to: at('details', 'detailsNoText') },
+      {
+        name: 'A Spanish (Cuba) browser: Cuba, not available',
+        to: at('details', 'country-not-available'),
+      },
+      {
+        name: 'Cuba, Save and continue pressed: nothing saved',
+        to: at('details', 'country-not-available-saved'),
+      },
+      {
+        name: 'Blank organisation name, Cuba and a short number: three lines at once',
+        to: at('details', 'country-not-available-three'),
+      },
     ],
   },
   {
@@ -190,6 +241,7 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
       { name: 'WhatsApp', to: at('phone') },
       { name: 'Texted instead', to: at('phone', 'texted') },
       { name: 'Number verified', to: at('phone', 'verified') },
+      ...CODE_CASES.map((state) => ({ name: CODE_CASE_NAMES[state], to: at('phone', state) })),
     ],
   },
   {
@@ -235,9 +287,21 @@ export const GET_BACK_IN_PAGES: { name: string; states: { name: string; to: stri
       { name: 'This link has already been used', to: backIn('link', 'used') },
       { name: 'This link doesn’t work', to: backIn('link', 'broken') },
       { name: 'Cannot reach Soirely', to: backIn('link', 'offline') },
+      { name: 'That did not work', to: backIn('link', 'failed') },
     ],
   },
-  { name: 'A code first', states: [{ name: 'Enter your code', to: backIn('code') }] },
+  {
+    name: 'A code first',
+    states: [
+      { name: 'Enter your code', to: backIn('code') },
+      { name: 'A passkey first (sc-86885)', to: backIn('code-passkey') },
+      { name: 'A passkey after a cancel', to: backIn('code-passkey', 'cancelled') },
+      { name: 'A passkey first, passkeys only', to: backIn('code-passkey', 'passkeys-only') },
+      { name: 'The code, after a passkey', to: backIn('code', 'has-passkey') },
+      { name: 'No passkeys in this browser', to: backIn('code', 'no-passkeys') },
+      { name: 'Contact Soirely support', to: backIn('support') },
+    ],
+  },
 ];
 
 /** A page of the two-factor board, and one of its states. */
@@ -261,23 +325,69 @@ export const TWO_FACTOR_PAGES: { name: string; states: { name: string; to: strin
     ],
   },
   {
+    name: 'A passkey (sc-86885)',
+    states: [
+      { name: 'The waiting state, the sheet open', to: twoFactorAt('passkey') },
+      { name: 'After a cancel', to: twoFactorAt('passkey', 'cancelled') },
+      { name: 'A refused passkey', to: twoFactorAt('passkey', 'refused') },
+      { name: 'Paused after five refused passkeys', to: twoFactorAt('passkey', 'paused') },
+      { name: 'With the app, Use a code instead', to: twoFactorAt('code', 'has-passkey') },
+      { name: 'With the app, a recovery code', to: twoFactorAt('recovery', 'has-passkey') },
+      {
+        name: 'Passkeys only, Use a code instead',
+        to: twoFactorAt('recovery', 'passkeys-only'),
+      },
+      { name: 'No passkeys in this browser, the app', to: twoFactorAt('code', 'no-passkeys') },
+      {
+        name: 'No passkeys in this browser, passkeys only',
+        to: twoFactorAt('recovery', 'no-passkeys-passkeys-only'),
+      },
+    ],
+  },
+  {
     name: 'Lost authenticator',
     states: [
       { name: 'Start', to: twoFactorAt('start') },
+      { name: 'Start, passkeys only (sc-86885)', to: twoFactorAt('start', 'passkeys-only') },
+      { name: 'Start, passkeys and the app (sc-86885)', to: twoFactorAt('start', 'both') },
+      { name: 'Start, no verified phone', to: twoFactorAt('start', 'email-only') },
+      { name: 'Sending the code', to: twoFactorAt('start', 'email-only-sending') },
       { name: 'Too many requests', to: twoFactorAt('start', 'limited') },
       { name: 'Both codes', to: twoFactorAt('codes') },
       { name: 'Only the email’s code', to: twoFactorAt('codes', 'email-only') },
+      { name: 'The email’s code expired', to: twoFactorAt('codes', 'email-only-expired') },
+      {
+        name: 'The email’s code, five wrong tries',
+        to: twoFactorAt('codes', 'email-only-exhausted'),
+      },
+      { name: 'Both codes expired', to: twoFactorAt('codes', 'expired') },
+      { name: 'Both codes, five wrong tries', to: twoFactorAt('codes', 'exhausted') },
     ],
   },
   {
     name: 'Once asked',
     states: [
       { name: 'Waiting for your organisation', to: twoFactorAt('waiting') },
+      { name: 'Cancel your request?', to: twoFactorAt('waiting', 'confirm') },
+      { name: 'Not cancelled', to: twoFactorAt('waiting', 'not-cancelled') },
       { name: 'Two-factor is off', to: twoFactorAt('off') },
       { name: 'Turned down', to: twoFactorAt('turned-down') },
       { name: 'Ended', to: twoFactorAt('ended') },
       { name: 'Cancelled', to: twoFactorAt('cancelled') },
       { name: 'Replaced', to: twoFactorAt('replaced') },
+      { name: 'Contact Soirely support, on opening', to: twoFactorAt('nobody') },
+      {
+        name: 'Contact Soirely support, Send the codes refused',
+        to: twoFactorAt('nobody', 'refused-send'),
+      },
+      {
+        name: 'Contact Soirely support, Ask to get back in refused',
+        to: twoFactorAt('nobody', 'refused-ask'),
+      },
+      {
+        name: 'Contact Soirely support, refused with no id',
+        to: twoFactorAt('nobody', 'refused-send-no-id'),
+      },
     ],
   },
   {
@@ -306,6 +416,7 @@ export const WAYS_IN_PAGES: { name: string; states: { name: string; to: string }
       { name: 'Already a member', to: way('ask', 'member') },
       { name: 'Cooling off', to: way('ask', 'cooling') },
       { name: 'The link does not work', to: way('ask', 'dead') },
+      { name: 'Managed by Ire Events: refused', to: way('ask', 'managed') },
     ],
   },
   {
@@ -318,6 +429,10 @@ export const WAYS_IN_PAGES: { name: string; states: { name: string; to: string }
       { name: 'Withdrawn', to: way('invitation', 'withdrawn') },
       { name: 'Already declined', to: way('invitation', 'declined') },
       { name: 'Not yours', to: way('invitation', 'not-yours') },
+      {
+        name: 'A phone-only account: Add your email address first',
+        to: way('invitation', 'no-email'),
+      },
       { name: 'Deleted', to: way('invitation', 'deleted') },
     ],
   },
@@ -327,6 +442,8 @@ export const WAYS_IN_PAGES: { name: string; states: { name: string; to: string }
       { name: 'Your company is here', to: way('details', 'company') },
       { name: 'An invitation waiting', to: way('details', 'invitation') },
       { name: 'Waiting for Ire Events', to: way('waiting') },
+      { name: 'Managed by Ire Events: no Start my own', to: way('details', 'managed') },
+      { name: 'Managed by Ire Events: nothing to join', to: way('details', 'managedNone') },
     ],
   },
   {

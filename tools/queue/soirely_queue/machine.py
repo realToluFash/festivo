@@ -13,19 +13,20 @@ import socket
 import subprocess
 import sys
 
-from . import roles
+from . import roles, runtimes
 
 HERE = pathlib.Path(__file__).resolve().parent
 EXAMPLE = HERE.parent / "agents.example.json"
 MODELS = HERE.parent / "models.json"
 SETTINGS = ("model", "effort", "inboxEffort", "inboxBatch", "memoryMax", "maxRuntime",
-            "maxBudgetUsd", "wakeEvery", "workers")
+            "maxBudgetUsd", "wakeEvery", "workers", "runtime")
 SIZE = re.compile(r"^\d+[KMG]$")
 RUNTIME = re.compile(r"^(\d+)(m|h)$")
 # Claude Code's own default folder, which keeps its account file beside it, not inside.
 CLAUDE_DEFAULT = pathlib.Path("~/.claude").expanduser()
 # Under everything in agents.json: a worker is never left without a time limit.
-BUILT_IN = {"maxRuntime": "90m", "wakeEvery": "3m", "workers": 1}
+BUILT_IN = {"maxRuntime": "90m", "wakeEvery": "3m", "workers": 1,
+            "runtime": runtimes.CLAUDE}
 # What every worker on the machine may use between them, the systemd slice's MemoryMax.
 SLICE_MEMORY = "16G"
 
@@ -55,6 +56,9 @@ def config_dir():
 
 def path():
     return config_dir() / "agents.json"
+
+TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
+WEB_TOKEN = "SQ_WEB_TOKEN"
 
 
 def env_file():
@@ -179,8 +183,10 @@ def node_behind(config, node):
 
 def tool_folders():
     """What a worker's PATH carries ahead of the tools found by name: nvm's default node,
-    first so that no other node shadows it, and Maestro, which only a shell profile adds."""
-    found = [nvm_node(), pathlib.Path("~/.maestro/bin").expanduser()]
+    first so that no other node shadows it, Maestro, which only a shell profile adds, and
+    Docker.app's CLI, which only its installer's shell profile line adds."""
+    found = [nvm_node(), pathlib.Path("~/.maestro/bin").expanduser(),
+             pathlib.Path("~/.docker/bin").expanduser()]
     return [str(folder) for folder in found if folder and folder.is_dir()]
 
 
@@ -232,8 +238,41 @@ def account_file(folder):
     return folder.parent / ".claude.json" if is_claude_default(folder) else folder / ".claude.json"
 
 
+def token_name(folder):
+    """The env file's variable for the folder's account: `~/.claude-soirely-3` reads
+    `CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_SOIRELY_3`."""
+    return f"{TOKEN}_" + re.sub(r"[^A-Z0-9]+", "_", folder.name.upper()).strip("_")
+
+
+def token_source(folder):
+    """The variable holding the `claude setup-token` token the folder's workers sign in
+    with, or None: the folder's own, then the plain one, which is every folder's."""
+    return next((name for name in (token_name(folder), TOKEN) if os.environ.get(name)), None)
+
+
+def account_env(folder, spare=False):
+    """The environment a folder's Claude runs in: its workers' token (`token_source`) when
+    the env file holds one, never another account's, and never `sq web`'s, which works its
+    controls. A `spare` folder, one no role uses, gets only its own token, never the plain
+    one every role's folder shares."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(TOKEN) and key != WEB_TOKEN}
+    source = token_name(folder) if spare else token_source(folder)
+    if source and os.environ.get(source):
+        env[TOKEN] = os.environ[source]
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    if not is_claude_default(folder):
+        env["CLAUDE_CONFIG_DIR"] = str(folder)
+    return env
+
+
 def account(folder):
-    """The email of the account logged in under `folder`, or None. No token is read."""
+    """Who the folder's workers run as, or None: `token` and the name it is filed under when
+    the env file holds one, which Claude uses ahead of any login and which names no email,
+    else the email of the account logged in there. No token is read."""
+    source = token_source(folder)
+    if source:
+        return ("token " + source.removeprefix(f"{TOKEN}_")) if source != TOKEN else "token"
     try:
         data = json.loads(account_file(folder).read_text())
     except (OSError, json.JSONDecodeError):
@@ -243,6 +282,38 @@ def account(folder):
     if not email or (sys.platform != "darwin" and not (folder / ".credentials.json").exists()):
         return None
     return email
+
+
+def codex_home(config, role):
+    """The Codex home a role's workers run under, and so the ChatGPT login: the role's own
+    `codexHome`, then the machine's, or None. `check` refuses a Codex role with neither."""
+    own = (config.get("roles", {}).get(role) or {}).get("codexHome")
+    return expand(own or config.get("codexHome"))
+
+
+def codex_env(folder):
+    """The environment a home's Codex runs in: no Claude token, and never `sq web`'s."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(TOKEN) and key not in (WEB_TOKEN, "CLAUDE_CONFIG_DIR")}
+    env["CODEX_HOME"] = str(folder)
+    return env
+
+
+def codex_account(folder):
+    """Whether a login is kept in the Codex home, as a label for the run log, or None. The
+    login's file is looked for and never read, so it names no email."""
+    return "ChatGPT login" if (folder / "auth.json").is_file() else None
+
+
+def uses_codex(config):
+    """Whether any role listed on this machine is set to run on Codex."""
+    return any(settings(config, role).get("runtime") == runtimes.CODEX
+               for role in config.get("roles") or {} if role in roles.ROLES)
+
+
+def run_folder(config, role, runtime):
+    """The folder holding the account a role's workers run under."""
+    return codex_home(config, role) if runtime == runtimes.CODEX else claude_dir(config, role)
 
 
 def settings(config, role):
@@ -286,6 +357,14 @@ def minutes(runtime):
 def setting_problems(values, known, where):
     problems = []
     model, effort = values.get("model"), values.get("effort")
+    engine = values.get("runtime") or runtimes.CLAUDE
+    if engine not in runtimes.NAMES:
+        problems.append(f"{where}: runtime {engine!r} is not one of "
+                        f"{', '.join(runtimes.NAMES)}")
+    elif model in known and model_runtime(known, model) != engine:
+        problems.append(f"{where}: model {model} runs on {model_runtime(known, model)}, but "
+                        f"runtime is {engine}; set the role's model to one of "
+                        f"{', '.join(m for m in known if model_runtime(known, m) == engine)}")
     if not model:
         problems.append(f"{where}: no model; the default belongs in defaults.model")
     elif model not in known:
@@ -320,7 +399,14 @@ def setting_problems(values, known, where):
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float))
                                or budget <= 0):
         problems.append(f"{where}: maxBudgetUsd {budget!r} is not a positive number")
+    elif budget is not None and engine == runtimes.CODEX:
+        problems.append(f"{where}: maxBudgetUsd is set, but Codex reports a run's tokens only "
+                        "as it ends, so no run can be stopped on its spend; set it to null")
     return problems
+
+
+def model_runtime(known, model):
+    return known[model].get("runtime", runtimes.CLAUDE)
 
 
 def manual_testers(config=None):
@@ -359,7 +445,46 @@ def tester_problems(config):
     return problems
 
 
-def check(config, known=None, logged_in=account):
+def emulator_host_problem(config, role):
+    """`emulatorHost` puts a tester's emulator on another computer: an ssh destination, or an
+    object with `ssh` and, optionally, `name`, `sdk` and `gpu`. scripts/qa-env.mjs reads it."""
+    value = (config.get("roles", {}).get(role) or {}).get("emulatorHost")
+    if value is None:
+        return None
+    if role not in roles.TESTERS:
+        return f"emulatorHost is set on {role}, which runs no emulator; only a tester's is read"
+    entry = {"ssh": value} if isinstance(value, str) else value
+    if not isinstance(entry, dict) or not isinstance(entry.get("ssh"), str) \
+            or not entry["ssh"].strip():
+        return (f"emulatorHost of {role} is {value!r}: an ssh destination such as "
+                '"me@laptop", or {"ssh": "me@laptop", "name": "laptop"}')
+    unknown = sorted(set(entry) - {"ssh", "name", "sdk", "gpu"})
+    if unknown:
+        return f"emulatorHost of {role} has {', '.join(unknown)}: only ssh, name, sdk and gpu"
+    return None
+
+
+def left_alone(config):
+    """The Claude config folders `ignoredClaudeDirs` names: an account sq must never touch,
+    so no role runs under one and `sq web` neither lists it nor reads its login or usage."""
+    named = config.get("ignoredClaudeDirs")
+    return {expand(value).resolve() for value in (named if isinstance(named, list) else [])
+            if isinstance(value, str) and value.strip()}
+
+
+def no_login(folder):
+    """Why a role cannot run under a Claude config folder no account is logged in to."""
+    login = "claude" if is_claude_default(folder) else f"CLAUDE_CONFIG_DIR={folder} claude"
+    return (f"no Claude login in {folder}: run {login}, then /login with the account this "
+            f"role should use, or set {token_name(folder)} in the env file")
+
+
+def no_codex_login(folder):
+    return (f"no Codex login in {folder}: run CODEX_HOME={folder} codex login with the "
+            "ChatGPT account this role should use")
+
+
+def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
     """`(errors, refused, ready)`: errors stop every role, refused names each role that
     cannot run and why, ready holds each runnable role's merged settings."""
     known = known or models()
@@ -382,7 +507,7 @@ def check(config, known=None, logged_in=account):
     missing = [key for key in ("model", "effort") if not defaults.get(key)]
     if missing:
         errors.append(f"no default {' or '.join(missing)} in {path()}: defaults.model and "
-                      "defaults.effort, claude-opus-5-5 and medium unless the owner chose "
+                      "defaults.effort, claude-opus-5-6 and medium unless the owner chose "
                       "otherwise")
     if config.get("onVersionDrift") not in (None, "warn", "stop"):
         errors.append(f"onVersionDrift is {config['onVersionDrift']!r} in {path()}: "
@@ -395,6 +520,17 @@ def check(config, known=None, logged_in=account):
     limit = config.get("sliceMemoryMax")
     if limit is not None and not SIZE.match(str(limit)):
         errors.append(f"sliceMemoryMax is {limit!r} in {path()}: a size such as 28G, or null")
+    profiles = config.get("chromeProfiles")
+    if profiles is not None and not (isinstance(profiles, dict) and all(
+            isinstance(key, str) and isinstance(value, str) for key, value in profiles.items())):
+        errors.append(f"chromeProfiles is {profiles!r} in {path()}: an account's email to "
+                      "its Chrome profile folder, such as {\"qa@example.com\": \"Profile 3\"}")
+    ignored = config.get("ignoredClaudeDirs")
+    if ignored is not None and not (isinstance(ignored, list) and all(
+            isinstance(value, str) and value.strip() for value in ignored)):
+        errors.append(f"ignoredClaudeDirs is {ignored!r} in {path()}: a list of the Claude "
+                      "config folders sq leaves alone, such as [\"~/.claude-work\"]")
+    alone = left_alone(config)
     for role in listed:
         if role in unknown:
             continue
@@ -403,22 +539,49 @@ def check(config, known=None, logged_in=account):
         if problems:
             refused[role] = "; ".join(problems)
             continue
+        if values["runtime"] == runtimes.CODEX and role == "ux":
+            refused[role] = ("runtime is codex, but ux draws on the design board, which "
+                             "Codex cannot")
+            continue
         if (values.get("workers") or 1) > 1 and role not in roles.PARALLEL:
             refused[role] = (f"workers is {values['workers']}, but {role} keeps one stack, so "
                              f"runs one worker; only {', '.join(roles.PARALLEL)} run more")
+            continue
+        host = emulator_host_problem(config, role)
+        if host:
+            refused[role] = host
             continue
         place = checkout(config, role)
         if place and not place.exists():
             refused[role] = f"no checkout at {place}"
             continue
+        if values["runtime"] == runtimes.CODEX:
+            folder = codex_home(config, role)
+            if not folder:
+                refused[role] = (f"runtime is codex, but {path()} has no codexHome for it: "
+                                 "the Codex home its workers sign in under, the role's own "
+                                 "or the machine's")
+                continue
+            if not codex_logged_in(folder):
+                refused[role] = no_codex_login(folder)
+                continue
+            ready[role] = values
+            continue
         folder = claude_dir(config, role)
+        if folder and folder.resolve() in alone:
+            refused[role] = (f"{folder} is in ignoredClaudeDirs, which sq leaves alone: "
+                             "give the role another claudeConfigDir")
+            continue
         if folder and not logged_in(folder):
-            login = "claude" if is_claude_default(folder) else f"CLAUDE_CONFIG_DIR={folder} claude"
-            refused[role] = (f"no Claude login in {folder}: run {login}, then /login with the "
-                             "account this role should use")
+            refused[role] = no_login(folder)
             continue
         ready[role] = values
     return errors, refused, ready
+
+
+def reads_board(role):
+    """A `background` role reads the design board, with the Artifact tool only Claude has."""
+    return bool(roles.ROLES[role].get("background"))
 
 
 def price_note(role, model, config, known=None):
@@ -426,6 +589,8 @@ def price_note(role, model, config, known=None):
     known = known or models()
     default = (config.get("defaults") or {}).get("model")
     if model == default or model not in known or default not in known:
+        return None
+    if not (known[model].get("usdPerMillion") and known[default].get("usdPerMillion")):
         return None
     ratio = known[model]["usdPerMillion"]["output"] / known[default]["usdPerMillion"]["output"]
     if ratio <= 1:

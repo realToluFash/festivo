@@ -1,12 +1,12 @@
 import { ApiError, type JoinOffers, type JoinRequest } from '@soirely/api-client';
 import {
-  ACCOUNT_NAME_MAXIMUM,
   answeringInvitation,
   countryChoices,
   deviceCountry,
   followCountry,
   formatDay,
   formatTimeOfDay,
+  initials,
   phoneLengthProblem,
   pickPhoneCountry,
   startingPhoneCountry,
@@ -15,23 +15,29 @@ import {
 import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { ManagedBanner } from '../../components/Managed.tsx';
 import { Navigate, useNavigate } from 'react-router';
 
 import { api } from '../../api.ts';
 import { FieldError } from '../../components/FieldError.tsx';
+import { NotAvailableLine } from '../../components/NotAvailableLine.tsx';
 import { InvitationRows } from '../../components/InvitationRows.tsx';
 import { LinkedNotice } from '../../components/LinkedNotice.tsx';
+import { OrLine } from '../../components/OrLine.tsx';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { SignedInAs, StepLine } from '../../components/Onboarding.tsx';
 import { PendingPage } from '../../components/Pending.tsx';
 import { PhoneEntry } from '../../components/PhoneEntry.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
+import { Notice } from '../../components/Notice.tsx';
+import { TermsLine } from '../../components/TermsLine.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
-import { useWaitingInvitations } from '../../invitations.ts';
+import { useInvitationAnswers } from '../../invitations.ts';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
-import { phoneProblemMessage } from '../../phoneProblem.ts';
+import { notAvailableLine } from '../../notAvailable.ts';
+import { noTextMessage, phoneProblemMessage } from '../../phoneProblem.ts';
 import {
   adoptAccount,
   landingFor,
@@ -41,6 +47,7 @@ import {
 } from '../../session.ts';
 import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
 import { useSignOut } from '../../signOut.ts';
+import { useTermsInForce } from '../../termsInForce.ts';
 
 type Field =
   'name' | 'organisationName' | 'countryCode' | 'timezone' | 'phoneCountryCode' | 'phoneNumber';
@@ -69,7 +76,7 @@ export function CompleteProfile() {
   }, []);
 
   if (state.status === 'signedOut') return <Navigate to="/sign-in" replace />;
-  if (state.status === 'unreachable') return <Unreachable signedIn bare />;
+  if (state.status === 'unreachable') return <Unreachable signedIn={false} bare />;
   if (state.status !== 'signedIn') return <PendingPage />;
 
   // Only the gate it is behind: an unverified account verifies first, a complete one is let in.
@@ -239,12 +246,16 @@ function Details({
   });
   // The code follows the Country until the person picks one themselves (sc-485).
   const [phonePicked, setPhonePicked] = useState(false);
+  // sc-150613's line is an alert once the person chose the country, and plain text when the page opened on it.
+  const [countryChosen, setCountryChosen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  // The refusal of a number no code can reach (sc-201615), until the number or its country changes.
+  const [noText, setNoText] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [askingToJoin, setAskingToJoin] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   // Read once, when the page opens asking for an organisation; the rows stay until the person leaves (sc-3353).
-  const waiting = useWaitingInvitations(needsOrganisation);
+  const waiting = useInvitationAnswers(needsOrganisation);
   // Finishing lands in the first one accepted; another is a membership reached from the switcher.
   const firstJoined = waiting.firstJoined;
   const stillOpen = waitingInvitations(waiting.invitations, waiting.outcomes);
@@ -285,10 +296,28 @@ function Details({
   }, [needsOrganisation]);
 
   const offers = offered?.offers ?? [];
-  const showOffers = asksForOrganisation && offers.length > 0 && !own;
-  const founding = asksForOrganisation && !showOffers;
+  // A managed account (sc-563) is never offered Start my own organisation: the refusal takes its place.
+  const managed = offered?.managed ?? null;
+  const showOffers = asksForOrganisation && offers.length > 0 && (!own || managed != null);
+  const founding = asksForOrganisation && !showOffers && managed == null;
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsRefused, setTermsRefused] = useState(false);
+  const terms = termsNamed ?? termsRead;
+  const termsShown = founding && terms != null;
+  const notAvailable = founding ? notAvailableLine(values.countryCode, t) : null;
+  const closed = noText != null && errors.phoneNumber == null && errors.phoneCountryCode == null;
+  const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
+    if (field === 'countryCode') setCountryChosen(true);
+    if (
+      field === 'phoneNumber' ||
+      field === 'phoneCountryCode' ||
+      (field === 'countryCode' && !phonePicked)
+    )
+      setNoText(null);
     setValues((previous) => {
       const next = { ...previous, [field]: value };
 
@@ -321,9 +350,11 @@ function Details({
     await send(null);
   }
 
-  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. */
-  async function send(askToJoin: string | null): Promise<void> {
+  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. An ask sends no number, since its field is hidden. */
+  async function send(askToJoin: string | null, phoneNumber = values.phoneNumber): Promise<void> {
+    if (saving) return;
     const founds = founding && askToJoin == null;
+    setTermsRefused(false);
     // Checked before sending, every field at once, and the first one that needs attention is focused.
     const checked: Errors = {};
     if (values.name.trim() === '') checked.name = t('completeProfile.nameBlank');
@@ -338,23 +369,25 @@ function Details({
       checked.countryCode = t('forms.countryBlank');
     }
     // Optional: an empty field is no phone, so only a typed number is checked.
-    if (values.phoneNumber.trim() !== '') {
+    if (phoneNumber.trim() !== '') {
       const problem = phoneProblemMessage(
-        phoneLengthProblem(values.phoneNumber, values.phoneCountryCode),
+        phoneLengthProblem(phoneNumber, values.phoneCountryCode),
         values.phoneCountryCode,
         t,
       );
       if (problem != null) checked.phoneNumber = problem;
     }
 
-    if (Object.keys(checked).length > 0) {
+    // A country Soirely is not available in already shows its line, so nothing is sent while it is chosen.
+    const unavailable = founds && notAvailable != null;
+    if (Object.keys(checked).length > 0 || unavailable) {
       setErrors(checked);
       const first =
         checked.name != null
           ? nameInput
           : checked.organisationName != null
             ? organisationInput
-            : checked.countryCode != null
+            : checked.countryCode != null || unavailable
               ? countryInput
               : phoneInput;
       first.current?.focus();
@@ -376,13 +409,14 @@ function Details({
               organisationName: values.organisationName.trim(),
               countryCode: values.countryCode,
               timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              termsAccepted: termsShown ? terms : null,
             }
           : {}),
         phoneCountryCode: values.phoneCountryCode,
-        phoneNumber: values.phoneNumber.trim(),
+        phoneNumber: phoneNumber.trim(),
       });
 
-      if (firstJoined != null) rememberOrganisation(firstJoined);
+      if (firstJoined != null) rememberOrganisation(saved.account.id, firstJoined);
       // Before the session says it is waiting, so the waiting screen knows a click brought it as it mounts.
       if (askToJoin != null) onAsked();
       await adoptAccount(saved.account);
@@ -408,6 +442,25 @@ function Details({
         return;
       }
 
+      const named =
+        error instanceof ApiError && error.is('terms_not_accepted')
+          ? error.problem.termsInForce
+          : undefined;
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsRefused(true);
+        return;
+      }
+
+      if (error instanceof ApiError && error.is('phone_code_undeliverable')) {
+        setErrors({});
+        setNoText(
+          noTextMessage('verifyPhone.noText', values.phoneNumber, values.phoneCountryCode, t),
+        );
+        land('phone-number');
+        return;
+      }
+
       if (error instanceof ApiError && error.is('phone_taken')) {
         setErrors({ phoneNumber: t('verifyPhone.taken') });
         land('phone-number');
@@ -427,214 +480,242 @@ function Details({
         </div>
       )}
 
-      <div className="field">
-        <label htmlFor="name">{t('completeProfile.name')}</label>
-        <input
-          ref={nameInput}
-          className={errors.name == null ? 'input' : 'input input-wrong'}
-          id="name"
-          type="text"
-          autoComplete="name"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={ACCOUNT_NAME_MAXIMUM}
-          value={values.name}
-          {...offField(saving)}
-          aria-invalid={errors.name != null}
-          aria-describedby={errors.name == null ? undefined : 'name-error'}
-          onChange={(event) => change('name', event.target.value)}
-        />
-        {errors.name != null && <FieldError id="name-error" message={errors.name} />}
-      </div>
-
-      {waiting.invitations.length > 0 && (
-        <section className="profile-invitations" aria-labelledby="profile-invitations-heading">
-          <div className="profile-invitations-head">
-            <p id="profile-invitations-heading" className="profile-invitations-heading">
-              {t('invitations.heading')}
-            </p>
-            <p className="profile-invitations-intro">
-              {firstJoined != null
-                ? t('completeProfile.invitationsJoined')
-                : stillOpen === 0
-                  ? t('completeProfile.invitationsNone')
-                  : t('completeProfile.invitationsWaiting', { count: stillOpen })}
-            </p>
-          </div>
-          <InvitationRows
-            waiting={waiting}
-            place="profile"
-            after={{
-              note: (id) => {
-                const outcome = waiting.outcomes[id];
-                const first =
-                  outcome?.kind === 'accepted' && outcome.organisationId === firstJoined;
-
-                return t(
-                  first ? 'completeProfile.joinedGoesThere' : 'completeProfile.joinedSwitchLater',
-                );
-              },
-            }}
+      <div className="auth-fields">
+        <div className="field">
+          <label htmlFor="name">{t('completeProfile.name')}</label>
+          <input
+            ref={nameInput}
+            className={errors.name == null ? 'input' : 'input input-wrong'}
+            id="name"
+            type="text"
+            autoComplete="name"
+            autoCorrect="off"
+            spellCheck={false}
+            value={values.name}
+            {...offField(saving)}
+            aria-invalid={errors.name != null}
+            aria-describedby={errors.name == null ? undefined : 'name-error'}
+            onChange={(event) => change('name', event.target.value)}
           />
-        </section>
-      )}
-
-      {asksForOrganisation && stillOpen > 0 && (
-        <p className="or-rule">{t('completeProfile.orStartOwn')}</p>
-      )}
-
-      {unavailable && (
-        <div className="auth-notice" ref={unavailableNotice} tabIndex={-1}>
-          <p>{t('domainJoining.unavailable')}</p>
+          {errors.name != null && <FieldError id="name-error" message={errors.name} />}
         </div>
-      )}
 
-      {showOffers && (
-        <div className="join-offers" role="group" aria-labelledby="join-offers-heading">
-          <div className="join-offers-intro">
-            <p className="join-offers-heading" id="join-offers-heading">
-              {t('domainJoining.heading')}
-            </p>
-            <p className="field-help">
-              {t('domainJoining.intro', { domain: offered?.domain ?? '' })}
-            </p>
-          </div>
-          {offers.map((offer) => (
-            <div className="join-offer" key={offer.id}>
-              <div className="join-offer-text">
-                <p className="join-offer-title">
-                  {t('domainJoining.usesSoirely', { organisation: offer.name })}
-                </p>
-                <p className="field-help">{t('domainJoining.approvesFirst')}</p>
-              </div>
-              <button
-                className={offers.length === 1 ? 'button button-primary' : 'button'}
-                type="button"
-                aria-label={t('domainJoining.askLabel', { organisation: offer.name })}
-                disabled={saving && askingToJoin !== offer.id}
-                {...offButton(saving && askingToJoin === offer.id)}
-                onClick={() => void send(offer.id)}
-              >
-                {t('domainJoining.ask')}
-              </button>
+        {waiting.invitations.length > 0 && (
+          <section className="profile-invitations" aria-labelledby="profile-invitations-heading">
+            <div className="profile-invitations-head">
+              <p id="profile-invitations-heading" className="profile-invitations-heading">
+                {t('invitations.heading')}
+              </p>
+              <p className="profile-invitations-intro">
+                {firstJoined != null
+                  ? t('completeProfile.invitationsJoined')
+                  : stillOpen === 0
+                    ? t('completeProfile.invitationsNone')
+                    : t('completeProfile.invitationsWaiting', { count: stillOpen })}
+              </p>
             </div>
-          ))}
+            <InvitationRows
+              waiting={waiting}
+              place="profile"
+              after={{
+                note: (id) => {
+                  const outcome = waiting.outcomes[id];
+                  const first =
+                    outcome?.kind === 'accepted' && outcome.organisationId === firstJoined;
+
+                  return t(
+                    first ? 'completeProfile.joinedGoesThere' : 'completeProfile.joinedSwitchLater',
+                  );
+                },
+              }}
+            />
+          </section>
+        )}
+
+        {asksForOrganisation && stillOpen > 0 && <OrLine words={t('completeProfile.orStartOwn')} />}
+
+        {unavailable && (
+          <div className="auth-notice" ref={unavailableNotice} tabIndex={-1}>
+            <p>{t('domainJoining.unavailable')}</p>
+          </div>
+        )}
+
+        {showOffers && (
+          <div className="join-offers" role="group" aria-labelledby="join-offers-heading">
+            <div className="join-offers-intro">
+              <p className="join-offers-heading" id="join-offers-heading">
+                {t('domainJoining.heading')}
+              </p>
+              {managed == null && (
+                <p className="field-help">
+                  {t('domainJoining.intro', { domain: offered?.domain ?? '' })}
+                </p>
+              )}
+            </div>
+            {offers.map((offer) => (
+              <div className="join-offer" key={offer.id}>
+                <span className="org-tile" aria-hidden="true">
+                  {initials(offer.name)}
+                </span>
+                <div className="join-offer-text">
+                  <p className="join-offer-title">
+                    {t('domainJoining.usesSoirely', { organisation: offer.name })}
+                  </p>
+                  <p className="field-help">{t('domainJoining.approvesFirst')}</p>
+                </div>
+                <button
+                  className={offers.length === 1 ? 'button button-primary' : 'button'}
+                  type="button"
+                  aria-label={t('domainJoining.askLabel', { organisation: offer.name })}
+                  disabled={saving && askingToJoin !== offer.id}
+                  {...offButton(saving && askingToJoin === offer.id)}
+                  onClick={() => void send(offer.id, '')}
+                >
+                  {t('domainJoining.ask')}
+                </button>
+              </div>
+            ))}
+            {managed != null ? (
+              <ManagedBanner managed={managed} level={3} way={false} />
+            ) : (
+              <button
+                ref={startOwnButton}
+                className="button"
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setOwn(true);
+                  land(() => organisationInput.current);
+                }}
+              >
+                {t('domainJoining.startOwn')}
+              </button>
+            )}
+          </div>
+        )}
+
+        {asksForOrganisation && !showOffers && managed != null && (
+          <ManagedBanner managed={managed} level={3} way={false} />
+        )}
+
+        {asksForOrganisation && offers.length > 0 && own && (
           <button
-            ref={startOwnButton}
-            className="button"
+            className="link-button join-offers-back"
             type="button"
-            disabled={saving}
             onClick={() => {
-              setOwn(true);
-              land(() => organisationInput.current);
+              setOwn(false);
+              land(() => startOwnButton.current);
             }}
           >
-            {t('domainJoining.startOwn')}
+            {t('domainJoining.askInstead', { domain: offered?.domain ?? '' })}
           </button>
-        </div>
-      )}
+        )}
 
-      {asksForOrganisation && offers.length > 0 && own && (
-        <button
-          className="link-button join-offers-back"
-          type="button"
-          onClick={() => {
-            setOwn(false);
-            land(() => startOwnButton.current);
-          }}
-        >
-          {t('domainJoining.askInstead', { domain: offered?.domain ?? '' })}
-        </button>
-      )}
+        {founding && (
+          <>
+            <div className="field">
+              <label htmlFor="organisation">{t('completeProfile.organisation')}</label>
+              <input
+                ref={organisationInput}
+                className={errors.organisationName == null ? 'input' : 'input input-wrong'}
+                id="organisation"
+                type="text"
+                autoComplete="organization"
+                autoCorrect="off"
+                spellCheck={false}
+                value={values.organisationName}
+                {...offField(saving)}
+                aria-invalid={errors.organisationName != null}
+                aria-describedby={
+                  errors.organisationName == null
+                    ? 'organisation-help'
+                    : 'organisation-error organisation-help'
+                }
+                onChange={(event) => change('organisationName', event.target.value)}
+              />
+              {errors.organisationName != null && (
+                <FieldError id="organisation-error" message={errors.organisationName} />
+              )}
+              <p className="field-help" id="organisation-help">
+                {t('completeProfile.organisationHelp')}
+              </p>
+            </div>
 
-      {founding && (
-        <>
-          <div className="field">
-            <label htmlFor="organisation">{t('completeProfile.organisation')}</label>
-            <input
-              ref={organisationInput}
-              className={errors.organisationName == null ? 'input' : 'input input-wrong'}
-              id="organisation"
-              type="text"
-              autoComplete="organization"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={100}
-              value={values.organisationName}
-              {...offField(saving)}
-              aria-invalid={errors.organisationName != null}
-              aria-describedby={
-                errors.organisationName == null
-                  ? 'organisation-help'
-                  : 'organisation-error organisation-help'
-              }
-              onChange={(event) => change('organisationName', event.target.value)}
-            />
-            {errors.organisationName != null && (
-              <FieldError id="organisation-error" message={errors.organisationName} />
+            <div className={countryError == null ? 'field' : 'field field-wrong'}>
+              <label htmlFor="country">{t('completeProfile.country')}</label>
+              <select
+                className={countryError == null ? 'input' : 'input input-wrong'}
+                id="country"
+                ref={countryInput}
+                value={values.countryCode}
+                disabled={saving}
+                aria-invalid={countryError != null}
+                aria-describedby={countryError == null ? undefined : 'country-error'}
+                onChange={(event) => change('countryCode', event.target.value)}
+              >
+                <option value="" disabled hidden />
+                {countries.map(({ code, name: countryName }) => (
+                  <option key={code} value={code}>
+                    {countryName}
+                  </option>
+                ))}
+              </select>
+              {countryError != null && (
+                <NotAvailableLine
+                  id="country-error"
+                  line={countryError}
+                  announce={errors.countryCode != null || countryChosen}
+                />
+              )}
+            </div>
+
+            {errors.timezone != null && (
+              <FieldError id="timezone-error" message={errors.timezone} />
             )}
-            <p className="field-help" id="organisation-help">
-              {t('completeProfile.organisationHelp')}
-            </p>
-          </div>
+          </>
+        )}
 
-          <div className="field">
-            <label htmlFor="country">{t('completeProfile.country')}</label>
-            <select
-              className={errors.countryCode == null ? 'input' : 'input input-wrong'}
-              id="country"
-              ref={countryInput}
-              value={values.countryCode}
-              disabled={saving}
-              aria-invalid={errors.countryCode != null}
-              aria-describedby={errors.countryCode == null ? undefined : 'country-error'}
-              onChange={(event) => change('countryCode', event.target.value)}
-            >
-              <option value="" disabled hidden />
-              {countries.map(({ code, name: countryName }) => (
-                <option key={code} value={code}>
-                  {countryName}
-                </option>
-              ))}
-            </select>
-            {errors.countryCode != null && (
-              <FieldError id="country-error" message={errors.countryCode} />
-            )}
-          </div>
-
-          {errors.timezone != null && <FieldError id="timezone-error" message={errors.timezone} />}
-        </>
-      )}
-
-      <PhoneEntry
-        label={
-          <span className="auth-label-row">
-            {t('verifyPhone.numberLabel')}
-            <span className="auth-optional">{t('completeProfile.optional')}</span>
-          </span>
-        }
-        country={values.phoneCountryCode}
-        number={values.phoneNumber}
-        error={errors.phoneNumber ?? errors.phoneCountryCode ?? null}
-        disabled={saving}
-        help={t('completeProfile.mobileHelp')}
-        inputRef={phoneInput}
-        onCountry={(code) => {
-          setPhonePicked(pickPhoneCountry(code).picked);
-          change('phoneCountryCode', code);
-        }}
-        onNumber={(typed) => change('phoneNumber', typed)}
-      />
+        {!showOffers && (
+          <PhoneEntry
+            label={
+              <span className="auth-label-row">
+                {t('verifyPhone.numberLabel')}
+                <span className="auth-optional">{t('completeProfile.optional')}</span>
+              </span>
+            }
+            country={values.phoneCountryCode}
+            number={values.phoneNumber}
+            error={errors.phoneNumber ?? errors.phoneCountryCode ?? noText}
+            closed={closed}
+            onCarryOn={() => {
+              if (!answering) void send(null, '');
+            }}
+            disabled={saving}
+            help={t('completeProfile.mobileHelp')}
+            inputRef={phoneInput}
+            onCountry={(code) => {
+              setPhonePicked(pickPhoneCountry(code).picked);
+              change('phoneCountryCode', code);
+            }}
+            onNumber={(typed) => change('phoneNumber', typed)}
+          />
+        )}
+      </div>
 
       {!showOffers && (
-        <button
-          className="button button-primary"
-          type="submit"
-          aria-busy={saving}
-          disabled={answering}
-        >
-          {saving ? t('completeProfile.saving') : t('completeProfile.save')}
-        </button>
+        <div className="tf-close">
+          {termsRefused && <Notice kind="attention">{t('termsAtFounding.refused')}</Notice>}
+          {termsShown && <TermsLine id="terms-line" />}
+          <button
+            className="button button-primary"
+            type="submit"
+            aria-busy={saving}
+            aria-describedby={termsShown ? 'terms-line' : undefined}
+            disabled={answering}
+          >
+            {saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          </button>
+        </div>
       )}
     </form>
   );

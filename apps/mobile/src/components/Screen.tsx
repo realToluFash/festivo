@@ -1,6 +1,7 @@
 import {
   type ReactElement,
   type ReactNode,
+  type Ref,
   type RefCallback,
   type RefObject,
   createContext,
@@ -14,6 +15,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  FlatList,
   type HostInstance,
   Keyboard,
   type LayoutChangeEvent,
@@ -23,6 +25,7 @@ import {
   type RefreshControlProps,
   ScrollView,
   type ScrollViewInstance,
+  type ScrollViewProps,
   type StyleProp,
   StyleSheet,
   TextInput,
@@ -38,15 +41,12 @@ import {
   barFits,
   heightFromFocus,
   groupInWindow,
-  keysOver,
   liftNeeded,
-  type InContent,
-  type IntoView,
+  liftUnderFocus,
+  type LiftFromTop,
   offsetAboveKeyboard,
   scrollInsets,
-  settledAnswer,
-  settledOffsetKeeping,
-  shownAboveKeys,
+  settleLifts,
   shownEnd,
 } from '../kit/keyboard.ts';
 import {
@@ -61,28 +61,65 @@ import {
   stepOpenSteps,
 } from '../kit/focusBack.ts';
 import { stepOpeners } from '../kit/stepOpeners.ts';
+import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { afterMount } from './afterMount.ts';
 import { focusedField, watchCheckedField, watchFocusedField } from './focusedField.ts';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+  useScreenReader,
+} from './screenReaderFocus.ts';
+import { useUnderTabs } from './underTabs.ts';
+import {
+  HoldsAbove,
+  HoldsTopControls,
+  OfflineAnchoredPage,
+  OfflineAnchoredRows,
+  OfflineBandMeasure,
+  useBandHold,
+  useOfflinePageAnchor,
+  useOfflineRowsAnchor,
+} from './OfflineScrollHold.tsx';
 import {
   LIFT,
   keyboardTopNow,
   settledLift,
   putKeysDownThen,
+  scrollLaidOut,
   useKeysUp,
+  useKeysCover,
   watchKeyboardTop,
 } from './keyboardWatch.ts';
+import {
+  type Sight,
+  SETTLED_MS,
+  answerIntoView,
+  bringIntoView,
+  checkedIntoView,
+} from './intoView.ts';
 
-interface ScreenScrollView {
+export { SETTLED_MS } from './intoView.ts';
+
+export interface ScreenScrollView {
   ref: RefObject<ScrollViewInstance | null>;
   /** Called when the scroll view itself resizes, which a child's onLayout does not see. */
   resized: Set<() => void>;
+  /** Each lift group's offset needed above the keys, measured as if the scroll sat at its top. */
+  lifts: Set<(done: (lift: LiftFromTop) => void) => void>;
+  /** Lowers the scroll to the most offset its lift groups need, once the room above the keys has grown under a lift made for less: a bar leaving the keys for the scroll (sc-35488). */
+  settle(): void;
   /** Called with the height a lift group needs from the focused field's top to its own end, as the group lifts with focus inside it. */
   focusedGroup: Set<(height: number) => void>;
+  /** Lift groups that bring a field a client check focuses into view themselves while the keys are up, as their rule may keep less than its whole box: while one is set and the keys are up or arrive, the check makes no scroll of its own to the box, which would land after the group's and undo it (sc-97734). */
+  checkedLifts: Set<() => void>;
   /** Where a view at the screen's top measures in the window. */
   origin: { current: number };
   /** The offset the native scroll view last reported. */
   offset: RefObject<number>;
+  /** Called with each offset the native scroll view reports. */
+  scrolled: Set<(y: number) => void>;
   /** Keeps the content at least its height now and `more`, until a scroll, a drag or TalkBack's own, brings the view's end back inside the content's real end, or, once no step is closing, the keys come up again or a field takes focus. */
   hold(more: number): void;
   /** Scrolls to `y` without letting the hold go, as a scroll a close makes for itself (sc-22357). */
@@ -93,8 +130,9 @@ interface ScreenScrollView {
   answering(on: boolean): void;
   /** Whether any answer is coming into view now. */
   answeringNow(): boolean;
+  /** Whether an answer jumps into view rather than glides: under Reduce Motion, and with a screen reader on, whose focus steps onto what a gliding scroll passes (sc-43907). */
+  jumps: RefObject<boolean>;
 }
-
 export const ScreenScroll = createContext<ScreenScrollView | null>(null);
 
 interface ScreenDock {
@@ -122,25 +160,64 @@ const Dock = createContext<ScreenDock | null>(null);
 
 const Origin = createContext(0);
 
-// At the app's root, not a Screen's: under the frame's header a Screen's root starts lower.
-export function WindowOrigin({ children }: { children: ReactNode }) {
+function useOriginProbe() {
   const probe = useRef<ViewInstance>(null);
   const [origin, setOrigin] = useState<number | null>(null);
+  const measure = useCallback(() => probe.current?.measureInWindow((_x, y) => setOrigin(y)), []);
+
+  return { probe, origin, measure };
+}
+
+// At the app's root, not a Screen's: under the frame's header a Screen's root starts lower.
+export function WindowOrigin({ children }: { children: ReactNode }) {
+  const { probe, origin, measure } = useOriginProbe();
 
   return (
-    <View
-      ref={probe}
-      onLayout={() => probe.current?.measureInWindow((_x, y) => setOrigin(y))}
-      style={styles.fill}
-    >
+    <View ref={probe} onLayout={measure} style={styles.fill}>
       {origin != null && <Origin.Provider value={origin}>{children}</Origin.Provider>}
     </View>
   );
 }
 
-/** Where the app's root starts in measureInWindow's frame, for reading the keys' top against it. */
+/** An overlay's window, as WindowOrigin is the app's: its content shows from the first frame, reading the origin around it until its own window's is measured, and is measured again once the window has `arrived`; `originRef` is kept at the same origin for its owner (sc-116662). */
+export function OwnWindowOrigin({
+  arrived,
+  originRef,
+  children,
+}: {
+  arrived: boolean;
+  originRef?: RefObject<number> | undefined;
+  children: ReactNode;
+}) {
+  const around = useContext(Origin);
+  const { probe, origin, measure } = useOriginProbe();
+  const value = origin ?? around;
+
+  useLayoutEffect(() => {
+    if (originRef != null) originRef.current = value;
+  }, [originRef, value]);
+  useEffect(() => {
+    if (arrived) measure();
+  }, [arrived, measure]);
+
+  return (
+    <View ref={probe} onLayout={measure} style={styles.fill}>
+      <Origin.Provider value={value}>{children}</Origin.Provider>
+    </View>
+  );
+}
+
+/** Where the frame's body starts under its header, lower while the offline band shows (sc-83081). */
+export const BodyTop = createContext(0);
+
+/** Where the window it is in starts in measureInWindow's frame, the app's root's or an overlay's own, for reading the keys' top against it. */
 export function useWindowOrigin(): number {
   return useContext(Origin);
+}
+
+/** useWindowOrigin for what its owner draws inside another window: a layer handed to an Ask. */
+export function WithWindowOrigin({ children }: { children: (origin: number) => ReactNode }) {
+  return children(useWindowOrigin());
 }
 
 export interface AboveKeyboard {
@@ -152,52 +229,81 @@ export interface AboveKeyboard {
 // the top of the window, so under a header it stops short and leaves the button behind the keys.
 // Not measureInWindow on the group either: under Fabric it reads a scroll offset that can lag the
 // native one, so after the keys' own scroll to the field it can find the button uncovered.
+/** Measures where the scroll must sit to keep the group above the keys, `done` with that offset, `'stays'` when it need not move, or null when it cannot tell now; with `from`, as if the scroll sat there. */
+function measureLift(
+  scroll: ScreenScrollView | null,
+  group: ViewInstance | null,
+  keyboardTop: number | null,
+  done: (lift: LiftFromTop) => void,
+  from?: number,
+): void {
+  const view = scroll?.ref.current;
+  const content = view?.getInnerViewRef();
+  const scrollHost = view?.getNativeScrollRef();
+  if (scroll == null || view == null || content == null || scrollHost == null) return done(null);
+  if (group == null || keyboardTop == null || scroll.answeringNow()) return done(null);
+
+  group.measureLayout(
+    content,
+    (_x, contentY, _w, height) => {
+      scrollHost.measureInWindow((_sx, scrollTop, _sw, scrollHeight) => {
+        const lift = (focusY?: number) => {
+          const offset = from ?? scroll.offset.current;
+          const groupY = groupInWindow({ scrollTop, contentY, offset });
+          // The landing toast over a step covers what is under it as the keys do (sc-37983).
+          const shown = Math.min(
+            shownEnd(keyboardTop, { y: scrollTop, height: scrollHeight }),
+            landingToastTop() ?? Infinity,
+          );
+          const focusTop =
+            focusY == null ? undefined : groupInWindow({ scrollTop, contentY: focusY, offset });
+          const group = { y: groupY, height };
+          const needed = focusY == null ? null : heightFromFocus({ contentY, height }, focusY);
+          if (needed != null) scroll.focusedGroup.forEach((needs) => needs(needed));
+          if (!liftNeeded({ shown, group, focusTop, scrollTop, margin: tokens.spaceLg }))
+            return done('stays');
+
+          done(
+            liftUnderFocus(
+              offsetAboveKeyboard({
+                contentY,
+                height,
+                scrollTop,
+                keyboardTop: shown,
+                margin: tokens.spaceLg,
+                focusY,
+              }),
+              { contentY, offset, focusY },
+            ),
+          );
+        };
+        // The field typed in comes first: a group under it never lifts it out of sight (sc-11978), nor the title above it (sc-35488).
+        const field = focusedField();
+        if (field == null) {
+          fieldUnderToast(null);
+          lift();
+        } else
+          field.measureLayout(
+            content,
+            (_fx, focusY, _fw, fieldHeight) => {
+              fieldUnderToast({ top: scrollTop, height: fieldHeight });
+              lift(focusY);
+            },
+            () => lift(),
+          );
+      });
+    },
+    () => done(null),
+  );
+}
+
 function liftAboveKeyboard(
   scroll: ScreenScrollView | null,
   group: ViewInstance | null,
   keyboardTop: number | null,
 ): void {
-  const view = scroll?.ref.current;
-  const content = view?.getInnerViewRef();
-  const scrollHost = view?.getNativeScrollRef();
-  if (scroll == null || view == null || content == null || scrollHost == null) return;
-  if (group == null || keyboardTop == null || scroll.answeringNow()) return;
-
-  group.measureLayout(content, (_x, contentY, _w, height) => {
-    scrollHost.measureInWindow((_sx, scrollTop, _sw, scrollHeight) => {
-      const lift = (focusY?: number) => {
-        const offset = scroll.offset.current;
-        const groupY = groupInWindow({ scrollTop, contentY, offset });
-        const shown = shownEnd(keyboardTop, { y: scrollTop, height: scrollHeight });
-        const focusTop =
-          focusY == null ? undefined : groupInWindow({ scrollTop, contentY: focusY, offset });
-        const group = { y: groupY, height };
-        const needed = focusY == null ? null : heightFromFocus({ contentY, height }, focusY);
-        if (needed != null) scroll.focusedGroup.forEach((needs) => needs(needed));
-        if (!liftNeeded({ shown, group, focusTop, scrollTop, margin: tokens.spaceLg })) return;
-
-        view.scrollTo({
-          y: offsetAboveKeyboard({
-            contentY,
-            height,
-            scrollTop,
-            keyboardTop: shown,
-            margin: tokens.spaceLg,
-            focusY,
-          }),
-          animated: true,
-        });
-      };
-      // The field typed in comes first: a group under it lifts only as far as keeps it in sight (sc-11978).
-      const field = focusedField();
-      if (field == null) lift();
-      else
-        field.measureLayout(
-          content,
-          (_fx, focusY) => lift(focusY),
-          () => lift(),
-        );
-    });
+  measureLift(scroll, group, keyboardTop, (y) => {
+    if (typeof y === 'number') scroll?.ref.current?.scrollTo({ y, animated: true });
   });
 }
 
@@ -228,12 +334,20 @@ export function useAboveKeyboard(still = false): AboveKeyboard {
     scroll?.resized.add(lift);
     // Next on the keys moves focus without the keys going up again.
     const unwatchFocus = watchFocusedField(lift);
+    const unwatchToast = watchLandingToastTop(lift);
+    const fromTop = (done: (lift: LiftFromTop) => void) => {
+      if (stillNow.current) done(null);
+      else measureLift(scroll, ref.current, keyboardTop.current, done, 0);
+    };
+    scroll?.lifts.add(fromTop);
 
     return () => {
       cancel();
       unwatch();
       unwatchFocus();
+      unwatchToast();
       scroll?.resized.delete(lift);
+      scroll?.lifts.delete(fromTop);
     };
   }, [scroll]);
 
@@ -248,6 +362,44 @@ export function useAboveKeyboard(still = false): AboveKeyboard {
 /** A View that spreads useAboveKeyboard, for a screen that renders its own StepScreen: the hook finds its scroll from where it is called, and above the StepScreen there is none (sc-29069). */
 export function AboveKeyboardView({ still = false, ...props }: ViewProps & { still?: boolean }) {
   return <View {...props} {...useAboveKeyboard(still)} />;
+}
+
+/** Keeps the focused field above the landing toast as the toast shows or moves, on a screen with no lift group to do it: the keys' own scroll stops at the keys, under the toast (sc-37983). */
+export function useFocusedFieldAboveToast(scroll: ScreenScrollView): void {
+  useEffect(() => {
+    const { lift, cancel } = settledLift(() => {
+      if (scroll.lifts.size > 0) return;
+      liftAboveKeyboard(scroll, focusedField(), keyboardTopNow(scroll.origin.current));
+    });
+    const unwatch = watchLandingToastTop(lift);
+
+    return () => {
+      cancel();
+      unwatch();
+    };
+  }, [scroll]);
+}
+
+/** Keeps the focused field above the keys each time the scroll view resizes under them, where no lift group will: in a sheet the page pads for the keys only after the keys' own scroll to the field has run, and a group held still leaves the field under the docked foot (sc-67886). */
+export function useFocusedFieldAboveKeys(scroll: ScreenScrollView, on: boolean): void {
+  useEffect(() => {
+    if (!on) return undefined;
+    const lift = () => {
+      const keyboardTop = keyboardTopNow(scroll.origin.current);
+      if (keyboardTop == null) return;
+      const groups = [...scroll.lifts].map(
+        (measure) => new Promise<LiftFromTop>((resolve) => measure(resolve)),
+      );
+      void Promise.all(groups).then((ys) => {
+        if (ys.every((y) => y == null)) liftAboveKeyboard(scroll, focusedField(), keyboardTop);
+      });
+    };
+    scroll.resized.add(lift);
+
+    return () => {
+      scroll.resized.delete(lift);
+    };
+  }, [scroll, on]);
 }
 
 /** The height a group may take between the scroll view's top and the keyboard, or null while the keys are down. */
@@ -316,83 +468,13 @@ export function useScrolledToTop(
   return top;
 }
 
-// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
-export const SETTLED_MS = 500;
-
-interface Sight {
-  when?: IntoView;
-  /** The sight ends at the keys while they are up. */
-  aboveKeys?: boolean;
-  /** Stays wholly in sight as the scroll goes back up, when the view can show with it. */
-  keep?: ScreenReaderTarget | null;
-  /** The scroll keeps the hold, as `scrollHolding`. */
-  holding?: boolean;
-}
-
-function bringIntoView(
-  scroll: ScreenScrollView | null,
-  line: ScreenReaderTarget | null,
-  animated: boolean,
-  { when = 'wholly', aboveKeys = false, keep = null, holding = false }: Sight = {},
-  measured: () => void = () => {},
-): void {
-  const view = scroll?.ref.current;
-  const content = view?.getInnerViewRef();
-  const scrollHost = view?.getNativeScrollRef();
-  if (scroll == null || view == null || content == null || scrollHost == null || line == null)
-    return measured();
-
-  const kept = (then: (at: InContent | null) => void) =>
-    keep == null
-      ? then(null)
-      : keep.measureLayout(
-          content,
-          (_x, contentY, _w, height) => then({ contentY, height }),
-          () => then(null),
-        );
-
-  // A field in another screen's scroll fails to measure here, and that screen brings it.
-  line.measureLayout(
-    content,
-    (_x, contentY, _w, height) => {
-      kept((keptAt) =>
-        scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
-          const keyboardTop = aboveKeys ? keyboardTopNow(scroll.origin.current) : null;
-          const shown = shownAboveKeys(keyboardTop, { y, height: scrollHeight });
-          const at = {
-            contentY,
-            height,
-            offset: scroll.offset.current,
-            shown,
-            margin: tokens.spaceLg,
-          };
-          const to = settledOffsetKeeping(at, when, keptAt);
-          if (to != null && holding) scroll.scrollHolding(to);
-          else if (to != null) view.scrollTo({ y: to, animated });
-          measured();
-        }),
-      );
-    },
-    () => measured(),
-  );
-}
-
-/** Runs `then` two frames on, once a commit made now has been mounted; returns what cancels it. */
-function afterMount(then: () => void): () => void {
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(then);
-  });
-
-  return () => cancelAnimationFrame(frame);
-}
-
 /** The Field a client check focuses comes wholly into view above the keys, again once they are up and its error has grown it (sc-20721). */
 function useCheckedFieldInView(scroll: ScreenScrollView): void {
   useEffect(() => {
     let cancel = () => {};
-    const unwatch = watchCheckedField((field) => {
+    const unwatch = watchCheckedField((field, inView, jump) => {
       cancel();
-      cancel = followIntoView(scroll, () => field);
+      cancel = checkedIntoView(scroll, field, inView, jump);
     });
 
     return () => {
@@ -400,32 +482,6 @@ function useCheckedFieldInView(scroll: ScreenScrollView): void {
       unwatch();
     };
   }, [scroll]);
-}
-
-/** Brings `shown` wholly into sight above the keys now and once it has settled, and again as the keys rise (and fall, with `alsoOnHide`) or the scroll view resizes, until two settles have passed; says so through `answering` as settledAnswer does and returns what stops it sooner. */
-function followIntoView(
-  scroll: ScreenScrollView,
-  shown: () => ScreenReaderTarget | null,
-  {
-    alsoOnHide = false,
-    answering = () => {},
-  }: { alsoOnHide?: boolean; answering?: (on: boolean) => void } = {},
-): () => void {
-  const sight = { aboveKeys: true };
-  const bring = () => bringIntoView(scroll, shown(), true, sight);
-  // Keys that rise, and Android's avoiding view shrinking under them, cover it afresh.
-  const keys = [Keyboard.addListener('keyboardDidShow', bring)];
-  if (alsoOnHide) keys.push(Keyboard.addListener('keyboardDidHide', bring));
-  scroll.resized.add(bring);
-  const unwatch = () => {
-    keys.forEach((key) => key.remove());
-    scroll.resized.delete(bring);
-  };
-
-  return settledAnswer(bring, SETTLED_MS, (on) => {
-    answering(on);
-    if (!on) unwatch();
-  });
 }
 
 /** Brings `shown` into sight as far as `when`, and again once it has settled, and moves screen reader focus to `read` after `readMs`; returns what cancels the steps still to come. */
@@ -452,30 +508,25 @@ function settleOnto(
   };
 }
 
-export interface BroughtIntoView {
-  shown: RefObject<ViewInstance | null>;
-  read: RefObject<ViewInstance | null>;
-}
-
-/** Brings `shown` wholly into sight once it mounts, unless it already is, then moves screen reader focus to `read` (`readRef` when given). */
-export function useBroughtIntoView(readRef?: RefObject<ViewInstance | null>): BroughtIntoView {
+/** Keeps the control under TalkBack's focus in sight each time `asked` is a new answer that grows the page above it: pushed wholly out of sight, TalkBack moves its focus to the nearest view still in sight and reads it before anything said (sc-43907, sc-22357). Null or false asks nothing. */
+export function useKeptInSight(
+  asked: object | boolean | null,
+  { aboveKeys = false, holding = false }: Pick<Sight, 'aboveKeys' | 'holding'> = {},
+): RefObject<ViewInstance | null> {
   const scroll = useContext(ScreenScroll);
-  const ref = useRef<ViewInstance>(null);
-  const ownRead = useRef<ViewInstance>(null);
-  const read = readRef ?? ownRead;
+  const kept = useRef<ViewInstance>(null);
 
-  useEffect(
-    () =>
-      settleOnto(
-        scroll,
-        () => ref.current,
-        () => read.current,
-        true,
-      ),
-    [scroll, read],
-  );
+  useLayoutEffect(() => {
+    if (asked == null || asked === false) return;
 
-  return { shown: ref, read };
+    const keep = () =>
+      bringIntoView(scroll, kept.current, false, { when: 'outOfSight', aboveKeys, holding });
+    keep();
+    // Fabric on Android runs a scroll before the mount it was asked in, so at the page's end the one above stops at the content's old end, with the control under the keys (sc-18587).
+    return afterMount(keep);
+  }, [asked, scroll, aboveKeys, holding]);
+
+  return kept;
 }
 
 /** Each time `asked` counts up, brings `shown` wholly into sight and moves screen reader focus to `read`, as a tap on Today does in the Calendar's Agenda (sc-3625). */
@@ -500,29 +551,50 @@ export function useBroughtIntoViewOn<Read extends ScreenReaderTarget = ViewInsta
   return { shown, read };
 }
 
-/** Brings `shown`, a notice answering a send, wholly into sight between the header and the keys once it mounts, and again with the keys moving or the scroll view resizing in the settle; screen reader focus stays where it is (sc-24496). */
-export function useAnswerInView(): RefObject<ViewInstance | null> {
+/** `ScreenScrollView.jumps`, known before any answer shows. */
+function useJumps(): RefObject<boolean> {
+  const reduced = useReducedMotion();
+  const reader = useScreenReader() === true;
+  const jumps = useRef(false);
+
+  useEffect(() => {
+    jumps.current = reduced || reader;
+  }, [reduced, reader]);
+
+  return jumps;
+}
+
+/** Brings `shown`, a notice answering a send, wholly into sight between the header and the keys once it mounts and with each new `answer`, the same words included, and again with the keys moving or the scroll view resizing in the settle; null answers nothing. Screen reader focus stays where it is (sc-24496, sc-149434). */
+export function useAnswerInView(answer?: unknown): RefObject<ViewInstance | null> {
   const scroll = useContext(ScreenScroll);
   const shown = useRef<ViewInstance>(null);
 
   useEffect(() => {
-    if (scroll == null) return;
+    if (scroll == null || answer === null) return;
 
-    // A code step closing takes the keys with it, and Android's avoiding view grows back after.
-    return followIntoView(scroll, () => shown.current, {
-      alsoOnHide: true,
-      answering: scroll.answering,
-    });
-  }, [scroll]);
+    return answerIntoView(scroll, () => shown.current, answer);
+  }, [scroll, answer]);
 
   return shown;
 }
 
 /** A notice answering a send, brought into sight as useAnswerInView. */
-export function AnswerInView({ children }: { children: ReactNode }) {
-  const shown = useAnswerInView();
+export function AnswerInView({
+  answer,
+  style,
+  children,
+}: {
+  answer?: unknown;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const shown = useAnswerInView(answer);
 
-  return <View ref={shown}>{children}</View>;
+  return (
+    <View ref={shown} style={style}>
+      {children}
+    </View>
+  );
 }
 
 export interface FocusedOnAnswer<Read extends ScreenReaderTarget> {
@@ -642,7 +714,8 @@ export function useStepClose(
   const started = useRef(false);
   const view = useRef<ViewInstance | null>(null);
   const holder = useRef<ViewInstance | null>(null);
-  const closer = useRef<ViewInstance | null>(null);
+  // The opener showing above the step pushes it down, and a Cancel pushed out of sight under TalkBack's focus has TalkBack read the step's nearest view still in sight before the opener takes focus.
+  const closer = useKeptInSight(closing, { aboveKeys: true, holding: true });
   const toBlur = useRef<HostInstance | null>(null);
   const stepField = useRef<HostInstance | null>(null);
   const stepFieldRef = useCallback((shown: HostInstance | null) => {
@@ -767,7 +840,7 @@ export function useStepClose(
 
       return () => cancels.forEach((stop) => stop());
     },
-    [scroll, to],
+    [closer, scroll, to],
   );
 
   useEffect(() => () => cancel.current(), []);
@@ -788,21 +861,6 @@ export function useStepClose(
       changed.remove();
     };
   }, []);
-
-  // The opener showing above the step pushes it down, and a Cancel pushed out of sight under TalkBack's focus has TalkBack move that focus to the step's nearest view still in sight, and read it, before the opener takes it (sc-22357).
-  useLayoutEffect(() => {
-    if (!closing) return;
-
-    const keepCloser = () =>
-      bringIntoView(scroll, closer.current, false, {
-        when: 'outOfSight',
-        aboveKeys: true,
-        holding: true,
-      });
-    keepCloser();
-    // Fabric on Android runs a scroll before the mount it was asked in, so at the page's end the one above stops at the content's old end, with the closer under the keys; TalkBack then reads the step's top as the keys go (sc-18587).
-    return afterMount(keepCloser);
-  }, [closing, scroll]);
 
   useEffect(() => {
     if (!closing) return;
@@ -964,28 +1022,81 @@ export function FocusBack({
   return children(useFocusBackToOpener(closed, fallback, 'page'));
 }
 
-/** The scroll context a ScrollView provides, and the props that keep it in step with that view. */
-export function useScreenScrollView() {
-  const windowOrigin = useContext(Origin);
+/** The scroll context of a focused screen's body, where useFocusedFieldInSight keeps the field above the keys: it has no lift groups and no steps closing in it, so nothing is held or settled. */
+export function useBodyScreenScroll(
+  ref: RefObject<ScrollViewInstance | null>,
+  offset: RefObject<number>,
+  origin: RefObject<number>,
+): ScreenScrollView {
+  const answers = useRef(0);
+  const jumps = useJumps();
+  const [body] = useState<ScreenScrollView>(() => ({
+    ref,
+    offset,
+    origin,
+    jumps,
+    resized: new Set(),
+    scrolled: new Set(),
+    lifts: new Set(),
+    focusedGroup: new Set(),
+    checkedLifts: new Set(),
+    answering: (on) => {
+      answers.current += on ? 1 : -1;
+    },
+    answeringNow: () => answers.current > 0,
+    settle: () => {},
+    hold: () => {},
+    closing: () => {},
+    scrollHolding: (y) => ref.current?.scrollTo({ y, animated: false }),
+  }));
+
+  return body;
+}
+
+/** The scroll context a ScrollView provides, and the props that keep it in step with that view; `top` is how far below the window's top the frame measureInWindow reads starts, as an iPad's sheet does. */
+export function useScreenScrollView(
+  top = 0,
+  holdOfflineScroll = false,
+  keepBandRoom = holdOfflineScroll,
+  scrollRef?: RefObject<ScrollViewInstance | null>,
+) {
+  const windowOrigin = useContext(Origin) - top;
   const origin = useRef(windowOrigin);
-  const scrollView = useRef<ScrollViewInstance>(null);
+  const ownScrollRef = useRef<ScrollViewInstance>(null);
+  const scrollView = scrollRef ?? ownScrollRef;
   const offset = useRef(0);
+  const band = useBandHold(scrollView, holdOfflineScroll);
   const contentHeight = useRef(0);
   const askedTo = useRef<number | null>(null);
   const [held, setHeld] = useState<number | null>(null);
   const [stepClosing, setStepClosing] = useState(false);
   const closingNow = useRef(false);
   const answers = useRef(0);
+  const [lifts] = useState<ScreenScrollView['lifts']>(() => new Set());
+  const jumps = useJumps();
   const [screenScroll] = useState<ScreenScrollView>(() => ({
     ref: scrollView,
     resized: new Set(),
+    lifts,
+    settle: () => {
+      const measured = [...lifts].map(
+        (measure) => new Promise<LiftFromTop>((resolve) => measure(resolve)),
+      );
+      void Promise.all(measured).then((ys) => {
+        const y = settleLifts(ys, offset.current);
+        if (y != null) scrollView.current?.scrollTo({ y, animated: true });
+      });
+    },
     focusedGroup: new Set(),
+    checkedLifts: new Set(),
     origin,
     offset,
+    scrolled: new Set(),
     answering: (on) => {
       answers.current += on ? 1 : -1;
     },
     answeringNow: () => answers.current > 0,
+    jumps,
     hold: (more) => setHeld(contentHeight.current + more),
     scrollHolding: (y) => {
       askedTo.current = y;
@@ -1022,6 +1133,8 @@ export function useScreenScrollView() {
   const follow = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement } = event.nativeEvent;
     offset.current = contentOffset.y;
+    if (holdOfflineScroll) band.onScroll(event);
+    screenScroll.scrolled.forEach((scrolled) => scrolled(contentOffset.y));
     const asked = scrollAsked(askedTo.current, contentOffset.y);
     if (asked) askedTo.current = null;
     if (
@@ -1033,40 +1146,101 @@ export function useScreenScrollView() {
     }
   };
 
+  const bandFloor = keepBandRoom ? band.viewportFloor : undefined;
+  const minHeight = bandFloor == null ? held : Math.max(bandFloor, held ?? 0);
+
   return {
     screenScroll,
+    onAboveBand: band.onAbove,
+    topControls: holdOfflineScroll ? band.topControls : null,
     scrollProps: {
       ref: scrollView,
-      onLayout: () => screenScroll.resized.forEach((resized) => resized()),
+      onLayout: (event: LayoutChangeEvent) => {
+        screenScroll.resized.forEach((resized) => resized());
+        scrollLaidOut(screenScroll, event.nativeEvent.layout.height);
+        if (keepBandRoom) band.onViewport(event);
+      },
       onScroll: follow,
+      scrollEventThrottle: holdOfflineScroll ? 16 : undefined,
       onScrollEndDrag: follow,
       onMomentumScrollEnd: follow,
       scrollsChildToFocus: !stepClosing,
     },
-    heldStyle: held == null ? undefined : { minHeight: held },
+    heldStyle: minHeight == null ? undefined : { minHeight },
     onContentLayout: (event: LayoutChangeEvent) => {
       contentHeight.current = event.nativeEvent.layout.height;
+    },
+    contentSized: (height: number) => {
+      contentHeight.current = height;
     },
   };
 }
 
+export interface ColumnRows<Item> {
+  data: readonly Item[];
+  keyOf: (item: Item) => string;
+  render: (item: Item, index: number) => ReactElement;
+  foot?: ReactNode;
+  /** The rows' end has come within a screen of the bottom. */
+  onEndNear?: () => void;
+}
+
+// Hold five screens of rows mounted, not the default 21 (sc-49170).
+const ROWS_FIRST = 12;
+const ROWS_WINDOW = 5;
+
 /** A scrolling column inside a Screen that does not scroll, so what it holds can bring itself into view. */
-export function ScrollColumn({
+export function ScrollColumn<Item>({
   children,
   style,
   contentContainerStyle,
+  hideScrollIndicator = false,
+  scrollRef,
   refreshControl,
   away = false,
+  holdOfflineScroll = false,
+  holdOfflineAtTop = false,
+  rows,
+  offlineAnchoredRows,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  hideScrollIndicator?: boolean;
+  scrollRef?: RefObject<ScrollViewInstance | null> | undefined;
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   /** Out of the layout behind another column; back in, it shows where it was left. */
   away?: boolean;
-}) {
-  const { screenScroll, scrollProps, heldStyle, onContentLayout } = useScreenScrollView();
+  holdOfflineScroll?: boolean;
+  holdOfflineAtTop?: boolean;
+} & (
+  | { rows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
+  | { rows?: undefined; offlineAnchoredRows: ReactNode }
+)) {
+  const holdsBand = holdOfflineScroll && !away;
+  const band = useContext(OfflineBandMeasure);
+  const pageInset =
+    holdsBand && rows == null && offlineAnchoredRows === undefined ? band?.inset : undefined;
+  const {
+    screenScroll,
+    scrollProps,
+    heldStyle,
+    onContentLayout,
+    contentSized,
+    onAboveBand,
+    topControls,
+  } = useScreenScrollView(
+    0,
+    holdsBand && pageInset == null,
+    holdsBand && rows == null && pageInset == null,
+    scrollRef,
+  );
   const docked = useContext(Dock)?.docked ?? false;
+  const bandInset = band?.inset ?? 0;
+  const anchorsRows = offlineAnchoredRows !== undefined;
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
+  const pageAnchor = useOfflinePageAnchor(pageInset, screenScroll.ref, holdOfflineAtTop);
+  const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
     if (away || left.current == null) return;
@@ -1079,36 +1253,175 @@ export function ScrollColumn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [away]);
 
+  const { ref: held, ...scrolls } = scrollProps;
+  const shared = {
+    ...scrolls,
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (away) return;
+      scrollProps.onScroll(event);
+      if (anchorsRows) rowAnchor.onScroll(event);
+      if (pageInset != null) pageAnchor.onScroll(event);
+      if (left.current != null && Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1) {
+        left.current = null;
+      }
+    },
+    onScrollBeginDrag: () => {
+      left.current = null;
+      if (anchorsRows) rowAnchor.onScrollBeginDrag();
+      if (pageInset != null) pageAnchor.onScrollBeginDrag();
+    },
+    style,
+    refreshControl,
+    keyboardShouldPersistTaps: 'handled' as const,
+    showsVerticalScrollIndicator: !hideScrollIndicator && underTabs === 0,
+    ...scrollInsets(LIFT, docked),
+  };
+  const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
+  const columnTop = (
+    <HoldsTopControls value={pageInset == null ? topControls : pageAnchor.topControls}>
+      <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    </HoldsTopControls>
+  );
+
+  if (rows != null) {
+    // The column's gap would fall between every row, so it stays on what stands above them.
+    const { gap, rowGap, ...column } = StyleSheet.flatten(contentContainerStyle) ?? {};
+
+    return (
+      <ScreenScroll.Provider value={screenScroll}>
+        <FlatList
+          {...shared}
+          renderScrollComponent={(props) => <HeldScroll {...props} held={held} />}
+          data={rows.data}
+          keyExtractor={rows.keyOf}
+          renderItem={({ item, index }) => rows.render(item, index)}
+          onEndReached={rows.onEndNear}
+          onEndReachedThreshold={1}
+          initialNumToRender={ROWS_FIRST}
+          maxToRenderPerBatch={ROWS_FIRST}
+          windowSize={ROWS_WINDOW}
+          onContentSizeChange={(_, height) => {
+            contentSized(height);
+            restore();
+          }}
+          contentContainerStyle={[styles.grow, heldStyle, column]}
+          ListHeaderComponent={<View style={{ gap, rowGap }}>{columnTop}</View>}
+          ListFooterComponent={
+            <>
+              {rows.foot}
+              {tabsGap}
+            </>
+          }
+        />
+      </ScreenScroll.Provider>
+    );
+  }
+
+  if (anchorsRows) {
+    const { paddingTop, minHeight, gap, rowGap, ...column } =
+      StyleSheet.flatten(contentContainerStyle) ?? {};
+    const top = typeof paddingTop === 'number' ? paddingTop : 0;
+    const heldHeight = rowAnchor.minHeight;
+    const minimum =
+      heldHeight != null && typeof minHeight === 'number'
+        ? Math.max(heldHeight, minHeight)
+        : (heldHeight ?? minHeight);
+
+    return (
+      <ScreenScroll.Provider value={screenScroll}>
+        <ScrollView
+          {...shared}
+          ref={held}
+          scrollEventThrottle={16}
+          maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
+          onContentSizeChange={(width, height) => {
+            contentSized(height);
+            rowAnchor.onContentSizeChange(width, height);
+          }}
+          contentContainerStyle={[
+            styles.grow,
+            column,
+            { paddingTop: top + bandInset, minHeight: minimum },
+          ]}
+        >
+          <View collapsable={false} style={{ gap, rowGap }}>
+            {children}
+          </View>
+          <OfflineAnchoredRows
+            inset={away ? undefined : bandInset}
+            onLayout={rowAnchor.onRowsLayout}
+          >
+            {offlineAnchoredRows}
+          </OfflineAnchoredRows>
+          {tabsGap}
+        </ScrollView>
+      </ScreenScroll.Provider>
+    );
+  }
+
+  const page = (
+    <>
+      <View onLayout={onContentLayout} style={contentContainerStyle}>
+        {columnTop}
+      </View>
+      {tabsGap}
+    </>
+  );
   return (
     <ScreenScroll.Provider value={screenScroll}>
       <ScrollView
-        {...scrollProps}
-        onScroll={(event) => {
-          if (away) return;
-          scrollProps.onScroll(event);
-          if (
-            left.current != null &&
-            Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1
-          ) {
-            left.current = null;
-          }
+        {...shared}
+        ref={held}
+        onContentSizeChange={(width, height) => {
+          if (pageInset != null) pageAnchor.onContentSizeChange(width, height);
+          restore();
         }}
-        onScrollBeginDrag={() => {
-          left.current = null;
-        }}
-        onContentSizeChange={restore}
-        style={style}
-        contentContainerStyle={[styles.grow, heldStyle]}
-        refreshControl={refreshControl}
-        keyboardShouldPersistTaps="handled"
-        {...scrollInsets(LIFT, docked)}
+        contentContainerStyle={[
+          styles.grow,
+          heldStyle,
+          pageAnchor.minHeight != null && {
+            minHeight: Math.max(heldStyle?.minHeight ?? 0, pageAnchor.minHeight),
+          },
+        ]}
+        {...(pageInset != null && {
+          onLayout: (event: LayoutChangeEvent) => {
+            scrollProps.onLayout(event);
+            if (holdOfflineAtTop) pageAnchor.onViewport(event);
+          },
+          maintainVisibleContentPosition: pageAnchor.maintainVisibleContentPosition,
+          scrollEventThrottle: 16,
+        })}
       >
-        <View onLayout={onContentLayout} style={contentContainerStyle}>
-          {children}
-        </View>
+        {pageInset == null ? (
+          page
+        ) : (
+          <OfflineAnchoredPage inset={pageInset} onLayout={pageAnchor.onRowsLayout}>
+            {page}
+          </OfflineAnchoredPage>
+        )}
       </ScrollView>
     </ScreenScroll.Provider>
   );
+}
+
+/** FlatList puts its own ref on the scroll it renders, and the screen's scroll needs that same view. */
+function HeldScroll({
+  held,
+  ref,
+  ...props
+}: ScrollViewProps & {
+  held: RefObject<ScrollViewInstance | null>;
+  ref?: Ref<ScrollViewInstance>;
+}) {
+  return <ScrollView {...props} ref={bothRefs(held, ref)} />;
+}
+
+export function bothRefs<T>(held: RefObject<T | null>, ref: Ref<T> | undefined): RefCallback<T> {
+  return (view) => {
+    held.current = view;
+    if (typeof ref === 'function') ref(view);
+    else if (ref != null) ref.current = view;
+  };
 }
 
 /**
@@ -1128,6 +1441,7 @@ export function ScrollColumn({
  * over a full-bleed header — can say so. SafeAreaView is all or nothing.
  */
 export interface ScreenProps {
+  avoidKeyboard?: boolean;
   children: ReactNode;
   /** Scrolls by default. Off for a screen that owns its own scrolling. */
   scroll?: boolean;
@@ -1135,58 +1449,43 @@ export interface ScreenProps {
   edges?: readonly ('top' | 'bottom' | 'left' | 'right')[];
   style?: ViewStyle;
   contentStyle?: ViewStyle;
+  /** Pull to refresh on a scrolling screen. */
+  refreshControl?: ReactElement<RefreshControlProps> | undefined;
+  holdOfflineScroll?: boolean;
+  holdOfflineAtTop?: boolean;
 }
 
 const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
 export function Screen({
   children,
+  avoidKeyboard = true,
   scroll = true,
   edges = ALL_EDGES,
   style,
   contentStyle,
+  refreshControl,
+  holdOfflineScroll = false,
+  holdOfflineAtTop = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const { screenScroll, scrollProps, heldStyle, onContentLayout } = useScreenScrollView();
+  const band = useContext(OfflineBandMeasure);
+  const bandInset = holdOfflineScroll ? band?.inset : undefined;
+  const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
+    useScreenScrollView(0, scroll && holdOfflineScroll && bandInset == null);
+  const anchor = useOfflinePageAnchor(bandInset, screenScroll.ref, holdOfflineAtTop);
+  const tabs = useUnderTabs();
+  // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
+  const underTabs = edges.includes('bottom') ? 0 : tabs;
   const avoider = useRef<ViewInstance>(null);
-  const keyboardTop = useRef<number | null>(null);
-  const [keysCover, setKeysCover] = useState(0);
-  const [room, setRoom] = useState<number | null>(null);
+  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
+  const { cover: keysCover, room, measure: avoid } = useKeysCover(avoider, screenScroll.origin);
   const [docked, setDocked] = useState<Docked | null>(null);
   const barDocked = docked != null;
   const dock = useMemo<ScreenDock>(
     () => ({ room, covered: keysCover > 0, docked: barDocked, show: setDocked }),
     [room, keysCover, barDocked],
   );
-  // Not KeyboardAvoidingView: it takes the screen's top as a prop and does not re-read it when the
-  // frame's header shrinks under the keys, so the freed height ends up as padding above them.
-  const avoid = useCallback(() => {
-    const top = keyboardTop.current;
-    if (top == null) {
-      setKeysCover(0);
-      setRoom(null);
-      return;
-    }
-    avoider.current?.measureInWindow((_x, y, _w, height) => {
-      const cover = keysOver({ y, height }, top);
-      setKeysCover(cover);
-      setRoom(top - y);
-    });
-  }, []);
-  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
-  useEffect(() => {
-    keyboardTop.current = keyboardTopNow(screenScroll.origin.current);
-    avoid();
-
-    return watchKeyboardTop(
-      () => screenScroll.origin.current,
-      (top) => {
-        keyboardTop.current = top;
-        avoid();
-      },
-    );
-  }, [screenScroll, avoid]);
-
   const padding: ViewStyle = {
     paddingTop: edges.includes('top') ? insets.top : 0,
     paddingBottom: edges.includes('bottom') ? insets.bottom : 0,
@@ -1194,20 +1493,56 @@ export function Screen({
     paddingRight: edges.includes('right') ? insets.right : 0,
   };
 
+  const content = (
+    <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
+      <HoldsTopControls value={bandInset == null ? topControls : anchor.topControls}>
+        {children}
+      </HoldsTopControls>
+    </View>
+  );
+  const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
   const body = scroll ? (
     <ScrollView
       {...scrollProps}
+      {...(bandInset != null && {
+        onLayout: (event: LayoutChangeEvent) => {
+          scrollProps.onLayout(event);
+          if (holdOfflineAtTop) anchor.onViewport(event);
+        },
+        maintainVisibleContentPosition: anchor.maintainVisibleContentPosition,
+        onContentSizeChange: anchor.onContentSizeChange,
+        onScrollBeginDrag: anchor.onScrollBeginDrag,
+        onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          scrollProps.onScroll(event);
+          anchor.onScroll(event);
+        },
+        scrollEventThrottle: 16,
+      })}
       style={styles.fill}
-      contentContainerStyle={[styles.grow, heldStyle]}
+      contentContainerStyle={[
+        styles.grow,
+        heldStyle,
+        bandInset != null && { minHeight: anchor.minHeight },
+      ]}
       // So the first tap after typing hits the control rather than only
       // dismissing the keyboard, which otherwise makes every button in a
       // form need pressing twice.
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={underTabs === 0}
+      refreshControl={refreshControl}
       {...scrollInsets(LIFT, docked != null)}
     >
-      <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-        {children}
-      </View>
+      {holdOfflineScroll ? (
+        <OfflineAnchoredPage inset={bandInset} onLayout={anchor.onRowsLayout}>
+          {content}
+          {tabsGap}
+        </OfflineAnchoredPage>
+      ) : (
+        <>
+          {content}
+          {tabsGap}
+        </>
+      )}
     </ScrollView>
   ) : (
     <View style={[styles.fill, styles.content, contentStyle]}>{children}</View>
@@ -1222,7 +1557,10 @@ export function Screen({
             onLayout={avoid}
             style={[
               styles.fill,
-              { paddingBottom: LIFT.avoid != null || docked != null ? keysCover : 0 },
+              {
+                paddingBottom:
+                  (avoidKeyboard && LIFT.avoid != null) || docked != null ? keysCover : 0,
+              },
             ]}
           >
             {body}

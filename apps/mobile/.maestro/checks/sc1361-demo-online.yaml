@@ -1,0 +1,36 @@
+# sc-1361 (in ${ORIENT}): the app demo's Next at ?state=${STATE}, then its board-only Come back online, then the top and further down, for a side-by-side with the product's Not sent card.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/next-tray?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: 'Next'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'nextTray.demo.online'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: 'nextTray.demo.online'
+- scrollUntilVisible:
+    element:
+      id: 'nextTray.notSent'
+    direction: UP
+    timeout: 60000
+- scroll
+- scrollUntilVisible:
+    element:
+      text: 'Connected.*'
+    direction: UP
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible:
+    text: 'Not sent.*'
+- takeScreenshot: demo-${STATE}-online-1
+- scroll
+- assertVisible:
+    text: 'Floor'
+- takeScreenshot: demo-${STATE}-online-2

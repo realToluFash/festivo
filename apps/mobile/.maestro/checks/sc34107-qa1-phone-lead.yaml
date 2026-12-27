@@ -1,0 +1,45 @@
+# sc-34107 (qa): on the phone, the lead pauses ${T}'s tray on How it's going, opens Give to… and gives it to ${TO}; screenshots each state top to foot as phone-<state>. Needs ${METRO_URL}, ${EV}, ${T}, ${TO}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-populated-top-product
+- scrollUntilVisible:
+    { element: { id: 'going.pause.${T}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- assertVisible: { id: 'going.pause.${T}' }
+- takeScreenshot: phone-populated-sections-product
+- tapOn: { id: 'going.pause.${T}' }
+- extendedWaitUntil: { notVisible: { id: 'going.pause.${T}' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-paused-sections-product
+- scrollUntilVisible:
+    { element: { id: 'going.alerts' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'going.alerts' }
+- takeScreenshot: phone-paused-alerts-product
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:service.room.alerts.giveTo}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+    }
+- tapOn: '{{t:service.room.alerts.giveTo}}'
+- extendedWaitUntil: { visible: { id: 'going.giveSheet' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-giveTo-sheet-product
+- tapOn: { id: 'going.give.to.${TO}' }
+- extendedWaitUntil: { notVisible: { id: 'going.giveSheet' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-given-after-product
+- scrollUntilVisible:
+    { element: { id: 'going.sections' }, direction: UP, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'going.sections' }
+- takeScreenshot: phone-given-sections-product
+- scrollUntilVisible:
+    { element: { id: 'going.alerts' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'going.alerts' }
+- takeScreenshot: phone-given-alerts-product

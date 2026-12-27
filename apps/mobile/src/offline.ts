@@ -1,6 +1,15 @@
 import { connection, createOfflineWatch } from '@soirely/domain';
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AppState } from 'react-native';
+
+import { rereadOrganisations } from './signedIn.ts';
 
 export { keepsWhatLoaded } from '@soirely/domain';
 
@@ -29,15 +38,21 @@ export function useOffline({
   loaded: boolean;
   reload: () => void;
   focusTitle: () => void;
-  /** The minute of what the screen shows, where a load that answers does not replace it: Edit details. */
+  /** The time of the result on screen when it can differ from the watch's last answer. */
   since?: Date | null;
 }): {
   watch: <T>(load: Promise<T>) => Promise<T>;
   freshen: () => void;
+  /** The screen shows what an earlier read kept, because this one never reached Soirely: stale as of that read, until one answers. */
+  keep: (at: Date) => void;
   stale: Stale | null;
   refreshing: boolean;
 } {
   const [offline] = useState(() => createOfflineWatch({ connection }));
+  const [retry] = useState(() => () => {
+    void rereadOrganisations();
+    offline.retry();
+  });
   const state = useSyncExternalStore(offline.subscribe, offline.state);
 
   useLayoutEffect(() => {
@@ -56,18 +71,17 @@ export function useOffline({
     };
   }, [offline]);
 
-  const { at, unanswered } = state;
+  const { unanswered } = state;
+  const at = since ?? state.at;
   const stale = useMemo(
-    () =>
-      state.stale && loaded && at != null
-        ? { at: since ?? at, retry: offline.retry, unanswered }
-        : null,
-    [state.stale, loaded, at, since, offline, unanswered],
+    () => (state.stale && loaded && at != null ? { at, retry, unanswered } : null),
+    [state.stale, loaded, at, retry, unanswered],
   );
 
   return {
     watch: offline.watch,
     freshen: offline.freshen,
+    keep: offline.keep,
     stale,
     refreshing: state.out > 0 && loaded,
   };
@@ -83,4 +97,20 @@ export function useHandOffline(
   }, [onOffline, stale, refreshing]);
 
   useLayoutEffect(() => () => onOffline(NOT_OFFLINE), [onOffline]);
+}
+
+/** Spins only for a pull: on iOS a spinner turned on from code moves the list without its touch areas (sc-67659). */
+export function usePullToRefresh(
+  refreshing: boolean,
+  refresh: () => void,
+): { refreshing: boolean; onRefresh: () => void } {
+  const [pulled, setPulled] = useState(false);
+  if (pulled && !refreshing) setPulled(false);
+
+  const onRefresh = useCallback(() => {
+    setPulled(true);
+    refresh();
+  }, [refresh]);
+
+  return { refreshing: pulled && refreshing, onRefresh };
 }

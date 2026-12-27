@@ -1,0 +1,10 @@
+# sc-149666 (qa3): the Create an organisation walk in the app's Design demo at ?create=typing, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/today?create=typing
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil:
+    visible: '.*Step [123] of 3.*'
+    timeout: 20000
+- takeScreenshot: demo

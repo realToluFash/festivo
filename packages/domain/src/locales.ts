@@ -21,6 +21,11 @@ export const LOCALES: readonly Locale[] = declaration.supported as Locale[];
 export const DEFAULT_LOCALE: LocaleCode = declaration.default;
 export const LOCALE_CODES: readonly LocaleCode[] = LOCALES.map((l) => l.code);
 
+/** A language in its own name, as the guest page's menu names it; null for a code Soirely does not offer. */
+export function ownLanguageName(code: string | null): string | null {
+  return LOCALES.find((one) => one.code === code)?.nativeName ?? null;
+}
+
 export function isSupported(locale: string | null | undefined): boolean {
   return locale != null && LOCALE_CODES.includes(language(locale));
 }
@@ -42,20 +47,56 @@ export function narrowLocale(locale: string | null | undefined): LocaleCode {
   return LOCALE_CODES.includes(lang) ? lang : DEFAULT_LOCALE;
 }
 
-/** A region refines the shown language's dates, never replaces it: en-GB on an English screen, plain `es` on a Spanish one. */
+/** A region refines the shown language's dates, never replaces it: en-US on an American phone, plain `es` on a Spanish screen, and English with no region is the copy's own en-GB. */
 export function formattingLocale(shown: LocaleCode, deviceTag: string | null | undefined): string {
-  if (deviceTag == null || deviceTag.trim() === '' || language(deviceTag) !== shown) return shown;
+  const alone = shown === 'en' ? 'en-GB' : shown;
+  if (deviceTag == null || deviceTag.trim() === '' || language(deviceTag) !== shown) return alone;
 
   try {
-    return Intl.DateTimeFormat.supportedLocalesOf(deviceTag.trim().replace(/_/g, '-'))[0] ?? shown;
+    const tag = Intl.DateTimeFormat.supportedLocalesOf(deviceTag.trim().replace(/_/g, '-'))[0];
+
+    return tag != null && REGION.test(tag) ? tag : alone;
   } catch {
-    return shown;
+    return alone;
   }
 }
+
+const REGION = /^[a-z]{2,3}(-[a-z]{4})?-([a-z]{2}|\d{3})(-|$)/i;
 
 /** The tag a locale's copy is written for, whose plural rule and numbers it follows: `pt` is Portugal's, where 0 is plural and a million is «1 000 000». */
 export function pluralLocale(locale: LocaleCode): string {
   return LOCALES.find((l) => l.code === locale)?.plurals ?? locale;
+}
+
+/** A number in the copy's own grouping, from the shown language and never the device region: Portuguese writes «1200» on a Brazilian phone too (sc-39398). */
+export function numberFormat(
+  locale: string | null | undefined,
+  options?: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  return new Intl.NumberFormat(pluralLocale(narrowLocale(locale)), options);
+}
+
+/** A quantity with its unit's words, which are copy: English writes them as Britain does, «4 secs» and never «4 sec». */
+export function unitFormat(
+  locale: string | null | undefined,
+  options: Intl.NumberFormatOptions & { unit: string },
+): Intl.NumberFormat {
+  return new Intl.NumberFormat(copyLocale(locale), { ...options, style: 'unit' });
+}
+
+/** The tag a sentence of copy is written in, from the shown language and never the device region: English copy is British (docs/i18n/en.md). */
+export function copyLocale(locale: string | null | undefined): string {
+  const shown = narrowLocale(locale);
+
+  return shown === 'en' ? 'en-GB' : pluralLocale(shown);
+}
+
+/** A list in the copy's own punctuation, so no serial comma in English. */
+export function listFormat(
+  locale: string | null | undefined,
+  options: Intl.ListFormatOptions,
+): Intl.ListFormat {
+  return new Intl.ListFormat(copyLocale(locale), options);
 }
 
 interface PluralResolver {
@@ -78,10 +119,41 @@ interface Formatter {
 /** i18next writes `{{count, number}}` in the bare language, so each client routes it through pluralLocale too (sc-15361). */
 export function followNumberLocales(formatter: Formatter): void {
   formatter.addCached('number', (lng, options) => {
-    const format = new Intl.NumberFormat(pluralLocale(narrowLocale(lng)), options);
+    const format = numberFormat(lng, numberOptions(options as Record<string, unknown>));
 
     return (value) => format.format(value as number);
   });
+}
+
+const NUMBER_OPTIONS = [
+  'style',
+  'currencyDisplay',
+  'currencySign',
+  'unitDisplay',
+  'minimumIntegerDigits',
+  'minimumFractionDigits',
+  'maximumFractionDigits',
+  'minimumSignificantDigits',
+  'maximumSignificantDigits',
+  'useGrouping',
+  'notation',
+  'compactDisplay',
+  'signDisplay',
+  'roundingMode',
+  'roundingPriority',
+  'roundingIncrement',
+  'trailingZeroDisplay',
+  'numberingSystem',
+] as const;
+
+/** i18next hands the formatter every value of the sentence and its own options too. A `{{unit}}` beside a number became its Intl unit (sc-114679), and Hermes on Android refused the rest, leaving a plural line's count ungrouped (sc-34107), so Intl gets only the options it knows. */
+function numberOptions(options: Record<string, unknown>): Intl.NumberFormatOptions {
+  const known: Record<string, unknown> = {};
+  for (const key of NUMBER_OPTIONS) if (options[key] !== undefined) known[key] = options[key];
+  if (known.style === 'unit') known.unit = options.unit;
+  if (known.style === 'currency') known.currency = options.currency;
+
+  return known as Intl.NumberFormatOptions;
 }
 
 function language(locale: string): string {

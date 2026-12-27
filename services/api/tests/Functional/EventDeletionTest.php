@@ -16,11 +16,14 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AuditType;
 use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Repository\AuditEntryRepository;
+use App\Repository\AuditFilter;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -74,7 +77,7 @@ final class EventDeletionTest extends ApiTestCase
 
         $preview = $this->as($this->owner, 'GET', '/api/events/' . $id . '/deletion');
         self::assertSame(200, $this->statusCode(), Json\encode($preview));
-        self::assertSame(['needsName' => false, 'restoreClosesAt' => '2026-11-16T13:20:00+00:00', 'restoreCloses' => 'Monday 16 Nov at 14:20 WAT'], $preview);
+        self::assertSame(['needsName' => false, 'people' => 0, 'deleteRefusedBecause' => null, 'restoreClosesAt' => '2026-11-16T13:20:00+00:00', 'restoreCloses' => 'Monday 16 Nov at 14:20 GMT+1'], $preview);
 
         $body = $this->as($this->owner, 'DELETE', '/api/events/' . $id);
 
@@ -177,7 +180,7 @@ final class EventDeletionTest extends ApiTestCase
         $this->as($reader, 'GET', '/api/events/0193f5a8-0000-7000-8000-000000000000');
         $none = [$this->statusCode(), $this->last()['code'] ?? null, $this->last()['detail'] ?? null];
 
-        foreach ([[$reader, 'GET', ''], [$this->owner, 'GET', ''], [$this->owner, 'PATCH', ''], [$this->owner, 'POST', '/end'], [$this->owner, 'GET', '/deletion'], [$this->owner, 'DELETE', ''], [$this->owner, 'PUT', '/cover']] as [$who, $method, $rest]) {
+        foreach ([[$reader, 'GET', ''], [$this->owner, 'GET', ''], [$this->owner, 'PATCH', ''], [$this->owner, 'POST', '/end'], [$this->owner, 'GET', '/deletion'], [$this->owner, 'DELETE', ''], [$this->owner, 'PUT', '/cover'], [$this->owner, 'GET', '/guests'], [$reader, 'GET', '/guests'], [$this->owner, 'POST', '/guests']] as [$who, $method, $rest]) {
             $this->as($who, $method, '/api/events/' . $id . $rest, ['name' => self::NAME]);
             self::assertSame($none, [$this->statusCode(), $this->last()['code'] ?? null, $this->last()['detail'] ?? null], $method . ' ' . $rest);
         }
@@ -220,6 +223,11 @@ final class EventDeletionTest extends ApiTestCase
 
         $purged = $this->entry('event.purged', $id) ?? self::fail('no purge entry');
         self::assertSame([], $purged->getChanges());
+
+        $filter = new AuditFilter($this->organisation->getId(), new DateTimeImmutable('2026-01-01T00:00:00+00:00'), type: AuditType::Events, event: Uuid::fromString($id));
+        $listed = Vec\map(self::service(AuditEntryRepository::class)->findPage($filter, null, 50), static fn (AuditEntry $entry): string => $entry->getAction());
+        self::assertContains('event.purged', $listed);
+        self::assertContains(['id' => $id, 'name' => self::NAME], self::service(AuditEntryRepository::class)->findEvents($filter));
     }
 
     #[Test]
@@ -326,6 +334,209 @@ final class EventDeletionTest extends ApiTestCase
         self::assertSame([false, false, false], $this->published($photo));
     }
 
+    #[Test]
+    public function aDraftWithAnybodyOnItsListAsksForItsNameTypedAndCountsThem(): void
+    {
+        $id = $this->draft(self::NAME);
+        $this->guest($id, 'Chief Mrs Adaeze Okonkwo-Williams', [null, 'Obi Okonkwo']);
+
+        $preview = $this->as($this->owner, 'GET', '/api/events/' . $id . '/deletion');
+        self::assertSame([true, 3], [$preview['needsName'] ?? null, $preview['people'] ?? null]);
+
+        $this->as($this->owner, 'DELETE', '/api/events/' . $id);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame("Type Amara & Tobi's wedding exactly as shown to delete it.", $this->violation('name'));
+        $this->delete($id, 'Amara & Tobi wedding');
+        self::assertSame(422, $this->statusCode());
+
+        $this->delete($id, self::NAME);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aDeletedEventsGuestsComeBackWithARestoreAsTheyWere(): void
+    {
+        $id = $this->live(self::NAME);
+        $this->guest($id, 'Bisi Adewale', ['Tunde Adewale']);
+        $before = $this->as($this->owner, 'GET', '/api/events/' . $id . '/guests');
+        $this->delete($id, self::NAME);
+
+        $this->as($this->owner, 'GET', '/api/events/' . $id . '/guests');
+        self::assertSame(404, $this->statusCode());
+        self::assertSame(2, $this->guestRows($id), 'the delete marks only the event');
+
+        $this->restore($id, 'Adaeze from support');
+
+        self::assertSame($before, $this->as($this->owner, 'GET', '/api/events/' . $id . '/guests'));
+    }
+
+    #[Test]
+    public function thePurgeLeavesNoGuestAndNoNameInTheAuditLog(): void
+    {
+        $id = $this->draft(self::NAME);
+        $kept = $this->draft('Kept');
+        $this->guest($id, 'Bisi Adewale', ['Tunde Adewale'], 'bisi@example.com');
+        $this->guest($kept, 'Kemi Bello', []);
+        $this->delete($id, self::NAME);
+
+        self::mockTime(new DateTimeImmutable('2026-11-16T13:20:00+00:00'));
+        self::em()->clear();
+        self::assertSame(1, self::service(Pruner::class)->prune());
+
+        self::assertSame(0, $this->guestRows($id));
+        self::assertSame(1, $this->guestRows($kept));
+        $logged = Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT COALESCE(string_agg(changes::text || ' ' || COALESCE(actor_label, ''), ' '), '') FROM audit_entries"));
+        foreach (['Bisi', 'Tunde', 'bisi@example.com'] as $personal) {
+            self::assertStringNotContainsString($personal, $logged);
+        }
+    }
+
+    #[Test]
+    public function anEventWithAGuestInvitedIsRefusedBeforeItsNameIsRead(): void
+    {
+        $id = $this->live(self::NAME);
+        $this->invited($id, 'Bisi Adeyemi');
+
+        self::assertSame('guestsInvited', $this->as($this->owner, 'GET', '/api/events/' . $id . '/deletion')['deleteRefusedBecause'] ?? null);
+        self::assertSame('guestsInvited', $this->eventOf($id)['deleteRefusedBecause'] ?? null);
+
+        foreach ([self::NAME, 'not its name'] as $typed) {
+            $this->delete($id, $typed);
+            self::assertSame(409, $this->statusCode(), Json\encode($this->last()));
+            self::assertSame(
+                [ErrorCode::EventCallOffFirst->type(), 'This event cannot be deleted until it is finished.', 'Guests have been invited to it, or staff briefed for it. Call it off or end it first.'],
+                [$this->last()['type'] ?? null, $this->last()['title'] ?? null, $this->last()['detail'] ?? null],
+            );
+        }
+
+        self::assertNull($this->deletedAtOf($id));
+    }
+
+    #[Test]
+    public function aRefusedDeleteFromSomebodyWithoutCreateEventsIsAnswered403(): void
+    {
+        $id = $this->live(self::NAME);
+        $this->invited($id, 'Bisi Adeyemi');
+        $lead = $this->member('lead@ire.events', SeededRole::Member, $id, EventRole::Lead);
+
+        $this->as($lead, 'DELETE', '/api/events/' . $id, ['name' => 'not its name']);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::PermissionRequired->type(), $this->last()['type'] ?? null);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unfinished(): iterable
+    {
+        yield 'before the start' => ['2026-10-17T13:20:00+00:00'];
+        yield 'from the start' => ['2030-11-14T15:00:00+00:00'];
+        yield 'a second before the end' => ['2030-11-15T00:59:59+00:00'];
+    }
+
+    #[Test]
+    #[DataProvider('unfinished')]
+    public function aLiveEventIsRefusedUntilItsEnd(string $at): void
+    {
+        $id = $this->live(self::NAME);
+        $this->invited($id, 'Bisi Adeyemi');
+        self::mockTime(new DateTimeImmutable($at));
+
+        $this->delete($id, self::NAME);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aPausedEventIsRefusedAsALiveOneIs(): void
+    {
+        $id = $this->live(self::NAME);
+        $this->invited($id, 'Bisi Adeyemi');
+        $this->as($this->owner, 'POST', '/api/events/' . $id . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame('guestsInvited', $this->eventOf($id)['deleteRefusedBecause'] ?? null);
+        $this->delete($id, self::NAME);
+        self::assertSame(409, $this->statusCode());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function finishings(): iterable
+    {
+        yield 'its end passed' => [false];
+        yield 'called off' => [true];
+    }
+
+    #[Test]
+    #[DataProvider('finishings')]
+    public function onceFinishedItIsDeletedAsBefore(bool $calledOff): void
+    {
+        $id = $this->live(self::NAME);
+        $this->invited($id, 'Bisi Adeyemi');
+
+        if ($calledOff) {
+            $this->as($this->owner, 'POST', '/api/events/' . $id . '/end');
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        } else {
+            self::mockTime(new DateTimeImmutable('2030-11-15T01:00:00+00:00'));
+        }
+
+        $event = $this->eventOf($id);
+        self::assertArrayHasKey('deleteRefusedBecause', $event);
+        self::assertNull($event['deleteRefusedBecause']);
+        $this->delete($id, self::NAME);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aGuestWhoseMarkWasUndoneDoesNotCount(): void
+    {
+        $id = $this->live(self::NAME);
+        $guest = $this->invited($id, 'Bisi Adeyemi');
+        $this->as($this->owner, 'DELETE', '/api/events/' . $id . '/guests/' . $guest . '/invitation');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $event = $this->eventOf($id);
+        self::assertArrayHasKey('deleteRefusedBecause', $event);
+        self::assertNull($event['deleteRefusedBecause']);
+        $this->delete($id, self::NAME);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function anInvitedGuestTakenOffTheListDoesNotCount(): void
+    {
+        $id = $this->live(self::NAME);
+        $guest = $this->invited($id, 'Bisi Adeyemi');
+        $this->as($this->owner, 'DELETE', '/api/events/' . $id . '/guests/' . $guest);
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+
+        $event = $this->eventOf($id);
+        self::assertArrayHasKey('deleteRefusedBecause', $event);
+        self::assertNull($event['deleteRefusedBecause']);
+        $this->delete($id, self::NAME);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aGuestNotYetInvitedRefusesNothingAndTheListSaysWhichIsRefused(): void
+    {
+        $open = $this->live(self::NAME);
+        $this->guest($open, 'Tunde Bello', []);
+        $refused = $this->live('Kemi at 40');
+        $this->invited($refused, 'Bisi Adeyemi');
+        $draft = $this->draft('A draft');
+
+        $body = $this->as($this->owner, 'GET', $this->path('/events'));
+        $refusals = [];
+        foreach (Type\vec(Type\shape(['id' => Type\string(), 'deleteRefusedBecause' => Type\nullable(Type\string())], true))->coerce($body['events'] ?? null) as $event) {
+            $refusals[$event['id']] = $event['deleteRefusedBecause'];
+        }
+        self::assertSame([$open => null, $refused => 'guestsInvited', $draft => null], [$open => $refusals[$open], $refused => $refusals[$refused], $draft => $refusals[$draft]]);
+
+        $this->delete($open, self::NAME);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
     private function draft(string $name): string
     {
         $body = $this->as($this->owner, 'POST', $this->path('/events'), ['name' => $name, 'type' => 'wedding', 'startsAt' => '2030-11-14T16:00', 'endsAt' => '2030-11-15T02:00', 'timeZone' => 'Africa/Lagos', 'currency' => 'NGN']);
@@ -386,6 +597,43 @@ final class EventDeletionTest extends ApiTestCase
         } catch (RuntimeException $refused) {
             self::assertStringContainsString($because, $refused->getMessage());
         }
+    }
+
+    /** @param list<?string> $companions */
+    private function guest(string $eventId, string $name, array $companions, ?string $email = null): void
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $eventId . '/guests', [
+            'fullName' => $name,
+            'email' => $email,
+            'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
+        ]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+    }
+
+    /** A guest on the list, marked Invited by hand (sc-3788); their id. */
+    private function invited(string $eventId, string $name): string
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $eventId . '/guests', ['fullName' => $name, 'companions' => []]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $guest = Type\shape(['guest' => Type\shape(['id' => Type\string()], true)], true)->coerce($body)['guest']['id'];
+        $this->as($this->owner, 'PUT', '/api/events/' . $eventId . '/guests/' . $guest . '/invitation', ['how' => 'whatsapp']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        return $guest;
+    }
+
+    /** @return array<string, mixed> */
+    private function eventOf(string $id): array
+    {
+        $body = $this->as($this->owner, 'GET', '/api/events/' . $id);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+
+        return Type\dict(Type\string(), Type\mixed())->coerce($body['event'] ?? null);
+    }
+
+    private function guestRows(string $eventId): int
+    {
+        return Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM guests WHERE event_id = :id', ['id' => $eventId]));
     }
 
     private function deletedAtOf(string $id): ?string

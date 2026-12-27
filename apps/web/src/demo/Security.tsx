@@ -1,20 +1,32 @@
-import { formattingLocale } from '@soirely/domain';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DemoBell } from './DemoBell.tsx';
+import { DemoOffline } from './DemoOffline.tsx';
+import { type Provider as ApiProvider } from '@soirely/api-client';
+import { formatTimeOfDay, formattingLocale } from '@soirely/domain';
+import i18next from 'i18next';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
-import { offButton } from '../offButton.ts';
-import { Glyph, type GlyphName } from './Glyph.tsx';
+import { Glyph } from '../components/Glyph.tsx';
+import { Lead } from '../components/AccountParts.tsx';
+import { Bones } from '../components/GeneralParts.tsx';
+import { FieldError } from '../components/FieldError.tsx';
+import { KeptAction, Openable, SaidLine, ShieldCard } from '../components/SecurityParts.tsx';
 import {
   ASK_WORDS as A,
   type AskKind,
   CODES_MADE,
+  FACTOR_LOADING_MS,
   type Device,
   type DialogStart,
+  type EverywhereRefusal,
   NEW_CODES,
+  OFF,
   PROOF_MINUTES,
   PROVIDERS,
   type Provider,
   RECOVERY_CODES,
+  SEND_MS,
   RESULT_WORDS as R,
   type Purpose,
   SECURITY_WORDS as W,
@@ -24,6 +36,7 @@ import {
   dayOf,
   deviceLine,
   devicesOf,
+  everywhereRetryAt,
   keptByRule,
   linkedProviders,
   onlyWayIn,
@@ -35,37 +48,78 @@ import {
   stillLine,
   yourSecurity,
 } from './security.ts';
+import { ProveDialog } from '../components/AccountDialogs.tsx';
 import {
-  ChangeDialog,
-  ChooseDialog,
+  ChangePasswordDialog,
+  ChoosePasswordDialog,
+  FactorDialog,
   ForgotDialog,
-  ProveDialog,
   RecoveryDialog,
   SentDialog,
+  SectionFailed,
   SetCodeDialog,
   SetupDialog,
-} from './SecurityDialogs.tsx';
+} from '../components/SecurityDialogs.tsx';
+import { afterSending } from './account.ts';
+import { PreviewWords } from './PreviewWords.tsx';
+import { proveWords } from './previewWords.ts';
+import {
+  sampleActivate,
+  sampleBegin,
+  sampleChange,
+  sampleEnrol,
+  sampleFactor,
+  samplePass,
+  sampleSavePassword,
+  sampleSecurityProof,
+  sampleSend,
+} from './securitySamples.ts';
 import type { Viewer } from './settings.ts';
 import {
   Ask,
-  Card,
-  CardStep,
   Chevron,
+  Dialog,
+  Field,
   Head,
-  OnCard,
+  Note,
   RedAction,
   RowWords,
-  Says,
   TitleRow,
-} from './SettingsParts.tsx';
-import type { Tell } from './TodayParts.tsx';
-import { useLater } from './useLater.ts';
-import './account.css';
-import './security.css';
+} from '../components/SettingsParts.tsx';
+import type { Tell } from '../components/SettingsParts.tsx';
+import { focusWhenFree } from '../layers.ts';
+import { useLater } from '../useLater.ts';
+import {
+  AddAppWords,
+  SaveWords,
+  AddRow,
+  ChoiceDialog,
+  CodeStepDialog,
+  FactorOpenable,
+  MakeDialog,
+  PasskeyDialog,
+} from './Passkeys.tsx';
+import {
+  type FactorRow,
+  PASSKEY_RESULTS as PR,
+  PASSKEY_WORDS as P,
+  REMOVE_WORDS as RM,
+  atMost,
+  codeStepOf,
+  factorRows,
+  firstStep,
+  heldOf,
+  madePasskey,
+  offersApp,
+  offersPasskey,
+  turnOffAt,
+} from './passkeys.ts';
+import { SAMPLE } from './rules.ts';
 
 /** Security at a desk in B · Summary first (Web-Security-*.dc.html): the app's page, the same for every role. */
 export function Security({ viewer, state, tell }: { viewer: Viewer; state: string; tell: Tell }) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const locale = useMemo(() => formattingLocale('en', navigator.language), []);
   const you = yourSecurity(viewer);
   const [start] = useState(() => securityStart(state, viewer));
@@ -76,7 +130,18 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   const [dialog, setDialog] = useState<DialogStart | null>(start.dialog);
   const [proved, setProved] = useState(false);
   const later = useLater();
+  const [loadMs, setLoadMs] = useState(FACTOR_LOADING_MS);
+  const [deviceLoad, setDeviceLoad] = useState(start.devices);
+  const [everywhereRefused, setEverywhereRefused] = useState<EverywhereRefusal | null>(
+    start.everywhereRefused,
+  );
+  const keyFails = useRef(start.keyFails);
+  const keyTry = useRef<ReturnType<typeof sampleEnrol> | null>(null);
+  const [devicesTry, setDevicesTry] = useState(0);
+  const [factorTry, setFactorTry] = useState(0);
   const column = useRef<HTMLDivElement>(null);
+  const saidLine = useRef<HTMLParagraphElement | null>(null);
+  const lineHeld = useRef(false);
   const card = cardOf(page, said);
   const devices = devicesOf(page);
   const others = othersOf(page);
@@ -94,7 +159,50 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   function prove(purpose: Purpose, provider: Provider | null = null): void {
     setAsk(null);
     if (proved && (purpose === 'link' || purpose === 'unlink')) return provedFor(purpose, provider);
+    if (
+      page.passkeys.length > 0 &&
+      (purpose === 'link' || purpose === 'unlink' || purpose === 'everywhere')
+    )
+      return setDialog(
+        page.ways.password
+          ? opening('password', { purpose, provider })
+          : factorStep(purpose, provider),
+      );
+    if (purpose === 'turnOff' || purpose === 'newCodes')
+      return setDialog(
+        page.passkeys.length === 0 ? opening('prove', { purpose }) : factorStep(purpose),
+      );
     setDialog(opening('prove', { purpose, provider }));
+  }
+
+  /** The current factor: the sheet while there is a passkey this browser can use, else the code step. */
+  function factorStep(
+    purpose: Purpose,
+    provider: Provider | null = null,
+    factor: string | null = null,
+  ): DialogStart {
+    return firstStep(page, page.webauthn) === 'passkey'
+      ? opening('passkey', { purpose, provider, factor, sheet: true })
+      : opening('codeStep', { purpose, provider, factor });
+  }
+
+  function factorPassed(start: DialogStart): void {
+    const { purpose, provider, factor } = start;
+    if (purpose === 'addPasskey') return setDialog(opening('make'));
+    if (purpose === 'addApp') return setDialog(opening('addApp'));
+    if (purpose === 'remove') {
+      const gone = page.passkeys.find((one) => one.id === factor);
+      if (gone == null) return done(PR.appRemoved(you.email), { app: null });
+      return done(PR.passkeyRemoved(gone, you.email), {
+        passkeys: page.passkeys.filter((one) => one.id !== factor),
+      });
+    }
+    if (purpose === 'turnOff') return done(R.off(you.email), { ...OFF });
+    if (purpose != null) provedFor(purpose, provider);
+  }
+
+  function turnOn(): void {
+    setDialog(opening(page.webauthn ? 'choice' : 'setup'));
   }
 
   function provedFor(purpose: Purpose, provider: Provider | null): void {
@@ -107,7 +215,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
     else if (purpose === 'unlink' && provider != null)
       done(R.unlinked(provider), { ways: { ...page.ways, [provider]: false } });
     else if (purpose === 'everywhere') done(R.everywhere(others), { devices: here(page) });
-    else if (purpose === 'turnOff') done(R.off(you.email), { on: false });
+    else if (purpose === 'turnOff') done(R.off(you.email), { ...OFF });
     else setDialog(opening('recovery', { purpose: 'newCodes' }));
   }
 
@@ -120,6 +228,60 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   }
 
   useEffect(() => {
+    if (said != null) focusWhenFree(() => saidLine.current);
+  }, [said]);
+
+  useEffect(() => {
+    if (page.factor !== 'loading') return;
+    const timer = setTimeout(() => {
+      lineHeld.current = saidLine.current != null && document.activeElement === saidLine.current;
+      setPage((now) => ({ ...now, factor: start.again ? 'failed' : 'loaded' }));
+    }, loadMs);
+    return () => clearTimeout(timer);
+  }, [page.factor, loadMs, start.again]);
+
+  useLayoutEffect(() => {
+    if (page.factor !== 'loaded' || !lineHeld.current) return;
+    lineHeld.current = false;
+    saidLine.current?.focus();
+  }, [page.factor]);
+
+  useEffect(() => {
+    if (deviceLoad !== 'loading') return;
+    const timer = setTimeout(() => setDeviceLoad(start.again ? 'failed' : 'loaded'), loadMs);
+    return () => clearTimeout(timer);
+  }, [deviceLoad, loadMs, start.again]);
+
+  /** The new key, failing as many tries as the state asks before it arrives. A call while a try is out joins it, so StrictMode's second mount is not a try. */
+  function enrol(): ReturnType<typeof sampleEnrol> {
+    if (keyTry.current != null) return keyTry.current;
+    const made =
+      keyFails.current <= 0
+        ? sampleEnrol()
+        : afterSending<Awaited<ReturnType<typeof sampleEnrol>>>(() => {
+            throw new Error('two_factor_key_unavailable');
+          });
+    if (keyFails.current > 0) keyFails.current -= 1;
+    keyTry.current = made;
+    const over = () => {
+      if (keyTry.current === made) keyTry.current = null;
+    };
+    made.then(over, over);
+    return made;
+  }
+
+  function retryFactor(): void {
+    setFactorTry((was) => was + 1);
+    setLoadMs(SEND_MS);
+    setPage((now) => ({ ...now, factor: 'loading' }));
+  }
+
+  useEffect(() => {
+    if (start.everywhereRefused == null) return;
+    focusWhenFree(() => document.getElementById('security-everywhere-error'));
+  }, [start.everywhereRefused]);
+
+  useEffect(() => {
     if (start.open == null) return;
     const opened = column.current?.querySelector('.account-open');
     if (opened != null && 'scrollIntoView' in opened) opened.scrollIntoView({ block: 'center' });
@@ -130,35 +292,27 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   return (
     <div className="desk-page">
       <div ref={column} className="desk-column">
-        <TitleRow title={W.title} tell={tell} />
-        <Card size="person">
-          <div>
-            <div className="desk-who">
-              <span className="desk-disc security-shield" aria-hidden="true">
-                <Glyph name="shield" size={29} weight={2.2} />
-              </span>
-              <div className="desk-who-words">
-                <Says>{card.says}</Says>
-                <OnCard>{card.summary}</OnCard>
-              </div>
-            </div>
-            <div aria-live="polite">
-              {card.line != null && (
-                <p className={card.done ? 'account-said is-done' : 'account-said'}>
-                  {card.done && (
-                    <span className="desk-mark is-yes account-done" aria-hidden="true">
-                      <Glyph name="tick" size={11} weight={3.4} />
-                    </span>
-                  )}
-                  {card.line}
-                </p>
-              )}
-            </div>
-          </div>
-          {card.step != null && (
-            <CardStep label={card.step} onClick={() => setDialog(opening('setup'))} />
-          )}
-        </Card>
+        <DemoOffline />
+        <TitleRow title={W.title} bell={<DemoBell tell={tell} />} />
+        {page.factor === 'loaded' ? (
+          <ShieldCard
+            says={card.says}
+            summary={card.summary}
+            said={card.line == null ? null : { text: card.line, done: card.done }}
+            saidRef={(line) => {
+              saidLine.current = line;
+            }}
+            step={card.step == null ? null : { label: card.step, onClick: turnOn }}
+          />
+        ) : (
+          <SaidLine
+            alone
+            said={said == null ? null : { text: said, done: true }}
+            saidRef={(line) => {
+              saidLine.current = line;
+            }}
+          />
+        )}
         <section className="desk-block">
           <Head title={W.ways} />
           <ul className="desk-rows account-rows">
@@ -215,110 +369,125 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
         </section>
         <section className="desk-block">
           <Head title={W.twoFactor} />
-          {page.on ? (
-            <ul className="desk-rows account-rows">
-              <Openable
-                title={W.authenticator}
-                line={W.onLine}
-                lead="shield"
-                on={open === 'auth'}
-                onToggle={() => toggle('auth')}
-              >
-                <div className="account-acts">
-                  {page.twoFactorRule ? (
-                    <Off label={W.turnOffKept} />
-                  ) : (
-                    <button
-                      type="button"
-                      className="desk-text is-red"
-                      onClick={() => setAsk('turnOff')}
-                    >
-                      {W.turnOffAsking}
-                    </button>
-                  )}
-                </div>
-                <p className="desk-note">
-                  {page.twoFactorRule ? W.keptTwoFactor : W.turnOffLine(you.email)}
-                </p>
-              </Openable>
-              <Openable
-                title={W.recoveryCodes}
-                line={W.codesLine(page.unused)}
-                lead="lock"
-                on={open === 'codes'}
-                onToggle={() => toggle('codes')}
-              >
-                <div className="account-acts">
-                  <button type="button" className="desk-text" onClick={() => setAsk('newCodes')}>
-                    {W.newCodes}
-                  </button>
-                </div>
-                <p className="desk-note">{W.newCodesLine}</p>
-              </Openable>
-            </ul>
+          {page.factor === 'failed' ? (
+            <SectionFailed
+              title={W.factorFailed}
+              line={W.factorFailedLine}
+              announce={factorTry === 0 && said == null ? 'alert' : null}
+              onRetry={retryFactor}
+            />
+          ) : page.factor === 'loading' ? (
+            <Bones count={1} label={W.loading} />
+          ) : page.on ? (
+            <FactorsCard
+              page={page}
+              email={you.email}
+              locale={locale}
+              open={open}
+              onToggle={toggle}
+              onRemove={() => setAsk('remove')}
+              onTurnOff={() => setAsk('turnOff')}
+              onNewCodes={() => setAsk('newCodes')}
+              onAddPasskey={() => setDialog(factorStep('addPasskey'))}
+              onAddApp={() => setDialog(factorStep('addApp'))}
+            />
           ) : (
             <>
               <ul className="desk-rows account-rows">
                 <li>
-                  <button
-                    type="button"
-                    className="desk-row account-row"
-                    onClick={() => setDialog(opening('setup'))}
-                  >
+                  <button type="button" className="desk-row account-row" onClick={turnOn}>
                     <Lead name="shield" />
-                    <RowWords title={W.authenticator} lines={[W.offRow]} />
+                    <RowWords
+                      title={page.webauthn ? W.turnOn : W.authenticator}
+                      lines={[W.offRow]}
+                    />
                     <Chevron />
                   </button>
                 </li>
               </ul>
-              <p className="desk-foot">{W.offFoot}</p>
+              <p className="desk-foot">{page.webauthn ? W.offFootPasskey : W.offFoot}</p>
             </>
           )}
         </section>
         <section className="desk-block">
           <Head title={W.devices} />
-          <ul className="desk-rows account-rows">
-            {devices.map((device) => (
-              <Openable
-                key={device.id}
-                title={device.name}
-                line={deviceLine(device, locale)}
-                lead={device.kind}
-                on={open === device.id}
-                onToggle={() => toggle(device.id)}
-              >
-                <p className="security-meta">
-                  {W.signedFrom(dayAtTime(device.signedIn, locale), device.ip)}
-                </p>
-                <p className="security-meta">{W.expires(dayOf(device.expires, locale))}</p>
-                <div className="account-acts">
-                  {device.here ? (
-                    <button type="button" className="desk-text" onClick={() => signOut(device)}>
-                      <Glyph name="signOut" size={17} weight={2.3} />
-                      {W.signOut}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="desk-text is-red"
-                      onClick={() => setAsk('signOut')}
-                    >
-                      {W.signOutAsking}
-                    </button>
-                  )}
-                </div>
-                <p className="desk-note">{device.here ? W.hereOut : W.signInAgain}</p>
-              </Openable>
-            ))}
-          </ul>
-          <p className="desk-foot">{W.devicesFoot}</p>
+          {deviceLoad === 'failed' ? (
+            <SectionFailed
+              title={t('devices.failedTitle')}
+              line={t('devices.failedBody')}
+              announce={devicesTry > 0 ? null : said == null ? 'alert' : 'status'}
+              onRetry={() => {
+                setDevicesTry((was) => was + 1);
+                setLoadMs(SEND_MS);
+                setDeviceLoad('loading');
+              }}
+            />
+          ) : deviceLoad === 'loading' ? (
+            <Bones count={2} label={W.loading} />
+          ) : (
+            <ul className="desk-rows account-rows">
+              {devices.map((device) => (
+                <Openable
+                  key={device.id}
+                  title={device.name}
+                  line={deviceLine(device, locale)}
+                  lead={device.kind}
+                  on={open === device.id}
+                  onToggle={() => toggle(device.id)}
+                >
+                  <p className="security-meta">
+                    {W.signedFrom(dayAtTime(device.signedIn, locale), device.ip)}
+                  </p>
+                  <p className="security-meta">{W.expires(dayOf(device.expires, locale))}</p>
+                  <div className="account-acts">
+                    {device.here ? (
+                      <button type="button" className="desk-text" onClick={() => signOut(device)}>
+                        <Glyph name="signOut" size={17} weight={2.3} />
+                        {W.signOut}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="desk-text is-red"
+                        onClick={() => setAsk('signOut')}
+                      >
+                        {W.signOutAsking}
+                      </button>
+                    )}
+                  </div>
+                  <p className="desk-note">{device.here ? W.hereOut : W.signInAgain}</p>
+                </Openable>
+              ))}
+            </ul>
+          )}
+          {deviceLoad === 'loaded' && <p className="desk-foot">{W.devicesFoot}</p>}
         </section>
-        {others > 0 && (
-          <RedAction
-            label={W.everywhere}
-            line={W.everywhereHint}
-            onClick={() => setAsk('everywhere')}
-          />
+        {deviceLoad === 'loaded' && others > 0 && (
+          <>
+            <RedAction
+              label={W.everywhere}
+              line={W.everywhereHint}
+              onClick={() => {
+                setEverywhereRefused(null);
+                setAsk('everywhere');
+              }}
+            />
+            {everywhereRefused != null && (
+              <FieldError
+                id="security-everywhere-error"
+                message={
+                  everywhereRefused === 'limited'
+                    ? t('devices.everywhereLimitedBody', {
+                        time: formatTimeOfDay(everywhereRetryAt(), locale),
+                      })
+                    : everywhereRefused === 'limitedSoon'
+                      ? t('devices.everywhereLimitedSoon')
+                      : t('devices.everywhereFailedBody')
+                }
+                focusable
+              />
+            )}
+          </>
         )}
       </div>
       {ask === 'unlink' && openProvider != null && (
@@ -376,10 +545,121 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           onGo={() => prove('everywhere')}
         />
       )}
-      {dialog?.kind === 'change' && (
-        <ChangeDialog
+      {ask === 'remove' && open != null && (
+        <RemoveAsk
+          page={page}
+          open={open}
+          email={you.email}
+          onKeep={() => setAsk(null)}
+          onGo={() => {
+            setAsk(null);
+            setDialog(factorStep('remove', null, open));
+          }}
+        />
+      )}
+      {dialog?.kind === 'choice' && (
+        <ChoiceDialog
+          making={dialog.sheet}
+          onClose={() => setDialog(null)}
+          onApp={() => setDialog(opening('setup'))}
+          onMade={() => {
+            setPage((now) => ({
+              ...now,
+              on: true,
+              passkeys: [madePasskey(new Date(), 0)],
+              unused: CODES_MADE,
+            }));
+            setDialog(opening('recovery', { byPasskey: true }));
+          }}
+        />
+      )}
+      {dialog?.kind === 'password' && (
+        <PasswordFirst
+          lead={
+            proveAsks(
+              dialog.purpose === 'everywhere' ? 'everywhere' : (dialog.purpose ?? 'everywhere'),
+              dialog.provider,
+              page,
+              you.email,
+            ).lead
+          }
+          {...(start.preview && {
+            wrong: i18next.getFixedT('en')('waysCard.passwordWrongPreview'),
+          })}
+          onClose={() => setDialog(null)}
+          onPassed={() =>
+            dialog.purpose != null && setDialog(factorStep(dialog.purpose, dialog.provider))
+          }
+        />
+      )}
+      {dialog?.kind === 'passkey' && (
+        <PasskeyDialog
+          key={`${dialog.purpose ?? ''}:${dialog.factor ?? ''}`}
+          lead={stepLead(dialog.purpose, dialog.provider, you.email)}
+          start={{
+            sheet: dialog.sheet,
+            refused: dialog.refused,
+            wrongs: dialog.refused ? 1 : 0,
+            paused: dialog.paused,
+          }}
+          onClose={() => setDialog(null)}
+          onPassed={() => factorPassed(dialog)}
+          onCode={() => setDialog({ ...dialog, kind: 'codeStep', sheet: false })}
+        />
+      )}
+      {dialog?.kind === 'codeStep' && (
+        <CodeStepDialog
+          step={codeStepOf(page)}
+          webauthn={page.webauthn}
+          lead={stepLead(dialog.purpose, dialog.provider, you.email)}
+          onClose={() => setDialog(null)}
+          onPassed={() => factorPassed(dialog)}
+          onPasskey={
+            firstStep(page, page.webauthn) === 'passkey'
+              ? () => setDialog({ ...dialog, kind: 'passkey', sheet: true })
+              : null
+          }
+        />
+      )}
+      {dialog?.kind === 'make' && (
+        <MakeDialog
+          exists={dialog.refused}
+          onClose={() => setDialog(null)}
+          onExists={() => setDialog(opening('make', { refused: true }))}
+          onMade={() =>
+            done(PR.passkeyAdded(you.email), {
+              passkeys: [madePasskey(new Date(), page.passkeys.length), ...page.passkeys],
+            })
+          }
+        />
+      )}
+      {dialog?.kind === 'addApp' && (
+        <AddAppWords>
+          <SetupDialog
+            start={dialog}
+            enrol={enrol}
+            activate={sampleActivate}
+            onClose={() => setDialog(null)}
+            onOn={() => done(PR.appAdded(you.email), { app: new Date() })}
+          />
+        </AddAppWords>
+      )}
+      {dialog?.kind === 'change' && start.preview && (
+        <PreviewWords>
+          <ChangePasswordDialog
+            start={dialog}
+            email={you.email}
+            change={(current, next) => sampleChange(current, next, others)}
+            onClose={() => setDialog(null)}
+            onChanged={() => done(R.changed(others), { devices: here(page) })}
+          />
+        </PreviewWords>
+      )}
+      {dialog?.kind === 'change' && !start.preview && (
+        <ChangePasswordDialog
           start={dialog}
           email={you.email}
+          change={(current, next) => sampleChange(current, next, others)}
           onClose={() => setDialog(null)}
           onForgot={() => setDialog(opening('forgot', { typed: you.email }))}
           onChanged={() => done(R.changed(others), { devices: here(page) })}
@@ -388,6 +668,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
       {dialog?.kind === 'forgot' && (
         <ForgotDialog
           start={dialog}
+          send={sampleSend}
           onClose={() => setDialog(null)}
           onSent={() => setDialog(opening('sent'))}
         />
@@ -402,15 +683,19 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
         <SetCodeDialog
           start={dialog}
           email={you.email}
+          begin={sampleBegin}
+          pass={samplePass}
           onClose={() => setDialog(null)}
-          onMatched={() => setDialog(opening('choose'))}
+          onPassed={() => setDialog(opening('choose'))}
         />
       )}
       {dialog?.kind === 'choose' && (
-        <ChooseDialog
+        <ChoosePasswordDialog
           start={dialog}
           email={you.email}
+          save={sampleSavePassword}
           onClose={() => setDialog(null)}
+          onExpired={() => setDialog(opening('setCode', { expired: true }))}
           onAdded={() =>
             done(R.added(linkedProviders(page.ways)[0] ?? 'Google'), {
               ways: { ...page.ways, password: true },
@@ -418,35 +703,127 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           }
         />
       )}
-      {dialog?.kind === 'prove' && dialog.purpose != null && (
-        <ProveDialog
-          start={dialog}
-          purpose={dialog.purpose}
-          asks={proveAsks(dialog.purpose, dialog.provider, page, you.email)}
-          onClose={() => setDialog(null)}
-          onProved={() => dialog.purpose != null && provedFor(dialog.purpose, dialog.provider)}
-        />
-      )}
+      {dialog?.kind === 'prove' &&
+        (dialog.purpose === 'turnOff' || dialog.purpose === 'newCodes') && (
+          <FactorDialog
+            purpose={dialog.purpose}
+            email={you.email}
+            start={{ typed: dialog.second, tried: dialog.tried }}
+            submit={(current) => sampleFactor('code' in current ? current.code : '')}
+            onClose={() => setDialog(null)}
+            onDone={() => dialog.purpose != null && provedFor(dialog.purpose, null)}
+            onKept={() => setDialog(null)}
+          />
+        )}
+      {dialog?.kind === 'prove' &&
+        (dialog.purpose === 'link' ||
+          dialog.purpose === 'unlink' ||
+          dialog.purpose === 'everywhere') &&
+        (start.preview ? (
+          <PreviewWords>
+            <PreviewProve
+              dialog={dialog}
+              purpose={dialog.purpose}
+              page={page}
+              email={you.email}
+              onClose={() => setDialog(null)}
+              onProved={(purpose, provider) => provedFor(purpose, provider)}
+            />
+          </PreviewWords>
+        ) : (
+          <ProveSample
+            dialog={dialog}
+            purpose={dialog.purpose}
+            page={page}
+            email={you.email}
+            onClose={() => setDialog(null)}
+            onProved={(purpose, provider) => provedFor(purpose, provider)}
+          />
+        ))}
       {dialog?.kind === 'setup' && (
         <SetupDialog
           start={dialog}
+          enrol={enrol}
+          activate={sampleActivate}
           onClose={() => setDialog(null)}
           onOn={() => {
-            setPage((now) => ({ ...now, on: true, unused: CODES_MADE }));
+            setPage((now) => ({ ...now, on: true, app: new Date(), unused: CODES_MADE }));
             setDialog(opening('recovery'));
           }}
         />
       )}
       {dialog?.kind === 'recovery' && (
-        <RecoveryDialog
-          start={dialog}
-          codes={dialog.purpose === 'newCodes' ? NEW_CODES : RECOVERY_CODES}
-          onFinish={() =>
-            done(dialog.purpose === 'newCodes' ? R.newCodes : R.on, { unused: CODES_MADE })
-          }
-        />
+        <SaveWords held={heldOf(page)}>
+          <RecoveryDialog
+            start={dialog}
+            codes={dialog.purpose === 'newCodes' ? NEW_CODES : RECOVERY_CODES}
+            onFinish={() =>
+              done(
+                dialog.purpose === 'newCodes' ? R.newCodes : dialog.byPasskey ? PR.onPasskey : R.on,
+                { unused: CODES_MADE },
+              )
+            }
+          />
+        </SaveWords>
       )}
     </div>
+  );
+}
+
+const ID: Record<Provider, ApiProvider> = { Google: 'google', Apple: 'apple' };
+
+interface ProveSampleProps {
+  dialog: DialogStart;
+  purpose: 'link' | 'unlink' | 'everywhere';
+  page: SecurityPage;
+  email: string;
+  onClose: () => void;
+  onProved: (purpose: Purpose, provider: Provider | null) => void;
+}
+
+function PreviewProve(props: ProveSampleProps) {
+  const { t } = useTranslation();
+
+  return (
+    <ProveSample
+      {...props}
+      words={proveWords(t, props.purpose, props.dialog.provider, props.email)}
+    />
+  );
+}
+
+/** Confirm it's you for a link, an unlink or signing out everywhere else; with no password, the provider comes back at once. */
+function ProveSample({
+  dialog,
+  purpose,
+  page,
+  email,
+  words,
+  onClose,
+  onProved,
+}: ProveSampleProps & { words?: ReturnType<typeof proveWords> }) {
+  const asks = { ...proveAsks(purpose, dialog.provider, page, email), ...words };
+  const by = asks.provider == null ? null : ID[asks.provider];
+
+  return (
+    <ProveDialog
+      via={asks.password ? 'password' : by}
+      twoFactorOn={page.on}
+      returned={null}
+      purpose={
+        purpose === 'everywhere' || dialog.provider == null
+          ? { kind: 'signOutOthers' }
+          : { kind: 'prove', then: { action: purpose, provider: ID[dialog.provider] } }
+      }
+      start={{ password: dialog.typed, typed: dialog.second, tried: dialog.tried }}
+      lead={asks.lead}
+      note={asks.note ?? undefined}
+      codeHelp={asks.codeHelp}
+      prove={sampleSecurityProof}
+      leave={() => afterSending(() => onProved(purpose, dialog.provider))}
+      onClose={onClose}
+      onProved={() => onProved(purpose, dialog.provider)}
+    />
   );
 }
 
@@ -454,62 +831,6 @@ function here(page: SecurityPage): string[] {
   return devicesOf(page)
     .filter((device) => device.here)
     .map((device) => device.id);
-}
-
-function Lead({ name }: { name: GlyphName }) {
-  return (
-    <span className="account-lead" aria-hidden="true">
-      <Glyph name={name} size={22} />
-    </span>
-  );
-}
-
-function Off({ label }: { label: string }) {
-  return (
-    <button type="button" className="desk-text security-off" {...offButton(true, { dim: false })}>
-      {label}
-    </button>
-  );
-}
-
-/** A row that opens in place, lit with no ring, what it holds under a Violet rule. */
-function Openable({
-  title,
-  line,
-  lead,
-  on,
-  onToggle,
-  children,
-}: {
-  title: string;
-  line: string;
-  lead: GlyphName;
-  on: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-
-  return (
-    <li>
-      <button
-        type="button"
-        className={on ? 'desk-row account-row is-open' : 'desk-row account-row'}
-        aria-expanded={on}
-        aria-controls={on ? id : undefined}
-        onClick={onToggle}
-      >
-        <Lead name={lead} />
-        <RowWords title={title} lines={[line]} />
-        <Glyph name={on ? 'chevup' : 'chevdown'} size={18} weight={2.4} className="desk-chevron" />
-      </button>
-      {on && (
-        <div id={id} className="account-open" role="group" aria-label={title}>
-          {children}
-        </div>
-      )}
-    </li>
-  );
 }
 
 function WayInside({
@@ -541,7 +862,7 @@ function WayInside({
     return (
       <>
         <div className="account-acts">
-          <Off label={W.unlinkKept} />
+          <KeptAction label={W.unlinkKept} />
         </div>
         <p className="desk-note">{W.keptWay(provider, otherProvider(provider))}</p>
       </>
@@ -556,5 +877,215 @@ function WayInside({
       </div>
       <p className="desk-note">{W.unlinkLine(provider, stillLine(page.ways, provider))}</p>
     </>
+  );
+}
+
+/** What the current-factor step is for, over the waiting state or the code. */
+function stepLead(purpose: Purpose | null, provider: Provider | null, email: string): string {
+  switch (purpose) {
+    case 'addPasskey':
+      return 'To add a passkey, confirm it’s you.';
+    case 'addApp':
+      return 'To add an authenticator app, confirm it’s you.';
+    case 'remove':
+      return `To remove it, confirm it’s you. We will email ${email} to say it was removed.`;
+    case 'turnOff':
+      return `To turn off two-factor, confirm it’s you. We will email ${email} to say it was turned off.`;
+    case 'newCodes':
+      return 'To make new recovery codes, confirm it’s you.';
+    case 'link':
+    case 'unlink':
+      return `To ${purpose} ${provider ?? 'Google'}, confirm it’s you. You won’t be asked again for ${PROOF_MINUTES} minutes.`;
+    default:
+      return 'So that nobody who picks up this device can do this without you.';
+  }
+}
+
+/** Confirm it's you's first step for a member with passkeys: the password, then the passkey in its own step. */
+function PasswordFirst({
+  lead,
+  wrong = 'That password is not right. Try again, or reset it from Your password.',
+  onClose,
+  onPassed,
+}: {
+  lead: string;
+  wrong?: string;
+  onClose: () => void;
+  onPassed: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function go(): void {
+    if (busy) return;
+    if (typed === '') {
+      setError('Enter your password.');
+      return input.current?.focus();
+    }
+    setBusy(true);
+    window.setTimeout(() => {
+      setBusy(false);
+      if (typed === SAMPLE.password) return onPassed();
+      setError(wrong);
+      input.current?.focus();
+    }, SEND_MS);
+  }
+
+  return (
+    <Dialog
+      title={P.proveTitle}
+      verb={P.continue}
+      on={!busy}
+      locked={busy}
+      first={input}
+      onDismiss={onClose}
+      onConfirm={go}
+    >
+      <Note>{lead}</Note>
+      <div className="desk-fields">
+        <Field
+          label="Your password"
+          value={typed}
+          secret
+          autoComplete="current-password"
+          inputRef={input}
+          error={error}
+          onChange={(value) => {
+            setTyped(value);
+            setError(null);
+          }}
+        />
+      </div>
+    </Dialog>
+  );
+}
+
+/** Two-factor once on: each factor, newest first, Recovery codes, the rows that add, and Turn off two-factor… once. */
+function FactorsCard({
+  page,
+  email,
+  locale,
+  open,
+  onToggle,
+  onRemove,
+  onTurnOff,
+  onNewCodes,
+  onAddPasskey,
+  onAddApp,
+}: {
+  page: SecurityPage;
+  email: string;
+  locale: string;
+  open: string | null;
+  onToggle: (key: string) => void;
+  onRemove: () => void;
+  onTurnOff: () => void;
+  onNewCodes: () => void;
+  onAddPasskey: () => void;
+  onAddApp: () => void;
+}) {
+  const rows = factorRows(page);
+  const offAt = turnOffAt(page);
+  const turnOff = (
+    <>
+      <div className="account-acts">
+        {page.twoFactorRule ? (
+          <KeptAction label={W.turnOffKept} />
+        ) : (
+          <button type="button" className="desk-text is-red" onClick={onTurnOff}>
+            {W.turnOffAsking}
+          </button>
+        )}
+      </div>
+      <p className="desk-note">{page.twoFactorRule ? W.keptTwoFactor : W.turnOffLine(email)}</p>
+    </>
+  );
+
+  return (
+    <>
+      <ul className="desk-rows account-rows">
+        {rows.map((row: FactorRow) => (
+          <FactorOpenable
+            key={row.key}
+            row={row}
+            day={(when) => dayOf(when, locale)}
+            on={open === row.key}
+            onToggle={() => onToggle(row.key)}
+          >
+            {offAt === 'row' ? (
+              turnOff
+            ) : (
+              <>
+                <div className="account-acts">
+                  <button type="button" className="desk-text is-red" onClick={onRemove}>
+                    {P.remove}
+                  </button>
+                </div>
+                <p className="desk-note">{P.removeLine}</p>
+              </>
+            )}
+          </FactorOpenable>
+        ))}
+        <Openable
+          title={W.recoveryCodes}
+          line={W.codesLine(page.unused)}
+          lead="lock"
+          on={open === 'codes'}
+          onToggle={() => onToggle('codes')}
+        >
+          <div className="account-acts">
+            <button type="button" className="desk-text" onClick={onNewCodes}>
+              {W.newCodes}
+            </button>
+          </div>
+          <p className="desk-note">{W.newCodesLine}</p>
+        </Openable>
+        {offersPasskey(page, page.webauthn) && (
+          <AddRow label={P.addPasskey} onClick={onAddPasskey} />
+        )}
+        {offersApp(page) && <AddRow label={P.addApp} onClick={onAddApp} />}
+      </ul>
+      {atMost(page, page.webauthn) && <p className="desk-foot">{P.atMost}</p>}
+      {page.webauthn && <p className="desk-foot">{P.ownDevice}</p>}
+      {offAt === 'end' && <div className="passkey-end">{turnOff}</div>}
+    </>
+  );
+}
+
+function RemoveAsk({
+  page,
+  open,
+  email,
+  onKeep,
+  onGo,
+}: {
+  page: SecurityPage;
+  open: string;
+  email: string;
+  onKeep: () => void;
+  onGo: () => void;
+}) {
+  const passkey = page.passkeys.find((one) => one.id === open);
+
+  return passkey == null ? (
+    <Ask
+      title={RM.appTitle}
+      line={RM.appLine(email)}
+      keep={RM.keep}
+      go={RM.appGo}
+      onKeep={onKeep}
+      onGo={onGo}
+    />
+  ) : (
+    <Ask
+      title={RM.passkeyTitle(passkey)}
+      line={RM.passkeyLine(passkey, email)}
+      keep={RM.keep}
+      go={RM.passkeyGo}
+      onKeep={onKeep}
+      onGo={onGo}
+    />
   );
 }

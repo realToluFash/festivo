@@ -1,0 +1,20 @@
+# sc-111447 (Android): Turn on two-factor, 000000 with keys up, Turn on: refused, keys stay in the field, label, field and That code does not match... above them.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '000000'
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactorCard.setupWrong}}'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: refused-up
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: refused-up-later

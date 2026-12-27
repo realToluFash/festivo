@@ -1,0 +1,28 @@
+# Needs METRO_URL and EVENT (an event with guests). sc-101394: Manage > Duplicate shows the box unticked with today's lists; ticked, the lists change.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- runFlow:
+    file: ../duplicate-open.yaml
+- takeScreenshot: form-top-unticked
+- scrollUntilVisible:
+    element:
+      id: 'eventDuplicate.guests'
+    centerElement: true
+    timeout: 20000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 30%
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: form-foot-unticked
+- tapOn:
+    id: 'eventDuplicate.guests'
+- waitForAnimationToEnd
+- takeScreenshot: form-foot-ticked
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: form-top-ticked

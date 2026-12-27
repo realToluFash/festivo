@@ -1,31 +1,38 @@
 # Choose a password: keys hidden (dismiss), Save password tapped with the API stopped, refused. Keys stay down. sc-13408.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/security
 - scrollUntilVisible:
     element:
-      id: 'password.set'
+      id: 'security.password'
     timeout: 60000
     centerElement: true
-- tapOn:
-    id: 'password.set'
+- runFlow:
+    file: ../open-password-row.yaml
+    env:
+      OPENS: 'security.code.field'
 - extendedWaitUntil:
     visible:
-      id: 'password.setCode'
+      id: 'security.code.field'
     timeout: 15000
 - runScript:
     file: ../scripts/latest-code.js
 - tapOn:
-    id: 'password.setCode'
+    id: 'security.code.field'
 - inputText: ${output.code}
 - tapOn:
-    id: 'password.setContinue'
+    id: 'security.code.continue'
 - extendedWaitUntil:
     visible:
-      id: 'password.setNew'
+      id: 'security.choose.password'
     timeout: 15000
 - tapOn:
-    id: 'password.setNew'
+    id: 'security.choose.password'
 - inputText: 'a-long-new-password-2026'
 - waitForAnimationToEnd
 - takeScreenshot: keys-up
@@ -39,7 +46,7 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=stopped
 - tapOn:
-    id: 'password.setSave'
+    id: 'security.choose.save'
 - waitForAnimationToEnd
 - takeScreenshot: at-tap
 - assertNotVisible: '(?i)(shift|delete)'

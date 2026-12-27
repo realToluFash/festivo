@@ -6,6 +6,8 @@ doctrine:
         # the Postgres image in compose.yaml.
         server_version: '17'
         profiling_collect_backtrace: '%kernel.debug%'
+        types:
+            datetime_ms_immutable: App\Doctrine\Type\MillisecondDateTimeType
     orm:
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
         identity_generation_preferences:
@@ -25,6 +27,10 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Entity'
                 prefix: 'App\Entity'
                 alias: App
+        dql:
+            string_functions:
+                FOLDED: App\Doctrine\Query\Folded
+                HOLDS_NAME: App\Doctrine\Query\HoldsName
         controller_resolver:
             auto_mapping: false
 

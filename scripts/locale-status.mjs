@@ -15,6 +15,7 @@ export const CATALOGUES = {
   emails: 'services/api/translations/emails.{locale}.json',
   emailCounts: 'services/api/translations/emails+intl-icu.{locale}.json',
   messagesCounts: 'services/api/translations/messages+intl-icu.{locale}.json',
+  plan: 'services/api/translations/plan.{locale}.json',
 };
 
 const SAME_AS_ENGLISH = 'docs/i18n/same-as-english.json';

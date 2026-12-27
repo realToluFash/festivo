@@ -93,6 +93,43 @@ describe('continue with Google', () => {
     expect(url.searchParams.get('nonce')).not.toBe(attempt.nonce);
   });
 
+  it('holds the source on the API while leaving the provider attempt unchanged', async () => {
+    const assign = vi.spyOn(browser, 'leaveFor').mockImplementation(() => {});
+    const sent = answering({
+      'POST http://api.test/api/auth/oauth/google/registration-source': () =>
+        new Response(null, { status: 204 }),
+    });
+    at('/sign-in?utm_source=REFERRAL&fbclid=abc');
+
+    expect(screen.getByRole('link', { name: 'Create an account' }).getAttribute('href')).toBe(
+      '/register?utm_source=referral',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+
+    const url = new URL(String(assign.mock.calls[0]?.[0]));
+    const attempt = JSON.parse(sessionStorage.getItem('soirely.google.attempt') ?? '{}') as {
+      state: string;
+    };
+    const request = sent.find(({ url }) => url.endsWith('/registration-source'));
+    expect(JSON.parse(request?.body ?? '{}')).toEqual({ state: attempt.state, source: 'referral' });
+    expect(Object.keys(attempt).sort()).toEqual(['codeVerifier', 'nonce', 'state']);
+    expect(url.toString()).not.toContain('referral');
+  });
+
+  it('opens the closed page for a new account while sign-up is closed', async () => {
+    returningFromGoogle('code=the-code&state=the-state');
+    answering({
+      'POST http://api.test/api/auth/oauth/google': () =>
+        json({ type: 'https://soirely.com/errors/signup_closed', title: 'No.', status: 403 }, 403),
+    });
+    at('/oauth/google?code=the-code&state=the-state');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Soirely is not open yet' }, THE_WAY_BACK),
+    ).toBeDefined();
+  });
+
   it('signs a new account in and lands it on the details screen, with Google named', async () => {
     returningFromGoogle('code=the-code&state=the-state');
     const sent = answering({
@@ -122,6 +159,7 @@ describe('continue with Google', () => {
     };
     expect(signIn).toMatchObject({
       code: 'the-code',
+      state: 'the-state',
       codeVerifier: 'the-verifier',
       nonce: 'the-raw-nonce',
     });
@@ -223,5 +261,29 @@ describe('continue with Google', () => {
 
     await waitFor(() => expect(screen.getByText('Google sign-in did not work')).toBeDefined());
     expect(sent).toEqual([]);
+  });
+
+  it('under required single sign-on, ends at the way to the provider (sc-610)', async () => {
+    returningFromGoogle('code=the-code&state=the-state');
+    answering({
+      'POST http://api.test/api/auth/oauth/google': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+    at('/oauth/google?code=the-code&state=the-state');
+
+    expect(
+      await screen.findByRole('button', { name: 'Continue to Okta' }, THE_WAY_BACK),
+    ).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe('Ìrè Events signs you in through Okta.');
   });
 });

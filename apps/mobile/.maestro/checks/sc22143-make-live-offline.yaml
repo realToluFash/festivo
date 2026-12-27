@@ -1,17 +1,22 @@
 # sc-22143: on ${EVENT_D}, a draft with no host, Make live with a name while the API is stopped says it was not made live and keeps the name; with the API back, Make live makes it live.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EVENT_D}
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLive'
+      id: 'events.card.step'
     timeout: 30000
 - tapOn:
-    id: 'events.makeLive'
+    id: 'events.card.step'
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLiveHost'
+      id: 'events.makeLive.host'
     timeout: 10000
 - inputText: 'Offline Host'
 - runScript:
@@ -19,7 +24,7 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=stopped
 - tapOn:
-    id: 'events.makeLiveYes'
+    id: 'events.makeLive.confirm'
 - extendedWaitUntil:
     visible: '{{t:eventLive.failed}}'
     timeout: 40000
@@ -30,7 +35,7 @@ appId: host.exp.Exponent
     env:
       ASK: /api?to=up
 - tapOn:
-    id: 'events.makeLiveYes'
+    id: 'events.makeLive.confirm'
 - extendedWaitUntil:
     visible:
       id: 'events.phase.live'

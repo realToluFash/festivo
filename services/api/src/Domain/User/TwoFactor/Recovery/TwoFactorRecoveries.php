@@ -7,7 +7,9 @@ namespace App\Domain\User\TwoFactor\Recovery;
 use App\Audit\Auditor;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\TokenIssuer;
+use App\Domain\User\TwoFactor\SecondFactors;
 use App\Domain\User\Verification\ContactVerifier;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\EmailAddress;
@@ -21,7 +23,6 @@ use App\Enum\ErrorCode;
 use App\Enum\TwoFactorRecoveryStatus;
 use App\Http\Exception\ApiException;
 use App\Repository\TwoFactorChallengeRepository;
-use App\Repository\TwoFactorFactorRepository;
 use App\Repository\TwoFactorRecoveryRepository;
 use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
@@ -39,10 +40,12 @@ final readonly class TwoFactorRecoveries
 {
     private const int HANDLE_BYTES = 32;
     private const string SUBJECT = 'two_factor_recovery';
+    /** Support's row for Send the codes refused, which has no request to hang on, so it names the account (sc-138902). */
+    private const string START_REFUSED = 'two_factor_recovery.start_refused';
 
     public function __construct(
         private TwoFactorChallengeRepository $twoFactorChallengeRepository,
-        private TwoFactorFactorRepository $twoFactorFactorRepository,
+        private SecondFactors $secondFactors,
         private TwoFactorRecoveryRepository $twoFactorRecoveryRepository,
         private VerificationChallengeRepository $verificationChallengeRepository,
         private VerificationCodeIssuer $verificationCodeIssuer,
@@ -55,6 +58,7 @@ final readonly class TwoFactorRecoveries
         private UserMailer $userMailer,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
     }
 
@@ -63,7 +67,7 @@ final readonly class TwoFactorRecoveries
     {
         $challenge = $this->twoFactorChallengeRepository->findOneByHash(TokenIssuer::hash($challengeToken));
 
-        if (null === $challenge || !$challenge->isOpenAt($this->clock->now()) || null === $this->twoFactorFactorRepository->findActiveFor($challenge->getUser())) {
+        if (null === $challenge || !$challenge->isOpenAt($this->clock->now()) || !$this->secondFactors->isOn($challenge->getUser())) {
             throw new ApiException(ErrorCode::TwoFactorChallengeInvalid, 'sign_in.again');
         }
 
@@ -96,6 +100,9 @@ final readonly class TwoFactorRecoveries
             $email = $user->getPrimaryEmailAddress();
 
             if ([] === $this->recoveryApprovers->for($user) || null === $email || !$email->isVerified()) {
+                $this->auditor->record(self::START_REFUSED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
+                $this->entityManager->flush();
+
                 return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'recovery.nobody_to_approve');
             }
 
@@ -105,14 +112,19 @@ final readonly class TwoFactorRecoveries
                 return $limit;
             }
 
+            $phone = $user->getPrimaryPhoneNumber();
+            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
+            $phone?->forgetCodesByText();
+            $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+            if (null !== $undeliverable) {
+                return $undeliverable;
+            }
+
             foreach ($this->twoFactorRecoveryRepository->findOpenFor($user) as $earlier) {
                 $earlier->close(TwoFactorRecoveryStatus::Replaced, $now);
                 $this->audit('two_factor_recovery.replaced', $earlier, Actor::User, $user);
             }
-
-            $phone = $user->getPrimaryPhoneNumber();
-            $phone = null !== $phone && $phone->isVerified() ? $phone : null;
-            $phone?->forgetCodesByText();
 
             $recovery = new TwoFactorRecovery($user, $email, $phone);
             $this->entityManager->persist($recovery);
@@ -162,6 +174,13 @@ final readonly class TwoFactorRecoveries
             throw new ApiException(ErrorCode::TooManyAttempts, 'recovery.codes_wait', [], null, ['Retry-After' => (string) $left]);
         }
 
+        $phone = $recovery->getPhoneNumber();
+        $undeliverable = null === $phone ? null : $this->phoneCodeChannels->nextCodeRefusal($phone);
+
+        if (null !== $undeliverable) {
+            throw $undeliverable;
+        }
+
         $this->entityManager->wrapInTransaction(function () use ($recovery): void {
             $this->sendCodes($recovery);
             $this->entityManager->flush();
@@ -194,7 +213,7 @@ final readonly class TwoFactorRecoveries
     {
         $this->proving($recovery);
 
-        $refusal = $this->entityManager->wrapInTransaction(function () use ($recovery, $emailCode, $phoneCode): ?ApiException {
+        $refusal = $this->entityManager->wrapInTransaction(function () use ($recovery, $emailCode, $phoneCode, $userAgent): ?ApiException {
             $this->entityManager->refresh($recovery, LockMode::PESSIMISTIC_WRITE);
 
             $past = $this->pastItsCodes($recovery);
@@ -253,6 +272,7 @@ final readonly class TwoFactorRecoveries
             $recovery->proved($now);
             $this->audit('two_factor_recovery.requested', $recovery, Actor::User, $recovery->getUser());
             $this->entityManager->flush();
+            $this->tellEveryone($recovery, $userAgent);
 
             return null;
         });
@@ -260,8 +280,6 @@ final readonly class TwoFactorRecoveries
         if ($refusal instanceof ApiException) {
             throw $refusal;
         }
-
-        $this->tellEveryone($recovery, $userAgent);
     }
 
     /** "This wasn't you? Cancel the request": whoever is on that screen has the password, so every session ends too. */
@@ -355,7 +373,7 @@ final readonly class TwoFactorRecoveries
             return null;
         }
 
-        $locale = $this->userMailer->answeredLocale();
+        $locale = $this->userMailer->answeredFormattingLocale();
 
         return ApiException::tooManyAttemptsUntil(
             'limits.recoveries_per_day',

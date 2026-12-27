@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import {
   howToReadOut,
+  handOverMs,
+  howToReadOutOnFrame,
+  KEYBOARD_HIDDEN_SAID_MS,
+  lastSayMs,
   newWords,
+  saidInFullMs,
+  sendingName,
+  spokenMs,
   settleMs,
   shownAtMount,
   shownBeforeAnswer,
   shownOnceSaid,
   TALKBACK_SETTLE_MS,
+  talkBackWaitMs,
+  turningSaid,
   TYPING_PAUSE_MS,
   type HandOver,
   type Reading,
@@ -280,5 +289,135 @@ describe('the settle before words are handed over', () => {
   it('is TalkBack’s alone', () => {
     expect(settleMs('android')).toBe(TALKBACK_SETTLE_MS);
     expect(settleMs('ios')).toBe(0);
+  });
+});
+
+describe('a refusal’s words, said in full before focus moves on (sc-43907)', () => {
+  const summary = '3 fields need fixing, so nothing was sent.';
+  const longer = '3 campos precisam de correção, então nada foi enviado.';
+
+  it('wait for TalkBack to settle and then to say every word', () => {
+    expect(saidInFullMs('android', summary)).toBeGreaterThan(TALKBACK_SETTLE_MS + 2500);
+  });
+
+  it('wait longer as the words grow', () => {
+    expect(saidInFullMs('android', longer)).toBeGreaterThan(saidInFullMs('android', summary));
+  });
+
+  it('wait for TalkBack to say the keyboard is hidden when it closes with them', () => {
+    expect(saidInFullMs('android', summary, true)).toBe(
+      saidInFullMs('android', summary) + KEYBOARD_HIDDEN_SAID_MS,
+    );
+  });
+
+  it('leave iOS as it was', () => {
+    expect(saidInFullMs('ios', summary)).toBe(0);
+    expect(saidInFullMs('ios', summary, true)).toBe(0);
+  });
+});
+
+describe('a message on a frame that is not in front (sc-110091)', () => {
+  const reading = { os: 'android', interrupts: false, afterTyping: false };
+
+  it('takes back words still waiting as the frame goes behind, and forgets they were shown', () => {
+    expect(
+      howToReadOutOnFrame(false, 'Loading events…', 'Loading events…', reading, { before: null }),
+    ).toEqual({ shown: null, handOver: null, takeBack: true });
+  });
+
+  it('says nothing as its words change behind', () => {
+    expect(howToReadOutOnFrame(false, null, 'Events could not load', reading, null)).toEqual({
+      shown: null,
+      handOver: null,
+      takeBack: false,
+    });
+  });
+
+  it('says the words still showing as it comes back', () => {
+    expect(
+      howToReadOutOnFrame(true, null, 'Events could not load', reading, null).handOver,
+    ).toEqual({ words: 'Events could not load', queue: true, afterMs: TALKBACK_SETTLE_MS });
+  });
+
+  it('says nothing as it comes back with the words gone', () => {
+    expect(howToReadOutOnFrame(true, null, null, reading, null).handOver).toBeNull();
+  });
+
+  it('does not say again words said before it went behind', () => {
+    const behind = howToReadOutOnFrame(false, 'Saved.', 'Saved.', reading, null);
+
+    expect(behind.shown).toBe('Saved.');
+    expect(howToReadOutOnFrame(true, behind.shown, 'Saved.', reading, null).handOver).toBeNull();
+  });
+
+  it('reads words taken back as it went behind once it is in front again', () => {
+    const behind = howToReadOutOnFrame(false, 'Loading…', 'Loading…', reading, { before: null });
+
+    expect(howToReadOutOnFrame(true, behind.shown, 'Loading…', reading, null).handOver?.words).toBe(
+      'Loading…',
+    );
+  });
+});
+
+describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () => {
+  it('waits for words still being said', () => {
+    expect(talkBackWaitMs(1000, 2500)).toBe(1500);
+  });
+
+  it('says at once once they are said in full', () => {
+    expect(talkBackWaitMs(2500, 2500)).toBe(0);
+    expect(talkBackWaitMs(3000, 2500)).toBe(0);
+  });
+
+  it('counts the time words take to say by their length', () => {
+    expect(spokenMs('Now working in Casa Lumen.')).toBeGreaterThan(spokenMs('Saved.'));
+  });
+
+  it('says last words after a whole settle more on Android, at once on iOS', () => {
+    expect(lastSayMs('android')).toBe(TALKBACK_SETTLE_MS);
+    expect(lastSayMs('ios')).toBe(0);
+  });
+
+  it('hands last words over a settle after the rest', () => {
+    expect(handOverMs(TALKBACK_SETTLE_MS, true, 'android')).toBe(
+      TALKBACK_SETTLE_MS + lastSayMs('android'),
+    );
+    expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
+  });
+});
+
+describe('a button’s name while it sends, its words read out instead (sc-162335)', () => {
+  it('stays as it was on Android, so TalkBack has no new name to say', () => {
+    expect(sendingName('android', 'Add', 'Adding…')).toBe('Add');
+  });
+
+  it('becomes the sending words on iOS', () => {
+    expect(sendingName('ios', 'Add', 'Adding…')).toBe('Adding…');
+  });
+
+  it('is the name itself while nothing is sending', () => {
+    expect(sendingName('android', 'Add', undefined)).toBe('Add');
+    expect(sendingName('ios', 'Add', undefined)).toBe('Add');
+  });
+});
+
+describe('a button showing only the turning mark, as it goes busy (sc-170868)', () => {
+  it('says its words once', () => {
+    expect(turningSaid({ sent: false, turning: ['Checking…'] })).toBe('Checking…');
+  });
+
+  it('says them once however many buttons turn together', () => {
+    expect(turningSaid({ sent: false, turning: ['One moment…', 'One moment…'] })).toBe(
+      'One moment…',
+    );
+  });
+
+  it('says nothing when a button beside it says its sending words', () => {
+    expect(turningSaid({ sent: true, turning: ['One moment…'] })).toBeNull();
+  });
+
+  it('says nothing when no button turns', () => {
+    expect(turningSaid({ sent: true, turning: [] })).toBeNull();
+    expect(turningSaid({ sent: false, turning: [] })).toBeNull();
   });
 });

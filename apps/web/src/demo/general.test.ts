@@ -17,7 +17,6 @@ import {
   ownershipSteps,
   restoreDeadline,
   savedWords,
-  shownChoices,
   transferProblems,
   transferRefusal,
 } from './general.ts';
@@ -43,7 +42,9 @@ describe('General’s sample (sc-30063)', () => {
 
   it('asks the only owner to hand over first, and anybody else whether to leave', () => {
     expect(generalStart('leave', owner).ask).toBe('onlyOwner');
-    expect(generalStart('onlyOwner', member).ask).toBe('leave');
+    expect(generalStart('onlyOwner', owner).ask).toBe('onlyOwner');
+    expect(generalStart('onlyOwner', member)).toMatchObject({ ask: null, dialog: null });
+    expect(generalStart('onlyOwner', admin)).toMatchObject({ ask: null, dialog: null });
     expect(generalStart('leave', admin).ask).toBe('leave');
   });
 
@@ -81,7 +82,7 @@ describe('General’s sample (sc-30063)', () => {
       step: 'Edit details',
     });
     expect(cardWords(SAMPLE_DETAILS, null, 'Admin', 'twoFactor')).toMatchObject({
-      lock: 'Ire Events asks owners and admins to use two-factor. Until you turn it on, you can see these but not change them.',
+      lock: 'Ire Events asks its owners and admins to use two-factor. Until you turn it on, you can see these but not change them.',
       step: 'Turn on two-factor',
     });
     expect(changesThings('Admin', 'linking')).toBe(false);
@@ -118,10 +119,15 @@ describe('General’s sample (sc-30063)', () => {
       password: 'Enter your password.',
       code: 'Enter a code from your app, or a recovery code.',
     });
+    expect(transferProblems('Kemi', SAMPLE.password, null)).toEqual({});
+    expect(transferRefusal(SAMPLE.password, null)).toBe('codeAsked');
+    expect(transferRefusal('wrong', null)).toEqual({
+      password: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
+    });
     expect(transferRefusal('wrong', '000000')).toEqual({
       password: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
     });
-    expect(transferRefusal(SAMPLE.password, '000000').code).toBe(
+    expect((transferRefusal(SAMPLE.password, '000000') as { code?: string }).code).toBe(
       'That code did not work. Check your app and try again.',
     );
     expect(transferRefusal(SAMPLE.password, SAMPLE.recovery.toUpperCase())).toEqual({});
@@ -136,18 +142,13 @@ describe('General’s sample (sc-30063)', () => {
     expect(discardTitle(2)).toBe('Discard your changes?');
   });
 
-  it('counts what deleting takes, and dates the restore in Lagos time', () => {
+  it('counts what deleting takes, and dates the restore in London time', () => {
     expect(countsLine('en-US')).toBe('4 events, 512 guests and 8 members are deleted with it.');
     expect(restoreDeadline(new Date('2026-11-05T10:33:00Z'), 'en-US')).toBe(
-      'Saturday, Dec 5 at 11:33 AM WAT',
+      'Saturday, Dec 5 at 10:33 GMT',
     );
     expect(nameMatches('Ire Events')).toBe(true);
     expect(nameMatches('Ire events')).toBe(false);
-  });
-
-  it('finds a choice by any part of its name', () => {
-    expect(shownChoices('currency', 'naira').map((one) => one.code)).toEqual(['NGN']);
-    expect(shownChoices('locale', '').length).toBeGreaterThan(1);
   });
 
   it('links every state from the demo home', () => {

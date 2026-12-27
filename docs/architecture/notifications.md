@@ -41,8 +41,9 @@ nothing else can be scheduled, and scheduling an unregistered name throws.
   delivery, cancelled. A payment reminder answers false once the payment is made.
 - **`thread()`** names the bell item a type's messages share, or null for an item of its
   own. See [Threads](#threads).
-- **`collapseKey()`**: rows due together for one person on one channel that share a key go
-  out as one message, rendered from every payload at once.
+- **`collapseKey($payload)`**: rows due together for one person on one channel that share a key go
+  out as one message, rendered from every payload at once, and a push replaces the one shown
+  under the same key.
 - **`render()`** writes the message in the recipient's language.
 
 A type that answers an event action also replaces its `Notice::awaiting('sc-N')` entry in
@@ -97,6 +98,11 @@ between is handled as they are then.
   each with an optional `except`, the person who acted. The fan-out reads roles; each
   delivery then asks the member's grants again, as narrowed by sign-in rules, and cancels
   when they no longer hold it.
+- **Members as of a moment**: `Audience::membersJoinedBy` leaves out whoever joined after it,
+  so a change told to every member is not told to somebody who joined under it. A change of
+  sign-in rules goes this way (`SignInRulesNotice`, sc-18317): one row per save, fanned out
+  by the worker, never one email per member written inside the request. It is not urgent,
+  so a code queued behind a million of them still goes first.
 - **Guests**: `Audience::guests($eventId, $conditions)` is accepted and stored. sc-3942
   adds its resolver with All guests and Choose guests, and sc-3957 adds the conditions to
   it; until sc-3942 merges such a row is recorded Failed.
@@ -107,9 +113,32 @@ between is handled as they are then.
   still asks again when the row goes. So somebody who joins mid-window hears nothing from
   before they joined, and every change costs about a dozen statements per member before
   the request returns. The in-app items are still one row per change, resolved when sent.
+- **One person** (`Audience::person`) is the other exception: every account and security
+  email (`AccountMail`, sc-4332) goes to the address it was written to when it was queued.
+  `UserMailer::send` writes the scheduled row and its one email delivery together, in the
+  caller's transaction, with the subject and body already in the person's language, so the
+  organisation deletion email still reaches every member after the organisation has gone.
+  The scheduler refuses a send with no transaction open: the change it tells of is written
+  in the same one, so a queue write that fails takes the change back with it. Each type is
+  urgent and cannot be switched off. A code's delivery carries the code's expiry as
+  `send_by`: past it, it is recorded Failed with `code expired`, and a newer code to the
+  same address records the older pending one Superseded. Its scheduled row's payload, which
+  holds the code or the link's token, is emptied once its delivery is over, sent or not.
+  The idempotency key's source is the code's issue for a code, so the same code queued
+  twice sends once and a resend is a new send. The sign-up's "you already have an account"
+  email is queued on every sign-up for a taken address, superseding like a code, and the
+  worker records it Cancelled when one went to the address in the last hour, so a taken
+  address costs the request exactly what a fresh one does. An account email can be due
+  later instead (`MailTiming`): its row and delivery are written due at that moment under
+  the caller's cancellation key, one row per person, with a `send_by` past which it is
+  recorded too late, and `UserMailer::cancel` takes back every one still waiting. To
+  schedule under the key again, the caller cancels it first. A trial's ending-soon email
+  goes this way (sc-147457).
 - **Channels** come from `ChannelSelector`, the one place that applies a member's
   preferences (sc-3980's store; epic 36's product defaults until then). In-app always goes;
-  push only rides along with another channel and is never the only way somebody hears.
+  push only rides along with another channel and is never the only way somebody hears,
+  except for a type that offers push alone: what it says is told nowhere else, so missing it
+  loses nothing. The run-of-show card (sc-66580) is the one such type.
 
 ## The worker
 
@@ -122,6 +151,8 @@ between is handled as they are then.
 - **A cancel wins over a fan-out in progress.** Each chunk locks its scheduled row and is
   written only while that row is still pending; a cancel locks the row before it deletes
   the pending deliveries, so it either stops the chunk or removes what it wrote.
+  A chunk for an event locks the event before its row, the order the staffing erasure takes
+  them in, so the two never deadlock (sc-210734).
 - **A large send goes out as one row per recipient**, never as one provider call for many.
   The fan-out writes deliveries in chunks of 250 and claims again between chunks, so an
   urgent row is never stuck behind a 1,500-guest send.
@@ -175,7 +206,10 @@ one sender, `PushSender`, and two providers behind `PushServiceInterface`:
   way a session ends), and with the account, by the foreign key. A session that runs out
   unused is never sent to. Expo's receipts are not polled: no story runs its own sweep.
 - **Collapse**: `collapseKey()` is the Web Push `Topic` (hashed to its 32 characters) and
-  Expo's `collapseId`, `threadId` and `tag`.
+  Expo's `collapseId`, `threadId` and `tag`. iOS takes 64 bytes of it.
+- **Silent** (`RenderedNotification::$silent`): the app alone, passive on iOS and on the app's
+  `run_of_show` Android channel, which makes no sound and no pop-up. The run-of-show card
+  (sc-66580), which the app also writes itself under the same key, so either replaces the other.
 - **One attempt** sends to every live device. It succeeds if any took it, and fails to be
   retried only when none did; a member with no live device is **Failed** at once, as email
   is with no address.
@@ -191,6 +225,21 @@ the unread item away, and the member's clients are told `{removedId, unreadCount
 read, the item stays as it was, and the next send starts a new one. `thread_from` is the
 point the item began, for a type that renders everything since. A push on a thread goes
 only while the member's item is there, and carries it.
+
+## The bell's count
+
+Every unread count the API hands a bell, live or in an answer, comes from `UnreadCounter`
+with an `unreadVersion` (sc-21805): a number from the `notification_unread_versions`
+sequence, drawn under the member's advisory lock just before the count is read. So a count
+worked out later has the higher version and saw every write the earlier one did. The hub
+may deliver two events in the other order, so a bell keeps the highest version it has seen
+(`feedCounted` in `@soirely/domain`, `setUnread` in the app) and sets an older count aside;
+the rest of a late event (a row arriving, rising or going) still applies. A count the member
+moves here, by reading an item, keeps the version it had, and the item waits in the feed's
+`reading` until the server answers: every count taken meanwhile leaves it out, since a count
+worked out before the read landed still has it unread. The read's answer, or its live echo,
+settles it; one older than the count held means that count already left the item out, so it
+goes back in.
 
 Event changes (sc-13214, `Domain\Messaging\EventChanges`) are the first: one thread per
 event, `event-changes:{eventId}`. `EventChangeRecorder` writes each change told to members
@@ -227,6 +276,140 @@ pause or a delete, not a retry's backoff, not a claim in progress.
 - **Failing**: more than 5% of the last hour's sends ended Failed, in an hour of at least 20.
 
 The local stack runs no scheduler, so run it by hand there. sc-1612 routes the lines.
+
+`app:mail:check-rates` does the same for email over 24 hours: a `critical` line when hard
+bounces exceed 2% or complaints 0.08% of the emails sent, both from the provider's reports.
+The prod crontab runs it hourly, at a quarter past.
+
+## The mail provider's webhook
+
+`POST /api/webhooks/mail` takes the provider's reports (sc-4332). Postmark signs nothing, so
+the request needs the basic-auth credentials in `MAIL_WEBHOOK_SECRET` (`user:password`) and
+a client address inside `MAIL_WEBHOOK_ALLOWED_RANGES` (CIDRs, commas); either unset refuses
+every report with a 401. The email carries its delivery id as Postmark metadata (a
+`MetadataHeader`, which the Postmark transport sends as `Metadata.delivery` and Postmark
+returns the same way), and goes on one of three message streams, Account, Notifications or
+Guests (`MailStream`, sc-557, `docs/ops/mail-credentials.md`). Delivered, Bounced (hard bounces only) and
+Complained go on the delivery's `provider_report`, whose status stays Sent, and a milder
+report never replaces a worse one. A hard bounce or a complaint adds the address to
+`email_suppressions`: from then on a non-security email to it is recorded Cancelled with
+`address suppressed` and never handed to the provider, while security mail (codes,
+recovery, new device, two-factor) still goes. The list keeps no address, only its keyed
+hash (`EmailAddressHash`: HMAC-SHA256 of the address lowercased and trimmed, under
+`GUEST_COMPLAINT_KEY`, sc-93044, sc-93364). That key is never rotated, because a new value
+un-stops every address on the list and nothing holds the addresses to hash again; a new
+`APP_SECRET` leaves the list as it was. Locally, POST
+Postmark's JSON with the stack's credentials to stand in for the provider.
+
+## How long an account email is kept
+
+The stored copy of an account or security email is its scheduled row, which holds the words and,
+for an `AccountMail`, the address, and the delivery beneath it. Every type in the Account & security
+category is covered, so the sign-in rule and support override notices are too (sc-207391). `app:erase-account-mail` deletes both, every
+night, 28 days after the send ended: sent, failed, cancelled, superseded or too late (sc-207053,
+UK GDPR Art. 5(1)(e)). That is two days inside the 30-day limit, so one failed night still leaves
+a run in time. The count is from `finished_at`, which a provider's report never moves, and one
+still waiting or being retried is kept. A report that arrives after the erasure finds no delivery
+and writes none; the address's suppression is still recorded. An invitation's copies go with the
+invitation if that is sooner (`docs/architecture/database.md`).
+
+A caller that must send something once, ever, cannot rely on the idempotency key past those 28
+days: it keeps its own mark, as `Contract::renewalRemindedAt` does.
+
+Guests' messages are not covered: they stay with their event.
+
+## What a notice to a member keeps
+
+A notice's scheduled row outlives its send, because enquiry cleanup finds bell items by its
+consultation id and payment reminders find what was sent by its key. `app:erase-member-notices`
+takes the personal part out every night, on the same 28 days and the same clock (sc-207391):
+
+- **Names.** A type whose payload holds a person's name implements `NamesPeopleInterface` and lists
+  the keys; they are removed and the rest stays. A new notice that stores a name must do the same.
+  Better, store the id and read the name when it goes. A consultation notice loses the id of who
+  acted with the name (sc-210718); list an id after the name it finds.
+- **Delivery records.** A type implementing `ForgetsRecipientsInterface` (billing status and usage
+  warnings) loses its deliveries and keeps its scheduled row. What stops a second warning is
+  `usage_warnings` and the subscription's status, not the deliveries. A payment reminder does read
+  its own deliveries, so it must never implement it.
+
+A bell item has no foreign key to its delivery, and stays for the bell's 90 days.
+
+## What a text to an event's staff keeps
+
+A worker's number is on the delivery, never in a link text's audience, and it leaves the stored
+copy when the staff list lets it go (sc-207430). `StaffTextEraser` owns the rule:
+
+- **Taken off the roster**: at once, in the removal's own transaction, from every text at that
+  event. Waiting ones are cancelled.
+- **Still on it**: 30 days after the event finishes, with the staff list's own purge or before it.
+  An event never published keeps them until it is permanently deleted.
+- **The text telling them they were taken off** is the one exception. Only its own records hold the
+  number, until it is sent, fails, is cancelled or reaches nobody, and never past 48 hours. Both
+  the send and the sweep stop 15 minutes short of that (`ShiftNotices::REMOVAL_KEPT_FOR`), so a
+  missed run still leaves one in time. One queued before the rule has no stored limit, so the worker
+  counts it from when it was queued (`LapsesAfterQueuedInterface`). It stores no name, and no number
+  that stopped texts.
+
+`app:erase-staff-texts` runs every five minutes for what those miss, and clears what was stored
+before the rule. An SMS to staff whose delivery has lost its address is cancelled, not sent to the
+number the roster may still hold. A new type of text to staff must be added to
+`StaffTextEraser::TYPES`, and `StaffTextErasureTest` fails until it is.
+
+A cue text and its correction lose the person's name with the member notices, on the same 28 days
+(`NamesPeopleInterface`). `CueTextRun` clears their numbers.
+
+With the history gone, the next text to that number carries its opt-out line again.
+
+## Whose account a staffing notice links to
+
+An account id identifies a worker once their name has gone, so the staffing erasure clears it too
+(sc-210718, `docs/architecture/database.md`, **Erased staffing**). `StaffNoticeLinkEraser` owns the
+rule, and finds the rows by the event, since a removed worker has no roster entry:
+
+- **Can't make this shift** loses `payload.accountId`, `audience.except` and any name left.
+- **You were taken off** loses `audience.conditions.account`.
+- **Every push to staff** has its delivery's `recipient_id`, the worker's account, replaced by the
+  delivery's own id. A text's recipient is the roster entry, which the erasure deletes.
+
+What is still to go is cancelled. The worker checks the event under a lock before it writes a
+delivery to staff, so one resolved before the erasure is not written back after it. A new notice to
+staff is covered by its `staff` audience; one that stores a worker's account anywhere else must join
+`StaffNoticeLinkEraser`, its `LEFT_TO_ERASE` included.
+
+`app:erase-staff-notice-links` runs every night for events whose staffing was erased before this,
+and a restore runs it before the API serves.
+
+## A WhatsApp sender with no number
+
+Meta leaves the number out for some people with a username and sends a WhatsApp ID (sc-206510).
+`WhatsAppIdentities` turns the ID into a number, from one kind of evidence only: a signed sent,
+delivered or read receipt for a message to a guest, whose `recipient_id` is the number it went to.
+From there the message is handled as if the number had come with it.
+
+- A receipt that contradicts the link replaces it only when its message was sent later than the one
+  that verified the link. Meta's `system` notice of a changed ID retires the old link at once, and
+  the new one waits for a receipt of a message sent after the change.
+- An answer button also has to have reached that ID: a message sent before the number changed hands
+  answers for nobody.
+- A STOP with no link is kept as a keyed hash and answered once (`UnmatchedStopAnswerer`). The first
+  receipt to name the number applies it, dated when it was sent, so what the guest agreed to since
+  then stands.
+
+A cue owner is often on no guest list (sc-206843), so the receipts on their cue texts teach an ID
+too, kept apart from the guests' in `cue_text_whatsapp_ids` by `CueWhatsAppIds`. Such an ID can only
+stop messages: it applies the same STOP as one that came with the number, and never reaches a
+conversation or an answer. It is held per sign-up and goes with the sign-up's number, so a receipt
+for an old text links nothing. A receipt on the verification code teaches nothing.
+The newer message wins across both tables: a guest receipt is refused while a cue link verified as late
+or later gives the ID or the number to someone else.
+
+Stopping cue texts erases the link that matched the STOP, and Meta can send the same STOP again. So
+each numberless STOP is acted on once, by a keyed hash of its message (`whatsapp_handled_stops`).
+
+Another scope that messages numbers outside the guest lists implements `NumberWhatsAppIdsInterface`.
+
+Which numbers share IDs is configuration: `docs/ops/whatsapp-portfolios.md`.
 
 ## Deleted events
 

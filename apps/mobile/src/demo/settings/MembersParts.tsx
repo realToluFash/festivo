@@ -1,23 +1,29 @@
-import type { Ref } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { type Ref, useRef } from 'react';
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Text } from '../../components/Text.tsx';
+import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { Text, TitleCap } from '../../components/Text.tsx';
+import { PAGE_TITLE } from '../../components/topTitle.ts';
+import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   type CardStep,
-  DEADLINES,
   type Filter,
   FILTERS,
   type MembersCard,
   type MembersSay,
+  type More,
+  MORE_WORDS,
   ORGANISATION,
+  PEOPLE_PAGE,
   type Person,
   personLine,
   tagOf,
+  waitingFoot,
   waitingLine,
 } from './MembersSample.ts';
-import { Avatar } from './parts.tsx';
+import { Avatar } from '../../components/SettingsParts.tsx';
 import {
   CardSays,
   Faces,
@@ -26,15 +32,18 @@ import {
   OnCard,
   Row,
   RowList,
+  RowShapes,
   Section,
+  SectionFailed,
   SummaryCard,
   TextAction,
-} from './Summary.tsx';
+} from '../../components/Summary.tsx';
 
 export const FROM_THE_WEB = 'To invite somebody, use Soirely on the web.';
 
 const STEP_IDS: Record<CardStep, string> = {
   answer: 'members.answer',
+  answerRecovery: 'members.recovery.answer',
   seePerson: 'members.awaiting.see',
   seeFormer: 'members.awaiting.former',
   becomeOwner: 'ownerClaim.become',
@@ -46,19 +55,25 @@ export function MembersCardView({
   card,
   compact,
   wide,
+  saysRef,
+  toldAtMount = false,
   stepRef,
   onStep,
 }: {
   card: MembersCard;
   compact: boolean;
   wide: boolean;
+  /** Said as it mounts too: on a phone the card comes back with a removal's words already on it. */
+  toldAtMount?: boolean;
   stepRef: Ref<ViewInstance>;
+  /** The card's words where the focus lands: the sentence, or the sentence and its line as one. */
+  saysRef?: (view: ScreenReaderTarget | null) => void;
   onStep: (step: CardStep) => void;
 }) {
   const step = card.step;
 
   useReadOut(card.readsOut ? [card.says, card.line].filter(Boolean).join('. ') : null, {
-    quietAtMount: true,
+    quietAtMount: !toldAtMount,
   });
 
   return (
@@ -77,8 +92,23 @@ export function MembersCardView({
       }
       testID="members.card"
     >
-      <CardSays text={card.says} size={compact ? 20 : 24} heading />
-      {card.line != null && <OnCard text={card.line} />}
+      {card.takesFocus ? (
+        <View
+          ref={saysRef}
+          style={{ gap: compact ? 9 : tokens.spaceLg }}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={[card.says, card.line].filter(Boolean).join(' ')}
+        >
+          <CardSays text={card.says} size={compact ? 20 : 24} accessible={false} />
+          {card.line != null && <OnCard text={card.line} accessible={false} />}
+        </View>
+      ) : (
+        <>
+          <CardSays ref={saysRef} text={card.says} size={compact ? 20 : 24} heading />
+          {card.line != null && <OnCard text={card.line} />}
+        </>
+      )}
       {card.faces.length > 0 && (
         <Faces
           faces={card.faces.map(({ initials, tone }) => ({ initials, tone }))}
@@ -89,39 +119,46 @@ export function MembersCardView({
   );
 }
 
-/** Who asked to join, shown only to those who manage members; the row opens the request. */
+/** Who asked to join, oldest first, shown only to those who manage members; a row opens its request. */
 export function Waiting({
-  person,
+  waiting,
   dense,
   say,
   onOpen,
-  rowRef,
 }: {
-  person: Person;
+  waiting: readonly Person[];
   dense: boolean;
   say: MembersSay;
-  onOpen: () => void;
-  rowRef: Ref<ViewInstance>;
+  /** The row pressed, so the request gives the focus back to it. */
+  onOpen: (id: string, row: ViewInstance | null) => void;
 }) {
+  const rows = useRef<Record<string, ViewInstance | null>>({});
   const side = dense ? 36 : 40;
+  const gutter = dense ? 10 : 0;
+  const items: ListItem[] = waiting.map((person, index) => ({
+    key: person.id,
+    inset: side + tokens.spaceLg,
+    row: (
+      <Row
+        ref={(view) => {
+          rows.current[person.id] = view;
+        }}
+        title={person.name}
+        line={waitingLine(person, say)}
+        lead={<Avatar initials={person.initials} side={side} tone={person.tone} />}
+        tag={tagOf(person)}
+        opens
+        gutter={gutter}
+        onPress={() => onOpen(person.id, rows.current[person.id] ?? null)}
+        testID={index === 0 ? 'members.approve' : `members.approve.${person.initials}`}
+      />
+    ),
+  }));
 
   return (
-    <Section
-      title="Waiting"
-      foot={`Removed on ${say.deadline(DEADLINES.lucia)} if nobody answers.`}
-    >
+    <Section title="Waiting" foot={waitingFoot(waiting, say)}>
       <View style={dense && styles.bleed}>
-        <Row
-          ref={rowRef}
-          title={person.name}
-          line={waitingLine(person, say)}
-          lead={<Avatar initials={person.initials} side={side} tone={person.tone} />}
-          tag={tagOf(person)}
-          opens
-          gutter={dense ? 10 : 0}
-          onPress={onOpen}
-          testID="members.approve"
-        />
+        <RowList items={items} gutter={gutter} />
       </View>
     </Section>
   );
@@ -148,8 +185,11 @@ export function People({
   open,
   dense,
   manages,
+  pages,
+  more,
   onFilter,
   onOpen,
+  onTryAgain,
 }: {
   listed: readonly Person[];
   counts: Record<Filter, number>;
@@ -158,13 +198,21 @@ export function People({
   open: string | null;
   dense: boolean;
   manages: boolean;
+  /** Pages of People shown so far; the next comes as the list's end nears. */
+  pages: number;
+  more: More;
   onFilter: (filter: Filter) => void;
   onOpen: (id: string) => void;
+  onTryAgain: () => void;
 }) {
   const side = dense ? 36 : 40;
   const gutter = dense ? 10 : 0;
-  const items: ListItem[] = listed.map((person) => {
+  const drawn = Math.min(listed.length, pages * PEOPLE_PAGE);
+  const seen = new Map<string, number>();
+  const items: ListItem[] = listed.slice(0, drawn).map((person) => {
     const selected = person.id === open;
+    const twin = (seen.get(person.initials) ?? 0) + 1;
+    seen.set(person.initials, twin);
 
     return {
       key: person.id,
@@ -180,7 +228,9 @@ export function People({
           selected={selected}
           gutter={gutter}
           onPress={person.status === 'former' ? undefined : () => onOpen(person.id)}
-          testID={`members.row.${person.initials}`}
+          testID={
+            twin === 1 ? `members.row.${person.initials}` : `members.row.${person.initials}.${twin}`
+          }
         />
       ),
     };
@@ -209,6 +259,19 @@ export function People({
       ) : (
         <View style={dense && styles.bleed}>
           <RowList items={items} gutter={gutter} />
+          {drawn < listed.length &&
+            (more === 'failed' ? (
+              <SectionFailed
+                title={MORE_WORDS.failed}
+                line={MORE_WORDS.failedLine}
+                onRetry={onTryAgain}
+                testID="members.more.retry"
+              />
+            ) : more === 'loading' ? (
+              <View style={styles.more} testID="members.more.loading">
+                <RowShapes count={2} words={MORE_WORDS.loading} />
+              </View>
+            ) : null)}
         </View>
       )}
     </Section>
@@ -237,12 +300,17 @@ function Empty({ filter, onShowEveryone }: { filter: Filter; onShowEveryone: () 
 
 /** Nobody opens by themselves on its side: the pane says what to do. */
 export function NobodyPicked() {
+  const { fontScale } = useWindowDimensions();
+
+  // The product's frame caps the pane beside the column too, so it draws no larger than the page title (sc-67338).
   return (
-    <View style={styles.nobody}>
-      <Text size={15} weight="medium" style={[styles.secondary, styles.centred]}>
-        Choose somebody in the list to see them here.
-      </Text>
-    </View>
+    <TitleCap.Provider value={titleSize(PAGE_TITLE, fontScale)}>
+      <View style={styles.nobody}>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.centred]}>
+          Choose somebody in the list to see them here.
+        </Text>
+      </View>
+    </TitleCap.Provider>
   );
 }
 
@@ -250,6 +318,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   centred: { textAlign: 'center' },
   bleed: { marginHorizontal: -10 },
+  more: { paddingTop: tokens.spaceSm },
   empty: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   nobody: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space5xl },
 });

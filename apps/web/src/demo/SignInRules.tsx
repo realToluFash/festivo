@@ -1,11 +1,16 @@
+import { DemoBell } from './DemoBell.tsx';
+import { DemoOffline } from './DemoOffline.tsx';
 import { formattingLocale } from '@soirely/domain';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { useLater } from '../useLater.ts';
 
-import { Glyph } from './Glyph.tsx';
+import { Glyph } from '../components/Glyph.tsx';
+import { RuleMark, RulesBones } from '../components/SignInRulesParts.tsx';
 import type { Load } from './members.ts';
-import { heldStepPath } from './security.ts';
+import { type HeldStep, heldStepPath } from './security.ts';
 import type { Viewer } from './settings.ts';
+import { SsoRuleRow } from './SingleSignOnParts.tsx';
 import {
   Ask,
   Card,
@@ -20,15 +25,15 @@ import {
   Tag,
   TextAction,
   TitleRow,
-} from './SettingsParts.tsx';
+} from '../components/SettingsParts.tsx';
 import {
   type ChangeRow,
   EDIT_TITLES,
   EMAIL_NOTE,
   type Edit,
+  SAVE_FAILED,
   LIMIT_INTRO,
   MARK_WORD,
-  type Mark,
   REFUSALS,
   type RuleRow,
   type RulesPage,
@@ -48,10 +53,10 @@ import {
   staysLine,
   whereYouStand,
 } from './signInRules.ts';
-import type { Tell } from './TodayParts.tsx';
-import './signInRules.css';
+import type { Tell } from '../components/SettingsParts.tsx';
 
 const RETRY_MS = 1200;
+const SEND_MS = 900;
 
 function wallClock(at: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
@@ -70,12 +75,21 @@ export function SignInRules({
   tell: Tell;
 }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const locale = useMemo(() => formattingLocale('en', navigator.language), []);
   const [now] = useState(() => wallClock(new Date()));
-  const [start] = useState(() => signInRulesStart(state, viewer.name, now));
+  const [start] = useState(() =>
+    signInRulesStart(
+      state,
+      viewer.name,
+      now,
+      params.get('plan') === 'free' ? 'free' : 'enterprise',
+    ),
+  );
   const [load, setLoad] = useState<Load | 'retrying'>(start.load);
   const [page, setPage] = useState(start.page);
   const [edit, setEdit] = useState<Edit | null>(start.edit);
+  const later = useLater();
   const thisYear = Number(now.slice(0, 4));
 
   useEffect(() => {
@@ -88,7 +102,8 @@ export function SignInRules({
   if (load !== 'loaded')
     return (
       <Page>
-        <TitleRow title="Sign-in rules" tell={tell} />
+        <DemoOffline />
+        <TitleRow title="Sign-in rules" bell={<DemoBell tell={tell} />} />
         {load === 'failed' ? <Failed onRetry={() => setLoad('retrying')} /> : <Loading />}
       </Page>
     );
@@ -99,10 +114,15 @@ export function SignInRules({
   const card = rulesCard(rows, role, hold);
   const changedFootLine = changedFoot(hold);
   const standFootLine = standFoot(page);
-  const toSecurity = (step: string | null) => {
+  const toSecurity = (step: HeldStep | null) => {
     if (step != null) void navigate(heldStepPath(step, viewer));
   };
   const save = (next: Edit) => {
+    if (next.saving === true) return;
+    setEdit({ ...next, saving: true, failed: false });
+    later(SEND_MS, () => saved(next));
+  };
+  const saved = (next: Edit) => {
     const after = { ...page, ...applied(next.key, next.picked, page) };
     const moved = changesBetween(page, after, wallClock(new Date()), viewer.name);
 
@@ -112,11 +132,14 @@ export function SignInRules({
 
   return (
     <Page>
-      <TitleRow title="Sign-in rules" tell={tell} />
+      <DemoOffline />
+      <TitleRow title="Sign-in rules" bell={<DemoBell tell={tell} />} />
       <Card>
         <Says>{card.says}</Says>
         <OnCard>{card.line}</OnCard>
-        {card.step != null && <CardStep label={card.step} onClick={() => toSecurity(card.step)} />}
+        {card.step != null && (
+          <CardStep label={card.step.label} onClick={() => toSecurity(card.step)} />
+        )}
       </Card>
       <section className="desk-block">
         <Head title="Where you stand" />
@@ -145,6 +168,10 @@ export function SignInRules({
         {standFootLine != null && <p className="desk-foot">{standFootLine}</p>}
       </section>
       <section className="desk-block">
+        <Head title="Single sign-on" />
+        <SsoRuleRow standing={page.sso} viewer={viewer} />
+      </section>
+      <section className="desk-block">
         <Head title="What changed" />
         <Changes changes={changeRows(page.changes, page.seen, locale, thisYear)} />
         {changedFootLine != null && <p className="desk-foot">{changedFootLine}</p>}
@@ -153,6 +180,7 @@ export function SignInRules({
         <EditDialog
           edit={edit}
           page={page}
+          locale={locale}
           onStep={toSecurity}
           onEdit={setEdit}
           onClose={() => setEdit(null)}
@@ -177,21 +205,11 @@ function RuleWords({ rule }: { rule: RuleRow }) {
     <>
       <RuleMark mark={rule.mark} />
       <span className="desk-unseen">{MARK_WORD[rule.mark]} </span>
-      <RowWords title={rule.title} lines={[rule.line]} />
+      <RowWords
+        title={rule.title}
+        lines={[rule.line, rule.more, rule.exempt].filter((line) => line != null)}
+      />
     </>
-  );
-}
-
-/** Met is the green tick, needs you the amber half disc, and doesn't apply a grey disc with a bar. */
-function RuleMark({ mark }: { mark: Mark }) {
-  return (
-    <span
-      className={`signin-mark is-${mark === 'notApplicable' ? 'not-applicable' : mark}`}
-      aria-hidden="true"
-    >
-      {mark === 'met' && <Glyph name="tick" size={13} weight={3.2} />}
-      {mark === 'notApplicable' && <span />}
-    </span>
   );
 }
 
@@ -227,6 +245,7 @@ function Changes({ changes }: { changes: readonly ChangeRow[] }) {
 function EditDialog({
   edit,
   page,
+  locale,
   onStep,
   onEdit,
   onClose,
@@ -234,7 +253,8 @@ function EditDialog({
 }: {
   edit: Edit;
   page: RulesPage;
-  onStep: (step: string) => void;
+  locale: string;
+  onStep: (step: HeldStep) => void;
   onEdit: (edit: Edit) => void;
   onClose: () => void;
   onSave: (edit: Edit) => void;
@@ -248,10 +268,15 @@ function EditDialog({
     <>
       <Dialog
         title={EDIT_TITLES[edit.key]}
-        verb="Save"
+        verb={edit.saving === true ? 'Saving…' : 'Save'}
         on={changed && refusal == null}
+        locked={edit.saving === true}
         first={none}
-        onDismiss={() => (changed ? onEdit({ ...edit, ask: true }) : onClose())}
+        onDismiss={() => {
+          if (edit.saving === true) return;
+          if (changed) onEdit({ ...edit, ask: true });
+          else onClose();
+        }}
         onConfirm={() => onSave(edit)}
       >
         {edit.key === 'limit' && <Note>{LIMIT_INTRO}</Note>}
@@ -260,18 +285,23 @@ function EditDialog({
           hideLegend
           choices={choicesOf(edit.key, page)}
           picked={edit.picked}
-          onPick={(picked) => onEdit({ ...edit, picked })}
+          onPick={(picked) => onEdit({ ...edit, picked, failed: false })}
         />
-        {refused == null ? (
+        {refused == null && edit.failed === true ? (
+          <div className="signin-refusal" role="alert">
+            <Glyph name="alert" size={20} weight={2.2} />
+            <div className="desk-after">
+              <p className="desk-line">{SAVE_FAILED}</p>
+            </div>
+          </div>
+        ) : refused == null ? (
           <div className="desk-after">
             <Head title="What happens when you save" level={3} />
-            {effectsOf(page, applied(edit.key, edit.picked, page), page.passwordOnly).map(
-              (line) => (
-                <p key={line} className="desk-line">
-                  {line}
-                </p>
-              ),
-            )}
+            {effectsOf(page, applied(edit.key, edit.picked, page), locale).map((line) => (
+              <p key={line} className="desk-line">
+                {line}
+              </p>
+            ))}
             {changed && <p className="desk-foot">{EMAIL_NOTE}</p>}
           </div>
         ) : (
@@ -280,7 +310,7 @@ function EditDialog({
             <div className="desk-after">
               <p className="desk-empty-title">{refused.title}</p>
               <p className="desk-line">{refused.line}</p>
-              <TextAction label={refused.step} onClick={() => onStep(refused.step)} />
+              <TextAction label={refused.step.label} onClick={() => onStep(refused.step)} />
             </div>
           </div>
         )}
@@ -300,23 +330,7 @@ function EditDialog({
 }
 
 function Loading() {
-  return (
-    <div className="desk-loading" role="status" aria-label="Loading the sign-in rules…">
-      <span className="desk-unseen">Loading the sign-in rules…</span>
-      <span className="desk-sunk is-card" aria-hidden="true" />
-      <ul className="desk-rows signin-rows" aria-hidden="true">
-        {[1, 2, 3].map((bar) => (
-          <li key={bar} className="desk-row is-bones">
-            <span className="desk-sunk signin-mark" />
-            <span className="desk-row-words">
-              <span className={`desk-sunk is-title b${bar}`} />
-              <span className={`desk-sunk is-line b${bar}`} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  return <RulesBones words="Loading the sign-in rules…" />;
 }
 
 function Failed({ onRetry }: { onRetry: () => void }) {

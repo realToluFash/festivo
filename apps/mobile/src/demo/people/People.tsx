@@ -1,18 +1,22 @@
+import { formattingLocale } from '@soirely/domain';
+import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type Ref, useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../../components/Glyph.tsx';
-import { useShell } from '../settings/Frame.tsx';
+import { doorStartOf, type DoorStart } from '../doorCode/DoorCodeModel.ts';
+import { DoorCodes } from '../doorCode/DoorCodes.tsx';
 import { useLoad } from '../settings/MembersLoading.tsx';
-import { FailedBlock, Line, Row, RowList, SectionHead } from '../settings/Summary.tsx';
 import { AddScreen } from './PeopleAdd.tsx';
-import { PeopleLoading, PeoplePage } from './PeopleFrame.tsx';
+import { PeoplePage } from './PeopleFrame.tsx';
 import { Face, RoleSheet } from './PeopleRole.tsx';
+import { TagLineCheck, WholeWordsTag } from './PeopleTag.tsx';
 import {
   ADD_PROMPT,
   addedToast,
@@ -20,24 +24,29 @@ import {
   EMPTY_TITLE,
   FAILED_LINE,
   FAILED_TITLE,
+  ireWorld,
   listed,
+  LOADING_WORDS,
   manages,
   ON_EVENT,
   type OnEvent,
   opens,
-  OUTSIDE_TAG,
+  outsideTag,
   type PeopleStart,
   peopleStart,
   peopleStateOf,
   READ_ONLY,
   removedToast,
   rowLine,
-  sampleMembers,
+  seenBy,
   seesEveryEvent,
   withAdded,
   without,
+  withOutside,
   withRole,
 } from './PeopleSample.ts';
+import { AddBox, PeopleLoading } from '../../components/PeopleParts.tsx';
+import { FailedBlock, Line, Row, RowList, SectionHead } from '../../components/Summary.tsx';
 
 const LIT_MS = 2000;
 const ROW_INSET = 40 + tokens.spaceLg;
@@ -48,25 +57,52 @@ interface Opened {
   visit: number;
 }
 
-/** People on an event in A, one list with the role in a sheet, on sample data. */
-export function PeopleSection() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+export type PeopleParams = {
+  state?: string;
+  code?: string;
+  show?: string;
+  hold?: string;
+};
+
+/** People on an event in A, one list with the role in a sheet, on sample data; `params` in place of the route's, as the event page's own query is not People's. */
+export function PeopleSection({ params }: { params?: PeopleParams }) {
+  const route = useLocalSearchParams<PeopleParams>();
+  const { state, code, show, hold } = params ?? route;
+  const shown = show ?? hold;
+  const door = useMemo(() => doorStartOf(state, code, shown), [state, code, shown]);
   const name = peopleStateOf(state);
 
-  return <PeopleScreen key={name} start={peopleStart(name)} />;
+  if (door != null)
+    return <PeopleScreen key={`${state}·${code}·${shown}`} start={door.people} door={door} />;
+
+  return <PeopleScreen key={name} start={peopleStart(name)} door={null} />;
 }
 
-function PeopleScreen({ start }: { start: PeopleStart }) {
-  const { layout } = useShell();
+function openedAtStart(start: PeopleStart): Opened | null {
+  const person = start.onEvent.find((one) => one.id === start.opened?.id);
+
+  return person == null ? null : { person, open: true, visit: 1 };
+}
+
+function PeopleScreen({ start, door }: { start: PeopleStart; door: DoorStart | null }) {
   const { load, retry } = useLoad(start.load);
+  const { fontScale } = useWindowDimensions();
+  const tagWhole = atAccessibilitySizes(fontScale);
+  const [tagBreaks, setTagBreaks] = useState<Readonly<Record<string, boolean>>>({});
   const viewer = start.viewer;
-  const [members] = useState(sampleMembers);
+  const [world] = useState(() => start.world ?? ireWorld());
+  const members = world.members;
+  const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const [onEvent, setOnEvent] = useState<OnEvent[]>(start.onEvent);
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const [adding, setAdding] = useState({ open: false, visit: 0 });
-  const [lit, setLit] = useState<{ id: string; held: boolean } | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(() => openedAtStart(start));
+  const [adding, setAdding] = useState(() =>
+    start.adding === true ? { open: true, visit: 1 } : { open: false, visit: 0 },
+  );
+  const [lit, setLit] = useState<{ id: string; held: boolean } | null>(() =>
+    start.opened == null ? null : { id: start.opened.id, held: true },
+  );
   const [litFade] = useState(() => new Animated.Value(1));
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(start.toast ?? null);
   const addBox = useRef<ViewInstance>(null);
   const rows = useRef(new Map<string, ViewInstance>());
   const focusBack = useRef<ScreenReaderTarget | null>(null);
@@ -115,13 +151,13 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
   }
 
   const back = {
-    label: layout === 'phone' ? 'More' : 'Overview',
+    label: 'Overview',
     onPress: () => (router.canGoBack() ? router.back() : router.replace('/demo')),
   };
 
   if (load !== 'loaded')
     return (
-      <PeoplePage back={back}>
+      <PeoplePage back={back} event={world.event}>
         {load === 'failed' ? (
           <FailedBlock
             title={FAILED_TITLE}
@@ -130,20 +166,33 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
             testID="people.retry"
           />
         ) : (
-          <PeopleLoading />
+          <PeopleLoading words={LOADING_WORDS} />
         )}
       </PeoplePage>
     );
 
-  const shown = listed(onEvent);
+  const shown = listed(seenBy(onEvent, canChange));
 
   return (
     <>
       <PeoplePage
         back={back}
+        event={world.event}
         toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       >
-        {canChange && <AddBox ref={addBox} onPress={openAdd} />}
+        {canChange && <AddBox ref={addBox} label={ADD_PROMPT} onPress={openAdd} />}
+        {canChange && door != null && (
+          <DoorCodes
+            start={door}
+            locale={locale}
+            onToast={setToast}
+            onJoined={(person) =>
+              setOnEvent((was) =>
+                was.some((one) => one.id === person.id) ? was : [...was, person],
+              )
+            }
+          />
+        )}
         {shown.length === 0 ? (
           <View style={styles.nobody}>
             <Text size={16} weight="semibold">
@@ -166,6 +215,9 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
                 const isLit = lit?.id === one.id;
                 const opensRow = opens(one, viewer, onEvent);
                 const line = rowLine(one, viewer);
+                const tag = one.outside ? outsideTag(world.organisation) : null;
+                const tagChecked = tag != null && tagWhole;
+                const tagUnder = tagChecked && tagBreaks[one.id] === true;
 
                 return {
                   key: one.id,
@@ -185,9 +237,37 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
                           else rows.current.set(one.id, node);
                         }}
                         title={one.name}
-                        line={line}
+                        titleMayBeAddress
+                        line={tagUnder ? undefined : line}
+                        below={
+                          tagChecked ? (
+                            <>
+                              <TagLineCheck
+                                word={tag}
+                                onBreaks={(breaks) =>
+                                  setTagBreaks((now) =>
+                                    now[one.id] === breaks ? now : { ...now, [one.id]: breaks },
+                                  )
+                                }
+                              />
+                              {tagUnder && <WholeWordsTag word={tag} />}
+                              {tagUnder && line != null && (
+                                <Text
+                                  size={14}
+                                  weight="medium"
+                                  accessible={false}
+                                  style={styles.rowLine}
+                                >
+                                  {line}
+                                </Text>
+                              )}
+                            </>
+                          ) : undefined
+                        }
                         lead={<Face person={one} side={40} />}
-                        tag={one.outside ? { kind: 'now', word: OUTSIDE_TAG } : null}
+                        tag={
+                          tag == null || tagUnder ? null : { kind: 'now', word: tag, wraps: true }
+                        }
                         trail={
                           opensRow ? (
                             <Glyph
@@ -200,7 +280,7 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
                         }
                         accent={isLit}
                         onPress={opensRow ? () => openRole(one) : undefined}
-                        accessibilityLabel={[one.name, one.outside ? OUTSIDE_TAG : null, line]
+                        accessibilityLabel={[one.name, tag, line]
                           .filter((part) => part != null)
                           .join('. ')}
                         testID={`people.row.${one.id}`}
@@ -214,7 +294,7 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
         )}
         <View style={styles.foot}>
           {!canChange && <Line text={READ_ONLY} size={14} />}
-          <Line text={seesEveryEvent(members)} size={14} />
+          <Line text={seesEveryEvent(members, world.organisation)} size={14} />
         </View>
       </PeoplePage>
       {person != null && opened != null && (
@@ -224,6 +304,10 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
           open={opened.open}
           roleFails={start.roleFails}
           opener={focusBack}
+          organisation={world.organisation}
+          locale={locale}
+          today={door?.now.date}
+          removingAtStart={opened.visit === 1 ? (start.opened?.removing ?? null) : null}
           onSaved={(role) => setOnEvent((was) => withRole(was, person.id, role))}
           onClose={closeRole}
           onRemove={removeOpened}
@@ -236,13 +320,25 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
           members={members}
           onEvent={onEvent}
           viewer={viewer}
+          organisation={world.organisation}
           opener={focusBack}
+          country={world.country}
+          refuses={start.addRefuses}
+          startTyped={start.addTyped}
+          startRole={start.addRole}
           onClose={() => setAdding((was) => ({ ...was, open: false }))}
-          onAdd={(role, added) => {
-            const next = withAdded(onEvent, role, added);
-            setOnEvent(next.onEvent);
+          onAdd={(added, finished) => {
+            const next = withAdded(onEvent, added.role, added.members);
+            const all =
+              added.outside == null
+                ? next.onEvent
+                : withOutside(next.onEvent, added.role, added.outside.address, added.outside.job);
+            setOnEvent(all);
+            if (!finished) return;
             setAdding((was) => ({ ...was, open: false }));
-            setToast(addedToast(next.names, role));
+            const names =
+              added.outside == null ? next.names : [...next.names, added.outside.address.shown];
+            setToast(addedToast(names, added.role));
           }}
         />
       )}
@@ -250,29 +346,10 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
   );
 }
 
-/** The way in to Add people, drawn as the field it opens: 52 tall, the Edge ring, a Violet plus. */
-function AddBox({ ref, onPress }: { ref: Ref<ViewInstance>; onPress: () => void }) {
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      style={({ pressed }) => [styles.addBox, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={ADD_PROMPT}
-      testID="people.add.open"
-    >
-      <Glyph name="plus" size={19} ink={tokens.colorAccent} weight={2.4} />
-      <Text size={16} weight="medium" accessible={false} style={styles.secondary}>
-        {ADD_PROMPT}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
+  rowLine: { color: tokens.colorInkSecondary, lineHeight: 14 * 1.4 },
   count: { fontVariant: ['tabular-nums'] },
-  pressed: { opacity: tokens.opacityPressed },
   nobody: { gap: tokens.spaceXs },
   lit: {
     position: 'absolute',
@@ -284,14 +361,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   foot: { gap: tokens.spaceSm },
-  addBox: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingHorizontal: 14,
-    borderRadius: tokens.radiusInset,
-    borderWidth: 1.5,
-    borderColor: tokens.colorFieldBorder,
-  },
 });

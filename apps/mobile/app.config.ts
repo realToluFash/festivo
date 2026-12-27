@@ -1,6 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
 
+import { withAuthenticatorQueried } from './plugins/withAuthenticatorQueried.ts';
 import { withFontScaleKept } from './plugins/withFontScaleKept.ts';
+import { withPredictiveBackOnAndroid17 } from './plugins/withPredictiveBackOnAndroid17.ts';
 import { withScheme } from './src/theme/tokens.ts';
 
 // icon.png and splash-icon.png are drawn on the base, so the native shell keeps it under every scheme.
@@ -24,6 +26,37 @@ const tokens = withScheme(undefined);
 const appleAppLink = process.env.EXPO_PUBLIC_APPLE_APP_LINK?.startsWith('https://')
   ? new URL(process.env.EXPO_PUBLIC_APPLE_APP_LINK)
   : null;
+// Google's Confirm it's you comes back the same way (sc-135116); a test build without it comes back on the scheme.
+const googleAppLink = process.env.EXPO_PUBLIC_GOOGLE_APP_LINK?.startsWith('https://')
+  ? new URL(process.env.EXPO_PUBLIC_GOOGLE_APP_LINK)
+  : null;
+
+// A door code's QR carries https://<web>/d/<code> (DoorCodeLink), which opens here where the app is
+// installed: iOS by applinks in the web's apple-app-site-association, Android once assetlinks.json verifies it.
+const webLink = process.env.EXPO_PUBLIC_WEB_URL?.startsWith('https://')
+  ? new URL(process.env.EXPO_PUBLIC_WEB_URL)
+  : null;
+
+// The passkeys' relying party (sc-86888): the app uses its passkeys only once its apple-app-site-association names the app.
+// Absent on a local stack, whose relying party localhost no associated domain can name, so that build offers no passkey.
+const relyingParty = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.EXPO_PUBLIC_RELYING_PARTY ?? '')
+  ? process.env.EXPO_PUBLIC_RELYING_PARTY
+  : undefined;
+
+const associatedDomains = [
+  ...(webLink == null ? [] : [`applinks:${webLink.host}`]),
+  ...(relyingParty == null ? [] : [`webcredentials:${relyingParty}`]),
+];
+
+const verifiedLinks = [
+  ...(appleAppLink == null
+    ? []
+    : [{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]),
+  ...(googleAppLink == null
+    ? []
+    : [{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]),
+  ...(webLink == null ? [] : [{ scheme: 'https', host: webLink.host, pathPrefix: '/d/' }]),
+];
 
 const config: ExpoConfig = {
   name: 'Soirely',
@@ -39,6 +72,12 @@ const config: ExpoConfig = {
   // toggle no longer exists. Both keys typecheck as errors rather than being
   // ignored, which is the good outcome — a silently-accepted dead flag reads
   // as a decision somebody made.
+  locales: {
+    en: './locales/en.json',
+    es: './locales/es.json',
+    fr: './locales/fr.json',
+    pt: './locales/pt.json',
+  },
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.soirely.app',
@@ -46,27 +85,37 @@ const config: ExpoConfig = {
     usesAppleSignIn: true,
     // Event day pushes are time-sensitive, so they break through Focus (sc-13214).
     entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
+    // Asked before Open Mail (sc-29071) and Add to my authenticator app (sc-40025) are shown, which iOS answers only for a scheme listed here.
+    // Print new trays asks the printer itself over IPP, which local network privacy governs (sc-4018).
+    infoPlist: {
+      LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'],
+      NSBonjourServices: ['_ipp._tcp', '_ipps._tcp'],
+      NSLocalNetworkUsageDescription:
+        'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
+    },
+    ...(associatedDomains.length === 0 ? {} : { associatedDomains }),
   },
   android: {
     package: 'com.soirely.app',
+    // EAS sets GOOGLE_SERVICES_JSON to the path of its secret file variable; the file is in no commit (sc-106955).
+    ...(process.env.GOOGLE_SERVICES_JSON
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+      : {}),
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       monochromeImage: './assets/adaptive-icon-mono.png',
       backgroundColor: tokens.colorAccent,
     },
-    ...(appleAppLink == null
+    ...(verifiedLinks.length === 0
       ? {}
       : {
-          intentFilters: [
-            {
-              action: 'VIEW',
-              autoVerify: true,
-              data: [
-                { scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname },
-              ],
-              category: ['BROWSABLE', 'DEFAULT'],
-            },
-          ],
+          // One filter each: Android crosses every host in a filter with every path in it.
+          intentFilters: verifiedLinks.map((link) => ({
+            action: 'VIEW',
+            autoVerify: true,
+            data: [link],
+            category: ['BROWSABLE', 'DEFAULT'],
+          })),
         }),
     // There is deliberately NO edge-to-edge flag here. This SDK has none — the
     // toggle was removed because Android now enforces edge to edge, so the
@@ -90,7 +139,16 @@ const config: ExpoConfig = {
     'expo-apple-authentication',
     'expo-system-ui',
     'expo-notifications',
-    // The system's photo picker needs no library access, so nothing asks for it or for the camera.
+    'expo-sharing',
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Soirely uses the camera to scan the codes guests show at the door.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    // The system's photo picker needs no library access, so nothing asks for it.
     [
       'expo-image-picker',
       { photosPermission: false, cameraPermission: false, microphonePermission: false },
@@ -114,12 +172,17 @@ const config: ExpoConfig = {
     // Absent is a legitimate state in development — src/config.ts explains
     // what it falls back to and why that is safe only on a simulator.
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
+    webUrl: process.env.EXPO_PUBLIC_WEB_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
+    privacyEmail: process.env.EXPO_PUBLIC_PRIVACY_EMAIL,
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
-    // Google's endpoints and the app's client id; absent, src/config.ts uses the local sandbox.
+    // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.
     googleAuthorizeUrl: process.env.EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL,
     googleTokenUrl: process.env.EXPO_PUBLIC_GOOGLE_TOKEN_URL,
-    googleClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+    googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    // Android's account chooser asks for a token whose audience is the web client (sc-554); absent, Android keeps the sandbox.
+    googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    googleAppLink: process.env.EXPO_PUBLIC_GOOGLE_APP_LINK,
     appleAuthorizeUrl: process.env.EXPO_PUBLIC_APPLE_AUTHORIZE_URL,
     appleTokenUrl: process.env.EXPO_PUBLIC_APPLE_TOKEN_URL,
     // The Expo push token is issued per EAS project (sc-19684); absent, the app registers no push.
@@ -128,7 +191,8 @@ const config: ExpoConfig = {
     appleServicesId: process.env.EXPO_PUBLIC_APPLE_SERVICES_ID,
     appleAppLink: process.env.EXPO_PUBLIC_APPLE_APP_LINK,
     appStoreId: process.env.EXPO_PUBLIC_APP_STORE_ID,
+    relyingParty,
   },
 };
 
-export default withFontScaleKept(config);
+export default withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config)));

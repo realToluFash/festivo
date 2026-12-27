@@ -1,6 +1,6 @@
 ---
 name: role-comments
-description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [bm] [lead] [ops] [cd] [l10n], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
+description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [dev5] [bm] [lead] [ops] [cd] [l10n] [legal] [mkt] [studio], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
 user-invocable: false
 ---
 
@@ -10,22 +10,26 @@ The roles never talk in chat. A question one of them has for another is a commen
 the story it is about, addressed by tag, so the right role finds it on its next run and
 anybody reading the story later can see what was asked and what was decided.
 
-| Tag      | Role                        | Asked about                                                       |
-| -------- | --------------------------- | ----------------------------------------------------------------- |
-| `[pm]`   | `/soirely-product-manager`  | what the product does: scope, AC, an undecided state              |
-| `[ux]`   | `/soirely-designer`         | what a screen looks like, an artboard, a missing one              |
-| `[dev]`  | `/soirely-developer`        | how it was built, a defect, a branch, a pull request              |
-| `[dev2]` | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
-| `[dev3]` | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
-| `[dev4]` | `/soirely-developer dev4`   | the same, on a story labelled `dev4`                              |
-| `[qa]`   | `/soirely-qa-tester`        | what was tested, a finding, a re-test: tester 1, or QA in general |
-| `[qa2]`  | `/soirely-qa-tester qa2`    | a finding or a re-test from tester 2's report                     |
-| `[qa3]`  | `/soirely-qa-tester qa3`    | a finding or a re-test from tester 3's report                     |
-| `[bm]`   | `/soirely-business-manager` | money: a price, a plan limit, a cost, the market                  |
-| `[lead]` | `/soirely-tech-lead`        | a review: a finding, a re-review, how something should be built   |
-| `[ops]`  | `/soirely-ops`              | CI, the stacks, a deploy, an environment, a secret                |
-| `[cd]`   | `/soirely-creative`         | an idea: a better way to do a flow, a proposal's evidence         |
-| `[l10n]` | `/soirely-linguist`         | copy in any language: wording, a new string, a translation ticket |
+| Tag        | Role                        | Asked about                                                       |
+| ---------- | --------------------------- | ----------------------------------------------------------------- |
+| `[pm]`     | `/soirely-product-manager`  | what the product does: scope, AC, an undecided state              |
+| `[ux]`     | `/soirely-designer`         | what a screen looks like, an artboard, a missing one              |
+| `[dev]`    | `/soirely-developer`        | how it was built, a defect, a branch, a pull request              |
+| `[dev2]`   | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
+| `[dev3]`   | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
+| `[dev4]`   | `/soirely-developer dev4`   | the same, on a story labelled `dev4`                              |
+| `[dev5]`   | `/soirely-developer dev5`   | the same, on a story labelled `dev5`                              |
+| `[qa]`     | `/soirely-qa-tester`        | what was tested, a finding, a re-test: tester 1, or QA in general |
+| `[qa2]`    | `/soirely-qa-tester qa2`    | a finding or a re-test from tester 2's report                     |
+| `[qa3]`    | `/soirely-qa-tester qa3`    | a finding or a re-test from tester 3's report                     |
+| `[bm]`     | `/soirely-business-manager` | money: a price, a plan limit, a cost, the market                  |
+| `[lead]`   | `/soirely-tech-lead`        | a review: a finding, a re-review, how something should be built   |
+| `[ops]`    | `/soirely-ops`              | CI, the stacks, a deploy, an environment, a secret                |
+| `[cd]`     | `/soirely-creative`         | an idea: a better way to do a flow, a proposal's evidence         |
+| `[l10n]`   | `/soirely-linguist`         | copy in any language: wording, a new string, a translation ticket |
+| `[legal]`  | `/soirely-legal`            | what the law requires: consent, a contract, terms, a claim's risk |
+| `[mkt]`    | `/soirely-marketing`        | how Soirely is described and sold: a message, a channel, a launch |
+| `[studio]` | `/soirely-studio`           | a promotional image, a video or an ad creative                    |
 
 **A QA report is answered to the tester who signed it**: `(from qa2)` gets `[qa2]`. A
 question for QA in general is `[qa]`. **A developer question goes to the developer whose
@@ -37,7 +41,11 @@ translation ticket carries no developer label, so a bare `[dev]` on one reaches 
 there, use the label of the feature story the string came from, which its **Covers** names. **Wording questions go to `[l10n]`**, the one linguist, for any language. `[en]`, `[es]`,
 `[fr]` and `[pt]` still reach it, but write `[l10n]`. **Product questions go to `[pm]`.** If you are deciding what the product should do, stop:
 that is a question, and this is where it goes. **Money questions go to `[bm]`**: what
-something costs, what to charge for it, or where a plan's limit sits.
+something costs, what to charge for it, or where a plan's limit sits. **Legal questions go
+to `[legal]`**: whether something is lawful, what a consent or a notice must say, what a
+contract commits Soirely to. Ask before it is built or published. **Marketing questions go
+to `[mkt]`**: who a page or a message is for, and what it should make them remember. **A promotional
+image or video is asked of `[studio]`**, with `[mkt]`'s brief on the same story.
 
 Comments are read and written only through `sq <role>`, where `sq` is
 `python3 <git common dir>/soirely-roles/sq/sq` (installed by `python3 tools/queue/sq install`),
@@ -72,9 +80,10 @@ tagged comment, because a line inside a report is not in anybody's inbox.
 
 ## 2. Answering
 
-Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --text "…"` — never as a
-new top-level comment. The reply goes on the thread's root, and its header addresses the
-asker unless you add `--to`:
+Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --to <asker> --text "…"`
+— never as a new top-level comment. The reply goes on the thread's root. Every reply
+chooses: `--to <asker>` when it gives them something to do, `--untagged` when it only
+confirms. sq refuses a reply that chooses neither, since a tag wakes the asker for a run:
 
 ```text
 [qa] (from pm)
@@ -88,6 +97,12 @@ the address the person typed.
   is an answer the next role builds against the old AC.
 - **Can't answer?** Say why and re-address it: `[pm] (from ux)` with what you need. Do not
   leave it unanswered — an open thread is somebody else's blocked work.
+- **A deferral names its story.** A reply that leaves something for "its own story", "a
+  later story" or "the X's story" files that story in the same run (`new-story`, or a
+  `[pm]` comment asking for one) and gives its number in the reply. A reply that defers
+  with no number is not an answer: the role asked says so in the thread, and the thread
+  stays open. The web's bell was left in the band "for its own story" that nobody filed,
+  and the band reached three screens whose demos never drew it (sc-39535).
 - **A reply that only confirms carries no tag.** "Read, no questions", "Noted, nothing to
   change", a relay checked and found right: nothing in it is for the asker to act on, so
   post it with `sq <role> comment sc-N --reply-to <id> --untagged --text "…"`. It reads
@@ -100,6 +115,12 @@ the address the person typed.
 A tagged comment is **open for role X** while its thread has no reply whose header reads
 `(from X)`. A comment tagged for three roles stays open for each role that has not
 replied, and closed for each one that has.
+
+Two kinds of open comment wake nobody on their own, because the story's move already
+queues the role: the notes sq posts as it moves a story (a review passed or failed, a
+merge handed to QA), and a comment to the testers on a story in `Ready For QA`. The role
+reads them in its run on the story. So a tester is never asked to test a story that is
+already in `Ready For QA`: the move is the ask.
 
 ## 4. The inbox routine
 

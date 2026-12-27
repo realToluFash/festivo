@@ -25,6 +25,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -44,7 +45,7 @@ final class JoinRequestsTest extends ApiTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** Monday 12 Oct at 09:40 WAT: the AC's own ask. */
+    /** Monday 12 Oct at 09:40 GMT+1: the AC's own ask. */
     private const string ASKED = '2026-10-12 08:40:00';
 
     #[Test]
@@ -75,7 +76,7 @@ final class JoinRequestsTest extends ApiTestCase
 
         $this->send('POST', $this->path($organisation, $asker, '/approve'), ['roleId' => $this->role($organisation, SeededRole::Member)->getId()->toRfc4122()]);
 
-        $listed = Iter\first(Vec\filter($this->listed($organisation), static fn (array $member): bool => 'ada@okeke.ng' === ($member['user']['email'] ?? null)));
+        $listed = Iter\first(Vec\filter($this->listed($organisation, 'all'), static fn (array $member): bool => 'ada@okeke.ng' === ($member['user']['email'] ?? null)));
         self::assertSame(['active', 'request'], [$listed['status'] ?? null, $listed['channel'] ?? null]);
     }
 
@@ -172,7 +173,7 @@ final class JoinRequestsTest extends ApiTestCase
         $this->signIn($owner);
         $this->send('POST', $this->path($organisation, $turnedDown, '/turn-down'));
 
-        $listed = Iter\first(Vec\filter($this->listed($organisation), static fn (array $member): bool => 'kemi@lawal.ng' === ($member['user']['email'] ?? null)));
+        $listed = Iter\first(Vec\filter($this->listed($organisation, 'former'), static fn (array $member): bool => 'kemi@lawal.ng' === ($member['user']['email'] ?? null)));
 
         self::assertSame('left_or_removed', $listed['status'] ?? null);
         self::assertSame(
@@ -196,7 +197,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::service(MembershipMachine::class)->ask($this->membershipOf($returning, $organisation)->getOrganisation(), $this->fresh($returning), MembershipChannel::Request);
         $this->send('POST', $this->path($organisation, $returning, '/turn-down'));
 
-        $former = Vec\filter($this->listed($organisation), static fn (array $member): bool => 'left_or_removed' === $member['status']);
+        $former = Vec\filter($this->listed($organisation, 'former'), static fn (array $member): bool => 'left_or_removed' === $member['status']);
 
         self::assertEqualsCanonicalizing(['bola@ire.events', 'chidi@ire.events'], Vec\map($former, static fn (array $member): mixed => $member['user']['email'] ?? null));
     }
@@ -233,7 +234,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::assertSame(MembershipStatus::PendingApproval, $this->membershipOf($asker, $organisation)->getStatus());
     }
 
-    /** The AC's instant: asked Monday 12 Oct at 09:40 WAT, removed 30 × 24 h later, read in each reader's zone. */
+    /** The AC's instant: asked Monday 12 Oct at 09:40 GMT+1, removed 30 × 24 h later, read in each reader's zone. */
     #[Test]
     public function theRemovalIsOneInstantInEveryReadersZone(): void
     {
@@ -241,10 +242,10 @@ final class JoinRequestsTest extends ApiTestCase
         [$owner, $organisation] = $this->organisation();
         $this->asks($organisation, 'ada@okeke.ng');
         $this->signIn($owner);
-        $removes = fn (): mixed => Iter\first(Vec\filter($this->listed($organisation), static fn (array $member): bool => 'pending_approval' === $member['status']))['removesAt'] ?? null;
+        $removes = fn (): mixed => Iter\first(Vec\filter($this->listed($organisation, 'waiting'), static fn (array $member): bool => 'pending_approval' === $member['status']))['removesAt'] ?? null;
 
         $this->fresh($owner)->setTimezone('Africa/Lagos');
-        self::assertSame(['at' => '2026-11-11T08:40:00+00:00', 'written' => 'Wednesday 11 Nov at 09:40 WAT'], $removes());
+        self::assertSame(['at' => '2026-11-11T08:40:00+00:00', 'written' => 'Wednesday 11 Nov at 09:40 GMT+1'], $removes());
         $this->fresh($owner)->setTimezone('Europe/London');
         self::assertSame('Wednesday 11 Nov at 08:40 GMT', Type\shape(['written' => Type\string()], true)->coerce($removes())['written']);
         $this->fresh($owner)->setTimezone(null);
@@ -262,12 +263,40 @@ final class JoinRequestsTest extends ApiTestCase
         $this->fresh($owner)->setLocale('pt');
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
 
-        $pending = Iter\first(Vec\filter($this->listed($organisation), static fn (array $member): bool => 'pending_approval' === $member['status']));
+        $pending = Iter\first(Vec\filter($this->listed($organisation, 'waiting'), static fn (array $member): bool => 'pending_approval' === $member['status']));
         $removes = Type\shape(['at' => Type\string(), 'written' => Type\string()], true)->coerce($pending['removesAt'] ?? null);
 
         $written = fn (string $locale): string => self::service(UserMailer::class)->deadline(new DateTimeImmutable($removes['at']), $this->fresh($owner), $locale);
         self::assertSame($written('es'), $removes['written']);
         self::assertNotSame($written('pt'), $removes['written']);
+    }
+
+    /** sc-65714: on a screen, the date part follows the device's region while the device speaks the shown language; the zone and its label stay the account's. */
+    #[Test]
+    #[DataProvider('devices')]
+    public function theRemovalFollowsTheDevicesRegion(string $header, string $query, string $expected): void
+    {
+        self::mockTime(self::ASKED);
+        [$owner, $organisation] = $this->organisation();
+        $this->asks($organisation, 'ada@okeke.ng');
+        $this->signIn($owner);
+        $this->fresh($owner)->setTimezone('Africa/Lagos');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $header);
+
+        $pending = Iter\first(Vec\filter($this->listed($organisation, 'waiting' . $query), static fn (array $member): bool => 'pending_approval' === $member['status']));
+
+        self::assertSame($expected, Type\shape(['written' => Type\string()], true)->coerce($pending['removesAt'] ?? null)['written']);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function devices(): iterable
+    {
+        yield 'en-US' => ['en-US', '', 'Wednesday, Nov 11 at 09:40 GMT+1'];
+        yield 'en-GB' => ['en-GB', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'English alone' => ['en', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'a picker switch keeps the region' => ['en-US', '&locale=en', 'Wednesday, Nov 11 at 09:40 GMT+1'];
+        yield 'a device in another language' => ['fr-FR', '&locale=en', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'a malformed tag' => ['en-x', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
     }
 
     #[Test]
@@ -306,7 +335,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::assertSame('2026-11-11 08:40:00', $this->lastStep($membership)->getOccurredAt()->format('Y-m-d H:i:s'));
         self::assertNull($this->lastStep($membership)->getActor());
         self::assertSame('membership.request_expired', $this->audited($membership)->getAction());
-        self::assertStringContainsString('mercredi 11 nov. à 09:40 WAT', $this->mailTo('ada@okeke.ng', self::service(UserMailer::class)->line('joinRequest.expired.subject', 'fr', ['{organisation}' => 'Ìrè Events'])));
+        self::assertStringContainsString('mercredi 11 nov. à 09:40 UTC+1', $this->mailTo('ada@okeke.ng', self::service(UserMailer::class)->line('joinRequest.expired.subject', 'fr', ['{organisation}' => 'Ìrè Events'])));
     }
 
     #[Test]
@@ -361,7 +390,7 @@ final class JoinRequestsTest extends ApiTestCase
         $coordinator = $this->member($organisation, 'tunde@ire.events', SeededRole::Member);
         $this->signIn($owner);
 
-        $listed = Iter\first(Vec\filter($this->listed($organisation), static fn (array $member): bool => 'tunde@ire.events' === ($member['user']['email'] ?? null)));
+        $listed = Iter\first(Vec\filter($this->listed($organisation, 'all'), static fn (array $member): bool => 'tunde@ire.events' === ($member['user']['email'] ?? null)));
         self::assertArrayHasKey('removesAt', $listed ?? []);
         self::assertNull($listed['removesAt'] ?? null);
         $this->send('POST', $this->path($organisation, $coordinator, '/approve'), ['roleId' => $this->role($organisation, SeededRole::Member)->getId()->toRfc4122()]);
@@ -418,10 +447,10 @@ final class JoinRequestsTest extends ApiTestCase
     }
 
     /** @return list<array<string, mixed>> */
-    private function listed(Organisation $organisation): array
+    private function listed(Organisation $organisation, string $show): array
     {
         self::service(EntityManagerInterface::class)->flush();
-        $body = $this->send('GET', Str\format('/api/orgs/%s/members', $organisation->getId()->toRfc4122()));
+        $body = $this->send('GET', Str\format('/api/orgs/%s/members?show=%s', $organisation->getId()->toRfc4122(), $show));
 
         return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['members'] ?? null);
     }

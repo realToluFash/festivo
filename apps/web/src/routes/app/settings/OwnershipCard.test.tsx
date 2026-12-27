@@ -1,15 +1,18 @@
 import { type Membership } from '@soirely/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { browser } from '../../../providerSignIn.ts';
 import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, switchOrganisation, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
+import { pagedMembers } from '../../../test-members.ts';
 import { breaksAnywhere } from '../../../test-wrapping.ts';
 import { routes } from '../../index.tsx';
+import { atPhoneWidth } from '../../../test-widths.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 const OWNER = { id: 'role_1', seededAs: 'owner', name: null };
@@ -37,6 +40,11 @@ const MEMBERS = {
     member('m_bisi', 'Bisi Adeyemi', ADMINISTRATOR),
   ],
   invitations: [],
+};
+
+const TWO_OWNERS = {
+  ...MEMBERS,
+  members: [...MEMBERS.members, member('m_tope', 'Tope Bello', OWNER)],
 };
 
 function signedIn(
@@ -96,9 +104,12 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
 
     const answer = answers[line];
+    // Nobody leads anything unless a test says so (sc-614).
+    if (answer == null && line === 'GET /api/orgs/org_1/work')
+      return json({ events: [], takers: [] });
     if (answer == null) throw new TypeError('Failed to fetch');
 
-    return answer();
+    return line.endsWith('/members') ? pagedMembers(await answer(), String(input)) : answer();
   });
 
   return sent;
@@ -125,12 +136,32 @@ function problem(code: string, status: number, members: Record<string, string> =
   );
 }
 
+// sc-13348's phone page; the desk page is GeneralDesk.test.tsx's.
+beforeEach(() => atPhoneWidth());
+
 afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
 
 describe('Settings > General, ownership and leaving', () => {
+  it('offers a held owner only Leave, as the server refuses the other two (sc-30191)', async () => {
+    signedIn(
+      membership({
+        id: 'org_1',
+        name: 'Ìrè Events',
+        permissions: ['events.read'],
+        withheldUntilTwoFactor: ['organisation.manage', 'members.manage'],
+      }),
+    );
+    answering({});
+    settings();
+
+    expect(await screen.findByRole('button', { name: 'Leave Ìrè Events…' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete organisation…' })).toBeNull();
+  });
+
   it('asks who and the password before a transfer sends anything', async () => {
     signedIn();
     const sent = answering({ 'GET /api/orgs/org_1/members': () => json(MEMBERS) });
@@ -212,7 +243,7 @@ describe('Settings > General, ownership and leaving', () => {
 
     const notice = (
       await screen.findByText(
-        'Bisi Adeyemi is now the owner of Ìrè Events. You are an Administrator. You both have an email saying so.',
+        'Bisi Adeyemi is now the owner of Ìrè Events. You are an admin. You both have an email saying so.',
       )
     ).closest('.notice');
     await waitFor(() => expect(document.activeElement).toBe(notice));
@@ -280,8 +311,7 @@ describe('Settings > General, ownership and leaving', () => {
     settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    expect(screen.queryByText('You are the only owner')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events' }));
 
     const title = await screen.findByText('You are the only owner');
     const body = title.closest('.notice-body');
@@ -289,36 +319,80 @@ describe('Settings > General, ownership and leaving', () => {
     expect(body?.textContent).toContain('Make somebody else an owner, then you can leave.');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(
-      body?.closest('.settings-form')?.querySelector('.actions button:last-child')?.textContent,
+      body?.closest('.settings-form')?.querySelector('.actions button:first-child')?.textContent,
     ).toBe('Transfer ownership');
   });
 
-  it('says a wrong password changed nothing', async () => {
+  it.each([
+    {
+      preview: true,
+      words: 'The password is incorrect. Nothing was changed. Try again.',
+    },
+    {
+      preview: false,
+      words: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
+    },
+  ])(
+    'says a wrong password changed nothing, in view with its field, preview $preview (sc-202137)',
+    async (site) => {
+      const tested = config();
+      __setConfig({ ...tested, paddleReviewPreview: site.preview });
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      try {
+        signedIn();
+        answering({
+          'GET /api/orgs/org_1/members': () => json(MEMBERS),
+          'POST /api/auth/proof': () => problem('invalid_credentials', 401),
+        });
+        settings();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
+        fireEvent.click(await screen.findByRole('radio', { name: /Bisi Adeyemi/ }));
+        const password = screen.getByLabelText('Your password');
+        fireEvent.change(password, { target: { value: 'wrong' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Make Bisi Adeyemi the owner' }));
+
+        const line = await screen.findByText(site.words);
+        expect(
+          scrolled.mock.contexts.some(
+            (whole) => whole instanceof Element && whole.contains(line) && whole.contains(password),
+          ),
+        ).toBe(true);
+      } finally {
+        scrolled.mockRestore();
+        __setConfig(tested);
+      }
+    },
+  );
+
+  it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
     signedIn();
-    answering({
-      'GET /api/orgs/org_1/members': () => json(MEMBERS),
-      'POST /api/auth/proof': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/invalid_credentials',
-            title: 'That is not your password.',
-            status: 401,
-          },
-          401,
-        ),
+    const counting: ((answer: Response) => void)[] = [];
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () =>
+        counting.length === 0
+          ? new Promise<Response>((answer) => counting.push(answer))
+          : json(MEMBERS),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
     });
     settings();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
-    fireEvent.click(await screen.findByRole('radio', { name: /Bisi Adeyemi/ }));
-    fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'wrong' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make Bisi Adeyemi the owner' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
+    expect(await screen.findByText('Checking what you lead…')).toBeDefined();
+    await act(async () => {
+      await new Promise((settled) => setTimeout(settled, 0));
+    });
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
 
-    expect(
-      await screen.findByText(
-        'That is not your password. Nothing was changed. Try again, or reset it by email.',
-      ),
-    ).toBeDefined();
+    await act(async () => counting[0]?.(json(MEMBERS)));
+
+    expect(await screen.findByText('You are the only owner')).toBeDefined();
+    expect(screen.queryByText('You lead 1 event. Hand it to:')).toBeNull();
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
   });
 
   it('tells the only owner to hand it on before leaving', async () => {
@@ -335,25 +409,6 @@ describe('Settings > General, ownership and leaving', () => {
     expect(screen.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
   });
 
-  it('says the only owner cannot leave when the members come after Leave was pressed', async () => {
-    signedIn();
-    let release: () => void = () => {};
-    const held = new Promise<Response>((resolve) => {
-      release = () => resolve(json(MEMBERS));
-    });
-    answering({ 'GET /api/orgs/org_1/members': () => held });
-    settings();
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    expect(screen.queryByText('You are the only owner')).toBeNull();
-    release();
-
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      expect.stringContaining('You are the only owner'),
-    );
-  });
-
   it('lets a member leave once they confirm', async () => {
     signedIn(
       membership({
@@ -364,6 +419,7 @@ describe('Settings > General, ownership and leaving', () => {
       }),
     );
     const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
       'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
     });
     settings();
@@ -371,9 +427,17 @@ describe('Settings > General, ownership and leaving', () => {
     expect(screen.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete organisation…' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Leave Ìrè Events?' }));
-    expect(screen.getByText('You lose access to Ìrè Events as soon as you leave.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events' }));
+    await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    expect(
+      within(ask).getByText('You lose access to Ìrè Events as soon as you leave.'),
+    ).toBeDefined();
+    expect(
+      within(ask)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Stay', 'Leave Ìrè Events']);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
 
     await waitFor(() =>
       expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(true),
@@ -401,17 +465,18 @@ describe('Settings > General, ownership and leaving', () => {
     expect(shown.filter((element) => !breaksAnywhere(element))).toEqual([]);
   });
 
-  it('wraps Leave ‹organisation› as a whole label, on the card and in its dialog (sc-15298)', () => {
+  it('wraps Leave ‹organisation› as a whole label, on the card and in its dialog (sc-15298)', async () => {
     signedIn(IRE);
-    answering({});
+    answering({ 'GET /api/orgs/org_1/members': () => json(TWO_OWNERS) });
     settings();
 
     const card = screen.getByRole('button', { name: 'Leave Ìrè Events…' });
     expect(card.querySelector('.button-label')?.textContent).toBe('Leave Ìrè Events…');
 
     fireEvent.click(card);
-    const confirm = screen.getByRole('button', { name: 'Leave Ìrè Events' });
-    expect(confirm.querySelector('.button-label')?.textContent).toBe('Leave Ìrè Events');
+    const confirm = await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    expect(confirm.closest('[role="alertdialog"]')).not.toBeNull();
+    expect(confirm.textContent).toBe('Leave Ìrè Events');
   });
 
   it('lands an account that left its only organisation on the page that says so', async () => {
@@ -424,6 +489,7 @@ describe('Settings > General, ownership and leaving', () => {
       }),
     );
     answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
       'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
       'GET /api/auth/me': () => json(ME),
       'GET /api/orgs': () => json({ organisations: [] }),
@@ -432,11 +498,29 @@ describe('Settings > General, ownership and leaving', () => {
     settings();
 
     fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events' }));
 
     expect(
       await screen.findByRole('heading', { name: 'You are not in an organisation' }),
     ).toBeDefined();
+  });
+
+  it.each([
+    ['the only owner', MEMBERS, true],
+    ['one of two owners', TWO_OWNERS, false],
+  ])('says to %s what ends a restore (sc-206806)', async (_who, members, told) => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(members),
+      'GET /api/orgs/org_1/deletion': () =>
+        json({ events: 5, guests: 1204, members: 9, restoreClosesAt: '', restoreCloses: 'then' }),
+    });
+    settings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    await screen.findByText(/^5 events, 1,204 guests/u);
+
+    const line = screen.queryByText(/support cannot restore this organisation/u);
+    expect(line != null).toBe(told);
   });
 
   it('states what deleting destroys and until when support can restore it', async () => {
@@ -785,19 +869,24 @@ describe('The way back is off while its request runs (sc-12511)', () => {
       }),
     );
     const leave = held();
-    answering({ 'POST /api/orgs/org_1/leave': leave.answer });
+    answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'POST /api/orgs/org_1/leave': leave.answer,
+    });
     settings();
 
     fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events' }));
     const stay = screen.getByRole('button', { name: 'Stay' });
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events' }));
-    await waitFor(() => expectOff(stay, true));
+    await waitFor(() => expect(stay.getAttribute('aria-disabled')).toBe('true'));
     fireEvent.click(stay);
     expect(screen.getByRole('heading', { name: 'Leave Ìrè Events?' })).toBeDefined();
 
     act(() => leave.fail());
-    expect(await screen.findByText(DID_NOT_GO_THROUGH)).toBeDefined();
-    expectOff(stay, false);
+    expect(
+      await screen.findByText('Leaving did not work. Nothing was changed. Try again in a moment.'),
+    ).toBeDefined();
+    expect(stay.getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(stay);
     expect(screen.queryByRole('heading', { name: 'Leave Ìrè Events?' })).toBeNull();
   });
@@ -1055,7 +1144,7 @@ describe('Transfer ownership for an owner with no password (sc-18959)', () => {
 
     expect(
       await screen.findByText(
-        "That Google account isn't the one linked here, or it was signed in too long ago. Try again.",
+        'That Google account isn’t the one linked here, or it was signed in too long ago. Try again.',
       ),
     ).toBeDefined();
     expect(
@@ -1072,7 +1161,7 @@ describe('Transfer ownership for an owner with no password (sc-18959)', () => {
     settings();
 
     expect(
-      await screen.findByText("Google didn't finish, so nothing changed. Try again."),
+      await screen.findByText('Google didn’t finish, so nothing changed. Try again.'),
     ).toBeDefined();
     expect(
       ((await screen.findByRole('radio', { name: /Bisi Adeyemi/ })) as HTMLInputElement).checked,
@@ -1130,5 +1219,128 @@ describe('Transfer ownership for an owner with no password (sc-18959)', () => {
 
     expect(await screen.findByRole('button', { name: 'Transfer ownership' })).toBeDefined();
     expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
+  });
+});
+
+describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
+  const COORDINATOR = membership({
+    id: 'org_1',
+    name: 'Ìrè Events',
+    role: { id: 'role_4', seededAs: 'coordinator', name: null },
+    permissions: ['events.read'],
+  });
+
+  it('opens the handover Ask when the leaver leads events, and sends the person chosen', async () => {
+    signedIn(COORDINATOR);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [
+            { id: 'evt_owambe', title: 'Owambe' },
+            { id: 'evt_naming', title: 'Naming' },
+          ],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
+      'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
+      'GET /api/auth/me': () => json(ME),
+      'GET /api/invitations/mine': () => json({ invitations: [] }),
+    });
+    settings();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
+    await screen.findByText('You lead 2 events. Hand them to:');
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    expect(within(ask).getByText('Owambe')).toBeDefined();
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Hand them to: Nobody: the owners take them' }),
+    );
+    fireEvent.click(within(ask).getByRole('option', { name: 'Bisi Adeyemi' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((one) => one.line === 'POST /api/orgs/org_1/leave')?.body).toEqual({
+        handTo: 'm_bisi',
+      }),
+    );
+  });
+
+  it('keeps the handover Ask open with "Leaving did not work…" when a leaver of events fails to leave (sc-105426)', async () => {
+    signedIn(COORDINATOR);
+    answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'GET /api/orgs/org_1/work': () =>
+        json({
+          events: [{ id: 'evt_owambe', title: 'Owambe' }],
+          takers: [{ id: 'm_bisi', userId: 'user_bisi', name: 'Bisi Adeyemi' }],
+        }),
+      'POST /api/orgs/org_1/leave': () => problem('internal_error', 500),
+    });
+    settings();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
+    await screen.findByText('You lead 1 event. Hand it to:');
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
+
+    expect(
+      await within(ask).findByText(
+        'Leaving did not work. Nothing was changed. Try again in a moment.',
+      ),
+    ).toBeDefined();
+    expect(within(ask).queryByText(/That did not go through/u)).toBeNull();
+    expect(
+      within(ask).getByRole('button', { name: 'Hand it to: Nobody: the owners take it' }),
+    ).toBeDefined();
+    expect(within(ask).getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
+  });
+
+  it('shows today’s Ask, word for word, when the leaver leads nothing', async () => {
+    signedIn(COORDINATOR);
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'POST /api/orgs/org_1/leave': () => new Response(null, { status: 204 }),
+    });
+    settings();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
+    await screen.findByRole('button', { name: 'Leave Ìrè Events' });
+    const ask = screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' });
+    expect(ask.textContent).toBe(
+      'Leave Ìrè Events?You lose access to Ìrè Events as soon as you leave.StayLeave Ìrè Events',
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(true),
+    );
+  });
+
+  it('checks what the leaver leads on Leave, and opens the Ask only once it is in (sc-120407)', async () => {
+    signedIn(COORDINATOR);
+    let answer: (response: Response) => void = () => {};
+    const sent = answering({
+      'GET /api/orgs/org_1/members': () => json(TWO_OWNERS),
+      'GET /api/orgs/org_1/work': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    settings();
+
+    const leave = screen.getByRole('button', { name: 'Leave Ìrè Events…' });
+    fireEvent.click(leave);
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+    expect(leave.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    answer(new Response(null, { status: 500 }));
+
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(ask.getByRole('alert').textContent).toBe(
+      'What you lead did not load. Nothing was changed.',
+    );
+    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual(['Try again', 'Stay']);
+    expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
   });
 });

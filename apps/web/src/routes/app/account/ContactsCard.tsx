@@ -1,19 +1,12 @@
-import {
-  type Account,
-  ApiError,
-  type Provider,
-  type ProviderSignInAttempt,
-} from '@soirely/api-client';
+import { type Account, type Provider, type ProviderSignInAttempt } from '@soirely/api-client';
 import {
   CONTACTS_MOST,
   contactActions,
   confirmWith,
   contactsLeft,
   formatPhone,
-  formatTimeOfDay,
   justVerified,
   listedContacts,
-  lockLiftsAt,
   phoneLengthProblem,
   refusedPhoneField,
   rereadAfterRefusal,
@@ -22,6 +15,7 @@ import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
+import { KIND_KEYS, addRefusal, codeOf, rowRefusal } from '../../../accountPage.ts';
 import { api } from '../../../api.ts';
 import { dropProviderReturn, heldProviderReturn } from '../../../providerSignIn.ts';
 import { heldProof } from '../../../recentProof.ts';
@@ -30,7 +24,6 @@ import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
 import { emailMessage, useFormChecks } from '../../../formChecks.ts';
 import { PhoneEntry } from '../../../components/PhoneEntry.tsx';
-import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { focusWhereSent, offField } from '../../../offField.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
@@ -198,7 +191,13 @@ function ContactsWaiting() {
               {kind === 'email' ? t('contacts.emailsTitle') : t('contacts.phonesTitle')}
             </h2>
           </div>
-          <Skeleton words={t('pending.loading')} shape="rows" rowHeight={56} rows={2} inCard />
+          <Skeleton
+            words={t(KIND_KEYS[kind].loading)}
+            shape="rows"
+            rowHeight={56}
+            rows={2}
+            inCard
+          />
         </section>
       ))}
     </>
@@ -447,7 +446,7 @@ function ContactsCard({
                         email ? `/verify-email?address=${row.id}` : `/verify-phone?phone=${row.id}`
                       }
                     >
-                      {t('contacts.sendCode')}
+                      {t('contacts.verify')}
                     </Link>
                   )}
                   {offers.makePrimary && (
@@ -703,7 +702,7 @@ function AddEmail({
         }
         confirm={
           <button className="button button-primary" type="submit" aria-busy={sending}>
-            {t('contacts.addEmailConfirm')}
+            {sending ? t('contacts.adding') : t('contacts.addEmailConfirm')}
           </button>
         }
       />
@@ -787,50 +786,10 @@ function AddPhone({
         }
         confirm={
           <button className="button button-primary" type="submit" aria-busy={sending}>
-            {t('contacts.addPhoneConfirm')}
+            {sending ? t('contacts.adding') : t('contacts.addPhoneConfirm')}
           </button>
         }
       />
     </form>
   );
-}
-
-type T = ReturnType<typeof useTranslation>['t'];
-
-function codeOf(refusal: unknown): string | null {
-  return refusal instanceof ApiError ? refusal.code : null;
-}
-
-/** The server's answer to a race the screen did not invite: each is a reason with the next step. */
-function rowRefusal(refusal: unknown, kind: Kind, t: T): string {
-  const email = kind === 'email';
-
-  if (refusal instanceof ApiError && refusal.is('address_not_verified'))
-    return email ? t('contacts.refusedNotVerified') : t('contacts.refusedNotVerifiedPhone');
-  if (refusal instanceof ApiError && refusal.is('primary_address'))
-    return email ? t('contacts.refusedPrimary') : t('contacts.refusedPrimaryPhone');
-  if (refusal instanceof ApiError && refusal.is('last_verified_address'))
-    return email ? t('contacts.refusedLastVerified') : t('contacts.refusedLastVerifiedPhone');
-
-  return t('contacts.failed');
-}
-
-function addRefusal(refusal: unknown, kind: Kind, t: T): string {
-  const email = kind === 'email';
-
-  if (refusal instanceof ApiError && refusal.is('already_linked'))
-    return email ? t('contacts.alreadyLinked') : t('contacts.alreadyLinkedPhone');
-  if (refusal instanceof ApiError && refusal.is('address_limit_reached'))
-    return t(email ? 'contacts.limitEmails' : 'contacts.limitPhones', { most: CONTACTS_MOST });
-  if (refusal instanceof ApiError && refusal.is('too_many_attempts')) {
-    const lifts = lockLiftsAt(Number(refusal.response?.headers.get('Retry-After')));
-
-    return lifts == null
-      ? t('contacts.limitedSoon')
-      : t('contacts.limitedBody', { time: formatTimeOfDay(lifts, dateLocale()) });
-  }
-  if (refusal instanceof ApiError && refusal.is('validation_failed'))
-    return Object.values(refusal.fieldErrors())[0] ?? t('contacts.failed');
-
-  return t('contacts.failed');
 }

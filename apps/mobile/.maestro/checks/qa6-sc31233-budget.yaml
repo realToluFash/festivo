@@ -1,0 +1,11 @@
+# sc-31233 (qa6): an enquiry with a budget, drafted with the assistant. Vars: BUDGET (enquiry id).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${BUDGET}
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: '{{t:enquiryDraft.failed}}', timeout: 35000 }
+- takeScreenshot: draft-budget-failed-product

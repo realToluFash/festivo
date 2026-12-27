@@ -21,8 +21,10 @@ what to pick up, in what order, and what has to be true before you hand it on.
 | `/soirely-developer dev2` | developer 2 | `dev2` | `[dev2]`, `(from dev2)` | `~/Projects/soirely-dev2`, `soirely-dev2` | dev + 40000: API 48080, web 45173 |
 | `/soirely-developer dev3` | developer 3 | `dev3` | `[dev3]`, `(from dev3)` | `~/Projects/soirely-dev3`, `soirely-dev3` | dev + 25000: API 33080, web 30173 |
 | `/soirely-developer dev4` | developer 4 | `dev4` | `[dev4]`, `(from dev4)` | `~/Projects/soirely-dev4`, `soirely-dev4` | dev + 35000: API 43080, web 40173 |
+| `/soirely-developer dev5` | developer 5 | `dev5` | `[dev5]`, `(from dev5)` | `~/Projects/soirely-dev5`, `soirely-dev5` | dev + 5300: API 13380, web 10473  |
 
 Developer N's ports are `STACKS` in `scripts/dev-env.mjs`.
+dev5 runs on tolu-mac, so it can also take `needs xcode` stories.
 
 **The label is the claim.** A story carrying your label is yours from the moment you claim
 it to its merge: you build it, you answer the lead's review, you fix what QA fails, and you
@@ -30,6 +32,11 @@ merge it. A story labelled for another developer is never yours, in any state, e
 it is the only thing waiting. A story with no developer label, outside `Ready For Dev`, predates the
 labels and is developer 1's. Sign every comment with your signature, and never touch another
 developer's checkout, stack or branches.
+
+**A story you cannot build, you give back** rather than leave In Progress under your label:
+`sq dev unclaim sc-N --text "<why>"` returns it to `Ready For Dev` without your label, once
+any pull request of yours on it is closed. Add `--mac` when it needs an iOS simulator this
+machine lacks: it is labelled `needs xcode`, so only the developer on tolu-mac claims it.
 
 **Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq dev` for
 developer 1, `sq devN` for developer N; the examples below say `sq dev`. `sq dev help` lists
@@ -85,7 +92,9 @@ top:
    built, reviewed, merged or nearly, and wrong — and somebody has already spent a pass
    proving it. The one that has been there longest comes first, in both rework states.
 3. **`In Progress`** **with your label** — work already started, finished first. Developer
-   1 also takes unlabelled ones here and in Failed QA, and the claim adds `dev1`.
+   1 also takes unlabelled ones here and in Failed QA, and the claim adds `dev1`. One
+   waiting on a `[ux]` answer, with every part its demo covers built, is not taken: pass
+   it by until the answer comes (section 3).
 4. **`Ready For Dev`** **with no developer label**, top of the list: the AC is settled and
    any screens are linked. The list runs **epic by epic**, in the order of Shortcut's epic
    list, and by the story list within each epic: a story in a later epic waits until the
@@ -146,7 +155,10 @@ request. What it leaves as a one-line reference you can open with `sq dev story 
   its code before writing a screen (**screen-from-design**). A screen or state the demo
   lacks, found while building, is a blocker (`role-routine`): `sq dev comment sc-N --to ux`
   naming it, then build what the demo covers and leave that part unbuilt until the demo
-  has it.
+  has it. If the rest blocks you, start other work: leave the story In Progress with a
+  `sq dev note` naming what it waits for, and take the next story in the queue. At most
+  three of your stories wait In Progress on an answer at once; with three waiting, take
+  no new story and say so in your report.
 - **The comments** are where the QA report lives, and on a Failed QA story it is the whole
   brief. The dated amendment sections in the description ("Done, 15 Oct", "Reversed, Oct
   14") are the decision log — read them before re-litigating anything.
@@ -171,7 +183,8 @@ report's own order and say, per finding, which of these it was:
 | It is outside this story                    | Its own commit if it is one line and in the way; otherwise its own story. Never folded into a feature commit, where it disappears. |
 | The test harness was wrong, not the product | Say so with the evidence. A failing flow is not a failing product until the screenshot says so, and QA's own skill says the same.  |
 
-**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`), one
+**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`, with
+`--to <asker>` or `--untagged` as `role-comments` says), one
 line per finding, before you hand it back. A `[pm]` or `[ux]` question is `sq dev comment
 sc-N --to pm` (or `ux`). A
 second QA pass that has to diff two reports to find out what you changed is a pass wasted.
@@ -188,7 +201,7 @@ Load the ones the story touches. They carry the conventions; this file does not 
 | ----------------------------------- | ---------------------------------------------------------------- |
 | Anything across more than one layer | **cross-stack-change** — the order to build in, and one PR       |
 | `services/api` PHP                  | **writing-php**, **code-structure**, **symfony-api**             |
-| A Doctrine entity or a migration    | **writing-migrations**, and the API suite after it               |
+| A Doctrine entity or a migration    | **writing-migrations**                                           |
 | API tests                           | **writing-tests**                                                |
 | A screen on either client           | **screen-from-design**: the story's demo, then its artboards     |
 | `apps/mobile`                       | **react-native-best-practices**                                  |
@@ -201,9 +214,18 @@ Load the ones the story touches. They carry the conventions; this file does not 
 
 ## 6. The checks, before you hand anything over
 
-Run what your change touches, and **read every exit code**. The whole suite runs in CI, and
-CI green on the pushed head is what proves the change; the local pass only catches your own
-mistakes sooner. Do not run all thirteen checks one after another before every handover:
+**Push, and let CI run the suites.** CI green on the pushed head is what proves the change,
+and when it is red sq wakes you with the failed check and its log (`checks-red`). Nothing
+has to pass locally before a push.
+
+**Never run a whole suite locally**: not `test:api`, `test:api:parallel`, `test:packages`,
+`test:queue` or `test:scripts`, not `npm test` or `just test-api` without a path or a class,
+not `just check`. Whatever you changed, a migration and the security config included, the
+whole suite is CI's. A full run takes minutes, holds the stack's database, and on a
+machine running several roles takes the memory the others need.
+
+When you want an answer sooner than CI gives one, run only the tests for what you changed,
+and **read every exit code**:
 
 | You changed                                                | Run locally                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------- |
@@ -213,7 +235,7 @@ mistakes sooner. Do not run all thirteen checks one after another before every h
 | An API test, or the class it covers                        | that class: `just test-api <Class>`                             |
 | TypeScript                                                 | `typecheck`                                                     |
 | `services/api` PHP                                         | `lint:php`, `analyse:api`, `guard:api`                          |
-| A migration, a listener, a subscriber, the security config | the whole API suite, `test:api`                                 |
+| A migration, a listener, a subscriber, the security config | the classes that test it: `just test-api <Class>`               |
 | A comment                                                  | `lint:comments`                                                 |
 
 A web or app test's path is inside its app (`src/…`), and `-w apps/mobile` runs one the same
@@ -240,12 +262,26 @@ on this repository was read as an eslint failure, declared fixed, and reached CI
 The API checks need the container (`just up`). If a check cannot run, say that it did not
 run rather than that it passed.
 
+Nothing a check leaves behind needs removing afterwards: its log is in `$SQ_RUN_DIR`, and
+a worktree without `node_modules` is not given one by linking another checkout's in. A
+linked `node_modules` is not ignored, because `.gitignore`'s `node_modules/` matches only a
+directory, so the next `git add -A` commits it. The `rm` that tidies such a link or a log at
+the repository root stops on a permission prompt nobody answers, and the worker is stopped
+(sc-31788). Say the check did not run instead.
+
+A check that fails with `Cannot find module` for a package that `package.json` lists has
+not run. The `node_modules` it read is older than the lockfile. In a routine run, never
+install to fix that: `npm install` and `npm ci` stop on a permission prompt nobody answers,
+and the worker is killed (sc-32041). Say that the check did not run, push, and let CI's
+result on the pushed head prove it.
+
 **The stack in your checkout is yours, and nobody else's is.** Developer N's checkout is
 `~/Projects/soirely-devN`: if it is not there, `just dev-env setup --developer N` from the
 main checkout makes it, with its own containers and databases on its own ports (the table above).
 Its `.env` names its compose project, so every check above runs there as it does in the
-main checkout. If your session started elsewhere, every shell command starts with
-`cd ~/Projects/soirely-devN &&`. After `.env.example` changes on `main`, `just dev-env env`
+main checkout. If your session started outside its checkout, every shell command starts
+with `cd ~/Projects/soirely-devN &&`. A session started in a worktree never does
+(`role-routine`, section 3). After `.env.example` changes on `main`, `just dev-env env`
 rewrites the `.env`, and `docker compose up -d` picks it up.
 
 The testers work in `~/Projects/soirely-qa`, `-qa2` and `-qa3` (compose projects of the same
@@ -255,14 +291,13 @@ because QA tests what is on the remote and never your working tree; and never `c
 a QA worktree or another developer's checkout, or run `docker compose -p` against any
 project but your own.
 
-Then **CI, on the real head**, and green before the handover: `sq dev checks <n>` reads the
-checks live, says how many failed and how many are still pending, and prints each failed
-log's last lines. Nothing pending and nothing failed is green. To wait for CI, run
-`sq dev checks <n> --wait --head <sha>` as a background command, `<sha>` the commit you
-pushed: it returns once nothing is pending on that head, exits non-zero unless every check
-passed, after a few minutes with no checks at all (a head that conflicts with `main`), or
-after `--timeout` minutes (20), and never needs a polling loop.
-Never write one: a loop that does not end holds the run until its time limit.
+Then **CI, on the real head, and do not wait for it.** Hand the story over (section 7) as
+soon as the pull request is open, and take your next work. The lead is handed a pull
+request only once its checks are green, and sq wakes you with the failing checks if they
+go red, so a run that sits watching CI holds a story nobody else could have used.
+`sq dev checks <n>` reads the checks live when a red item brings you back: how many failed,
+how many are still pending, and each failed log's last lines. Never write a loop that
+polls them: one that does not end holds the run until its time limit.
 
 ## 7. Hand it over
 
@@ -272,10 +307,11 @@ Never write one: a loop that does not end holds the run until its time limit.
    lead's pass (section 9) is meant to be the last step before the merge.
 3. **Reply to every review comment and every QA finding**, in its thread: what you changed
    and the commit, or why you did not: `sq dev pr-reply <n> <comment id>` on the pull
-   request, `sq dev comment sc-N --reply-to <comment id>` on the story. **Do not resolve
+   request, `sq dev comment sc-N --reply-to <comment id>` (`--to` or `--untagged`) on the story. **Do not resolve
    the lead's threads.** The lead resolves each one after checking the fix (section 9).
-4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) once the pull
-   request is open and its checks are green. That is the handover to `/soirely-tech-lead`, who
+4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) as soon as the pull
+   request is open, without waiting for its checks. That is the handover to `/soirely-tech-lead`, who
+   is handed it once the checks are green and
    either passes it, moving it to `Passed Code Review` for you to merge and move on
    (section 9), or moves it to `Failed Code Review` with `[dev]` findings on the pull
    request. See **create-pr**. A pull request on a story labelled **translation** goes to
@@ -326,6 +362,12 @@ branch that conflicts with `main` is refused: merge `origin/main` into the branc
 never rebase, and merge again once its checks are green. A clean merge carries the pass; a
 conflict resolution does not, so that story goes back to `In Review` for the lead.
 
+**sq merges a plain pass itself**: a story's only open pull request, in Passed Code Review,
+with no task left to tick. You get the `merge` item only when sq could not merge it (a
+conflict, a red check, a thread opened since the pass, GitHub not answering), or when the
+story is built in steps or split over pull requests, where the task and the hand-over are
+your call.
+
 **Once it has merged, it is ready for QA, and handing it over is yours.** `sq dev merge`
 does it: it moves the story to `Ready For QA` and tells `[qa]` the merge commit, so QA
 tests what landed (`--text` adds anything QA should know). For a pull request that merged
@@ -334,3 +376,9 @@ makes this move: a passed story you merge and leave in `Passed Code Review` is a
 nobody tests. A story labelled **translation** is the exception: it stays where the
 linguist put it, and sq refuses `to-qa` on it as it refuses the move.
 Never move it before the merge, and never mark it Done.
+
+**A story built in steps** (its tasks) goes to QA with its last task, not its first. Tick
+the task a pull request finishes before you merge it: `sq dev task sc-N --done <id>`. A
+merge with a task still open moves the story to `In Progress` and tells no tester; if that
+task was in fact done, tick it and run `sq dev to-qa sc-N`. That works only while the
+story is still where the merge left it: once it has moved again, it goes through review.

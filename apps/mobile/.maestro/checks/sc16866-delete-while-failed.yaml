@@ -1,6 +1,11 @@
 # Settings > Organisation, opened with the API stopped, then deleted once it is back: the typed name still deletes. sc-16866.
 # It deletes the account's organisation: run it alone, in one language, then register a fresh account with `node scripts/qa-account.mjs`.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/settings/organisation
 - extendedWaitUntil:
@@ -8,49 +13,49 @@ appId: host.exp.Exponent
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: 'ownership.delete'
+      id: 'organisation.ownership.delete'
     timeout: 60000
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: /api?to=stopped
 - tapOn:
-    id: 'ownership.delete'
+    id: 'organisation.ownership.delete'
 - extendedWaitUntil:
     visible:
-      id: 'ownership.delete.retry'
+      id: 'organisation.delete.retry'
     timeout: 30000
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: /api?to=up
 - tapOn:
-    id: 'ownership.delete.name'
+    id: 'organisation.delete.name'
 - inputText: 'QA Organisatio'
 - scrollUntilVisible:
     element:
-      id: 'ownership.delete.send'
+      id: 'organisation.delete.send'
     timeout: 20000
 - waitForAnimationToEnd
 - tapOn:
-    id: 'ownership.delete.send'
+    id: 'organisation.delete.send'
 - waitForAnimationToEnd
 - assertVisible: '{{t:ownership.deleteMismatch}}'
 - takeScreenshot: mismatch
 - tapOn:
-    id: 'ownership.delete.name'
+    id: 'organisation.delete.name'
 - eraseText: 60
 - inputText: 'QA Organisation'
 - scrollUntilVisible:
     element:
-      id: 'ownership.delete.send'
+      id: 'organisation.delete.send'
     timeout: 20000
 - waitForAnimationToEnd
 - tapOn:
-    id: 'ownership.delete.send'
+    id: 'organisation.delete.send'
 - extendedWaitUntil:
     notVisible:
-      id: 'ownership.delete.send'
+      id: 'organisation.delete.send'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: deleted

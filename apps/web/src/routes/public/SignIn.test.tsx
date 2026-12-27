@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { routes } from '../index.tsx';
+import { __setSessionState } from '../../session.ts';
 
 function at(path: string) {
   return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
@@ -216,18 +217,103 @@ describe('signing in, for real', () => {
     fillIn();
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
-    expect(screen.getByText('Signed in as Folake Ire')).toBeDefined();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Set up your first event' })).toBeDefined(),
+    );
     await waitFor(() =>
       expect(sent.map((request) => request.path)).toEqual([
         '/api/auth/login',
         '/api/orgs',
-        '/api/notifications',
+        '/api/auth/timezones',
         '/api/orgs/org_1/events',
         '/api/orgs/org_1/events',
         '/api/invitations',
         '/api/join-offers',
+        '/api/orgs/org_1/events',
+        '/api/orgs/org_1/events',
+        '/api/notifications',
       ]),
     );
+  });
+
+  it('comes back to a product link opened signed out, its query kept (sc-612)', async () => {
+    __setSessionState({ status: 'signedOut', ended: false, arrived: true });
+    const sent = answering({
+      'POST /api/auth/login': () => json({ ...ISSUED, account: ACCOUNT }),
+      'GET /api/orgs': () => json({ organisations: [ORGANISATION] }),
+      'GET /api/invitations': () => json({ invitations: [] }),
+    });
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/app/settings/data-and-control/export?download=ex_1'],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined(),
+    );
+    fillIn();
+
+    await waitFor(() =>
+      expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+        '/app/settings/data-and-control/export?download=ex_1',
+      ),
+    );
+    expect(sent.map((request) => request.path)).toContain('/api/auth/login');
+  });
+
+  it.each([
+    { browser: 'with no session', code: 'unauthenticated', notice: false },
+    { browser: 'whose session was ended', code: 'invalid_refresh_token', notice: true },
+  ])('comes back to a link opened in a browser $browser (sc-612, sc-213237)', async (opened) => {
+    sessionStorage.clear();
+    __setSessionState({ status: 'unknown' });
+    const refused = (code: string) =>
+      json({ type: `https://soirely.com/errors/${code}`, title: 'No.', status: 401 }, 401);
+    answering({
+      'GET /api/auth/me': () => refused('unauthenticated'),
+      'POST /api/auth/refresh': () => refused(opened.code),
+      'POST /api/auth/login': () => json({ ...ISSUED, account: ACCOUNT }),
+      'GET /api/orgs': () => json({ organisations: [ORGANISATION] }),
+      'GET /api/invitations': () => json({ invitations: [] }),
+    });
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/app/settings/data-and-control/export?download=ex_1'],
+    });
+    const visited: string[] = [];
+    router.subscribe(({ location }) => visited.push(`${location.pathname}${location.search}`));
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined(),
+    );
+    expect(screen.queryByText(/You were signed out/) != null).toBe(opened.notice);
+    expect(visited).toEqual([opened.notice ? '/sign-in?signed-out' : '/sign-in']);
+    fillIn();
+
+    await waitFor(() =>
+      expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+        '/app/settings/data-and-control/export?download=ex_1',
+      ),
+    );
+  });
+
+  it('lands on the product, not the last page, after signing out on purpose', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({
+      'POST /api/auth/login': () => json({ ...ISSUED, account: ACCOUNT }),
+      'GET /api/orgs': () => json({ organisations: [ORGANISATION] }),
+      'GET /api/orgs/org_1/events': () => json({ events: [], total: 0 }),
+      'GET /api/invitations': () => json({ invitations: [] }),
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/settings'] });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeDefined(),
+    );
+    fillIn();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
   });
 
   it('sends an unverified account to the verification screen instead', async () => {

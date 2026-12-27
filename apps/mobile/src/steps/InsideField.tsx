@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useId, useRef, useState } from 'react';
+import { type Ref, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Platform,
@@ -14,16 +14,32 @@ import {
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
-import { FocusEdge, useHeld } from '../components/Field.tsx';
-import { fieldFocused, fieldLeft } from '../components/focusedField.ts';
+import { FocusEdge, useHeld, useRevealed } from '../components/Field.tsx';
+import {
+  fieldFocused,
+  fieldLeft,
+  fieldTyped,
+  focusedTextMoved,
+  focusOwed,
+} from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
-import { FIELD_DEFAULTS, fieldName, passwordProps } from '../kit/fields.ts';
+import { UnseenName } from '../components/UnseenName.tsx';
+import {
+  fieldDefaults,
+  fieldName,
+  passwordProps,
+  refusedHint,
+  refusedName,
+  withInvalid,
+} from '../kit/fields.ts';
 import { glide } from '../motion.ts';
+import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
+import { useReadOut } from '../components/ReadOut.tsx';
 import { tokens } from '../theme/tokens.ts';
 
 const HEIGHT = 56;
-const LABEL_LARGE = 17;
+export const LABEL_LARGE = 17;
 const LABEL_SMALL = tokens.typeSmall.size;
 
 export type FieldState = 'plain' | 'blank';
@@ -36,8 +52,8 @@ export function InsideField({
   onChangeText,
   password = false,
   state = 'plain',
+  line,
   submitting = false,
-  multiline = false,
   ref,
   testID,
   ...rest
@@ -50,32 +66,44 @@ export function InsideField({
   password?: boolean;
   /** Blank or malformed: a thin red edge and a red label. A refusal shakes the field and leaves its edge. */
   state?: FieldState;
+  /** The line about it under it: while it shows, a screen reader hears "Invalid" with the name and the line as the hint (sc-31323). */
+  line?: string | null | undefined;
   /** A request runs: what was typed is held, and the focus and the keys stay. */
   submitting?: boolean;
-  multiline?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
   testID: string;
 }) {
   const { t } = useTranslation();
-  const labelID = useId();
+  const nameID = useId();
+  const refused = line == null ? null : { word: t('forms.invalid'), line, nameID };
   const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
-  const [revealed, setRevealed] = useState(false);
+  const bold = useBoldText();
+  const [revealed, setRevealed] = useRevealed(submitting);
   const [typed, setTyped] = useState(value ?? defaultValue ?? '');
-  const raised = focused || (value ?? typed) !== '' || multiline;
+  const raised = focused || (value ?? typed) !== '';
   const [lift] = useState(() => new Animated.Value(raised ? 1 : 0));
   const holding = useHeld(submitting, value, defaultValue, (text) => {
     setTyped(text);
     onChangeText?.(text);
+    fieldTyped();
   });
   const labelLine = LABEL_SMALL * 1.35 * fontScale;
+  const [labelHeight, setLabelHeight] = useState(LABEL_LARGE * 1.3 * fontScale);
+  const restingHeight = Math.max(HEIGHT - 2, labelHeight + 2 * tokens.spaceSm);
+  const textTop = tokens.spaceSm + Math.max(labelLine, (labelHeight * LABEL_SMALL) / LABEL_LARGE);
   const box = useRef<ViewInstance>(null);
+  const [focusesItself] = useState(rest.autoFocus === true);
+
+  useLayoutEffect(() => (focusesItself ? focusOwed(box.current) : undefined), [focusesItself]);
 
   useEffect(() => {
     const mounted = box.current;
 
     return () => fieldLeft(mounted);
   }, []);
+
+  useEffect(() => focusedTextMoved(box.current, textTop), [textTop]);
 
   useEffect(() => {
     const run = glide(lift, raised ? 1 : 0, tokens.motionFast);
@@ -90,24 +118,29 @@ export function InsideField({
   });
   const translateY = lift.interpolate({
     inputRange: [0, 1],
-    outputRange: [(HEIGHT - 2 - LABEL_LARGE * 1.3 * fontScale) / 2, tokens.spaceSm],
+    outputRange: [(restingHeight - labelHeight) / 2, tokens.spaceSm],
   });
 
   return (
     <View
       ref={box}
-      onFocus={() => fieldFocused(box.current)}
+      onFocus={() => fieldFocused(box.current, textTop)}
       onBlur={() => fieldLeft(box.current)}
-      style={[styles.box, multiline && styles.tall, state === 'blank' && styles.blank]}
+      style={[styles.box, state === 'blank' && styles.blank]}
     >
       <TextInput
-        {...FIELD_DEFAULTS}
-        {...(password && passwordProps(revealed))}
+        {...fieldDefaults(Platform.OS)}
+        {...(password && passwordProps(Platform.OS, revealed))}
         {...rest}
-        {...fieldName(Platform.OS, label, { labelID })}
+        {...refusedName(
+          Platform.OS,
+          fieldName(Platform.OS, label, { labelID: nameID }),
+          refused,
+          label,
+        )}
+        accessibilityHint={refusedHint(refused, rest.accessibilityHint)}
         {...holding}
         ref={ref}
-        multiline={multiline}
         onFocus={(event) => {
           setFocused(true);
           rest.onFocus?.(event);
@@ -116,24 +149,33 @@ export function InsideField({
           setFocused(false);
           rest.onBlur?.(event);
         }}
-        style={inputFaced([
-          styles.input,
-          { paddingTop: tokens.spaceSm + labelLine },
-          multiline && styles.inputTall,
-          password && styles.inputBeside,
-        ])}
+        style={inputFaced(
+          [
+            styles.input,
+            {
+              minHeight: restingHeight,
+              paddingTop: textTop,
+            },
+            password && styles.inputBeside,
+          ],
+          'sans',
+          bold,
+        )}
         aria-invalid={state !== 'plain'}
         testID={testID}
       />
+      <UnseenName nativeID={nameID}>
+        {refused == null ? label : withInvalid(label, refused.word)}
+      </UnseenName>
       <Animated.View
         pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
         style={[styles.label, { transform: [{ translateY }, { scale }] }]}
       >
         <Text
-          nativeID={labelID}
           size={LABEL_LARGE}
           weight="medium"
-          numberOfLines={1}
+          onLayout={(event) => setLabelHeight(event.nativeEvent.layout.height)}
           style={state === 'blank' ? styles.labelBlank : styles.labelText}
           accessible={false}
         >
@@ -142,7 +184,7 @@ export function InsideField({
       </Animated.View>
       {password && (
         <Pressable
-          style={styles.eye}
+          style={[styles.eye, { top: (restingHeight - tokens.sizeHit) / 2 }]}
           onPress={() => setRevealed((shown) => !shown)}
           accessibilityRole="button"
           accessibilityLabel={revealed ? t('steps.hidePassword') : t('steps.showPassword')}
@@ -170,7 +212,16 @@ export function InsideField({
 }
 
 /** One line under a field: the rule as it is met, or what is wrong. */
-export function FieldLine({ words, tone }: { words: string; tone: 'met' | 'unmet' | 'wrong' }) {
+export function FieldLine({
+  words,
+  tone,
+  attempt,
+}: {
+  words: string;
+  tone: 'met' | 'unmet' | 'wrong';
+  attempt?: unknown;
+}) {
+  useReadOut(tone === 'wrong' ? words : null, { answer: attempt });
   return (
     <View style={styles.line}>
       {tone !== 'wrong' && (
@@ -213,7 +264,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     justifyContent: 'center',
   },
-  tall: { minHeight: 132 },
   blank: { borderColor: tokens.colorBroken },
   input: {
     minHeight: HEIGHT - 2,
@@ -222,7 +272,6 @@ const styles = StyleSheet.create({
     color: tokens.colorInk,
     fontSize: LABEL_LARGE,
   },
-  inputTall: { minHeight: 130, textAlignVertical: 'top' },
   inputBeside: { paddingRight: tokens.sizeHit + tokens.spaceXxs },
   label: {
     position: 'absolute',
@@ -236,7 +285,6 @@ const styles = StyleSheet.create({
   eye: {
     position: 'absolute',
     right: tokens.spaceXxs,
-    top: (HEIGHT - 2 - tokens.sizeHit) / 2,
     width: tokens.sizeHit,
     height: tokens.sizeHit,
     alignItems: 'center',

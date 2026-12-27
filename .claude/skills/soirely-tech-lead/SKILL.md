@@ -51,7 +51,8 @@ asked. Resolve those, then pick the work below.
 open one for that story. With no argument:
 
 1. **`In Review`**, longest waiting first: `sq lead next`. The developer moves a story there
-   when its pull request is open and green. That is your queue. A story in `Passed Code
+   as soon as its pull request is open, and sq hands it to you once its checks are green.
+   That is your queue. A story in `Passed Code
 Review` whose head moved past your pass comes back too: `sq` moves it to `In Review` by
    itself.
 2. **A design pull request**, on a `ux/` branch: the designer's working demo of a board, in
@@ -72,9 +73,11 @@ Review` whose head moved past your pass comes back too: `sq` moves it to `In Rev
 3. Failing that, say nothing is waiting for review and stop. That is a complete answer.
 
 **Check the claim first.** In Review means somebody thinks it is ready. If the pull request
-is missing or its checks are red on the head commit, that is the whole review: one `[dev]`
+is missing, that is the whole review: one `[dev]`
 comment (`sq lead comment sc-56 --to dev`; sq routes it to the developer whose label the story carries, or ops on an `ops`-labelled story), and
-`sq lead move sc-56 "In Progress"`. `sq lead checks <n>` names the failing checks.
+`sq lead move sc-56 "In Progress"`. Red or running checks never reach you: sq wakes the
+builder for the red ones and hands you the pull request when they are green. If you
+review one by hand and its checks are not green, stop and say so; do not move the story.
 
 ## 3. Read before you judge
 
@@ -109,6 +112,14 @@ did not ask for.
    did not ask for. **A screen is its demo:** a product pull request fails, tagged `[ux]`
    on the story, when it builds a screen, state or control no merged demo has, or when its
    screen departs from its demo with no `[ux]` answer on the story saying so (sc-30407).
+   **The whole screen, not only the diff:** for a pull request that builds or moves a
+   screen from a demo, read the screen at the pull request's head from its top to its
+   foot: the frame or shell it sits in, its header, and every part it renders, including
+   code the diff does not touch (a `FrameHeader`, a `header.shell-band`). Compare that with
+   the demo's route. Any difference with no `[ux]` answer on the story is blocking, wherever
+   its code lives. A top nobody touched is still the screen's top, and reading only the
+   diff is how Events, the Calendar and Settings reached review with tops their demos never
+   drew (sc-39535).
 2. **Access and data.** Read `docs/architecture/access-control.md`, and check every new or
    changed route against it: the checks in the order "The order of the checks" sets, and a
    sub-resource loaded through its event, never looked up by bare id. Personal data in logs, responses or
@@ -134,14 +145,35 @@ The built-in `code-review` skill is a useful second pair of eyes over the diff. 
 verify each of its findings yourself before repeating one. An unverified finding forwarded
 is noise with your name on it.
 
+**CI ran the suites; do not run them again.** A review goes ahead only on checks that are
+green on the head commit (section 2), and that run is the proof that the suites, the
+typecheck and the linters pass. A second run here proves nothing more, and it is paid for by
+every other role on the machine: several lead workers and every stack share its cores.
+
+Run a test locally only to settle a doubt you can name: the one test, by its file or its
+class, usually with the line it claims to guard taken out, to see it go red (tier 5). Never a
+whole suite, `typecheck`, or a linter over the tree.
+
+Ask for a soak, the same test run many times, only where its flake is on record: a failed run
+of that test on this branch or on `main`, linked in the finding. Without one it is a
+`should` at most, and the developer answers it with CI's runs rather than twenty of their own.
+
 ## 5. Writing the review
 
 **On the pull request.** One inline comment per finding, on the line it is about, and one
 summary, posted together as a single review:
 
 ```sh
-sq lead review 61 --pass|--back --findings findings.md --qa "…" < summary.md
+sq lead review 61 --pass|--back --findings findings.md --summary summary.md --qa "…"
 ```
+
+Write the two files first, with the Write tool, at the top of the worktree you are reviewing
+in, and delete them once the review is posted. The owner allowed this on 12 Dec 2026. Nowhere
+else: a write to the job's `tmp` folder or by a Bash heredoc is refused, and a refused review
+is a review nobody reads. Then run `sq lead review` as a command by
+itself: nothing before it, no `&&`, no pipe, no redirect. Your permission rules allow that
+command as it stands. Joined to anything else it goes to the permission classifier, which
+refuses about one review in ten. If it is refused all the same, run it once more as it is.
 
 The findings file is one block per finding, a heading then the comment's text:
 
@@ -174,7 +206,7 @@ loaded through their event". Load it through the event, as the routes beside it 
 Do not post a nit without at least one finding worth more than it. Five nits and nothing
 else is a review that did not look hard enough.
 
-**The summary** (`summary.md`, on stdin) opens with the header `## Review (from lead)`, because every role posts as
+**The summary** (`summary.md`) opens with the header `## Review (from lead)`, because every role posts as
 the same GitHub user and the header is how the developer tells your review from its own
 comments. It follows the same order as section 4: the AC table (bullet, code, test, ✓ or
 ✗), then the blocking findings, then a count of the should and nit findings. `review` adds the
@@ -223,9 +255,12 @@ An open thread means a finding still stands, and the developer merges only when 
 open. A thread resolved by somebody other than you is reopened and re-checked.
 
 A reply on one of your findings with no new push (the developer keeping the code as it is,
-or answering a `should` or `nit` after your pass) comes to you as a `threads` item, whatever
-state the story is in. Treat it the same way: resolve what the reply settles, answer what it
-does not, because a pass with an open thread still holds the merge.
+or answering a `should` or `nit` after your pass) comes to you as a `threads` item. While a
+story's own pull request has no pass at its head and the story is In Progress, Failed Code
+Review or In Review, replies wait for the review the developer's hand-back brings, which
+shows every open thread. Treat a `threads` item the same way as a review: resolve what the
+reply settles, answer what it does not, because a pass with an open thread still holds the
+merge.
 
 ```sh
 sq lead pr 61                                                  # open and resolved threads, with comment ids

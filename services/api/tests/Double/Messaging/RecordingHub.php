@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Double\Messaging;
 
 use Psl\Iter;
+use Psl\Vec;
 use RuntimeException;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Mercure\ProtocolVersion;
 use Symfony\Component\Mercure\Update;
+use Throwable;
 
 /** The suite never reaches the hub container; this keeps what would have been published. */
 final class RecordingHub implements HubInterface
@@ -18,6 +20,9 @@ final class RecordingHub implements HubInterface
     public array $published = [];
 
     public int $failuresLeft = 0;
+
+    /** Thrown on every publish while set: a failure RealtimePublisher does not catch. */
+    public ?Throwable $breaksWith = null;
 
     public function getUrl(): string
     {
@@ -36,6 +41,10 @@ final class RecordingHub implements HubInterface
 
     public function publish(Update $update): string
     {
+        if (null !== $this->breaksWith) {
+            throw $this->breaksWith;
+        }
+
         if ($this->failuresLeft > 0) {
             --$this->failuresLeft;
 
@@ -45,6 +54,11 @@ final class RecordingHub implements HubInterface
         $this->published[] = $update;
 
         return 'urn:uuid:' . Iter\count($this->published);
+    }
+
+    public function lastOn(string $topic): ?Update
+    {
+        return Iter\last(Vec\filter($this->published, static fn (Update $update): bool => Iter\contains($update->getTopics(), $topic)));
     }
 
     public function getProtocolVersion(): ProtocolVersion

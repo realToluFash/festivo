@@ -10,11 +10,15 @@ export function membership(overrides: Partial<Membership> = {}): Membership {
     timezone: 'Africa/Lagos',
     contactAddress: 'hello@ire.events',
     locale: 'en',
+    plan: 'free',
+    subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     role: { id: 'role_1', seededAs: 'owner', name: null },
     permissions: OWNER_PERMISSIONS,
     withheldUntilTwoFactor: [],
     readOnlyUntilLinked: false,
     withheldUntilLinked: [],
+    onAnEvent: [],
     twoFactorDue: null,
     signInRules: {
       providerOnly: false,
@@ -56,4 +60,6 @@ export const OWNER_PERMISSIONS = [
   'billing.read',
   'billing.manage',
   'organisation.manage',
+  'people.read',
+  'people.manage',
 ];

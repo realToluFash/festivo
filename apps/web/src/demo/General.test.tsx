@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { SAMPLE } from './rules.ts';
 
 const tested = config();
-const SLOW = { timeout: 3000 };
+const WAIT = { timeout: 3000 };
 
 async function general(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -28,6 +29,7 @@ function steps(): string[] {
 
 describe('General at a desk (sc-30063)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.restoreAllMocks());
 
   it('opens from the Settings list beside it, the tile no longer a design of its own', async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo/settings'] });
@@ -47,7 +49,7 @@ describe('General at a desk (sc-30063)', () => {
     await general('/demo/settings/general');
 
     expect(screen.getByText('hello@ire.events')).toBeDefined();
-    expect(screen.getByText('Nigerian Naira (NGN)')).toBeDefined();
+    expect(screen.getByText('British Pound (GBP)')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Edit details' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Remove ire.events' })).toBeDefined();
     expect(
@@ -85,8 +87,8 @@ describe('General at a desk (sc-30063)', () => {
     expect(screen.queryByRole('heading', { level: 2, name: 'Requests to join' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Turn on two-factor' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Security' })).toBeDefined();
-    expect(router.state.location.search).toBe('?as=julien&state=setup');
-    expect(screen.getByRole('dialog', { name: 'Set up two-factor' })).toBeDefined();
+    expect(router.state.location.search).toBe('?as=julien&state=choice');
+    expect(screen.getByRole('dialog', { name: 'Turn on two-factor' })).toBeDefined();
   });
 
   it('holds an admin until Google or Apple is linked, the step opening Security on both', async () => {
@@ -122,7 +124,7 @@ describe('General at a desk (sc-30063)', () => {
     fireEvent.click(save);
     expect(within(dialog).getByRole('button', { name: 'Saving…' })).toBeDefined();
 
-    expect(await screen.findByText('Saved', {}, SLOW)).toBeDefined();
+    expect(await screen.findByText('Saved', {}, WAIT)).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -143,7 +145,7 @@ describe('General at a desk (sc-30063)', () => {
 
     expect(
       within(list)
-        .getByRole('button', { name: 'Nigerian Naira (NGN)' })
+        .getByRole('button', { name: 'British Pound (GBP)' })
         .getAttribute('aria-current'),
     ).toBe('true');
     fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'zealand' } });
@@ -172,6 +174,53 @@ describe('General at a desk (sc-30063)', () => {
     expect(screen.getByText('Ire Events', { selector: '.desk-name' })).toBeDefined();
   });
 
+  it('puts the search field in focus when a list opens from the details', async () => {
+    await general('/demo/settings/general?state=edit');
+    const dialog = screen.getByRole('dialog', { name: 'Organisation details' });
+    const real = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function focusUnlessInert(
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') == null) real.call(this, options);
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Currency, British Pound (GBP)' }));
+    const list = screen.getByRole('dialog', { name: 'Currency' });
+
+    await waitFor(() => expect(document.activeElement).toBe(within(list).getByRole('searchbox')));
+  });
+
+  it('counts Transfer’s changes before asking to discard them', async () => {
+    await general('/demo/settings/general');
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }));
+    const dialog = screen.getByRole('dialog', { name: 'Transfer ownership' });
+
+    fireEvent.click(within(dialog).getAllByRole('radio')[0] as HTMLElement);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const one = screen.getByRole('alertdialog', { name: 'Discard your change?' });
+    fireEvent.click(within(one).getByRole('button', { name: 'Keep editing' }));
+
+    fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'x' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeDefined();
+  });
+
+  it('shows the code field only once the server asks for it (sc-18959)', async () => {
+    await general('/demo/settings/general');
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }));
+    const dialog = screen.getByRole('dialog', { name: 'Transfer ownership' });
+
+    fireEvent.click(within(dialog).getAllByRole('radio')[0] as HTMLElement);
+    expect(within(dialog).queryByLabelText('Code')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Your password'), {
+      target: { value: SAMPLE.password },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+
+    expect(await within(dialog).findByLabelText('Code', {}, WAIT)).toBeDefined();
+  });
+
   it('adds only a domain the owner’s address is at, after the server says so', async () => {
     await general('/demo/settings/general?state=addDomain');
     const dialog = screen.getByRole('dialog', { name: 'Add a domain' });
@@ -180,13 +229,13 @@ describe('General at a desk (sc-30063)', () => {
     fireEvent.change(field, { target: { value: 'gmail.com' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     expect(
-      await within(dialog).findByText('You cannot use a public email domain.', {}, SLOW),
+      await within(dialog).findByText('You cannot use a public email domain.', {}, WAIT),
     ).toBeDefined();
 
     fireEvent.change(field, { target: { value: 'ire.events' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     expect(
-      await within(dialog).findByText('ire.events is already on the list.', {}, SLOW),
+      await within(dialog).findByText('ire.events is already on the list.', {}, WAIT),
     ).toBeDefined();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -197,7 +246,7 @@ describe('General at a desk (sc-30063)', () => {
     await general('/demo/settings/general?state=removeDomain');
 
     const ask = screen.getByRole('alertdialog', { name: 'Remove ire.events?' });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove ire.events' }));
 
     expect(screen.getByText('ire.events removed.')).toBeDefined();
     expect(screen.getByText('It is off until you add a domain.')).toBeDefined();
@@ -224,9 +273,17 @@ describe('General at a desk (sc-30063)', () => {
     ).toBeDefined();
     fireEvent.click(toggle);
 
-    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'), SLOW);
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'), WAIT);
     expect(screen.getByText('The request link is on.')).toBeDefined();
     expect(screen.getByText('https://soirely.app/join/r/m2w8xd')).toBeDefined();
+  });
+
+  it('says the link is copied only once the browser has copied it', async () => {
+    await general('/demo/settings/general');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(screen.queryByText('Link copied.')).toBeNull();
   });
 
   it('replaces the link after asking', async () => {
@@ -244,7 +301,7 @@ describe('General at a desk (sc-30063)', () => {
       'The request link could not be loaded.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('switch', {}, SLOW)).toBeDefined();
+    expect(await screen.findByRole('switch', {}, WAIT)).toBeDefined();
   });
 
   it('hands ownership over once the password and code are right', async () => {
@@ -257,14 +314,14 @@ describe('General at a desk (sc-30063)', () => {
       await within(dialog).findByText(
         'That code did not work. Check your app and try again.',
         {},
-        SLOW,
+        WAIT,
       ),
     ).toBeDefined();
 
     fireEvent.change(within(dialog).getByLabelText('Code'), { target: { value: '714302' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
 
-    expect(await screen.findByText('Julien Moreau is now the owner', {}, SLOW)).toBeDefined();
+    expect(await screen.findByText('Julien Moreau is now the owner', {}, WAIT)).toBeDefined();
     expect(screen.getByText('You are an Admin. You both have an email saying so.')).toBeDefined();
     expect(steps()).toEqual(['Leave Ire Events…']);
   });
@@ -282,28 +339,44 @@ describe('General at a desk (sc-30063)', () => {
 
     const ask = screen.getByRole('alertdialog', { name: 'Leave Ire Events?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Leave Ire Events' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), SLOW);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), WAIT);
   });
 
   it('deletes only once the name is typed exactly', async () => {
     const router = await general('/demo/settings/general?state=delete');
-    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events' });
+    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events?' });
 
     expect(
       within(dialog).getByText('Type Ire Events exactly as shown to delete it.'),
     ).toBeDefined();
     expect(within(dialog).getByText(/^4 events, 512 guests and 8 members/u)).toBeDefined();
+    expect(
+      within(dialog).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).toBe('true');
     fireEvent.change(within(dialog).getByLabelText('Type Ire Events to confirm'), {
       target: { value: 'Ire Events' },
     });
     expect(within(dialog).getByText('That matches.')).toBeDefined();
+    expect(
+      within(dialog).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).not.toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), SLOW);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), WAIT);
+  });
+
+  it('keeps the only owner’s restore warning when the counts do not load', async () => {
+    await general('/demo/settings/general?state=deleteOnlyOwnerUncounted');
+    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events?' });
+
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'We could not count what it holds.',
+    );
+    expect(within(dialog).getByText(/support cannot restore this organisation\.$/u)).toBeDefined();
   });
 
   it('says deleting still takes everything when it could not count, and counts again', async () => {
     await general('/demo/settings/general?state=deleteUncounted');
-    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events' });
+    const dialog = screen.getByRole('dialog', { name: 'Delete Ire Events?' });
 
     expect(within(dialog).getByRole('alert').textContent).toContain(
       'We could not count what it holds.',
@@ -311,7 +384,7 @@ describe('General at a desk (sc-30063)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(within(dialog).getByText('Counting what it holds…')).toBeDefined();
     expect(
-      await within(dialog).findByText(/^4 events, 512 guests and 8 members/u, {}, SLOW),
+      await within(dialog).findByText(/^4 events, 512 guests and 8 members/u, {}, WAIT),
     ).toBeDefined();
   });
 });

@@ -48,7 +48,16 @@ const base = {
   "optionPurple": "#8B6CD6",
   "optionTeal": "#2A9D8F",
   "optionRose": "#D96C8A",
+  "sectionPlum": "#B0479A",
+  "sectionWine": "#8E3B5E",
+  "sectionBrown": "#8A5A3C",
+  "sectionOlive": "#6B8E23",
+  "coverParty": "#5A3DF0",
   "optionNone": "#D6D9E0",
+  "seatTaken": "#34343F",
+  "seatEdge": "#8B8B9A",
+  "seatUnusable": "#D3D3DB",
+  "seatUnusableEdge": "#6E6E7E",
   "scrimSheet": "rgba(21,23,28,0.35)",
   "scrimDialog": "rgba(21,23,28,0.4)",
   "colorPrintInk": "#000000",
@@ -149,6 +158,12 @@ const base = {
     "lineHeight": 1.5,
     "letterSpacing": "0"
   },
+  "typeBodyStrong": {
+    "size": 14,
+    "weight": 500,
+    "lineHeight": 1.5,
+    "letterSpacing": "0"
+  },
   "typeBodyPhone": {
     "size": 15,
     "weight": 400,
@@ -170,6 +185,12 @@ const base = {
   "typeSmall": {
     "size": 13,
     "weight": 400,
+    "lineHeight": 1.45,
+    "letterSpacing": "0"
+  },
+  "typeSmallStrong": {
+    "size": 13,
+    "weight": 500,
     "lineHeight": 1.45,
     "letterSpacing": "0"
   },
@@ -208,6 +229,12 @@ const base = {
     "weight": 600,
     "lineHeight": 1,
     "letterSpacing": "0.04em"
+  },
+  "typeCodeField": {
+    "size": 18,
+    "weight": 500,
+    "lineHeight": 1,
+    "letterSpacing": "0.32em"
   },
   "typeRoomNow": {
     "size": 64,
@@ -435,7 +462,7 @@ const base = {
       "ring": "0"
     },
     "maybe": {
-      "word": "Maybe",
+      "word": "Not sure yet",
       "dot": "#FBF1DC",
       "ring": "3px solid #B7791F"
     },
@@ -573,7 +600,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -718,7 +745,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -863,7 +890,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1008,7 +1035,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1153,7 +1180,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1298,7 +1325,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1443,7 +1470,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1588,7 +1615,7 @@ export const schemes = {
         "ring": "0"
       },
       "maybe": {
-        "word": "Maybe",
+        "word": "Not sure yet",
         "dot": "#FBF1DC",
         "ring": "3px solid #B7791F"
       },
@@ -1670,6 +1697,315 @@ export const schemes = {
 
 export type Scheme = keyof typeof schemes;
 
+export const confetti = {
+  "violet": {
+    "ground": {
+      "base": "#5A3DF0",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#8B73FF",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.08,
+          "colour": "#F24FD0",
+          "fade": 0.44
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#FF7A59",
+          "fade": 0.46
+        },
+        {
+          "x": 0,
+          "y": 0.96,
+          "colour": "#3D8BFF",
+          "fade": 0.44
+        }
+      ]
+    },
+    "pieces": [
+      "#FFC75F",
+      "rgba(255,255,255,0.92)",
+      "#FF7A59",
+      "#FF8AD8"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#281496",
+      "strength": 1
+    }
+  },
+  "cobalt": {
+    "ground": {
+      "base": "#1F47D6",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#5FA8FF",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.1,
+          "colour": "#3B6BFF",
+          "fade": 0.44
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#FFD43B",
+          "fade": 0.4
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "colour": "#F0533A",
+          "fade": 0.36
+        }
+      ]
+    },
+    "pieces": [
+      "#FFD43B",
+      "rgba(255,255,255,0.92)",
+      "#FF6A4D",
+      "#7CC8FF"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#0A196E",
+      "strength": 1
+    }
+  },
+  "garden": {
+    "ground": {
+      "base": "#1E6B4F",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#4E9C76",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.06,
+          "colour": "#2E8B66",
+          "fade": 0.44
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#F4A7B9",
+          "fade": 0.42
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "colour": "#EAA23A",
+          "fade": 0.36
+        }
+      ]
+    },
+    "pieces": [
+      "#F4A7B9",
+      "rgba(255,253,248,0.92)",
+      "#FFD36B",
+      "#C9B8FF"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#0A2D1E",
+      "strength": 1
+    }
+  },
+  "citrus": {
+    "ground": {
+      "base": "#D9480F",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#FFB020",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.1,
+          "colour": "#FF4F9A",
+          "fade": 0.42
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#FFC46B",
+          "fade": 0.4
+        }
+      ]
+    },
+    "pieces": [
+      "#FFE066",
+      "rgba(255,255,255,0.92)",
+      "#FF8AC2",
+      "#B8F05A"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#6E1E00",
+      "strength": 2.75
+    }
+  },
+  "berry": {
+    "ground": {
+      "base": "#B5175A",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#7B3FB0",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.08,
+          "colour": "#E0457B",
+          "fade": 0.44
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#FF9E7A",
+          "fade": 0.44
+        }
+      ]
+    },
+    "pieces": [
+      "#FFC2A8",
+      "rgba(255,255,255,0.92)",
+      "#FF8AC2",
+      "#FFC75F"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#460828",
+      "strength": 1
+    }
+  },
+  "blacktie": {
+    "ground": {
+      "base": "#FBF6EC",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#F3E6C8",
+          "fade": 0.55
+        },
+        {
+          "x": 1,
+          "y": 0.1,
+          "colour": "#EBDDBE",
+          "fade": 0.45
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#E2CC9A",
+          "fade": 0.45
+        }
+      ]
+    },
+    "pieces": [
+      "#C9A55A",
+      "#141414",
+      "#E2CC9A",
+      "#A3203F"
+    ],
+    "on": "#141414",
+    "wash": null
+  },
+  "sorbet": {
+    "ground": {
+      "base": "#F4E6FF",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#D6C8FF",
+          "fade": 0.52
+        },
+        {
+          "x": 1,
+          "y": 0.08,
+          "colour": "#FFD3B8",
+          "fade": 0.46
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#B8F0DA",
+          "fade": 0.46
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "colour": "#FFEFA8",
+          "fade": 0.4
+        }
+      ]
+    },
+    "pieces": [
+      "#5B2A86",
+      "#FF9F7A",
+      "#4FC79E",
+      "#F2C744"
+    ],
+    "on": "#22152E",
+    "wash": null
+  },
+  "terracotta": {
+    "ground": {
+      "base": "#A3401D",
+      "glows": [
+        {
+          "x": 0,
+          "y": 0,
+          "colour": "#D0643F",
+          "fade": 0.5
+        },
+        {
+          "x": 1,
+          "y": 0.08,
+          "colour": "#C9787A",
+          "fade": 0.44
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "colour": "#E0A030",
+          "fade": 0.42
+        }
+      ]
+    },
+    "pieces": [
+      "#F2C266",
+      "rgba(255,252,247,0.92)",
+      "#C5D98A",
+      "#F2B5A5"
+    ],
+    "on": "#FFFFFF",
+    "wash": {
+      "band": "#461608",
+      "strength": 1
+    }
+  }
+} as const;
+
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> };
 
 type Laid = `color${string}` | keyof (typeof schemes)[Scheme];
@@ -1681,7 +2017,15 @@ export function withScheme(name: string | undefined): Tokens {
   return name != null && Object.hasOwn(schemes, name) ? { ...base, ...schemes[name as Scheme] } : base;
 }
 
-/** Expo writes EXPO_PUBLIC_SCHEME in at build time. */
-export const tokens: Tokens = withScheme(process.env.EXPO_PUBLIC_SCHEME);
+export const defaultScheme: Scheme = 'violet';
+
+declare global {
+  var soirelyDeviceScheme: string | null | undefined;
+}
+
+/** The device's scheme, set by src/theme/launchScheme.ts before anything reads the tokens; then EXPO_PUBLIC_SCHEME, written in at build time; then the default. */
+export const schemeAtLaunch: string = globalThis.soirelyDeviceScheme || process.env.EXPO_PUBLIC_SCHEME || defaultScheme;
+
+export const tokens: Tokens = withScheme(schemeAtLaunch);
 
 export default tokens;

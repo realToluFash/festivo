@@ -3,16 +3,16 @@ appId: host.exp.Exponent
 ---
 - runFlow: return-home.yaml
 - tapOn:
-    id: 'home.switchOrganisation'
+    id: 'frame.organisation|home.switchOrganisation'
 - scrollUntilVisible:
     element:
-      id: 'switcher.create'
+      id: 'switcher.tile.create'
     direction: DOWN
     timeout: 30000
 - tapOn:
-    id: 'switcher.create'
+    id: 'switcher.tile.create'
 - extendedWaitUntil:
     visible:
-      id: 'createOrganisation'
+      id: 'createWalk'
     timeout: 30000
 - takeScreenshot: mobile-create-organisation

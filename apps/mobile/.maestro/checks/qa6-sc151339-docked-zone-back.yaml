@@ -1,0 +1,18 @@
+# sc-151339 (qa6), Android tablet on its side: Book a consultation docked beside the page; Back with its Time zone open is as on main (leaves the page, not only the list). Judge by screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Cara Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.zone' }, timeout: 10000 }
+- takeScreenshot: docked-form-open
+- tapOn: { id: 'consultations.form.zone' }
+- extendedWaitUntil: { visible: '(Abidjan|Zurich).*', timeout: 10000 }
+- takeScreenshot: docked-zone-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: '(Abidjan|Zurich).*'
+- takeScreenshot: docked-zone-after-back

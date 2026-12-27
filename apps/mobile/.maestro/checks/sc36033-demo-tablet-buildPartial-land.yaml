@@ -1,0 +1,14 @@
+# Needs ${METRO_URL}, ${L}.
+# sc-36033 (tablet landscape): the design demo's section queue, state buildPartial, on a tablet (no sheet there), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/queue?state=buildPartial
+- extendedWaitUntil: { visible: { id: queue.cancel }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: demo-${L}-buildPartial

@@ -1,50 +1,104 @@
-import { ApiError, type OrganisationEvent, eventVersion } from '@soirely/api-client';
 import {
-  type EventPhase,
+  ApiError,
+  type EventEnquiry,
+  type OrganisationEvent,
+  eventVersion,
+} from '@soirely/api-client';
+import {
   type PlaceholderEventArea,
+  eventMovesInto,
   formatEventRange,
+  googleMapsLink,
   isPlaceholderEventArea,
+  placeWords,
   rememberTabHolding,
   shownPhase,
+  venueCity,
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 
-import { BackControl } from '../../../components/BackControl.tsx';
 import { api } from '../../../api.ts';
+import { RunningNormally } from '../../../components/BillingStatus.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
+import { keepLoaded, keptFor, keptKeys, rekeep } from '../../../tabKept.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { ArrivalNotice } from '../../../components/PageArrival.tsx';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { useWideWidth } from '../../../phoneWidth.ts';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
-import { can, useSession } from '../../../session.ts';
+import { canOn, outsideOn, switchOrganisation, useSession } from '../../../session.ts';
 import { useFocusOnceShown } from '../../../stepFocus.ts';
-import { type EditOutcome } from './EditEvent.tsx';
-import { DeleteEvent } from './DeleteEvent.tsx';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
-import { CalledOffNotice, EndButton } from './EndEvent.tsx';
-import { PHASE_WORD } from './eventWords.ts';
 import { DraftRow, StatusPill } from './MakeLive.tsx';
-import { MuteEvent } from './MuteEvent.tsx';
-import { PauseButton, PausedRow } from './PauseEvent.tsx';
+import { PausedRow } from './PauseEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
-import { Placeholder } from './Placeholder.tsx';
+import { EventPeople } from './EventPeople.tsx';
+import { GuestsArea, GuestsGone } from './GuestsArea.tsx';
+import { GuestImport } from './GuestImport.tsx';
+import { RunArea } from './RunArea.tsx';
+import { BudgetArea } from './BudgetArea.tsx';
+import { BudgetWithheld } from './BudgetWithheld.tsx';
+import { MenuArea } from './MenuArea.tsx';
+import { SeePicksArea } from './SeePicksArea.tsx';
+import { MenuCostsArea } from './MenuCostsArea.tsx';
+import { KitchenSheetArea, KitchenSheetRefused } from './KitchenSheetArea.tsx';
+import { ScheduleOrNight } from './NightArea.tsx';
+import { SeatingArea } from './SeatingArea.tsx';
+import { JobsShiftsArea } from './JobsShiftsArea.tsx';
+import { RosterArea, StaffRefused } from './RosterArea.tsx';
+import { RosterPaste } from './RosterPaste.tsx';
+import { StationsArea } from './StationsArea.tsx';
+import { HoursWorkedArea } from './HoursWorkedArea.tsx';
+import { StartScheduleArea } from './StartScheduleArea.tsx';
+import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
+import { HowServiceWentArea } from './HowServiceWentArea.tsx';
+import { MessagesArea } from './MessagesArea.tsx';
+import { MessagesWaiting } from './MessagesWaiting.tsx';
+import { ServiceArea } from './ServiceArea.tsx';
+import { Forbidden } from '../Forbidden.tsx';
 import { typeLabel } from './eventTypes.ts';
-import { ComingUp, AllDates } from './Timeline.tsx';
-import { useShowEventName } from './EventNav.tsx';
+import { AllDates, type Beside } from './Timeline.tsx';
+import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
+import { MovedHere, MovedNotice } from './MovedHere.tsx';
+import { OutsideOverview } from './OutsideOverview.tsx';
+import { ReportsCosts } from './ReportsCosts.tsx';
+import { OutsideGone } from '../OutsideShell.tsx';
+import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
+import { Switched } from '../../../components/Switched.tsx';
 import { NotFound } from '../../public/NotFound.tsx';
+import '../../../components/eventsDesk.css';
+import './budget.css';
+import './messages.css';
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; offline?: boolean }
   | { kind: 'notFound' }
   | { kind: 'loaded'; event: OrganisationEvent; tag: string };
 
-type Page = 'event' | 'guests' | 'dates' | PlaceholderEventArea;
+type Page =
+  | 'event'
+  | 'guests'
+  | 'guestImport'
+  | 'dates'
+  | 'people'
+  | 'run'
+  | 'scheduleStart'
+  | 'staffPaste'
+  | 'staffJobs'
+  | 'staffStations'
+  | 'staffHours'
+  | 'menuPicks'
+  | 'menuCosts'
+  | 'kitchenSheet'
+  | 'service'
+  | 'howServiceWent'
+  | PlaceholderEventArea;
 
 export function EventView() {
   return <ForEvent page="event" />;
@@ -54,23 +108,134 @@ export function EventGuests() {
   return <ForEvent page="guests" />;
 }
 
+/** Import guests from a spreadsheet (sc-3781), for anyone with guests.manage. */
+export function EventGuestImport() {
+  return <ForEvent page="guestImport" />;
+}
+
 export function EventDates() {
   return <ForEvent page="dates" />;
+}
+
+export function EventPeoplePage() {
+  return <ForEvent page="people" />;
+}
+
+/** The run view: the schedule as the night runs (sc-1404). */
+export function EventRun() {
+  return <ForEvent page="run" />;
+}
+
+/** Start from an earlier schedule (sc-206154), behind the empty Schedule's card. */
+export function EventScheduleStart() {
+  return <ForEvent page="scheduleStart" />;
+}
+
+export function EventRoster() {
+  return <ForEvent page="staff" />;
+}
+
+/** Paste a list (sc-209812), for anyone with staff.manage. */
+export function EventRosterPaste() {
+  return <ForEvent page="staffPaste" />;
+}
+
+export function EventJobsShifts() {
+  return <ForEvent page="staffJobs" />;
+}
+
+export function EventStations() {
+  return <ForEvent page="staffStations" />;
+}
+
+export function EventHoursWorked() {
+  return <ForEvent page="staffHours" />;
+}
+
+export function EventMenuPicks() {
+  return <ForEvent page="menuPicks" />;
+}
+
+/** Costs (sc-164045), behind Price the menu on the Menu. */
+export function EventMenuCosts() {
+  return <ForEvent page="menuCosts" />;
+}
+
+/** The kitchen sheet (sc-3911), behind Kitchen sheet on the Menu. */
+export function EventMessages() {
+  return <ForEvent page="messages" />;
+}
+
+export function EventService() {
+  return <ForEvent page="service" />;
+}
+
+export function EventHowServiceWent() {
+  return <ForEvent page="howServiceWent" />;
+}
+
+export function EventKitchenSheet() {
+  return <ForEvent page="kitchenSheet" />;
+}
+
+/** Staff opens its first tab, the Roster (sc-3906). */
+export function EventStaff() {
+  const { eventId = '' } = useParams();
+
+  return <Navigate replace to={`/app/events/${encodeURIComponent(eventId)}/staff/roster`} />;
+}
+
+/** Budget, with its pages for everything due and for each vendor quoted (sc-87). */
+export function EventBudget() {
+  return <ForEvent page="budget" />;
 }
 
 /** One of the areas not built yet: its panel says it is coming (sc-22103). */
 export function EventAreaPage() {
   const { area = '' } = useParams();
 
-  return isPlaceholderEventArea(area) ? <ForEvent page={area} /> : <NotFound />;
+  return isPlaceholderEventArea(area) ? <ForEvent page={area} /> : <Withheld />;
+}
+
+/** The event its link opened in another organisation, whichever area it names, carried into that organisation so it shows at once, with Now working in above the area's head (sc-80863, sc-133431). */
+interface Moved {
+  organisationId: string;
+  name: string;
+  event: OrganisationEvent;
+  tag: string;
 }
 
 function ForEvent({ page }: { page: Page }) {
   const session = useSession();
   const { eventId = '' } = useParams();
-  const organisationId = session.organisation?.id;
+  const outside = outsideOn(session, eventId);
+  const organisationId = outside == null ? (session.organisation?.id ?? null) : OUTSIDE;
+  const [moved, setMoved] = useState<Moved | null>(null);
+  // The link moves the account once, from the organisation it was opened in: a pick in the switcher after that is the person's, and stays (sc-46032).
+  const [link, setLink] = useState({ eventId, openIn: organisationId });
+
+  if (moved != null && (moved.organisationId !== organisationId || moved.event.id !== eventId))
+    setMoved(null);
+  if (link.eventId !== eventId) setLink({ eventId, openIn: organisationId });
+  else if (link.openIn != null && link.openIn !== organisationId)
+    setLink({ eventId, openIn: null });
 
   if (organisationId == null) return null;
+
+  const movesInto =
+    outside == null && link.openIn === organisationId
+      ? (event: OrganisationEvent, tag: string): boolean => {
+          const into = eventMovesInto(event, organisationId, session.organisations);
+          const membership = session.organisations.find(({ id }) => id === into);
+
+          if (membership == null) return false;
+          setLink({ eventId, openIn: null });
+          setMoved({ organisationId: membership.id, name: membership.name, event, tag });
+          switchOrganisation(membership.id);
+
+          return true;
+        }
+      : null;
 
   return (
     <EventOf
@@ -78,7 +243,26 @@ function ForEvent({ page }: { page: Page }) {
       organisationId={organisationId}
       eventId={eventId}
       page={page}
+      moved={moved?.organisationId === organisationId ? moved : null}
+      movesInto={movesInto}
     />
+  );
+}
+
+/** Held from outside an organisation (sc-71), by a member of another as much as by an account in none (sc-68438): the event is the account's whichever organisation it belongs to. */
+const OUTSIDE = 'outside';
+
+function ofOrganisation(event: OrganisationEvent, organisationId: string): boolean {
+  return organisationId === OUTSIDE || event.organisationId === organisationId;
+}
+
+function Withheld() {
+  return (
+    <div className="event-page">
+      <EventCrumb name={null} />
+      <MovedHere />
+      <NotFound />
+    </div>
   );
 }
 
@@ -86,32 +270,62 @@ function EventOf({
   organisationId,
   eventId,
   page,
+  moved,
+  movesInto,
 }: {
   organisationId: string;
   eventId: string;
   page: Page;
+  moved: Moved | null;
+  /** Moves the account into the event's organisation, or answers false when it may not. */
+  movesInto: ((event: OrganisationEvent, tag: string) => boolean) | null;
 }) {
   const { t } = useTranslation();
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const session = useSession();
+  const outside = outsideOn(session, eventId);
+  const noOrganisation = session.organisation == null && session.pausedIn == null;
+  const looking = outside != null && outside.role !== 'can_edit' ? outside : null;
+  const [load, setLoad] = useState<Load>(
+    moved == null ? { kind: 'loading' } : { kind: 'loaded', event: moved.event, tag: moved.tag },
+  );
+  const [origin, setOrigin] = useState<{ eventId: string; enquiry: EventEnquiry | null } | null>(
+    null,
+  );
+  const moves = useRef(movesInto);
+  useEffect(() => {
+    moves.current = movesInto;
+  });
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const failedLine = useRef<HTMLParagraphElement>(null);
   const land = useFocusOnceShown();
-  const { watch, refreshing } = useOffline({
+  const answered = useRef<Date | null>(null);
+  const {
+    watch,
+    beside: read,
+    keep,
+    stale,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload: () => setRefresh((n) => n + 1),
     title: heading,
+    event: true,
   });
+  const beside: Beside = { reloads: refresh, underBand: stale != null, read };
 
   useEffect(() => {
     let current = true;
 
     watch(api.taggedEvent(eventId)).then(
-      ({ event, tag }) =>
-        current &&
+      ({ event, tag, fromEnquiry }) => {
+        if (!current) return;
+        setOrigin({ eventId, enquiry: fromEnquiry ?? null });
+        if (!ofOrganisation(event, organisationId) && moves.current?.(event, tag) === true) return;
+        answered.current = new Date();
         setLoad((was) => {
-          if (event.organisationId !== organisationId) return { kind: 'notFound' };
+          if (!ofOrganisation(event, organisationId)) return { kind: 'notFound' };
 
           try {
             return was.kind === 'loaded' && eventVersion(tag) < eventVersion(was.tag)
@@ -120,39 +334,217 @@ function EventOf({
           } catch {
             return { kind: 'failed' };
           }
-        }),
-      (error: unknown) =>
-        current &&
+        });
+      },
+      (error: unknown) => {
+        if (!current) return;
+        const found = keepsWhatLoaded(error)
+          ? keptFor<{ event: OrganisationEvent; tag: string }>(keptKeys.event(eventId), error)
+          : null;
+        const kept =
+          found != null && ofOrganisation(found.value.event, organisationId) ? found : null;
+
+        if (kept != null) keep(kept.at);
         setLoad((was) =>
           was.kind === 'loaded' && keepsWhatLoaded(error)
             ? was
-            : error instanceof ApiError && error.status === 404
-              ? { kind: 'notFound' }
-              : { kind: 'failed' },
-        ),
+            : kept != null
+              ? { kind: 'loaded', ...kept.value }
+              : error instanceof ApiError && error.status === 404
+                ? { kind: 'notFound' }
+                : { kind: 'failed', offline: keepsWhatLoaded(error) },
+        );
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [organisationId, eventId, attempt, refresh, watch]);
-  useShowEventName(eventId, load.kind === 'loaded' ? load.event.name : undefined);
+  }, [organisationId, eventId, attempt, refresh, watch, keep]);
 
-  return (
-    <div className="event-page">
-      <div className="event-crumbs">
-        {page === 'event' ? (
-          <BackControl className="event-back" label={t('events.title')} to="/app/events" />
-        ) : (
-          <BackControl
-            className="event-back"
-            label={t('eventPage.backToEvent')}
-            to={`/app/events/${encodeURIComponent(eventId)}`}
-          />
-        )}
-        {refreshing && <Refreshing />}
+  useEffect(() => {
+    if (load.kind !== 'loaded') return;
+
+    const shown = { event: load.event, tag: load.tag };
+    const key = keptKeys.event(eventId);
+
+    if (answered.current == null) rekeep(key, shown);
+    else keepLoaded(key, shown, answered.current);
+    answered.current = null;
+  }, [load, eventId]);
+  const budgetUnseen =
+    page === 'budget' && load.kind === 'loaded' && !canOn(load.event, PAGE_NEEDS.budget);
+  const shownBefore = useShownEvent(eventId);
+  const [cameFromInside] = useState(shownBefore != null);
+  useShowEvent(eventId, load.kind === 'loaded' ? load.event : undefined);
+  // Until the page has the event, Overview or an area opened from outside it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431); a move between its areas keeps the event's sidebar, and the focus on it.
+  useGoneEvent(
+    eventId,
+    (outside == null && !cameFromInside && load.kind !== 'loaded') ||
+      load.kind === 'notFound' ||
+      (load.kind === 'failed' && load.offline === true),
+  );
+
+  if (noOrganisation && load.kind === 'notFound') return <OutsideGone eventId={eventId} />;
+
+  if (page === 'guests' && load.kind === 'notFound')
+    return (
+      <GuestsGone heading={heading}>
+        <EventCrumb name={null} />
+      </GuestsGone>
+    );
+
+  if (page === 'messages' && load.kind === 'loading') return <MessagesWaiting />;
+
+  const switched = moved == null ? null : <Switched name={moved.name} />;
+  const shown = (area: ReactNode) => <MovedNotice value={switched}>{area}</MovedNotice>;
+
+  if (page === 'messages' && load.kind === 'loaded')
+    return canOn(load.event, PAGE_NEEDS.messages) ? (
+      <MessagesArea event={load.event} moved={switched} />
+    ) : switched == null ? (
+      <Forbidden />
+    ) : (
+      <div className="ev-msgs">
+        <div className="mg-moved">{switched}</div>
+        <Forbidden />
       </div>
+    );
 
+  if (page === 'service' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.service) ? <ServiceArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'howServiceWent' && load.kind === 'loaded')
+    return shown(
+      seesHowServiceWent(load.event) ? (
+        <HowServiceWentArea event={load.event} notYet={<Withheld />} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'seating' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.seating) ? <SeatingArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'menu' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? <MenuArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'menuPicks' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? <SeePicksArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'menuCosts' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'menu.manage') && canOn(load.event, 'budget.read') ? (
+        <MenuCostsArea event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'kitchenSheet' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? (
+        <KitchenSheetArea event={load.event} />
+      ) : (
+        <KitchenSheetRefused event={load.event} />
+      ),
+    );
+
+  if (page === 'budget' && load.kind === 'loaded')
+    return shown(
+      budgetUnseen ? <BudgetWithheld event={load.event} /> : <BudgetArea event={load.event} />,
+    );
+
+  if (page === 'schedule' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.schedule) ? (
+        <ScheduleOrNight event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'scheduleStart' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'run_of_show.manage') ? (
+        <StartScheduleArea event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'run' && load.kind === 'loaded')
+    return shown(canOn(load.event, PAGE_NEEDS.run) ? <RunArea event={load.event} /> : <Withheld />);
+
+  if (page === 'staff' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? (
+        <RosterArea
+          event={load.event}
+          onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+        />
+      ) : (
+        <StaffRefused event={load.event} />
+      ),
+    );
+
+  if (page === 'staffPaste' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'staff.manage') ? (
+        <RosterPaste key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'staffJobs' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <JobsShiftsArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'staffStations' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <StationsArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'staffHours' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <HoursWorkedArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'guestImport' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'guests.manage') ? (
+        <GuestImport key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  if (page === 'guests' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, PAGE_NEEDS.guests) ? (
+        <GuestsArea
+          event={load.event}
+          tag={load.tag}
+          heading={heading}
+          onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+        />
+      ) : (
+        <Withheld />
+      ),
+    );
+
+  const states = (
+    <>
       {load.kind === 'loading' &&
         (page === 'event' ? (
           <Skeleton
@@ -187,32 +579,116 @@ function EventOf({
           </h1>
         </section>
       )}
+    </>
+  );
 
-      {load.kind === 'loaded' && (
-        <Arrived>
-          <EventTop
-            event={load.event}
-            tag={load.tag}
-            heading={heading}
-            onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
-          />
-          {page === 'event' && (
-            <Overview
-              event={load.event}
-              heading={heading}
-              onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
-            />
+  if (page === 'event')
+    return (
+      <EventDesk>
+        {(covered) => (
+          <div className="event-page ev-wide" inert={covered}>
+            {looking == null ? (
+              <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
+                {refreshing && <Refreshing />}
+              </EventCrumb>
+            ) : load.kind === 'notFound' ? (
+              refreshing && <Refreshing />
+            ) : (
+              <OutsideTop refreshing={refreshing} />
+            )}
+            {switched}
+            {states}
+            {load.kind === 'loaded' && (
+              <Arrived>
+                {looking != null ? (
+                  <OutsideOverview event={load.event} held={looking} heading={heading} />
+                ) : (
+                  <Overview
+                    event={load.event}
+                    tag={load.tag}
+                    fromEnquiry={origin?.eventId === eventId ? origin.enquiry : null}
+                    heading={heading}
+                    beside={beside}
+                    onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+                  />
+                )}
+              </Arrived>
+            )}
+          </div>
+        )}
+      </EventDesk>
+    );
+
+  if (page === 'dates')
+    return (
+      <EventDesk>
+        {(covered) => (
+          <div className="event-page ev-wide" inert={covered}>
+            <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
+              {refreshing && <Refreshing />}
+            </EventCrumb>
+            {switched}
+            {states}
+            {load.kind === 'loaded' && (
+              <Arrived>
+                <AllDatesPage event={load.event} heading={heading} beside={beside} />
+              </Arrived>
+            )}
+          </div>
+        )}
+      </EventDesk>
+    );
+
+  return (
+    <AskHost>
+      {(covered) => (
+        <div className={page === 'people' ? 'event-page is-people' : 'event-page'} inert={covered}>
+          <EventCrumb
+            name={load.kind === 'loaded' ? load.event.name : null}
+            area={
+              page === 'people'
+                ? {
+                    label: t('eventPeople.title'),
+                    event: `/app/events/${encodeURIComponent(eventId)}`,
+                  }
+                : undefined
+            }
+          >
+            {refreshing && <Refreshing />}
+          </EventCrumb>
+          {switched}
+
+          {states}
+
+          {load.kind === 'loaded' && (
+            <Arrived>
+              {page !== 'people' && (
+                <EventTop
+                  event={load.event}
+                  tag={load.tag}
+                  heading={heading}
+                  onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+                />
+              )}
+              {page === 'people' && <PeoplePage event={load.event} />}
+              {isPlaceholderEventArea(page) &&
+                page !== 'menu' &&
+                page !== 'seating' &&
+                page !== 'schedule' &&
+                (page === 'reports' && canOn(load.event, 'budget.read') ? (
+                  <ReportsPage event={load.event} />
+                ) : (
+                  <AreaComing event={load.event} area={page} />
+                ))}
+            </Arrived>
           )}
-          {page === 'guests' && <GuestsComing event={load.event} />}
-          {page === 'dates' && <AllDatesPage event={load.event} heading={heading} />}
-          {isPlaceholderEventArea(page) && <AreaComing event={load.event} area={page} />}
-        </Arrived>
+        </div>
       )}
-    </div>
+    </AskHost>
   );
 }
 
-/** Above every area: the name, the phase, the dates, the venue, and the phase's one primary (sc-22103). */
+/** Above every area but Overview, whose cover card is its top, and People and All dates, which open on their own title (sc-69635, sc-98187): the name, the phase, the dates, the venue, and the phase's one primary (sc-22103). */
 function EventTop({
   event,
   tag,
@@ -225,13 +701,12 @@ function EventTop({
   onChange: (event: OrganisationEvent, tag: string) => void;
 }) {
   const { t } = useTranslation();
-  const session = useSession();
   const [madeLive, setMadeLive] = useState(false);
   const [resumed, setResumed] = useState(false);
   const now = useServerNow();
   const loadedAt = useLoadedAt(event);
   const phase = shownPhase(event, loadedAt, now);
-  const manages = can(session, 'events.manage');
+  const manages = canOn(event, 'events.manage');
 
   useEffect(() => rememberTabHolding(event.organisationId, phase), [event.organisationId, phase]);
 
@@ -243,9 +718,10 @@ function EventTop({
             {event.name}
           </h1>
           <StatusPill phase={phase} />
+          <RunningNormally phase={phase} />
           <PhaseChange key={loadedAt.getTime()} phase={phase} />
         </div>
-        {phase === 'finished' && can(session, 'events.create') && (
+        {phase === 'finished' && canOn(event, 'events.create') && (
           <div className="event-top-primary">
             <DuplicateEvent event={event} primary />
           </div>
@@ -259,9 +735,6 @@ function EventTop({
         })}
       </p>
       <TopVenue event={event} />
-      <p className="event-top-invited">
-        <Placeholder label={t('eventPage.invited')} />
-      </p>
       <DraftRow
         event={event}
         tag={tag}
@@ -285,21 +758,21 @@ function EventTop({
   );
 }
 
-/** The venue's name, else its address, else Venue to be confirmed; Open in maps when it has coordinates (sc-3589). */
+/** The venue's name, else its address, else Venue to be confirmed; Open in maps, on Google Maps, whenever it has an address (sc-141233). */
 function TopVenue({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const venue = event.venue;
   const address = venue?.address ?? null;
-  const { latitude, longitude } = address ?? { latitude: null, longitude: null };
   const place = venue?.name ?? address?.formatted ?? null;
+  const placeLine = placeWords(place, venueCity(venue), (key, values) => t(key, values ?? {}));
 
   return (
     <div className="event-top-venue" role="group" aria-label={t('eventPage.venue')}>
-      <p>{place ?? t('eventPage.venueToBeConfirmed')}</p>
-      {latitude != null && longitude != null && (
+      <p>{placeLine}</p>
+      {address != null && (
         <a
           className="link-button"
-          href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`}
+          href={googleMapsLink(address)}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -310,298 +783,38 @@ function TopVenue({ event }: { event: OrganisationEvent }) {
   );
 }
 
-const OVERVIEW_TILES = ['tileComing', 'tileMealPicks', 'tileSeated', 'tileBudgetUsed'] as const;
-
-const SOON_CARDS = {
-  onTrack: 'on-track',
-  replies: 'replies',
-  needsYou: 'needs-you',
-  team: 'team',
-} as const;
-
-/** [fd]'s Overview card with nothing to show yet: its label, then Coming soon, and nothing to press (sc-25008). */
-function SoonCard({ card }: { card: keyof typeof SOON_CARDS }) {
-  const { t } = useTranslation();
-  const id = `event-${SOON_CARDS[card]}-title`;
-
-  return (
-    <section className={`card event-soon event-soon-${SOON_CARDS[card]}`} aria-labelledby={id}>
-      <h2 id={id} className="event-soon-label">
-        {t(`eventPage.${card}`)}
-      </h2>
-      <p className="placeholder-soon">{t('events.comingSoon')}</p>
-    </section>
-  );
-}
-
-/** The page's first area: [fd]'s tiles, then its cards in two columns where there is room, and in the phone's order in one where there is not, so they are read in the order they are seen (sc-25008). */
-function Overview({
-  event,
-  heading,
-  onChange,
-}: {
-  event: OrganisationEvent;
-  heading: RefObject<HTMLHeadingElement | null>;
-  onChange: (event: OrganisationEvent, tag: string) => void;
-}) {
-  const { t } = useTranslation();
-  const session = useSession();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [outcome] = useState(() => editOutcome(location.state));
-  const [coverRefused] = useState(() => coverRefusal(location.state));
-  const coverLine = useRef<HTMLParagraphElement>(null);
-  const [ended, setEnded] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const now = useServerNow();
-  const loadedAt = useLoadedAt(event);
-  const phase = shownPhase(event, loadedAt, now);
-  const manages = can(session, 'events.manage');
-  const creates = can(session, 'events.create');
-  const wide = useWideWidth();
-
-  useEffect(() => {
-    if (editOutcome(location.state) == null && coverRefusal(location.state) == null) return;
-
-    void navigate(
-      { pathname: location.pathname, search: location.search, hash: location.hash },
-      { replace: true, state: null },
-    );
-  }, [location, navigate]);
-
-  const details = <Details event={event} manages={manages} />;
-  const comingUp = <ComingUp event={event} now={now} />;
-  const manage = (
-    <section className="card event-manage" aria-labelledby="event-manage-title">
-      <h2 id="event-manage-title">{t('eventPage.manage')}</h2>
-      {manages && (
-        <div className="event-manage-actions">
-          <PauseButton
-            event={event}
-            phase={phase}
-            heading={heading}
-            onChange={onChange}
-            onPaused={() => setPaused(true)}
-          />
-          <EndButton
-            event={event}
-            phase={phase}
-            now={now}
-            heading={heading}
-            onChange={onChange}
-            onEnded={() => setEnded(true)}
-          />
-        </div>
-      )}
-      {creates && phase !== 'finished' && (
-        <div className="event-manage-actions">
-          <DuplicateEvent event={event} />
-        </div>
-      )}
-      <MuteEvent eventId={event.id} />
-      {creates && <DeleteEvent event={event} />}
-    </section>
-  );
-
-  return (
-    <div className="event-overview">
-      <ul className="events-tiles event-tiles" aria-label={t('eventNav.overview')}>
-        {OVERVIEW_TILES.map((tile) => (
-          <li key={tile} className="events-tile">
-            <Placeholder label={t(`eventPage.${tile}`)} labelClass="events-tile-label" />
-          </li>
-        ))}
-      </ul>
-      <CalledOffNotice event={event} />
-      {ended && <OutcomeLine words={t(PHASE_WORD.finished)} />}
-      {paused && <OutcomeLine words={t('eventPause.paused', { name: event.name })} />}
-      {coverRefused != null && (
-        <ArrivalNotice
-          role="alert"
-          line={t('eventCover.createdWithout', { reason: coverRefused })}
-          lineRef={coverLine}
-          focusable={false}
-          retry={t('eventEdit.open')}
-          onRetry={() => void navigate(`/app/events/${encodeURIComponent(event.id)}/edit#cover`)}
-        />
-      )}
-      {outcome != null && (
-        <OutcomeLine
-          words={outcome === 'saved' ? t('eventEdit.saved') : t('eventEdit.nothingChanged')}
-        />
-      )}
-      {wide ? (
-        <div className="event-overview-columns">
-          <div className="event-overview-main">
-            {details}
-            <SoonCard card="needsYou" />
-            {comingUp}
-            <SoonCard card="team" />
-          </div>
-          <div className="event-overview-side">
-            <SoonCard card="onTrack" />
-            <SoonCard card="replies" />
-            {manage}
-          </div>
-        </div>
-      ) : (
-        <div className="event-overview-main">
-          {details}
-          <SoonCard card="onTrack" />
-          <SoonCard card="needsYou" />
-          <SoonCard card="replies" />
-          {comingUp}
-          <SoonCard card="team" />
-          {manage}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Each row opens Edit details at its own field for somebody who manages events, and nothing for anybody else. */
-function Details({ event, manages }: { event: OrganisationEvent; manages: boolean }) {
-  const { t } = useTranslation();
-  const edit = `/app/events/${encodeURIComponent(event.id)}/edit`;
-  const venue = event.venue;
-  const address = venue?.address?.formatted ?? null;
-
-  return (
-    <section className="card event-details" aria-labelledby="event-details-title">
-      <div className="event-details-head">
-        <h2 id="event-details-title">{t('eventPage.details')}</h2>
-        {manages && (
-          <Link className="link-button" to={edit}>
-            {t('eventEdit.open')}
-          </Link>
-        )}
-      </div>
-      <ul className="event-details-rows">
-        <DetailRow label={t('eventPage.dates')} to={manages ? `${edit}#starts` : null}>
-          <p>
-            {t('eventPage.when', {
-              range: formatEventRange(event.startsAt, event.endsAt, event.timeZone, dateLocale()),
-              timeZone: event.timeZone,
-            })}
-          </p>
-        </DetailRow>
-        <DetailRow label={t('eventPage.venue')} to={manages ? `${edit}#venue` : null}>
-          {venue == null ? (
-            <>
-              <p>{t('eventPage.venueToBeConfirmed')}</p>
-              {manages && <p className="event-details-hint">{t('eventPage.addVenue')}</p>}
-            </>
-          ) : (
-            <>
-              {venue.name != null && <p className="event-details-strong">{venue.name}</p>}
-              {address != null && <p>{address}</p>}
-            </>
-          )}
-        </DetailRow>
-        <DetailRow label={t('eventHosts.heading')} to={manages ? `${edit}#hosts` : null}>
-          {event.hosts.length === 0 ? (
-            <p>{t('eventHosts.none')}</p>
-          ) : (
-            <p>{event.hosts.join(', ')}</p>
-          )}
-          {manages && <p className="event-details-hint">{t('eventHosts.add')}</p>}
-        </DetailRow>
-      </ul>
-    </section>
-  );
-}
-
-function DetailRow({
-  label,
-  to,
-  children,
-}: {
-  label: string;
-  to: string | null;
-  children: ReactNode;
-}) {
-  const body = (
-    <>
-      <span className="event-details-label">{label}</span>
-      <span className="event-details-value">{children}</span>
-    </>
-  );
-
-  return (
-    <li>
-      {to == null ? (
-        <div className="event-details-row">{body}</div>
-      ) : (
-        <Link className="event-details-row event-details-link" to={to}>
-          {body}
-          <span className="event-details-chevron" aria-hidden="true">
-            ›
-          </span>
-        </Link>
-      )}
-    </li>
-  );
-}
-
-/** WCAG 2.2 §4.1.3: a phase the clock changes on an open page is said politely; one the server sends is not. */
-function PhaseChange({ phase }: { phase: EventPhase }) {
-  const { t } = useTranslation();
-  const [opened] = useState(phase);
-
-  return (
-    <p className="visually-hidden" aria-live="polite">
-      {phase === opened ? '' : t(PHASE_WORD[phase])}
-    </p>
-  );
-}
-
-/** Set by New event when the event was created and its staged cover was refused or failed to save. */
-function coverRefusal(state: unknown): string | null {
-  const refused =
-    typeof state === 'object' && state != null && 'coverRefused' in state
-      ? state.coverRefused
-      : null;
-
-  return typeof refused === 'string' ? refused : null;
-}
-
-function editOutcome(state: unknown): EditOutcome | null {
-  const edit = typeof state === 'object' && state != null && 'edit' in state ? state.edit : null;
-
-  return edit === 'saved' || edit === 'unchanged' ? edit : null;
-}
-
 function AllDatesPage({
   event,
   heading,
+  beside,
 }: {
   event: OrganisationEvent;
   heading: RefObject<HTMLHeadingElement | null>;
+  beside: Beside;
 }) {
   const { t } = useTranslation();
   const now = useServerNow();
 
   usePageTitle(pageTitle(t, [t('timeline.allDates'), event.name]));
 
-  return (
-    <section className="card timeline-page" aria-labelledby="all-dates-title">
-      <h2 id="all-dates-title">{t('timeline.allDates')}</h2>
-      <AllDates event={event} now={now} heading={heading} />
-    </section>
-  );
+  return <AllDates event={event} now={now} heading={heading} beside={beside} />;
 }
 
-function GuestsComing({ event }: { event: OrganisationEvent }) {
+function PeoplePage({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
 
-  usePageTitle(pageTitle(t, [t('eventPage.guests'), event.name]));
+  usePageTitle(pageTitle(t, [t('eventPeople.title'), event.name]));
 
-  return (
-    <section className="card event-area" aria-labelledby="event-area-title">
-      <h2 id="event-area-title">{t('eventPage.guests')}</h2>
-      <p>{t('eventPage.guestsComing')}</p>
-    </section>
-  );
+  return <EventPeople event={event} />;
+}
+
+/** Reports for anyone with budget.read: What it costs in place of the coming panel (sc-106). */
+function ReportsPage({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+
+  usePageTitle(pageTitle(t, [t('eventNav.reports'), event.name]));
+
+  return <ReportsCosts event={event} />;
 }
 
 function AreaComing({ event, area }: { event: OrganisationEvent; area: PlaceholderEventArea }) {
@@ -614,5 +827,42 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
       <h2 id="event-area-title">{t(`eventNav.${area}`)}</h2>
       <p>{t(`eventNav.${area}Coming`)}</p>
     </section>
+  );
+}
+
+function OutsideTop({ refreshing }: { refreshing: boolean }) {
+  const { bell } = useDeskTop();
+
+  return (
+    <div className="ev-crumb-row outside-top">
+      {refreshing && <Refreshing />}
+      {bell}
+    </div>
+  );
+}
+
+/** A desk for the event's page and its All dates: the dialogs its edits ask in, over the page they make inert, and the desk's variables and list reset the demo draws both under. */
+function EventDesk({ children }: { children: (covered: boolean) => ReactNode }) {
+  const { layers, covered, setHost } = useDeskLayers();
+
+  return (
+    <LayersContext value={layers}>
+      <div className="desk ev event-desk">
+        {children(covered)}
+        <div ref={setHost} className="desk-layers" />
+      </div>
+    </LayersContext>
+  );
+}
+
+/** Where Make live asks from the row heading an area (sc-48603): the desk's dialog over a page that keeps its own look. */
+function AskHost({ children }: { children: (covered: boolean) => ReactNode }) {
+  const { layers, covered, setHost } = useDeskLayers();
+
+  return (
+    <LayersContext value={layers}>
+      {children(covered)}
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }

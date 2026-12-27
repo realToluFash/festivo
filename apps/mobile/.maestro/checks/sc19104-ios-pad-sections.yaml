@@ -1,7 +1,15 @@
-# sc-19104, iPad: each Settings section chosen shows beside the Settings list.
+# sc-19104, iPad on its side: each Settings section chosen shows beside the Settings list, its row lit there.
+# Members is the exception: its own list takes the Settings list's place (SummaryColumn), and its back returns to Settings.
+# Upright, Settings is its own screen (sc-30412).
+# ${ORIENT} turns it on its side: LANDSCAPE_LEFT, or PORTRAIT on an Android tablet whose natural orientation is landscape (sc-67067).
 appId: host.exp.Exponent
 ---
+- setOrientation: ${ORIENT}
 - runFlow: ../open-settings.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'settings.account'
+    timeout: 15000
 - takeScreenshot: choose-section
 - scrollUntilVisible:
     element:
@@ -12,8 +20,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible:
     id: 'settings.account'
+    selected: true
 - assertVisible:
-    id: 'timeZone.change'
+    id: 'account.zone'
 - takeScreenshot: account-beside
 - scrollUntilVisible:
     element:
@@ -23,9 +32,10 @@ appId: host.exp.Exponent
     id: 'settings.security'
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'settings.account'
+    id: 'settings.security'
+    selected: true
 - assertVisible:
-    id: 'password.change|password.set'
+    id: 'security.password'
 - takeScreenshot: security-beside
 - scrollUntilVisible:
     element:
@@ -35,8 +45,9 @@ appId: host.exp.Exponent
     id: 'settings.organisation'
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'settings.account'
-- assertVisible: '{{t:orgGeneral.intro}}'
+    id: 'settings.organisation'
+    selected: true
+- assertVisible: '{{t:orgGeneral.details}}'
 - takeScreenshot: organisation-beside
 - scrollUntilVisible:
     element:
@@ -45,23 +56,20 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'settings.members'
 - waitForAnimationToEnd
-- assertVisible:
-    id: 'settings.account'
-- assertVisible:
-    id: 'members.filter.active'
-- takeScreenshot: members-beside
-- scrollUntilVisible:
-    element:
-      id: 'settings.roles'
-    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'members.card'
+    timeout: 15000
+- assertNotVisible:
+    id: 'settings.members'
+- takeScreenshot: members-own-pane
 - tapOn:
-    id: 'settings.roles'
+    id: 'settings.column.back'
 - waitForAnimationToEnd
-- assertVisible:
-    id: 'settings.account'
-- assertVisible:
-    id: 'roles.role.owner'
-- takeScreenshot: roles-beside
+- extendedWaitUntil:
+    visible:
+      id: 'settings.members'
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: 'settings.signInRules'
@@ -70,6 +78,8 @@ appId: host.exp.Exponent
     id: 'settings.signInRules'
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'settings.account'
-- assertVisible: '{{t:signInRules.readIntro}}'
+    id: 'settings.signInRules'
+    selected: true
+- assertVisible: '{{t:signInRules.stand.whereTitle}}'
 - takeScreenshot: signInRules-beside
+- setOrientation: PORTRAIT

@@ -2,10 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { forgetEventsTab } from '@soirely/domain';
+import { useContext, useLayoutEffect, useState } from 'react';
 
 import { __setSessionState } from '../session.ts';
-import { membership } from '../test-memberships.ts';
+import { OWNER_PERMISSIONS, membership } from '../test-memberships.ts';
 import { routes } from '../routes/index.tsx';
+import { type Stale, StaleScreen } from '../offline.ts';
+import { OfflineBox, OfflineProvider, StaleBand } from './OfflineBand.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -45,12 +48,14 @@ function draft(name: string) {
     currency: 'NGN',
     cover: null,
     venue: null,
+    arrivalNote: null,
     hosts: [],
     madeLiveAt: null,
     pausedAt: null,
     phase: 'draft',
     concludedAt: null,
     createdAt: '2026-10-21T09:00:00+00:00',
+    permissions: OWNER_PERMISSIONS,
     milestones: [],
   };
 }
@@ -76,7 +81,7 @@ function serving(state: { soirely: Soirely; name: string }) {
 }
 
 function band(): HTMLElement | null {
-  return document.querySelector('.offline-band');
+  return document.querySelector('.offline-band, .ev-offline');
 }
 
 function goOffline(): void {
@@ -96,7 +101,7 @@ async function onEvents(): Promise<void> {
     <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/app/events'] })} />,
   );
   fireEvent.click(await screen.findByRole('tab', { name: /^Drafts/ }));
-  await screen.findByText('Adaeze and Tunde');
+  await screen.findByText('Adaeze and Tunde', { selector: '#content *' });
 }
 
 afterEach(() => {
@@ -119,13 +124,35 @@ describe('the offline band (sc-22586)', () => {
     goOffline();
 
     await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 20:09'));
-    expect(screen.getByText('Adaeze and Tunde')).toBeDefined();
+    expect(screen.getByText('Adaeze and Tunde', { selector: '#content *' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
     await waitFor(() =>
-      expect(document.querySelector('.offline-band > [aria-live="polite"]')?.textContent).toBe(
-        'Offline · as of 20:09',
-      ),
+      expect(
+        document.querySelector(':is(.offline-band, .offline-box) > [aria-live="polite"]')
+          ?.textContent,
+      ).toBe('Offline · as of 20:09'),
     );
+  });
+
+  it('is the amber box above the title at a desk, where Events has no band (sc-39471)', async () => {
+    signedIn();
+    const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
+    serving(state);
+    await onEvents();
+
+    state.soirely = 'unreachable';
+    goOffline();
+
+    const box = await waitFor(() => {
+      const found = document.querySelector('.ev-offline');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    const title = screen.getByRole('heading', { level: 1, name: 'Events' });
+
+    expect(document.querySelector('.offline-band')).toBeNull();
+    expect(box.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(box).getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
   it('loads again when the network returns, goes once Soirely answers, and shows what changed meanwhile', async () => {
@@ -181,7 +208,7 @@ describe('the offline band (sc-22586)', () => {
     await waitFor(() => expect(band()).not.toBeNull());
     fetched.mockImplementation(() => new Promise<Response>(() => {}));
     const asked = fetched.mock.calls.length;
-    const said = document.querySelector('.offline-band [aria-live]');
+    const said = document.querySelector(':is(.offline-band, .offline-box) [aria-live]');
 
     act(() => screen.getByRole('button', { name: 'Try again' }).click());
     await screen.findByText('Refreshing…');
@@ -339,9 +366,9 @@ describe('the offline band (sc-22586)', () => {
       return events;
     }
 
-    const eventsBand = () => document.querySelector('.offline-band:not(.notifications-band)');
-    const feedBand = () => document.querySelector('.notifications-band');
-    const panel = () => document.querySelector<HTMLElement>('.notifications-panel')!;
+    const eventsBand = () => document.querySelector('.offline-band:not(.bell-band), .ev-offline');
+    const feedBand = () => document.querySelector('.bell-band');
+    const panel = () => document.querySelector<HTMLElement>('.bell-pop')!;
     const asked = (fetched: ReturnType<typeof serving>, path: string) =>
       fetched.mock.calls.filter(([input]) => new URL(String(input)).pathname === path).length;
 
@@ -382,6 +409,138 @@ describe('the offline band (sc-22586)', () => {
       await waitFor(() => expect(eventsBand()).toBeNull());
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(asked(fetched, '/api/orgs/org_1/events')).toBeGreaterThan(0);
+      expect(asked(fetched, '/api/notifications')).toBe(0);
+      expect(feedBand()?.textContent).toMatch(/^Offline · as of /);
+    });
+
+    it("an event's Try again whose dates answer after the event reloads no feed (sc-146314)", async () => {
+      signedIn();
+      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
+      let dates = 'Save the date sent';
+      let held: Promise<void> | null = null;
+      const fetched = servingWithFeed(state);
+      const answer = fetched.getMockImplementation()!;
+      fetched.mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (state.soirely !== 'answers') return answer(input, init);
+        if (path === '/api/events/ev_1')
+          return new Response(JSON.stringify({ event: draft(state.name) }), {
+            status: 200,
+            headers: { ETag: '"1"' },
+          });
+        if (path !== '/api/events/ev_1/timeline') return answer(input, init);
+
+        await held;
+        const at = '2027-10-10T12:00:00+02:00';
+        const milestones = [
+          {
+            at,
+            title: dates,
+            note: null,
+            owner: 'event',
+            area: 'events',
+            action: null,
+            done: false,
+          },
+        ];
+
+        return new Response(JSON.stringify({ timeZone: 'Europe/Madrid', milestones }), {
+          status: 200,
+        });
+      });
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1'] })}
+        />,
+      );
+      const comingUp = await screen.findByRole('region', { name: 'Coming up' });
+      await within(comingUp).findByText('Save the date sent');
+      fireEvent.click(screen.getByRole('button', { name: /^Notifications, 1 unread/ }));
+      await within(panel()).findByText('Kemi replied');
+
+      await bothOffline(state);
+      state.soirely = 'answers';
+      dates = 'Balance due';
+      let release = () => {};
+      held = new Promise((resolve) => {
+        release = resolve;
+      });
+      fetched.mockClear();
+      act(() =>
+        within(eventsBand()! as HTMLElement)
+          .getByRole('button', { name: 'Try again' })
+          .click(),
+      );
+
+      await waitFor(() => expect(eventsBand()).toBeNull());
+      act(() => release());
+      await within(comingUp).findByText('Balance due');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked(fetched, '/api/events/ev_1')).toBe(1);
+      expect(asked(fetched, '/api/events/ev_1/timeline')).toBe(1);
+      expect(asked(fetched, '/api/notifications')).toBe(0);
+      expect(feedBand()?.textContent).toMatch(/^Offline · as of /);
+    });
+
+    it("an event's Try again whose guest numbers answer after the event, held until its dates answered, reloads no feed (sc-146314)", async () => {
+      signedIn();
+      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
+      let held: Promise<void> | null = null;
+      const fetched = servingWithFeed(state);
+      const answer = fetched.getMockImplementation()!;
+      fetched.mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (state.soirely !== 'answers') return answer(input, init);
+        if (path === '/api/events/ev_1/headcount')
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        if (path === '/api/events/ev_1') {
+          await held;
+          return new Response(JSON.stringify({ event: draft(state.name) }), {
+            status: 200,
+            headers: { ETag: '"1"' },
+          });
+        }
+        if (path !== '/api/events/ev_1/timeline') return answer(input, init);
+
+        return new Response(JSON.stringify({ timeZone: 'Europe/Madrid', milestones: [] }), {
+          status: 200,
+        });
+      });
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1'] })}
+        />,
+      );
+      await waitFor(() => expect(asked(fetched, '/api/events/ev_1/headcount')).toBe(1));
+      fireEvent.click(await screen.findByRole('button', { name: /^Notifications, 1 unread/ }));
+      await within(panel()).findByText('Kemi replied');
+
+      await bothOffline(state);
+      fetched.mockClear();
+      comeBack();
+      await waitFor(() => expect(asked(fetched, '/api/events/ev_1')).toBe(1));
+      await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+      state.soirely = 'answers';
+      let release = () => {};
+      held = new Promise((resolve) => {
+        release = resolve;
+      });
+      fetched.mockClear();
+      act(() =>
+        within(eventsBand()! as HTMLElement)
+          .getByRole('button', { name: 'Try again' })
+          .click(),
+      );
+
+      await waitFor(() => expect(asked(fetched, '/api/events/ev_1/timeline')).toBe(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      act(() => release());
+      await waitFor(() => expect(eventsBand()).toBeNull());
+      await waitFor(() => expect(asked(fetched, '/api/events/ev_1/headcount')).toBe(1));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(asked(fetched, '/api/events/ev_1')).toBe(1);
       expect(asked(fetched, '/api/notifications')).toBe(0);
       expect(feedBand()?.textContent).toMatch(/^Offline · as of /);
     });
@@ -427,19 +586,23 @@ describe('the offline band on the planning screens (sc-27086)', () => {
     const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
     servingEvents(state);
     open('/app/calendar');
-    expect(await screen.findAllByText('Adaeze and Tunde')).not.toHaveLength(0);
+    expect(
+      await screen.findAllByRole('link', { name: /^Adaeze and Tunde, Draft, / }),
+    ).not.toHaveLength(0);
 
     vi.setSystemTime(new Date(2026, 10, 10, 9, 47, 0));
     state.soirely = 'unreachable';
     goOffline();
     await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 09:41'));
-    expect(screen.getAllByText('Adaeze and Tunde')).not.toHaveLength(0);
+    expect(screen.getAllByRole('link', { name: /^Adaeze and Tunde, Draft, / })).not.toHaveLength(0);
 
     state.soirely = 'answers';
     state.name = 'Adaeze and Tunde, renamed';
     act(() => screen.getByRole('button', { name: 'Try again' }).click());
 
-    expect(await screen.findAllByText('Adaeze and Tunde, renamed')).not.toHaveLength(0);
+    expect(
+      await screen.findAllByRole('link', { name: /^Adaeze and Tunde, renamed, Draft, / }),
+    ).not.toHaveLength(0);
     expect(band()).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Calendar' })),
@@ -453,7 +616,9 @@ describe('the offline band on the planning screens (sc-27086)', () => {
     const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
     const fetched = servingEvents(state);
     open('/app/calendar');
-    expect(await screen.findAllByText('Adaeze and Tunde')).not.toHaveLength(0);
+    expect(
+      await screen.findAllByRole('link', { name: /^Adaeze and Tunde, Draft, / }),
+    ).not.toHaveLength(0);
 
     vi.setSystemTime(new Date(2026, 10, 10, 9, 47, 0));
     state.soirely = 'unreachable';
@@ -464,7 +629,7 @@ describe('the offline band on the planning screens (sc-27086)', () => {
     await tryAgainUnanswered(fetched);
 
     expect(band()?.textContent).toContain('Offline · as of 09:41');
-    expect(screen.getAllByText('Adaeze and Tunde')).not.toHaveLength(0);
+    expect(screen.getAllByRole('link', { name: /^Adaeze and Tunde, Draft, / })).not.toHaveLength(0);
   });
 
   it('shows no band on a Calendar that loaded nothing', async () => {
@@ -478,55 +643,55 @@ describe('the offline band on the planning screens (sc-27086)', () => {
     expect(band()).toBeNull();
   });
 
-  it('shows on the Dashboard, keeps the count, and says Refreshing… by its title while it loads again', async () => {
+  it('shows on Today, keeps its events, and says Refreshing… under its banner while it loads again', async () => {
     signedIn();
     const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
     const fetched = servingEvents(state);
     open('/app');
-    await screen.findByText(/1 event/);
+    await screen.findByText('Adaeze and Tunde', { selector: '#content *' });
 
     state.soirely = 'unreachable';
     goOffline();
     await waitFor(() => expect(band()?.textContent).toMatch(/^Offline · as of /));
-    expect(screen.getByText(/1 event/)).toBeDefined();
+    expect(screen.getByText('Adaeze and Tunde', { selector: '#content *' })).toBeDefined();
 
     fetched.mockImplementation(() => new Promise<Response>(() => {}));
     act(() => screen.getByRole('button', { name: 'Try again' }).click());
 
     await screen.findByText('Refreshing…');
-    expect(screen.getByText(/1 event/)).toBeDefined();
+    expect(screen.getByText('Adaeze and Tunde', { selector: '#content *' })).toBeDefined();
   });
 
-  it('shows the new count once Try again on the Dashboard is answered, and lands on Dashboard', async () => {
+  it('shows the new events once Try again on Today is answered, and lands on its greeting', async () => {
     signedIn();
-    const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', finished: 0 };
+    const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
     servingEvents(state);
     open('/app');
-    await screen.findByText(/1 event/);
+    await screen.findByText('Adaeze and Tunde', { selector: '#content *' });
 
     state.soirely = 'unreachable';
     goOffline();
     await waitFor(() => expect(band()?.textContent).toMatch(/^Offline · as of /));
 
     state.soirely = 'answers';
-    state.finished = 2;
+    state.name = 'Adaeze and Tunde, renamed';
     act(() => screen.getByRole('button', { name: 'Try again' }).click());
 
-    await screen.findByText(/3 events/);
+    await screen.findByText('Adaeze and Tunde, renamed');
     expect(band()).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dashboard' })),
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
     );
   });
 
-  it('keeps the count and the band, its time unchanged, when Try again on the Dashboard does not reach Soirely', async () => {
+  it('keeps the events and the band, its time unchanged, when Try again on Today does not reach Soirely', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 10, 9, 41, 5));
     signedIn();
     const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
     const fetched = servingEvents(state);
     open('/app');
-    await screen.findByText(/1 event/);
+    await screen.findByText('Adaeze and Tunde', { selector: '#content *' });
 
     vi.setSystemTime(new Date(2026, 10, 10, 9, 47, 0));
     state.soirely = 'unreachable';
@@ -537,190 +702,58 @@ describe('the offline band on the planning screens (sc-27086)', () => {
     await tryAgainUnanswered(fetched);
 
     expect(band()?.textContent).toContain('Offline · as of 09:41');
-    expect(screen.getByText(/1 event/)).toBeDefined();
+    expect(screen.getByText('Adaeze and Tunde', { selector: '#content *' })).toBeDefined();
+  });
+});
+
+describe("an event's area under the box (sc-65646)", () => {
+  function Load({ stale }: { stale: Stale }) {
+    const { show } = useContext(StaleScreen);
+    const [id] = useState(() => Symbol('load'));
+
+    useLayoutEffect(() => show(id, stale), [show, id, stale]);
+
+    return null;
+  }
+
+  it("says when the event last loaded, though its area's list is older", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 18, 10, 6, 0));
+    const retry = () => {};
+    render(
+      <OfflineProvider>
+        <Load stale={{ at: new Date(2026, 10, 18, 10, 0), retry, unanswered: 0 }} />
+        <Load stale={{ at: new Date(2026, 10, 18, 10, 5), retry, unanswered: 0, event: true }} />
+        <OfflineBox />
+      </OfflineProvider>,
+    );
+
+    expect(
+      screen.getByText('Offline · as of 10:05', { selector: '.ev-offline-words' }),
+    ).toBeDefined();
+  });
+});
+
+describe("the band on an event's clock (sc-28230)", () => {
+  const stale = (at: string): Stale => ({ at: new Date(at), retry: () => {}, unanswered: 0 });
+
+  it('reads the time in the event’s zone, as the rows under it do', () => {
+    vi.useFakeTimers({ now: new Date('2030-11-14T10:00:00Z'), toFake: ['Date'] });
+    render(<StaleBand stale={stale('2030-11-14T09:10:00Z')} timeZone="Asia/Tokyo" />);
+
+    expect(
+      screen.getByText('Offline · as of 18:10', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
   });
 
-  describe('Edit details', () => {
-    function servingEvent(state: { soirely: Soirely; name: string; tag: string }) {
-      return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-        const url = new URL(String(input));
+  it('names the day when that was an earlier day in the event’s zone', () => {
+    vi.useFakeTimers({ now: new Date('2030-11-14T16:00:00Z'), toFake: ['Date'] });
+    render(<StaleBand stale={stale('2030-11-14T14:00:00Z')} timeZone="Asia/Tokyo" />);
 
-        if (state.soirely === 'unreachable') throw new TypeError('Failed to fetch');
-        if (url.pathname !== '/api/events/ev_1') return new Response('{}', { status: 200 });
-        if (init?.method === 'PATCH') {
-          const sent = new Headers(init.headers).get('If-Match');
-
-          return sent === state.tag
-            ? new Response(JSON.stringify({ event: draft(state.name) }), {
-                status: 200,
-                headers: { ETag: state.tag },
-              })
-            : new Response('{}', { status: 412 });
-        }
-
-        return new Response(JSON.stringify({ event: draft(state.name) }), {
-          status: 200,
-          headers: { ETag: state.tag },
-        });
-      });
-    }
-
-    async function typeName(name: string): Promise<HTMLInputElement> {
-      const field = await screen.findByLabelText<HTMLInputElement>('Event name');
-      fireEvent.change(field, { target: { value: name } });
-
-      return field;
-    }
-
-    it('keeps what was typed through the reload, and lands on Edit details', async () => {
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      state.soirely = 'unreachable';
-      goOffline();
-      await waitFor(() => expect(band()?.textContent).toMatch(/^Offline · as of /));
-
-      state.soirely = 'answers';
-      act(() => screen.getByRole('button', { name: 'Try again' }).click());
-
-      await waitFor(() => expect(band()).toBeNull());
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Edit details' })),
-      );
-      expect(screen.getByLabelText<HTMLInputElement>('Event name').value).toBe(
-        'Adaeze and Tunde at Eko',
-      );
-    });
-
-    it('keeps the form, what was typed and the band, its time unchanged, when Try again does not reach Soirely', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 41, 5));
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      const fetched = servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 47, 0));
-      state.soirely = 'unreachable';
-      goOffline();
-      await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 09:41'));
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 52, 0));
-      await tryAgainUnanswered(fetched);
-
-      expect(band()?.textContent).toContain('Offline · as of 09:41');
-      expect(screen.getByLabelText<HTMLInputElement>('Event name').value).toBe(
-        'Adaeze and Tunde at Eko',
-      );
-    });
-
-    it('keeps the minute the form opened after a Try again that answers, as the form keeps its fields', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 0, 5));
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 30, 0));
-      state.soirely = 'unreachable';
-      goOffline();
-      await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 09:00'));
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 35, 0));
-      state.soirely = 'answers';
-      act(() => screen.getByRole('button', { name: 'Try again' }).click());
-      await waitFor(() => expect(band()).toBeNull());
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 40, 0));
-      state.soirely = 'unreachable';
-      goOffline();
-
-      await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 09:00'));
-    });
-
-    it('moves the time to the minute the form took Show the latest', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 0, 5));
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      state.name = 'Renamed by a co-host';
-      state.tag = '"2"';
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      await screen.findByText(/Somebody else changed this event since you opened it/);
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 20, 0));
-      fireEvent.click(screen.getByRole('button', { name: 'Show the latest' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Show the latest version?' });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Show the latest' }));
-      await waitFor(() =>
-        expect(screen.getByLabelText<HTMLInputElement>('Event name').value).toBe(
-          'Renamed by a co-host',
-        ),
-      );
-
-      vi.setSystemTime(new Date(2026, 10, 10, 9, 30, 0));
-      state.soirely = 'unreachable';
-      goOffline();
-
-      await waitFor(() => expect(band()?.textContent).toContain('Offline · as of 09:20'));
-    });
-
-    it('saves against the tag the form opened with, so a change made elsewhere meanwhile is still caught', async () => {
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      state.soirely = 'unreachable';
-      goOffline();
-      await waitFor(() => expect(band()).not.toBeNull());
-
-      state.soirely = 'answers';
-      state.name = 'Renamed by a co-host';
-      state.tag = '"2"';
-      act(() => screen.getByRole('button', { name: 'Try again' }).click());
-      await waitFor(() => expect(band()).toBeNull());
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-
-      await screen.findByText(/Somebody else changed this event since you opened it/);
-      expect(screen.getByLabelText<HTMLInputElement>('Event name').value).toBe(
-        'Adaeze and Tunde at Eko',
-      );
-    });
-
-    it('refuses a save pressed offline, keeps the name, and sends nothing on coming back', async () => {
-      signedIn();
-      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde', tag: '"1"' };
-      const fetched = servingEvent(state);
-      open('/app/events/ev_1/edit');
-      await typeName('Adaeze and Tunde at Eko');
-
-      state.soirely = 'unreachable';
-      goOffline();
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-
-      await screen.findByText('Not saved. Your changes are still here. Try again.');
-      expect(screen.getByLabelText<HTMLInputElement>('Event name').value).toBe(
-        'Adaeze and Tunde at Eko',
-      );
-
-      state.soirely = 'answers';
-      comeBack();
-      await waitFor(() => expect(band()).toBeNull());
-      const patched = fetched.mock.calls.filter(([, init]) => init?.method === 'PATCH');
-      expect(patched).toHaveLength(1);
-    });
+    expect(
+      screen.getByText('Offline · as of Thursday, Nov 14 at 23:00', {
+        selector: '.offline-band-words span',
+      }),
+    ).toBeDefined();
   });
 });

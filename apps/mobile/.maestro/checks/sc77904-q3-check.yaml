@@ -1,0 +1,28 @@
+# sc-77904 (qa3): Text the link on ${WHO}'s link screen opens sc-3931's check; GO=true presses its confirm.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${E}/staff-link?person=${WHO}
+- extendedWaitUntil:
+    visible:
+      id: staffLink.text
+    timeout: 30000
+- tapOn:
+    id: staffLink.text
+- extendedWaitUntil:
+    visible:
+      id: staffLink.textCheck
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${PFX}-check
+- runFlow:
+    when:
+      true: ${GO == 'true'}
+    commands:
+      - tapOn:
+          id: staffLink.textCheck.go
+      - extendedWaitUntil:
+          visible:
+            id: staffLink.textNote
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: ${PFX}-after

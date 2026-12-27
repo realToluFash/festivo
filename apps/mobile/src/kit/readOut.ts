@@ -17,6 +17,52 @@ export function settleMs(os: string): number {
   return os === 'android' ? TALKBACK_SETTLE_MS : 0;
 }
 
+// TalkBack's default rate says about fifteen characters a second, in each of the four languages; this errs slow.
+const SPOKEN_MS_PER_CHARACTER = 70;
+
+/** What TalkBack says as the keyboard closes, "Keyboard hidden", goes before words handed over meanwhile and pushes them back about this long; errs slow, as "Teclado oculto" is no shorter. */
+export const KEYBOARD_HIDDEN_SAID_MS = 1200;
+
+/** How long after it is shown a message is said in full on `os`: TalkBack cuts off what it is saying as its focus moves, so a move that follows the message waits this long, and longer when the keyboard closes as it is shown (sc-43907). */
+export function saidInFullMs(os: string, words: string, keyboardClosing = false): number {
+  if (os !== 'android') return 0;
+
+  const afterKeyboard = keyboardClosing ? KEYBOARD_HIDDEN_SAID_MS : 0;
+
+  return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
+}
+
+/** What TalkBack says from the press of a button going busy, "disabled" and then "<name>, busy", or as the text changes under the keyboard's Send, is still being said as its sending words are handed over a settle later, and they wait behind it about this long; errs slow, as a French name runs long (sc-166076). */
+export const TALKBACK_BUSY_AHEAD_MS = 2500;
+
+/** What VoiceOver says as the control it was on goes or is pressed, said before words queued behind it; errs slow. */
+export const VOICEOVER_AHEAD_MS = 1500;
+
+/** How long after they are handed over VoiceOver has surely said `words` in full: a focus move cuts off what VoiceOver is saying, so a move waits for words still being said until VoiceOver says it has finished them, or this long at most (sc-133512). */
+export function voiceOverSaidByMs(words: string): number {
+  return VOICEOVER_AHEAD_MS + spokenMs(words);
+}
+
+/** How long TalkBack, or VoiceOver at its default rate, takes to say `words` once it starts. */
+export function spokenMs(words: string): number {
+  return words.length * SPOKEN_MS_PER_CHARACTER;
+}
+
+/** How much longer words wait on `os` when they are to be said last, after what a move brings on screen has had its say: TalkBack cuts off what it is saying with whatever comes next, so words said first go unheard (sc-110091). */
+export function lastSayMs(os: string): number {
+  return settleMs(os);
+}
+
+/** When words handed over a settle of `afterMs` on are due: words said `last` wait a further settle, for what the move that shows them brings on screen to have its say (sc-110091). */
+export function handOverMs(afterMs: number, last: boolean, os: string): number {
+  return afterMs + (last ? lastSayMs(os) : 0);
+}
+
+/** TalkBack has no queue: words handed to it cut off whatever it is still saying. Words due at `now` therefore wait until `saidUntil`, when those before them are said in full, and are said now otherwise (sc-110091). */
+export function talkBackWaitMs(now: number, saidUntil: number): number {
+  return Math.max(0, saidUntil - now);
+}
+
 export interface HandOver {
   words: string;
   /** VoiceOver waits for what it is saying to finish; TalkBack has no queue to choose. */
@@ -79,4 +125,40 @@ export function shownOnceSaid(
   { afterTyping }: Pick<Reading, 'afterTyping'>,
 ): string | null {
   return afterTyping ? handOver.words : shown;
+}
+
+/** Words handed over and not yet said, with what `before` was as they were. */
+export interface Waiting {
+  before: string | null;
+}
+
+/** howToReadOut for a message on a frame that may not be in front: behind, it says nothing, and words still waiting are taken back with `before` as it was, so they are read on return only if still showing (sc-110091). */
+export function howToReadOutOnFrame(
+  inFront: boolean,
+  before: string | null,
+  now: string | null,
+  reading: Reading,
+  waiting: Waiting | null,
+): ReadAnswer {
+  if (inFront) return howToReadOut(before, now, reading);
+
+  return waiting == null
+    ? { shown: before, handOver: null, takeBack: false }
+    : { shown: waiting.before, handOver: null, takeBack: true };
+}
+
+/** The name a button sending its words is read by: TalkBack says a focused button's new name only now and then, so on Android the button keeps the name it had, and the words are read out on both platforms whichever way the send came (sc-162335). */
+export function sendingName(os: string, name: string, sending: string | undefined): string {
+  return sending == null || os === 'android' ? name : sending;
+}
+
+/** Words handed over as one commit's buttons go busy: a button sending its own words, and buttons showing only the turning mark. */
+export interface BusyTurn {
+  sent: boolean;
+  turning: string[];
+}
+
+/** What a button showing only the turning mark has said for it as it goes busy: nothing when a button beside it says its sending words, and once however many turn together (sc-170868). */
+export function turningSaid({ sent, turning }: BusyTurn): string | null {
+  return sent ? null : (turning[0] ?? null);
 }

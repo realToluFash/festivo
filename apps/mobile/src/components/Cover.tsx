@@ -1,21 +1,22 @@
-import { createContext, type ReactNode, useId } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { createContext, type ReactNode, useId, useState } from 'react';
+import { type LayoutChangeEvent, type LayoutRectangle, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import {
+  type Box,
+  type Piece,
+  piecePlacement,
+  piecesClearOf,
+  pieceSize,
+  type Size,
+  type Tone,
+} from '../kit/confettiClearance.ts';
 import { tokens } from '../theme/tokens.ts';
 
 /** True for what sits on the cover, which draws in white. */
 export const OnCover = createContext(false);
 
-export type Piece = readonly [
-  x: number,
-  y: number,
-  shape: 'half' | 'bar',
-  size: number,
-  turn: number,
-  tone: Tone,
-];
-type Tone = 'sun' | 'white' | 'rose' | 'sky';
+export { CARD_PIECES, type Piece } from '../kit/confettiClearance.ts';
 
 const TONES: Record<Tone, string> = {
   sun: tokens.optionAmber,
@@ -32,7 +33,7 @@ const PIECES: readonly Piece[] = [
   [0.93, 0.44, 'bar', 40, -40, 'sun'],
   [0.05, 0.47, 'bar', 34, 62, 'rose'],
   [0.07, 0.68, 'bar', 26, -30, 'white'],
-  [0.95, 0.61, 'half', 24, -70, 'sky'],
+  [0.99, 0.61, 'half', 24, -70, 'sky'],
   [0.14, 0.8, 'half', 36, 150, 'white'],
   [0.35, 0.89, 'bar', 50, -12, 'sun'],
   [0.64, 0.86, 'half', 40, 12, 'rose'],
@@ -147,9 +148,16 @@ export function Mesh({
   );
 }
 
-export function Hidden({ children }: { children: ReactNode }) {
+export function Hidden({
+  children,
+  onLayout,
+}: {
+  children: ReactNode;
+  onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+}) {
   return (
     <View
+      onLayout={onLayout}
       style={StyleSheet.absoluteFill}
       pointerEvents="none"
       accessibilityElementsHidden
@@ -165,29 +173,55 @@ export function Cover({
   scale = 1,
   pieces = PIECES,
   shade = 'band',
+  words,
 }: {
   scale?: number;
   pieces?: readonly Piece[];
   shade?: Shade;
+  words?: readonly Box[] | null | undefined;
 }) {
   return (
     <Hidden>
       <Mesh base={tokens.colorAccent} glows={GLOWS} shade={shade} />
-      <Confetti pieces={pieces} scale={scale} />
+      <Confetti pieces={pieces} scale={scale} words={words} />
     </Hidden>
   );
 }
 
-/** The pieces alone, placed by share of the box they are given. */
-export function Confetti({ pieces, scale = 1 }: { pieces: readonly Piece[]; scale?: number }) {
+/** The pieces alone, placed by share of the box they are given; with `words`, only those clear of every box, and none until the words are measured. */
+export function Confetti({
+  pieces,
+  scale = 1,
+  words,
+}: {
+  pieces: readonly Piece[];
+  scale?: number;
+  words?: readonly Box[] | null | undefined;
+}) {
+  const [cover, setCover] = useState<Size | null>(null);
+  const shown =
+    words === undefined
+      ? pieces
+      : words == null || cover == null
+        ? []
+        : piecesClearOf(pieces, cover, scale, words);
+
   return (
-    <Hidden>
-      {pieces.map(([x, y, shape, size, turn, tone]) => {
-        const n = Math.round(size * scale);
+    <Hidden
+      onLayout={
+        words === undefined
+          ? undefined
+          : ({ nativeEvent }) =>
+              setCover({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })
+      }
+    >
+      {shown.map(([x, y, shape, size, turn, tone]) => {
+        const drawn = pieceSize(shape, size, scale);
+        const { width: n, height } = drawn;
         const piece =
           shape === 'half'
-            ? { width: n, height: n / 2, borderTopLeftRadius: n / 2, borderTopRightRadius: n / 2 }
-            : { width: n, height: Math.max(8, Math.round(n * 0.24)), borderRadius: n };
+            ? { width: n, height, borderTopLeftRadius: n / 2, borderTopRightRadius: n / 2 }
+            : { width: n, height, borderRadius: n };
 
         return (
           <View
@@ -196,9 +230,7 @@ export function Confetti({ pieces, scale = 1 }: { pieces: readonly Piece[]; scal
               styles.piece,
               piece,
               {
-                left: `${x * 100}%`,
-                top: `${y * 100}%`,
-                marginLeft: -n / 2,
+                ...piecePlacement({ x, y }, drawn),
                 backgroundColor: TONES[tone],
                 opacity: tone === 'white' ? 0.92 : 1,
                 transform: [{ rotate: `${turn}deg` }],
@@ -211,6 +243,43 @@ export function Confetti({ pieces, scale = 1 }: { pieces: readonly Piece[]; scal
   );
 }
 
+/** The box words take on a cover, from the area they sit in on it and their own place in that area. */
+export function useWordsBox() {
+  const [area, setArea] = useState<LayoutRectangle | null>(null);
+  const [own, setOwn] = useState<LayoutRectangle | null>(null);
+  const box: Box | null =
+    area == null || own == null
+      ? null
+      : { x: area.x + own.x, y: area.y + own.y, width: own.width, height: own.height };
+
+  return {
+    box,
+    onArea: (event: LayoutChangeEvent) => setArea(event.nativeEvent.layout),
+    onWords: (event: LayoutChangeEvent) => setOwn(event.nativeEvent.layout),
+  };
+}
+
 const styles = StyleSheet.create({
   piece: { position: 'absolute' },
 });
+
+/** A card's words as boxes in its own coordinates: the title and counts beside the face, and the line under the face row as a box of its own; null until each is measured. */
+export function useCardWords(line: string | null) {
+  const words = useWordsBox();
+  const [measured, setMeasured] = useState<{ line: string; box: LayoutRectangle } | null>(null);
+  const lineBox = line == null ? undefined : measured?.line === line ? measured.box : null;
+  const boxes: readonly Box[] | null =
+    words.box == null || lineBox === null
+      ? null
+      : lineBox === undefined
+        ? [words.box]
+        : [words.box, lineBox];
+
+  return {
+    boxes,
+    onArea: words.onArea,
+    onWords: words.onWords,
+    onLine: (event: LayoutChangeEvent) =>
+      line != null && setMeasured({ line, box: event.nativeEvent.layout }),
+  };
+}

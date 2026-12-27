@@ -2,25 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CANDIDATES,
-  cardWords,
-  countsLine,
-  deleteBody,
-  detailProblem,
-  domainProblem,
   domainRefusal,
-  domainsFoot,
-  MALFORMED_CONTACT,
+  NO_MATCH_TYPED,
   ORGANISATION_STATES,
   organisationStart,
   organisationStateOf,
-  ownershipSteps,
-  passwordRefused,
   requestLink,
   restoreDeadline,
   SAMPLE_DETAILS,
-  savedWords,
   TRANSFERRED_TO,
-  transferProblems,
+  UK_DETAILS,
+  startingDetails,
 } from './OrganisationModel.ts';
 
 const spaced = (words: string) => words.replace(/\s/gu, ' ');
@@ -43,6 +35,12 @@ describe('a state link', () => {
       contactWrong: true,
     });
     expect(organisationStart('currency', 'Owner').picking).toBe('currency');
+    expect(organisationStart('currencyBlank', 'Owner')).toMatchObject({
+      screen: 'details',
+      currencyBlank: true,
+      contactWrong: false,
+    });
+    expect(organisationStart('currencyBlank', 'Member').screen).toBeNull();
     expect(organisationStart('language', 'Owner').picking).toBe('locale');
     expect(organisationStart('addDomain', 'Owner').screen).toBe('addDomain');
     expect(organisationStart('removeDomain', 'Owner').ask).toBe('removeDomain');
@@ -60,6 +58,30 @@ describe('a state link', () => {
       screen: 'delete',
       deleteMistyped: true,
     });
+    expect(organisationStart('deleteOnlyOwnerUncounted', 'Owner')).toMatchObject({
+      onlyOwnerDelete: true,
+      deleteUncounted: true,
+      deleteMistyped: false,
+    });
+  });
+
+  it('opens each picker on a search that finds nothing (sc-200765)', () => {
+    const none = { screen: 'details', searched: NO_MATCH_TYPED };
+    expect(organisationStart('countryNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'countryCode',
+    });
+    expect(organisationStart('currencyNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'currency',
+    });
+    expect(organisationStart('languageNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'locale',
+    });
+    expect(organisationStart('zoneNoneLong', 'Owner').zone?.typed).toHaveLength(40);
+    expect(organisationStart('language', 'Owner').searched).toBe('');
+    expect(organisationStart('countryNone', 'Member').screen).toBeNull();
   });
 
   it('opens transferred with the viewer an Admin and the card saying who owns it', () => {
@@ -76,6 +98,26 @@ describe('a state link', () => {
     expect(organisationStart('leave', 'Member').ask).toBe('leave');
   });
 
+  it('opens Cuba picked for an organisation in the UK, or an organisation already in Cuba (sc-158854)', () => {
+    expect(organisationStart('countryNotAvailable', 'Owner')).toMatchObject({
+      screen: 'details',
+      country: { saved: 'GB', picked: 'CU' },
+    });
+    expect(organisationStart('countryChange', 'Owner').country).toEqual({
+      saved: 'GB',
+      picked: null,
+    });
+    expect(organisationStart('countryKept', 'Owner')).toMatchObject({
+      screen: 'details',
+      country: { saved: 'CU', picked: null },
+    });
+    expect(startingDetails({ saved: 'CU' })).toMatchObject({ countryCode: 'CU', currency: 'USD' });
+    expect(startingDetails({ saved: 'GB' })).toBe(UK_DETAILS);
+    expect(startingDetails(null)).toBe(SAMPLE_DETAILS);
+    expect(SAMPLE_DETAILS.countryCode).toBe('GB');
+    expect(UK_DETAILS).toMatchObject({ countryCode: 'GB', currency: 'GBP' });
+  });
+
   it('opens an owner’s state on the page at rest for a member', () => {
     const rest = organisationStart(null, 'Member');
 
@@ -85,58 +127,7 @@ describe('a state link', () => {
   });
 });
 
-describe('the card', () => {
-  it('names the organisation and its contact at rest', () => {
-    expect(cardWords(SAMPLE_DETAILS, null)).toEqual({
-      says: 'Ire Events',
-      line: 'hello@ire.events',
-      said: false,
-    });
-  });
-
-  it('says what was saved, or who owns it now, until the page is left', () => {
-    const saved = organisationStart('saved', 'Owner').said;
-
-    expect(cardWords(SAMPLE_DETAILS, saved)).toEqual({
-      says: 'Saved',
-      line: 'Saved. Everyone in Ire Events sees the new details on their next screen.',
-      said: true,
-    });
-    expect(cardWords(SAMPLE_DETAILS, { kind: 'transferred', to: TRANSFERRED_TO })).toEqual({
-      says: 'Priya Shah is now the owner',
-      line: 'You are an Admin. You both have an email saying so.',
-      said: true,
-    });
-  });
-});
-
-describe('the details', () => {
-  it('refuse a blank name and a contact with no domain, in en.json’s words', () => {
-    expect(detailProblem('name', '  ')).toBe("Enter the organisation's name.");
-    expect(detailProblem('contactAddress', MALFORMED_CONTACT)).toBe(
-      'That does not look like an email address. Check it has an @ and a domain.',
-    );
-    expect(detailProblem('contactAddress', 'hello@ire.events')).toBeNull();
-    expect(detailProblem('timezone', '')).toBeNull();
-  });
-
-  it('say a new language in its own words', () => {
-    expect(savedWords('en', 'en')).toBe(
-      'Saved. Everyone in Ire Events sees the new details on their next screen.',
-    );
-    expect(savedWords('fr', 'en')).toMatch(/^Saved\. Invitation emails .* go out in French /u);
-  });
-});
-
-describe('adding a company domain', () => {
-  it('is checked for blank and shape before it is sent', () => {
-    expect(domainProblem(' ')).toBe('Enter a domain, like ire.events.');
-    expect(domainProblem('ire events')).toBe(
-      'Enter a domain with a dot and no spaces, like ire.events.',
-    );
-    expect(domainProblem('Ire.Events')).toBeNull();
-  });
-
+describe('a company domain sent to the sample', () => {
   it('is refused as the API refuses it', () => {
     expect(domainRefusal('ire.events', ['ire.events'])).toBe('ire.events is already on the list.');
     expect(domainRefusal('gmail.com', [])).toBe('You cannot use a public email domain.');
@@ -145,23 +136,6 @@ describe('adding a company domain', () => {
       'That is 5 domains, the most the list can hold. Remove one to add another.',
     );
     expect(domainRefusal(' IRE.events ', [])).toBeNull();
-  });
-});
-
-describe('company domain joining', () => {
-  it('says the list is full under it once it holds 5', () => {
-    expect(domainsFoot(1)).toBe(
-      'People whose main email address is at a domain on this list can ask to join Ire Events when they sign up. Somebody who can manage members answers each one.',
-    );
-    expect(domainsFoot(5)).toMatch(/answers each one\. That is 5 domains, the most/u);
-  });
-});
-
-describe('ownership and leaving', () => {
-  it('offers an owner all three, and anybody else only leaving', () => {
-    expect(ownershipSteps('Owner')).toEqual(['transfer', 'leave', 'delete']);
-    expect(ownershipSteps('Admin')).toEqual(['leave']);
-    expect(ownershipSteps('Member')).toEqual(['leave']);
   });
 });
 
@@ -175,32 +149,20 @@ describe('transferring ownership', () => {
       ['Kofi Mensah', 'Member'],
     ]);
   });
-
-  it('asks for a new owner and a password, and takes only the sample’s password', () => {
-    expect(transferProblems(null, '')).toEqual({
-      owner: 'Choose who becomes the owner.',
-      password: 'Enter your password.',
-    });
-    expect(transferProblems('Julien Moreau', 'x')).toEqual({});
-    expect(passwordRefused('correct horse battery')).toBeNull();
-    expect(passwordRefused('correct horse')).toMatch(/^That is not your password\./u);
-  });
 });
 
 describe('deleting the organisation', () => {
-  it('counts what goes with it', () => {
-    expect(countsLine('en')).toBe('4 events, 512 guests and 8 members are deleted with it.');
-    expect(countsLine('en', { events: 1, guests: 1, members: 1 })).toBe(
-      '1 event, 1 guest and 1 member are deleted with it.',
-    );
+  it('writes the restore deadline in London’s zone, the day in the locale’s order and the time on the 24-hour clock', () => {
+    expect(spaced(restoreDeadline(NOV_4, 'en-US'))).toBe('Friday, Dec 4 at 09:15 GMT');
+    expect(spaced(restoreDeadline(NOV_4, 'en-GB'))).toBe('Friday 4 Dec at 09:15 GMT');
   });
 
-  it('writes the restore deadline in Lagos’s zone and the reader’s clock', () => {
-    expect(spaced(restoreDeadline(NOV_4, 'en-US'))).toBe('Friday, Dec 4 at 10:15 AM WAT');
-    expect(spaced(restoreDeadline(NOV_4, 'en-GB'))).toBe('Friday 4 Dec at 10:15 WAT');
-    expect(spaced(deleteBody(NOV_4, 'en-US'))).toBe(
-      '4 events, 512 guests and 8 members are deleted with it. This deletes it for everybody now. Soirely support can restore it until Friday, Dec 4 at 10:15 AM WAT; after that it is gone for good.',
-    );
+  it('writes the time as the API’s H:i, with no AM or PM, whatever the hour or the locale', () => {
+    const evening = new Date('2026-11-04T20:05:00Z');
+
+    expect(spaced(restoreDeadline(evening, 'en-US'))).toBe('Friday, Dec 4 at 20:05 GMT');
+    expect(spaced(restoreDeadline(evening, 'en'))).toBe('Friday, Dec 4 at 20:05 GMT');
+    expect(restoreDeadline(NOV_4, 'en-US')).not.toMatch(/AM|PM/u);
   });
 });
 
@@ -208,5 +170,25 @@ describe('the request link', () => {
   it('is new each time it is made', () => {
     expect(requestLink(0)).toBe('https://soirely.app/join/r/7f3k9q');
     expect(requestLink(1)).not.toBe(requestLink(0));
+  });
+});
+
+describe('Transfer ownership with Google or Apple (sc-22601)', () => {
+  it('opens on the provider the owner signs in with, two-factor only where the code is drawn', () => {
+    expect(organisationStart('transferGoogle', 'Owner')).toMatchObject({
+      transferVia: 'google',
+      transferTwoFactor: false,
+      screen: null,
+    });
+    expect(organisationStart('transferApple', 'Owner').transferVia).toBe('apple');
+    expect(organisationStart('transferGoogleCode', 'Owner')).toMatchObject({
+      transferTwoFactor: true,
+      transferCodeStep: true,
+    });
+    expect(organisationStart('transferGoogle', 'Owner').transferCodeStep).toBe(false);
+  });
+
+  it('opens nothing for a member, who has no way to it', () => {
+    expect(organisationStart('transferGoogle', 'Member').transferVia).toBeNull();
   });
 });

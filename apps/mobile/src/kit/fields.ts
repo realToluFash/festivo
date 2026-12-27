@@ -1,13 +1,17 @@
 import { tokens } from '../theme/tokens.ts';
 
-/** Every field in the kit starts from these: the caret in the text's colour, never the platform blue, and no guessing at what was typed. */
-export const FIELD_DEFAULTS = {
-  cursorColor: tokens.colorInk,
-  selectionColor: tokens.colorInk,
-  placeholderTextColor: tokens.colorInkTertiary,
-  autoCorrect: false,
-  spellCheck: false,
-} as const;
+/** Every field in the kit starts from these: the caret in the text's colour, never the platform blue, no guessing at what was typed, and on an Android phone on its side the form stays in sight rather than giving way to the keyboard's full-screen box (sc-35256). Android paints the selection colour solid over the selected text, so there it is the ink at 25% with the handles in full ink; iOS draws its own tint from the ink (sc-80268). */
+export function fieldDefaults(os: string) {
+  return {
+    disableFullscreenUI: true,
+    cursorColor: tokens.colorInk,
+    selectionColor: os === 'android' ? `${tokens.colorInk}40` : tokens.colorInk,
+    selectionHandleColor: tokens.colorInk,
+    placeholderTextColor: tokens.colorInkTertiary,
+    autoCorrect: false,
+    spellCheck: false,
+  } as const;
+}
 
 export interface FieldName {
   accessibilityLabel?: string | undefined;
@@ -34,21 +38,58 @@ export function fieldName(
     : { accessibilityLabel: undefined };
 }
 
-/** Revealed or not, a password is never corrected, capitalised or kept from a paste. */
-export function passwordProps(revealed: boolean) {
+/** A control a line under it refuses: the word a screen reader says with its name, the line, and on Android the unseen name that carries the word. */
+export interface Refused {
+  word: string;
+  line: string | null | undefined;
+  nameID?: string | undefined;
+}
+
+/** "Invalid" goes with the name, never in the hint, so it is said with hints off (sc-31323). On Android a field named by a label it shows is named by an unseen copy of that label with the word, as a label takes one view. */
+export function refusedName(
+  os: string,
+  named: FieldName,
+  refused: Refused | null,
+  shownName?: string | undefined,
+): FieldName {
+  if (refused == null) return named;
+  if (os === 'android' && named.accessibilityLabelledBy != null && refused.nameID != null)
+    return { accessibilityLabel: undefined, accessibilityLabelledBy: refused.nameID };
+
   return {
-    ...FIELD_DEFAULTS,
+    accessibilityLabel: withInvalid(named.accessibilityLabel ?? shownName, refused.word),
+    accessibilityLabelledBy: undefined,
+  };
+}
+
+/** A name and the word, as the screen reader says them. */
+export function withInvalid(name: string | undefined, word: string): string {
+  return name == null || name === '' ? word : `${name}, ${word}`;
+}
+
+/** The line first, then any hint the control says of its own. */
+export function refusedHint(refused: Refused | null, own: string | undefined): string | undefined {
+  const line = refused?.line;
+  if (line == null || line === '') return own;
+
+  return own == null || own === '' ? line : `${line} ${own}`;
+}
+
+/** Revealed or not, a password is never corrected, capitalised or kept from a paste. */
+export function passwordProps(os: string, revealed: boolean) {
+  return {
+    ...fieldDefaults(os),
     secureTextEntry: !revealed,
     autoCapitalize: 'none',
     contextMenuHidden: false,
   } as const;
 }
 
-/** A one-time code, never corrected. A recovery code has letters and a hyphen, so a field that takes one gets the full keyboard. */
-export function codeProps(takesRecoveryCode: boolean) {
+/** A one-time code, never corrected. A recovery code has letters and a hyphen, so a field that takes one gets the full keyboard. On an iPad the number pad floats, and iPadOS spends a tap beside it closing it, so the code takes the docked keyboard's figures instead (sc-149434). */
+export function codeProps(os: string, takesRecoveryCode: boolean, pad: boolean) {
   return {
-    ...FIELD_DEFAULTS,
-    keyboardType: takesRecoveryCode ? 'default' : 'number-pad',
+    ...fieldDefaults(os),
+    keyboardType: takesRecoveryCode ? 'default' : pad ? 'numbers-and-punctuation' : 'number-pad',
     textContentType: 'oneTimeCode',
     autoCapitalize: 'none',
   } as const;
@@ -121,4 +162,23 @@ export function fieldText(field: FieldText): { value?: string; defaultValue?: st
   const defaultValue = field.pinned ?? field.defaultValue;
 
   return defaultValue === undefined ? {} : { defaultValue };
+}
+
+/** A field drawn from its children already shows its text: handed a value or a default as well, iOS shows it twice, held or after (sc-134695). So a key landing in the hold is told to `onStray`, for `drawnAgain` to undo. */
+export function drawnHolding<H extends { onChangeText?: ((text: string) => void) | undefined }>(
+  holding: H,
+  drawn: boolean,
+  held: boolean,
+  onStray: () => void,
+): H | { onChangeText: H['onChangeText'] } {
+  if (!drawn) return holding;
+
+  return { onChangeText: held ? onStray : holding.onChangeText };
+}
+
+/** React Native writes a field's children over a typed key only when their words or style differ from the last it drew, so each key undone needs a style it has not had: the colour of an underline the field never draws. */
+export function drawnAgain(strays: number): { textDecorationColor: string } | undefined {
+  if (strays === 0) return undefined;
+
+  return { textDecorationColor: `#${(strays % 0x1000000).toString(16).padStart(6, '0')}` };
 }

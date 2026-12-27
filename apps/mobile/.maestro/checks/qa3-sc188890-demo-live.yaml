@@ -1,0 +1,21 @@
+# sc-188890 (qa3): the app design demo's Automatic messages at live, ${ORIENT}, scrolled to the paid row remindersSms, for the side-by-side.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.before'
+    timeout: 45000
+- scrollUntilVisible:
+    element:
+      id: 'auto.remindersSms'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersSms'
+    timeout: 10000
+- takeScreenshot: demo

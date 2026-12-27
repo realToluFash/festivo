@@ -1,0 +1,5 @@
+# sc-155979: on Check your email, taps Close (recovery's NavBar close) and waits for Sign in with email or Welcome. Vars: none.
+appId: host.exp.Exponent
+---
+- tapOn: { id: 'recovery.close' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }

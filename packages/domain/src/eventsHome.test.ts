@@ -1,19 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  comingUpPanel,
   type HomeEvent,
   type HowSoon,
+  calledOffDay,
   cardDate,
+  eventDayWords,
   eventDays,
   eventsHome,
   forgetEventsTab,
+  formatWallDays,
   howSoon,
   howSoonPhrase,
   howSoonWords,
+  milestoneMoment,
   nextStep,
   rememberEventsTab,
   rememberTabHolding,
   rememberedEventsTab,
+  stepAwaitsMilestones,
   withPastPage,
 } from './eventsHome.ts';
 
@@ -322,6 +328,19 @@ describe('cardDate', () => {
   });
 });
 
+describe('stepAwaitsMilestones', () => {
+  it('holds the step of a Live or Happening now event, whose step is its next milestone', () => {
+    expect(stepAwaitsMilestones('live')).toBe(true);
+    expect(stepAwaitsMilestones('happening_now')).toBe(true);
+  });
+
+  it('never holds a Draft, Paused or Finished event, whose step does not read its milestones', () => {
+    expect(stepAwaitsMilestones('draft')).toBe(false);
+    expect(stepAwaitsMilestones('paused')).toBe(false);
+    expect(stepAwaitsMilestones('finished')).toBe(false);
+  });
+});
+
 describe('nextStep', () => {
   const NOW = new Date('2026-11-01T12:00:00Z');
   const ends = {
@@ -331,6 +350,7 @@ describe('nextStep', () => {
     owner: 'event' as const,
     area: 'event',
     action: null,
+    done: false,
   };
   const draft = {
     status: 'draft' as const,
@@ -349,12 +369,18 @@ describe('nextStep', () => {
     expect(nextStep({ ...draft, status: 'paused' }, 'paused', NOW)).toEqual({ kind: 'resume' });
   });
 
-  it('names the next milestone of any other event, and nothing once none is next', () => {
+  it('names the next milestone of any other event, and nothing while it is on with none next', () => {
     const live = { ...draft, status: 'live' as const };
 
     expect(nextStep(live, 'live', NOW)).toEqual({ kind: 'nextUp', milestone: ends });
     expect(nextStep({ ...live, milestones: [] }, 'happening_now', NOW)).toBeNull();
-    expect(nextStep({ ...live, status: 'ended' }, 'finished', NOW)).toBeNull();
+  });
+
+  it('says a finished event is over, which an event on with nothing ahead is not', () => {
+    const live = { ...draft, status: 'live' as const };
+
+    expect(nextStep({ ...live, status: 'ended' }, 'finished', NOW)).toEqual({ kind: 'over' });
+    expect(nextStep({ ...live, milestones: [] }, 'finished', NOW)).toEqual({ kind: 'over' });
   });
 });
 
@@ -382,6 +408,186 @@ describe('eventDays', () => {
     expect(
       eventDays({ ...lagos, status: 'ended', concludedAt: '2026-09-30T10:00:00+01:00' }),
     ).toEqual({ kind: 'calledOffOn', concludedAt: '2026-09-30T10:00:00+01:00' });
+  });
+});
+
+describe('eventDayWords', () => {
+  const madrid = {
+    status: 'live' as const,
+    startsAt: '2026-11-16T10:00:00+01:00',
+    endsAt: '2026-11-20T18:00:00+01:00',
+    timeZone: 'Europe/Madrid',
+    concludedAt: null,
+  };
+  const now = new Date('2026-11-11T12:00:00+01:00');
+
+  it('leaves the year out when every date is this year', () => {
+    expect(eventDayWords(madrid, now, 'en-US')).toEqual({
+      kind: 'days',
+      first: 'Monday, Nov 16',
+      last: 'Friday, Nov 20',
+    });
+  });
+
+  it('names the year on every date when one is in another year', () => {
+    const long = {
+      ...madrid,
+      startsAt: '2026-10-31T10:00:00+01:00',
+      endsAt: '2028-04-29T18:00:00+02:00',
+    };
+
+    expect(eventDayWords(long, now, 'en-US')).toEqual({
+      kind: 'days',
+      first: 'Saturday, Oct 31, 2026',
+      last: 'Saturday, Apr 29, 2028',
+    });
+  });
+
+  it('names the year on an event wholly next year', () => {
+    const next = {
+      ...madrid,
+      startsAt: '2027-02-13T10:00:00+01:00',
+      endsAt: '2027-02-15T18:00:00+01:00',
+    };
+
+    expect(eventDayWords(next, now, 'en-US')).toEqual({
+      kind: 'days',
+      first: 'Saturday, Feb 13, 2027',
+      last: 'Monday, Feb 15, 2027',
+    });
+  });
+
+  it('names the year on a one-day event last year', () => {
+    const last = {
+      ...madrid,
+      startsAt: '2025-11-14T18:00:00+01:00',
+      endsAt: '2025-11-14T23:00:00+01:00',
+    };
+
+    expect(eventDayWords(last, now, 'en-US')).toEqual({
+      kind: 'oneDay',
+      day: 'Friday, Nov 14, 2025',
+    });
+  });
+
+  it('names the year on the day an event was called off last year', () => {
+    const off = {
+      ...madrid,
+      status: 'ended' as const,
+      startsAt: '2025-11-14T18:00:00+01:00',
+      endsAt: '2025-11-14T23:00:00+01:00',
+      concludedAt: '2025-11-03T10:00:00+01:00',
+    };
+
+    expect(eventDayWords(off, now, 'en-US')).toEqual({ kind: 'calledOffOn', date: 'Nov 3, 2025' });
+    expect(eventDayWords(off, now, 'en-US', { keepDays: true })).toEqual({
+      kind: 'oneDay',
+      day: 'Friday, Nov 14, 2025',
+    });
+  });
+
+  it('takes this year in the event’s zone, not the reader’s', () => {
+    const newYear = {
+      ...madrid,
+      timeZone: 'Pacific/Kiritimati',
+      startsAt: '2027-01-02T10:00:00+14:00',
+      endsAt: '2027-01-02T12:00:00+14:00',
+    };
+    const lateOnNewYearsEve = new Date('2026-12-31T12:00:00Z');
+
+    expect(eventDayWords(newYear, lateOnNewYearsEve, 'en-US')).toEqual({
+      kind: 'oneDay',
+      day: 'Saturday, Jan 2',
+    });
+  });
+
+  it('writes each locale’s own date with its year', () => {
+    const long = {
+      ...madrid,
+      startsAt: '2026-10-31T10:00:00+01:00',
+      endsAt: '2028-04-29T18:00:00+02:00',
+    };
+    const first = (locale: string) => {
+      const words = eventDayWords(long, now, locale);
+
+      return words.kind === 'days' ? words.first : null;
+    };
+
+    expect(first('en-GB')).toBe('Saturday, 31 Oct 2026');
+    expect(first('es')).toBe('sábado, 31 de oct de 2026');
+    expect(first('fr')).toBe('samedi 31 oct. 2026');
+    expect(first('pt')).toBe('sábado, 31 de out. de 2026');
+  });
+});
+
+describe('milestoneMoment', () => {
+  const zone = 'Europe/Madrid';
+
+  it('leaves the year out of a moment in this year', () => {
+    expect(
+      milestoneMoment('2026-11-16T10:00:00+01:00', zone, new Date('2026-11-11T12:00:00Z'), 'en-US'),
+    ).toBe('Mon, Nov 16, 10:00');
+  });
+
+  it('names the year of a moment in another year', () => {
+    expect(
+      milestoneMoment('2027-01-04T10:00:00+01:00', zone, new Date('2026-11-11T12:00:00Z'), 'en-US'),
+    ).toBe('Mon, Jan 4, 2027, 10:00');
+  });
+
+  it('takes this year in the event’s zone, not in UTC', () => {
+    const newYearInMadrid = new Date('2025-12-31T23:30:00Z');
+
+    expect(milestoneMoment('2026-01-02T10:00:00+01:00', zone, newYearInMadrid, 'en-US')).toBe(
+      'Fri, Jan 2, 10:00',
+    );
+    expect(milestoneMoment('2025-12-31T20:00:00+01:00', zone, newYearInMadrid, 'en-US')).toBe(
+      'Wed, Dec 31, 2025, 20:00',
+    );
+  });
+});
+
+describe('calledOffDay', () => {
+  const zone = 'Europe/London';
+  const now = new Date('2026-11-13T12:00:00Z');
+
+  it('leaves the year out of a day in this year', () => {
+    expect(calledOffDay('2026-11-13T09:00:00Z', zone, now, 'en-GB')).toBe('Fri 13 Nov');
+    expect(calledOffDay('2026-11-13T09:00:00Z', zone, now, 'en-US')).toBe('Fri, Nov 13');
+  });
+
+  it('names the year of a day in another year', () => {
+    expect(calledOffDay('2025-11-13T09:00:00Z', zone, now, 'en-GB')).toBe('Thu, 13 Nov 2025');
+  });
+});
+
+describe('formatWallDays', () => {
+  const zone = 'America/Mexico_City';
+  const now = new Date('2026-11-13T12:00:00Z');
+
+  it('leaves every year out when all the days are this year', () => {
+    expect(formatWallDays(['2026-11-16', '2026-11-20'], zone, now, 'en-US')).toEqual([
+      'Mon, Nov 16',
+      'Fri, Nov 20',
+    ]);
+  });
+
+  it('names every year when any day is not this year', () => {
+    expect(formatWallDays(['2026-10-31', '2028-04-29'], zone, now, 'en-GB')).toEqual([
+      'Sat, 31 Oct 2026',
+      'Sat, 29 Apr 2028',
+    ]);
+    expect(formatWallDays(['2026-10-31', '2028-04-29'], zone, now, 'en-US')).toEqual([
+      'Sat, Oct 31, 2026',
+      'Sat, Apr 29, 2028',
+    ]);
+    expect(formatWallDays(['2027-02-13'], zone, now, 'en-US')).toEqual(['Sat, Feb 13, 2027']);
+  });
+
+  it('takes this year in the event’s zone, not in UTC', () => {
+    const newYearInUtc = new Date('2027-01-01T03:00:00Z');
+
+    expect(formatWallDays(['2026-12-31'], zone, newYearInUtc, 'en-US')).toEqual(['Thu, Dec 31']);
   });
 });
 
@@ -484,5 +690,48 @@ describe('howSoonPhrase', () => {
     expect(
       howSoonPhrase(event, 'finished', new Date('2026-11-13T12:00:00+01:00'), 'en', endsIn),
     ).toBeNull();
+  });
+});
+
+describe('comingUpPanel', () => {
+  const NOW = new Date('2026-11-01T12:00:00Z');
+  const later = {
+    at: '2026-11-01T18:00:00Z',
+    title: 'Dinner',
+    note: null,
+    owner: 'event' as const,
+    area: 'events',
+    action: null,
+    done: false,
+  };
+  const passed = { ...later, at: '2026-11-01T10:00:00Z', title: 'Doors' };
+  const onNow = {
+    status: 'live' as const,
+    startsAt: '2026-11-01T09:00:00Z',
+    endsAt: '2026-11-01T23:00:00Z',
+  };
+
+  it('shows what is ahead while there is any', () => {
+    expect(comingUpPanel(onNow, [passed, later], NOW)).toEqual({
+      kind: 'rows',
+      rows: [{ milestone: later, standing: 'upcoming', nextUp: true }],
+    });
+  });
+
+  it('says when it ends while it is on with nothing ahead, never that it is finished', () => {
+    expect(comingUpPanel(onNow, [passed], NOW)).toEqual({ kind: 'endsToday' });
+    expect(comingUpPanel(onNow, [], NOW)).toEqual({ kind: 'endsToday' });
+  });
+
+  it('says finished once it is over, ended early or not yet started with nothing ahead', () => {
+    expect(comingUpPanel({ ...onNow, endsAt: '2026-11-01T11:00:00Z' }, [passed], NOW)).toEqual({
+      kind: 'finished',
+    });
+    expect(comingUpPanel({ ...onNow, status: 'ended' }, [passed, later], NOW)).toEqual({
+      kind: 'finished',
+    });
+    expect(comingUpPanel({ ...onNow, startsAt: '2026-11-01T13:00:00Z' }, [], NOW)).toEqual({
+      kind: 'finished',
+    });
   });
 });

@@ -1,0 +1,26 @@
+# sc-107115 (tablet, composer opened by New): Messages in French, the composer's Message field and a sent subject's Date token. ${EV} is a live event with one sent message whose subject and body carry the date token.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.*'
+- waitForAnimationToEnd
+- takeScreenshot: thread
+- tapOn:
+    id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: composer-keyboard
+- inputText: 'Le dîner commence à 19:00'
+- hideKeyboard
+- takeScreenshot: composer-written

@@ -1,7 +1,8 @@
-import { type Provider, ProviderCancelled } from '@soirely/api-client';
+import { ApiError, type Provider, ProviderCancelled } from '@soirely/api-client';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
 import { Pending } from '../../components/Pending.tsx';
 import {
   PROVIDER_NAMES,
@@ -10,6 +11,8 @@ import {
   keepProviderReturn,
   returnPurpose,
 } from '../../providerSignIn.ts';
+import { isPreviewRefusal } from '../../sitePreview.ts';
+import { ssoRequiredBy } from '../../session.ts';
 import { landAfterSignIn } from '../../signedIn.ts';
 
 const BACK_TO: Record<ReturnPurpose['kind'], string> = {
@@ -19,6 +22,7 @@ const BACK_TO: Record<ReturnPurpose['kind'], string> = {
   makePrimary: '/app/account',
   makeOwner: '/app/settings/members',
   transfer: '/app/settings',
+  deleteAccount: '/delete-account',
 };
 
 /** Where a provider sends the person back: signed in and on to where the account belongs, or back to sign-in. */
@@ -43,6 +47,24 @@ export function OAuthCallback({ provider }: { provider: Provider }) {
     finishProviderSignIn(provider, window.location.href)
       .then((outcome) => landAfterSignIn(outcome, navigate))
       .catch((error: unknown) => {
+        if (error instanceof ApiError && error.is('account_being_deleted')) return;
+
+        if (isSignupClosed(error)) {
+          goToClosedSignup(navigate);
+          return;
+        }
+
+        if (isPreviewRefusal(error)) {
+          navigate('/sign-in', { replace: true, state: { notOpen: true } });
+          return;
+        }
+
+        const ssoRequired = error instanceof ApiError ? ssoRequiredBy(error.problem) : undefined;
+        if (ssoRequired != null) {
+          navigate('/sign-in', { replace: true, state: { ssoRequired } });
+          return;
+        }
+
         navigate(
           error instanceof ProviderCancelled
             ? '/sign-in'

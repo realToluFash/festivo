@@ -24,4 +24,14 @@ interface CodeRedeemerInterface
         string $codeVerifier,
         string $redirectUri,
     ): string;
+
+    /** @throws ApiException oauth_token_invalid, when the provider refuses a code Android's Custom Tabs sent to the API's return */
+    public function redeemAppReturn(
+        IdentityProvider $provider,
+        #[SensitiveParameter]
+        string $code,
+        #[SensitiveParameter]
+        string $codeVerifier,
+        string $redirectUri,
+    ): string;
 }

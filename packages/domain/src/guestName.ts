@@ -6,7 +6,8 @@
  * "first name" produces "Dear Chief", and worse, matches and deduplicates
  * against a token that is not a name.
  *
- * So there is no firstName() here, on purpose. If you want one, you want this.
+ * So a guest gets no first name, on purpose. If you want one, you want this.
+ * firstName.ts is for a person's own account name, never a guest's.
  */
 
 /** Titles seen in real guest lists. Order matters: longest first. */
@@ -109,5 +110,8 @@ export function stripTitle(name: string): string {
  * organiser scanning for it concludes the guest is missing.
  */
 export function compareGuestNames(a: GuestLike, b: GuestLike): number {
-  return guestFullName(a).localeCompare(guestFullName(b), undefined, { sensitivity: 'base' });
+  return nameOrder.compare(guestFullName(a), guestFullName(b));
 }
+
+/** `localeCompare` with options builds a collator on every call, which costs a 2,000-guest sort most of a keystroke (sc-3772). */
+const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base' });

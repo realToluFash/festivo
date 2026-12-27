@@ -1,0 +1,17 @@
+# sc-111057: tablet on its side, Events > Drafts, the first card is the draft whose end has passed; screenshot its line and whether a step button shows.
+# Needs ${METRO_URL}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+# Tablets whose natural orientation is landscape (Soirely_QA2_Tablet, 2560x1600) stay portrait on LANDSCAPE_LEFT: run with -e SIDE=PORTRAIT there.
+appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: 'Drafts.*|Borradores.*|Brouillons.*|Rascunhos.*', timeout: 30000 }
+- tapOn: 'Drafts.*|Borradores.*|Brouillons.*|Rascunhos.*'
+- extendedWaitUntil: { visible: '.*Ended Draft.*', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '{{t:eventLive.endPassedReader}}'
+- assertNotVisible: { id: 'events.card.step' }
+- takeScreenshot: side-drafts-card

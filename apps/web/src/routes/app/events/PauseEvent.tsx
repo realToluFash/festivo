@@ -4,8 +4,9 @@ import { type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { focusWhenFree } from '../../../layers.ts';
 import { offButton } from '../../../offButton.ts';
-import { LifecycleDialog } from './LifecycleDialog.tsx';
+import { InManage, LifecycleAsk } from './LifecycleAsk.tsx';
 import { useLifecycleAction } from './useLifecycleAction.ts';
 
 /** `Lifecycle` (tweak: Pause): a secondary button beside Call off or End now, so it is never where a stray tap lands first. */
@@ -13,12 +14,14 @@ export function PauseButton({
   event,
   phase,
   heading,
+  inManage = false,
   onChange,
   onPaused,
 }: {
   event: OrganisationEvent;
   phase: EventPhase;
   heading: RefObject<HTMLHeadingElement | null>;
+  inManage?: boolean;
   onChange: (event: OrganisationEvent, tag: string) => void;
   onPaused: () => void;
 }) {
@@ -33,27 +36,87 @@ export function PauseButton({
   return (
     <>
       {eventAllows(phase, 'pause') && (
-        <button ref={opener} type="button" className="button" onClick={() => ask({})}>
-          {t('eventPause.pause')}
-        </button>
+        <InManage on={inManage} line={`${t('eventPause.body')} ${t('eventPause.nothingLost')}`}>
+          {(look) => (
+            <button
+              ref={opener}
+              type="button"
+              className={look?.className ?? 'button'}
+              aria-describedby={look?.describedBy}
+              onClick={() => ask({})}
+            >
+              {t('eventPause.pause')}
+            </button>
+          )}
+        </InManage>
       )}
       {asking != null && (
-        <LifecycleDialog
-          id="pause-event"
-          asking={asking}
-          title={t('eventPause.title', { name: event.name })}
-          lines={[t('eventPause.body'), t('eventPause.nothingLost')]}
-          failed={t('eventPause.failed')}
-          keep={t('eventPause.keepItLive')}
-          confirm={t('eventPause.pause')}
-          sending={t('eventPause.pausing')}
-          tone="primary"
-          onGo={() => go({}, () => api.pauseEvent(event.id))}
-          onClose={close}
-        />
+        <InManage on={inManage}>
+          <LifecycleAsk
+            asking={asking}
+            title={t('eventPause.title', { name: event.name })}
+            line={`${t('eventPause.body')} ${t('eventPause.nothingLost')}`}
+            failed={t('eventPause.failed')}
+            keep={t('eventPause.keepItLive')}
+            confirm={t('eventPause.pause')}
+            sending={t('eventPause.pausing')}
+            red={false}
+            onGo={() => go({}, () => api.pauseEvent(event.id))}
+            onClose={close}
+          />
+        </InManage>
       )}
     </>
   );
+}
+
+/** Resume, which asks nothing; a refusal reloads the event, and `changed` says it has since moved past Paused. */
+export function useResume({
+  event,
+  heading,
+  onChange,
+  onResumed,
+}: {
+  event: OrganisationEvent;
+  heading: RefObject<HTMLHeadingElement | null>;
+  onChange: (event: OrganisationEvent, tag: string) => void;
+  onResumed: () => void;
+}): { state: 'idle' | 'pending' | 'failed'; changed: boolean; resume: () => void } {
+  const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
+  const [changedTo, setChangedTo] = useState<EventStatus | null>(null);
+  const changed = changedTo === event.status;
+
+  const resume = () => {
+    setState('pending');
+    setChangedTo(null);
+    api.resumeEvent(event.id).then(
+      (resumed) => {
+        setState('idle');
+        onChange(resumed.event, resumed.tag);
+        onResumed();
+        focusWhenFree(() => heading.current);
+      },
+      (error: unknown) => {
+        if (!(error instanceof ApiError && error.is('event_state_invalid'))) {
+          setState('failed');
+
+          return;
+        }
+
+        void api.taggedEvent(event.id).then(
+          (latest) => {
+            setState('idle');
+            setChangedTo(latest.event.status);
+            onChange(latest.event, latest.tag);
+            focusWhenFree(() => heading.current);
+          },
+          () => setState('failed'),
+        );
+      },
+    );
+  };
+
+  return { state, changed, resume };
 }
 
 /** `Event View` (tweak: Paused): the amber line and the page's primary Resume, which asks nothing; past the end the phase is Finished and neither shows. A refusal reloads the event, which may then be past Paused: the row stays to say so. */
@@ -73,41 +136,9 @@ export function PausedRow({
   onResumed: () => void;
 }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
-  const [changedTo, setChangedTo] = useState<EventStatus | null>(null);
-  const changed = changedTo === event.status;
+  const { state, changed, resume } = useResume({ event, heading, onChange, onResumed });
 
   if (phase !== 'paused' && !changed) return null;
-
-  const resume = () => {
-    setState('pending');
-    setChangedTo(null);
-    api.resumeEvent(event.id).then(
-      (resumed) => {
-        setState('idle');
-        onChange(resumed.event, resumed.tag);
-        onResumed();
-        window.setTimeout(() => heading.current?.focus(), 0);
-      },
-      (error: unknown) => {
-        if (!(error instanceof ApiError && error.is('event_state_invalid'))) {
-          setState('failed');
-
-          return;
-        }
-
-        void api.taggedEvent(event.id).then(
-          (latest) => {
-            setState('idle');
-            setChangedTo(latest.event.status);
-            onChange(latest.event, latest.tag);
-            window.setTimeout(() => heading.current?.focus(), 0);
-          },
-          () => setState('failed'),
-        );
-      },
-    );
-  };
 
   return (
     <div className="notice notice-attention event-paused">
@@ -120,7 +151,7 @@ export function PausedRow({
             ))}
           </div>
         ) : (
-          <p>{t('eventPause.notice')}</p>
+          <p>{t(manages ? 'eventPause.notice' : 'eventPause.noticeReader')}</p>
         )}
         {state === 'failed' && <p role="alert">{t('eventPause.resumeFailed')}</p>}
         {manages && eventAllows(phase, 'resume') && (

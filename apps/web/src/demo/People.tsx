@@ -1,82 +1,115 @@
+import { DemoBell } from './DemoBell.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { Glyph, type GlyphName } from './Glyph.tsx';
-import { LayersContext, useDeskLayers } from './layers.ts';
-import { SAMPLE } from './rules.ts';
+import { Glyph } from '../components/Glyph.tsx';
+import { LayersContext, useDeskLayers } from '../layers.ts';
+import { DoorArea, PrintPreview } from './DoorCode.tsx';
+import {
+  BAR,
+  BUSY_MS,
+  type DoorStart,
+  doorPeopleStart,
+  doorStartOf,
+  HOLD_MS,
+  W as DOOR_WORDS,
+} from './doorCode.ts';
 import {
   ADD_PROMPT,
   addedToast,
+  isServiceLevel,
+  IRE_PLACE,
   EMPTY_LINE,
   EMPTY_TITLE,
-  EVENT,
+  type EventPlace,
   FAILED_LINE,
   FAILED_TITLE,
   LIT_MS,
   listed,
   LOADING_WORDS,
   manages,
+  seenBy,
   ON_EVENT,
   type OnEvent,
   opens,
-  OUTSIDE_TAG,
+  outsideTag,
   type PeopleStart,
   type PeopleViewer,
   peopleStart,
   peopleStateOf,
   READ_ONLY,
   removedToast,
+  NOT_SIGNED_IN,
   rowLine,
-  sampleMembers,
+  staffLinkTitle,
   seesEveryEvent,
   withAdded,
   without,
+  withOutside,
   withRole,
 } from './people.ts';
 import { AddDialog, RoleDialog } from './PeopleDialogs.tsx';
-import { Avatar, Bell, Head, RowWords, Tag, TextAction } from './SettingsParts.tsx';
-import type { Tell } from './TodayParts.tsx';
+import { WholeAddress } from '../components/WholeAddress.tsx';
+import { Avatar, Head, RowWords, Tag, TextAction } from '../components/SettingsParts.tsx';
+import type { Tell } from '../components/SettingsParts.tsx';
 import './today.css';
-import './settings.css';
+import '../components/SettingsParts.css';
+import '../components/eventPage.css';
+import '../components/eventsDesk.css';
+import '../routes/app/events/people.css';
 import './people.css';
+import { DeskSearch, SearchRow } from './Search.tsx';
+import { OrgPill } from '../components/OrgPill.tsx';
+import { OrgSwitcher } from './OrgSwitcher.tsx';
+import { BarMenu } from './PhoneBar.tsx';
+import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
+import { eventAreas, type Listed } from './eventAreas.ts';
+import { sampleEvent } from './events.ts';
 
 const RETRY_MS = 1200;
 
-const AREAS: readonly (readonly [string, GlyphName])[] = [
-  ['Overview', 'overview'],
-  ['Guests', 'users'],
-  ['Menu', 'menu'],
-  ['Seating', 'seating'],
-  ['Messages', 'messages'],
-  ['Schedule', 'clock'],
-  ['Staff', 'staff'],
-  ['People', 'people'],
-  ['Budget', 'budget'],
-  ['Reports', 'reports'],
-];
-
-/** People on an event at a desk (Web-People.dc.html, page 28): one list, the role in a dialog, on sample data. */
+/** People on an event at a desk (Web-People.dc.html, page 28), under a crumb row as wide as the event page, as Guests is (sc-69635): one list, the role in a dialog, on sample data; the door code's states add its card (Access-A-Web, page e28). */
 export function People() {
   const [params] = useSearchParams();
+  const door = doorStartOf({
+    state: params.get('state'),
+    code: params.get('code'),
+    hold: params.get('show') ?? params.get('hold'),
+    print: params.get('print'),
+  });
+
+  if (door?.print === true) return <PrintPreview code={BAR} />;
+  if (door != null) {
+    return <PeopleScreen key={params.toString()} start={doorPeopleStart(door)} door={door} />;
+  }
   const name = peopleStateOf(params.get('state'));
 
-  return <PeopleScreen key={name} start={peopleStart(name)} />;
+  return <PeopleScreen key={name} start={peopleStart(name)} door={null} />;
 }
 
 type Opened = { id: string; visit: number } | null;
 
-function PeopleScreen({ start }: { start: PeopleStart }) {
+function PeopleScreen({ start, door }: { start: PeopleStart; door: DoorStart | null }) {
   const { layers, covered, setHost } = useDeskLayers();
-  const [told, setTold] = useState<string | null>(null);
+  const bar = usePhoneShell(false);
+  const [told, setTold] = useState<string | null>(door?.toast ?? null);
   const tell = useCallback<Tell>((words) => setTold(words), []);
   const [load, setLoad] = useState<PeopleStart['load'] | 'retrying'>(start.load);
-  const [members] = useState(sampleMembers);
+  const [members] = useState(start.members);
   const [onEvent, setOnEvent] = useState(start.onEvent);
-  const [opened, setOpened] = useState<Opened>(null);
-  const [adding, setAdding] = useState(false);
-  const [lit, setLit] = useState<{ id: string; held: boolean } | null>(null);
+  const [opened, setOpened] = useState<Opened>(() => {
+    const id = door?.person ?? start.open?.id;
+
+    return id == null ? null : { id, visit: 0 };
+  });
+  const [adding, setAdding] = useState(start.adding != null);
+  const [lit, setLit] = useState<{ id: string; held: boolean } | null>(
+    door?.person == null ? null : { id: door.person, held: true },
+  );
+  const joined = useCallback((one: OnEvent) => setOnEvent((was) => [...was, one]), []);
+  const place = start.place;
   const [refocus, setRefocus] = useState(0);
   const addBox = useRef<HTMLButtonElement>(null);
   const viewer = start.viewer;
@@ -119,7 +152,7 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
     setLit((was) => (was == null ? null : { ...was, held: false }));
   }
 
-  const shown = listed(onEvent);
+  const shown = listed(seenBy(onEvent, canChange));
   const page =
     load !== 'loaded' ? (
       load === 'failed' ? (
@@ -147,6 +180,7 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
             {ADD_PROMPT}
           </button>
         )}
+        {canChange && door != null && <DoorArea start={door} onJoin={joined} tell={tell} />}
         {shown.length === 0 ? (
           <div className="people-nobody">
             <p className="desk-empty-title">{EMPTY_TITLE}</p>
@@ -163,6 +197,7 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
                   <PersonRow
                     person={one}
                     viewer={viewer}
+                    organisation={place.organisation}
                     lit={lit?.id === one.id}
                     onOpen={opens(one, viewer, onEvent) ? () => openRole(one) : null}
                   />
@@ -173,69 +208,112 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
         )}
         <div className="people-foot">
           {!canChange && <p className="desk-foot">{READ_ONLY}</p>}
-          <p className="desk-foot">{seesEveryEvent(members)}</p>
+          <p className="desk-foot">{seesEveryEvent(members, place.organisation)}</p>
         </div>
       </>
     );
 
   return (
     <LayersContext value={layers}>
-      <div className="today desk">
-        <EventSidebar viewer={viewer} tell={tell} inert={covered} />
-        <main id="content" className="desk-main" inert={covered}>
-          <div className="desk-page">
-            <div className="desk-column">
-              <header className="desk-top">
-                <div className="people-title">
-                  <h1 className="desk-title" tabIndex={-1}>
-                    People
-                  </h1>
-                  <p className="desk-line">{EVENT}</p>
+      <PhoneBarContext value={bar}>
+        <div className={bar ? 'today desk dp-bar' : 'today desk'}>
+          <DeskSearch tell={tell}>
+            <EventSidebar viewer={viewer} place={place} tell={tell} inert={covered} />
+            <main id="content" className="desk-main" inert={covered}>
+              <div className="desk-page">
+                <div className="event-page is-people">
+                  <div className="ev-crumb-row">
+                    <nav className="ev-crumb" aria-label="Breadcrumb">
+                      <ol>
+                        <li className="ev-crumb-part">
+                          <Link to="/demo/events">Events</Link>
+                        </li>
+                        <li className="ev-crumb-part">
+                          <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                          <Link className="ev-crumb-name" to={`/demo/events/${place.eventId}`}>
+                            {place.event}
+                          </Link>
+                        </li>
+                        <li className="ev-crumb-part" aria-current="page">
+                          <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                          <span className="ev-crumb-name">People</span>
+                        </li>
+                      </ol>
+                    </nav>
+                    <DemoBell tell={tell} />
+                  </div>
+                  <div className="desk-column">
+                    <header className="desk-top">
+                      <h1 className="desk-title" tabIndex={-1}>
+                        People
+                      </h1>
+                    </header>
+                    {page}
+                  </div>
                 </div>
-                <Bell tell={tell} />
-              </header>
-              {page}
-            </div>
-          </div>
-        </main>
-        <div ref={setHost} className="desk-layers" />
-        {person != null && opened != null && (
-          <RoleDialog
-            key={opened.visit}
-            person={person}
-            roleFails={start.roleFails}
-            onSaved={(role) => setOnEvent((was) => withRole(was, person.id, role))}
-            onLost={setTold}
-            onClose={closeRole}
-            onRemove={() => {
-              setOnEvent((was) => without(was, person.id));
-              setOpened(null);
-              setLit(null);
-              setTold(removedToast(person));
-              setRefocus((n) => n + 1);
-            }}
-          />
-        )}
-        {adding && (
-          <AddDialog
-            members={members}
-            onEvent={onEvent}
-            viewer={viewer}
-            onClose={() => setAdding(false)}
-            onAdd={(role, added) => {
-              setOnEvent((was) => withAdded(was, role, added));
-              setAdding(false);
-              setTold(
-                addedToast(
-                  added.map((one) => one.name),
-                  role,
-                ),
-              );
-            }}
-          />
-        )}
-        {told != null && <Toast key={told} words={told} onClose={() => setTold(null)} />}
-      </div>
+              </div>
+            </main>
+            <div ref={setHost} className="desk-layers" />
+          </DeskSearch>
+          {person != null && opened != null && (
+            <RoleDialog
+              key={opened.visit}
+              person={person}
+              roleFails={start.roleFails}
+              organisation={place.organisation}
+              asking={opened.visit === 0 && start.open?.asking === true}
+              french={start.french === true}
+              removing={
+                door == null
+                  ? undefined
+                  : {
+                      words: DOOR_WORDS.removing,
+                      ms: BUSY_MS,
+                      start: opened.visit === 0 ? door.remove : null,
+                      heldMs: HOLD_MS,
+                    }
+              }
+              onSaved={(role) => setOnEvent((was) => withRole(was, person.id, role))}
+              onLost={setTold}
+              onClose={closeRole}
+              onRemove={() => {
+                setOnEvent((was) => without(was, person.id));
+                setOpened(null);
+                setLit(null);
+                setTold(removedToast(person));
+                setRefocus((n) => n + 1);
+              }}
+            />
+          )}
+          {adding && (
+            <AddDialog
+              members={members}
+              onEvent={onEvent}
+              viewer={viewer}
+              organisation={place.organisation}
+              country={place.country}
+              start={start.adding}
+              onClose={() => setAdding(false)}
+              onAdd={(added, finished) => {
+                setOnEvent((was) => {
+                  const next = isServiceLevel(added.role)
+                    ? was
+                    : withAdded(was, added.role, added.members);
+                  return added.outside == null
+                    ? next
+                    : withOutside(next, added.role, added.outside.address, added.outside.job);
+                });
+                if (!finished) return;
+                setAdding(false);
+                const names = added.members.map((one) => one.name);
+                if (added.outside != null) names.push(added.outside.address.shown);
+                setTold(addedToast(names, added.role));
+              }}
+            />
+          )}
+          {told != null && <Toast key={told} words={told} onClose={() => setTold(null)} />}
+        </div>
+      </PhoneBarContext>
     </LayersContext>
   );
 }
@@ -244,21 +322,53 @@ function PeopleScreen({ start }: { start: PeopleStart }) {
 function PersonRow({
   person,
   viewer,
+  organisation,
   lit,
   onOpen,
 }: {
   person: OnEvent;
   viewer: PeopleViewer;
+  organisation: string;
   lit: boolean;
   onOpen: (() => void) | null;
 }) {
   const line = rowLine(person, viewer);
+  const staffLink = staffLinkTitle(person);
+  if (staffLink != null)
+    return (
+      <div className="desk-row">
+        <span className="people-outside-face" aria-hidden="true">
+          <Glyph name="link" size={18} />
+        </span>
+        <RowWords
+          title={staffLink}
+          tag={
+            person.staffLink?.signedIn === false && (
+              <span className="desk-tag people-not-signed">
+                <span className="people-not-signed-mark" aria-hidden="true" />
+                {NOT_SIGNED_IN}
+              </span>
+            )
+          }
+          lines={[line]}
+        />
+      </div>
+    );
   const words = (
     <>
-      <Avatar initials={person.initials} tone={person.tone} />
+      {person.initials === '' ? (
+        <span className="people-outside-face" aria-hidden="true">
+          <Glyph
+            name={person.withheld === true ? 'user' : person.id.includes('@') ? 'mail' : 'phone'}
+            size={18}
+          />
+        </span>
+      ) : (
+        <Avatar initials={person.initials} tone={person.tone} />
+      )}
       <RowWords
-        title={person.name}
-        tag={person.outside && <Tag kind="now" word={OUTSIDE_TAG} />}
+        title={<WholeAddress text={person.name} />}
+        tag={person.outside && <Tag kind="now" word={outsideTag(organisation)} />}
         lines={[line]}
       />
     </>
@@ -299,68 +409,131 @@ function Loading() {
   );
 }
 
+/** ‹ Events and the event, at the sidebar's head and in Menu's sheet. */
+function PeopleEventHead({ place, onFollow }: { place: EventPlace; onFollow?: () => void }) {
+  return (
+    <div className="people-event">
+      <Link className="today-place people-back" to="/demo/events" onClick={onFollow}>
+        <Glyph name="back" size={17} weight={2.4} />
+        Events
+      </Link>
+      <div className="people-event-card">
+        <span className="today-cover is-wed people-event-cover" aria-hidden="true" />
+        <span className="today-grow">
+          <span className="people-event-name">{place.event}</span>
+          <span className="people-event-when">{place.when}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The switcher wherever the frame is drawn for the demo account's own organisation, whatever it has switched to; a frame drawn for another, as the door code's Lumen Feiras, names its own on a stand-in pill. */
+function PlacePill({ place, tell }: { place: EventPlace; tell: Tell }) {
+  if (place.organisation === IRE_PLACE.organisation) return <OrgSwitcher tell={tell} toast />;
+
+  return (
+    <div className="sw">
+      <OrgPill
+        id={place.organisation}
+        name={place.organisation}
+        label={`${place.organisation}. Switch organisation`}
+        open={false}
+        onClick={() => tell('Switching organisation has its own design.')}
+      />
+    </div>
+  );
+}
+
+/** One of the event's areas: it opens that area as the event's sidebar does (sc-178429), and the door code's event, which has no sample pages, keeps the stand-in. */
+function AreaPlace({
+  one,
+  real,
+  tell,
+  onFollow,
+}: {
+  one: Listed;
+  real: boolean;
+  tell: Tell;
+  onFollow?: () => void;
+}) {
+  const on = one.area === 'people';
+  const className = on ? 'today-place is-on' : 'today-place';
+
+  if (real)
+    return (
+      <Link
+        className={className}
+        to={one.to}
+        aria-current={on ? 'page' : undefined}
+        onClick={onFollow}
+      >
+        <Glyph name={one.glyph} />
+        {one.name}
+      </Link>
+    );
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-current={on ? 'page' : undefined}
+      onClick={() => {
+        onFollow?.();
+        if (!on) tell(`${one.name} has its own design.`);
+      }}
+    >
+      <Glyph name={one.glyph} />
+      {one.name}
+    </button>
+  );
+}
+
 /** The event's sidebar at a desk (EventView-B): ‹ Events, the event, its areas with People selected, and who is looking. */
 function EventSidebar({
   viewer,
+  place,
   tell,
   inert,
 }: {
   viewer: PeopleViewer;
+  place: EventPlace;
   tell: Tell;
   inert: boolean;
 }) {
+  const bar = usePhoneBar();
+  const areas = eventAreas(place.eventId);
+  const real = sampleEvent(place.eventId) != null;
+
   return (
-    <nav className="today-side people-side" aria-label="Adaeze & Tunde’s wedding" inert={inert}>
+    <nav className="today-side people-side" aria-label={place.event} inert={inert}>
       <div className="today-logo">
         <Brand lockup />
       </div>
-      <button
-        type="button"
-        className="today-org"
-        aria-label={`${SAMPLE.organisation}. Switch organisation`}
-        onClick={() => tell('Switching organisation has its own design.')}
-      >
-        <span className="today-org-tile" aria-hidden="true">
-          IE
-        </span>
-        <span className="today-grow">{SAMPLE.organisation}</span>
-        <Glyph name="updown" size={15} />
-      </button>
-      <button
-        type="button"
-        className="today-search"
-        aria-keyshortcuts="Meta+K Control+K"
-        onClick={() => tell('Search has its own design.')}
-      >
-        <Glyph name="search" size={16} />
-        <span className="today-grow">Search</span>
-        <kbd className="today-key">⌘K</kbd>
-      </button>
-      <div className="people-event">
-        <Link className="today-place people-back" to="/demo/today">
-          <Glyph name="back" size={17} weight={2.4} />
-          Events
-        </Link>
-        <div className="people-event-card">
-          <span className="today-cover is-wed people-event-cover" aria-hidden="true" />
-          <span className="today-grow">
-            <span className="people-event-name">{EVENT}</span>
-            <span className="people-event-when">Live · in 3 days</span>
-          </span>
-        </div>
-      </div>
+      <PlacePill place={place} tell={tell} />
+      {bar && (
+        <BarMenu person={viewer} tell={tell}>
+          {(close) => (
+            <nav className="ev-side-nav" aria-label={place.event}>
+              <PeopleEventHead place={place} onFollow={close} />
+              <ul className="today-places">
+                {areas.map((one) => (
+                  <li key={one.area}>
+                    <AreaPlace one={one} real={real} tell={tell} onFollow={close} />
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </BarMenu>
+      )}
+      {bar && <DemoBell tell={tell} />}
+      <SearchRow />
+      <PeopleEventHead place={place} />
       <ul className="today-places">
-        {AREAS.map(([label, glyph]) => (
-          <li key={label}>
-            <button
-              type="button"
-              className={label === 'People' ? 'today-place is-on' : 'today-place'}
-              aria-current={label === 'People' ? 'page' : undefined}
-              onClick={() => label !== 'People' && tell(`${label} has its own design.`)}
-            >
-              <Glyph name={glyph} />
-              {label}
-            </button>
+        {areas.map((one) => (
+          <li key={one.area}>
+            <AreaPlace one={one} real={real} tell={tell} />
           </li>
         ))}
       </ul>

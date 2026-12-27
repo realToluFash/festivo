@@ -1,25 +1,29 @@
+import type { Provider } from '@soirely/api-client';
+
+import { writtenTime } from '../clock.ts';
 import { SAMPLE } from '../samples.ts';
 import { IPS } from './sample.ts';
 
-export type Provider = 'Google' | 'Apple';
-
-export interface Ways {
+/** Which ways in the sample has: a password, and each provider linked or not. */
+export interface SampleWays {
   password: boolean;
-  Google: boolean;
-  Apple: boolean;
+  google: boolean;
+  apple: boolean;
 }
 
-export const PROVIDERS: readonly Provider[] = ['Google', 'Apple'];
+export const PROVIDERS: readonly Provider[] = ['google', 'apple'];
+
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 
 /** The address each provider signs in as; Apple can hide it, so it has none. */
 export const PROVIDER_ADDRESS: Record<Provider, string | null> = {
-  Google: 'folake.adeyemi@gmail.com',
-  Apple: null,
+  google: 'folake.adeyemi@gmail.com',
+  apple: null,
 };
 
 export const PROOF_MINUTES = 5;
 
-export function linkedProviders(ways: Ways): Provider[] {
+export function linkedProviders(ways: SampleWays): Provider[] {
   return PROVIDERS.filter((provider) => ways[provider]);
 }
 
@@ -28,6 +32,24 @@ export const BREACHED_PASSWORD = '1q2w3e4r5t6y7u8i9o0p';
 
 /** The authenticator key, in base32 as an app takes it. */
 export const AUTHENTICATOR_KEY = 'KZ4TQ7MB2XRAH5VN6JDWP3YCLFREGSUZ';
+
+/** The key a second enrolment brings: after Try again, or after Cancel and Turn on two-factor again. */
+export const NEXT_AUTHENTICATOR_KEY = 'M7QD4HXPWC2NR6TBJ3ZKY5FAVE7SQL2G';
+
+/** The key of the nth enrolment this visit: each fetch makes a new one, as the server does. */
+export function enrolledKey(fetched: number): string {
+  return fetched % 2 === 0 ? NEXT_AUTHENTICATOR_KEY : AUTHENTICATOR_KEY;
+}
+
+/** The code an authenticator entry made from this key shows now; each key's entry shows its own. */
+export function keyCode(key: string): string {
+  return key === NEXT_AUTHENTICATOR_KEY ? '714320' : SAMPLE.authenticator;
+}
+
+/** What Add to my authenticator app hands over, as the server builds it for `otpauthUri`. */
+export function otpauthLink(key: string): string {
+  return `otpauth://totp/Soirely:${SAMPLE.email}?secret=${key}&issuer=Soirely`;
+}
 
 export const RECOVERY_CODES: readonly string[] = [
   SAMPLE.recovery,
@@ -45,11 +67,9 @@ export const RECOVERY_CODES: readonly string[] = [
 /** How many of the ten are still unused at rest. */
 export const RECOVERY_LEFT = 8;
 
-export type DeviceKind = 'device' | 'laptop' | 'tablet';
-
 export interface Device {
   id: string;
-  kind: DeviceKind;
+  kind: 'device' | 'laptop' | 'tablet';
   name: string;
   here: boolean;
   signedIn: Date;
@@ -98,9 +118,7 @@ export function dayOf(when: Date, locale: string): string {
 }
 
 export function dayAtTime(when: Date, locale: string): string {
-  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(when);
-
-  return `${dayOf(when, locale)} at ${time}`;
+  return `${dayOf(when, locale)} at ${writtenTime(when, locale)}`;
 }
 
 /** A drawn QR: 21 modules with its three finder squares and a fixed scatter between them. */

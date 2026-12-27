@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { atPhoneWidth } from '../../../test-widths.ts';
 import { NotificationSettings } from './NotificationSettings.tsx';
 
 const CATEGORIES = [
@@ -36,19 +37,40 @@ function settings(put: () => Response | Promise<Response>) {
   render(<RouterProvider router={router} />);
 }
 
+beforeEach(() => {
+  atPhoneWidth();
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 const PUSH_BLOCKED =
-  "Push is off in this browser, so pushes won't reach you here. Turn it on in your browser settings.";
+  'Push is off in this browser, so pushes will not reach you here. Turn it on in your browser settings.';
 
 function permission(state: NotificationPermission): void {
   vi.stubGlobal('Notification', { permission: state });
 }
 
 describe('Notification settings (sc-3980)', () => {
+  it('says what is loading while the settings load (sc-88403)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    const router = createMemoryRouter(
+      [{ path: '/app/account/notifications', element: <NotificationSettings /> }],
+      { initialEntries: ['/app/account/notifications'] },
+    );
+    render(<RouterProvider router={router} />);
+
+    const words = await screen.findByText(
+      'Loading your notification settings…',
+      {},
+      { timeout: 3000 },
+    );
+    expect(words.getAttribute('role')).toBe('status');
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
   it('names every switch by its row and column, and Account & security email stays on', async () => {
     settings(() => json({ categories: CATEGORIES }));
 

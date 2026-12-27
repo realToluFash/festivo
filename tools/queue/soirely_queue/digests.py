@@ -1,6 +1,8 @@
 """What a pick or a sweep starts from: one line per candidate, never whole stories. The role
 opens the one it chooses with `sq <role> story sc-<n>`."""
 
+import re
+import subprocess
 import time
 
 from . import machine, store
@@ -57,7 +59,8 @@ def untaken(db, role, stories):
 def developer(p, db, stories):
     epics = store.get_meta(db, "epics")
     # Done stories too, so a blocker that is Done is seen to have merged.
-    mine = untaken(db, p.role, W.queued(p.role, store.stories(db), epics))
+    mine = untaken(db, p.role, W.queued(p.role, store.stories(db), epics,
+                                           prs=store.prs(db)))
     order = {state: i for i, state in enumerate(R.BUILD_QUEUE)}
     # Rework longest-waiting first; the rest epic by epic, as `work.epic_order` ranks them.
     rework = ("Failed Code Review", "Failed QA")
@@ -84,7 +87,7 @@ def tester(p, db, stories):
     ready = sorted(untaken(db, p.role, W.queued(p.role, stories)), key=lambda s: s["updated_at"] or "")
     people = machine.manual_testers()
     stuck = [s for s in stories if s["state"] == "In QA" and not s["done"]
-             and R.can_test(p.role, s, machine.has_xcode) and not R.kept_for_person(s, people)]
+             and R.can_take(p.role, s, machine.has_xcode) and not R.kept_for_person(s, people)]
     p.add(f"Ready For QA ({len(ready)}), oldest first:")
     p.add(*[line(s) for s in ready])
     if stuck:
@@ -100,6 +103,11 @@ def tester(p, db, stories):
 
 
 def designer(p, db, stories):
+    failed = [s for s in ordered(W.queued(p.role, stories, prs=store.prs(db)))
+              if s["state"] == "Failed QA"]
+    if failed:
+        p.add(f"Failed QA, demo only ({len(failed)}): fix the demo on a ux/ branch; once it "
+              "merges pm moves it to Ready For QA:", *[line(s) for s in failed], "")
     waiting = [s for s in ordered(stories) if s["state"] == "Needs Design"
                and "translation" not in s["labels"]]
     p.add(f"Needs Design ({len(waiting)}): draw each, link it, then move it to Ready For Dev:")
@@ -126,12 +134,33 @@ def designer(p, db, stories):
         p.add("", "AC changed since you designed them:", *[line(s) for s in changed])
 
 
+def stuck(p, every, epics):
+    found = W.stuck_blockers(every, epics)
+    if not found:
+        return
+    p.add("Stuck: held by a story nobody is working on")
+    for blocker, held in found:
+        holds = "holds " + ", ".join(f"sc-{s['id']} ({s['state']})" for s in held)
+        epic = W.held_epic(blocker, epics)
+        if epic:
+            p.add(line(blocker, f"{holds} · waits on its epic, {epic['name']}, "
+                                f"to be in progress"))
+        elif blocker["state"] == R.WAITING:
+            p.add(line(blocker, f"{holds} · waits on the owner"))
+        elif blocker["state"] == "Backlog":
+            p.add(line(blocker, holds), f"    Next: {SQ} pm move sc-{blocker['id']} \"To Do\"")
+        else:
+            p.add(line(blocker, holds), f"    Next: {SQ} pm story sc-{blocker['id']}")
+    p.add("")
+
+
 def product_manager(p, db, stories):
+    every = store.stories(db)
+    stuck(p, every, store.get_meta(db, "epics"))
     todo = ordered([s for s in stories if s["state"] == "To Do"
                     and "translation" not in s["labels"]])
     p.add(f"To Do ({len(todo)}), next 10: give each its AC, then move it to Needs Design, "
           "or to Ready For Dev when it needs no new screens:")
-    every = store.stories(db)
     for story in todo[:10]:
         flags = [] if any(T.is_ac(h) for h in section_names(story)) else ["no AC"]
         holders = W.holding(story, every)
@@ -151,7 +180,7 @@ def product_manager(p, db, stories):
     if owner:
         p.add("", f"{R.WAITING} ({len(owner)}):", *[line(s) for s in owner])
     backlog = sorted([s for s in stories if s["state"] == "Backlog"
-                      and not {"translation", "idea"} & set(s["labels"])],
+                      and "translation" not in s["labels"] and s not in ideas],
                      key=W.epic_order(store.get_meta(db, "epics")))
     p.add("", f"Backlog ({len(backlog)}), next 10: take it up into To Do, or archive it "
           f"(`{SQ} pm find state:Backlog` for all):")
@@ -188,6 +217,36 @@ def creative(p, db, stories):
                   + "; ".join(T.first_line(i, 90) for i in items[:3]))
 
 
+LEGAL_WORDS = ("terms", "privacy", "consent", "gdpr", "ndpa", "dpa", "dpia", "cookie",
+               "unsubscribe", "refund", "contract", "licence", "trade mark", "retention",
+               "data export", "delete their account", "minimum age", "wallet", "app store")
+MARKETING_WORDS = ("marketing", "pricing page", "front page", "landing", "launch", "listing",
+                   "app store", "play store", "founding", "seo", "social", "press")
+BEFORE_BUILD = ("To Do", "Needs Design", "Ready For Dev")
+
+
+def mentions(story, words):
+    text = f"{story['name']} {story['epic'] or ''}".lower()
+    return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+
+
+def counsel(p, db, stories):
+    owner = [s for s in ordered(stories) if s["state"] == R.WAITING]
+    p.add(f"{R.WAITING} ({len(owner)}): say on each what the law asks before the owner decides:",
+          *[line(s) for s in owner])
+    coming = [s for s in ordered(stories) if s["state"] in BEFORE_BUILD
+              and mentions(s, LEGAL_WORDS)]
+    if coming:
+        p.add("", "Not built yet, and the law may have a say:", *[line(s) for s in coming[:15]])
+
+
+def marketing(p, db, stories):
+    site = [s for s in ordered(stories) if s["state"] in BEFORE_BUILD + (R.WAITING,)
+            and mentions(s, MARKETING_WORDS)]
+    p.add(f"The marketing site, the listings and the launch ({len(site)}):",
+          *[line(s) for s in site[:15]])
+
+
 def linguist(p, db, stories, pick=False):
     merged = {pr["story_id"] for pr in store.prs(db) if pr["state"] == "merged"}
     if pick:
@@ -217,7 +276,46 @@ def ops(p, db, stories):
         p.add("", "Draft PRs:", *[f"  #{pr['number']} {pr['title']}" for pr in drafts])
 
 
+# Ops's queue in the order it picks: what came back from review or QA, then what it holds, then
+# what waits to be built, oldest first in each.
+OPS_ORDER = ("Failed QA", "Failed Code Review", "In Progress", "Ready For Dev", "To Do")
+
+
+def pushed_branches(story_id):
+    """The story's branches on origin, as last fetched: `ops/sc-N-slug` as well as
+    `feature/sc-N/slug`."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/ops/sc-{story_id}-*",
+                              f"origin/feature/sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [name.removeprefix("origin/") for name in out]
+
+
+def ops_pick(p, db, stories):
+    prs = store.prs(db)
+    stories = sorted(W.queued("ops", stories, store.get_meta(db, "epics"), prs=prs),
+                     key=lambda s: (OPS_ORDER.index(s["state"]), s["moved_at"] or ""))
+    p.add(f"Your queue ({len(stories)}), in the order you pick:")
+    for story in stories:
+        open_ = [f"PR #{pr['number']}" for pr in prs
+                 if pr.get("story_id") == story["id"] and pr["state"] == "open"]
+        merged = {pr.get("branch") for pr in prs
+                  if pr.get("story_id") == story["id"] and pr["state"] == "merged"}
+        branches = [b for b in pushed_branches(story["id"]) if b not in merged]
+        p.add(line(story, ", ".join(open_) or (f"pushed, no PR: {', '.join(branches)}"
+                                              if branches else "nothing pushed")))
+    p.add("", "This is a pick, not a sweep: move the first story above on, one story this run. "
+              "A pushed branch with no pull request: merge origin/main into it, check it, and "
+              f"open it with `{SQ} ops pr-create`. Nothing pushed: build it. If it cannot be "
+              "finished from this machine (a device, the Mac, a decision only the owner can "
+              "make), say what it needs on the story and move it to Waiting On Owner, so it "
+              "leaves your queue rather than coming back each pick.")
+
+
 DIGESTS = {"pm": product_manager, "ux": designer, "bm": business_manager, "cd": creative,
+           "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}
 
@@ -229,6 +327,8 @@ def render(p, db, row=None):
         p.add("", "This is a pick, not a sweep: take the first ticket above that waits on "
                   "nothing and do it (your skill's section 4), or hand one whose work is done "
                   "to QA (section 5). One ticket this run; file nothing new.")
+    elif row and row["kind"] == "pick" and p.role == "ops":
+        ops_pick(p, db, stories)
     else:
         DIGESTS.get(p.role, lambda *_: p.add("Nothing to sweep for this role."))(p, db, stories)
     if row:

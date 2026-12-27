@@ -1,20 +1,33 @@
-import { emailProblem, meetsPasswordLength, PASSWORD_MINIMUM_LENGTH } from '@soirely/domain';
+import type { Provider } from '@soirely/api-client';
+import { cleanCode, formatDay } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
+import type { Refused } from '../../components/SecurityPassword.tsx';
+import { deviceMoment } from '../../kit/devices.ts';
+import type { DeviceView, SecurityRules, Ways } from '../../kit/securityPage.ts';
+import { codeHelp, proveIntro } from '../../kit/waysProof.ts';
 import { SAMPLE } from '../samples.ts';
-import { CODE_HELP, CODE_SAYS, type ProofAsks } from './AccountModel.ts';
-import { authenticatorProblem, plural, sentCodeProblem } from './AccountSample.ts';
+import { CODE_SAYS, type SampleProofAsks } from './AccountModel.ts';
 import {
+  APP_ON,
+  type Factors,
+  type KeyMode,
+  samplePasskeys,
+  type Unlock,
+} from './PasskeysModel.ts';
+import {
+  AUTHENTICATOR_KEY,
   BREACHED_PASSWORD,
-  dayAtTime,
-  dayOf,
   type Device,
+  DEVICES,
+  keyCode,
   linkedProviders,
-  PROOF_MINUTES,
-  type Provider,
   PROVIDER_ADDRESS,
+  PROVIDER_NAME,
+  PROVIDERS,
   RECOVERY_CODES,
   RECOVERY_LEFT,
-  type Ways,
+  type SampleWays,
 } from './SecuritySample.ts';
 
 /** Each starting state a board frame drew, as `/demo/settings/security?state=<name>`. */
@@ -29,6 +42,12 @@ export const SECURITY_STATES = [
   'linkPick',
   'unlink',
   'setup',
+  'setupNoAuthenticator',
+  'setupLoading',
+  'setupFailed',
+  'setupRetried',
+  'setupBack',
+  'setupOldEntry',
   'recovery',
   'newCodes',
   'turnOff',
@@ -36,6 +55,31 @@ export const SECURITY_STATES = [
   'everywhere',
   'forgot',
   'forgotSent',
+  'factorFailed',
+  'factorFailedLinked',
+  'factorLoadingSignedOut',
+  'choose',
+  'chooseFaceId',
+  'chooseTouchId',
+  'choosePasskey',
+  'chooseSheet',
+  'cardApp',
+  'cardPasskeys',
+  'cardBoth',
+  'cardTen',
+  'removePasskey',
+  'removeApp',
+  'removeProof',
+  'confirmPasskey',
+  'confirmRefused',
+  'addApp',
+  'proveGoogle',
+  'proveApple',
+  'everywhereGoogle',
+  'everywhereApple',
+  'everywhereGoogleCode',
+  'everywhereLimited',
+  'everywhereLimitedCode',
 ] as const;
 
 export type SecurityState = (typeof SECURITY_STATES)[number];
@@ -44,7 +88,7 @@ export function securityStateOf(param: string | undefined): SecurityState {
   return SECURITY_STATES.find((name) => name === param) ?? 'rest';
 }
 
-export type SecurityAsk = 'unlink' | 'turnOff' | 'newCodes' | 'signOut' | 'everywhere';
+export type SecurityAsk = 'unlink' | 'turnOff' | 'newCodes' | 'signOut' | 'everywhere' | 'remove';
 export type SecurityScreen =
   | 'change'
   | 'forgot'
@@ -53,442 +97,281 @@ export type SecurityScreen =
   | 'setPasswordExpired'
   | 'confirm'
   | 'setup'
-  | 'recovery';
-export type Proof = 'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes';
-
-export interface Rules {
-  providerOnly: boolean;
-  twoFactor: boolean;
-}
+  | 'recovery'
+  | 'passkey';
+export type Proof =
+  'link' | 'unlink' | 'everywhere' | 'turnOff' | 'newCodes' | 'remove' | 'addPasskey' | 'addApp';
+/** Two-factor's status as the page has it: until it is ready, Security draws no card. */
+export type Factor = 'ready' | 'loading' | 'failed';
+/** The action that had just finished when the state opens, its line drawn alone while there is no card. */
+export type Finished =
+  { kind: 'linked'; provider: Provider } | { kind: 'signedOut'; device: string };
 
 export interface SecurityStart {
-  ways: Ways;
+  ways: SampleWays;
   twoFactor: boolean;
   codesLeft: number;
-  rules: Rules;
+  rules: SecurityRules;
   opened: string | null;
   inView: string | null;
   ask: SecurityAsk | null;
   screen: SecurityScreen | null;
   proof: Proof | null;
+  factor: Factor;
+  finished: Finished | null;
+  signedOut: readonly string[];
+  /** Some app on the device opens otpauth:// links, so the setup step offers Add to my authenticator app. */
+  takesLinks: boolean;
+  /** The setup step's key: fetched, still on its way, or not fetched. */
+  enrol: Factor;
+  /** How many keys this visit has fetched; the next one differs from the last. */
+  fetched: number;
+  /** What the setup step's code field holds when it opens. */
+  typed: string;
+  /** Add to my authenticator app was pressed before the step was seen again. */
+  handed: boolean;
+  /** Turn on was pressed with what the field holds, and the code was refused. */
+  refused: boolean;
+  /** The member's factors where the build sets a relying party, so passkeys are offered; null is today's card. */
+  factors: Factors | null;
+  /** How the device unlocks, as the state draws it; null takes the platform's own (Face ID on iOS). */
+  unlock: Unlock | null;
+  keyMode: KeyMode;
+  /** The system's sheet is open over the screen as the state starts. */
+  sheet: boolean;
+  /** The server refused the last passkey. */
+  keyRefused: boolean;
+  /** The factor Remove… was pressed on. */
+  removing: string | null;
+  /** The setup step opens as Add an authenticator app, two-factor already on with passkeys. */
+  addsApp: boolean;
+  /** Sign out everywhere else was refused for too many tries: the button and Continue stay off until it ends. */
+  limited: boolean;
+  /** Confirm it's you opens with Google or Apple already answered, at the code step. */
+  codeStep: boolean;
 }
 
+/** An account with no password, which confirms it's you with Google or Apple (sc-22601). */
+const PROVIDER_ONLY: ReadonlySet<SecurityState> = new Set([
+  'proveGoogle',
+  'proveApple',
+  'everywhereGoogle',
+  'everywhereApple',
+  'everywhereGoogleCode',
+  'everywhereLimited',
+  'everywhereLimitedCode',
+]);
+const APPLE_ONLY: ReadonlySet<SecurityState> = new Set(['proveApple', 'everywhereApple']);
+const PROVIDER_TWO_FACTOR: ReadonlySet<SecurityState> = new Set([
+  'everywhereGoogleCode',
+  'everywhereLimitedCode',
+]);
+
 const ORG = SAMPLE.organisation;
-const CODES = RECOVERY_CODES.length;
-const OTHER: Record<Provider, Provider> = { Google: 'Apple', Apple: 'Google' };
+const SETUP_STATES: ReadonlySet<SecurityState> = new Set([
+  'setup',
+  'setupNoAuthenticator',
+  'setupLoading',
+  'setupFailed',
+  'setupRetried',
+  'setupBack',
+  'setupOldEntry',
+]);
+const SIGNED_OUT = 'safari';
 const CODE_WRONG_NOW =
   'That code did not work. Enter the code your app shows now, or an unused recovery code.';
 
-export const WORDS = {
-  title: 'Security',
-  turnOn: 'Turn on two-factor',
-  why: 'Your account holds your clients’ guest lists; two-factor keeps a stolen password from being enough.',
-  ways: 'Ways to sign in',
-  password: 'Password',
-  passwordSet: 'Set up · used with your email to sign in',
-  passwordNotSet: 'Not set up',
-  linked: 'Linked',
-  notLinked: 'Not linked',
-  unlink: 'Unlink…',
-  unlinkKept: 'Unlink',
-  twoFactor: 'Two-factor authentication',
-  authenticator: 'Authenticator app',
-  authenticatorOn: 'On · every sign-in asks for a code',
-  off: 'Off',
-  twoFactorFoot:
-    'Asks for a code from an authenticator app every time you sign in, whether with your password, Google or Apple.',
-  turnOff: 'Turn off two-factor…',
-  turnOffKept: 'Turn off two-factor',
-  turnOffNote: `Sign-ins stop asking for a code. We will email ${SAMPLE.email} to say it was turned off.`,
-  turnOffKeptNote: `${ORG} requires two-factor, so you cannot turn it off.`,
-  recoveryCodes: 'Recovery codes',
-  newCodes: 'Make new codes',
-  newCodesNote: 'New codes replace every code you have now, used or not, as soon as they are made.',
-  signedInOn: 'Signed in on',
-  thisDevice: 'This device · in use now',
-  devicesFoot:
-    'Each device is listed as it described itself when it signed in, with the network address it used. Soirely cannot check either, or tell where a device is. Sign out any you do not recognise.',
-  signOut: 'Sign out',
-  signOutAsking: 'Sign out…',
-  signOutNote:
-    'It has to sign in again before it can carry on, so first check that nobody is using it at an event.',
-  signOutHereNote: 'You leave Soirely on this device. Your other devices stay signed in.',
-  everywhere: 'Sign out everywhere else…',
-  everywhereNote: 'Every device except this one. Asks you to confirm it is you first.',
-  changeTitle: 'Change password',
-  currentLabel: 'Current password',
-  newLabel: 'New password',
-  forgot: 'Forgot it?',
-  rule: `At least ${PASSWORD_MINIMUM_LENGTH} characters`,
-  met: 'Met',
-  notYet: 'Not yet',
-  ruleNote:
-    'That is the only rule. When you submit, we also check the password has not appeared in a known data breach.',
-  changeSignsOut: 'Saving signs out your other devices; this one stays signed in.',
-  changeEmail: `We will email ${SAMPLE.email} to say it was changed.`,
-  changeStays: 'Your password stays as it was.',
-  resetTitle: 'Reset your password',
-  resetLead:
-    'Enter the email you sign in with. If it has an account, we send it a link to set a new password.',
-  emailLabel: 'Email',
-  send: 'Send',
-  sentTitle: 'Check your email',
-  sentLead:
-    'If that address has an account, we have sent it a link to set a new password. The link works once.',
-  nothingThere: 'Nothing there?',
-  nothingThereLine: 'Check your spam folder first, then send it again.',
-  sendAgain: 'Send it again',
-  signedUpWith:
-    'Signed up with Google or Apple? Then there is no password to reset, and the email says how you sign in instead.',
-  gotTheLink: 'Got the link? Open it on any device.',
-  done: 'Done',
-  codeTitle: 'Check your email',
-  codeLead: `We sent a 6-digit code to ${SAMPLE.email} to make sure it's you.`,
-  codeLabel: 'Code from the email',
-  codeWhy: "Adding a password needs this, so someone using this device without you can't add one.",
-  chooseTitle: 'Choose a password',
-  chosenLabel: 'Password',
-  chooseEmail: `We will email ${SAMPLE.email} to say a password was added.`,
-  nothingAdded: 'Nothing is added.',
-  setupTitle: 'Set up two-factor',
-  setupVerb: 'Turn on',
-  scan: 'Scan this code with your authenticator app',
-  scanPhone: 'Scan the code from another screen, or enter this key in the app.',
-  scanTablet: 'Can’t scan it? Enter this key in the app instead.',
-  qrLabel: 'QR code for your authenticator app',
-  setupLabel: 'Enter the 6-digit code the app shows',
-  setupHelp: 'Two-factor stays off until the code matches, so a setup mistake cannot lock you out.',
-  codesTitle: 'Save your recovery codes',
-  codesLead:
-    'If you lose your authenticator, each of these signs you in once. This is the only time they are shown.',
-  codesPhone: 'Keep them somewhere other than this phone.',
-  copyAll: 'Copy all',
-  copied: 'Copied',
-  copiedLine: `All ${CODES} codes are on your clipboard.`,
-  savedBox: 'I have saved these codes somewhere safe',
-  savedNot: 'Two-factor is on. Confirm you have saved the codes to leave this step.',
-  savedYes: 'Two-factor is on. Finish to go back to Security.',
-  finish: 'Finish',
-  codeOnlyLead: 'Enter a code from your authenticator app, or one of your recovery codes.',
-  everywhereLead: 'So that nobody who picks up this device can do this without you.',
-} as const;
-
-export function cardSays(twoFactor: boolean): string {
-  return twoFactor ? 'Two-factor is on' : 'Two-factor is off';
-}
-
-export function waysCount(ways: Ways): number {
-  return (ways.password ? 1 : 0) + linkedProviders(ways).length;
-}
-
-export function cardCounts(ways: Ways, devices: number): string {
-  const count = waysCount(ways);
-
-  return `${count} ${plural(count, 'way', 'ways')} to sign in · ${devices} ${plural(devices, 'device', 'devices')}`;
-}
-
-export type SecurityLine = { kind: 'done' | 'todo'; text: string } | null;
-
-/** What just happened until you leave the page; while two-factor is off, why it matters. */
-export function cardLine(said: string | null, twoFactor: boolean): SecurityLine {
-  if (said != null) return { kind: 'done', text: said };
-
-  return twoFactor ? null : { kind: 'todo', text: WORDS.why };
-}
-
-export function passwordLine(ways: Ways): string {
-  return ways.password ? WORDS.passwordSet : WORDS.passwordNotSet;
-}
-
-export function providerLine(ways: Ways, provider: Provider): string {
-  if (!ways[provider]) return WORDS.notLinked;
-  const address = PROVIDER_ADDRESS[provider];
-
-  return address == null ? WORDS.linked : `${WORDS.linked} · ${address}`;
-}
-
-/** No password and one provider: that provider is the way in, and it does not open. */
-export function lastWayIn(ways: Ways): Provider | null {
-  const linked = linkedProviders(ways);
-
-  return !ways.password && linked.length === 1 ? (linked[0] ?? null) : null;
-}
-
-export function waysFoot(ways: Ways): string | undefined {
-  const last = lastWayIn(ways);
-  if (last == null) return undefined;
-
-  return `${last} is your only way to sign in, so it can't be removed. Set a password or link another account before removing this one.`;
-}
-
-/** A Google-or-Apple rule keeps the last provider linked, password or not. */
-export function keptByRule(ways: Ways, provider: Provider, rules: Rules): boolean {
-  return rules.providerOnly && ways[provider] && linkedProviders(ways).length === 1;
-}
-
-export function unlinkNote(ways: Ways, provider: Provider): string {
-  const still = ways.password ? 'your password' : OTHER[provider];
-
-  return `Devices signed in with ${provider} are signed out. You can still sign in with ${still}.`;
-}
-
-export function keptNote(provider: Provider): string {
-  return `A rule set by ${ORG}: everyone in it signs in with Google or Apple, so your last one cannot be removed. Link ${OTHER[provider]} first if you want to unlink ${provider}.`;
-}
-
-export function linkNote(provider: Provider): string {
-  return `Next, ${provider} opens so you can choose the account to link. Its address doesn't have to match ${SAMPLE.email}.`;
-}
-
-export function codesLine(left: number): string {
-  return `${left} of ${CODES} unused · each works once`;
-}
-
-export function deviceLine(device: Device, locale: string): string {
-  return device.lastUsed == null
-    ? WORDS.thisDevice
-    : `Last used ${dayAtTime(device.lastUsed, locale)}`;
-}
-
-export function deviceSignedIn(device: Device, locale: string): string {
-  return `Signed in ${dayAtTime(device.signedIn, locale)} · from ${device.ip}`;
-}
-
-export function deviceExpires(device: Device, locale: string): string {
-  return `Expires ${dayOf(device.expires, locale)} if not used again`;
-}
-
-export interface AskWords {
-  title: string;
-  line: string;
-  keep: string;
-  confirm: string;
-  removes: boolean;
-}
-
-export function unlinkAsk(provider: Provider, ways: Ways): AskWords {
-  const address = PROVIDER_ADDRESS[provider];
-  const as = address == null ? '' : ` as ${address}`;
-
+/** The sample's ways in, as the product's page lists them. */
+export function waysOf(sample: SampleWays): Ways {
   return {
-    title: `Unlink ${provider}?`,
-    line: `You'll no longer be able to sign in with ${provider}${as}. ${unlinkNote(ways, provider)}`,
-    keep: 'Keep it linked',
-    confirm: `Unlink ${provider}`,
-    removes: true,
+    email: SAMPLE.email,
+    password: sample.password,
+    providers: PROVIDERS.map((provider) => ({
+      provider,
+      name: PROVIDER_NAME[provider],
+      linked: sample[provider],
+      address: PROVIDER_ADDRESS[provider],
+    })),
   };
 }
 
-export const TURN_OFF_ASK: AskWords = {
-  title: 'Turn off two-factor?',
-  line: WORDS.turnOffNote,
-  keep: 'Keep it on',
-  confirm: 'Turn it off',
-  removes: true,
-};
-
-export const NEW_CODES_ASK: AskWords = {
-  title: 'Make new recovery codes?',
-  line: WORDS.newCodesNote,
-  keep: 'Keep current codes',
-  confirm: WORDS.newCodes,
-  removes: false,
-};
-
-export function signOutAsk(device: Device): AskWords {
+export function sampleDevice(device: Device, locale: string, t: TFunction): DeviceView {
   return {
-    title: `Sign out ${device.name}?`,
-    line: 'Whoever has it is signed out, and you stay signed in here. If somebody else may have it, change your password as well; that signs out every other device.',
-    keep: 'Keep it signed in',
-    confirm: 'Sign it out',
-    removes: true,
+    id: device.id,
+    kind: device.kind,
+    name: device.name,
+    here: device.here,
+    line:
+      device.lastUsed == null
+        ? t('security.thisDevice')
+        : t('devices.lastUsed', { used: deviceMoment(device.lastUsed.toISOString(), locale, t) }),
+    signedIn: t('devices.signedInFrom', {
+      started: deviceMoment(device.signedIn.toISOString(), locale, t),
+      ip: device.ip,
+    }),
+    expires: t('security.expires', { day: formatDay(device.expires.toISOString(), locale) }),
   };
 }
 
-export function everywhereAsk(others: number): AskWords {
-  const one = others === 1;
-
-  return {
-    title: 'Sign out everywhere else?',
-    line: one
-      ? 'This signs out your other device, whoever has it. It has to sign in again before it can carry on. This device stays signed in.'
-      : `This signs out your ${others} other devices, whoever has them. They have to sign in again before they can carry on. This device stays signed in.`,
-    keep: one ? 'Keep it signed in' : 'Keep them signed in',
-    confirm: one ? 'Sign it out' : 'Sign them out',
-    removes: true,
-  };
-}
-
-function othersOut(others: number): string {
-  return others === 1
-    ? 'Your other device is signed out.'
-    : `Your ${others} other devices are signed out.`;
-}
-
-export const RESULTS = {
-  passwordChanged: (others: number): string =>
-    `Password changed. ${others === 0 ? 'No other device was signed in.' : othersOut(others)}`,
-  passwordAdded: (ways: Ways): string =>
-    `Password added. You can sign in with it or with ${linkedProviders(ways).join(' or ')}.`,
-  linked: (provider: Provider): string =>
-    `${provider} is linked. We emailed your verified addresses to say so.`,
-  unlinked: (provider: Provider): string =>
-    `${provider} is unlinked. Devices signed in with it are signed out.`,
-  twoFactorOn: 'Two-factor is on. Every sign-in now asks for a code from your app.',
-  twoFactorOff: `Two-factor is off. We emailed ${SAMPLE.email} to say so.`,
-  newCodes: 'New recovery codes made. Your old ones no longer work.',
-  signedOut: (device: Device): string => `${device.name} is signed out.`,
-  everywhere: othersOut,
-};
-
-/** What Confirm it's you asks for each proof: link and unlink remember it for 5 minutes, the rest ask every time. */
+/** What Confirm it's you asks for each proof, in the product's words: link and unlink are remembered for a while, the rest ask every time. */
 export function proofAsks(
   proof: Proof,
   provider: Provider,
-  ways: Ways,
+  ways: SampleWays,
   twoFactor: boolean,
-): ProofAsks {
-  const codeOnly = proof === 'turnOff' || proof === 'newCodes';
-  const instead = codeOnly || ways.password ? null : (linkedProviders(ways)[0] ?? null);
-  const verb = proof === 'link' ? 'link' : 'unlink';
-  const lead = codeOnly
-    ? WORDS.codeOnlyLead
+  t: TFunction,
+): SampleProofAsks & { codeLead: string } {
+  const codeOnly = proof !== 'link' && proof !== 'unlink' && proof !== 'everywhere';
+  const first = linkedProviders(ways)[0];
+  const instead = codeOnly || ways.password || first == null ? null : PROVIDER_NAME[first];
+  const name = PROVIDER_NAME[provider];
+  const codeLead = codeOnly
+    ? t('twoFactorCard.offBody')
     : proof === 'everywhere'
-      ? WORDS.everywhereLead
-      : `To ${verb} ${provider}, confirm it's you. You won't be asked again for ${PROOF_MINUTES} minutes.`;
+      ? t('devices.everywhereWhy')
+      : proveIntro(t, proof === 'link' ? 'link' : 'unlink', name);
+  const lead = instead != null ? t('waysCard.proveWithProvider', { provider: instead }) : codeLead;
 
   return {
-    lead:
-      instead == null ? lead : `You sign in with ${instead}, so confirm with ${instead} instead.`,
-    note: proof === 'link' ? linkNote(provider) : undefined,
+    lead,
+    codeLead,
+    note:
+      proof === 'link'
+        ? t('waysCard.linkNote', { provider: name, email: SAMPLE.email })
+        : undefined,
     password: !codeOnly && instead == null,
     code: instead == null && (codeOnly || twoFactor),
     codeHelp:
       proof === 'turnOff'
-        ? `We will email ${SAMPLE.email} to say it was turned off.`
+        ? t('twoFactorCard.offEmail', { email: SAMPLE.email })
         : proof === 'everywhere'
-          ? `${CODE_HELP} Two-factor protects this the way it protects signing in.`
-          : CODE_HELP,
+          ? t('devices.everywhereCodeHelp')
+          : codeHelp(t, null),
     codeWrong: proof === 'link' || proof === 'unlink' ? CODE_SAYS.wrong : CODE_WRONG_NOW,
     instead,
   };
 }
 
-export interface FieldSays<K extends string> {
-  says: Record<K, string | null>;
-  checked: boolean;
-}
+const BREACHED = 'This password has appeared in a known data breach. Choose another.';
 
-const PASSWORD_REFUSED = {
-  short: `Use at least ${PASSWORD_MINIMUM_LENGTH} characters.`,
-  breached: 'This password has appeared in a known data breach. Choose another.',
-} as const;
-
-/** Change password: blanks and a short new one on the client, so nothing is sent; then the server's refusals. */
-export function changeSays(current: string, next: string): FieldSays<'current' | 'next'> {
-  const client = {
-    current: current === '' ? 'Enter your current password.' : null,
-    next:
-      next === ''
-        ? 'Enter a new password.'
-        : meetsPasswordLength(next)
-          ? null
-          : PASSWORD_REFUSED.short,
-  };
-  if (client.current != null || client.next != null) return { says: client, checked: true };
+/** What the sample's server says to a change the client let through. */
+export function changeRefusal(current: string, next: string): Refused<'current' | 'next'> | null {
   if (current !== SAMPLE.password)
     return {
-      says: {
-        current: 'That is not your current password. Try again, or reset it by email.',
-        next: null,
-      },
-      checked: false,
+      field: 'current',
+      message: 'That is not your current password. Try again, or reset it by email.',
     };
   if (next === current)
-    return {
-      says: { current: null, next: 'That is already your password. Choose a different one.' },
-      checked: false,
-    };
+    return { field: 'next', message: 'That is already your password. Choose a different one.' };
 
-  return {
-    says: { current: null, next: next === BREACHED_PASSWORD ? PASSWORD_REFUSED.breached : null },
-    checked: false,
-  };
+  return next === BREACHED_PASSWORD ? { field: 'next', message: BREACHED } : null;
 }
 
-export function chooseSays(password: string): FieldSays<'password'> {
-  if (password === '') return { says: { password: 'Enter a password.' }, checked: true };
-  if (!meetsPasswordLength(password))
-    return { says: { password: PASSWORD_REFUSED.short }, checked: true };
-
-  return {
-    says: { password: password === BREACHED_PASSWORD ? PASSWORD_REFUSED.breached : null },
-    checked: false,
-  };
+export function chooseRefusal(password: string): Refused<'password'> | null {
+  return password === BREACHED_PASSWORD ? { field: 'password', message: BREACHED } : null;
 }
 
-export function emailedCodeSays(code: string): string | null {
-  const problem = sentCodeProblem(code);
-  if (problem == null) return null;
-  if (problem === 'blank') return 'Enter the 6-digit code from the email.';
-
-  return problem === 'short'
-    ? 'The code is 6 digits.'
+export function emailedCodeRefusal(code: string): string | null {
+  return cleanCode(code) === SAMPLE.code
+    ? null
     : 'That code did not match. Check the newest email from Soirely and try again.';
 }
 
-export function setupSays(code: string): string | null {
-  const problem = authenticatorProblem(code);
-  if (problem == null) return null;
-  if (problem === 'blank') return 'Enter the 6-digit code from your app.';
-
-  return problem === 'short'
-    ? 'The code is 6 digits.'
+export function setupRefusal(code: string, key: string): string | null {
+  return cleanCode(code) === keyCode(key)
+    ? null
     : 'That code does not match. Check the app was set up with the key above, then enter the code it shows now.';
-}
-
-export function resetSays(email: string): string | null {
-  const problem = emailProblem(email);
-  if (problem == null) return null;
-
-  return problem === 'blank'
-    ? 'Enter your email address.'
-    : 'That does not look like an email address. Check it has an @ and a domain.';
 }
 
 /** Where each state starts: the sample's ways, two-factor and rules, and what is open over the page. */
 export function securityStart(state: SecurityState): SecurityStart {
   const googleOnly =
     state === 'googleOnly' || state === 'setPassword' || state === 'setPasswordExpired';
+  const providerOnly = PROVIDER_ONLY.has(state);
+  const appleOnly = APPLE_ONLY.has(state);
   const picking = state === 'linkPick';
   const start: SecurityStart = {
-    ways: { password: !googleOnly, Google: !picking, Apple: false },
-    twoFactor: !googleOnly && state !== 'setup',
+    ways: {
+      password: !googleOnly && !providerOnly,
+      google: !picking && !appleOnly,
+      apple: appleOnly,
+    },
+    twoFactor: providerOnly
+      ? PROVIDER_TWO_FACTOR.has(state)
+      : !googleOnly && !SETUP_STATES.has(state),
     codesLeft: state === 'recovery' ? RECOVERY_CODES.length : RECOVERY_LEFT,
-    rules: { providerOnly: state === 'keptByRule' || picking, twoFactor: state === 'keptByRule' },
+    rules: {
+      providerOnly: state === 'keptByRule' || picking ? ORG : null,
+      twoFactor: state === 'keptByRule' ? ORG : null,
+    },
     opened: null,
     inView: null,
     ask: null,
     screen: null,
     proof: null,
+    factor: 'ready',
+    takesLinks: true,
+    enrol: 'ready',
+    fetched: SETUP_STATES.has(state) ? 1 : 0,
+    typed: '',
+    handed: false,
+    refused: false,
+    finished: null,
+    signedOut: [],
+    factors: null,
+    unlock: null,
+    keyMode: 'proof',
+    sheet: false,
+    keyRefused: false,
+    removing: null,
+    addsApp: false,
+    limited: false,
+    codeStep: false,
   };
+  const off: Factors = { app: null, passkeys: [] };
+  const both: Factors = { app: APP_ON, passkeys: samplePasskeys(2) };
+  const choosing = {
+    ...start,
+    twoFactor: false,
+    factors: off,
+    screen: 'passkey',
+    keyMode: 'choose',
+  } as const;
 
   switch (state) {
     case 'keptByRule':
-      return { ...start, opened: 'Google' };
+      return { ...start, opened: 'google' };
     case 'changePassword':
       return { ...start, screen: 'change' };
     case 'setPassword':
     case 'setPasswordExpired':
       return { ...start, screen: state };
     case 'link':
-      return { ...start, opened: 'Apple', screen: 'confirm', proof: 'link' };
+      return { ...start, opened: 'apple', screen: 'confirm', proof: 'link' };
     case 'linkPick':
-      return { ...start, inView: 'Apple' };
+      return { ...start, inView: 'apple' };
     case 'unlink':
-      return { ...start, opened: 'Google', ask: 'unlink' };
+      return { ...start, opened: 'google', ask: 'unlink' };
     case 'setup':
       return { ...start, screen: 'setup' };
+    case 'setupNoAuthenticator':
+      return { ...start, screen: 'setup', takesLinks: false };
+    case 'setupLoading':
+      return { ...start, screen: 'setup', enrol: 'loading' };
+    case 'setupFailed':
+      return { ...start, screen: 'setup', enrol: 'failed' };
+    case 'setupRetried':
+      return { ...start, screen: 'setup', fetched: 2 };
+    case 'setupBack':
+      return { ...start, screen: 'setup', typed: '305', handed: true };
+    case 'setupOldEntry':
+      return {
+        ...start,
+        screen: 'setup',
+        fetched: 2,
+        typed: keyCode(AUTHENTICATOR_KEY),
+        refused: true,
+      };
     case 'recovery':
       return { ...start, screen: 'recovery' };
     case 'newCodes':
@@ -499,11 +382,127 @@ export function securityStart(state: SecurityState): SecurityStart {
       return { ...start, opened: 'safari', ask: 'signOut' };
     case 'everywhere':
       return { ...start, ask: 'everywhere', inView: 'everywhere' };
+    case 'proveGoogle':
+      return { ...start, opened: 'apple', screen: 'confirm', proof: 'link' };
+    case 'proveApple':
+      return { ...start, opened: 'google', screen: 'confirm', proof: 'link' };
+    case 'everywhereGoogle':
+    case 'everywhereApple':
+      return { ...start, inView: 'everywhere', screen: 'confirm', proof: 'everywhere' };
+    case 'everywhereGoogleCode':
+      return {
+        ...start,
+        inView: 'everywhere',
+        screen: 'confirm',
+        proof: 'everywhere',
+        codeStep: true,
+      };
+    case 'everywhereLimited':
+      return {
+        ...start,
+        inView: 'everywhere',
+        screen: 'confirm',
+        proof: 'everywhere',
+        limited: true,
+      };
+    case 'everywhereLimitedCode':
+      return {
+        ...start,
+        inView: 'everywhere',
+        screen: 'confirm',
+        proof: 'everywhere',
+        limited: true,
+        codeStep: true,
+      };
     case 'forgot':
       return { ...start, screen: 'forgot' };
     case 'forgotSent':
       return { ...start, screen: 'forgotSent' };
+    case 'factorFailed':
+      return { ...start, factor: 'failed' };
+    case 'factorFailedLinked':
+      return {
+        ...start,
+        ways: { ...start.ways, apple: true },
+        factor: 'failed',
+        finished: { kind: 'linked', provider: 'apple' },
+      };
+    case 'factorLoadingSignedOut':
+      return {
+        ...start,
+        factor: 'loading',
+        finished: { kind: 'signedOut', device: SIGNED_OUT },
+        signedOut: [SIGNED_OUT],
+      };
+    case 'choose':
+      return choosing;
+    case 'chooseFaceId':
+      return { ...choosing, unlock: 'faceId' };
+    case 'chooseTouchId':
+      return { ...choosing, unlock: 'touchId' };
+    case 'choosePasskey':
+      return { ...choosing, unlock: 'passkey' };
+    case 'chooseSheet':
+      return { ...choosing, sheet: true };
+    case 'cardApp':
+      return { ...start, factors: { app: APP_ON, passkeys: [] } };
+    case 'cardPasskeys':
+      return { ...start, factors: { app: null, passkeys: samplePasskeys(2) } };
+    case 'cardBoth':
+      return { ...start, factors: both };
+    case 'cardTen':
+      return { ...start, factors: { app: APP_ON, passkeys: samplePasskeys(10) } };
+    case 'removePasskey':
+      return { ...start, factors: both, opened: 'passkey-1', ask: 'remove', removing: 'passkey-1' };
+    case 'removeApp':
+      return {
+        ...start,
+        factors: both,
+        opened: 'authenticator',
+        ask: 'remove',
+        removing: 'authenticator',
+      };
+    case 'removeProof':
+      return {
+        ...start,
+        factors: both,
+        opened: 'passkey-1',
+        removing: 'passkey-1',
+        proof: 'remove',
+        screen: 'passkey',
+        sheet: true,
+      };
+    case 'confirmPasskey':
+    case 'confirmRefused':
+      return {
+        ...start,
+        factors: both,
+        opened: 'apple',
+        proof: 'link',
+        screen: 'passkey',
+        sheet: state === 'confirmPasskey',
+        keyRefused: state === 'confirmRefused',
+      };
+    case 'addApp':
+      return {
+        ...start,
+        factors: { app: null, passkeys: samplePasskeys(2) },
+        screen: 'setup',
+        fetched: 1,
+        addsApp: true,
+      };
     default:
       return start;
   }
+}
+
+/** The finished action's done line, in the words the card would say it in. */
+export function finishedLine(finished: Finished | null, t: TFunction): string | null {
+  if (finished == null) return null;
+  if (finished.kind === 'linked')
+    return t('security.linkedDone', { provider: PROVIDER_NAME[finished.provider] });
+
+  return t('devices.ended', {
+    name: DEVICES.find((device) => device.id === finished.device)?.name ?? '',
+  });
 }

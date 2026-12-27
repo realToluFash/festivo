@@ -1,7 +1,5 @@
-import { useFocusEffect } from 'expo-router';
-import { type Ref, useCallback, useEffect, useState } from 'react';
+import { type Ref } from 'react';
 import {
-  AppState,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,10 +10,22 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { fieldName, passwordProps } from '../kit/fields.ts';
+import { passwordProps } from '../kit/fields.ts';
+import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldStyles, focusEdge, useFieldLabel, useFocusEdge, useHeld } from './Field.tsx';
+import {
+  fieldStyles,
+  focusEdge,
+  refusedField,
+  useFieldLabel,
+  useFocusEdge,
+  useHeld,
+  useRefused,
+  useRevealed,
+} from './Field.tsx';
+import { useOpenedFocus } from './useOpenedFocus.ts';
+import { bothRefs } from './Screen.tsx';
 import { Text } from './Text.tsx';
 
 /** Room for "Show" or "Hide", so typed text never runs under the control. */
@@ -38,46 +48,35 @@ export function PasswordField({
   ref?: Ref<TextInputInstance> | undefined;
 }) {
   const { t } = useTranslation();
-  const [revealed, setRevealed] = useState(false);
-  const [wasSubmitting, setWasSubmitting] = useState(submitting);
-
-  // Hidden again the moment the form is submitted, adjusted while rendering rather than in an effect.
-  if (submitting !== wasSubmitting) {
-    setWasSubmitting(submitting);
-    if (submitting) setRevealed(false);
-  }
-
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') setRevealed(false);
-    });
-
-    return () => listener.remove();
-  }, []);
-
-  useFocusEffect(useCallback(() => () => setRevealed(false), []));
+  const refused = useRefused(wrong);
+  const [revealed, setRevealed] = useRevealed(submitting);
   const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
   const labelID = useFieldLabel();
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
+  const bold = useBoldText();
+  const opened = useOpenedFocus(rest.autoFocus, focused);
 
   return (
     <View>
       <TextInput
         {...rest}
-        {...fieldName(Platform.OS, rest.accessibilityLabel, {
-          labelID,
-          placeholder: rest.placeholder,
-        })}
-        {...passwordProps(revealed)}
+        autoFocus={opened.autoFocus}
+        onPressIn={opened.onPressIn}
+        {...refusedField(refused, rest, labelID)}
+        {...passwordProps(Platform.OS, revealed)}
         {...holding}
-        ref={ref}
+        ref={bothRefs(opened.input, ref)}
         {...edging}
-        style={inputFaced([
-          fieldStyles.input,
-          focusEdge(focused, wrong),
-          styles.withReveal,
-          focused && styles.withRevealEdge,
-        ])}
+        style={inputFaced(
+          [
+            fieldStyles.input,
+            focusEdge(focused, wrong),
+            styles.withReveal,
+            focused && styles.withRevealEdge,
+          ],
+          'sans',
+          bold,
+        )}
         aria-invalid={wrong}
         testID={testID}
         onSubmitEditing={(event) => {

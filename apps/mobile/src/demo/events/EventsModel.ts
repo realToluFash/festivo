@@ -1,50 +1,86 @@
 import {
-  type EventPhase,
-  type EventType,
+  type EventsFilters,
   type Milestone,
+  NO_EVENTS_FILTERS,
   calledOff,
-  endLabel,
-  eventAllows,
-  eventDays,
   eventPhase,
   eventsHome,
-  formatEventDate,
-  formatEventMoment,
-  formatEventRange,
-  formatEventShortDay,
-  formatEventWeekday,
-  formatWallDay,
-  hostsLine,
-  milestoneDistance,
-  nextStep,
+  searching,
   wallDay,
+  whenSpan,
 } from '@soirely/domain';
+import { t } from 'i18next';
 
-import type { RowTag } from '../settings/SummaryRows.tsx';
+import type { RowTag } from '../../components/SummaryRows.tsx';
+import {
+  type CardStep,
+  type CardTag,
+  type ListTab,
+  type Shown as ListShown,
+  TAB_WORD,
+  cardStep as productCardStep,
+  cardTags as productCardTags,
+  daysWords as productDaysWords,
+  howSoon as productHowSoon,
+  rowLine as productRowLine,
+  rowTag as productRowTag,
+  shownEvent as productShownEvent,
+} from '../../kit/eventsList.ts';
+import {
+  type ManageKey,
+  type RowWords,
+  datesRow as productDatesRow,
+  hostsRow as productHostsRow,
+  manageOf as productManageOf,
+  scheduleLocked as productScheduleLocked,
+} from '../../kit/eventOverview.ts';
+import { REFUSED_STATES, refusedStartOf } from './DeleteRefusal.ts';
+import { HOST_CARD_STATES } from './HostCard.ts';
+import { DUPLICATE_STATES } from './Duplicate.ts';
 import {
   CLOCKS,
-  type MeshKey,
+  DINER,
+  EVENTS,
   READER_ZONE,
+  SUGGESTIONS,
   type SampleEvent,
-  TYPE_WORDS,
-  meshFor,
+  type Suggestion,
 } from './EventsSample.ts';
 import { W, say } from './EventsWords.ts';
+import { CHANGES_STATES, FINAL_NUMBERS_STATES, kitchenOwed, othersOwed } from './FinalNumbers.ts';
+import { LAGOS, NEW_STATES, UNLISTED_ZONE } from './NewEventModel.ts';
+import { WRITE_STATES } from './GuestsCanWrite.ts';
+import { MAKE_LIVE_STATES } from './MakeLive.ts';
+import { LIVE_ONE_DAY_STATES, dinerDates, liveOneDayClock, liveOneDayOf } from './LiveOneDay.ts';
+import { CARD_STATES, END_STATES, isCardState, isEndState } from './ThankYou.ts';
+import { UNNAMED_CURRENCY, zoneCityOf } from './readableLabels.ts';
 
-export type ListTab = 'upcoming' | 'drafts' | 'past';
+export type {
+  CardStep,
+  CardTag,
+  DayTile,
+  ListTab,
+  PhaseMark,
+  StepAction,
+} from '../../kit/eventsList.ts';
+export { dayCount, dayTiles, tabWidths } from '../../kit/eventsList.ts';
 
-export interface Shown extends SampleEvent {
-  phase: EventPhase;
-  calledOff: boolean;
-  mesh: MeshKey;
-}
+/** A sample event as the product's Events draws it, with its own fields for the rest of the demo. */
+export interface Shown extends Omit<SampleEvent, 'photo'>, ListShown {}
 
 export function shownEvent(event: SampleEvent, now: Date): Shown {
   return {
     ...event,
-    phase: eventPhase(event, now),
-    calledOff: calledOff(event),
-    mesh: meshFor(event.id),
+    ...productShownEvent(
+      {
+        ...event,
+        place: event.venue?.place ?? null,
+        city: null,
+        photo: event.photo ? 'standIn' : null,
+        milestones: datesOf(event, now),
+      },
+      eventPhase(event, now),
+    ),
   };
 }
 
@@ -90,137 +126,33 @@ export function summaryLine(home: Home): string | null {
 
 export const PAST_PAGE = 10;
 
+const DEMO_NOW = new Date(CLOCKS.reader);
+
 export function daysWords(event: SampleEvent, locale: string, list: boolean): string {
-  const days = eventDays(event);
-
-  if (days.kind === 'calledOffOn') {
-    if (list) return say.calledOffOn(formatEventShortDay(days.concludedAt, event.timeZone, locale));
-
-    return say.days(
-      formatEventWeekday(event.startsAt, event.timeZone, locale),
-      formatEventWeekday(event.endsAt, event.timeZone, locale),
-    );
-  }
-
-  const first = formatEventWeekday(days.startsAt, event.timeZone, locale);
-
-  return days.kind === 'oneDay'
-    ? first
-    : say.days(first, formatEventWeekday(days.endsAt, event.timeZone, locale));
+  return productDaysWords(event, DEMO_NOW, locale, list, t);
 }
 
 export function placeWords(event: SampleEvent): string {
   return event.venue?.place ?? W.venueToBeConfirmed;
 }
 
-export function rowLine(event: SampleEvent, locale: string, list = true): string {
-  return `${daysWords(event, locale, list)} · ${placeWords(event)}`;
+export function rowLine(event: Shown, locale: string, list = true): string {
+  return productRowLine(event, DEMO_NOW, locale, t, list);
 }
 
 export function rowTag(event: Shown, everyPhase: boolean): RowTag | null {
-  if (event.phase === 'happening_now') return { kind: 'now', word: W.happeningNow };
-  if (event.phase === 'paused') return { kind: 'paused', word: W.paused };
-  if (event.calledOff) return { kind: 'ended', word: W.calledOff };
-  if (!everyPhase) return null;
-  if (event.phase === 'draft') return { kind: 'notyet', word: W.draft };
-  if (event.phase === 'live') return { kind: 'yes', word: W.live };
-
-  return { kind: 'ended', word: W.finished };
-}
-
-function distanceWords(at: string, timeZone: string, now: Date): string {
-  const distance = milestoneDistance(at, timeZone, now);
-
-  switch (distance.kind) {
-    case 'inDays':
-      return say.inDays(distance.count);
-    case 'daysAgo':
-      return say.daysAgo(distance.count);
-    case 'today':
-      return 'today';
-    case 'now':
-      return 'now';
-  }
+  return productRowTag(event, everyPhase, t);
 }
 
 export function howSoon(event: Shown, now: Date): string | null {
-  if (event.phase === 'finished' || event.phase === 'happening_now') return null;
-  if (Date.parse(event.startsAt) <= now.getTime()) return null;
-
-  return distanceWords(event.startsAt, event.timeZone, now);
-}
-
-const DAY = 86_400_000;
-
-function dayNumber(moment: string | Date, timeZone: string): number {
-  return Date.parse(`${wallDay(moment, timeZone)}T00:00:00Z`) / DAY;
-}
-
-export function dayCount(event: SampleEvent): number {
-  return dayNumber(event.endsAt, event.timeZone) - dayNumber(event.startsAt, event.timeZone) + 1;
-}
-
-export interface DayTile {
-  weekday: string;
-  day: string;
-  today: boolean;
-}
-
-export function dayTiles(event: Shown, now: Date, locale: string): DayTile[] | null {
-  const count = dayCount(event);
-
-  if (count < 2 || event.phase === 'finished') return null;
-
-  const first = dayNumber(event.startsAt, event.timeZone);
-  const today = dayNumber(now, event.timeZone);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
-  const number = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' });
-
-  return Array.from({ length: count }, (_, index) => {
-    const day = new Date((first + index) * DAY);
-
-    return {
-      weekday: weekday.format(day),
-      day: number.format(day),
-      today: first + index === today,
-    };
-  });
-}
-
-export type PhaseMark = 'draft' | 'live' | 'now' | 'paused' | 'finished' | 'calledOff';
-
-export interface CardTag {
-  word: string;
-  mark?: PhaseMark;
+  return productHowSoon(event, now, t);
 }
 
 export function cardTags(event: Shown, now: Date): CardTag[] {
-  const soon = howSoon(event, now);
-  const soonTag = soon == null ? [] : [{ word: soon }];
-
-  switch (event.phase) {
-    case 'draft':
-      return [{ word: W.draft, mark: 'draft' }, ...soonTag];
-    case 'live':
-      return [{ word: W.live, mark: 'live' }, ...soonTag];
-    case 'paused':
-      return [{ word: W.paused, mark: 'paused' }, ...soonTag];
-    case 'happening_now': {
-      const day = dayNumber(now, event.timeZone) - dayNumber(event.startsAt, event.timeZone) + 1;
-      const count = dayCount(event);
-
-      return count > 1
-        ? [{ word: W.happeningNow, mark: 'now' }, { word: say.dayOf(day, count) }]
-        : [{ word: W.happeningNow, mark: 'now' }];
-    }
-    case 'finished':
-      return event.calledOff
-        ? [{ word: W.calledOff, mark: 'calledOff' }]
-        : [{ word: W.finished, mark: 'finished' }];
-  }
+  return productCardTags(event, now, t);
 }
 
-export function milestonesOf(event: SampleEvent): Milestone[] {
+export function milestonesOf(event: Omit<SampleEvent, 'photo'>): Milestone[] {
   const own = { note: null, owner: 'event', area: 'events', action: null } as const;
 
   return [
@@ -229,213 +161,108 @@ export function milestonesOf(event: SampleEvent): Milestone[] {
   ];
 }
 
-export type StepAction = 'makeLive' | 'changeDates' | 'resume' | 'duplicate';
+/** The timeline's You milestone while a date is set and no copy recorded (sc-30812), gone at the start and once Ended. */
+export function finalNumbersOf(event: Omit<SampleEvent, 'photo'>, now: Date): Milestone[] {
+  const owed = kitchenOwed(event.id);
 
-export type CardStep =
-  | { kind: 'button'; line: string; label: string; action: StepAction }
-  | { kind: 'next'; title: string; when: string };
-
-/** The card's one step, by main's nextStep: what the phase asks for, else the next thing that happens; Duplicate once it is over. */
-export function cardStep(event: Shown, now: Date, locale: string): CardStep {
-  const step = nextStep({ ...event, milestones: milestonesOf(event) }, event.phase, now);
-
-  switch (step?.kind) {
-    case 'makeLive':
-      return { kind: 'button', line: W.guestsBlocked, label: W.makeLive, action: 'makeLive' };
-    case 'changeDates':
-      return { kind: 'button', line: W.endPassed, label: W.changeDates, action: 'changeDates' };
-    case 'resume':
-      return { kind: 'button', line: W.pausedNotice, label: W.resume, action: 'resume' };
-    case 'nextUp':
-      return {
-        kind: 'next',
-        title: say.nextUp(step.milestone.title),
-        when: `${formatEventMoment(step.milestone.at, event.timeZone, locale)} · ${distanceWords(
-          step.milestone.at,
-          event.timeZone,
-          now,
-        )}`,
-      };
-    case undefined: {
-      const line =
-        event.calledOff && event.concludedAt != null
-          ? say.calledOffNotice(formatEventDate(event.concludedAt, event.timeZone, locale))
-          : W.timelineFinished;
-
-      return { kind: 'button', line, label: W.duplicate, action: 'duplicate' };
-    }
-  }
-}
-
-export type ManageKey = 'duplicate' | 'pause' | 'callOff' | 'endNow' | 'delete';
-
-/** Only what event-states.json allows the phase; Resume is the paused card's step, so it is not repeated here. */
-export function manageOf(event: Shown, now: Date): ManageKey[] {
-  const end = endLabel(event, event.phase, now);
+  if (owed == null || event.status === 'ended' || now.getTime() >= Date.parse(event.startsAt))
+    return [];
 
   return [
-    'duplicate',
-    ...(eventAllows(event.phase, 'pause') ? (['pause'] as const) : []),
-    ...(end == null ? [] : [end]),
-    ...(eventAllows(event.phase, 'delete') ? (['delete'] as const) : []),
+    {
+      at: owed.due == null ? event.startsAt : instantOf(owed.due, '23:59', event.timeZone),
+      title: owed.title,
+      note: null,
+      owner: 'you',
+      area: 'menu',
+      action: null,
+    },
   ];
 }
 
+/** The event's dates as the server returns them, which Next up, the card's step and the Overview's Needs you all read (sc-32801). */
+export function datesOf(event: Omit<SampleEvent, 'photo'>, now: Date): Milestone[] {
+  if (event.id === DINER.id) return dinerDates(event, say.starts(event.name));
+  const before = event.status !== 'ended' && now.getTime() < Date.parse(event.startsAt);
+
+  return [
+    ...milestonesOf(event),
+    ...finalNumbersOf(event, now),
+    ...(before ? othersOwed(event.id) : []),
+  ];
+}
+
+export function cardStep(event: Shown, now: Date, locale: string): CardStep | null {
+  return productCardStep(event, now, locale, t, () => true);
+}
+
+export type { ManageKey };
+
+export function manageOf(event: Shown, now: Date): ManageKey[] {
+  return productManageOf(event, event.phase, now);
+}
+
 export function scheduleLocked(event: Shown): boolean {
-  return !eventAllows(event.phase, 'edit_schedule');
+  return productScheduleLocked(event.phase);
 }
 
-export function datesRow(event: Shown, locale: string): { title: string; line: string } {
-  const range = formatEventRange(event.startsAt, event.endsAt, event.timeZone, locale);
+/** A called-off event's locked dates say it was called off (sc-45141); any other locked event keeps the over line. */
+export function datesRow(event: Shown, locale: string): RowWords {
+  const row = productDatesRow(event, event.phase, locale, t);
+  if (scheduleLocked(event) && calledOff(event)) return { ...row, line: W.datesCalledOff };
+  const city = zoneCityOf(event.timeZone);
 
-  if (scheduleLocked(event)) return { title: range, line: `${W.dates} · ${W.scheduleLocked}` };
-
-  const count = dayCount(event);
-  const parts = [W.dates, ...(count > 1 ? [say.dayCount(count)] : []), event.timeZone];
-
-  return { title: range, line: parts.join(' · ') };
+  return city == null ? row : { ...row, line: row.line.replace(event.timeZone, city) };
 }
 
-export function hostsRow(event: SampleEvent, locale: string): { title: string; line: string } {
-  return event.hosts.length === 0
-    ? { title: W.noHosts, line: `${W.hostedBy} · ${W.noHostsLine}` }
-    : { title: hostsLine(event.hosts, locale), line: W.hostedBy };
+export function hostsRow(event: Omit<SampleEvent, 'photo'>, locale: string): RowWords {
+  return productHostsRow(event.hosts, locale, t);
 }
 
-export function needsName(event: SampleEvent): boolean {
-  return event.status !== 'draft';
+/** sc-1468: only a Draft with nobody on its list keeps the plain question; `people` is the Guests header's N, guests and companions together. */
+export function needsName(event: SampleEvent, people: number): boolean {
+  return event.status !== 'draft' || people > 0;
 }
 
-export type When =
-  | { kind: 'any' }
-  | { kind: 'week' }
-  | { kind: 'month' }
-  | { kind: 'next3' }
-  | { kind: 'between'; from: string; to: string };
+export type Filters = EventsFilters;
 
-export interface Filters {
-  types: readonly EventType[];
-  when: When;
-  hosts: readonly string[];
-}
+export const NO_FILTERS: Filters = NO_EVENTS_FILTERS;
 
-export const NO_FILTERS: Filters = { types: [], when: { kind: 'any' }, hosts: [] };
-
-export const SEARCH_LEAST = 2;
+/** The sample's weeks start on Monday, as the boards draw them. */
+const SAMPLE_FIRST_DAY = 1;
 
 export function folded(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/[‘’]/g, "'");
 }
 
-/** Any part of a word in the event's or the venue's name, accents ignored; under 2 characters is no search. */
-export function matchesSearch(event: SampleEvent, typed: string): boolean {
-  const q = folded(typed.trim());
+export function suggestionsFor(address: string): readonly Suggestion[] {
+  if (folded(address).length < 3) return [];
+  return SUGGESTIONS.filter((one) => folded(one.name).includes(folded(address)));
+}
 
-  if (q.length < SEARCH_LEAST) return true;
+/** The sample's stand-in for the API's search: any part of the event's or the venue's name, accents ignored. */
+export function matchesSearch(event: SampleEvent, typed: string): boolean {
+  if (!searching(typed)) return true;
+
+  const q = folded(typed.trim());
 
   return [event.name, event.venue?.name ?? ''].some((name) => folded(name).includes(q));
 }
 
-function addMonths(day: string, months: number): string {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
-  const moved = new Date(Date.UTC(year, month - 1 + months, date));
-
-  return moved.toISOString().slice(0, 10);
-}
-
-function addDays(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
-}
-
-export function whenSpan(when: When, now: Date): { from: string; to: string } | null {
-  const today = wallDay(now, READER_ZONE);
-
-  switch (when.kind) {
-    case 'any':
-      return null;
-    case 'week': {
-      const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-      const monday = addDays(today, -weekday);
-
-      return { from: monday, to: addDays(monday, 6) };
-    }
-    case 'month':
-      return {
-        from: `${today.slice(0, 7)}-01`,
-        to: addDays(addMonths(`${today.slice(0, 7)}-01`, 1), -1),
-      };
-    case 'next3':
-      return { from: today, to: addMonths(today, 3) };
-    case 'between':
-      return { from: when.from, to: when.to };
-  }
-}
-
-/** Choices within one filter widen the results; different filters narrow them. */
+/** Choices within one filter widen the results; different filters narrow them; a day of it in the span. */
 export function matchesFilters(event: SampleEvent, filters: Filters, now: Date): boolean {
   if (filters.types.length > 0 && !filters.types.includes(event.type)) return false;
   if (filters.hosts.length > 0 && !event.hosts.some((host) => filters.hosts.includes(host)))
     return false;
 
-  const span = whenSpan(filters.when, now);
+  const span = whenSpan(filters.when, wallDay(now, READER_ZONE), SAMPLE_FIRST_DAY);
 
   if (span == null) return true;
 
   return (
-    wallDay(event.startsAt, event.timeZone) <= span.to &&
-    wallDay(event.endsAt, event.timeZone) >= span.from
+    (span.to === '' || wallDay(event.startsAt, event.timeZone) <= span.to) &&
+    (span.from === '' || wallDay(event.endsAt, event.timeZone) >= span.from)
   );
-}
-
-export function filtered(filters: Filters): boolean {
-  return filters.types.length > 0 || filters.when.kind !== 'any' || filters.hosts.length > 0;
-}
-
-export function searching(typed: string): boolean {
-  return folded(typed.trim()).length >= SEARCH_LEAST;
-}
-
-export function whenWords(when: When, locale: string): string {
-  switch (when.kind) {
-    case 'any':
-      return W.anyTime;
-    case 'week':
-      return W.thisWeek;
-    case 'month':
-      return W.thisMonth;
-    case 'next3':
-      return W.next3Months;
-    case 'between':
-      return say.days(formatWallDay(when.from, locale), formatWallDay(when.to, locale));
-  }
-}
-
-export function typesWords(types: readonly EventType[]): string {
-  return types.length === 0 ? W.anyType : types.map((type) => TYPE_WORDS[type]).join(', ');
-}
-
-export function hostsWords(hosts: readonly string[]): string {
-  return hosts.length === 0 ? W.anyone : hosts.join(', ');
-}
-
-export function filterWord(filters: Filters, locale: string): string {
-  const parts = [
-    ...filters.types.map((type) => TYPE_WORDS[type]),
-    ...(filters.when.kind === 'any' ? [] : [whenWords(filters.when, locale)]),
-    ...filters.hosts,
-  ];
-
-  return parts.length === 0 ? W.all : parts.join(', ');
-}
-
-export function noMatchLine(typed: string, filters: Filters, locale: string): string {
-  const q = typed.trim();
-  const what = filterWord(filters, locale);
-
-  if (searching(q) && filtered(filters)) return say.searchedAndFiltered(q, what);
-  if (searching(q)) return say.searched(q);
-
-  return say.filtered(what);
 }
 
 export interface Results {
@@ -479,6 +306,28 @@ export function wallOf(moment: string, timeZone: string): { date: string; time: 
   return { date: wallDay(moment, timeZone), time };
 }
 
+/** sc-190508's events: the sample moved to Lagos and naira, or to a zone the list lacks and a code nothing names, each at the same wall times. */
+export function readableSampleOf<
+  E extends { timeZone: string; currency: string; startsAt: string; endsAt: string },
+>(event: E, state: EventDemoState | null): E {
+  const to =
+    state === 'lagos' || state === 'lagosDates' || state === 'lagosCurrency'
+      ? LAGOS
+      : state === 'zoneUnlisted'
+        ? { timeZone: UNLISTED_ZONE, currency: UNNAMED_CURRENCY }
+        : null;
+  if (to == null) return event;
+  const starts = wallOf(event.startsAt, event.timeZone);
+  const ends = wallOf(event.endsAt, event.timeZone);
+
+  return {
+    ...event,
+    ...to,
+    startsAt: instantOf(starts.date, starts.time, to.timeZone),
+    endsAt: instantOf(ends.date, ends.time, to.timeZone),
+  };
+}
+
 export function instantOf(date: string, time: string, timeZone: string): string {
   const guess = Date.parse(`${date}T${time}:00Z`);
   const seen = wallOf(new Date(guess).toISOString(), timeZone);
@@ -495,28 +344,105 @@ export function eventHref(id: string, query: Readonly<Record<string, string>> = 
   return `/demo/events/${id}${search === '' ? '' : `?${search}`}`;
 }
 
-export const TAB_WORDS: Record<ListTab, string> = {
-  upcoming: W.upcoming,
-  drafts: W.drafts,
-  past: W.past,
-};
+export function tabWord(tab: ListTab): string {
+  return t(TAB_WORD[tab]);
+}
 
 export const LIST_STATES = [
+  'loading',
   'first',
+  'firstAsk',
+  'emptyUpcoming',
+  'emptyDrafts',
+  'emptyPast',
   'drafts',
+  'draftsReader',
+  'pausedCard',
+  'pausedReader',
   'past',
   'pastMore',
+  'pastFailed',
+  'failed',
   'offline',
   'search',
   'filtered',
   'filterOpen',
+  'manyFilters',
+  'manyFiltersOpen',
+  'longHost',
   'noMatch',
+  'noGuests',
+  'replyLands',
+  'noGuestsRead',
+  'tileInvited',
+  'tileReplied',
+  'tileRepliedNone',
+  'events',
+  'eventsFirst',
+  'eventsZero',
+  'eventsOffline',
+  'liveOneDay',
+  ...NEW_STATES,
 ] as const;
 export type ListState = (typeof LIST_STATES)[number];
 
 export function listStateOf(value: string | undefined): ListState | null {
   return LIST_STATES.find((state) => state === value) ?? null;
 }
+
+const EMPTY_TAB_OF: Partial<Record<ListState, ListTab>> = {
+  emptyUpcoming: 'upcoming',
+  emptyDrafts: 'drafts',
+  emptyPast: 'past',
+};
+
+export function emptyTabOf(state: ListState | null): ListTab | null {
+  return state == null ? null : (EMPTY_TAB_OF[state] ?? null);
+}
+
+/** The organisation's events a list state starts from: drafts only on `eventsZero`, the diner added on `liveOneDay`. */
+export function stateEventsOf(state: ListState | null, deleted: string | null): SampleEvent[] {
+  return (state === 'liveOneDay' ? [...EVENTS, DINER] : EVENTS).filter(
+    (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
+  );
+}
+
+/** The organisation's events with none on one tab, so the other tabs, the counts and the summary stay true. */
+export function withoutTab(
+  events: readonly SampleEvent[],
+  tab: ListTab,
+  now: Date,
+  locale: string,
+): SampleEvent[] {
+  const gone = new Set(homeOf(events, now, locale)[tab].map((event) => event.id));
+
+  return events.filter((event) => !gone.has(event.id));
+}
+
+/** sc-111057: the Paused event as Upcoming's card; the events sooner than it are left out, so the rows and counts stay true. */
+export function pausedFirst(
+  events: readonly SampleEvent[],
+  now: Date,
+  locale: string,
+): SampleEvent[] {
+  const upcoming = homeOf(events, now, locale).upcoming;
+  const at = Math.max(
+    0,
+    upcoming.findIndex((event) => event.phase === 'paused'),
+  );
+  const sooner = new Set(upcoming.slice(0, at).map((event) => event.id));
+
+  return events.filter((event) => !sooner.has(event.id));
+}
+
+/** More picks than a phone's Filter has room for, and more than the menu's Type and Hosted by rows have; the wedding this week still matches (sc-39348). */
+export const MANY_FILTERS: Filters = {
+  types: ['wedding', 'birthday', 'gala'],
+  when: { kind: 'week' },
+  hosts: ['Adaeze Obi', 'Tunde Bakare'],
+};
+
+export const LONG_HOST = 'Funmilayo Adéṣínà-Ọláolúwa';
 
 export function listStart(state: ListState | null): {
   tab: ListTab;
@@ -533,8 +459,13 @@ export function listStart(state: ListState | null): {
 
   switch (state) {
     case 'drafts':
+    case 'draftsReader':
+    case 'eventsZero':
+    case 'emptyDrafts':
       return { ...start, tab: 'drafts' };
     case 'past':
+    case 'emptyPast':
+    case 'pastFailed':
       return { ...start, tab: 'past' };
     case 'pastMore':
       return { ...start, tab: 'past', pastShown: PAST_PAGE * 2 };
@@ -542,6 +473,11 @@ export function listStart(state: ListState | null): {
       return { ...start, typed: 'lucia' };
     case 'filtered':
       return { ...start, filters: { ...NO_FILTERS, types: ['wedding', 'birthday'] } };
+    case 'manyFilters':
+    case 'manyFiltersOpen':
+      return { ...start, filters: MANY_FILTERS };
+    case 'longHost':
+      return { ...start, filters: { ...NO_FILTERS, hosts: [LONG_HOST] } };
     case 'noMatch':
       return { ...start, typed: 'garden party', filters: { ...NO_FILTERS, types: ['wedding'] } };
     default:
@@ -550,25 +486,50 @@ export function listStart(state: ListState | null): {
 }
 
 export const EVENT_STATES = [
+  'loading',
   'draft',
   'draftPast',
+  'draftPastReader',
   'live',
   'now',
   'paused',
+  'pausedReader',
   'finished',
   'calledOff',
   'photo',
   'dates',
+  'datesZone',
   'datesChanged',
   'datesError',
+  'datesReplyBy',
+  'datesReplyByAsk',
+  'datesReplyBySaved',
   'discard',
   'changedElsewhere',
   'showLatest',
   'saved',
+  'replyBy',
+  'replyByEmpty',
+  'replyByError',
+  'replyBySooner',
+  'replyByNow',
+  'replyBySaved',
+  'replyByRemoved',
+  'replyByGone',
   'venue',
   'venueSuggestions',
   'venueZone',
   'venueDown',
+  'venueOne',
+  'venueShort',
+  'venueNoMatch',
+  'venueFrench',
+  'venueNote',
+  'venueNoteTooLong',
+  'venueNoteRefused',
+  'venueNoteForbidden',
+  'noteNoVenue',
+  'noteWide',
   'hosts',
   'hostsDuplicate',
   'hostsSix',
@@ -576,23 +537,57 @@ export const EVENT_STATES = [
   'type',
   'currency',
   'currencyRefused',
+  'currencyNoMatch',
+  'lagos',
+  'lagosDates',
+  'lagosCurrency',
+  'zoneUnlisted',
   'name',
   'nameBlank',
+  'nameGone',
   'cover',
   'coverRefused',
   'coverPhoto',
+  'coverForbidden',
+  ...HOST_CARD_STATES,
+  'createdNoPhoto',
   'pause',
   'callOff',
   'endNow',
   'deleteDraft',
+  'deleteDraftGuests',
   'delete',
   'deleteMismatch',
   'deleteTyped',
-  'duplicate',
+  ...REFUSED_STATES,
+  ...DUPLICATE_STATES,
   'muted',
   'muteNotLoaded',
   'muteNotSaved',
+  ...WRITE_STATES,
+  ...CARD_STATES,
+  ...END_STATES,
   'more',
+  'needsYou',
+  'needsYouOne',
+  'needsYouOverdue',
+  'needsYouGiven',
+  'needsYouReadOnly',
+  'needsYouLoading',
+  'needsYouFailed',
+  'needsYouMessages',
+  'needsYouMessagesOnly',
+  'needsYouWaitingOnly',
+  'needsYouNotMatchedOnly',
+  'needsYouNothing',
+  'needsYouMessagesLoading',
+  'needsYouMessagesFailed',
+  'needsYouRefreshFailed',
+  'needsYouNoMessages',
+  ...FINAL_NUMBERS_STATES,
+  ...CHANGES_STATES,
+  ...MAKE_LIVE_STATES,
+  ...LIVE_ONE_DAY_STATES,
 ] as const;
 export type EventDemoState = (typeof EVENT_STATES)[number];
 
@@ -600,29 +595,65 @@ export function eventStateOf(value: string | undefined): EventDemoState | null {
   return EVENT_STATES.find((state) => state === value) ?? null;
 }
 
-/** Happening now is the wedding's second day; Finished the week after it; every other state reads the reader's clock. */
+/** The event page's ?state=, unless the open area took it as its own: Messages' loading is not the event's. */
+export function eventStateBeside(
+  value: string | undefined,
+  areaState: string | null,
+): EventDemoState | null {
+  return areaState == null ? eventStateOf(value) : null;
+}
+
+/** Happening now, and a refusal from the start, is the wedding's second day; Finished the week after it; every other state reads the reader's clock. */
 export function clockOf(state: EventDemoState | null): Date {
-  if (state === 'now' || state === 'endNow') return new Date(CLOCKS.happening);
-  if (state === 'finished') return new Date(CLOCKS.finished);
+  const liveOneDay = liveOneDayOf(state);
+  if (liveOneDay != null) return liveOneDayClock(liveOneDay);
+  if (
+    state === 'now' ||
+    state === 'endNow' ||
+    isEndState(state) ||
+    refusedStartOf(state)?.started === true
+  )
+    return new Date(CLOCKS.happening);
+  if (state === 'finished' || isCardState(state)) return new Date(CLOCKS.finished);
 
   return new Date(CLOCKS.reader);
 }
 
-export type EditPart = 'dates' | 'venue' | 'hosts' | 'type' | 'currency' | 'name' | 'cover';
+export type EditPart =
+  'dates' | 'replyBy' | 'venue' | 'hosts' | 'type' | 'currency' | 'name' | 'cover';
 
 export function editOf(state: EventDemoState | null): EditPart | null {
   switch (state) {
     case 'dates':
+    case 'lagosDates':
+    case 'datesZone':
     case 'datesChanged':
     case 'datesError':
+    case 'datesReplyBy':
+    case 'datesReplyByAsk':
     case 'discard':
     case 'changedElsewhere':
     case 'showLatest':
       return 'dates';
+    case 'replyBy':
+    case 'replyByEmpty':
+    case 'replyByError':
+    case 'replyBySooner':
+    case 'replyByNow':
+    case 'replyByGone':
+      return 'replyBy';
     case 'venue':
     case 'venueSuggestions':
     case 'venueZone':
     case 'venueDown':
+    case 'venueOne':
+    case 'venueShort':
+    case 'venueNoMatch':
+    case 'venueFrench':
+    case 'venueNote':
+    case 'venueNoteTooLong':
+    case 'venueNoteRefused':
+    case 'venueNoteForbidden':
       return 'venue';
     case 'hosts':
     case 'hostsDuplicate':
@@ -633,102 +664,25 @@ export function editOf(state: EventDemoState | null): EditPart | null {
       return 'type';
     case 'currency':
     case 'currencyRefused':
+    case 'currencyNoMatch':
+    case 'lagosCurrency':
       return 'currency';
     case 'name':
     case 'nameBlank':
+    case 'nameGone':
       return 'name';
     case 'cover':
     case 'coverRefused':
     case 'coverPhoto':
+    case 'coverForbidden':
+    case 'wholeWide':
+    case 'wholeOff':
+    case 'wholeOn':
+    case 'wholePickRefused':
+    case 'wholeSaveRefused':
+    case 'wholeStale':
       return 'cover';
     default:
       return null;
-  }
-}
-
-type Rgb = readonly [number, number, number];
-
-function rgbOf(hex: string): Rgb {
-  const value = Number.parseInt(hex.replace('#', '').slice(0, 6), 16);
-
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-}
-
-function hexOf([r, g, b]: Rgb): string {
-  return `#${[r, g, b].map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
-}
-
-function mixed(under: Rgb, over: Rgb, alpha: number): Rgb {
-  return [0, 1, 2].map(
-    (i) => (under[i] ?? 0) * (1 - alpha) + (over[i] ?? 0) * alpha,
-  ) as unknown as Rgb;
-}
-
-function luminance(rgb: Rgb): number {
-  const [r = 0, g = 0, b = 0] = rgb.map((channel) => {
-    const c = channel / 255;
-
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-export function contrast(a: string | Rgb, b: string | Rgb): number {
-  const [la, lb] = [a, b].map((one) => luminance(typeof one === 'string' ? rgbOf(one) : one));
-  const light = Math.max(la ?? 0, lb ?? 0);
-  const dark = Math.min(la ?? 0, lb ?? 0);
-
-  return (light + 0.05) / (dark + 0.05);
-}
-
-const WHITE: Rgb = [255, 255, 255];
-const WHITE_GLOW = 0.4;
-const LEAST = 4.5;
-
-export interface Scrim {
-  ink: string;
-  top: number;
-  middle: number;
-  foot: number;
-}
-
-/** A deeper shade of the colour, as little of it as keeps white at 4.5:1 over the cover's lightest point: its white glow, or any photo's white. */
-export function scrimFor(base: string, photo: boolean, ink: string): Scrim {
-  const colour = rgbOf(
-    photo ? ink : hexOf(rgbOf(base).map((channel) => channel * 0.42) as unknown as Rgb),
-  );
-  const lightest = photo ? WHITE : mixed(rgbOf(base), WHITE, WHITE_GLOW);
-  let middle = 0.2;
-
-  while (middle < 0.95 && contrast(WHITE, mixed(lightest, colour, middle)) < LEAST) middle += 0.02;
-
-  return {
-    ink: hexOf(colour),
-    top: Math.min(0.95, middle + 0.06),
-    middle,
-    foot: Math.min(0.95, middle + 0.16),
-  };
-}
-
-export function scrimContrast(base: string, photo: boolean, ink: string): number {
-  const scrim = scrimFor(base, photo, ink);
-  const lightest = photo ? WHITE : mixed(rgbOf(base), WHITE, WHITE_GLOW);
-
-  return contrast(WHITE, mixed(lightest, rgbOf(scrim.ink), scrim.middle));
-}
-
-/** Each tab's width as CSS shares a row: an equal share of the room, or the tab's own words where they need more. */
-export function tabWidths(room: number, mins: readonly number[]): number[] {
-  const fixed = mins.map(() => false);
-
-  for (;;) {
-    const free = fixed.filter((f) => !f).length;
-    const left = room - mins.reduce((sum, min, i) => (fixed[i] ? sum + min : sum), 0);
-    const share = free > 0 ? left / free : 0;
-    const grown = mins.findIndex((min, i) => !fixed[i] && min > share);
-
-    if (grown < 0) return mins.map((min, i) => (fixed[i] ? min : share));
-    fixed[grown] = true;
   }
 }

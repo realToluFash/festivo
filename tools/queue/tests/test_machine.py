@@ -21,7 +21,7 @@ def config(root, **changes):
     base = {"machine": "here", "workspace": str(root), "mainCheckout": "festivo",
             "claudeConfigDir": str(pathlib.Path(root) / "claude"),
             "roles": {"ops": {}, "dev2": {}},
-            "defaults": {"model": "claude-opus-5-5", "effort": "medium", "memoryMax": "3G",
+            "defaults": {"model": "claude-opus-5-6", "effort": "medium", "memoryMax": "3G",
                          "maxRuntime": "90m", "maxBudgetUsd": None}}
     base.update(changes)
     return base
@@ -40,7 +40,7 @@ class Checked(unittest.TestCase):
     def test_the_default_comes_from_the_file(self):
         errors, refused, ready = machine.check(config(self.root))
         self.assertEqual((errors, refused), ([], {}))
-        self.assertEqual(ready["ops"]["model"], "claude-opus-5-5")
+        self.assertEqual(ready["ops"]["model"], "claude-opus-5-6")
         self.assertEqual(ready["ops"]["effort"], "medium")
 
     def test_a_malformed_manual_tester_is_named_without_stopping_the_roles(self):
@@ -58,7 +58,7 @@ class Checked(unittest.TestCase):
         changed = config(self.root, roles={"ops": {"effort": "high"}, "dev2": {}})
         ready = machine.check(changed)[2]
         self.assertEqual((ready["ops"]["model"], ready["ops"]["effort"]),
-                         ("claude-opus-5-5", "high"))
+                         ("claude-opus-5-6", "high"))
         self.assertEqual(ready["dev2"]["effort"], "medium")
 
     def test_an_alias_or_unknown_model_refuses_that_role_only(self):
@@ -66,7 +66,7 @@ class Checked(unittest.TestCase):
         errors, refused, ready = machine.check(changed)
         self.assertEqual(errors, [])
         self.assertIn("model 'opus' is not one sq accepts", refused["ops"])
-        self.assertIn("claude-opus-5-5", refused["ops"])
+        self.assertIn("claude-opus-5-6", refused["ops"])
         self.assertIn("dev2", ready)
 
     def test_comment_runs_take_the_roles_effort_unless_inbox_effort_is_set(self):
@@ -85,7 +85,7 @@ class Checked(unittest.TestCase):
 
     def test_an_inbox_effort_the_model_does_not_take_is_refused(self):
         refused = machine.check(config(self.root, roles={"ops": {"inboxEffort": "lots"}}))[1]
-        self.assertIn("inboxEffort 'lots' is not one claude-opus-5-5 takes", refused["ops"])
+        self.assertIn("inboxEffort 'lots' is not one claude-opus-5-6 takes", refused["ops"])
 
     def test_inbox_batch_is_one_unless_set_and_a_roles_own_value_wins(self):
         ready = machine.check(config(self.root))[2]
@@ -104,7 +104,7 @@ class Checked(unittest.TestCase):
     def test_an_effort_the_model_does_not_take_is_refused(self):
         changed = config(self.root, roles={"ops": {"effort": "extreme"}})
         refused = machine.check(changed)[1]
-        self.assertIn("effort 'extreme' is not one claude-opus-5-5 takes", refused["ops"])
+        self.assertIn("effort 'extreme' is not one claude-opus-5-6 takes", refused["ops"])
 
     def test_a_missing_default_stops_every_role(self):
         changed = config(self.root, defaults={"memoryMax": "3G", "maxRuntime": "90m"})
@@ -154,6 +154,25 @@ class Checked(unittest.TestCase):
         refused = machine.check(config(self.root, roles={"lead": {}}))[1]
         self.assertEqual(refused["lead"], f"no checkout at {self.root / 'soirely-lead'}")
 
+    def test_a_tester_emulator_host_is_checked_and_refuses_only_that_role(self):
+        (self.root / "soirely-qa4").mkdir()
+        good = {"ops": {}, "qa4": {"emulatorHost": "me@laptop"}}
+        self.assertIn("qa4", machine.check(config(self.root, roles=good))[2])
+        named = {"ops": {}, "qa4": {"emulatorHost": {"ssh": "me@laptop", "name": "laptop"}}}
+        self.assertIn("qa4", machine.check(config(self.root, roles=named))[2])
+        for value, said in ((5, "an ssh destination"), ({"name": "x"}, "an ssh destination"),
+                            ({"ssh": "me@l", "port": 1}, "has port")):
+            roles = {"ops": {}, "qa4": {"emulatorHost": value}}
+            errors, refused, ready = machine.check(config(self.root, roles=roles))
+            self.assertIn(said, refused["qa4"])
+            self.assertIn("ops", ready)
+        (self.root / "soirely-qa5").mkdir()
+        qa5 = {"ops": {}, "qa5": {"emulatorHost": {"ssh": "hp@192.168.1.228",
+                                                   "name": "princess-shalew"}}}
+        self.assertIn("qa5", machine.check(config(self.root, roles=qa5))[2])
+        on_ops = machine.check(config(self.root, roles={"ops": {"emulatorHost": "me@l"}}))[1]
+        self.assertIn("runs no emulator", on_ops["ops"])
+
     def test_developer_1_works_in_the_main_checkout(self):
         self.assertEqual(machine.checkout(config(self.root), "dev"), self.root / "festivo")
         own = config(self.root, roles={"ux": {"checkout": "~/design/ux"}})
@@ -190,6 +209,23 @@ class Checked(unittest.TestCase):
         self.assertIn(f"no Claude login in {self.root / 'claude-empty'}", refused["dev2"])
         self.assertIn("ops", ready)
 
+    def test_a_folder_is_signed_in_by_its_own_token_then_the_plain_one(self):
+        empty, own = self.root / ".claude-empty", "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_EMPTY"
+        self.assertEqual(machine.token_name(empty), own)
+        self.assertEqual(machine.token_name(pathlib.Path("/home/x/.claude")),
+                         "CLAUDE_CODE_OAUTH_TOKEN_CLAUDE")
+        changed = config(self.root, roles={"ops": {}, "dev2": {"claudeConfigDir": str(empty)}})
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_OAUTH_TOKEN_CLAUDE_OTHER": "o"}):
+            self.assertIsNone(machine.account(empty))
+            self.assertIn(f"or set {own} in the env file", machine.check(changed)[1]["dev2"])
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_OAUTH_TOKEN": "plain"}):
+            self.assertEqual(machine.account(empty), "token")
+            self.assertEqual(machine.account(self.root / "claude"), "token")
+            with mock.patch.dict("os.environ", {own: "t"}):
+                self.assertEqual(machine.token_source(empty), own)
+                self.assertEqual(machine.account(empty), "token CLAUDE_EMPTY")
+                self.assertIn("dev2", machine.check(changed)[2])
+
     def test_without_its_credentials_file_a_linux_folder_is_not_logged_in(self):
         folder = login(self.root / "half")
         (folder / ".credentials.json").unlink()
@@ -207,10 +243,25 @@ class Checked(unittest.TestCase):
 
     def test_machine_wide_limits_are_checked(self):
         changed = config(self.root, onVersionDrift="halt", dailyBudgetUsd="ten", minFreeGb=-1,
-                         sliceMemoryMax="plenty")
+                         sliceMemoryMax="plenty", chromeProfiles={"qa@example.com": 3})
         errors = " ".join(machine.check(changed)[0])
-        for field in ("onVersionDrift", "dailyBudgetUsd", "minFreeGb", "sliceMemoryMax"):
+        for field in ("onVersionDrift", "dailyBudgetUsd", "minFreeGb", "sliceMemoryMax",
+                      "chromeProfiles"):
             self.assertIn(field, errors)
+        named = config(self.root, chromeProfiles={"qa@example.com": "Profile 3"})
+        self.assertNotIn("chromeProfiles", " ".join(machine.check(named)[0]))
+
+    def test_a_role_under_a_folder_sq_leaves_alone_is_refused(self):
+        work = self.root / "claude-work"
+        login(work)
+        changed = config(self.root, ignoredClaudeDirs=[str(work)],
+                         roles={"ops": {}, "dev2": {"claudeConfigDir": str(work)}})
+        errors, refused, ready = machine.check(changed)
+        self.assertEqual(errors, [])
+        self.assertIn("ignoredClaudeDirs", refused["dev2"])
+        self.assertIn("ops", ready)
+        self.assertIn("ignoredClaudeDirs",
+                      " ".join(machine.check(config(self.root, ignoredClaudeDirs="~/x"))[0]))
 
     def test_the_workers_share_16G_unless_the_file_says_otherwise(self):
         self.assertEqual(machine.slice_memory(config(self.root)), "16G")
@@ -301,3 +352,20 @@ class WorkerTools(unittest.TestCase):
         maestro = pathlib.Path(self.folder.name) / ".maestro" / "bin"
         maestro.mkdir(parents=True)
         self.assertEqual(machine.tool_folders(), [node, str(maestro)])
+
+    def test_dockers_own_folder_is_added_only_when_it_is_there(self):
+        self.assertEqual(machine.tool_folders(), [])
+        docker = pathlib.Path(self.folder.name) / ".docker" / "bin"
+        docker.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [str(docker)])
+
+    def test_node_then_maestro_then_docker_when_all_three_are_there(self):
+        self.install("v22.18.0")
+        self.alias("default", "22")
+        node = str(self.nvm / "versions" / "node" / "v22.18.0" / "bin")
+        home = pathlib.Path(self.folder.name)
+        maestro = home / ".maestro" / "bin"
+        docker = home / ".docker" / "bin"
+        maestro.mkdir(parents=True)
+        docker.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [node, str(maestro), str(docker)])

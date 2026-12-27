@@ -138,6 +138,46 @@ final class OrganisationTest extends ApiTestCase
     }
 
     #[Test]
+    public function movingAnOrganisationToACountryNotSoldIsRefusedAndItKeepsItsCountry(): void
+    {
+        $owner = $this->account('moving@example.com');
+        $organisation = $this->found($owner, 'Thames Events', 'GB', 'Europe/London');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => ' ve ', 'name' => 'Caracas Events']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['propertyPath' => 'countryCode', 'message' => 'Soirely isn’t available in this country.']], self::violations($body));
+        self::assertSame(['GB', 'Thames Events'], [$this->list()[0]['countryCode'], $this->list()[0]['name']]);
+    }
+
+    #[Test]
+    public function anOrganisationMayMoveToNigeria(): void
+    {
+        $owner = $this->account('to-lagos@example.com');
+        $organisation = $this->found($owner, 'Thames Events', 'GB', 'Europe/London');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => 'NG']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('NG', $body['countryCode']);
+    }
+
+    #[Test]
+    public function anOrganisationAlreadyInACountryNotSoldKeepsItAndSavesItsOtherSettings(): void
+    {
+        $owner = $this->account('kept@example.com');
+        $organisation = $this->found($owner, 'Havana Events', 'CU', 'America/Havana');
+        $this->signIn($owner);
+
+        $body = $this->patch($organisation, ['countryCode' => 'CU', 'name' => 'Havana Events Ltd']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['CU', 'Havana Events Ltd'], [$body['countryCode'], $body['name']]);
+    }
+
+    #[Test]
     public function aCountryWhoseCurrencyIsNewlyIssuedFoundsWithIt(): void
     {
         $owner = $this->account('freetown@example.com');
@@ -184,6 +224,40 @@ final class OrganisationTest extends ApiTestCase
         $owner = $this->account('antarctica@example.com');
 
         self::assertSame('', $this->found($owner, 'McMurdo Events', 'AQ', 'Antarctica/McMurdo')->getCurrency());
+    }
+
+    #[Test]
+    public function theCountriesListSaysTheCurrencyEachCountryFoundsWith(): void
+    {
+        $owner = $this->account('countries@example.com');
+        $this->signIn($owner);
+
+        $this->client->request('GET', '/api/countries');
+        self::assertResponseStatusCodeSame(200);
+        $listed = Type\shape(['countries' => Type\vec(Type\shape(['code' => Type\string(), 'currency' => Type\nullable(Type\string())]))])
+            ->coerce(Json\decode((string) $this->client->getResponse()->getContent()))['countries'];
+        $currencies = [];
+        foreach ($listed as $country) {
+            $currencies[$country['code']] = $country['currency'];
+        }
+
+        self::assertSame(Regions::countries(), Vec\keys($currencies));
+        self::assertSame(['NGN', 'EUR', 'EUR', null], [$currencies['NG'], $currencies['PT'], $currencies['BG'], $currencies['AQ']]);
+        foreach (['NG', 'BG', 'SL', 'AQ'] as $country) {
+            self::assertSame(
+                $this->found($owner, 'Events', $country, 'Europe/London')->getCurrency(),
+                $currencies[$country] ?? '',
+                $country,
+            );
+        }
+    }
+
+    #[Test]
+    public function theCountriesListIsForASignedInCaller(): void
+    {
+        $this->client->request('GET', '/api/countries');
+
+        self::assertResponseStatusCodeSame(401);
     }
 
     #[Test]
@@ -340,6 +414,21 @@ final class OrganisationTest extends ApiTestCase
         $body = $this->patch($organisation, ['name' => Str\repeat('é', 101)]);
         self::assertResponseStatusCodeSame(422);
         self::assertSame([['propertyPath' => 'name', 'message' => 'That name is 101 characters. Use 100 or fewer.']], self::violations($body));
+    }
+
+    #[Test]
+    public function aNameOfOneHundredLettersWithADotAndAToneEachOrOfEmojiIsReadBackAsTyped(): void
+    {
+        $owner = $this->account('marked-name@example.com');
+        $organisation = $this->found($owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        $this->signIn($owner);
+
+        foreach ([Str\repeat("\u{1EB9}\u{0300}", 100), Str\repeat("e\u{0323}\u{0300}", 100), Str\repeat('a', 97) . "👨\u{200D}👩\u{200D}👧 🇳🇬"] as $name) {
+            self::assertSame($name, $this->patch($organisation, ['name' => $name])['name']);
+            self::assertResponseStatusCodeSame(200);
+            self::em()->clear();
+            self::assertSame($name, self::em()->find(Organisation::class, $organisation->getId())?->getName());
+        }
     }
 
     /** @return iterable<string, array{string, mixed, string}> */

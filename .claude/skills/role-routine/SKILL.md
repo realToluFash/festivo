@@ -20,8 +20,9 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
   no story is read, and no MCP call is made.
 - **Only change wakes a role.** That means a story entering its queue, a comment addressed
   to it that no run has dealt with, or a pull request reaching a step that is the role's:
-  - for the lead, a head no review covers;
-  - for the developer, red checks, green checks to hand to review, a pass to merge, and a
+  - for the lead, a green head no review covers;
+  - for the developer, red checks, a green pull request it has not handed to review, a pass
+    to merge, and a
     merge to move to Ready For QA;
   - for ops, `main` going red.
 
@@ -46,8 +47,8 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
 
 | Role                        | Woken by                                                                                                                         | Heartbeat                                             |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `/soirely-product-manager`  | `[pm]`, new in To Do                                                                                                             | 2 hours                                               |
-| `/soirely-designer`         | `[ux]`, new in Needs Design                                                                                                      | 2 hours                                               |
+| `/soirely-product-manager`  | `[pm]`, new in To Do                                                                                                             | 2 hours; a sweep every 4 hours however busy           |
+| `/soirely-designer`         | `[ux]`, new in Needs Design                                                                                                      | 2 hours; a sweep every 4 hours however busy           |
 | `/soirely-developer` (×N)   | its tag, new in Failed Code Review, Failed QA, In Progress, Ready For Dev; its PR's checks finish, its pass                      | 30 minutes, if work is waiting                        |
 | `/soirely-qa-tester` (×3)   | its tag (`[qa]`, `[qa2]`, `[qa3]`), new in Ready For QA                                                                          | 30 minutes, if work is waiting                        |
 | `/soirely-tech-lead`        | `[lead]`, new in In Review, a push after a pass                                                                                  | 30 minutes, if work is waiting                        |
@@ -55,6 +56,9 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
 | `/soirely-ops`              | `[ops]`, `main` red; its `ops` stories and their PRs, as a developer's                                                           | 6 hours                                               |
 | `/soirely-linguist`         | `[l10n]`, a translation ticket new in To Do, Ready For Dev, Failed Code Review, In Progress or Failed QA; its PR's checks finish | 30 minutes, if work is waiting; a sweep every 2 hours |
 | `/soirely-creative`         | `[cd]`                                                                                                                           | 24 hours                                              |
+| `/soirely-legal`            | `[legal]`                                                                                                                        | 24 hours                                              |
+| `/soirely-marketing`        | `[mkt]`                                                                                                                          | 24 hours                                              |
+| `/soirely-studio`           | `[studio]`                                                                                                                       | 24 hours                                              |
 
 The other roles' queues leave out stories labelled `translation`, which are the linguist's,
 and stories labelled `ops`, which are ops' own infra work.
@@ -173,6 +177,19 @@ fails>'`, note it on your story, do what you can without it, and move on. Only t
   - The tech lead, product manager, designer, business manager and creative director read
     code at a pull request's head with `sq <role> diff <pr> [paths…]` and
     `git show origin/<branch>:<path>`, and never check anything out.
+- **In an isolated worktree, no command starts with `cd`, git or not.** The session already
+  starts in its worktree, and it asks before any `cd … &&`, a `grep` as much as a `git`. A
+  worker for sc-29961 ran `grep … | head` without one, then the same command behind `cd`
+  and was stopped on the prompt (sc-32033).
+- **In an isolated worktree, run git one plain command per call.** A session started in a
+  worktree refuses any git command it cannot prove stays inside it: git chained with `;`,
+  `&&` or a pipe, or behind an `export`. In a background worker that refusal can sit as a
+  prompt nobody answers, and the worker is stopped. `git add <paths>`, `git commit`, then
+  `git push origin HEAD:<branch>`, each its own call, with no `cd`, no pipe and no
+  redirect. A long message goes in a file passed as `git commit -F <file>`. `SQ_RUN_DIR`
+  is already set; leave it alone. The export is what makes the worktree guard refuse the
+  git command, and sq stops a run's processes by the `SQ_RUN_DIR` value they carry, so
+  setting it to anything else hides what you start from that clean-up (sc-28504).
 - **Write a note at each milestone.** A branch pushed, a part built, a result found: one
   line with `sq <role> note sc-<n> --text "<what>"`, and push what you have. A run stopped by its
   time or memory limit writes no closing note, so these are what the next run picks up.

@@ -63,7 +63,7 @@ describe('the stack and the bundle, pointed at that address', () => {
     [
       'COMPOSE_PROJECT_NAME=soirely-ops',
       'API_PORT=58080',
-      'SMS_AUTH_TOKEN=development-token          # CHANGE IN PRODUCTION',
+      'SMS_CODES_AUTH_TOKEN=development-token          # CHANGE IN PRODUCTION',
       'OAUTH_GOOGLE_ISSUERS=http://127.0.0.1:58089/google,http://oidc:8080/google',
       'OAUTH_APPLE_ISSUERS=http://127.0.0.1:58089/apple,https://appleid.apple.com',
     ].join('\n'),
@@ -71,7 +71,7 @@ describe('the stack and the bundle, pointed at that address', () => {
   const config = phoneConfig(role, '192.168.1.221');
 
   it('reads .env as compose does, without the trailing comment', () => {
-    expect(role.SMS_AUTH_TOKEN).toBe('development-token');
+    expect(role.SMS_CODES_AUTH_TOKEN).toBe('development-token');
   });
 
   it('works from the .env a role worktree is given, on that role’s ports', () => {

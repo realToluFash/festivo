@@ -1,6 +1,5 @@
 import { ApiError } from '@soirely/api-client';
 import {
-  ACCOUNT_NAME_MAXIMUM,
   formatTimeOfDay,
   PASSWORD_MINIMUM_LENGTH,
   lockLiftsAt,
@@ -11,15 +10,23 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../api.ts';
+import { config } from '../../config.ts';
+import { HaveAccount } from '../../components/Onboarding.tsx';
+import { SignupClosedContent } from '../../components/SignupClosedContent.tsx';
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
+import { inPreview } from '../../sitePreview.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { PasswordField } from '../../components/PasswordField.tsx';
 import { PasswordRuleLine } from '../../components/PasswordRule.tsx';
+import { FormPrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../formChecks.ts';
+import { useRegistrationSource } from '../../registrationSource.ts';
 import { holdRegistration } from '../../pendingRegistration.ts';
+import { useShownAfter } from '../../shownAfter.ts';
 
 type Status =
   | { kind: 'ready' }
@@ -33,16 +40,37 @@ type FieldError = 'breached' | { message: string };
 type FieldErrors = Partial<Record<'name' | 'email' | 'password', FieldError>>;
 
 /** What Back from the email code brings back to the form; never the password. */
-export type Carried = { name?: string; email?: string };
+export type Carried = {
+  name?: string | undefined;
+  email?: string | undefined;
+  /** The sign-up held for its email code ran out, and the form says so (sc-29923). */
+  timedOut?: boolean;
+};
 
 export function Register() {
+  const { state } = useLocation();
+  if (inPreview() || state?.signupClosed === true) {
+    return (
+      <AuthPage bare end={<HaveAccount />}>
+        <SignupClosedContent pricing="/pricing" address={config().supportAddress} />
+      </AuthPage>
+    );
+  }
+
+  return <RegistrationForm />;
+}
+
+function RegistrationForm() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
   const [password, setPassword] = useState('');
   const [short, setShort] = useState(false);
   const passwordInput = useRef<HTMLInputElement>(null);
-  const carried = useLocation().state as Carried | null;
+  const location = useLocation();
+  const source = useRegistrationSource();
+  const carried = location.state as Carried | null;
+  const timedOut = carried?.timedOut === true;
 
   const busy = status.kind === 'submitting';
   const locked = status.kind === 'rateLimited';
@@ -70,6 +98,10 @@ export function Register() {
   };
 
   useEffect(() => {
+    if (timedOut) passwordInput.current?.focus();
+  }, [timedOut]);
+
+  useEffect(() => {
     if (liftsAt == null) return;
 
     const lift = window.setTimeout(
@@ -92,6 +124,12 @@ export function Register() {
     };
 
     setShort(false);
+    if (timedOut) {
+      navigate(location, {
+        replace: true,
+        state: { name: carried?.name, email: carried?.email } satisfies Carried,
+      });
+    }
     if (!checks.passes(values)) return;
 
     // The rule is stated before submit, so a short password is never sent.
@@ -106,9 +144,16 @@ export function Register() {
 
     try {
       // Every address gets this same answer, so where it goes next says nothing either.
-      holdRegistration(await api.register(values.email.trim(), values.name.trim(), password));
+      holdRegistration(
+        await api.register(values.email.trim(), values.name.trim(), password, source),
+      );
       navigate('/verify-email', { state: { name: values.name } satisfies Carried });
     } catch (error) {
+      if (isSignupClosed(error)) {
+        goToClosedSignup(navigate);
+        return;
+      }
+
       const refusal = refusalFrom(error);
       setStatus(refusal);
 
@@ -131,6 +176,8 @@ export function Register() {
             <p className="auth-notice-title">{t('register.failedTitle')}</p>
             {status.kind === 'failed' && <p>{t('register.failedBody')}</p>}
           </div>
+        ) : timedOut ? (
+          <TimedOut />
         ) : (
           <p>{t('register.intro')}</p>
         )}
@@ -154,7 +201,6 @@ export function Register() {
               autoComplete="name"
               autoCorrect="off"
               spellCheck={false}
-              maxLength={ACCOUNT_NAME_MAXIMUM}
               defaultValue={carried?.name}
               {...offField(busy)}
               aria-invalid={fields.name != null}
@@ -208,6 +254,8 @@ export function Register() {
           </div>
         </div>
 
+        <FormPrivacyLink />
+
         <button
           className="button button-primary"
           type="submit"
@@ -220,6 +268,18 @@ export function Register() {
 
       <ProviderSignIn pair />
     </AuthPage>
+  );
+}
+
+/** Said into a region already on the page, so a screen reader reads it while focus stays on Password. */
+function TimedOut() {
+  const { t } = useTranslation();
+  const said = useShownAfter(0);
+
+  return (
+    <div className="auth-notice" role="status">
+      {said && <p className="auth-notice-title">{t('register.timedOut')}</p>}
+    </div>
   );
 }
 

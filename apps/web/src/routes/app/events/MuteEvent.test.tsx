@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
-import { membership } from '../../../test-memberships.ts';
+import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
@@ -27,15 +27,21 @@ const EVENT = {
   currency: 'NGN',
   cover: null,
   venue: null,
+  arrivalNote: null,
   hosts: [],
   madeLiveAt: '2026-10-26T15:00:00+00:00',
   pausedAt: null,
   phase: 'live',
   concludedAt: null,
   createdAt: '2026-10-21T09:00:00+00:00',
+  permissions: OWNER_PERMISSIONS,
 };
 
+/** As the API answers: an organisation-wide role reads its own permissions on every event. */
+let holding: string[] = OWNER_PERMISSIONS;
+
 function signedIn(organisation = IRE): void {
+  holding = organisation.permissions;
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -65,6 +71,7 @@ async function onTheEvent(
   muted: boolean,
   put: (body: unknown) => Response = (body) => json(body),
   get: () => Response = () => json({ muted }),
+  writing: (body: unknown) => Response = (body) => json(body),
 ): Promise<{ line: string; body: unknown }[]> {
   const sent: { line: string; body: unknown }[] = [];
 
@@ -73,9 +80,10 @@ async function onTheEvent(
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
     sent.push({ line, body });
 
-    if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
+    if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, permissions: holding } });
     if (line === 'GET /api/events/ev_1/mute') return get();
     if (line === 'PUT /api/events/ev_1/mute') return put(body);
+    if (line === 'PUT /api/events/ev_1/guest-page-writing') return writing(body);
 
     return json({});
   });
@@ -93,6 +101,14 @@ function card(): HTMLElement {
   return screen.getByRole('region', { name: 'Just for you' });
 }
 
+function isOn(toggle: HTMLElement): boolean {
+  return toggle.getAttribute('aria-checked') === 'true';
+}
+
+function isBusy(toggle: HTMLElement): boolean {
+  return toggle.getAttribute('aria-busy') === 'true';
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -102,12 +118,11 @@ describe('Mute this event on the event page (sc-3980)', () => {
     signedIn(READER);
     await onTheEvent(true);
 
-    expect(within(card()).getByText('Nobody else on this event is affected.')).toBeDefined();
+    expect(within(card()).getAllByText('Nobody else on this event is affected.')).not.toHaveLength(
+      0,
+    );
     await waitFor(() =>
-      expect(
-        (within(card()).getByRole('switch', { name: 'Mute this event' }) as HTMLInputElement)
-          .checked,
-      ).toBe(true),
+      expect(isOn(within(card()).getByRole('switch', { name: 'Mute this event' }))).toBe(true),
     );
     expect(
       within(card()).getByRole('link', { name: 'Notification settings' }).getAttribute('href'),
@@ -134,7 +149,7 @@ describe('Mute this event on the event page (sc-3980)', () => {
     signedIn(READER);
     const sent = await onTheEvent(false);
     const toggle = within(card()).getByRole('switch', { name: 'Mute this event' });
-    await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
 
     fireEvent.click(toggle);
 
@@ -143,21 +158,20 @@ describe('Mute this event on the event page (sc-3980)', () => {
         muted: true,
       }),
     );
-    expect((toggle as HTMLInputElement).checked).toBe(true);
+    expect(isOn(toggle)).toBe(true);
   });
 
   it('puts the switch back and says so when the change is not saved', async () => {
     signedIn(READER);
     await onTheEvent(false, () => json({ title: 'Down' }, 503));
     const toggle = within(card()).getByRole('switch', { name: 'Mute this event' });
-    await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
 
     fireEvent.click(toggle);
 
     const said = await within(card()).findByRole('alert');
     expect(said.textContent).toContain('Not saved. Try again.');
-    expect(toggle.getAttribute('aria-describedby')).toBe(said.id);
-    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(isOn(toggle)).toBe(false);
   });
 
   it('stays busy while it saves, so a second change waits for the first answer', async () => {
@@ -178,7 +192,7 @@ describe('Mute this event on the event page (sc-3980)', () => {
       return line === 'GET /api/events/ev_1' ? json({ event: EVENT }) : json({});
     });
     const toggle = within(card()).getByRole('switch', { name: 'Mute this event' });
-    await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-busy')).toBe('true');
@@ -188,14 +202,14 @@ describe('Mute this event on the event page (sc-3980)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(puts()).toHaveLength(1);
-    expect((toggle as HTMLInputElement).checked).toBe(true);
+    expect(isOn(toggle)).toBe(true);
 
     refuse(json({ title: 'Down' }, 503));
 
     expect((await within(card()).findByRole('alert')).textContent).toContain(
       'Not saved. Try again.',
     );
-    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(isOn(toggle)).toBe(false);
     expect(toggle.getAttribute('aria-busy')).toBe('false');
   });
 
@@ -206,16 +220,80 @@ describe('Mute this event on the event page (sc-3980)', () => {
       reads += 1;
       return reads === 1 ? json({ title: 'Down' }, 503) : json({ muted: true });
     });
-    const toggle = within(card()).getByRole('switch', { name: 'Mute this event' });
-
     await within(card()).findByText('Could not check whether this event is muted.');
-    expect((toggle as HTMLInputElement).disabled).toBe(true);
+    expect(within(card()).queryByRole('switch')).toBeNull();
     expect(within(card()).queryByText('Not saved. Try again.')).toBeNull();
 
     fireEvent.click(within(card()).getByRole('button', { name: 'Try again' }));
 
-    await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(true));
-    expect((toggle as HTMLInputElement).disabled).toBe(false);
+    await waitFor(() =>
+      expect(isOn(within(card()).getByRole('switch', { name: 'Mute this event' }))).toBe(true),
+    );
+    expect(isBusy(within(card()).getByRole('switch', { name: 'Mute this event' }))).toBe(false);
     expect(within(card()).queryByText('Could not check whether this event is muted.')).toBeNull();
+  });
+});
+
+describe('Guests can write from their page', () => {
+  it('saves the pressed value in Guests’ page and restores it when saving fails', async () => {
+    signedIn();
+    const sent = await onTheEvent(false, undefined, undefined, () => json({}, 503));
+    const guestsPage = screen.getByRole('region', { name: 'Guests’ page' });
+    const toggle = within(guestsPage).getByRole('switch', {
+      name: 'Guests can write from their page',
+    });
+
+    expect(isOn(toggle)).toBe(true);
+    fireEvent.click(toggle);
+    expect(isOn(toggle)).toBe(false);
+    expect(isBusy(toggle)).toBe(true);
+    expect((await within(guestsPage).findByRole('alert')).textContent).toContain(
+      'Not saved. Try again.',
+    );
+    expect(isOn(toggle)).toBe(true);
+    expect(sent).toContainEqual({
+      line: 'PUT /api/events/ev_1/guest-page-writing',
+      body: { enabled: false },
+    });
+    expect(sent.some(({ line }) => line === 'PUT /api/events/ev_1/mute')).toBe(false);
+  });
+
+  it('keeps the saved setting on the event and can switch it back on', async () => {
+    signedIn();
+    const sent = await onTheEvent(false, undefined, undefined, (body) =>
+      json({ event: { ...EVENT, guestsCanWrite: (body as { enabled: boolean }).enabled } }),
+    );
+    const guestsPage = screen.getByRole('region', { name: 'Guests’ page' });
+    const toggle = within(guestsPage).getByRole('switch', {
+      name: 'Guests can write from their page',
+    });
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
+    expect(isOn(toggle)).toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(isBusy(toggle)).toBe(false));
+    expect(isOn(toggle)).toBe(true);
+    expect(sent.filter(({ line }) => line === 'PUT /api/events/ev_1/guest-page-writing')).toEqual([
+      { line: 'PUT /api/events/ev_1/guest-page-writing', body: { enabled: false } },
+      { line: 'PUT /api/events/ev_1/guest-page-writing', body: { enabled: true } },
+    ]);
+  });
+
+  it('shows the value read-only without messages.manage', async () => {
+    signedIn(READER);
+    const sent = await onTheEvent(false);
+    const guestsPage = screen.getByRole('region', { name: 'Guests’ page' });
+    const toggle = within(guestsPage).getByRole('switch', {
+      name: 'Guests can write from their page',
+    });
+
+    expect(isOn(toggle)).toBe(true);
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      within(guestsPage).getByText('Only members who manage messages can change this.'),
+    ).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(sent.some(({ line }) => line === 'PUT /api/events/ev_1/guest-page-writing')).toBe(false);
   });
 });

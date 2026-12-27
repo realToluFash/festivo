@@ -8,7 +8,6 @@ import {
   providerNames,
   refusalFromParams,
   ruleRefusal,
-  ruleValue,
   rulesNotices,
   saidOnWelcome,
   signInRoute,
@@ -42,11 +41,15 @@ function membership(overrides: Partial<Membership> = {}): Membership {
     timezone: 'Africa/Lagos',
     contactAddress: 'hello@ire.events',
     locale: 'en',
+    plan: 'free',
+    subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     role: { id: 'role_2', seededAs: 'administrator', name: null },
     permissions: ['events.read'],
     withheldUntilTwoFactor: [],
     readOnlyUntilLinked: false,
     withheldUntilLinked: [],
+    onAnEvent: [],
     twoFactorDue: null,
     signInRules: {
       providerOnly: false,
@@ -139,6 +142,12 @@ describe('why a rule sent somebody to sign-in (sc-69)', () => {
     expect(providerNames([])).toEqual(['Google', 'Apple']);
     expect(providerNames(['apple'])).toEqual(['Apple']);
   });
+
+  it('names Google first whatever order the API lists them in (sc-96668)', () => {
+    expect(providerNames(['apple', 'google'])).toEqual(['Google', 'Apple']);
+    expect(providerNames(['google', 'apple'])).toEqual(['Google', 'Apple']);
+    expect(providerNames(['google'])).toEqual(['Google']);
+  });
 });
 
 describe('what the rules ask of a member, on the home screen', () => {
@@ -174,28 +183,6 @@ describe('what the rules ask of a member, on the home screen', () => {
 
     expect(rulesNotices(held, null, false, 'due')).toEqual(['due', 'twoFactor']);
     expect(rulesNotices(held, null, false, 'overdue')).toEqual([]);
-  });
-
-  it('words each rule’s value, a count with its plural', () => {
-    const said: unknown[] = [];
-    const t = ((key: string, options?: unknown) => {
-      said.push(options == null ? key : [key, options]);
-      return key;
-    }) as unknown as Parameters<typeof ruleValue>[0];
-
-    ruleValue(t, 'providerOnly', true);
-    ruleValue(t, 'inactivityTimeoutDays', 7);
-    ruleValue(t, 'inactivityTimeoutDays', null);
-    ruleValue(t, 'administratorsNeedTwoFactor', false);
-    ruleValue(t, 'everyoneNeedsTwoFactor', true);
-
-    expect(said).toEqual([
-      'signInRules.valueProviderOnly',
-      ['signInRules.valueIdle', { count: 7 }],
-      'signInRules.valueNoLimit',
-      'signInRules.valueNoTwoFactor',
-      'signInRules.valueEveryone',
-    ]);
   });
 
   it('names another organisation’s shorter limit, and not this one’s own', () => {

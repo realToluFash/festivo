@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_LOCALE,
   LOCALE_CODES,
+  PLAN_NAMES,
   followNumberLocales,
   followPluralLocales,
   followValueStops,
@@ -34,7 +35,12 @@ import pt from './locales/pt.json';
 
 export const LANGUAGE_KEY = 'soirely:language';
 
-const RESOURCES = { en, es, fr, pt } as const;
+const RESOURCES = {
+  en: { ...en, plan: { ...en.plan, name: PLAN_NAMES.en } },
+  es: { ...es, plan: { ...es.plan, name: PLAN_NAMES.es } },
+  fr: { ...fr, plan: { ...fr.plan, name: PLAN_NAMES.fr } },
+  pt: { ...pt, plan: { ...pt.plan, name: PLAN_NAMES.pt } },
+} as const;
 
 export async function initI18n(): Promise<void> {
   await i18next.use(initReactI18next).init({
@@ -83,8 +89,16 @@ export function dateLocale(): string {
   return formattingLocale(currentLocale(), getLocales()[0]?.languageTag);
 }
 
+let prepare: (language: string) => Promise<void> = async () => {};
+
+/** What has to be there before a language is shown: the zone cities a line names in it (sc-120018). */
+export function prepareLanguagesWith(preparing: (language: string) => Promise<void>): void {
+  prepare = preparing;
+}
+
 /** Null clears the override and goes back to the device setting. */
 export async function setLanguage(locale: string | null): Promise<void> {
+  await prepare(locale ?? narrowLocale(getLocales()[0]?.languageTag ?? null));
   if (locale == null) {
     await AsyncStorage.removeItem(LANGUAGE_KEY);
     await i18next.changeLanguage(narrowLocale(getLocales()[0]?.languageTag ?? null));

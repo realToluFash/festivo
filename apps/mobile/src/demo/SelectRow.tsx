@@ -1,64 +1,93 @@
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { FocusEdge, useFocusEdge } from '../components/Field.tsx';
 import { RadioMark } from '../components/RadioMark.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Text } from '../components/Text.tsx';
+import { COUNTRY_FIELD } from '../components/listPickerField.ts';
+import { CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetBody } from '../steps/Lines.tsx';
+import { COUNTRIES, type Country } from './countries.ts';
 
-export interface Country {
-  flag: string;
-  dial: string;
-  name: string;
-}
-
-/** A short list for the demo; the build keeps today's searchable list of every country. */
-export const COUNTRIES: readonly Country[] = [
-  { flag: '🇬🇧', dial: '+44', name: 'United Kingdom' },
-  { flag: '🇳🇬', dial: '+234', name: 'Nigeria' },
-  { flag: '🇺🇸', dial: '+1', name: 'United States' },
-  { flag: '🇪🇸', dial: '+34', name: 'Spain' },
-  { flag: '🇫🇷', dial: '+33', name: 'France' },
-  { flag: '🇧🇷', dial: '+55', name: 'Brazil' },
-  { flag: '🇵🇹', dial: '+351', name: 'Portugal' },
-  { flag: '🇲🇽', dial: '+52', name: 'Mexico' },
-];
-
-/** The label inside, the value under it and a chevron: a field that opens a list. */
+/** A field that opens a list: the value and a chevron, with the label inside unless a Field above draws it. */
 export function SelectRow({
   label,
   country,
   onChange,
   compact = false,
+  withCallingCode = false,
+  labelled = false,
+  wrong = false,
+  pickerRef,
+  line = null,
   testID,
 }: {
   label: string;
-  country: Country;
+  /** Null until one is chosen: the label alone, as an empty field shows it. */
+  country: Country | null;
   onChange: (country: Country) => void;
   /** The calling code alone, "🇬🇧 +44", beside a number. */
   compact?: boolean;
+  /** For a phone: "+44 United Kingdom", as the app's mobile field shows it (sc-62). */
+  withCallingCode?: boolean;
+  /** A Field above it draws the label, as the app's pickers sit, so the box holds the value alone. */
+  labelled?: boolean;
+  /** A line about it shows under it: a refused text field's red edge, 2pt with focus (sc-30447). */
+  wrong?: boolean;
+  /** Where a refusal naming it sends the screen reader. */
+  pickerRef?: RefObject<ViewInstance | null>;
+  /** The line under it, which a screen reader reads with it when the line itself is hidden. */
+  line?: string | null;
   testID: string;
 }) {
-  const opener = useRef<ViewInstance>(null);
+  const own = useRef<ViewInstance>(null);
+  const opener = pickerRef ?? own;
   const [open, setOpen] = useState(false);
+  const { focused, edging } = useFocusEdge();
 
   return (
     <>
       <Pressable
         ref={opener}
-        style={[styles.row, compact && styles.compact]}
+        style={[
+          styles.row,
+          compact && styles.compact,
+          labelled && styles.labelled,
+          wrong && styles.wrong,
+        ]}
         onPress={() => setOpen(true)}
+        {...edging}
         accessibilityRole="button"
         accessibilityLabel={
-          compact ? `${label}, ${country.name}, ${country.dial}` : `${label}, ${country.name}`
+          country == null
+            ? label
+            : compact
+              ? `${label}, ${country.name}, ${country.dial}`
+              : `${label}, ${named(country, withCallingCode)}`
         }
+        accessibilityHint={line ?? undefined}
+        aria-invalid={wrong}
         testID={testID}
       >
-        {compact ? (
-          <Text size={17} weight="semibold" accessible={false}>
+        {country == null ? (
+          <Text
+            size={CONTROL_TEXT_SIZE}
+            weight="medium"
+            style={[styles.label, !compact && styles.grow]}
+            accessible={false}
+          >
+            {label}
+          </Text>
+        ) : compact ? (
+          <Text size={CONTROL_TEXT_SIZE} accessible={false}>
             {`${country.flag} ${country.dial}`}
+          </Text>
+        ) : labelled ? (
+          <Text size={CONTROL_TEXT_SIZE} style={styles.grow} accessible={false}>
+            {named(country, withCallingCode)}
           </Text>
         ) : (
           <View style={styles.words}>
@@ -70,12 +99,13 @@ export function SelectRow({
             >
               {label}
             </Text>
-            <Text size={17} accessible={false}>
-              {country.name}
+            <Text size={CONTROL_TEXT_SIZE} accessible={false}>
+              {named(country, withCallingCode)}
             </Text>
           </View>
         )}
         <Chevron />
+        {wrong && focused && <FocusEdge wrong />}
       </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)} opener={opener} testID={`${testID}.sheet`}>
         <SheetBody>
@@ -92,19 +122,17 @@ export function SelectRow({
                   setOpen(false);
                 }}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: choice.name === country.name }}
-                accessibilityLabel={compact ? `${choice.name}, ${choice.dial}` : choice.name}
+                accessibilityState={{ checked: choice.name === country?.name }}
+                accessibilityLabel={
+                  compact ? `${choice.name}, ${choice.dial}` : named(choice, withCallingCode)
+                }
                 testID={`${testID}.${choice.dial}`}
               >
-                <RadioMark on={choice.name === country.name} />
-                <Text
-                  size={tokens.typeBodyGuest.size}
-                  style={styles.choiceWords}
-                  accessible={false}
-                >
+                <RadioMark on={choice.name === country?.name} />
+                <Text size={CONTROL_TEXT_SIZE} style={styles.choiceWords} accessible={false}>
                   {compact
                     ? `${choice.flag}  ${choice.name}  ${choice.dial}`
-                    : `${choice.flag}  ${choice.name}`}
+                    : `${choice.flag}  ${named(choice, withCallingCode)}`}
                 </Text>
               </Pressable>
             ))}
@@ -115,6 +143,10 @@ export function SelectRow({
   );
 }
 
+function named(country: Country, withCallingCode: boolean): string {
+  return withCallingCode ? `${country.dial} ${country.name}` : country.name;
+}
+
 function Chevron() {
   return (
     <Svg
@@ -123,7 +155,7 @@ function Chevron() {
       viewBox="0 0 24 24"
       fill="none"
       stroke={tokens.colorInkSecondary}
-      strokeWidth={2.4}
+      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -145,6 +177,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   compact: { paddingHorizontal: tokens.spaceLg },
+  labelled: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    paddingVertical: tokens.spaceSm,
+    paddingHorizontal: COUNTRY_FIELD.paddingHorizontal,
+  },
+  wrong: { borderColor: tokens.colorBroken },
+  grow: { flex: 1 },
   words: { flex: 1, gap: 1, paddingVertical: tokens.spaceSm },
   label: { color: tokens.colorInkSecondary },
   list: { marginTop: tokens.spaceLg, maxHeight: 420 },

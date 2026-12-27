@@ -1,0 +1,6 @@
+# sc-160678: sc160678-states in landscape; L is land; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: sc160678-states.yaml
+- setOrientation: PORTRAIT

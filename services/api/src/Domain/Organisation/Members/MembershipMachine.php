@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Members;
 
 use App\Audit\Auditor;
+use App\Domain\Enquiry\Consultation\ConsultationEditor;
+use App\Domain\Enquiry\EnquiryEditor;
 use App\Domain\Organisation\DomainJoining\JoinOfferFinder;
 use App\Domain\Organisation\DomainJoining\RemovalClock;
+use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Entity\Membership;
 use App\Entity\MembershipTransition;
 use App\Entity\Organisation;
@@ -19,6 +22,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\Suspension;
 use App\Http\Exception\ApiException;
+use App\Repository\EnquiryRepository;
 use App\Repository\EventPersonRepository;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
@@ -38,12 +42,19 @@ final readonly class MembershipMachine
         private RemovalClock $removalClock,
         private EventPersonRepository $eventPersonRepository,
         private Auditor $auditor,
+        private ManagedAccounts $managedAccounts,
+        private EnquiryRepository $enquiryRepository,
+        private EnquiryEditor $enquiryEditor,
+        private ConsultationEditor $consultationEditor,
     ) {
     }
 
     /** A new row, or the account's old one when it left or was removed: one per account and organisation. */
     public function join(Organisation $organisation, User $user, Role $role, MembershipStatus $entry, MembershipChannel $channel, ?User $actor): Membership
     {
+        // Every way in goes through here, so none is left open to a managed account (sc-563); each path also refuses first, outside its transaction, so the refusal's record stays.
+        $this->managedAccounts->refuseUnlessHome($user, $organisation, $channel->value);
+
         $existing = $this->membershipRepository->findOneBy(['organisation' => $organisation, 'user' => $user]);
 
         if (null === $existing) {
@@ -96,7 +107,7 @@ final readonly class MembershipMachine
 
         // A suspension keeps the roles on events, for a restore to bring back; leaving or removal ends them (sc-29912).
         if (MembershipStatus::LeftOrRemoved === $to) {
-            foreach ($this->eventPersonRepository->findFor($membership) as $person) {
+            foreach ($this->eventPersonRepository->findToEnd($membership) as $person) {
                 $this->auditor->record('event_person.removed', 'EventPerson', $person->getId(), null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName(), [
                     'eventId' => [null, $person->getEvent()->getId()->toRfc4122()],
                     'membershipId' => [null, $membership->getId()->toRfc4122()],
@@ -105,6 +116,14 @@ final readonly class MembershipMachine
                 ]);
                 $this->entityManager->remove($person);
             }
+
+            // Their enquiries are assigned to nobody, and show Not assigned to an Owner or an Admin (sc-31226).
+            foreach ($this->enquiryRepository->findAssignedTo($membership) as $enquiry) {
+                $this->enquiryEditor->unassign($enquiry, $membership, null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName());
+            }
+
+            // The consultations they led are led by nobody, and remind nobody until someone is given them (sc-31228).
+            $this->consultationEditor->unlead($membership, null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName());
         }
 
         $this->record($membership, $from, $to, $channel, $actor, $now);

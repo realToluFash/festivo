@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -24,9 +25,6 @@ class PendingRegistration
 
     public const int LIFETIME_HOURS = 24;
 
-    /** The "you already have an account" email, at most this often per address. */
-    public const int ALREADY_REGISTERED_EMAIL_MINUTES = 60;
-
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -37,7 +35,7 @@ class PendingRegistration
     #[ORM\Column(type: Types::STRING, length: 180)]
     private string $email;
 
-    #[ORM\Column(type: Types::STRING, length: 255)]
+    #[ORM\Column(type: Types::STRING, length: 720)]
     private string $name;
 
     /** Null for a taken address: nothing is ever created from it. */
@@ -62,11 +60,11 @@ class PendingRegistration
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $codeSentAt;
 
-    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $alreadyRegisteredEmailedAt = null;
-
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $expiresAt;
+
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private readonly ?RegistrationSource $registrationSource;
 
     public function __construct(
         string $handleHash,
@@ -77,8 +75,10 @@ class PendingRegistration
         ?string $locale,
         bool $forTakenAddress,
         DateTimeImmutable $now,
+        ?RegistrationSource $registrationSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->registrationSource = $registrationSource;
         $this->handleHash = $handleHash;
         $this->email = $email;
         $this->name = $name;
@@ -98,6 +98,11 @@ class PendingRegistration
         $this->codeExpiresAt = $now->modify('+' . VerificationChallenge::LIFETIME_MINUTES . ' minutes');
         $this->attempts = 0;
         $this->codeSentAt = $now;
+    }
+
+    public function getRegistrationSource(): ?RegistrationSource
+    {
+        return $this->registrationSource;
     }
 
     public function getId(): Uuid
@@ -158,10 +163,5 @@ class PendingRegistration
     public function secondsUntilResendAt(DateTimeImmutable $now): int
     {
         return Math\maxva(0, $this->codeSentAt->getTimestamp() + VerificationChallenge::RESEND_COOLDOWN_SECONDS - $now->getTimestamp());
-    }
-
-    public function alreadyRegisteredEmailed(DateTimeImmutable $now): void
-    {
-        $this->alreadyRegisteredEmailedAt = $now;
     }
 }

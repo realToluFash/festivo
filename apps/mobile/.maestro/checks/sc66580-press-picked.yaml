@@ -1,0 +1,27 @@
+# sc-66580: pick PLACE in the night's picker, then one press. Takes EV, PLACE, ACTION, ITEM, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night
+- extendedWaitUntil:
+    visible: { id: 'night\.picker' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: 'night\.picker' }
+- waitForAnimationToEnd
+- assertVisible: '.*${PLACE}.*'
+- takeScreenshot: ${SHOT}-picker
+- tapOn: '.*${PLACE}.*'
+- extendedWaitUntil:
+    visible: { id: 'night\.${ACTION}\.${ITEM}' }
+    timeout: 15000
+- tapOn: { id: 'night\.${ACTION}\.${ITEM}' }
+- extendedWaitUntil:
+    notVisible: { id: 'night\.${ACTION}\.${ITEM}' }
+    timeout: 15000
+- takeScreenshot: ${SHOT}
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- extendedWaitUntil:
+    visible: '.*Foyer.*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-center
+- swipe: { start: '50%,99%', end: '50%,30%', duration: 400 }

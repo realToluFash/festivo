@@ -1,147 +1,120 @@
-import type { NotificationCategory } from '@soirely/api-client';
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Alert, Platform } from 'react-native';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 
-import { useReadOut } from '../../components/ReadOut.tsx';
-import { type Channel, readSettings, saveSetting } from '../../kit/notificationSettings.ts';
-import { useShell } from './Frame.tsx';
-import { NotificationsCard } from './NotificationsCard.tsx';
+import { NotificationsBody } from '../../components/NotificationsPage.tsx';
+import { DemoOnly } from '../../steps/Lines.tsx';
+import { CARD_WORDS, CW, type CardLanguage, cardLanguage } from '../night/lockCard.ts';
 import {
-  cardCounts,
-  cardSays,
   firstPage,
-  NOT_SAVED,
-  NOTIFICATIONS_TITLE,
-  type NotificationsPage,
   type NotificationsState,
   notificationsStateOf,
-  rowToggled,
   sampleClient,
-  saveAnswered,
-  switchSaving,
-  WORDS,
 } from './NotificationsModel.ts';
-import { KindsSection } from './NotificationsRows.tsx';
-import { FailedBlock, LoadingBlock, SummaryPage } from './Summary.tsx';
+import {
+  type AlertAnswer,
+  alertAnswered,
+  bellOffers,
+  type PushHere,
+  pushHereAt,
+  SYSTEM_ALERT,
+  turnOnPressed,
+} from './NotAskedModel.ts';
+import { SummaryPage } from './SummaryPage.tsx';
 
 /** Settings › Notification settings in B, summary first, on sample settings that never leave the device. */
 export function NotificationsSection() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+  const { state, lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
   const shown = notificationsStateOf(state);
 
-  return <NotificationsScreen key={shown ?? 'atRest'} state={shown} />;
+  return (
+    <NotificationsScreen key={`${shown ?? 'atRest'}|${lang ?? ''}`} state={shown} lang={lang} />
+  );
 }
 
-function NotificationsScreen({ state }: { state: NotificationsState | null }) {
-  const shell = useShell();
+function NotificationsScreen({
+  state,
+  lang,
+}: {
+  state: NotificationsState | null;
+  lang: string | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const proposed = useMemo(() => {
+    const words = i18n.cloneInstance({
+      forkResourceStore: true,
+      initAsync: false,
+      ...(lang == null ? {} : { lng: cardLanguage(lang) }),
+    });
+
+    for (const one of Object.keys(CARD_WORDS) as CardLanguage[])
+      words.addResource(
+        one,
+        'translation',
+        'notificationSettings.note.event_day',
+        CARD_WORDS[one].eventDayNote,
+      );
+
+    return words;
+  }, [i18n, lang]);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
-  const blocked = useSampleBlocked(state === 'pushBlocked');
+  const [here, setHere] = useState(() =>
+    pushHereAt(
+      state === 'pushNotAsked' ? 'notAsked' : state === 'pushBlocked' ? 'blocked' : 'allowed',
+    ),
+  );
   const [client] = useState(() => sampleClient(state));
-  const [page, setPage] = useState(() => firstPage(state));
-  const [attempt, setAttempt] = useState(state === 'loading' ? 1 : 0);
-  const mounted = useRef(true);
-  const { grid } = page;
-  const landscape = shell.layout === 'landscape';
-
-  useEffect(() => {
-    mounted.current = true;
-
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (attempt === 0) return;
-    let current = true;
-    void readSettings(client).then((apply) => {
-      if (current) setPage((now) => ({ ...now, grid: apply(now.grid) }));
-    });
-
-    return () => {
-      current = false;
-    };
-  }, [attempt, client]);
-
-  useReadOut(spoken(page), {
-    answer: page.answers,
-    interrupts: unsavedNow(page),
-    quietAtMount: true,
-  });
-
-  const change = (category: NotificationCategory, channel: Channel, on: boolean): void => {
-    const own = { category, channel };
-    setPage((now) => switchSaving(now, own, on));
-    void saveSetting(client, category, channel, on).then((apply) => {
-      if (mounted.current) setPage((now) => saveAnswered(now, apply, own));
-    });
-  };
+  const [start] = useState(() => firstPage(state));
+  const [loaded, setLoaded] = useState(start.grid.status === 'loaded');
 
   return (
-    <SummaryPage title={NOTIFICATIONS_TITLE}>
-      {grid.status === 'loading' && (
-        <LoadingBlock words={WORDS.loading} height={landscape ? 156 : 200} icons />
-      )}
-      {grid.status === 'failed' && (
-        <FailedBlock
-          title={WORDS.notLoaded}
-          line={WORDS.notLoadedLine}
-          onRetry={() => {
-            setPage((now) => ({ ...now, grid: { status: 'loading' } }));
-            setAttempt((tries) => tries + 1);
+    <SummaryPage title={t('notificationSettings.title')} showsRefreshing={loaded}>
+      <I18nextProvider i18n={proposed}>
+        <NotificationsBody
+          client={client}
+          start={start}
+          device={here.device}
+          onTurnOn={() => {
+            setHere(turnOnPressed);
+            askLikeTheSystem((answer) => setHere(alertAnswered(answer)));
           }}
-          testID="notifications.tryAgain"
+          locale={locale}
+          onLoaded={setLoaded}
         />
-      )}
-      {grid.status === 'loaded' && (
-        <>
-          <NotificationsCard
-            says={cardSays(grid.settings)}
-            counts={cardCounts(grid.settings)}
-            blocked={blocked}
-            wide={shell.layout === 'portrait'}
-            onSettings={() => void Linking.openSettings()}
-          />
-          <KindsSection
-            page={page}
-            settings={grid.settings}
-            blocked={blocked}
-            locale={locale}
-            onToggle={(category) => setPage((now) => rowToggled(now, category))}
-            onSwitch={change}
-          />
-        </>
-      )}
+      </I18nextProvider>
+      <DemoOnly title={state === 'pushNotAsked' ? notAskedNote(here) : EVENT_DAY_NOTE}>
+        {null}
+      </DemoOnly>
     </SummaryPage>
   );
 }
 
-function unsavedNow({ grid }: NotificationsPage): boolean {
-  return grid.status === 'loaded' && grid.unsaved != null;
+const EVENT_DAY_NOTE = `Event day’s description is sc-66580’s, in ${CW.settled}, naming the run-of-show notification; ?lang=fr shows it in French, whole on an iPhone SE. With Event day’s push off, no card comes, the pressing device’s own included.`;
+
+/** sc-113227: what the demo cannot show, the device's own alert and the bell, said in words. */
+function notAskedNote(here: PushHere): string {
+  const bell = bellOffers(here)
+    ? 'Until Turn on push is pressed, the bell still offers Turn on push?; once it is pressed, the bell offers it no more, whatever the alert’s outcome.'
+    : 'The bell no longer offers Turn on push?: pressing Turn on push answered it, whatever the alert’s outcome.';
+  const after =
+    here.device === 'notAsked'
+      ? 'Turn on push shows a stand-in for the system’s alert: Allow takes the line and step away, Don’t Allow leaves the push-off line and Open device settings.'
+      : here.device === 'allowed'
+        ? 'Allowed: the device registers for push as from the bell, and the card has no line and no step.'
+        : 'Not allowed: the card is the blocked one, unchanged.';
+
+  return `Push not yet asked on this device (sc-113227); ?lang=fr is the longest. ${after} ${bell} The Push switches stay editable throughout.`;
 }
 
-/** Saved. as each save answers, or the failed switch's line as an alert; Saving… is silent. */
-function spoken({ grid }: NotificationsPage): string | null {
-  if (grid.status !== 'loaded') return null;
-  if (grid.unsaved != null) return NOT_SAVED[grid.unsaved.channel];
+/** The system's notifications alert, drawn by the system itself; the demo asks nothing of the device. */
+function askLikeTheSystem(onAnswer: (answer: AlertAnswer) => void): void {
+  const words = Platform.OS === 'android' ? SYSTEM_ALERT.android : SYSTEM_ALERT.ios;
 
-  return grid.saved ? WORDS.savedOut : null;
-}
-
-/** The demo's stand-in for followPushBlocked, which would register for push: the sample's answer, asked again on return. */
-function useSampleBlocked(sample: boolean): boolean {
-  const [blocked, setBlocked] = useState(sample);
-
-  useEffect(() => {
-    const back = AppState.addEventListener('change', (now) => {
-      if (now === 'active') setBlocked(sample);
-    });
-
-    return () => back.remove();
-  }, [sample]);
-
-  return blocked;
+  Alert.alert(words.title, words.message || undefined, [
+    { text: words.deny, style: 'cancel', onPress: () => onAnswer('deny') },
+    { text: words.allow, onPress: () => onAnswer('allow') },
+  ]);
 }

@@ -6,6 +6,7 @@ namespace App\Domain\Organisation\OwnerClaims;
 
 use App\Audit\Auditor;
 use App\Domain\Organisation\DomainJoining\JoinOfferFinder;
+use App\Domain\Organisation\EmailDomains\ProvedDomains;
 use App\Domain\Organisation\Interfaces\TxtRecordLookupInterface;
 use App\Domain\Organisation\Members\MemberActions;
 use App\Domain\Organisation\Roles\RoleAssignment;
@@ -21,7 +22,6 @@ use App\Enum\MembershipStatus;
 use App\Enum\OwnerClaimMoment;
 use App\Enum\OwnerClaimOutcome;
 use App\Enum\SeededRole;
-use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Repository\MembershipRepository;
 use App\Repository\OrganisationDomainRepository;
@@ -36,7 +36,6 @@ use Psl\SecureRandom;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** An organisation whose only Owner is suspended gets one back (sc-6640): fresh DNS proof, then 72 hours anyone may stop. */
@@ -50,6 +49,8 @@ final readonly class OwnerClaimHandler
     public const string LAPSED = 'owner_claim.lapsed';
     public const string PASSED = 'owner_claim.passed';
     public const string ENDED = 'owner_claim.ended';
+    /** Support's row for a claim refused because another organisation proved the domain, which no organisation's log shows (sc-138902). */
+    public const string REFUSED_MANAGED = 'support.owner_claim_managed';
 
     public const string TOLD_AS_ADMINISTRATOR = 'administrator';
     public const string TOLD_AS_OWNER = 'owner';
@@ -69,8 +70,7 @@ final readonly class OwnerClaimHandler
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        private AfterResponse $afterResponse,
-        private RequestStack $requestStack,
+        private ProvedDomains $provedDomains,
     ) {
     }
 
@@ -113,7 +113,7 @@ final readonly class OwnerClaimHandler
             return $own;
         }
 
-        $proved = Vec\filter($listings, static fn (OrganisationDomain $listing): bool => null !== $listing->getProvedAt());
+        $proved = Vec\filter($listings, fn (OrganisationDomain $listing): bool => $this->provedDomains->isProvedBy($listing->getDomain(), $organisation));
 
         return (Iter\first($proved) ?? Iter\first($listings))?->getDomain();
     }
@@ -122,10 +122,19 @@ final readonly class OwnerClaimHandler
     {
         $this->settleDue($organisation);
 
-        return $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim {
+        // The managed refusal is returned, not thrown, so its row commits with the transaction.
+        $started = $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim|ApiException {
             $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->mayClaim($organisation, $by);
             $domain = $this->claimableDomain($organisation, $by);
+
+            if ($this->provedDomains->isProvedElsewhere($domain, $organisation)) {
+                $this->auditor->record(self::REFUSED_MANAGED, 'Organisation', $organisation->getId(), Actor::User, $by->getId(), $by->getName(), ['domain' => [null, $domain]]);
+                $this->entityManager->flush();
+
+                return new ApiException(ErrorCode::OwnerClaimManaged, $this->translator->trans('owner_claims.managed', ['{domain}' => $domain]));
+            }
+
             $now = $this->clock->now();
             $claim = new OwnerClaim($organisation, $by, $domain, self::VALUE_PREFIX . SecureRandom\string(32, self::VALUE_ALPHABET), $now);
             $claim->setCheckedAt($now);
@@ -135,6 +144,12 @@ final readonly class OwnerClaimHandler
 
             return $claim;
         });
+
+        if ($started instanceof ApiException) {
+            throw $started;
+        }
+
+        return $started;
     }
 
     public function check(Organisation $organisation, User $by): OwnerClaim
@@ -143,7 +158,7 @@ final readonly class OwnerClaimHandler
         [$claim, $foundNow] = $this->entityManager->wrapInTransaction(function () use ($organisation, $by): array {
             $claim = $this->lockedOpen($organisation);
 
-            if (null === $claim || !$claim->getClaimant()->getId()->equals($by->getId())) {
+            if (null === $claim || true !== $claim->getClaimant()?->getId()->equals($by->getId())) {
                 throw new ApiException(ErrorCode::OwnerClaimEnded, $this->translator->trans('owner_claims.ended'));
             }
 
@@ -157,12 +172,12 @@ final readonly class OwnerClaimHandler
 
             $this->entityManager->flush();
 
+            if ($foundNow) {
+                $this->ownerClaimMailer->sendStarted($claim);
+            }
+
             return [$claim, $foundNow];
         });
-
-        if ($foundNow) {
-            $this->mail(fn () => $this->ownerClaimMailer->sendStarted($claim));
-        }
 
         return $claim;
     }
@@ -177,24 +192,21 @@ final readonly class OwnerClaimHandler
                 : ApiException::notFound('access.not_found');
         }
 
-        if (true === $this->ownerClaimRepository->findOpenIn($organisation)?->getClaimant()->getId()->equals($by->getId())) {
+        if (true === $this->ownerClaimRepository->findOpenIn($organisation)?->getClaimant()?->getId()->equals($by->getId())) {
             throw new ApiException(ErrorCode::OwnerClaimOwn, $this->translator->trans('owner_claims.own'));
         }
 
-        $claim = $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim {
+        return $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim {
             $claim = $this->lockedOpen($organisation)
                 ?? throw new ApiException(ErrorCode::OwnerClaimEnded, $this->translator->trans('owner_claims.nothing_to_stop'));
             $claim->setOutcome(OwnerClaimOutcome::Stopped, $this->clock->now());
             $claim->setStoppedBy($by);
             $this->record(self::STOPPED, $claim, $by, ['outcome' => [null, OwnerClaimOutcome::Stopped->value]]);
             $this->entityManager->flush();
+            $this->ownerClaimMailer->sendStopped($claim, $by);
 
             return $claim;
         });
-
-        $this->mail(fn () => $this->ownerClaimMailer->sendStopped($claim, $by));
-
-        return $claim;
     }
 
     /** The claimant changing their mind (sc-8204): nobody objected, so unlike a stop it leaves the way open. */
@@ -210,7 +222,7 @@ final readonly class OwnerClaimHandler
                 return new ApiException(ErrorCode::OwnerClaimEnded, $this->translator->trans('owner_claims.ended'));
             }
 
-            if (!$claim->getClaimant()->getId()->equals($by->getId())) {
+            if (true !== $claim->getClaimant()?->getId()->equals($by->getId())) {
                 return new ApiException(ErrorCode::Forbidden, $this->translator->trans('owner_claims.not_claimant'));
             }
 
@@ -218,15 +230,15 @@ final readonly class OwnerClaimHandler
             $this->record(self::WITHDRAWN, $claim, $by, ['outcome' => [null, OwnerClaimOutcome::Withdrawn->value]]);
             $this->entityManager->flush();
 
+            if (null !== $claim->getFoundAt()) {
+                $this->ownerClaimMailer->sendWithdrawn($claim);
+            }
+
             return $claim;
         });
 
         if ($claim instanceof ApiException) {
             throw $claim;
-        }
-
-        if (null !== $claim->getFoundAt()) {
-            $this->mail(fn () => $this->ownerClaimMailer->sendWithdrawn($claim));
         }
 
         return $claim;
@@ -253,15 +265,15 @@ final readonly class OwnerClaimHandler
                 $moment = $claim->isOpen() ? $this->settle($claim) : null;
                 $this->entityManager->flush();
 
+                match ($moment) {
+                    OwnerClaimMoment::Found => $this->ownerClaimMailer->sendStarted($claim),
+                    OwnerClaimMoment::Passed => $this->ownerClaimMailer->sendGranted($claim),
+                    OwnerClaimMoment::Lapsed => $this->ownerClaimMailer->sendLapsed($claim),
+                    OwnerClaimMoment::Ended, null => null,
+                };
+
                 return $moment;
             });
-
-            match ($moment) {
-                OwnerClaimMoment::Found => $this->mail(fn () => $this->ownerClaimMailer->sendStarted($claim)),
-                OwnerClaimMoment::Passed => $this->mail(fn () => $this->ownerClaimMailer->sendGranted($claim)),
-                OwnerClaimMoment::Lapsed => $this->mail(fn () => $this->ownerClaimMailer->sendLapsed($claim)),
-                OwnerClaimMoment::Ended, null => null,
-            };
             $moved += null === $moment ? 0 : 1;
         }
 
@@ -288,7 +300,8 @@ final readonly class OwnerClaimHandler
                 return $this->lapse($claim, OwnerClaimOutcome::RecordRemoved, $passesAt);
             }
 
-            $membership = $this->administratorMembership($claim->getClaimant(), $organisation);
+            $claimant = $claim->getClaimant();
+            $membership = null === $claimant ? null : $this->administratorMembership($claimant, $organisation);
 
             if (null === $membership) {
                 return $this->lapse($claim, OwnerClaimOutcome::ClaimantGone, $passesAt);
@@ -361,15 +374,6 @@ final readonly class OwnerClaimHandler
             throw new ApiException(ErrorCode::OwnerClaimAddress, $this->translator->trans('owner_claims.address', ['{domain}' => $domain]));
         }
 
-        $managedElsewhere = Iter\any(
-            $this->organisationDomainRepository->findListings($domain),
-            static fn (OrganisationDomain $listing): bool => null !== $listing->getProvedAt() && !$listing->getOrganisation()->getId()->equals($organisation->getId()),
-        );
-
-        if ($managedElsewhere) {
-            throw new ApiException(ErrorCode::OwnerClaimManaged, $this->translator->trans('owner_claims.managed', ['{domain}' => $domain]));
-        }
-
         return $domain;
     }
 
@@ -423,7 +427,7 @@ final readonly class OwnerClaimHandler
             'roleId' => [$before->getId()->toRfc4122(), $owner->getId()->toRfc4122()],
         ]);
         $this->record(self::PASSED, $claim, null, [
-            'claimant' => [null, $claim->getClaimant()->getId()->toRfc4122()],
+            'claimant' => [null, $claim->getClaimant()?->getId()->toRfc4122()],
             'domain' => [null, $claim->getDomain()],
             'record' => [null, $claim->getRecordValue()],
         ]);
@@ -451,17 +455,5 @@ final readonly class OwnerClaimHandler
     private function record(string $action, OwnerClaim $claim, ?User $by, array $changes): void
     {
         $this->auditor->record($action, self::SUBJECT, $claim->getId(), null === $by ? Actor::System : Actor::User, $by?->getId(), $by?->getName(), $changes);
-    }
-
-    /** After the response in a request; at once from the console, where no response ever ends. */
-    private function mail(callable $send): void
-    {
-        if (null === $this->requestStack->getCurrentRequest()) {
-            $send();
-
-            return;
-        }
-
-        $this->afterResponse->defer($send);
     }
 }

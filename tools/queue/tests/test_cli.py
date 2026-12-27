@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from soirely_queue import cli, ledger, permissions, shared, store
+from soirely_queue import cli, github, ledger, permissions, shared, store
 
 from .fakes import FakeRefs
 
@@ -49,6 +49,111 @@ class States(unittest.TestCase):
             "x: x is not a story: write sc-<n>",
             "sc-3 [To Do] Billing · s3",
         ])
+
+
+class History(unittest.TestCase):
+    def test_each_move_names_who_made_it_and_what_brought_it(self):
+        entries = [
+            {"changed_at": "2026-11-12T12:36:00Z", "member_id": "m-1",
+             "actions": [{"changes": {"workflow_state_id": {"old": 1, "new": 2}}}]},
+            {"changed_at": "2026-11-12T13:44:00Z", "actor_name": "GitHub",
+             "references": [{"entity_type": "pull-request", "id": 9, "number": 2000}],
+             "actions": [{"changes": {"workflow_state_id": {"old": 1, "new": 2}}},
+                         {"entity_type": "pull-request", "id": 9, "number": 2000}]},
+            {"changed_at": "2026-11-12T13:52:00Z", "automation_id": "a-1",
+             "actions": [{"changes": {"workflow_state_id": {"old": 2, "new": 1}}}]},
+            {"changed_at": "2026-11-12T14:00:00Z",
+             "actions": [{"changes": {"workflow_state_id": {"old": 2, "new": 1}}}]},
+            {"changed_at": "2026-11-12T14:10:00Z", "actor_name": "GitHub",
+             "references": [{"entity_type": "branch", "id": 7,
+                             "name": "sc-42420-sq-history"}],
+             "actions": [{"changes": {"workflow_state_id": {"old": 1, "new": 2}}}]},
+            {"changed_at": "2026-11-12T14:20:00Z", "actor_name": "Shortcut",
+             "automation_id": "a-2",
+             "references": [{"entity_type": "commit", "id": 12345, "hash": "abc123"}],
+             "actions": [{"changes": {"workflow_state_id": {"old": 2, "new": 1}}}]},
+        ]
+        out = io.StringIO()
+        with redirect_stdout(out), \
+                mock.patch("soirely_queue.cli.Shortcut") as shortcut, \
+                mock.patch("soirely_queue.store.get_meta",
+                           return_value={"1": "Needs Design", "2": "Ready For Dev"}):
+            shortcut.return_value.history.return_value = entries
+            cli.cmd_history(mock.Mock(), mock.Mock(story="sc-4026", limit=10))
+        self.assertEqual(out.getvalue().splitlines(), [
+            "2026-11-12 12:36 Needs Design → Ready For Dev · by m-1",
+            "2026-11-12 13:44 Needs Design → Ready For Dev · by GitHub · PR #2000",
+            "2026-11-12 13:52 Ready For Dev → Needs Design · by an automation",
+            "2026-11-12 14:00 Ready For Dev → Needs Design",
+            "2026-11-12 14:10 Needs Design → Ready For Dev · by GitHub · branch sc-42420-sq-history",
+            "2026-11-12 14:20 Ready For Dev → Needs Design · by Shortcut (automation) · commit abc123",
+        ])
+
+
+class Attachments(unittest.TestCase):
+    FILES = [
+        {"id": 11, "name": "post-6.zip", "size": 2048, "created_at": "2026-12-20T13:08:00Z",
+         "url": "https://media.app.shortcut.com/f/11"},
+        {"id": 12, "name": "review.md", "size": 300, "created_at": "2026-12-20T13:17:00Z",
+         "url": "https://media.app.shortcut.com/f/12"},
+        {"id": 13, "name": "../review.md", "size": 5, "created_at": "2026-12-20T13:31:00Z",
+         "url": "https://media.app.shortcut.com/f/13"},
+    ]
+
+    def run_command(self, **args):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut:
+            shortcut.return_value.story.return_value = {"files": self.FILES}
+            shortcut.return_value.download.side_effect = lambda url: url.encode()
+            cli.cmd_attachments(mock.Mock(), mock.Mock(**{"story": "sc-197128", "get": None,
+                                                          "to": None, **args}))
+        return out.getvalue().splitlines(), shortcut.return_value.download
+
+    def test_the_list_is_one_line_per_file_and_downloads_nothing(self):
+        lines, download = self.run_command()
+        self.assertEqual(lines, ["11 post-6.zip · 2048 bytes · 2026-12-20 13:08",
+                                 "12 review.md · 300 bytes · 2026-12-20 13:17",
+                                 "13 ../review.md · 5 bytes · 2026-12-20 13:31"])
+        download.assert_not_called()
+
+    def test_get_saves_by_id_or_name_inside_the_folder_and_keeps_two_names_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, _ = self.run_command(get=["11", "review.md", "13"], to=folder)
+            saved = sorted(path.name for path in pathlib.Path(folder).iterdir())
+            self.assertEqual(saved, ["12-review.md", "13-review.md", "post-6.zip"])
+            self.assertEqual(pathlib.Path(folder, "post-6.zip").read_bytes(),
+                             b"https://media.app.shortcut.com/f/11")
+            self.assertFalse(pathlib.Path(folder).parent.joinpath("review.md").exists())
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(all(line.startswith(f"saved {folder}/") for line in lines))
+
+    def test_a_name_the_story_lacks_is_refused_before_anything_is_saved(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as parent:
+            folder = pathlib.Path(parent, "files")
+            with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut, \
+                    self.assertRaisesRegex(cli.actions.Refused, "no file missing.png"):
+                shortcut.return_value.story.return_value = {"files": self.FILES}
+                cli.cmd_attachments(mock.Mock(), mock.Mock(
+                    story="sc-197128", get=["11", "missing.png"], to=str(folder)))
+            self.assertFalse(folder.exists())
+        shortcut.return_value.download.assert_not_called()
+
+    def test_a_name_of_dots_is_saved_under_its_id_inside_the_folder(self):
+        self.FILES = [{"id": 14, "name": "..", "size": 1, "created_at": "", "url": "u"},
+                      {"id": 15, "name": ".env", "size": 1, "created_at": "", "url": "u"}]
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_command(get=["all"], to=folder)
+            self.assertEqual(sorted(p.name for p in pathlib.Path(folder).iterdir()),
+                             ["14", "env"])
+
+    def test_without_a_folder_it_saves_in_the_run_s_scratch(self):
+        with tempfile.TemporaryDirectory() as run, \
+                mock.patch.dict("os.environ", {"SQ_RUN_DIR": run}):
+            self.run_command(get=["all"])
+            self.assertEqual(
+                sorted(p.name for p in pathlib.Path(run, "attachments", "sc-197128").iterdir()),
+                ["12-review.md", "13-review.md", "post-6.zip"])
 
 
 class HelpTopic(unittest.TestCase):
@@ -240,6 +345,48 @@ class Checks(unittest.TestCase):
         self.assertEqual((code, slept), (1, 2))
 
 
+class OlderPullRequests(unittest.TestCase):
+    """`pr` and `diff` read from GitHub a pull request the sync's window has passed (sc-63909)."""
+
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        self.cache = pathlib.Path(tempfile.mkdtemp())
+        self.found = {"number": 4100, "title": "fix: old (sc-41)", "url": "u", "state": "merged",
+                      "draft": False, "branch": "feature/sc-41/old", "story_id": 41,
+                      "head_sha": "b" * 40, "checks": "green", "mergeable": "unknown",
+                      "merged_at": "2026-10-01T10:00:00Z", "merge_sha": "c" * 40,
+                      "body": "## Risks\n\nNone.", "lead": [], "threads": [], "carried": None}
+
+    def run_cmd(self, cmd, **args):
+        session = mock.Mock(db=self.db, cache=self.cache)
+        session.printer = ledger.Printer(self.db, "ops", now=1000)
+        cmd(session, mock.Mock(pr=4100, section=None, paths=[], all=False, **args))
+        return "\n".join(session.printer.lines)
+
+    def test_pr_reads_one_the_sync_has_passed_from_github(self):
+        with mock.patch("soirely_queue.github.pull", return_value=self.found) as pull:
+            out = self.run_cmd(cli.cmd_pr)
+        pull.assert_called_once_with(4100)
+        self.assertIn("PR #4100", out)
+        self.assertIn("Body sections: Risks", out)
+
+    def test_diff_reads_one_the_sync_has_passed_from_github(self):
+        patch = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n"
+        with mock.patch("soirely_queue.github.pull", return_value=self.found), \
+                mock.patch("soirely_queue.github.diff", return_value=patch):
+            out = self.run_cmd(cli.cmd_diff)
+        self.assertIn("PR #4100 at bbbbbbb, 1 files:", out)
+
+    def test_a_github_failure_exits_with_why(self):
+        for cmd in (cli.cmd_pr, cli.cmd_diff):
+            with mock.patch("soirely_queue.github.pull",
+                            side_effect=github.GitHubError("HTTP 404")), \
+                    self.assertRaises(SystemExit) as stopped:
+                self.run_cmd(cmd)
+            self.assertEqual(str(stopped.exception.code), "PR #4100 is not in the last sync "
+                             "and GitHub did not give it: HTTP 404")
+
+
 class PauseEverywhere(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
@@ -318,3 +465,60 @@ class Brief(unittest.TestCase):
             "This is ops@tolu-mac: work only on this machine (disk, Docker, the role stacks, "
             "the manager). Shared duties belong to whichever machine holds the ops lease."))
         self.assertFalse(cli.brief([dict(row, kind="main", pool="ops")], "ops").startswith("This is"))
+
+
+class TerminalControl(unittest.TestCase):
+    """The page's `/terminal/…` controls, as `sq web` hands them to `control`."""
+
+    SESSION = "ab12cd34-0000-4000-8000-000000000000"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = pathlib.Path(folder.name) / "roles"
+        self.home.mkdir()
+        self.desk = mock.Mock()
+        self.desk.open.return_value = (200, {"id": "t1"})
+        self.desk.act.return_value = (200, {"data": "", "next": 0, "ended": False})
+        for patch in (mock.patch("soirely_queue.cli.open_db",
+                                 side_effect=lambda: store.connect(str(self.home / "q.db"))),
+                      mock.patch("soirely_queue.cli.home", return_value=self.home),
+                      mock.patch("soirely_queue.cli.TERMINALS", self.desk)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def logged(self):
+        path = self.home / "runs" / "controls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_an_open_is_handed_to_the_desk_and_logged_with_the_address_it_came_from(self):
+        found = (["claude", "attach", "ab12cd34"], "/checkout", {"TERM": "xterm-256color"})
+        with mock.patch("soirely_queue.cli.terminals.attach", return_value=found) as attach:
+            answer = cli.control("platform", "/terminal/open",
+                                 {"session": self.SESSION, "cols": 120, "rows": 40},
+                                 "192.168.1.20")
+        self.assertEqual(answer, (200, {"id": "t1"}))
+        self.assertEqual(attach.call_args.args[1:], (self.home, "platform", self.SESSION))
+        self.desk.open.assert_called_once_with(self.SESSION, *found, 120, 40)
+        entry = self.logged()[-1]
+        self.assertEqual((entry["action"], entry["session"], entry["from"], entry["said"],
+                          entry["failed"]),
+                         ("terminal/open", self.SESSION, "192.168.1.20", "opened", False))
+
+    def test_a_refused_open_reaches_no_terminal_and_is_logged_with_why(self):
+        status, answer = cli.control(mock.Mock(), "/terminal/open", {"session": self.SESSION},
+                                     "192.168.1.20")
+        self.assertEqual(status, 409)
+        self.assertIn("no worker on this machine recorded that session", answer["error"])
+        self.desk.open.assert_not_called()
+        entry = self.logged()[-1]
+        self.assertEqual((entry["session"], entry["from"], entry["said"], entry["failed"]),
+                         (self.SESSION, "192.168.1.20", answer["error"], True))
+
+    def test_a_read_a_write_a_resize_and_a_close_go_to_the_desk_and_open_no_database(self):
+        for path in ("/terminal/read", "/terminal/write", "/terminal/resize",
+                     "/terminal/close"):
+            asked = {"id": "t1", "after": 3}
+            self.assertEqual(cli.control("platform", path, asked, "x")[0], 200)
+            self.desk.act.assert_called_with(path, asked)
+        cli.open_db.assert_not_called()

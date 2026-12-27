@@ -3,21 +3,24 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { announceMute, useMutes } from '../eventMutes.ts';
+import { BellMute } from './BellPanel.tsx';
 import { FieldError } from './FieldError.tsx';
 
-type Mute =
+export type Mute =
   | { status: 'loading' }
   | { status: 'failed' }
   | { status: 'loaded'; muted: boolean; unsaved: boolean };
 
-/** Mute this event (sc-3980), per person: the event page's card and the bell's More share it. */
-export function MuteSwitch({ eventId }: { eventId: string }) {
-  const { t } = useTranslation();
+/** Whether this person has muted an event (sc-3980), kept in step wherever else it is changed. */
+export function useEventMute(eventId: string): {
+  mute: Mute;
+  saving: boolean;
+  change: (next: boolean) => Promise<void>;
+  retry: () => void;
+} {
   const [mute, setMute] = useState<Mute>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
-  const errorId = useId();
-  const unsaved = mute.status === 'loaded' && mute.unsaved;
 
   useMutes((changed, saved) => {
     if (changed === eventId) setMute({ status: 'loaded', muted: saved.muted, unsaved: false });
@@ -55,39 +58,39 @@ export function MuteSwitch({ eventId }: { eventId: string }) {
     }
   }
 
+  return {
+    mute,
+    saving,
+    change,
+    retry: () => {
+      setMute({ status: 'loading' });
+      setAttempt((tries) => tries + 1);
+    },
+  };
+}
+
+/** Mute this event in the bell's More (sc-3980); an event's page has it in Just for you. */
+export function MuteSwitch({ eventId }: { eventId: string }) {
+  const { t } = useTranslation();
+  const { mute, saving, change, retry } = useEventMute(eventId);
+  const errorId = useId();
+  const unsaved = mute.status === 'loaded' && mute.unsaved;
+
   return (
-    <>
-      <label className="notification-switch">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={mute.status === 'loaded' && mute.muted}
-          disabled={mute.status !== 'loaded'}
-          aria-busy={saving}
-          aria-disabled={saving}
-          aria-describedby={unsaved ? errorId : undefined}
-          onChange={(event) => void change(event.currentTarget.checked)}
-        />
-        <span className="notification-switch-track" aria-hidden="true">
-          <span className="notification-switch-knob" />
-        </span>
-        <span className="notification-switch-name">{t('notifications.muteEvent')}</span>
-      </label>
+    <BellMute
+      on={mute.status === 'loaded' && mute.muted}
+      busy={saving || mute.status !== 'loaded'}
+      told={unsaved ? errorId : undefined}
+      onChange={(next) => void change(next)}
+    >
       {mute.status === 'failed' && (
         <FieldError id={`${errorId}-load`} message={t('notifications.muteNotLoaded')}>
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setMute({ status: 'loading' });
-              setAttempt((tries) => tries + 1);
-            }}
-          >
+          <button type="button" className="link-button" onClick={retry}>
             {t('notifications.tryAgain')}
           </button>
         </FieldError>
       )}
       {unsaved && <FieldError id={errorId} message={t('notifications.muteNotSaved')} />}
-    </>
+    </BellMute>
   );
 }

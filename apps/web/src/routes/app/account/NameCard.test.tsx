@@ -12,6 +12,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
+import { atPhoneWidth } from '../../../test-widths.ts';
 import { tokens } from '../../../tokens.ts';
 import { routes } from '../../index.tsx';
 
@@ -84,7 +85,7 @@ function me(name: string): Response {
 
 /** The account block at the foot of the sidebar. */
 function sidebarName(): string | null | undefined {
-  return document.querySelector('.shell-account span')?.textContent;
+  return document.querySelector('.today-person-name')?.textContent;
 }
 
 function open() {
@@ -109,6 +110,7 @@ async function change(): Promise<void> {
 
 beforeEach(() => {
   tokens.save({ accessToken: 'live', refreshExpiresAt: '', sessionId: 's' });
+  atPhoneWidth();
 });
 
 afterEach(() => {
@@ -130,14 +132,14 @@ describe("the account's name", () => {
     expect(regions[0]).toBe('name-title');
   });
 
-  it('opens a Full name field holding the name, which autofill knows as a name and stops at 180', async () => {
+  it('opens a Full name field holding the name, which autofill knows as a name and never stops typing', async () => {
     answering();
     open();
     await change();
 
     expect(field().value).toBe('Folake Ire');
     expect(field().getAttribute('autocomplete')).toBe('name');
-    expect(field().maxLength).toBe(180);
+    expect(field().maxLength).toBe(-1);
     expect(document.activeElement).toBe(field());
     expect(within(card()).getByRole('button', { name: 'Save name' })).toBeDefined();
   });

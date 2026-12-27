@@ -3,27 +3,30 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Tab } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
-import type { SettingsSection } from '../../kit/appNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
-import { switcherStateOf } from '../OrgSwitcherModel.ts';
+import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
-import { PHONE_TAB_BAR, type Shell, ShellContext } from '../settings/Frame.tsx';
-import { layoutOf, settingsHref } from '../settings/Route.tsx';
+import { layoutOf } from '../../components/settingsShell.ts';
+import { settingsHref } from '../settings/Route.tsx';
 import { lookingAs } from '../settings/sample.ts';
-import { PageToast } from '../settings/Summary.tsx';
 import { calendarStateOf } from './CalendarModel.ts';
 import { CalendarPage } from './CalendarPage.tsx';
+import { placesOf } from './CalendarOrgs.ts';
+import { type Shell, ShellContext, type ShellSection } from '../../components/settingsShell.ts';
+import { PageToast } from '../../components/Summary.tsx';
 
 /** The Calendar on sample data, in the tabs' shell: Today, Events and Settings a tab away. */
-function CalendarShell({
+export function CalendarShell({
   switcher,
+  places = null,
   children,
 }: {
   switcher?: string | undefined;
+  places?: readonly Place[] | null;
   children: ReactNode;
 }) {
   const layout = layoutOf(useLayout().kind);
@@ -34,7 +37,7 @@ function CalendarShell({
   useCoverStatusBar('dark', false);
 
   const openSection = useCallback(
-    (section: SettingsSection) => router.push(settingsHref('owner', section)),
+    (section: ShellSection) => router.push(settingsHref('owner', section)),
     [],
   );
   const toSettings = useCallback(() => router.push(settingsHref('owner', null)), []);
@@ -64,7 +67,7 @@ function CalendarShell({
 
   return (
     <ShellContext.Provider value={shell}>
-      <OrgSwitcherProvider state={switcherStateOf(switcher)} tell={tell}>
+      <OrgSwitcherProvider state={switcherStateOf(switcher)} places={places} tell={tell}>
         <View style={styles.fill}>
           {children}
           {told != null && (
@@ -90,7 +93,11 @@ export function CalendarRoute() {
   const state = calendarStateOf(params.state);
 
   return (
-    <CalendarShell key={`${state ?? ''}:${params.switcher ?? ''}`} switcher={params.switcher}>
+    <CalendarShell
+      key={`${state ?? ''}:${params.switcher ?? ''}`}
+      switcher={params.switcher}
+      places={placesOf(state)}
+    >
       <CalendarPage state={state} />
     </CalendarShell>
   );

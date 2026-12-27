@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import threading
 import unittest
 from unittest import mock
 
@@ -47,7 +48,7 @@ def pull(number=7, state="open", merged_at=None, updated="2026-10-18T21:00:00Z")
 def routes(extra=None):
     base = "repos/o/n"
     found = {
-        f"{base}/pulls?state=open&sort=updated&direction=desc&per_page=30": [pull()],
+        f"{base}/pulls?state=open&sort=updated&direction=desc&per_page=100": [pull()],
         f"{base}/pulls?state=closed&sort=updated&direction=desc&per_page=30": [
             pull(8, "closed", "2026-10-18T20:00:00Z"), pull(9, "closed")],
         f"{base}/pulls/7/reviews?per_page=100": [
@@ -202,6 +203,59 @@ class RestCalls(unittest.TestCase):
                           found["story_id"], found["body"]),
                          ("MERGED", MERGED, "UNKNOWN", 12, "## Risks\nNone."))
 
+    def test_a_storys_merged_pull_requests_are_found_past_the_sync_window(self):
+        search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
+        fake = FakeGh(routes({
+            search: {"items": [{"number": 8, "title": "Guests (sc-80)"}, {"number": 9},
+                               {"number": 10, "title": "Blocked on sc-80 (sc-801)"},
+                               {"number": 11, "title": "fix: the calendar"}]},
+            "repos/o/n/pulls/11": {**pull(11, "closed", "2026-10-18T20:00:00Z"),
+                                   "title": "fix: the calendar",
+                                   "head": {"ref": "dev2/sc-80-calendar", "sha": HEAD}},
+            "repos/o/n/pulls/11/reviews?per_page=100": [],
+            "repos/o/n/pulls/8": pull(8, "closed", "2026-10-18T20:00:00Z"),
+            "repos/o/n/pulls/9": pull(9, "closed", "2026-10-18T20:00:00Z"),
+            "repos/o/n/pulls/9/reviews?per_page=100": [],
+            "repos/o/n/pulls/8/reviews?per_page=100": [
+                {"id": 11, "body": PASS, "submitted_at": "2026-10-18T20:30:00Z",
+                 "commit_id": HEAD}]}))
+        with mock.patch("soirely_queue.github.gh", fake):
+            found = github.merged_for_story(80)
+        self.assertEqual([(pr["number"], pr["state"], pr["merge_sha"], pr["carried"])
+                          for pr in found], [(8, "merged", MERGED, None),
+                                           (11, "merged", MERGED, None)])
+        self.assertEqual(found[0]["lead"][0]["verdict"], "pass")
+        self.assertFalse([p for p in fake.paths() if "pulls/10" in p])
+
+    def test_a_storys_merged_pull_requests_are_read_together_not_one_after_another(self):
+        search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
+        together = threading.Barrier(3, timeout=5)
+
+        def read(number):
+            together.wait()
+            return {"number": number, "story_id": 80}
+
+        with mock.patch("soirely_queue.github.gh",
+                        FakeGh(routes({search: {"items": [{"number": n} for n in (9, 8, 7)]}}))), \
+                mock.patch("soirely_queue.github.pull", side_effect=read):
+            found = github.merged_for_story(80)
+        self.assertEqual([pr["number"] for pr in found], [7, 8, 9])
+
+    def test_an_open_pull_read_alone_carries_its_threads_checks_and_mergeable(self):
+        fake = FakeGh(routes({"repos/o/n/pulls/7": {**pull(7), "mergeable": True}}))
+        with mock.patch("soirely_queue.github.gh", fake):
+            found = github.pull(7)
+        self.assertEqual((found["state"], found["checks"], found["mergeable"]),
+                         ("open", "green", "mergeable"))
+        self.assertEqual([len(t["comments"]) for t in found["threads"]], [2, 1])
+
+    def test_a_merged_pull_read_alone_skips_threads_and_checks(self):
+        fake = FakeGh(routes({"repos/o/n/pulls/8": pull(8, "closed", "2026-10-18T20:00:00Z")}))
+        with mock.patch("soirely_queue.github.gh", fake):
+            found = github.pull(8)
+        self.assertEqual((found["state"], found["threads"]), ("merged", []))
+        self.assertFalse([p for p in fake.paths() if "comments" in p or "check-runs" in p])
+
     def test_files_name_a_renamed_files_old_path_too(self):
         listed = [{"filename": "apps/mobile/src/demo/Card.tsx", "additions": 0, "deletions": 0,
                    "status": "renamed", "previous_filename": "apps/mobile/src/ui/Card.tsx"},
@@ -250,6 +304,12 @@ class RestCalls(unittest.TestCase):
                     self.assertRaises(type(error)):
                 github.same_change("b" * 40, HEAD)
 
+    def test_http_status_reads_the_status_gh_printed_or_none(self):
+        not_found = github.GitHubError("gh api x: Not Found (HTTP 404)")
+        self.assertEqual(github.http_status(not_found), 404)
+        self.assertEqual(github.http_status(github.GitHubError("HTTP 422: Unprocessable")), 422)
+        self.assertIsNone(github.http_status(github.GitHubError("gh: connection reset")))
+
     def test_merge_sends_the_head_it_was_passed_at_and_deletes_the_branch(self):
         fake = FakeGh(routes({"repos/o/n/pulls/7/merge": {"merged": True},
                               "repos/o/n/git/refs/heads/feature/x": ""}))
@@ -289,3 +349,73 @@ class Verdicts(unittest.TestCase):
                       "commit": {"oid": HEAD}}
             self.assertEqual(github.verdict(review),
                              {"verdict": "back", "sha": HEAD, "blocking": 2}, line)
+
+
+class Deadline(unittest.TestCase):
+    """gh inside a sync's deadline stops there, so a slow GitHub cannot hold the tick."""
+
+    def test_gh_after_the_deadline_never_runs(self):
+        with mock.patch("subprocess.run") as ran, github.deadline(10.0, lambda: 12.0):
+            with self.assertRaises(github.OutOfTime):
+                github.gh("api", "user")
+        ran.assert_not_called()
+
+    def test_gh_gets_the_time_left_and_a_timeout_is_out_of_time(self):
+        expired = subprocess.TimeoutExpired(["gh"], 4.0)
+        with mock.patch("subprocess.run", side_effect=expired) as ran, \
+                github.deadline(10.0, lambda: 6.0):
+            with self.assertRaises(github.OutOfTime):
+                github.gh("api", "user")
+        self.assertEqual(ran.call_args.kwargs["timeout"], 4.0)
+
+    def test_outside_a_deadline_gh_waits_no_longer_than_the_call_limit(self):
+        done = subprocess.CompletedProcess(["gh"], 0, "{}", "")
+        with mock.patch("subprocess.run", return_value=done) as ran:
+            github.gh("api", "user")
+        self.assertEqual(ran.call_args.kwargs["timeout"], github.CALL_SECONDS)
+
+    def test_a_gh_that_never_answers_is_out_of_time(self):
+        with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("gh", 30)):
+            with self.assertRaises(github.OutOfTime):
+                github.gh("api", "user")
+            with self.assertRaises(github.OutOfTime):
+                github.run_gh("pr", "checks")
+
+
+class EveryOpenPullRequest(unittest.TestCase):
+    def page(self, numbers, cursor=None, merged=None):
+        open_ = {"nodes": [{"number": n} for n in numbers],
+                 "pageInfo": {"hasNextPage": bool(cursor), "endCursor": cursor}}
+        repo = {"open": open_} if merged is None else \
+            {"open": open_, "merged": {"nodes": [{"number": n} for n in merged]}}
+        return json.dumps({"data": {"repository": repo}})
+
+    def test_graphql_reads_past_the_first_thirty_open(self):
+        answers = [self.page(range(1, 31), "c1", merged=[90]), self.page(range(31, 61), "c2"),
+                   self.page([61])]
+        with mock.patch("soirely_queue.github.gh", side_effect=answers) as gh, \
+                mock.patch("soirely_queue.github.slim", side_effect=lambda node: node):
+            found = [pr["number"] for pr in github.pull_requests("o", "n")]
+        self.assertEqual(found, [*range(1, 62), 90])
+        self.assertEqual([call.args[-1] for call in gh.call_args_list[1:]],
+                         ["after=c1", "after=c2"])
+
+    def test_one_page_of_open_asks_once(self):
+        with mock.patch("soirely_queue.github.gh",
+                        side_effect=[self.page([1, 2], merged=[])]) as gh, \
+                mock.patch("soirely_queue.github.slim", side_effect=lambda node: node):
+            github.pull_requests("o", "n")
+        self.assertEqual(gh.call_count, 1)
+
+    def test_rest_reads_every_page_of_open(self):
+        base = "repos/o/n/pulls?state=open&sort=updated&direction=desc&per_page=100"
+        first = [pull(n) for n in range(1, 101)]
+        known = {n: {"number": n, "updated_at": "2026-10-18T21:00:00Z", "head_sha": HEAD,
+                     "checks": "green", "mergeable": "mergeable", "main_sha": MAIN}
+                 for n in range(1, 102)}
+        fake = FakeGh(routes({base: first, base + "&page=2": [pull(101)],
+                              "repos/o/n/pulls?state=closed&sort=updated&direction=desc"
+                              "&per_page=30": []}))
+        with mock.patch("soirely_queue.github.gh", fake):
+            found = github.pull_requests("o", "n", known)
+        self.assertEqual(sorted(pr["number"] for pr in found), list(range(1, 102)))

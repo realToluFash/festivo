@@ -58,6 +58,14 @@ class RefreshToken
     #[ORM\Column(type: Types::STRING, length: 32, nullable: true, enumType: IdentityProvider::class)]
     private ?IdentityProvider $signedInWith = null;
 
+    /** A browser signed in by phone code (sc-4235): the chain ends with the account's last live grant, worked out on each refresh. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $endsWithGrants = false;
+
+    /** Through the organisation's identity provider (sc-610): required sign-on never ends it. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $bySingleSignOn = false;
+
     public function __construct(
         User $user,
         string $tokenHash,
@@ -66,7 +74,10 @@ class RefreshToken
         ?string $userAgent = null,
         ?string $ipAddress = null,
         ?IdentityProvider $signedInWith = null,
+        bool $endsWithGrants = false,
+        bool $bySingleSignOn = false,
     ) {
+        $this->bySingleSignOn = $bySingleSignOn;
         $this->id = Uuid::v7();
         $this->user = $user;
         $this->chainId = $chainId ?? $this->id;
@@ -75,6 +86,17 @@ class RefreshToken
         $this->userAgent = $userAgent;
         $this->ipAddress = $ipAddress;
         $this->signedInWith = $signedInWith;
+        $this->endsWithGrants = $endsWithGrants;
+    }
+
+    public function endsWithGrants(): bool
+    {
+        return $this->endsWithGrants;
+    }
+
+    public function isBySingleSignOn(): bool
+    {
+        return $this->bySingleSignOn;
     }
 
     public function getId(): Uuid

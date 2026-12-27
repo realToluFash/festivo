@@ -1,20 +1,28 @@
+import { ApiError, type PhoneCodeRoute } from '@soirely/api-client';
 import {
   CONTACTS_MOST,
   type ZoneRow,
   callingCode,
   cleanCode,
-  codeProblem,
   contactsLeft,
-  emailProblem,
-  exactZone,
   formatCountdown,
   formatPhone,
-  formerName,
-  matchingZones,
+  primaryFirst,
   zoneLabel,
 } from '@soirely/domain';
 
-import { SAMPLE, numberLine } from './rules.ts';
+import { type CodeSource } from '../codeCheck.ts';
+import { type ProveWith } from '../proving.ts';
+import {
+  CODE_CASES,
+  CODE_CASE_NAMES,
+  type CodeCase,
+  NIGERIA_PHONE,
+  US_NUMBER,
+  US_PHONE,
+  codeCase,
+} from './numberNoText.ts';
+import { SAMPLE, sampleFields } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer, settingsPath } from './settings.ts';
 
 export type Kind = 'email' | 'phone';
@@ -31,18 +39,18 @@ export interface Contact {
 export const PHONE_COUNTRY = SAMPLE.country;
 export const FIRST_PHONE = formatPhone(`${callingCode(SAMPLE.country) ?? ''}${SAMPLE.number}`);
 export const SECOND_PHONE = '+44 7700 900461';
+const SECOND_PHONE_TYPED = '7700 900461';
 export const WRONG_CODE = '482170';
 export const WRONG_FACTOR = '714 320';
 export const SEND_MS = 500;
 export const RESEND_FROM = 42;
-export const ZONES_SHOWN = 8;
 
 export const ACCOUNT_WORDS = {
   title: 'Your account',
   about: 'About you',
   yourName: 'Your name',
   zoneLine: (id: string) => `Time zone · ${id.replace(/_/g, ' ')}`,
-  sendCode: 'Send a code',
+  verify: 'Verify…',
   notYet: (shown: string) => `${shown} is not verified yet.`,
   unverified: 'Unverified',
   makePrimary: 'Make primary',
@@ -60,6 +68,10 @@ export const ACCOUNT_WORDS = {
   added: 'Added. It is unverified until you enter the code we sent.',
   nameSaved: (name: string) => `Name changed to ${name}.`,
   zoneSaved: (zone: string) => `Time zone changed to ${zone}. Times in your emails now use it.`,
+  language: 'Language',
+  languageFoot:
+    'Every device you sign in on shows Soirely in it, and your emails are written in it. It changes as soon as you choose.',
+  languageSaved: (name: string) => `Soirely is now in ${name}, on every device and in your emails.`,
   removed: (shown: string) => `${shown} has been removed.`,
 } as const;
 
@@ -72,10 +84,8 @@ export const KIND_WORDS = {
     primaryLine: 'Primary · signs you in',
     otherLine: 'Can reach you, cannot sign you in',
     removeTitle: 'Remove this address?',
-    field: 'Email address to add',
-    help: 'We email a code to prove it is yours. Until then it stays unverified.',
-    blank: 'Enter your email address.',
     linked: 'That address is already linked to an account.',
+    loading: 'Loading your email addresses…',
     madePrimary: (shown: string) =>
       `${shown} is now your primary address. Sign in with it from now on.`,
   },
@@ -87,10 +97,8 @@ export const KIND_WORDS = {
     primaryLine: 'Primary · on your profile',
     otherLine: 'Can reach you',
     removeTitle: 'Remove this number?',
-    field: 'Mobile number to add',
-    help: 'We text a code to prove it is yours. Until then it stays unverified.',
-    blank: 'Enter your mobile number.',
     linked: 'That number is already linked to an account.',
+    loading: 'Loading your phone numbers…',
     madePrimary: (shown: string) => `${shown} is now your primary number.`,
   },
 } as const;
@@ -100,30 +108,6 @@ export const DISCARD = {
   keep: 'Keep editing',
   go: 'Discard',
   nothingAdded: 'Nothing is added.',
-} as const;
-
-export const NAME_WORDS = {
-  title: 'Name',
-  verb: 'Save',
-  field: 'Full name',
-  blank: 'Enter your name.',
-  stays: (name: string) => `Your name stays ${name}.`,
-} as const;
-
-export const ZONE_WORDS = {
-  title: 'Time zone',
-  verb: 'Save',
-  intro: 'Times in the emails and texts Soirely sends you are written in this zone.',
-  field: 'Find your time zone',
-  placeholder: 'Lagos, Ghana or UTC+01',
-  help: (now: string) =>
-    `Type a city, a country or an offset, then pick from the list. Now: ${now}.`,
-  matches: 'Matching time zones',
-  choose: 'Choose a time zone from the list.',
-  chooseNone: (typed: string) => `Choose a time zone from the list. Nothing matches “${typed}”.`,
-  none: (typed: string) =>
-    `No time zone matches “${typed}”. Try a city, a country or an offset like UTC+01.`,
-  stays: (zone: string) => `Your time zone stays ${zone}.`,
 } as const;
 
 export const ADD_WORDS = {
@@ -196,10 +180,10 @@ export const CHANNEL_WORDS: Record<
 };
 
 export const HOME_ZONE: ZoneRow = {
-  id: 'Africa/Lagos',
-  city: 'Lagos',
-  country: 'Nigeria',
-  offset: '+01:00',
+  id: 'Europe/London',
+  city: 'London',
+  country: 'United Kingdom',
+  offset: '+00:00',
 };
 
 /** The app's sample of zones, offsets as they stand in November. */
@@ -226,9 +210,9 @@ export const ZONES: readonly ZoneRow[] = [
     aliases: ['Calcutta'],
     formerName: 'Calcutta',
   },
-  HOME_ZONE,
+  { id: 'Africa/Lagos', city: 'Lagos', country: 'Nigeria', offset: '+01:00' },
   { id: 'Europe/Lisbon', city: 'Lisbon', country: 'Portugal', offset: '+00:00' },
-  { id: 'Europe/London', city: 'London', country: 'United Kingdom', offset: '+00:00' },
+  HOME_ZONE,
   { id: 'America/Los_Angeles', city: 'Los Angeles', country: 'United States', offset: '-08:00' },
   { id: 'Africa/Luanda', city: 'Luanda', country: 'Angola', offset: '+01:00' },
   { id: 'Europe/Madrid', city: 'Madrid', country: 'Spain', offset: '+01:00' },
@@ -276,14 +260,6 @@ export function yourAccount(viewer: Pick<Viewer, 'key' | 'name' | 'id'>) {
   };
 }
 
-export function primaryFirst(rows: readonly Contact[]): Contact[] {
-  return [...rows].sort((one, other) => Number(other.primary) - Number(one.primary));
-}
-
-export function primaryOf(rows: readonly Contact[]): Contact | null {
-  return rows.find((row) => row.primary) ?? null;
-}
-
 /** What is unfinished, or what was just done, with the card's one step while anything is unverified. */
 export function cardLine(
   emails: readonly Contact[],
@@ -300,6 +276,11 @@ export function cardLine(
     done: false,
     waiting,
   };
+}
+
+/** A code typed for the address, or the address removed, ends the line (pm, 13 Nov). */
+export function lifted(suppressed: readonly string[], id: string): string[] {
+  return suppressed.filter((each) => each !== id);
 }
 
 export function rowLine(row: Contact): string {
@@ -326,96 +307,93 @@ export function madePrimary(rows: readonly Contact[], id: string): Contact[] {
   return rows.map((row) => ({ ...row, primary: row.id === id }));
 }
 
-export function sentCodeProblem(typed: string): 'blank' | 'short' | 'wrong' | null {
-  const problem = codeProblem(typed);
-  if (problem != null) return problem;
-
-  return cleanCode(typed) === SAMPLE.code ? null : 'wrong';
-}
-
-export function codeRefusal(typed: string, channel: Channel): string | null {
-  const problem = sentCodeProblem(typed);
-  if (problem == null) return null;
-  if (problem === 'short') return VERIFY_WORDS.short;
-
-  return problem === 'blank' ? CHANNEL_WORDS[channel].blank : CHANNEL_WORDS[channel].wrong;
-}
-
-export function proveProblems(
-  password: string,
-  code: string,
-): { password?: string; code?: string } {
-  const factor = cleanCode(code).toLowerCase();
-  const problems: { password?: string; code?: string } = {};
-
-  if (password === '') problems.password = PROVE_WORDS.passwordBlank;
-  else if (password !== SAMPLE.password) problems.password = PROVE_WORDS.passwordWrong;
-  if (factor === '') problems.code = PROVE_WORDS.codeBlank;
-  else if (factor !== SAMPLE.authenticator && factor !== SAMPLE.recovery)
-    problems.code = PROVE_WORDS.codeWrong;
-
-  return problems;
-}
-
 export function phoneShown(country: string, typed: string): string {
   return formatPhone(`${callingCode(country) ?? ''}${typed.replace(/\D/gu, '')}`);
 }
 
-export function emailRefusal(typed: string, rows: readonly Contact[]): string | null {
-  const problem = emailProblem(typed);
-  if (problem === 'blank') return KIND_WORDS.email.blank;
-  if (problem === 'shape') return ADD_WORDS.shape;
-  const address = typed.trim().toLowerCase();
-
-  return rows.some((row) => row.shown.toLowerCase() === address) ? KIND_WORDS.email.linked : null;
+export function sampleRefusal(code: string): ApiError {
+  return new ApiError({ type: `https://soirely.com/errors/${code}`, title: code, status: 422 });
 }
 
-export function phoneRefusal(
-  typed: string,
-  country: string,
-  rows: readonly Contact[],
-): string | null {
-  const line = numberLine(typed, country, false);
-  if (line != null) return line;
-  const shown = phoneShown(country, typed);
-
-  return rows.some((row) => row.shown === shown) ? KIND_WORDS.phone.linked : null;
+export function afterSending<T>(answer: () => T): Promise<T> {
+  return new Promise((resolve, reject) =>
+    setTimeout(() => {
+      try {
+        resolve(answer());
+      } catch (refusal) {
+        reject(refusal instanceof Error ? refusal : new Error(String(refusal)));
+      }
+    }, SEND_MS),
+  );
 }
 
-export interface ZoneMatch {
-  zone: ZoneRow;
-  label: string;
-  line: string;
+/** An answer that never comes, for a moment drawn while it sends. */
+export function held(): Promise<never> {
+  return new Promise(() => undefined);
 }
 
-export function zoneMatches(typed: string): ZoneMatch[] {
-  if (typed.trim() === '') return [];
+/** What a save does in the sample: it goes after a moment, or the server's reason comes back. */
+export function sampleSave(refusal: string | null, saved: () => void): Promise<string | null> {
+  return afterSending(() => {
+    if (refusal == null) saved();
 
-  return matchingZones(ZONES, typed)
-    .slice(0, ZONES_SHOWN)
-    .map((zone) => {
-      const former = formerName(zone, typed);
-
-      return {
-        zone,
-        label: zoneLabel(zone),
-        line: former == null ? zone.country : `${zone.country} · was ${former}`,
-      };
-    });
+    return refusal;
+  });
 }
 
-export function zoneChosen(typed: string, picked: ZoneRow | null): ZoneRow | null {
-  if (picked != null && typed === zoneLabel(picked)) return picked;
+/** The sample's code check: the code goes to the opening's channel, and only the sample's code verifies. */
+export function sampleCodeSource(start: DialogStart): CodeSource {
+  const sample = start.code;
+  let route: PhoneCodeRoute | null =
+    start.channel === 'email'
+      ? null
+      : sample?.sent === 'text'
+        ? 'sms_only'
+        : start.channel === 'text'
+          ? 'sms_chosen'
+          : 'whatsapp';
+  const refuseText = () => {
+    if (sample != null && sample.text !== 'open') throw sampleRefusal('phone_code_undeliverable');
+  };
 
-  return exactZone(ZONES, typed);
+  return {
+    opening: () =>
+      Promise.resolve({
+        cooldownSeconds: start.expired || sample?.refused === 'resend' ? 0 : RESEND_FROM,
+        codeState: start.expired ? 'expired' : 'live',
+        route,
+      }),
+    verify: (code) =>
+      afterSending(() => {
+        if (code !== SAMPLE.code) throw sampleRefusal('verification_code_invalid');
+
+        return { primary: false };
+      }),
+    resend: () =>
+      afterSending(() => {
+        if (route !== 'whatsapp' && route != null) refuseText();
+
+        return RESEND_FROM;
+      }),
+    textInstead: () =>
+      afterSending(() => {
+        refuseText();
+        route = 'sms_chosen';
+      }),
+  };
 }
 
-export function zoneRefusal(typed: string): string {
-  const wanted = typed.trim();
+/** The sample's proof: its password, then its authenticator or a recovery code. */
+export function sampleProof(first: ProveWith, code?: string): Promise<string> {
+  return afterSending(() => {
+    if ('password' in first && first.password !== SAMPLE.password)
+      throw sampleRefusal('invalid_credentials');
+    const factor = cleanCode(code ?? '').toLowerCase();
+    if (factor !== SAMPLE.authenticator && factor !== SAMPLE.recovery)
+      throw sampleRefusal('two_factor_code_invalid');
 
-  return wanted === '' || zoneMatches(typed).length > 0
-    ? ZONE_WORDS.choose
-    : ZONE_WORDS.chooseNone(wanted);
+    return 'sample-proof';
+  });
 }
 
 export type DialogKind = 'name' | 'zone' | 'addEmail' | 'addPhone' | 'confirm' | 'verify';
@@ -429,6 +407,14 @@ export interface DialogStart {
   contact: string | null;
   channel: Channel;
   expired: boolean;
+  /** Add already pressed and its answer held, so the step stays on its sending moment (sc-149967). */
+  held: boolean;
+  /** The number's codes route, on a code screen for a number. */
+  code: CodeCase | null;
+  /** The country beside a number already typed; null starts from the account's. */
+  country: string | null;
+  /** The unverified number this one takes the place of, by id. */
+  replaces: string | null;
 }
 
 export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): DialogStart {
@@ -441,6 +427,10 @@ export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): Dial
     contact: null,
     channel: 'email',
     expired: false,
+    held: false,
+    code: null,
+    country: null,
+    replaces: null,
     ...more,
   };
 }
@@ -448,12 +438,16 @@ export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): Dial
 export interface AccountStart {
   name: string;
   zone: ZoneRow;
+  /** The account's language, one of the four codes. */
+  language: string;
   emails: Contact[];
   phones: Contact[];
   said: string | null;
   open: string | null;
   ask: 'promote' | 'remove' | null;
   dialog: DialogStart | null;
+  /** The addresses sc-4332 stopped sending to, by id: AC, not yet built, so the sample says which. */
+  undeliverable: readonly string[];
 }
 
 /** The app's states after the page at rest, then the moments only the web links to. */
@@ -472,9 +466,19 @@ export const ACCOUNT_STATES = [
   'verifyPhone',
   'verifyPhoneExpired',
   'verifyPhoneDone',
+  'undeliverable',
+  'undeliverableTwo',
+  'undeliverableUnverified',
+  'addPhoneNoText',
+  'replacePhoneNoText',
+  'editFailedPhone',
+  'codeSpentRefused',
+  ...CODE_CASES,
 ] as const;
 
 export const WEB_MOMENTS = [
+  'loading',
+  'failed',
   'open',
   'openVerified',
   'allVerified',
@@ -491,9 +495,12 @@ export const WEB_MOMENTS = [
   'addEmailShape',
   'addEmailLinked',
   'addEmailDiscard',
+  'addEmailSending',
   'added',
   'addPhoneShort',
+  'addPhoneSending',
   'verifyPhoneTexted',
+  'languageSaved',
 ] as const;
 
 type AccountState = (typeof ACCOUNT_STATES)[number] | (typeof WEB_MOMENTS)[number];
@@ -511,12 +518,14 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
   const REST: AccountStart = {
     name: you.name,
     zone: HOME_ZONE,
+    language: 'en',
     emails: [EMAIL_1, EMAIL_2],
     phones: [PHONE_1],
     said: null,
     open: null,
     ask: null,
     dialog: null,
+    undeliverable: [],
   };
   const proved = { ...REST, emails: PROVED };
   const onlyPrimary = { ...REST, emails: [EMAIL_1] };
@@ -526,6 +535,8 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
 
   switch (name) {
     case null:
+    case 'loading':
+    case 'failed':
       return REST;
     case 'open':
       return { ...REST, open: EMAIL_2.id };
@@ -554,6 +565,8 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
       };
     case 'zoneSaved':
       return { ...REST, zone: SAN_MARINO, said: ACCOUNT_WORDS.zoneSaved(zoneLabel(SAN_MARINO)) };
+    case 'languageSaved':
+      return { ...REST, language: 'fr', said: ACCOUNT_WORDS.languageSaved('Français') };
     case 'promote':
       return { ...proved, open: EMAIL_2.id, ask: 'promote' };
     case 'confirm':
@@ -591,12 +604,22 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         ...onlyPrimary,
         dialog: opening('addEmail', { typed: 'folake@lumen.studio', discarding: true }),
       };
+    case 'addEmailSending':
+      return {
+        ...onlyPrimary,
+        dialog: opening('addEmail', { typed: 'folake@lumen.studio', tried: true, held: true }),
+      };
     case 'added':
       return { ...REST, said: ACCOUNT_WORDS.added };
     case 'addPhone':
       return { ...REST, dialog: opening('addPhone') };
     case 'addPhoneShort':
       return { ...REST, dialog: opening('addPhone', { typed: '7400 12', tried: true }) };
+    case 'addPhoneSending':
+      return {
+        ...REST,
+        dialog: opening('addPhone', { typed: SECOND_PHONE_TYPED, tried: true, held: true }),
+      };
     case 'verifyEmail':
       return { ...REST, dialog: verify('email') };
     case 'verifyEmailWrong':
@@ -611,6 +634,46 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
       return { ...secondPhone, dialog: verify('text') };
     case 'verifyPhoneExpired':
       return { ...secondPhone, dialog: verify('whatsApp', { expired: true }) };
+    case 'undeliverable':
+      return { ...onlyPrimary, undeliverable: [EMAIL_1.id] };
+    case 'undeliverableTwo':
+      return { ...proved, undeliverable: [EMAIL_1.id, EMAIL_2.id] };
+    case 'undeliverableUnverified':
+      return { ...REST, undeliverable: [EMAIL_2.id] };
+    case 'addPhoneNoText':
+    case 'replacePhoneNoText':
+      return {
+        ...REST,
+        phones: name === 'addPhoneNoText' ? [] : [PHONE_1],
+        dialog: opening('addPhone', { typed: US_NUMBER, country: 'US', tried: true }),
+      };
+    case 'editFailedPhone':
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: NIGERIA_PHONE }],
+        dialog: editing({ ...PHONE_2, shown: NIGERIA_PHONE }),
+      };
+    case 'codeWhatsAppOnly':
+    case 'codeWhatsAppFails':
+    case 'codeWhatsAppFailed':
+    case 'codeTextCloses':
+    case 'codeTextRefused':
+    case 'codeResendRefused':
+    case 'codeCanada': {
+      const code = codeCase(name, PHONE_2.shown);
+
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: code.phone }],
+        dialog: verify('whatsApp', { code }),
+      };
+    }
+    case 'codeSpentRefused':
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: US_PHONE }],
+        dialog: verify('whatsApp', { expired: true, code: codeCase(name, US_PHONE) }),
+      };
     case 'verifyPhoneDone':
       return {
         ...proved,
@@ -618,6 +681,17 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         said: verifiedWords({ ...PHONE_2, verified: true }),
       };
   }
+}
+
+/** Add a phone number, opened on an unverified number to edit it. */
+export function editing(row: Contact): DialogStart {
+  const fields = sampleFields(row.shown);
+
+  return opening('addPhone', {
+    typed: fields?.number ?? '',
+    country: fields?.country ?? null,
+    replaces: row.id,
+  });
 }
 
 function account(state: string | undefined, name: string): DemoLink {
@@ -631,6 +705,8 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account(undefined, 'At rest, an address not verified yet'),
       { to: settingsPath('account', VIEWERS.julien), name: 'The same for an admin' },
       { to: settingsPath('account', VIEWERS.ana), name: 'The same for a member' },
+      account('loading', 'Addresses and numbers loading'),
+      account('failed', 'Addresses and numbers did not load'),
       account('open', 'An unverified address, opened'),
       account('openVerified', 'A verified address, opened'),
       account('allVerified', 'Everything verified'),
@@ -651,6 +727,13 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
     ],
   },
   {
+    name: 'Language, moved here from the band (sc-39509)',
+    states: [
+      account(undefined, 'English, the account’s language'),
+      account('languageSaved', 'Français chosen, saved at once'),
+    ],
+  },
+  {
     name: 'Making primary and removing',
     states: [
       account('promote', 'Make this your primary address?'),
@@ -668,9 +751,29 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account('addEmailShape', 'Add, not an address'),
       account('addEmailLinked', 'Add, already linked'),
       account('addEmailDiscard', 'Add, Cancel after typing'),
+      account('addEmailSending', 'Add, while it sends'),
       account('added', 'Added'),
       account('addPhone', 'Add a phone number'),
       account('addPhoneShort', 'Add, too short'),
+      account('addPhoneSending', 'Add a number, while it sends'),
+    ],
+  },
+  {
+    name: 'A number we can’t text (sc-201615)',
+    states: [
+      account('addPhoneNoText', 'Add a first number, refused'),
+      account('replacePhoneNoText', 'Add beside a verified primary, refused'),
+      ...CODE_CASES.map((state) => account(state, CODE_CASE_NAMES[state])),
+      account('codeSpentRefused', 'The code expired: press Send a new code to be refused'),
+      account('editFailedPhone', 'Use a different number, both places taken'),
+    ],
+  },
+  {
+    name: 'Email we could not deliver (sc-44949)',
+    states: [
+      account('undeliverable', 'An address we could not deliver to'),
+      account('undeliverableTwo', 'Two addresses, one line each'),
+      account('undeliverableUnverified', 'Not verified yet, and undeliverable'),
     ],
   },
   {

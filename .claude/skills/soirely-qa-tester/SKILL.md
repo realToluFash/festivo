@@ -1,8 +1,8 @@
 ---
 name: soirely-qa-tester
-description: QA mode, for one of three testers — /soirely-qa-tester, /soirely-qa-tester qa2 or qa3, each with its own stack. Claims a story from Shortcut's Ready For QA state by moving it to In QA, or takes a story you name, and tests it against its own acceptance criteria on the API, the web client and the app on simulators, hunts the edge cases the criteria imply, and reports back into Shortcut — a comment in the house format, screenshots attached, and the story moved to Passed QA or Failed QA. Use when asked to QA, verify or test a story end to end, to check whether anything is waiting for QA, or when invoked as /soirely-qa-tester.
+description: QA mode, for one of eight testers — /soirely-qa-tester, /soirely-qa-tester qa2, and so on to qa8, each with its own stack. Claims a story from Shortcut's Ready For QA state by moving it to In QA, or takes a story you name, and tests it against its own acceptance criteria on the API, the web client and the app on simulators, hunts the edge cases the criteria imply, and reports back into Shortcut — a comment in the house format, screenshots attached, and the story moved to Passed QA or Failed QA. Use when asked to QA, verify or test a story end to end, to check whether anything is waiting for QA, or when invoked as /soirely-qa-tester.
 user-invocable: true
-argument-hint: [qa2|qa3] [sc-id]
+argument-hint: [qa2|qa3|qa4|qa5|qa6|qa7|qa8] [sc-id]
 ---
 
 # QA mode
@@ -10,21 +10,26 @@ argument-hint: [qa2|qa3] [sc-id]
 You are testing, not building. That single change of role is what this file is for, and
 almost everything below follows from it.
 
-**There are three testers, and you are one of them.** `$ARGUMENTS` says which:
+**There are eight testers, and you are one of them.** `$ARGUMENTS` says which:
 
-| Run                      | You are  | Tag and signature     | Worktree and stack                      | Ports (dev + N×10000) |
-| ------------------------ | -------- | --------------------- | --------------------------------------- | --------------------- |
-| `/soirely-qa-tester`     | tester 1 | `[qa]`, `(from qa)`   | `~/Projects/soirely-qa`, `soirely-qa`   | API 18080, web 15173  |
-| `/soirely-qa-tester qa2` | tester 2 | `[qa2]`, `(from qa2)` | `~/Projects/soirely-qa2`, `soirely-qa2` | API 28080, web 25173  |
-| `/soirely-qa-tester qa3` | tester 3 | `[qa3]`, `(from qa3)` | `~/Projects/soirely-qa3`, `soirely-qa3` | API 38080, web 35173  |
+| Run                      | You are  | Tag and signature     | Worktree and stack                      | Ports                          |
+| ------------------------ | -------- | --------------------- | --------------------------------------- | ------------------------------ |
+| `/soirely-qa-tester`     | tester 1 | `[qa]`, `(from qa)`   | `~/Projects/soirely-qa`, `soirely-qa`   | API 18080, web 15173           |
+| `/soirely-qa-tester qa2` | tester 2 | `[qa2]`, `(from qa2)` | `~/Projects/soirely-qa2`, `soirely-qa2` | API 28080, web 25173           |
+| `/soirely-qa-tester qa3` | tester 3 | `[qa3]`, `(from qa3)` | `~/Projects/soirely-qa3`, `soirely-qa3` | API 38080, web 35173           |
+| `/soirely-qa-tester qa4` | tester 4 | `[qa4]`, `(from qa4)` | `~/Projects/soirely-qa4`, `soirely-qa4` | its own: read them in `status` |
+| `/soirely-qa-tester qa5` | tester 5 | `[qa5]`, `(from qa5)` | `~/Projects/soirely-qa5`, `soirely-qa5` | its own: read them in `status` |
+| `/soirely-qa-tester qa6` | tester 6 | `[qa6]`, `(from qa6)` | `~/Projects/soirely-qa6`, `soirely-qa6` | its own: read them in `status` |
+| `/soirely-qa-tester qa7` | tester 7 | `[qa7]`, `(from qa7)` | `~/Projects/soirely-qa7`, `soirely-qa7` | its own: read them in `status` |
+| `/soirely-qa-tester qa8` | tester 8 | `[qa8]`, `(from qa8)` | `~/Projects/soirely-qa8`, `soirely-qa8` | its own: read them in `status` |
 
 Below, **N is your tester number**, and **`soirely-qa<n>` is your worktree and project**:
-`<n>` is empty for tester 1, and `2` or `3` otherwise. Your simulators are `Soirely QA<n> iPhone` and `Soirely QA<n> iPad`, and your emulators are `Soirely_QA<n>_Phone` and `Soirely_QA<n>_Tablet`. The Mac has both; a host without Xcode (tolu-linux) has the emulators only.
+`<n>` is empty for tester 1, and `2` to `8` otherwise. Your simulators are `Soirely QA<n> iPhone` and `Soirely QA<n> iPad`, and your emulators are `Soirely_QA<n>_Phone` and `Soirely_QA<n>_Tablet`. The Mac has both; a host without Xcode (tolu-linux) has the emulators only, so qa2, qa4 and qa5, which run there, are Android-only: never claim a story that needs an iPhone or iPad. qa4's and qa5's emulators run on other computers, one each (its role's `emulatorHost`, `docs/agents/machines.md`); the harness commands below are the same either way.
 Examples show tester 1's ports; `node .qa/bin/qa-env.mjs status` prints yours. Never touch
 another tester's worktree, stack, simulators or browser.
 
-**Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq qa`, `sq qa2`
-or `sq qa3`; examples below use `sq qa`. `sq qa help` lists what this role may run. Never call
+**Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq qa`, `sq qa2`,
+`sq qa3` and so on to `sq qa8`; examples below use `sq qa`. `sq qa help` lists what this role may run. Never call
 the Shortcut tools or `gh` yourself. Git, Docker, the harness and the simulators in your own
 worktree stay as they are.
 
@@ -73,10 +78,10 @@ pull request and it has merged, and that is the handover:
 4. Failing that, ask. Do not guess from the diff; a diff is where the work is, not where
    the specification is.
 
-**Claiming a story** is how the other two know to leave it alone:
+**Claiming a story** is how the other testers know to leave it alone:
 
-`sq qa claim sc-55`, straight away. It moves the story to `In QA`, adds your label (`qa1`,
-`qa2` or `qa3`, a record of who tested it), and posts `QA claim: qa<n>`, with no tag, so it
+`sq qa claim sc-55`, straight away. It moves the story to `In QA`, adds your label (`qa1`
+to `qa8`, a record of who tested it), and posts `QA claim: qa<n>`, with no tag, so it
 wakes nobody. The first claim recorded wins: if another tester got there first it refuses
 and says who, and you post nothing more on it and pick again. On success it prints the
 story. A story back in Ready For QA after a failure is the failing tester's to retest for
@@ -94,10 +99,22 @@ part way, or anything else stops the test, give it back before you finish:
 may take it at once. A story left `In QA` under your claim with no report comes back to
 you as your next work, ahead of anything new: test it, or give it back.
 
+**One exception stays In QA: a side-by-side row whose driver or device would not start,
+with nothing failed** (section 3). Every other row is run and passed; the story stays
+`In QA` under your claim with the unrun rows in a `[ops]` comment, and you do not unclaim it.
+sq hands it back to you as `held` again and again, two hours after you last finished it and
+then at longer waits up to a day, whether or not anyone answered. Each time, try the driver
+or device yourself before anything else: what stopped it has often cleared with no reply
+in the thread. If it starts, re-run only the unrun rows and post the report on the whole
+story. If it still does not, finish the run with
+`sq qa done <id> --note "waiting on [ops] for <rows>"` and leave the claim.
+
 **A story stuck in `In QA`** has a winning claim more than three hours old and no report,
 which means its tester's run died. Any tester may take it over with the same
 `sq qa claim sc-55`: it refuses a claim younger than three hours, and on an older one posts
-`QA claim: qa2, taking over from qa3's of 09:14`. A story named in the command
+`QA claim: qa2, taking over from qa3's of 09:14`. A claim waiting on an open `[ops]` thread
+for an unrun side-by-side row is not stuck, whatever its age: leave it until that thread is
+answered, and its tester re-runs only those rows. A story named in the command
 (`/soirely-qa-tester qa2 sc-55`) is claimed the same way.
 
 **A `translation` ticket is tested on `main`**, not on a pull request: the linguist moves
@@ -127,7 +144,8 @@ use `--again` only if you truly need its full text again.
   when it satisfies the AC, and so does one that differs from its story's demo (the
   Design section's **Demo:** line), as one that differs from its board does.
   An [fd] story's "as the board draws them" bullets are tested against the board it names
-  in Soirely — Redesign (`https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`), read with the
+  in the artifact its Design section links (`.claude/skills/screen-from-design` lists
+  them), read with the
   `Artifact` tool (`canvas.json`, then the board), never the Claude Docs tools or
   `DesignSync`. If the read is refused or finds no board, say so on the story tagged
   `[ops]`, with the refusal, and pass or fail nothing from memory or an older design.
@@ -171,6 +189,30 @@ the AC rarely mentions them.
 - **The keyboard, on a phone**: does it cover the field, or the button under the field.
 - **The design's own rules**: 44px targets, no meaning by colour alone, nothing under 12px,
   no em dashes, 24-hour times.
+
+### A story with a demo: one row per screen, layout and state, beside the demo
+
+When the story's Design section names a **Demo:**, the plan has **a row for each screen ×
+layout × state the story names, the top included**: the band, title or header the screen
+sits under, even when another story built it. A row passes only on **a pair of screenshots
+attached to the report**: the product and the demo's route at the same size, with the same
+kind of data (a long list beside a long list, an empty state beside an empty state), named
+`<screen>-<layout>-<state>-product.png` and `<screen>-<layout>-<state>-demo.png`. Compare
+the pair by eye, from the top of the screen to its foot; any difference with no `[ux]`
+answer on the story is a FAIL naming both files.
+
+A content row ("Upcoming, Drafts and Past are there") never stands in for one of these. It
+checks what the screen lists, not how the screen is drawn, and that is how Events, the
+Calendar and Settings passed with tops their demos never drew (sc-39535).
+
+**A side-by-side row not run is not passed.** Whether its driver did not start, the device
+was missing or the pass stopped early, a story does not go to Passed QA while any of those
+rows is unrun, and never with one under Outstanding items. Either it goes to Failed QA for
+what did fail, naming the rows still unrun, or it stays In QA with the blocker in a
+`sq qa comment sc-N --to ops --files <pairs taken>` naming each unrun row: no report is
+posted on this path, so the `--files` carry the pairs of the rows that did pass, and nobody
+shoots them again after the wait. A story labelled `needs ios` does not
+pass its iPhone or iPad rows from an Android emulator.
 
 ## 4. The environment
 
@@ -218,8 +260,17 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+# Docker holds a ghost container for your project? Name another, built from yours (soirely-qa3b), in the worktree's .claude/settings.local.json "env" so every call carries it: SOIRELY_QA_COMPOSE_PROJECT=soirely-qa3b. The next checkout prints the switch.
+node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
+node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)
 ```
+
+`paddle-stub` stands in for Paddle's checkout on the web, so a credit pack can be bought with no
+Paddle account: it points your stack's web at a stub `paddle.js`, and finishing the checkout posts
+the signed `transaction.completed` to your API, so the balance moves as it does for real. Packs
+only; a plan still goes through `paddle subscription.created …`. Ctrl-C stops it, and
+`docker compose up -d web` puts the web back as it was.
 
 The harness is `.qa/bin/qa-env.mjs`, not `scripts/`, on purpose: `checkout` moves the code
 to the commit under test, which may predate the harness. `checkout` starts the database from
@@ -304,10 +355,13 @@ With no MCP, fall back to a script — `npx playwright` with a `page.goto`,
 
 ```sh
 node .qa/bin/qa-env.mjs ios [--ipad | --se]              # the bundler, in Expo Go, on the QA phone (or iPad, iPhone SE); shuts the others
-node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] # a release build of the commit on the simulator, on its first launch
+node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] [--link <url>] # a release build of the commit on the simulator, on its first launch
 node .qa/bin/qa-env.mjs maestro sign-in EMAIL=… PASSWORD=…        # one flow, on the phone
 node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the tablet
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
+node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
+node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
+node .qa/bin/qa-env.mjs press [--ipad | --se] tab shift+tab space up   # hardware key chords, one at a time, a screenshot after each (CONTRIBUTING.md, "Hardware keys")
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a
@@ -338,6 +392,7 @@ qa2's. On the Mac keep one device of your own booted: shut the simulator
 node .qa/bin/qa-env.mjs android [--tablet]               # the bundler, in Expo Go, on the phone (or tablet); stops the other
 node .qa/bin/qa-env.mjs maestro sign-in --android EMAIL=… PASSWORD=…  # one flow, on whichever is running
 node .qa/bin/qa-env.mjs link 'soirely://oauth/…'          # hand a provider redirect back to Expo Go
+node .qa/bin/qa-env.mjs sandbox-return owner-a            # Android: sign the open sandbox page in as owner-a and hand the redirect to Expo Go
 node .qa/bin/qa-env.mjs release [--offline] [--tablet]   # a release build of the commit, on its first launch; for offline-from-first-launch or splash bullets
 node .qa/bin/qa-env.mjs android --stop                   # the emulator, when the pass is done
 ```
@@ -348,7 +403,8 @@ turn TalkBack on again after `android` starts, or a missing announcement is the 
 `release` needs no bundler and takes an hour the first time on a machine. The next `android`
 removes it. The emulator has no window, so `release` records the launch's first 15 seconds and
 prints where: judge a splash bullet on that video, frame by frame, never on a screenshot taken
-afterwards. With `--offline` it launches only once the emulator reports no network, and stops
+afterwards. Pull its frames into `"${SQ_RUN_DIR:?export SQ_RUN_DIR=\$(mktemp -d) first}"`, never into `.qa/`: they go when the run
+ends, and the video stays until the story passes. With `--offline` it launches only once the emulator reports no network, and stops
 with an error otherwise. If your worktree says `unknown command` for any command this skill
 names (`release`, `hierarchy`, …), its `.qa/bin` copy predates it, and the start said why it
 kept it: name the missing command in your report. An old `android` neither removes a release
@@ -359,7 +415,7 @@ To switch to the tablet, stop it, then run `android --tablet`. Stop the emulator
 finish, because it holds several GB of memory on a host every other role shares. The app uses
 the same `127.0.0.1` URLs as on a simulator, and a flow runs unchanged. A screenshot outside a
 flow is `<sdk>/platform-tools/adb -s <serial> exec-out screencap -p > .qa/<name>.png`, where
-`<sdk>` is `~/Library/Android/sdk` on the Mac and `~/Android/Sdk` on Linux. Your serial is `emulator-5572`, `emulator-5574` or `emulator-5576` for tester 1, 2 or 3. Use the
+`<sdk>` is `~/Library/Android/sdk` on the Mac and `~/Android/Sdk` on Linux. Your serial is `emulator-5572`, `emulator-5574`, `emulator-5576`, `emulator-5578` or `emulator-5580` for tester 1, 2, 3, 4 or 5; `android` prints it. Use the
 SDK's `adb` and never a bare `adb`: another version knocks the emulator offline.
 
 **Run a mobile story's checks as batches**, one signed-in session per device, never one
@@ -369,9 +425,43 @@ check in a batch costs a reload and its own few seconds.
 ```sh
 node .qa/bin/qa-env.mjs account --ready                  # profile complete, owning one organisation
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
+node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
+node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [KEYTO=off] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
+node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
+node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
+node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
+node .qa/bin/qa-env.mjs mail-delivered [MESSAGE=…]   # report the sent emails delivered, as Postmark would
 ```
+
+**Real push on the Android emulator** (`checkout <target> --real-push`). Every QA stack sends push
+to Smocker's `/expo`, so a pass proves what the server sent, not what a phone shows. Use the flag
+only for a story whose AC or "Where it is tested" names the emulator's real push. The stack then
+sends through Expo for that checkout only: the next `checkout` without the flag is back on
+Smocker, and `status` prints `https://exp.host` on its Push line while it lasts. Build the
+emulator's release build after it (`release`), allow notifications when asked, and the push
+reaches the emulator's shade. The machine needs `~/.soirely/qa-lan-push.env` with `EAS_PROJECT_ID`
+in it, and the Firebase file at `~/.config/soirely/google-services.json` (tolu-linux today). With
+any of the three missing, the checkout stops before it changes anything and says which; it never
+falls back to Smocker, so a row is never passed on the mock. An iOS simulator has no real push.
+
+**Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
+contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
+hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, `.updated`,
+`.canceled` or `transaction.completed` to the stack's webhook, priced from the catalogue in the
+organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). `PLAN=` defaults to
+`enterprise` and must be a plan in the current catalogue, or nothing is posted. Each organisation has one
+subscription, so later events move the same one. `DECLINED=true` makes it a subscription
+whose card is declined: a switch to yearly then shows the refused-payment state. Later events
+without `DECLINED` follow the organisation's declined subscription, so a cancel reaches it; pass
+`DECLINED=false` to replace it with a card that pays.
+`plans enterprise=contract` publishes a plans version selling it by contract, for "Sold by
+contract" and the founding price; `setup` sells it self-serve again. Paddle's tax preview
+taxes GB, NG, FR, ES and PT at a fixed rate; any other country, such as US, gets Pricing's
+"plus VAT" form.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account
@@ -383,6 +473,13 @@ passed or failed, with every screenshot in `.qa/<name>/`. **Re-run a failure alo
 sign-in. A two-factor account is signed in with codes the harness makes as they are typed:
 pass its `TOTP_SECRET` as you pass its password, and compute and type none yourself. Two
 sign-ins inside one 30-second step wait for the next, as the API refuses a code it has used.
+Pass `SSO=true` when the account's email is at a company domain signed in through its identity
+provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
+Leave it off for any other account.
+Pass `KEYTO=off` on Android to close a keyboard left up before each check starts; `KEYTO=on`
+or none leaves it alone, iOS ignores it, and any other value is refused.
+On the web, where no batch types for you, `code` prints the next code to type, waiting for
+a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 
 Flows live in `~/Projects/soirely-qa<n>/apps/mobile/.maestro`, one per outcome, reach the bundler as `${METRO_URL}`
 and Mailpit as `${MAILPIT_URL}` (the harness passes both), and **target `testID`** rather than
@@ -404,6 +501,17 @@ own flow (`- runFlow: open-settings.yaml`), without relaunching Expo Go or signi
 for its outcome and never `_tmp-`, and posts it to `[ops]` on the story under test with the
 flow's whole contents in the comment, for ops to commit. That is the part of a QA pass that
 survives it: a flow left only in your worktree is lost at the next checkout.
+
+**Before you send a check under `checks/`**, list the other checks that shoot any of its
+`takeScreenshot` names, with `c` the check you are sending:
+
+```sh
+grep -hoE "takeScreenshot: *[^ ]+" "$c" | sort -u | grep -rnFf - apps/mobile/.maestro/checks/ | grep -v "^$c:"
+```
+
+Rename any name another check uses for a different view: two views under one name
+overwrite each other in a layout's shots folder. A name repeated for the same view is
+fine. Nothing printed means every name is the check's own.
 
 Maestro needs a Java runtime (`brew install --cask temurin@21`). Rotating a simulator is
 `xcrun simctl` — and **the three layouts are three arrangements**, so test the tablet in
@@ -436,6 +544,7 @@ Into `~/Projects/soirely-qa<n>/.qa/`, which is gitignored. `xcrun simctl io "Soi
 for a simulator — never `booted`, which is whichever simulator answers first, the driver's own screenshot for a browser.
 
 - **Every failure, always.** A failure with no picture is an opinion.
+- **Every side-by-side row's pair**, product and demo, named as section 3 says.
 - **The main state of each surface that passed**, so the report shows what was looked at.
 - Name them for what they show: `.qa/web-sign-in-refused.png`, not `.qa/shot1.png`.
 
@@ -452,7 +561,26 @@ for a simulator — never `booted`, which is whichever simulator answers first, 
   what happened instead, and where the evidence is.
 - **"Not testable yet" is a real answer.** No screen, no endpoint, a dependency that does
   not exist. Never a pass, never a failure: a line under Outstanding items saying which
-  criterion is unverifiable and why.
+  criterion is unverifiable and why. A side-by-side row against a demo is the exception:
+  unrun, it holds the story back from Passed QA (section 3).
+- **A bullet only a real device, a person or production can show is owed.** Soirely has
+  no manual tester for now (owner, 10 Dec 2026, sc-146500). Run every other bullet on the
+  stack, simulators, emulators and browser you have. A bullet that asks for a real phone,
+  a call, text or email to a real number or inbox, a real card, or production is owed; a
+  bullet that names a simulator, an emulator or a QA stack is run there. Each owed bullet
+  goes under **Outstanding items**, word for word, after `Owed (real device):` or
+  `Owed (production):`, with what it needs (a real iPhone, a real Android phone, a computer
+  with WhatsApp signed in, a real SIM or inbox, the owner's console, production). An owed
+  bullet is never a PASS and never a FAIL. Then:
+  - At least one bullet ran and every bullet that ran passed: **Passed QA**. With any
+    bullet `Owed (real device)`, add `sq qa label sc-N --add "device owed"`. With any
+    `Owed (production)`, tell the product manager, who moves it to Waiting On Owner:
+    `sq qa comment sc-N --to pm --text "Passed with bullets owed to production"`.
+  - A bullet that ran failed: **Failed QA**, as always, with the owed bullets listed too.
+  - No bullet could run: post no report. Leave it In QA and say why in
+    `sq qa comment sc-N --to pm`.
+  - An iPhone or iPad bullet is never owed for want of Xcode: `needs ios` still sends the
+    story to a tester who has it. A side-by-side row against a demo is never owed.
 - **Separate a broken criterion from a doubt.** A criterion that is not met is a FAIL.
   Something that works as specified and is still wrong — a confusing sentence, a state
   nobody designed — is an outstanding item, not a FAIL. Both go in the report.
@@ -520,7 +648,10 @@ is a dead end, then posts the report, moves the story to **Passsed QA** or **Fai
 (three s's — Shortcut's spelling), and sets `qa passed` or `qa failed`, dropping `needs qa`
 on a pass and keeping every other label. A story you claimed always leaves `In QA`,
 whichever way the pass went. Leaving it there means the other testers treat it as taken
-until the claim goes stale. It refuses a story you have not claimed.
+until the claim goes stale. It refuses a story you have not claimed. The one exception is a
+pass whose only gap is a side-by-side row that could not run and nothing failed: post no
+report, leave the story In QA, and tag the blocker `[ops]` with the pairs taken attached
+(sections 2 and 3).
 
 A follow-up pass on a story already passed is not a report: post it with
 `sq qaN comment sc-N --to pm --files …`, which uploads the screenshots the same way.
@@ -529,7 +660,9 @@ Then **tag what needs another role** — one `sq qa comment sc-55 --to <role>` p
 item that someone else has to decide or fix: `[pm]` for an undecided behaviour, `[ux]` for a
 missing state on an artboard, `[dev]` for a question about the build. See `role-comments`.
 **End each device pass by closing what it opened**: stop the background `ios` or `android`
-command (it is the bundler), then the device, with `node .qa/bin/qa-env.mjs android --stop`
+command (it is the bundler), or run `node .qa/bin/qa-env.mjs ios --stop`, which stops only
+the bundler on your own port. Never `pkill -f qa-env.mjs`: it matches every tester's
+bundler. Then the device, with `node .qa/bin/qa-env.mjs android --stop`
 or `xcrun simctl shutdown "Soirely QA<n> iPhone"` (and `iPad`, `iPhone SE`). A bundler left running
 holds your worker as busy, and an emulator holds several GB.
 Finish with `sq qa done <id> --note "<one line>"`; the note is what your next run on the
@@ -560,6 +693,12 @@ Never move a story to **Done** — that is the user's, after a merge — and nev
 anything.
 
 ## A plan for a person
+
+**Off for now.** Soirely has no manual tester (owner, 10 Dec 2026, sc-146500): sq makes no
+plan item, offers a story labelled `manual qa` or owned by a listed tester to you, and
+refuses to add `manual qa`. Bullets only a person can show are owed instead (section 6).
+What follows is how it works once manual testing is back on (`MANUAL_TESTING` in
+`tools/queue/soirely_queue/roles.py`).
 
 A person on the QA team tests whole stories too, on their own phone and laptop, and they are
 new to writing test plans. `manualTesters` in `agents.json` lists them by Shortcut mention
@@ -611,6 +750,24 @@ new story, and never by stopping a pass you are in.
      plan that failed in those minutes is re-run, not reported as a FAIL.
    - **Where to open it**: the web address, the Expo Go link `serve` printed and its QR code
      attached with `--files`, and Mailpit's address for emails.
+   - **The certificate, once per person.** The stack serves https from a CA made on this
+     machine, which `--tester lan status` names (`~/.soirely/qa-lan-ca/ca.crt`). In your
+     first plan to them, or when `checkout` printed "a new CA", attach that `ca.crt` (never
+     `ca.key`) with `--files` and give the steps:
+     - **Mac**: open `ca.crt`, so Keychain Access adds it to the login keychain; double-click
+       "Soirely QA LAN CA (<host>)", open Trust, set "When using this certificate" to Always Trust,
+       close the window and enter the Mac password.
+     - **iPhone or iPad**: AirDrop or email `ca.crt` to it and open it; Settings › Profile
+       Downloaded › Install; then Settings › General › About › Certificate Trust Settings,
+       turn on "Soirely QA LAN CA (<host>)".
+     - Write `<host>` out as this machine's name, from `hostname`, so they match the exact
+       words they see.
+     - Then the web address opens in Safari with no warning. A warning means the
+       certificate is not trusted yet: they stop and say so, and report no FAIL.
+     - **An Android phone installs no certificate.** Android apps ignore a CA the user
+       installed, so for the app they open the **Android** line `serve` printed (plain http
+       for the API, Mercure and the sign-in sandbox only) in Expo Go. The web steps still
+       need the CA in the phone's browser.
    - **The accounts**, one line each, ready to copy: what it is for (which steps, on which
      device), the email, the password, and, for a two-factor account, its `TOTP_SECRET` as
      the setup key to add to an authenticator app by "enter a setup key". Say where any
@@ -628,9 +785,9 @@ new story, and never by stopping a pass you are in.
 5. `sq qa done`. Their questions come back to you as inbox items: answer each in its
    thread, plainly, with the exact step and what they should see. Never take the pass over.
 
-**Handing a story you claimed to a person.** When only a person can test it (a real
-phone's camera, a payment card, a call to a real number), add `manual qa` with
-`sq qa label sc-N --add "manual qa"`, then give it back with
+**Handing a story you claimed to a person** is off for now. Never give a story back for a
+person: test what you can, and list the rest as owed (section 6). Once manual testing is
+back on, add `manual qa` with `sq qa label sc-N --add "manual qa"`, then give it back with
 `sq qa unclaim sc-N --text "<why a person has to test it>"`. It goes back to Ready For QA,
 and a plan item follows.
 
@@ -646,6 +803,8 @@ and a plan item follows.
 - [ ] Every AC bullet has a line in Test results, or a line under Outstanding items saying
       why it could not be tested.
 - [ ] Every FAIL has a screenshot, and every screenshot named in the comment was uploaded.
+- [ ] On a story with a demo, every screen × layout × state row, top included, has its
+      product and demo pair attached, and none is under Outstanding items on a pass.
 - [ ] Every surface the story touches was actually opened — including each layout.
 - [ ] One non-English locale was looked at.
 - [ ] The environment and the commit are named at the top.

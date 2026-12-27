@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User\Phone;
 
 use App\Domain\User\Contacts\PhonePromotion;
-use App\Domain\User\Verification\VerificationCodeIssuer;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\VerificationCodeSender;
 use App\Entity\PhoneNumber;
 use App\Entity\User;
@@ -19,16 +19,41 @@ final readonly class PrimaryPhoneSetter
 {
     public function __construct(
         private PhoneNumberRepository $phoneNumberRepository,
-        private VerificationCodeIssuer $verificationCodeIssuer,
         private VerificationCodeSender $verificationCodeSender,
         private EntityManagerInterface $entityManager,
         private PhonePromotion $phonePromotion,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
+    }
+
+    /** Throws when the number is another account's, or needs a code no open channel can carry (sc-201615). Writes nothing. */
+    public function check(User $user, ?ParsedPhone $phone): void
+    {
+        if (null === $phone || $user->getPrimaryPhoneNumber()?->getNumber() === $phone->number || $user->getPendingPhoneNumber()?->getNumber() === $phone->number) {
+            return;
+        }
+
+        $held = $this->phoneNumberRepository->findOneByNumber($phone->number);
+
+        if (true === $held?->isVerified()) {
+            if ($held->getUser() !== $user) {
+                throw new ApiException(ErrorCode::PhoneTaken, 'contacts.phone_taken');
+            }
+
+            return;
+        }
+
+        $refusal = $this->phoneCodeChannels->firstCodeRefusal($phone);
+
+        if (null !== $refusal) {
+            throw $refusal;
+        }
     }
 
     /** Null removes the phone. A new number waits beside the primary until it is verified. Answers the phone texted, or null. */
     public function set(User $user, ?ParsedPhone $phone): ?PhoneNumber
     {
+        $this->check($user, $phone);
         $current = $user->getPrimaryPhoneNumber();
         $pending = $user->getPendingPhoneNumber();
 
@@ -52,10 +77,6 @@ final readonly class PrimaryPhoneSetter
         $held = $this->phoneNumberRepository->findOneByNumber($phone->number);
 
         if (null !== $held && $held->getUser() !== $user) {
-            if ($held->isVerified()) {
-                throw new ApiException(ErrorCode::PhoneTaken, 'contacts.phone_taken');
-            }
-
             // Never proved by whoever typed it there, so it does not keep the number from its owner.
             $this->remove($held);
             $held = null;
@@ -82,9 +103,7 @@ final readonly class PrimaryPhoneSetter
         $this->entityManager->persist($next);
         $this->entityManager->flush();
 
-        $issued = $this->verificationCodeIssuer->issueFor($next);
-        $this->entityManager->flush();
-        $this->verificationCodeSender->send($next, $issued);
+        $this->verificationCodeSender->issue($next);
 
         return $next;
     }

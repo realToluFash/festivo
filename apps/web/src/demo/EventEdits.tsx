@@ -1,20 +1,22 @@
 import {
-  COVER_DESCRIPTION_MAXIMUM,
+  COVER_MIDDLE,
   EVENT_NAME_MAXIMUM,
   EVENT_TYPES,
-  HOSTS_MAXIMUM,
   HOST_NAME_MAXIMUM,
   type EventDraft,
   type EventType,
+  type HostErrors,
   endMovedLine,
   eventNameLength,
   hostProblems,
   hostsSent,
   keepsLastHost,
-  positionPart,
   startMoved,
+  formatWallDay,
 } from '@soirely/domain';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import i18next from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 
 import {
   type Currency,
@@ -22,20 +24,56 @@ import {
   type SampleEvent,
   type SampleVenue,
   type Wall,
-  CURRENCIES,
+  CURRENCY_CHOICES,
   EVENT_WORDS as W,
+  clockOf,
   PHOTO_DESCRIPTION,
   SIX_HOSTS,
   TYPE_WORDS,
-  ZONES,
   instantOf,
   latestOf,
   suggestionsFor,
   wallOf,
 } from './events.ts';
-import { Alert, Broken, NotBuilt, Quiet } from './EventParts.tsx';
-import { Glyph } from './Glyph.tsx';
-import { Ask, RedAction, RowWords, TextAction } from './SettingsParts.tsx';
+import { writtenTime } from './clock.ts';
+import { ARRIVAL_NOTE, LONG_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './arrivalNote.ts';
+import './arrivalNote.css';
+import {
+  CREDIT_TYPED,
+  type CreditLanguage,
+  creditLanguageOf,
+  isCreditState,
+} from './addressCredit.ts';
+import {
+  REPLY_BY_WORDS,
+  datesAsk,
+  haventCountOf,
+  haventRepliedOf,
+  replyByAfterStart,
+} from './replyBy.ts';
+import { NotBuilt } from './EventParts.tsx';
+import { DemoSaveNotice } from './DemoSaveNotice.tsx';
+import { saveAnswerOf, useDemoAnswer } from './saveAnswer.ts';
+import { useSaveAnswer } from '../components/saveAnswer.ts';
+import { SaveNotice } from '../components/SaveNotice.tsx';
+import {
+  Broken,
+  DateTime,
+  EditText as Text,
+  Opened,
+  Radios,
+} from '../components/EventPageParts.tsx';
+import { type CoverStart, type CoverUploaded, CoverEdit } from '../components/CoverEdit.tsx';
+import { Glyph } from '../components/Glyph.tsx';
+import { WholeCoverPart } from './HostCard.tsx';
+import { ZoneField } from './ZonePicker.tsx';
+import { zoneStateOpen } from './zoneRows.ts';
+import { Ask } from '../components/SettingsParts.tsx';
+import { focusStep, landOnNotice } from '../stepFocus.ts';
+import {
+  HostFields as ProductHostFields,
+  VenueFieldsView,
+} from '../routes/app/events/EventFormFields.tsx';
 
 const LOCALE = 'en-US';
 
@@ -46,103 +84,8 @@ export interface PartProps {
   onClose: () => void;
   onSave: (next: SampleEvent) => void;
   onLatest: (latest: SampleEvent) => void;
-}
-
-/** An edit open in place at a desk: under a 2 px Violet rule, the part's fields, then Cancel and Save, Save in Ink 3 until something changes. */
-function Opened({
-  label,
-  changed,
-  verb = W.save,
-  asking: first = null,
-  refused = false,
-  onLatest,
-  onCancel,
-  onSave,
-  children,
-}: {
-  label: string;
-  changed: boolean;
-  verb?: string;
-  asking?: 'discard' | 'latest' | null;
-  refused?: boolean;
-  onLatest?: () => void;
-  onCancel: () => void;
-  onSave: () => void;
-  children: ReactNode;
-}) {
-  const [asking, setAsking] = useState(first);
-  const cancel = () => (changed ? setAsking('discard') : onCancel());
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const node = box.current;
-
-    if (node == null || asking != null) return;
-
-    const keys = (event: KeyboardEvent) => {
-      const open = event.target instanceof HTMLElement && event.target.ariaExpanded === 'true';
-
-      if (event.key !== 'Escape' || event.defaultPrevented || open) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (changed) setAsking('discard');
-      else onCancel();
-    };
-
-    node.addEventListener('keydown', keys);
-
-    return () => node.removeEventListener('keydown', keys);
-  }, [asking, changed, onCancel]);
-
-  return (
-    <div className="ev-opened" role="group" aria-label={label} ref={box}>
-      {refused && (
-        <Broken action={<TextAction label={W.showLatest} onClick={() => setAsking('latest')} />}>
-          {W.changedElsewhere}
-        </Broken>
-      )}
-      {children}
-      <div className="ev-opened-actions">
-        <TextAction label={W.cancel} onClick={cancel} />
-        <button
-          type="button"
-          className={changed ? 'desk-text' : 'desk-text is-off'}
-          aria-disabled={!changed}
-          onClick={() => {
-            if (changed) onSave();
-          }}
-        >
-          {verb}
-        </button>
-      </div>
-      {asking === 'discard' && (
-        <Ask
-          title={W.discardTitle}
-          line={W.discardLine}
-          keep={W.keepEditing}
-          go={W.discard}
-          onKeep={() => setAsking(null)}
-          onGo={() => {
-            setAsking(null);
-            onCancel();
-          }}
-        />
-      )}
-      {asking === 'latest' && (
-        <Ask
-          title={W.showLatestTitle}
-          line={W.showLatestBody}
-          keep={W.keepEditing}
-          go={W.showLatest}
-          onKeep={() => setAsking(null)}
-          onGo={() => {
-            setAsking(null);
-            onLatest?.();
-          }}
-        />
-      )}
-    </div>
-  );
+  /** sc-3780: Dates says before saving when a new start moves the event's Reply by. */
+  replyBy?: string | null;
 }
 
 function OnceSaved() {
@@ -150,116 +93,6 @@ function OnceSaved() {
     <div className="ev-once">
       <p className="ev-once-words">{W.onceSaved}</p>
       <NotBuilt words={W.tellGuests} />
-    </div>
-  );
-}
-
-/** A date and a time in the event's zone, one label for the two, as main's EventFields types them. */
-export function DateTime({
-  legend,
-  wall,
-  wrong = false,
-  told,
-  onChange,
-}: {
-  legend: string;
-  wall: Wall;
-  wrong?: boolean;
-  told?: string;
-  onChange: (wall: Wall) => void;
-}) {
-  const id = useId();
-
-  return (
-    <fieldset className="ev-when">
-      <legend className="desk-label">{legend}</legend>
-      <div className="ev-when-pair">
-        <label htmlFor={`${id}-date`} className="desk-unseen">
-          {`${legend}, ${W.date}`}
-        </label>
-        <input
-          id={`${id}-date`}
-          type="date"
-          className={wrong ? 'ev-input is-wrong' : 'ev-input'}
-          value={wall.date}
-          aria-invalid={wrong}
-          aria-describedby={told}
-          onChange={(event) => onChange({ ...wall, date: event.target.value })}
-        />
-        <label htmlFor={`${id}-time`} className="desk-unseen">
-          {`${legend}, ${W.time}`}
-        </label>
-        <input
-          id={`${id}-time`}
-          type="time"
-          className={wrong ? 'ev-input is-time is-wrong' : 'ev-input is-time'}
-          value={wall.time}
-          aria-invalid={wrong}
-          aria-describedby={told}
-          onChange={(event) => onChange({ ...wall, time: event.target.value })}
-        />
-      </div>
-    </fieldset>
-  );
-}
-
-function Text({
-  label,
-  optional = false,
-  value,
-  help,
-  error,
-  inputRef,
-  maxLength,
-  onChange,
-  input,
-}: {
-  label: string;
-  optional?: boolean;
-  value: string;
-  help?: string | null;
-  error?: string | null;
-  inputRef?: React.RefObject<HTMLInputElement | null>;
-  maxLength?: number;
-  onChange: (value: string) => void;
-  input?: Partial<React.InputHTMLAttributes<HTMLInputElement>>;
-}) {
-  const id = useId();
-  const told = [help == null ? null : `${id}-help`, error == null ? null : `${id}-error`]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <div className="desk-field">
-      <label htmlFor={id} className="desk-label">
-        {label}
-        {optional && <span className="ev-optional">{` · ${W.optional}`}</span>}
-      </label>
-      <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
-        <input
-          ref={inputRef}
-          id={id}
-          type="text"
-          value={value}
-          maxLength={maxLength}
-          spellCheck={false}
-          aria-invalid={error != null}
-          aria-describedby={told === '' ? undefined : told}
-          onChange={(event) => onChange(event.target.value)}
-          {...input}
-        />
-      </div>
-      {help != null && (
-        <p id={`${id}-help`} className="desk-help">
-          {help}
-        </p>
-      )}
-      {error != null && (
-        <p id={`${id}-error`} className="desk-error">
-          <Glyph name="alert" size={15} weight={2.2} />
-          {error}
-        </p>
-      )}
     </div>
   );
 }
@@ -285,8 +118,16 @@ const MOVED = (key: string, values?: Record<string, string | number>) =>
     : key;
 
 /** Dates: when it starts and ends in its zone; a new start carries the end with it. */
-export function DatesPart({ event, state, onDirty, onClose, onSave, onLatest }: PartProps) {
-  const moved = state !== 'dates';
+export function DatesPart({
+  event,
+  state,
+  onDirty,
+  onClose,
+  onSave,
+  onLatest,
+  replyBy = null,
+}: PartProps) {
+  const moved = state !== 'dates' && state !== 'datesUtc';
   const startWall = wallOf(event.startsAt, event.timeZone);
   const endWall = wallOf(event.endsAt, event.timeZone);
   const [first] = useState(() => {
@@ -318,11 +159,23 @@ export function DatesPart({ event, state, onDirty, onClose, onSave, onLatest }: 
     moved && state !== 'datesError' ? W.endMoved(movedDay(first.end)) : null,
   );
   const [tried, setTried] = useState(state === 'datesError');
-  const [refused, setRefused] = useState(state === 'changedElsewhere' || state === 'showLatest');
+  const elsewhere = useSaveAnswer(
+    state === 'changedElsewhere' || state === 'showLatest' ? 'changedElsewhere' : null,
+  );
   const id = useId();
   const startsAt = instantOf(start.date, start.time, zone);
   const endsAt = instantOf(end.date, end.time, zone);
   const backwards = startsAt != null && endsAt != null && endsAt < startsAt;
+  const replyMoved = startsAt == null ? null : replyByAfterStart(replyBy, startsAt, zone);
+  const ask = datesAsk({
+    moved: replyMoved,
+    was: replyBy,
+    startsAt: startsAt ?? event.startsAt,
+    now: clockOf(state),
+    timeZone: zone,
+    noReply: haventCountOf(event.id),
+  });
+  const [asking, setAsking] = useState(state === 'datesReplyByAsk');
   const changed =
     start.date !== startWall.date ||
     start.time !== startWall.time ||
@@ -350,26 +203,45 @@ export function DatesPart({ event, state, onDirty, onClose, onSave, onLatest }: 
     <Opened
       label={W.dates}
       changed={changed}
-      asking={state === 'discard' ? 'discard' : state === 'showLatest' ? 'latest' : null}
-      refused={refused}
-      onLatest={() => {
-        const latest = latestOf(event);
-        setStart(wallOf(latest.startsAt, latest.timeZone));
-        setEnd(wallOf(latest.endsAt, latest.timeZone));
-        setZone(latest.timeZone);
-        setRefused(false);
-        setSaid(null);
-        onLatest(latest);
-      }}
+      asking={state === 'discard' ? 'discard' : null}
       onCancel={onClose}
       onSave={() => {
         setTried(true);
         if (startsAt == null || endsAt == null || backwards) return;
-        if (refused) return;
+        if (elsewhere.answer != null) return elsewhere.give('changedElsewhere');
+        if (ask != null) return setAsking(true);
         onSave({ ...event, startsAt, endsAt, timeZone: zone });
       }}
     >
       <DateTime legend={W.starts} wall={start} onChange={moveStart} />
+      {asking && ask != null && replyMoved != null && startsAt != null && endsAt != null && (
+        <Ask
+          title={
+            ask === 'sooner'
+              ? REPLY_BY_WORDS.soonerTitle(formatWallDay(replyMoved, LOCALE))
+              : REPLY_BY_WORDS.nowTitle
+          }
+          line={haventRepliedOf(event.id)}
+          keep={W.keepEditing}
+          go={ask === 'sooner' ? REPLY_BY_WORDS.sooner : REPLY_BY_WORDS.now}
+          red={false}
+          onKeep={() => setAsking(false)}
+          onGo={() => {
+            setAsking(false);
+            onSave({ ...event, startsAt, endsAt, timeZone: zone });
+          }}
+        >
+          <p>{ask === 'sooner' ? REPLY_BY_WORDS.soonerLine : REPLY_BY_WORDS.nowLine}</p>
+        </Ask>
+      )}
+      {replyMoved != null && replyBy != null && (
+        <p className="ev-said" role="status">
+          {REPLY_BY_WORDS.startMoves(
+            formatWallDay(replyBy, LOCALE),
+            formatWallDay(replyMoved, LOCALE),
+          )}
+        </p>
+      )}
       <DateTime
         legend={W.ends}
         wall={end}
@@ -395,31 +267,51 @@ export function DatesPart({ event, state, onDirty, onClose, onSave, onLatest }: 
           {W.endsHint}
         </p>
       )}
-      <div className="desk-field">
-        <label htmlFor={`${id}-zone`} className="desk-label">
-          {W.timeZone}
-        </label>
-        <div className="desk-box ev-select">
-          <select
-            id={`${id}-zone`}
-            value={zone}
-            aria-describedby={`${id}-zone-help`}
-            onChange={(change) => setZone(change.target.value)}
-          >
-            {ZONES.map((one) => (
-              <option key={one} value={one}>
-                {one}
-              </option>
-            ))}
-          </select>
-          <Glyph name="chevdown" size={18} weight={2.3} />
-        </div>
-        <p id={`${id}-zone-help`} className="desk-help">
-          {W.timesIn(zone)}
-        </p>
-      </div>
+      <ZoneSelect value={zone} onChange={setZone} />
       <OnceSaved />
+      <SaveNotice
+        answered={elsewhere}
+        asking={state === 'showLatest'}
+        onLatest={() => {
+          const latest = latestOf(event);
+          setStart(wallOf(latest.startsAt, latest.timeZone));
+          setEnd(wallOf(latest.endsAt, latest.timeZone));
+          setZone(latest.timeZone);
+          setSaid(null);
+          onLatest(latest);
+        }}
+      />
     </Opened>
+  );
+}
+
+/** The event's time zone, and the line saying its times are in it: the shared row's list (sc-125903). */
+export function ZoneSelect({
+  value,
+  error,
+  off = false,
+  refTo,
+  onChange,
+}: {
+  value: string;
+  error?: string | undefined;
+  off?: boolean;
+  refTo?: RefObject<HTMLDivElement | null>;
+  onChange: (zone: string) => void;
+}) {
+  const [startOpen] = useState(() => zoneStateOpen());
+
+  return (
+    <ZoneField
+      refTo={refTo}
+      label={W.timeZone}
+      value={value}
+      error={error}
+      help={W.timesIn(value)}
+      off={off}
+      startOpen={startOpen}
+      onChange={onChange}
+    />
   );
 }
 
@@ -432,52 +324,176 @@ function movedDay(end: Wall): string {
     timeZone: 'UTC',
   }).format(noon);
 
-  return `${day}, ${end.time}`;
+  return `${day}, ${writtenTime(end.time, LOCALE)}`;
+}
+
+/** The product's Venue fields and arrival note over the sample's suggestions from 3 characters, shared by the Venue part and New event; a venue in another zone offers it. */
+export function VenueFields({
+  name,
+  onName,
+  address,
+  onAddress,
+  note,
+  onNote,
+  noteError = null,
+  noteId,
+  zone,
+  onZone,
+  down,
+  listing = false,
+  offering = null,
+  focus = false,
+  nameError = null,
+  addressError = null,
+  nameRef,
+  addressRef,
+  off = false,
+  onPicked,
+  credit = 'en',
+}: {
+  name: string;
+  onName: (name: string) => void;
+  address: string;
+  onAddress: (address: string) => void;
+  note: string;
+  onNote: (note: string) => void;
+  noteError?: string | null;
+  /** Where focus lands when the note is refused. */
+  noteId: string;
+  zone: string;
+  onZone: (zone: string) => void;
+  down: boolean;
+  listing?: boolean;
+  offering?: string | null;
+  focus?: boolean;
+  nameError?: string | null;
+  addressError?: string | null;
+  nameRef?: RefObject<HTMLInputElement | null>;
+  addressRef?: RefObject<HTMLInputElement | null>;
+  off?: boolean;
+  onPicked?: (venue: SampleVenue | null) => void;
+  credit?: CreditLanguage;
+}) {
+  const made = useId();
+  const own = useRef<HTMLInputElement>(null);
+  const field = addressRef ?? own;
+  const [listOpen, setListOpen] = useState(listing);
+  const [offer, setOffer] = useState<string | null>(offering);
+  const [zoneSet, setZoneSet] = useState<string | null>(null);
+  const shown = down || !listOpen || off ? [] : suggestionsFor(address);
+  const words = useCreditLanguage(credit);
+
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus, field]);
+
+  const fields = (
+    <VenueFieldsView
+      venue={{ name, address, addressId: null, note }}
+      errors={{
+        ...(nameError == null ? {} : { venueName: nameError }),
+        ...(addressError == null ? {} : { venueAddress: addressError }),
+        ...(noteError == null ? {} : { arrivalNote: noteError }),
+      }}
+      off={off}
+      ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
+      {...(nameRef == null ? {} : { nameRef })}
+      addressRef={field}
+      suggestions={shown.map((one) => ({
+        id: one.name,
+        text: one.name,
+        secondaryText: one.line,
+      }))}
+      down={down}
+      offer={offer == null ? null : { zone: offer, keep: zone }}
+      zoneSet={zoneSet}
+      onVenue={(change) => {
+        if (change.name != null) onName(change.name);
+        if (change.address != null) onAddress(change.address);
+        if (change.note != null) onNote(change.note);
+      }}
+      onType={(typed) => {
+        onAddress(typed);
+        onPicked?.(null);
+        setListOpen(true);
+        setZoneSet(null);
+      }}
+      onDismiss={() => setListOpen(false)}
+      onPick={(chosen) => {
+        const one = shown.find((venue) => venue.name === chosen.id);
+        if (one == null) return;
+        onPicked?.(one);
+        onAddress(one.address);
+        if (name.trim() === '') onName(one.name);
+        setListOpen(false);
+        setOffer(one.timeZone === zone ? null : one.timeZone);
+      }}
+      onUseZone={(chosen) => {
+        onZone(chosen);
+        setOffer(null);
+        setZoneSet(chosen);
+      }}
+      onKeepZone={() => setOffer(null)}
+    />
+  );
+
+  return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
+}
+
+/** sc-141232: the French state shows the field in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
+  return words;
 }
 
 /** Venue: its name and address, suggestions from 3 characters, and the zone it is in when that differs. */
 export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps) {
-  const id = useId();
-  const typing = state === 'venueSuggestions' || state === 'venueDown';
+  const typing = state === 'venueSuggestions' || state === 'venueDown' || isCreditState(state);
   const [name, setName] = useState(
-    typing ? '' : state === 'venueZone' ? 'Eko Hotel' : (event.venue?.name ?? ''),
+    typing ? '' : state === 'venueZone' ? 'Pavillon Ledoyen' : (event.venue?.name ?? ''),
   );
   const [address, setAddress] = useState(
-    state === 'venueSuggestions'
-      ? 'Eko Hot'
-      : state === 'venueDown'
-        ? '12 Rua'
-        : state === 'venueZone'
-          ? 'Adetokunbo Ademola Street, Victoria Island, Lagos'
-          : (event.venue?.address ?? ''),
+    isCreditState(state)
+      ? CREDIT_TYPED[state]
+      : state === 'venueSuggestions'
+        ? 'Savoy Pl'
+        : state === 'venueDown'
+          ? '12 Rua'
+          : state === 'venueZone'
+            ? '8 Avenue Dutuit, 75008 Paris'
+            : (event.venue?.address ?? ''),
   );
   const [picked, setPicked] = useState<SampleVenue | null>(null);
-  const [listOpen, setListOpen] = useState(state === 'venueSuggestions');
-  const [active, setActive] = useState(-1);
-  const [offer, setOffer] = useState<string | null>(state === 'venueZone' ? 'Africa/Lagos' : null);
   const [zone, setZone] = useState(event.timeZone);
-  const [zoneSaid, setZoneSaid] = useState<string | null>(null);
   const down = state === 'venueDown';
-  const field = useRef<HTMLInputElement>(null);
-  const shown = down || !listOpen ? [] : suggestionsFor(address);
+  const noteId = useId();
+  const refusedNote = state === 'venueNoteTooLong' || state === 'venueNoteRefused';
+  const [note, setNote] = useState(
+    refusedNote
+      ? LONG_NOTE
+      : state === 'venueNoteForbidden'
+        ? `${ARRIVAL_NOTE}\nDoors close at 23:00.`
+        : (event.arrivalNote ?? ''),
+  );
+  const [noteError, setNoteError] = useState<string | null>(
+    refusedNote ? NOTE_WORDS.tooLong : null,
+  );
+  const [said, setSaid] = useState<string | null>(
+    state === 'venueNoteTooLong' ? NOTE_WORDS.oneField : null,
+  );
+  const forbidden = useSaveAnswer();
   const changed =
     name !== (event.venue?.name ?? '') ||
     address !== (event.venue?.address ?? '') ||
+    note !== (event.arrivalNote ?? '') ||
     zone !== event.timeZone;
 
   useDirty(changed, onDirty);
   useEffect(() => {
-    if (typing) field.current?.focus();
-  }, [typing]);
-
-  function choose(one: SampleVenue): void {
-    setPicked(one);
-    setAddress(one.address);
-    if (name.trim() === '') setName(one.name);
-    setListOpen(false);
-    setActive(-1);
-    setOffer(one.timeZone === zone ? null : one.timeZone);
-  }
+    if (state === 'venueNote' || refusedNote) document.getElementById(noteId)?.focus();
+  }, [state, refusedNote, noteId]);
 
   return (
     <Opened
@@ -488,8 +504,20 @@ export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps)
         const city = picked?.city ?? address.split(',').at(-1)?.trim() ?? event.venue?.city ?? '';
         const title = name.trim() || address.trim();
 
+        if (noteTooLong(note)) {
+          setNoteError(NOTE_WORDS.tooLong);
+          setSaid(NOTE_WORDS.oneField);
+          document.getElementById(noteId)?.focus();
+          return;
+        }
+        if (state === 'venueNoteForbidden') {
+          forbidden.give('forbidden');
+          return;
+        }
+
         onSave({
           ...event,
+          arrivalNote: savedNote(note),
           timeZone: zone,
           venue:
             title === ''
@@ -498,113 +526,86 @@ export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps)
         });
       }}
     >
-      <Text label={W.venueName} optional value={name} onChange={setName} />
-      <div className="desk-field ev-combo">
-        <label htmlFor={id} className="desk-label">
-          {W.address}
-          <span className="ev-optional">{` · ${W.optional}`}</span>
-        </label>
-        <div className="desk-box">
-          <input
-            ref={field}
-            id={id}
-            type="text"
-            role="combobox"
-            value={address}
-            spellCheck={false}
-            autoComplete="off"
-            aria-autocomplete="list"
-            aria-expanded={shown.length > 0}
-            aria-controls={shown.length > 0 ? `${id}-list` : undefined}
-            aria-activedescendant={active >= 0 ? `${id}-option-${active}` : undefined}
-            aria-describedby={`${id}-help`}
-            onChange={(change) => {
-              setAddress(change.target.value);
-              setPicked(null);
-              setListOpen(true);
-              setActive(-1);
-            }}
-            onKeyDown={(key) => {
-              if (shown.length === 0) return;
-              if (key.key === 'ArrowDown' || key.key === 'ArrowUp') {
-                key.preventDefault();
-                const step = key.key === 'ArrowDown' ? 1 : -1;
-                setActive((at) => (at + step + shown.length) % shown.length);
-              } else if (key.key === 'Enter' && active >= 0) {
-                key.preventDefault();
-                const one = shown[active];
-                if (one != null) choose(one);
-              } else if (key.key === 'Escape') {
-                key.preventDefault();
-                setListOpen(false);
-              }
-            }}
-          />
-        </div>
-        {down ? (
-          <Alert>{W.lookupDown}</Alert>
-        ) : shown.length > 0 ? (
-          <p id={`${id}-help`} className="desk-help" role="status">
-            {W.suggestions(shown.length)}
-          </p>
-        ) : (
-          <p id={`${id}-help`} className="desk-help">
-            {W.addressHint}
-          </p>
-        )}
-        {shown.length > 0 && (
-          <ul
-            id={`${id}-list`}
-            className="desk-rows ev-options"
-            role="listbox"
-            aria-label={W.address}
-          >
-            {shown.map((one, index) => (
-              <li
-                key={one.name}
-                id={`${id}-option-${index}`}
-                role="option"
-                aria-selected={index === active}
-                className={index === active ? 'desk-row ev-option is-active' : 'desk-row ev-option'}
-                onPointerDown={(pointer) => pointer.preventDefault()}
-                onClick={() => choose(one)}
-                onKeyDown={(key) => {
-                  if (key.key === 'Enter') choose(one);
-                }}
-              >
-                <Glyph name="pin" size={20} />
-                <RowWords title={one.name} lines={[one.line]} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {offer != null && (
-        <Quiet
-          action={
-            <div className="ev-pair">
-              <TextAction
-                label={W.takeZone(offer)}
-                onClick={() => {
-                  setZone(offer);
-                  setOffer(null);
-                  setZoneSaid(W.zoneSet(offer));
-                }}
-              />
-              <TextAction label={W.keepZone(zone)} onClick={() => setOffer(null)} />
-            </div>
-          }
-        >
-          {W.zoneOffer(offer)}
-        </Quiet>
-      )}
-      {zoneSaid != null && (
-        <p className="ev-said" role="status">
-          {zoneSaid}
-        </p>
-      )}
+      <VenueFields
+        name={name}
+        onName={setName}
+        address={address}
+        onAddress={setAddress}
+        zone={zone}
+        onZone={setZone}
+        down={down}
+        listing={state === 'venueSuggestions' || isCreditState(state)}
+        credit={creditLanguageOf(state)}
+        offering={state === 'venueZone' ? 'Europe/Paris' : null}
+        focus={typing}
+        note={note}
+        onNote={(typed) => {
+          setNote(typed);
+          forbidden.clear();
+          if (!noteTooLong(typed)) setNoteError(null);
+        }}
+        noteError={noteError}
+        noteId={noteId}
+        onPicked={setPicked}
+      />
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
       <OnceSaved />
+      <SaveNotice answered={forbidden} />
     </Opened>
+  );
+}
+
+/** The product's Hosted by over the sample's names, shared by its part and New event; errors and focus go by position. */
+export function HostFields({
+  typed,
+  onTyped,
+  errors,
+  keep = false,
+  off = false,
+  fieldsRef,
+}: {
+  typed: readonly string[];
+  onTyped: (typed: string[]) => void;
+  errors: readonly (string | null)[];
+  keep?: boolean;
+  off?: boolean;
+  fieldsRef: RefObject<(HTMLInputElement | null)[]>;
+}) {
+  const id = useId();
+  const [keys, setKeys] = useState<readonly number[]>([]);
+  const aligned = keys.length === typed.length;
+  const rows = typed.map((name, index) => ({
+    key: aligned ? (keys[index] ?? index) : index,
+    name,
+  }));
+  const inputId = (row: { key: number }) => `${id}-host-${row.key}`;
+  const hostErrors: HostErrors = {};
+  rows.forEach((row, index) => {
+    const error = errors[index];
+    if (error != null) hostErrors[row.key] = error;
+  });
+
+  useLayoutEffect(() => {
+    fieldsRef.current = rows.map(
+      (row) => document.getElementById(inputId(row)) as HTMLInputElement | null,
+    );
+  });
+
+  return (
+    <ProductHostFields
+      rows={rows}
+      errors={hostErrors}
+      keep={keep}
+      off={off}
+      inputId={inputId}
+      onRows={(next) => {
+        setKeys(next.map((row) => row.key));
+        onTyped(next.map((row) => row.name));
+      }}
+      onEdited={() => undefined}
+    />
   );
 }
 
@@ -620,7 +621,6 @@ export function HostsPart({ event, state, onDirty, onClose, onSave }: PartProps)
           : [...event.hosts],
   );
   const [tried, setTried] = useState(state === 'hostsDuplicate');
-  const [said, setSaid] = useState<string | null>(null);
   const fields = useRef<(HTMLInputElement | null)[]>([]);
   const focusAt = useRef<number | null>(
     state === 'hostsDuplicate' ? 2 : state === 'lastHost' ? 0 : null,
@@ -649,14 +649,6 @@ export function HostsPart({ event, state, onDirty, onClose, onSave }: PartProps)
     return W.hostDuplicate(problem.name);
   }
 
-  function move(index: number, by: -1 | 1): void {
-    const next = [...typed];
-    const [one] = next.splice(index, 1);
-    next.splice(index + by, 0, one ?? '');
-    setTyped(next);
-    setSaid(W.hostMoved(one ?? '', index + by + 1, next.length));
-  }
-
   return (
     <Opened
       label={W.hostedBy}
@@ -673,100 +665,13 @@ export function HostsPart({ event, state, onDirty, onClose, onSave }: PartProps)
         onSave({ ...event, hosts: sent });
       }}
     >
-      <p className="desk-line">{W.hostsExplainer}</p>
-      <ol className="ev-hosts">
-        {typed.map((name, index) => {
-          const error = problemWords(index);
-          const only = typed.length === 1;
-          const called = name.trim() || W.host(index + 1);
-
-          return (
-            <li key={index} className="ev-host">
-              <div className="ev-host-head">
-                <label htmlFor={`host-${index}`} className="desk-label">
-                  {W.host(index + 1)}
-                </label>
-                {!(only && keep) && (
-                  <button
-                    type="button"
-                    className="desk-text"
-                    aria-label={W.removeNamed(called)}
-                    onClick={() => {
-                      setTyped(only ? [''] : typed.filter((_, at) => at !== index));
-                      setSaid(W.hostRemoved(called));
-                      focusAt.current = Math.max(0, index - 1);
-                    }}
-                  >
-                    {W.remove}
-                  </button>
-                )}
-              </div>
-              <div className="ev-host-line">
-                <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
-                  <input
-                    ref={(input) => {
-                      fields.current[index] = input;
-                    }}
-                    id={`host-${index}`}
-                    type="text"
-                    value={name}
-                    spellCheck={false}
-                    aria-invalid={error != null}
-                    aria-describedby={error == null ? undefined : `host-${index}-error`}
-                    onChange={(change) =>
-                      setTyped(typed.map((one, at) => (at === index ? change.target.value : one)))
-                    }
-                  />
-                </div>
-                {!only && (
-                  <>
-                    <button
-                      type="button"
-                      className="ev-round"
-                      aria-label={W.moveUp(called)}
-                      aria-disabled={index === 0}
-                      onClick={() => index > 0 && move(index, -1)}
-                    >
-                      <Glyph name="chevup" size={18} weight={2.4} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ev-round"
-                      aria-label={W.moveDown(called)}
-                      aria-disabled={index === typed.length - 1}
-                      onClick={() => index < typed.length - 1 && move(index, 1)}
-                    >
-                      <Glyph name="chevdown" size={18} weight={2.4} />
-                    </button>
-                  </>
-                )}
-              </div>
-              {error != null && (
-                <p id={`host-${index}-error`} className="desk-error">
-                  <Glyph name="alert" size={15} weight={2.2} />
-                  {error}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {typed.length === 1 && keep && <p className="desk-note">{W.lastHost}</p>}
-      {typed.length >= HOSTS_MAXIMUM ? (
-        <p className="desk-note">{W.mostHosts(HOSTS_MAXIMUM)}</p>
-      ) : (
-        <TextAction
-          label={W.addHost}
-          before="plus"
-          onClick={() => {
-            setTyped([...typed, '']);
-            focusAt.current = typed.length;
-          }}
-        />
-      )}
-      <p className="desk-unseen" role="status">
-        {said}
-      </p>
+      <HostFields
+        typed={typed}
+        onTyped={setTyped}
+        errors={typed.map((_, index) => problemWords(index))}
+        keep={keep}
+        fieldsRef={fields}
+      />
       <OnceSaved />
     </Opened>
   );
@@ -810,54 +715,28 @@ export function TypePart({ event, onDirty, onClose, onSave }: PartProps) {
   );
 }
 
-function Radios<T extends string>({
-  legend,
-  choices,
-  picked,
-  onPick,
-}: {
-  legend: string;
-  choices: readonly (readonly [T, string])[];
-  picked: T;
-  onPick: (one: T) => void;
-}) {
-  const name = useId();
-
-  return (
-    <fieldset className="desk-choices">
-      <legend className="desk-unseen">{legend}</legend>
-      <ul className="desk-rows">
-        {choices.map(([one, words]) => (
-          <li key={one}>
-            <label
-              className={one === picked ? 'desk-row ev-choice is-picked' : 'desk-row ev-choice'}
-            >
-              <RowWords title={words} />
-              <input
-                type="radio"
-                className="desk-radio"
-                name={name}
-                checked={one === picked}
-                onChange={() => onPick(one)}
-              />
-            </label>
-          </li>
-        ))}
-      </ul>
-    </fieldset>
-  );
-}
-
-const CURRENCY_CODES = Object.keys(CURRENCIES) as Currency[];
-
 /** Currency: refused once amounts are recorded against the event. */
-export function CurrencyPart({ event, state, onDirty, onClose, onSave }: PartProps) {
+export function CurrencyPart({ event, state, onDirty, onClose, onSave, onLatest }: PartProps) {
   const refusing = state === 'currencyRefused';
-  const [picked, setPicked] = useState<Currency>(refusing ? 'EUR' : event.currency);
-  const [refused, setRefused] = useState(refusing);
+  const answers = saveAnswerOf(state);
+  const last = CURRENCY_CHOICES.at(-1)?.[0] ?? event.currency;
+  const [picked, setPicked] = useState<Currency>(
+    refusing ? 'EUR' : answers == null ? event.currency : last,
+  );
+  const [refused, setRefused] = useState(refusing ? 0 : null);
+  const [pending, setPending] = useState(answers);
+  const answered = useDemoAnswer();
+  const notice = useRef<HTMLDivElement>(null);
   const changed = picked !== event.currency;
 
   useDirty(changed, onDirty);
+  useLayoutEffect(() => {
+    const landed = notice.current;
+
+    if (refused == null || refused === 0 || landed == null) return;
+
+    focusStep(landOnNotice(landed));
+  }, [refused]);
 
   return (
     <Opened
@@ -865,24 +744,39 @@ export function CurrencyPart({ event, state, onDirty, onClose, onSave }: PartPro
       changed={changed}
       onCancel={onClose}
       onSave={() => {
-        if (refusing) setRefused(true);
+        if (refusing) setRefused((times) => (times ?? 0) + 1);
+        else if (pending != null) answered.give(pending);
         else onSave({ ...event, currency: picked });
       }}
     >
-      {refused && <Broken>{W.currencyInUse}</Broken>}
-      <Radios
-        legend={W.currency}
-        choices={CURRENCY_CODES.map((code) => [code, `${code} · ${CURRENCIES[code]}`])}
-        picked={picked}
-        onPick={setPicked}
+      {refused != null && (
+        <Broken key={refused} landing={refused === 0 ? undefined : notice}>
+          {W.currencyInUse}
+        </Broken>
+      )}
+      <Radios legend={W.currency} choices={CURRENCY_CHOICES} picked={picked} onPick={setPicked} />
+      <DemoSaveNotice
+        answered={answered}
+        onLatest={() => {
+          const latest = latestOf(event);
+
+          setPicked(latest.currency);
+          setPending(null);
+          onLatest(latest);
+        }}
       />
     </Opened>
   );
 }
 
 /** Event name: up to 120 characters, never blank. */
-export function NamePart({ event, state, onDirty, onClose, onSave }: PartProps) {
-  const [name, setName] = useState(state === 'nameBlank' ? '' : event.name);
+export function NamePart({ event, state, onDirty, onClose, onSave, onLatest }: PartProps) {
+  const answers = saveAnswerOf(state);
+  const [name, setName] = useState(
+    state === 'nameBlank' ? '' : answers == null ? event.name : `${event.name}, the reception`,
+  );
+  const [pending, setPending] = useState(answers);
+  const answered = useDemoAnswer();
   const [tried, setTried] = useState(state === 'nameBlank');
   const field = useRef<HTMLInputElement>(null);
   const length = eventNameLength(name);
@@ -906,6 +800,7 @@ export function NamePart({ event, state, onDirty, onClose, onSave }: PartProps) 
       onSave={() => {
         setTried(true);
         if (length === 0 || length > EVENT_NAME_MAXIMUM) return field.current?.focus();
+        if (pending != null) return answered.give(pending);
         onSave({ ...event, name: name.trim() });
       }}
     >
@@ -918,92 +813,74 @@ export function NamePart({ event, state, onDirty, onClose, onSave }: PartProps) 
         onChange={setName}
       />
       <OnceSaved />
+      <DemoSaveNotice
+        answered={answered}
+        onLatest={() => {
+          const latest = latestOf(event);
+
+          setName(latest.name);
+          setPending(null);
+          onLatest(latest);
+        }}
+      />
     </Opened>
   );
 }
 
-/** Cover: Soirely's cover in the event's own colours, or a photo, its position and what a screen reader says for it. */
-export function CoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
-  const [photo, setPhoto] = useState(state === 'coverPhoto' ? true : event.photo);
-  const [position, setPosition] = useState(50);
-  const [described, setDescribed] = useState(PHOTO_DESCRIPTION);
-  const refused = state === 'coverRefused';
-  const part = positionPart(position);
-  const changed = photo !== event.photo || (photo && position !== 50);
-  const id = useId();
+const UPLOAD_MS = 1500;
+const STAND_IN: CoverUploaded = {
+  key: 'demo',
+  url: '',
+  size: { width: 1920, height: 1080 },
+};
 
-  useDirty(changed, onDirty);
+export function CoverPart(props: PartProps) {
+  return props.event.card === undefined ? (
+    <ProductCoverPart {...props} />
+  ) : (
+    <WholeCoverPart {...props} />
+  );
+}
+
+/** Cover: the product's edit on the sample event; a pick uploads after a moment and nothing is sent. */
+function ProductCoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
+  const timer = useRef<number | undefined>(undefined);
+  const [start] = useState<CoverStart>(() =>
+    state === 'coverUploading' || state === 'coverPhotoUploading'
+      ? { uploading: new Promise<CoverUploaded>(() => undefined) }
+      : state === 'coverRefused'
+        ? { pickRefused: W.refusedDimensions }
+        : state === 'coverChangeRefused'
+          ? { pickRefused: W.refusedType }
+          : state === 'coverSaveRefused'
+            ? { chosen: STAND_IN, saveRefused: W.uploadFailed }
+            : {},
+  );
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   return (
-    <Opened
-      label={W.cover}
-      changed={changed}
-      verb={photo && !event.photo ? W.usePhoto : W.save}
-      onCancel={onClose}
-      onSave={() => onSave({ ...event, photo })}
-    >
-      <div
-        className={photo ? 'ev-preview is-photo' : `ev-preview today-cover is-${event.mesh}`}
-        aria-hidden="true"
-      >
-        <span className="ev-scrim" />
-        {photo ? (
-          <Glyph name="photo" size={56} weight={1.6} />
-        ) : (
-          [1, 2, 3, 4, 5, 6].map((piece) => <span key={piece} className={`desk-piece p${piece}`} />)
-        )}
-      </div>
-      {photo ? (
-        <>
-          <TextAction label={W.changePhoto} onClick={() => setPosition(50)} />
-          <div className="desk-field">
-            <label htmlFor={`${id}-position`} className="desk-label">
-              {W.position}
-            </label>
-            <input
-              id={`${id}-position`}
-              type="range"
-              className="ev-slider"
-              min={0}
-              max={100}
-              value={position}
-              aria-valuetext={W.showing(part)}
-              onChange={(change) => setPosition(Number(change.target.value))}
-            />
-            <div className="ev-slider-ends" aria-hidden="true">
-              <span>{W.top}</span>
-              <span>{W.bottom}</span>
-            </div>
-            <p className="desk-help">{W.showing(part)}</p>
-          </div>
-          <Text
-            label={W.describe}
-            optional
-            value={described}
-            maxLength={COVER_DESCRIPTION_MAXIMUM}
-            help={`${W.describeHint} ${W.describeCount(Array.from(described).length, COVER_DESCRIPTION_MAXIMUM)}`}
-            onChange={setDescribed}
-          />
-          <RedAction
-            label={W.removePhoto}
-            line={W.removePhotoLine}
-            onClick={() => setPhoto(false)}
-          />
-        </>
-      ) : (
-        <>
-          {refused ? (
-            <Broken>{W.refusedDimensions}</Broken>
-          ) : (
-            <p className="desk-line">{W.coverLine}</p>
-          )}
-          <button type="button" className="ev-upload" onClick={() => setPhoto(true)}>
-            <Glyph name="photo" size={19} weight={2.2} />
-            {W.upload}
-          </button>
-          <p className="desk-help">{W.accepted}</p>
-        </>
-      )}
-    </Opened>
+    <CoverEdit
+      mesh={event.mesh}
+      saved={
+        event.photo ? { sizes: [], position: COVER_MIDDLE, description: PHOTO_DESCRIPTION } : null
+      }
+      standIn
+      start={start}
+      upload={() =>
+        new Promise((done) => {
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => done(STAND_IN), UPLOAD_MS);
+        })
+      }
+      discard={() => undefined}
+      save={async (change) => {
+        if (state === 'coverSaveRefused') throw new Error(W.uploadFailed);
+        return { ...event, photo: change.upload != null || (event.photo && !change.removed) };
+      }}
+      onSaved={onSave}
+      onDirty={onDirty}
+      onClose={onClose}
+    />
   );
 }

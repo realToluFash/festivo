@@ -65,3 +65,42 @@ export function justVerified<T extends ContactFacts & { id: string }>(
 ): T | null {
   return listedContacts(rows).find((row) => row.id === id && row.verified) ?? null;
 }
+
+export function primaryFirst<T extends ContactFacts>(rows: readonly T[]): T[] {
+  return [...rows].sort((one, other) => Number(other.primary) - Number(one.primary));
+}
+
+export function primaryOf<T extends ContactFacts>(rows: readonly T[]): T | null {
+  return rows.find((row) => row.primary) ?? null;
+}
+
+/** The card's one step on Your account: the first address not verified yet, the primary first, else the first number. */
+export function firstUnverified<T extends ContactFacts>(
+  emails: readonly T[],
+  phones: readonly T[],
+): { kind: 'email' | 'phone'; row: T } | null {
+  const email = primaryFirst(emails).find((row) => !row.verified);
+  if (email != null) return { kind: 'email', row: email };
+  const phone = primaryFirst(phones).find((row) => !row.verified);
+
+  return phone == null ? null : { kind: 'phone', row: phone };
+}
+
+/** The addresses Soirely stopped sending to (sc-4332), one Change email line each, in the rows' order (sc-44949). */
+export function undeliverableAddresses<T extends ContactFacts & { undeliverable?: boolean }>(
+  emails: readonly T[],
+): T[] {
+  return primaryFirst(listedContacts(emails)).filter((row) => row.undeliverable === true);
+}
+
+export type ChangeEmail = { to: 'add' } | { to: 'row'; id: string };
+
+/** Adds an address while there is room; with the most held, opens the one address that can make room (pm, 13 Nov). */
+export function changeEmail<T extends ContactFacts & { id: string }>(
+  emails: readonly T[],
+): ChangeEmail {
+  const other = listedContacts(emails).find((row) => !row.primary);
+  if (contactsLeft(emails) > 0 || other == null) return { to: 'add' };
+
+  return { to: 'row', id: other.id };
+}

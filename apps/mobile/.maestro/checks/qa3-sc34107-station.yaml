@@ -1,0 +1,22 @@
+# sc-34107 (qa3): ${EVENT_ID}'s kitchen station on ${STATION}, Heading here screenshotted. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: kitchen-station-open.yaml
+    env:
+      SHOT: station-${L}-top-product
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:station.headingHere}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 20000,
+    }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 5000 }
+- takeScreenshot: station-${L}-heading-product
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 5000 }
+- takeScreenshot: station-${L}-heading2-product

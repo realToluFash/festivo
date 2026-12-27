@@ -155,6 +155,17 @@ describe('verifying an email address', () => {
     );
   });
 
+  it('keeps only the first six digits of what is typed into the code (sc-29065)', () => {
+    answering({});
+
+    open();
+
+    const field = screen.getByLabelText<HTMLInputElement>('Code from the email');
+    fireEvent.change(field, { target: { value: '12ab34567' } });
+
+    expect(field.value).toBe('123456');
+  });
+
   it('verifies, and then offers the way on', async () => {
     const seen = answering({
       'POST /api/auth/verify/email': () =>
@@ -200,6 +211,35 @@ describe('verifying an email address', () => {
     expect(field.value).toBe('000000');
     expect(document.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
+  });
+
+  it('lets the wrong-code line go once the code changes, and not on a refused key (sc-110350)', async () => {
+    let tries = 0;
+    answering({
+      'POST /api/auth/verify/email': () => {
+        tries += 1;
+        return problem('verification_code_invalid');
+      },
+    });
+
+    open();
+    enter('000000');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/does not match/));
+    const field = screen.getByLabelText<HTMLInputElement>('Code from the email');
+
+    fireEvent.change(field, { target: { value: '000000x' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/does not match/);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(field, { target: { value: '00000' } });
+    expect(screen.queryByText(/does not match/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    expect(field.className).not.toMatch(/input-wrong/);
+
+    enter('000000');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/does not match/));
+    expect(tries).toBe(2);
   });
 
   it('offers a new code when this one has expired', async () => {
@@ -346,12 +386,13 @@ describe('verifying an email address', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('says the account is still signed in when it cannot reach Soirely', () => {
+  it('leaves out still signed in when the account itself could not be read (sc-29065)', () => {
     __setSessionState({ status: 'unreachable', retrying: false });
 
     open();
 
-    expect(screen.getByRole('status').textContent).toMatch(/You are still signed in\./);
+    expect(screen.getByText('Cannot reach Soirely')).toBeDefined();
+    expect(screen.queryByText(/You are still signed in/)).toBeNull();
   });
 
   it('sends somebody with no session to sign in', async () => {
@@ -521,6 +562,20 @@ describe('a held sign-up on a device whose session has ended', () => {
 
     expect(await screen.findByLabelText('Code from the email')).toBeDefined();
     expect(screen.getByText(/We sent a code to folake@ire\.events/)).toBeDefined();
+  });
+
+  it('opens the closed page, and drops the sign-up, when sign-up has closed', async () => {
+    answering({
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0, codeState: 'live' }),
+      'POST /api/auth/register/verify': () => problem('signup_closed', 403),
+    });
+
+    open();
+    await screen.findByLabelText('Code from the email');
+    enter('123456');
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+    expect(sessionStorage.getItem('soirely.registration')).toBeNull();
   });
 
   it('says signed out on sign-in, and drops the sign-up, once its handle has run out', async () => {
