@@ -1,10 +1,11 @@
 package expo.modules.requestsatonce
 
+import android.app.Application
+import com.facebook.react.modules.network.NetworkingModule
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +14,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,21 +43,20 @@ class RequestsAtOnceTest {
 
   @After
   fun close() {
+    NetworkingModule.setCustomClientBuilder(null)
     client.dispatcher.cancelAll()
     server.shutdown()
   }
 
   @Test
-  fun `twenty live connections to one host open, and a save past them is answered`() {
+  fun `twenty live connections to one host open, and another request past them is answered`() {
     repeat(LIVE_CONNECTIONS) { ask(Request.Builder().url(server.url("/live")).build()) {} }
     assertTrue(lives.await(5, TimeUnit.SECONDS))
 
-    val saved = CountDownLatch(1)
-    ask(Request.Builder().url(server.url("/save")).post("{}".toRequestBody()).build()) {
-      saved.countDown()
-    }
+    val answered = CountDownLatch(1)
+    ask(Request.Builder().url(server.url("/another")).build()) { answered.countDown() }
 
-    assertTrue(saved.await(2, TimeUnit.SECONDS))
+    assertTrue(answered.await(2, TimeUnit.SECONDS))
   }
 
   @Test
@@ -63,6 +64,17 @@ class RequestsAtOnceTest {
     ask(Request.Builder().url(server.url("/live")).tag("line").build()) {}
 
     assertEquals(listOf("line"), client.dispatcher.runningCalls().map { it.request().tag() })
+  }
+
+  @Test
+  fun `the app's start hands the raised limit to React Native`() {
+    val app = Application()
+
+    RequestsAtOncePackage().createApplicationLifecycleListeners(app).forEach { it.onCreate(app) }
+
+    val held = NetworkingModule::class.java.getDeclaredField("customClientBuilder")
+    held.isAccessible = true
+    assertSame(moreAtOnce, held.get(null))
   }
 
   private fun ask(request: Request, answered: () -> Unit) {
