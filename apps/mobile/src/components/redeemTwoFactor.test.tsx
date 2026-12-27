@@ -389,6 +389,31 @@ it('refuses a code stopped during two-factor on Enter a door code, the code kept
   expect(at('redeem.joinAs')).toBeNull();
 });
 
+it('keeps the same field, and so its focus and the keys, when a code typed there is refused', async () => {
+  await act(async () => door.render(<Redeem code="" />));
+  const field = at('redeem.enter.code');
+  await type('redeem.enter.code', CODE);
+
+  for (const [status, said] of [
+    [404, 'redeem.line.refused'],
+    [500, 'redeem.line.failed'],
+  ] as const) {
+    api.openDoorCode.mockRejectedValueOnce(refusal(status));
+    await press('redeem.enter.continue');
+
+    expect(doorPage.textContent).toContain(said);
+    expect(at('redeem.enter.code')).toBe(field);
+    expect(value('redeem.enter.code')).toBe(CODE);
+  }
+
+  await type('redeem.enter.code', 'K7P2QX9N');
+  expect(doorPage.textContent).not.toContain('redeem.line');
+
+  await press('redeem.enter.continue');
+  expect(api.openDoorCode).toHaveBeenLastCalledWith('K7P2QX9N');
+  expect(at('redeem.name.field')).not.toBeNull();
+});
+
 it('refuses a code stopped once Join as shows, and keeps Join as and Sign out', async () => {
   await toTwoFactor();
   await pass();
