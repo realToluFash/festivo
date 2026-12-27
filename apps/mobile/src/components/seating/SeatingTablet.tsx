@@ -1145,7 +1145,7 @@ function RoomPlan({
           overlaps={arrange.overlaps}
           arranging={builds}
           picking={picking}
-          snap={arrange.snap}
+          grid={arrange.grid}
           system={system}
           touch={touch}
           footTops={footTops}

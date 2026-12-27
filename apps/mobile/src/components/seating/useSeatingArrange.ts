@@ -4,7 +4,7 @@ import type {
   SeatingArrangement,
   TableShape,
 } from '@soirely/api-client';
-import { type FloorItem, overlappingIds } from '@soirely/domain';
+import { FLOOR_STEPS, type FloorItem, overlappingIds } from '@soirely/domain';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -293,7 +293,7 @@ export function useSeatingArrange({
       setRefusals({});
       show({ kind: 'room' });
     },
-    snap,
+    grid: snapOn ? FLOOR_STEPS[system].grid : null,
     snapOn,
     setSnapOn,
     save,
