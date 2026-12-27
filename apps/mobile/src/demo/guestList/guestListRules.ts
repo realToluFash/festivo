@@ -271,7 +271,6 @@ export function asDraft(guests: readonly Guest[]): Guest[] {
   }));
 }
 
-/** As many guests as before, with nobody still to invite. */
 export function withAllInvited(guests: readonly Guest[]): Guest[] {
   return guests.map((guest) => (guest.invited ? guest : { ...guest, invited: true }));
 }
@@ -417,14 +416,12 @@ const ON_ITS_SIDE: Partial<Record<StateKey, Start>> = {
   fromCompanion: { ...STARTS.fromCompanion, typed: '', at: 'Bisi Adewale' },
 };
 
-/** A state is one moment on every device, drawn as that device's board draws it. */
 export function startOf(state: StateKey, layout: Layout): Start {
   const drawn = layout === 'phone' ? {} : layout === 'portrait' ? ON_TABLET : ON_ITS_SIDE;
 
   return drawn[state] ?? STARTS[state];
 }
 
-/** The row a list opens at: a guest by name, counted among the rows shown. */
 export function rowAt(view: View, name: string | null): number | null {
   if (name == null) return null;
   const at = view.rows.findIndex((row) => row.guest.name === name);

@@ -1,19 +1,12 @@
 import { type RefObject, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Sheet } from '../../components/Sheet.tsx';
-import { faceStyle } from '../../theme/faceFor.ts';
-import { weight } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { FieldBox } from '../coverEditor/CoverEditorKit.tsx';
 import { Dots, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord } from './GuestListParts.tsx';
@@ -220,31 +213,35 @@ export function MessageStandIn({
             </Words>
           </View>
         </View>
-        <View style={styles.field}>
-          <Words size={14} weight="semibold" ink={SECONDARY}>
-            {WORDS.messageTitle}
-          </Words>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            style={[styles.input, faceStyle(weight('regular'))]}
-            accessibilityLabel={WORDS.messageTitle}
-            testID="demo.guestList.message.title"
-          />
-        </View>
-        <View style={styles.field}>
-          <Words size={14} weight="semibold" ink={SECONDARY}>
-            {WORDS.message}
-          </Words>
-          <TextInput
-            value={message}
-            onChangeText={setMessage}
-            multiline
-            style={[styles.input, styles.inputTall, faceStyle(weight('regular'))]}
-            accessibilityLabel={WORDS.message}
-            testID="demo.guestList.message.body"
-          />
-        </View>
+        <FieldBox>
+          <View style={styles.field}>
+            <Words size={14} weight="semibold" ink={SECONDARY}>
+              {WORDS.messageTitle}
+            </Words>
+            <TextField
+              value={title}
+              onChangeText={setTitle}
+              style={styles.input}
+              accessibilityLabel={WORDS.messageTitle}
+              testID="demo.guestList.message.title"
+            />
+          </View>
+        </FieldBox>
+        <FieldBox>
+          <View style={styles.field}>
+            <Words size={14} weight="semibold" ink={SECONDARY}>
+              {WORDS.message}
+            </Words>
+            <TextField
+              value={message}
+              onChangeText={setMessage}
+              multiline
+              style={[styles.input, styles.inputTall]}
+              accessibilityLabel={WORDS.message}
+              testID="demo.guestList.message.body"
+            />
+          </View>
+        </FieldBox>
         <Pressable
           onPress={onClose}
           style={({ pressed }) => [styles.sheetClose, pressed && styles.pressed]}

@@ -100,7 +100,6 @@ export interface InHand {
   companion: string | null;
 }
 
-/** What every layout's list is given: one search, one filter, one set of open folds. */
 export interface ListProps {
   view: Shown;
   sections: readonly Section[] | null;
@@ -123,7 +122,6 @@ export interface ListProps {
   pull: Pull;
   titleRef: RefObject<TextHandle | null> | undefined;
   returned: Returned | null;
-  /** Reads what changed again, after it failed when it was chosen. */
   onChangedAgain: (() => void) | null;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
@@ -200,7 +198,6 @@ export function Filter({
 
 export interface Placing {
   frame: RefObject<ViewInstance | null>;
-  /** The row the list opens at, once it is drawn. */
   target: RefObject<ViewInstance | null>;
   offset: RefObject<number>;
   room: RefObject<number>;

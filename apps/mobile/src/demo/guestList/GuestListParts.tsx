@@ -1,19 +1,18 @@
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
-  TextInput,
   type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
+import { TextField } from '../../components/Field.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx';
-import { faceStyle } from '../../theme/faceFor.ts';
-import { weight } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Mark, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
@@ -379,29 +378,33 @@ export function SearchField({
   onChange: (typed: string) => void;
   field?: RefObject<TextInputInstance | null>;
 }) {
-  const own = useRef<TextInputInstance>(null);
-  const input = field ?? own;
+  const [focused, setFocused] = useState(false);
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
   const scale = Math.min(useTextScale(), 1.6);
 
   return (
-    <Pressable
-      onPress={() => input.current?.focus()}
-      style={styles.search}
-      accessible={false}
+    <View
+      ref={box}
+      {...watch}
+      style={[styles.search, focused && styles.searchFocused]}
+      accessibilityRole="search"
       testID="demo.guestList.search"
     >
       <Glyph name="search" size={20} ink={SECONDARY} weight={2.2} />
-      <TextInput
-        ref={input}
+      <TextField
+        ref={field}
         value={value}
         onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={WORDS.find}
         placeholderTextColor={SECONDARY}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
         allowFontScaling={false}
-        style={[styles.searchInput, faceStyle(weight('regular')), { fontSize: 17 * scale }]}
+        style={[styles.searchInput, { fontSize: 17 * scale }]}
         accessibilityLabel={WORDS.find}
         testID="demo.guestList.search.field"
       />
@@ -417,7 +420,7 @@ export function SearchField({
           <Glyph name="x" size={14} ink={SECONDARY} weight={2.6} />
         </Pressable>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -995,10 +998,20 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: tokens.colorCard,
   },
+  searchFocused: {
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    paddingLeft: 13.5,
+    paddingRight: 9.5,
+  },
   searchInput: {
     flex: 1,
     minWidth: 0,
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     color: tokens.colorInk,
   },
   searchClear: {
