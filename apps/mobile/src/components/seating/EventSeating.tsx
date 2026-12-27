@@ -992,7 +992,13 @@ export function EventSeating({
             />
           )}
         </View>
-        <ReadOut words={bar.words} style={styles.barWords}>
+        <ReadOut
+          words={bar.words}
+          accessible
+          accessibilityLabel={bar.words}
+          style={styles.barWords}
+          testID="seating.bar.words"
+        >
           <Text size={14.5} weight="semibold">
             {bar.words}
           </Text>

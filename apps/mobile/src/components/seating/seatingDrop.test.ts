@@ -920,6 +920,16 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
 });
 
 describe('the caption and the message bar in the room’s column under the strip (sc-212719)', () => {
+  const waitingGuest = {
+    id: 'g1',
+    fullName: 'g1',
+    leadId: null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat: null,
+  };
   const place = async () => {
     await call('seating.addTable', 'onPress');
     await call('seating.add.cocktail', 'onPress');
@@ -983,6 +993,39 @@ describe('the caption and the message bar in the room’s column under the strip
       accessibilityElementsHidden: true,
       importantForAccessibility: 'no-hide-descendants',
     });
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('gives the instruction its own stop, before the actions, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', plan);
+    await place();
+    const words = shown('seating.placing.words');
+    expect(drawn.get('seating.placing.words')).toMatchObject({
+      accessible: true,
+      accessibilityLabel: words?.textContent,
+    });
+    expect(words?.textContent).not.toBe('');
+    expect(words?.nextElementSibling).toBe(shown('seating.placing.actions'));
+  });
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('gives a message its own stop, before its action, with %s', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', { ...plan, guests: [waitingGuest] });
+    await call('seating.tab', 'onPick', 'seat');
+    await call('seating.party.g1', 'onPress');
+    const words = shown('seating.bar.words');
+    expect(drawn.get('seating.bar.words')).toMatchObject({
+      accessible: true,
+      accessibilityLabel: words?.textContent,
+    });
+    expect(words?.textContent).not.toBe('');
+    expect(words?.nextElementSibling).toBe(shown('seating.bar.cancel'));
   });
 });
 

@@ -1439,7 +1439,13 @@ function PlacingBar({
       >
         <Glyph name="info" size={17} ink={tokens.colorAccent} weight={2.2} />
       </View>
-      <ReadOut words={words} style={styles.barWords}>
+      <ReadOut
+        words={words}
+        accessible
+        accessibilityLabel={words}
+        style={styles.barWords}
+        testID="seating.placing.words"
+      >
         <Text size={14.5} weight="semibold">
           {words}
         </Text>
