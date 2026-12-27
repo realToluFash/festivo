@@ -4,7 +4,7 @@ import type {
   SeatingArrangement,
   TableShape,
 } from '@soirely/api-client';
-import { type FloorItem, overlappingIds } from '@soirely/domain';
+import { FLOOR_STEPS, type FloorItem, overlappingIds } from '@soirely/domain';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +19,7 @@ import {
   refusedStepWords,
   savingListener,
   snapper,
+  tappedAt,
 } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { sectionNameRefused } from '../../kit/seatingSectionName.ts';
@@ -227,17 +228,21 @@ export function useSeatingArrange({
     return true;
   };
 
-  const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
-    if (plan == null || offline) return;
+  const step = (
+    item: FloorItem,
+    change: Parameters<typeof arranged>[2],
+    field?: string,
+  ): Promise<void> | null => {
+    if (plan == null || offline) return null;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
       const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
-      return;
+      return null;
     }
-    void writer.write(
+    return writer.write(
       (latest) => {
         const newest = newestOf(latest, item);
         const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
@@ -260,7 +265,8 @@ export function useSeatingArrange({
         const one = await api.addSingleSeat(event.id);
         return { seating: one.seating, id: one.seatId };
       }
-      const one = await api.addSeatingTable(event.id, kind.shape);
+      const put = at == null || plan == null ? undefined : tappedAt(plan, kind.shape, at, snap);
+      const one = await api.addSeatingTable(event.id, kind.shape, put);
       return { seating: one.seating, id: one.tableId };
     };
 
@@ -268,18 +274,8 @@ export function useSeatingArrange({
     void writer.add(made, (now, id) => {
       const added = findRow(now, id);
       if (answered.choose(id)) onAdded();
-      if (added == null) return null;
-      if (at == null || now.plan == null) {
+      if (added != null && at == null)
         tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
-        return null;
-      }
-      const placement = arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });
-      if (placement == null) return null;
-
-      return (latest) =>
-        api.arrangeSeating(event.id, [
-          { ...placement, version: newestOf(latest, added).one.version },
-        ]);
     });
     if (!another) setPlacing(null);
   };
@@ -302,7 +298,7 @@ export function useSeatingArrange({
       setRefusals({});
       show({ kind: 'room' });
     },
-    snap,
+    grid: snapOn ? FLOOR_STEPS[system].grid : null,
     snapOn,
     setSnapOn,
     save,
@@ -350,7 +346,7 @@ export function useSeatingArrange({
     write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
       if (leaveSection()) setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
-      step(row.item, { xCm: at[0], yCm: at[1] });
+      return step(row.item, { xCm: at[0], yCm: at[1] });
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),
     turn: (row: ListRow, rotation: number) => step(row.item, { rotation }),

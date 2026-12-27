@@ -1737,12 +1737,12 @@ describe('a drag on the floor as the connection drops', () => {
       rows: { id: string }[];
       touch: Touch;
     };
-    await act(async () =>
+    await act(async () => {
       touch[name](
         rows.find((row) => row.id === 't1'),
         to,
-      ),
-    );
+      );
+    });
   };
 
   it.each([
