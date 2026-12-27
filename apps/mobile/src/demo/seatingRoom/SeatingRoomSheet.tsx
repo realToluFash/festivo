@@ -23,6 +23,7 @@ export function Sheet({
   back,
   end,
   height = null,
+  close = false,
   covered = false,
   overBar = false,
   handle,
@@ -34,6 +35,8 @@ export function Sheet({
   back: string;
   end?: ReactNode;
   height?: number | null;
+  /** What follows the title is a line about it, so it stands close under it. */
+  close?: boolean;
   covered?: boolean;
   /** A result floats over the sheet's foot, so its last row can be scrolled clear of it. */
   overBar?: boolean;
@@ -77,7 +80,7 @@ export function Sheet({
         foot={Math.max(insets.bottom, tokens.space5xl) + (overBar ? TOAST_ROOM : 0)}
         testID={`${testID}.body`}
       >
-        <View style={styles.body}>{children}</View>
+        <View style={[styles.body, close && styles.close]}>{children}</View>
       </LayerBody>
     </Over>
   );
@@ -85,4 +88,5 @@ export function Sheet({
 
 const styles = StyleSheet.create({
   body: { gap: 12, paddingTop: 8, paddingHorizontal: tokens.spaceXxl },
+  close: { paddingTop: 0 },
 });

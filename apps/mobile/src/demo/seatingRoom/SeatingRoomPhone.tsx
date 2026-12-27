@@ -53,6 +53,8 @@ const TABS: readonly (readonly [ListTab, string])[] = [
 ];
 const ROWS_FIRST = 14;
 const PULLS_MS = 900;
+/** So the last table can be scrolled clear of a result. Kept once it has gone, or the page would jump. */
+const RESULT_ROOM = 76;
 
 interface PageProps {
   start: Start;
@@ -61,6 +63,8 @@ interface PageProps {
   sizes: Sizes;
   /** A prompt stands under the list, which then ends over it. */
   stays: boolean;
+  /** A result floats over the page for a while. */
+  passes: boolean;
   titleRef: RefObject<TextHandle | null>;
   /** What opened a sheet, for focus to come back to. */
   onOpened: (by: ViewInstance | null) => void;
@@ -135,6 +139,7 @@ function PlanPage({
   act,
   sizes,
   stays,
+  passes,
   titleRef,
   onOpened,
   onElse,
@@ -159,6 +164,8 @@ function PlanPage({
   const scroll = useRef<ScrollViewInstance>(null);
   const overTabs = useOverTabs();
   const [pulling, setPulling] = useState(false);
+  const [roomy, setRoomy] = useState(passes);
+  if (passes && !roomy) setRoomy(true);
   const still = !may.manageSeating || !online;
   const views = !may.manageSeating && !may.manageGuests;
   useReadOut(filter.search.trim() === '' ? null : resultWords(t, list.items), {
@@ -232,7 +239,7 @@ function PlanPage({
             ref={hold(`show.${item.guest.id}`)}
             plan={plan}
             guest={item.guest}
-            last={item.last}
+            ends={item.ends}
             onShow={showSeat}
           />
         );
@@ -358,7 +365,9 @@ function PlanPage({
           }
           contentContainerStyle={{
             paddingHorizontal: tokens.spaceXxl,
-            paddingBottom: stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl,
+            paddingBottom: stays
+              ? EDGE_FADE + tokens.spaceSm
+              : overTabs + tokens.spaceXxl + (roomy ? RESULT_ROOM : 0),
           }}
           ListHeaderComponent={
             <View style={styles.header}>

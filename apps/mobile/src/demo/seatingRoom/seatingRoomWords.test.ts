@@ -1,7 +1,7 @@
-import { waitingParties } from '@soirely/domain';
+import { ROOM_MAXIMUM_CM, ROOM_MINIMUM_CM, waitingParties } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { PRESETS } from './seatingRoomRules.ts';
+import { PRESETS, readRoom } from './seatingRoomRules.ts';
 import { WEDDING, guestId, table } from './seatingRoomSample.ts';
 import {
   LANGUAGES,
@@ -101,5 +101,23 @@ describe('the presets, as the story’s table has them', () => {
     const spanish = sizesIn(speechIn('es'), 'us');
     expect(presetSize(spanish, PRESETS[0])).toMatch(/19 .+ 8 .+ × 26 .+ 3 .+/u);
     expect(spanish.unit).toBeNull();
+  });
+});
+
+describe('the shortest and the longest room', () => {
+  it.each(
+    LANGUAGES.flatMap((language) =>
+      (['metric', 'us'] as const).map((system) => [language, system] as const),
+    ),
+  )('can be typed as they are shown, in %s and %s', (language, system) => {
+    const { limit } = sizesIn(speechIn(language), system);
+    const [width, length] = [limit(ROOM_MINIMUM_CM), limit(ROOM_MAXIMUM_CM)];
+    const read = readRoom({ name: '', width, length }, system, language);
+    expect([width, read.width.kind, length, read.length.kind]).toEqual([width, 'cm', length, 'cm']);
+  });
+
+  it('carry their unit in both systems', () => {
+    expect(sizesIn(speechIn('en'), 'metric').limit(ROOM_MAXIMUM_CM)).toBe('500 m');
+    expect(sizesIn(speechIn('en'), 'us').limit(ROOM_MAXIMUM_CM)).toBe('1640 ft 5 in');
   });
 });

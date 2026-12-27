@@ -19,7 +19,6 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   INK2,
-  MARKED,
   Pill,
   Rule,
   SearchField,
@@ -312,7 +311,7 @@ export const PartyRow = memo(function PartyRow({
   const name = seatingName(t, lead);
 
   return (
-    <Slice ref={ref} last={last} style={picked && MARKED}>
+    <Slice ref={ref} last={last} marked={picked}>
       <Pressable
         onPress={() => onPick(picked ? null : lead.id)}
         disabled={still}
@@ -387,13 +386,14 @@ function Needs({ cues }: { cues: readonly AccessCue[] }) {
 export const FoundRow = memo(function FoundRow({
   plan,
   guest,
-  last,
+  ends,
   onShow,
   ref,
 }: {
   plan: SeatingPlan;
   guest: SeatingGuest;
-  last: boolean;
+  /** The last of the seated: the line under it crosses the whole card. */
+  ends: boolean;
   onShow: (guestId: string) => void;
   ref?: Ref<ViewInstance>;
 }) {
@@ -405,7 +405,7 @@ export const FoundRow = memo(function FoundRow({
   const section = seat == null ? '' : sectionOf(t, plan, seat.id);
 
   return (
-    <Slice last={last}>
+    <Slice>
       <View style={[styles.found, stacked && styles.foundStacked]}>
         <View
           style={[styles.foundWho, stacked && styles.foundWhoStacked]}
@@ -437,7 +437,7 @@ export const FoundRow = memo(function FoundRow({
           </PillWords>
         </Pressable>
       </View>
-      {!last && <Rule inset={64} />}
+      <Rule inset={ends ? 0 : 64} />
     </Slice>
   );
 });

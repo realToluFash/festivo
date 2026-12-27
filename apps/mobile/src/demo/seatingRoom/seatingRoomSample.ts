@@ -153,6 +153,7 @@ function guestsOf(parties: readonly Asked[]): SeatingGuest[] {
       guests.push({
         id: nth === 0 ? leadId : `${leadId}.${nth}`,
         fullName,
+        household: fullName == null ? party.lead : null,
         leadId: nth === 0 ? null : leadId,
         position: guests.length + 1,
         reply: party.reply,

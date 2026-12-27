@@ -361,18 +361,18 @@ const DRAWN = {
   ],
   undone: [['SeatingRefinedPhone', 20], () => played(swapped(), { act: 'undo' }), 'tabs'],
   'undo-refused': [['SeatingRefinedPhone', 21], refusedUndo, 'tabs'],
+  loading: [['SeatingRefinedPhone', 22], () => floorOf(WEDDING, { reading: 'loading' })],
+  'not-loaded': [['SeatingRefinedPhone', 23], () => floorOf(WEDDING, { reading: 'failed' })],
   'undone-other': [
-    ['SeatingRefinedPhone', 22],
+    ['SeatingRefinedPhone', 24],
     () => played(swapped(), { act: 'undo' }, { act: 'heard' }, seats(5)),
     'tabs',
   ],
   'undo-refused-other': [
-    ['SeatingRefinedPhone', 23],
+    ['SeatingRefinedPhone', 25],
     () => played(refusedUndo(), { act: 'heard' }, seats(5)),
     'tabs',
   ],
-  loading: [['SeatingRefinedPhone', 24], () => floorOf(WEDDING, { reading: 'loading' })],
-  'not-loaded': [['SeatingRefinedPhone', 25], () => floorOf(WEDDING, { reading: 'failed' })],
   'view-empty': [
     ['SeatingRefinedPhone', 26],
     () => floorOf(phonePlan(0, PHONE_ROOM), { may: VIEW_ONLY }),

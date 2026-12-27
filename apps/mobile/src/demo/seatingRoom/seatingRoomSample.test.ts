@@ -3,6 +3,7 @@ import {
   footprintOf,
   insideRoom,
   overlappingIds,
+  seatingName,
   unseatedComing,
   waitingParties,
 } from '@soirely/domain';
@@ -25,6 +26,7 @@ import {
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
+import { speechIn } from './seatingRoomWords.ts';
 
 const takenBy = (plan = WEDDING) =>
   Object.fromEntries(listRows(plan).map((row) => [row.id, `${row.taken} of ${row.seats}`]));
@@ -107,6 +109,22 @@ describe('the boards’ wedding', () => {
       fullName: null,
       reply: 'maybe',
     });
+  });
+});
+
+describe('a companion without a name', () => {
+  it.each([
+    ['the wedding', WEDDING],
+    ['a crowd', crowd(500)],
+  ])('is called by who invited them, in %s', (_, plan) => {
+    const leads = new Map(plan.guests.map((guest) => [guest.id, guest.fullName]));
+    const said = plan.guests.filter((guest) => guest.fullName == null);
+
+    expect(said).not.toHaveLength(0);
+    for (const guest of said)
+      expect(seatingName(speechIn('en').t, guest)).toBe(
+        `Guest of ${leads.get(guest.leadId ?? '')}`,
+      );
   });
 });
 

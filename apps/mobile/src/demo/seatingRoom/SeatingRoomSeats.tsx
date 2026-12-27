@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { ChairMark } from '../../components/seating/SeatingMarks.tsx';
-import { sheetChairs } from '../../kit/seatingActs.ts';
+import { sheetChairs, unusableAt } from '../../kit/seatingActs.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { type ChairOffer, chairOffer } from '../../kit/seatingListOpen.ts';
 import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
@@ -55,7 +55,8 @@ export function SeatsSheet({
   const body = useRef<BodyHandle>(null);
   const lit = useRef<ViewInstance>(null);
   const chairs = sheetChairs(plan, row);
-  const aside = asideWords(t, held, row.seats - row.taken - row.free);
+  const unusable = unusableAt(row).length;
+  const aside = asideWords(t, held, unusable);
   const isLit = ({ seat, guest }: Chair) =>
     marks.some((one) => one.id === row.id && one.seat === seat) ||
     (sheet.shown?.id === row.id && sheet.shown.seat === seat) ||
@@ -74,6 +75,7 @@ export function SeatsSheet({
       title={placeName(t, row)}
       back={t('seating.close')}
       height={BOARD_HEIGHT}
+      close
       covered={covered}
       overBar={overBar}
       handle={body}
@@ -88,7 +90,7 @@ export function SeatsSheet({
               section: sectionWords(t, plan, row),
               shape: kindWords(t, row),
               taken: row.taken,
-              seats: row.seats,
+              seats: row.seats + unusable,
             }),
             aside,
           ]

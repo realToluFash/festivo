@@ -1,13 +1,11 @@
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import {
   Pressable,
-  type StyleProp,
   StyleSheet,
   Switch,
   type TextInputInstance,
   View,
   type ViewInstance,
-  type ViewStyle,
 } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -196,14 +194,14 @@ export function VerbPill({
 export function Slice({
   first = false,
   last = false,
-  style,
+  marked = false,
   children,
   ref,
   testID,
 }: {
   first?: boolean;
   last?: boolean;
-  style?: StyleProp<ViewStyle>;
+  marked?: boolean;
   children: ReactNode;
   ref?: Ref<ViewInstance> | undefined;
   testID?: string;
@@ -212,10 +210,10 @@ export function Slice({
     <View
       ref={ref}
       collapsable={false}
-      style={[styles.slice, first && styles.sliceFirst, last && styles.sliceLast, style]}
+      style={[styles.slice, first && styles.sliceFirst, last && styles.sliceLast]}
       testID={testID}
     >
-      {children}
+      {marked ? <View style={MARKED}>{children}</View> : children}
     </View>
   );
 }
@@ -505,6 +503,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   slice: {
+    overflow: 'hidden',
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: LOOK.hair,
@@ -580,7 +579,7 @@ const styles = StyleSheet.create({
     gap: 2,
     padding: 4,
     borderRadius: 26,
-    backgroundColor: LOOK.soft,
+    backgroundColor: tokens.colorNeutralFill,
   },
   segmentsStacked: { alignSelf: 'stretch', flexDirection: 'column' },
   segment: {
@@ -594,6 +593,6 @@ const styles = StyleSheet.create({
   },
   segmentStacked: { flexShrink: 0 },
   segmentOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
-  heading: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heading: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8 },
   headingTile: { alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
 });

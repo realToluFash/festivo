@@ -50,8 +50,8 @@ function useProblem(sizes: Sizes): (side: Side, read: RoomSideReading) => string
         return story(t, sizes.system === 'metric' ? 'metresHint' : 'feetHint');
       case 'outOfRange':
         return t('seating.roomRange', {
-          min: sizes.shown(ROOM_MINIMUM_CM),
-          max: sizes.written(ROOM_MAXIMUM_CM),
+          min: sizes.limit(ROOM_MINIMUM_CM),
+          max: sizes.limit(ROOM_MAXIMUM_CM),
         });
     }
   };
@@ -418,7 +418,8 @@ const styles = StyleSheet.create({
     minHeight: 56,
     justifyContent: 'center',
     gap: 2,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingVertical: 5,
+    paddingLeft: 40,
+    paddingRight: 16,
   },
 });

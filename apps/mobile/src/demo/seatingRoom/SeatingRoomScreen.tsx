@@ -102,6 +102,7 @@ function PhonePage({ state }: { state: StateKey }) {
             act={act}
             sizes={sizes}
             stays={stays}
+            passes={bar != null && !stays && !covered}
             titleRef={titleRef}
             onOpened={onOpened}
             onElse={onElse}
@@ -131,7 +132,7 @@ function PhonePage({ state }: { state: StateKey }) {
           key={`${asked}.${bar.words}`}
           bar={bar}
           busy={busy}
-          bottom={covered ? insets.bottom + tokens.spaceMd : overTabs}
+          bottom={covered ? Math.max(insets.bottom, tokens.spaceXl) : overTabs}
           onPress={onBar}
           onGone={bar.stays ? null : () => act({ act: 'heard' })}
         />

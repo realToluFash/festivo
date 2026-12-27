@@ -8,7 +8,7 @@ import { GROUP_ORDER } from './seatingRoomSample.ts';
 
 export type Item =
   | { kind: 'result'; key: string; side: 'seated' | 'waiting'; count: number; last: boolean }
-  | { kind: 'found'; key: string; guest: SeatingGuest; last: boolean }
+  | { kind: 'found'; key: string; guest: SeatingGuest; ends: boolean }
   | { kind: 'party'; key: string; party: WaitingParty; last: boolean }
   | { kind: 'nobody'; key: string }
   | { kind: 'everyone'; key: string; last: boolean }
@@ -54,7 +54,12 @@ function trayItems(plan: SeatingPlan, { filter }: Floor, tray: Tray): Item[] {
 
   return [
     { kind: 'result', key: 'seated', side: 'seated', count: found.seated.length, last: false },
-    ...found.seated.map((guest): Item => ({ kind: 'found', key: guest.id, guest, last: false })),
+    ...found.seated.map((guest, index): Item => ({
+      kind: 'found',
+      key: guest.id,
+      guest,
+      ends: index === found.seated.length - 1,
+    })),
     {
       kind: 'result',
       key: 'waiting',

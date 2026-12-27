@@ -6,8 +6,8 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { type Band, scrollForPick } from './seatingRoomRules.ts';
 import type { OpensAt } from './seatingRoomStates.ts';
 
-/** The page's own space over what a state opens at. */
-const ABOVE = 4;
+/** The page's own space over what a state opens at: the tabs have theirs already. */
+const ABOVE: Partial<Record<OpensAt, number>> = { tray: 4 };
 const TRIES = 25;
 const AGAIN_MS = 120;
 /** The list goes on under this much of its lower edge while the prompt stays. */
@@ -105,7 +105,8 @@ export function useOpensAt(
       bandOf(frame.current, (seen) =>
         bandOf(viewOf(at), (target) => {
           if (touched.current) return;
-          const by = seen == null || target == null ? null : target.top - seen.top - ABOVE;
+          const by =
+            seen == null || target == null ? null : target.top - seen.top - (ABOVE[at] ?? 0);
           if (by == null || Math.abs(by) >= 1) {
             stood = 0;
             if (by != null)

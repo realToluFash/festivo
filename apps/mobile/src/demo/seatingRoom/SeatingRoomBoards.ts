@@ -80,10 +80,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   undone: ['The swap undone', 'Both are back in their own chairs'],
   'undo-refused': ['Undo refused', 'A colleague moved one of them meanwhile'],
-  'undone-other': ['The swap undone, the other table', 'Table 5'],
-  'undo-refused-other': ['Undo refused, the other table', 'Table 5'],
   loading: ['Loading', 'It stays here, to be looked at'],
   'not-loaded': ['Could not load', 'Try again loads the plan'],
+  'undone-other': ['The swap undone, the other table', 'Table 5'],
+  'undo-refused-other': ['Undo refused, the other table', 'Table 5'],
   'view-empty': ['No tables yet, for a member who can view', 'The heading alone'],
   'chair-failed': [
     'A chair chosen first, not saved',

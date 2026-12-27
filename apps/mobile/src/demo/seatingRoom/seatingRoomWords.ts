@@ -262,14 +262,20 @@ export interface Sizes {
   system: MeasurementSystem;
   written: (cm: number) => string;
   shown: (cm: number) => string;
+  /** With its unit, and as it can be typed: feet are shown grouped, and a typed 1,640 ft is not read. */
+  limit: (cm: number) => string;
   unit: string | null;
 }
 
 export function sizesIn({ t, language }: Speech, system: MeasurementSystem): Sizes {
+  const written = (cm: number) => fieldText(t, language, 'room', cm, system);
+  const shown = (cm: number) => sideWords(t, language, cm, system);
+
   return {
     system,
-    written: (cm) => fieldText(t, language, 'room', cm, system),
-    shown: (cm) => sideWords(t, language, cm, system),
+    written,
+    shown,
+    limit: system === 'metric' ? shown : written,
     unit: system === 'metric' ? metricUnit(language, 'meter') : null,
   };
 }

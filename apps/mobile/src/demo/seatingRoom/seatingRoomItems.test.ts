@@ -41,6 +41,17 @@ describe('what the page lists', () => {
     ]);
   });
 
+  it('ends the seated on their last row', () => {
+    const { floor } = startOf('found', 'en');
+    const found = listOf(floor.plan!, {
+      ...floor,
+      filter: { ...floor.filter, search: 'okonkwo' },
+    }).items.flatMap((item) => (item.kind === 'found' ? [item.ends] : []));
+
+    expect(found.length).toBeGreaterThan(1);
+    expect(found).toEqual(found.map((_, index) => index === found.length - 1));
+  });
+
   it('starts the tables where the tray ends', () => {
     const { items, tabsAt } = listAt('found');
     expect(items[tabsAt]?.kind).toBe('tabs');

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Ref } from 'react';
 
 import { SECTION_INK, SeatIcon, ShapeTile } from '../../components/seating/SeatingMarks.tsx';
+import { unusableAt } from '../../kit/seatingActs.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   kindWords,
@@ -57,7 +58,8 @@ export const PlaceRow = memo(function PlaceRow({
   const { id, taken, seats, free } = row;
   const name = placeName(t, row);
   const line = `${sectionWords(t, plan, row)} · ${kindWords(t, row)}`;
-  const unusable = seats - taken - free;
+  const unusable = unusableAt(row).length;
+  const chairs = seats + unusable;
   const aside = asideWords(t, held, unusable);
   const names = namesWords(t, row);
   const room = picked == null || free === 0 ? 'none' : free >= picked.people ? 'fits' : 'short';
@@ -84,7 +86,12 @@ export const PlaceRow = memo(function PlaceRow({
           <View
             style={styles.said}
             accessible
-            accessibilityLabel={[placeOccupancySaid(t, name, row), line, aside, names]
+            accessibilityLabel={[
+              placeOccupancySaid(t, name, { taken, seats: chairs }),
+              line,
+              aside,
+              names,
+            ]
               .filter((part) => part != null)
               .join('. ')}
           >
@@ -95,7 +102,7 @@ export const PlaceRow = memo(function PlaceRow({
                   {name}
                 </Words>
                 <PillWords size={14} weight="semibold" ink={INK2} figures>
-                  {t('seating.listCount', { taken, seats })}
+                  {t('seating.listCount', { taken, seats: chairs })}
                 </PillWords>
               </View>
               <Words size={13} line={1.35} ink={INK2}>
@@ -203,8 +210,8 @@ export function AddTableRow({
 /** A plan with a room and no table in it. Somebody who may only look reads the heading alone. */
 export function NoTables({ onAdd, ref }: { onAdd: (() => void) | null; ref: Ref<ViewInstance> }) {
   const { t } = useSpeech();
-  const side = useMarkSize(56);
-  const mark = useMarkSize(26);
+  const side = useMarkSize(48);
+  const mark = useMarkSize(24);
 
   return (
     <View style={[shared.card, styles.noTables]} testID="demo.seatingRoom.noTables">
@@ -255,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 15,
   },
-  noTables: { alignItems: 'center', gap: 12, paddingVertical: 24, paddingHorizontal: 20 },
+  noTables: { alignItems: 'center', gap: 10, paddingVertical: 20, paddingHorizontal: 20 },
   disc: {
     alignItems: 'center',
     justifyContent: 'center',
