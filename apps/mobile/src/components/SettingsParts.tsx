@@ -27,7 +27,7 @@ import {
   pillBack,
 } from '../layout/focusedHeader.ts';
 import { sendingName } from '../kit/readOut.ts';
-import { heldWidth } from '../kit/heldWidth.ts';
+import { TURNING_SIDE, heldWidth, markRoom } from '../kit/heldWidth.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -197,14 +197,14 @@ export function Pill({
     on: grows,
     label: holds ? label : shown,
     glyph: turning || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
-    beside: turning ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
+    beside: turning ? markRoom(TURNING_SIDE) : glyph == null ? 0 : tokens.spaceSm,
   });
   const grownBusy = useGrownLabel({
     ...fits,
     on: holds,
     label: holds ? busyLabel : '',
     glyph: 0,
-    beside: TURNING_SIDE + tokens.spaceSm,
+    beside: markRoom(TURNING_SIDE),
   });
   const multiplier = holds ? Math.min(grown.multiplier, grownBusy.multiplier) : grown.multiplier;
   const held = useHeldSize({
@@ -282,7 +282,6 @@ export function Pill({
 }
 
 const PILL_GLYPH_SIZE = 18;
-const TURNING_SIDE = 16;
 
 /** The room the larger of a pill's faces takes, each drawn hidden: its width on one line when the pill is not full, then its height once laid out at that width. */
 function useHeldSize({
