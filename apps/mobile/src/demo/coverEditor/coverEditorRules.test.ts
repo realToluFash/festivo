@@ -20,6 +20,7 @@ import {
   ZOOM_MOST,
   acted,
   adjusting,
+  bringsWarning,
   atPosition,
   blurLine,
   coverHref,
@@ -904,6 +905,17 @@ describe('the sentence about what guests lose, in sight', () => {
     expect(guestWarning(describedAs(replaced, 'Our names'))).toBe('pending 1');
     expect(guestWarning(sent(framed(adjusting(replaced), MOVED)))).toBe('pending 2');
     expect(guestWarning(removed(flowOf(crop)))).toBeNull();
+  });
+
+  it('comes into sight once, and again on a rebuilt page unless a save failed', () => {
+    const page = { brought: 'removed', opens: false, failed: false };
+
+    expect(bringsWarning('removed', { ...page, brought: null })).toBe(true);
+    expect(bringsWarning('removed', page)).toBe(false);
+    expect(bringsWarning('removed', { ...page, opens: true })).toBe(true);
+    expect(bringsWarning('removed', { ...page, opens: true, failed: true })).toBe(false);
+    expect(bringsWarning('pending 2', { ...page, opens: true, failed: true })).toBe(true);
+    expect(bringsWarning(null, { ...page, opens: true })).toBe(false);
   });
 
   it('brings the page up to Not saved yet when it rests below', () => {

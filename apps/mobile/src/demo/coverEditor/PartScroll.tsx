@@ -17,7 +17,7 @@ import { FocusedBodyScroll } from '../../components/Summary.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
 import { FADE, FootFade, LOOK, NOTICE_ROW } from './CoverEditorKit.tsx';
-import { type Span, warningRest } from './coverEditorRules.ts';
+import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
 
 const UNDER = 24;
 
@@ -47,19 +47,21 @@ function spanOf(place: ViewInstance | null, content: HostInstance): Promise<Span
   });
 }
 
-/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn. Each new `warning` brings it to Not saved yet and the sentence's first two lines; one already there as it opens does so only when `arrives`. */
+/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn. Each new `warning` brings it to Not saved yet and the sentence's first two lines, and `broughtRef` keeps the last one that did. */
 export function PartScroll({
   phone,
   atEnd,
   warning,
-  arrives,
+  broughtRef,
+  failed,
   sight,
   children,
 }: {
   phone: boolean;
   atEnd: boolean;
   warning: string | null;
-  arrives: boolean;
+  broughtRef: RefObject<string | null>;
+  failed: boolean;
   sight: PartSight;
   children: ReactNode;
 }) {
@@ -69,7 +71,6 @@ export function PartScroll({
   const scale = useTextScale();
   const foot = phone ? insets.bottom : 0;
   const sizes = useRef({ box: 0, content: 0 });
-  const met = useRef(arrives ? null : warning);
   const owed = useRef<{ glides: boolean; to: number | null } | null>(null);
   const open = useRef(false);
   const flashing = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -134,16 +135,17 @@ export function PartScroll({
   useEffect(() => {
     const glides = open.current;
     open.current = true;
-    if (warning === met.current) return;
-    met.current = warning;
-    owed.current = warning == null ? null : { glides, to: null };
-    if (warning == null) return;
+    const brings = bringsWarning(warning, { brought: broughtRef.current, opens: !glides, failed });
+    broughtRef.current = warning;
+    if (warning == null) owed.current = null;
+    if (!brings || (!glides && atEnd)) return;
+    owed.current = { glides, to: null };
     void bring(false);
     flash();
     const settles = setTimeout(() => void bring(true), SETTLED_MS);
 
     return () => clearTimeout(settles);
-  }, [warning, bring, flash]);
+  }, [warning, broughtRef, failed, atEnd, bring, flash]);
 
   const measured = (part: Partial<{ box: number; content: number }>) => {
     const before = sizes.current;

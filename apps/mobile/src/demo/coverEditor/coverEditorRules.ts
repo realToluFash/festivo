@@ -597,6 +597,18 @@ export function guestWarning(flow: Flow): string | null {
   return flow.shown === 'removed' ? 'removed' : `pending ${flow.pending?.upload ?? 0}`;
 }
 
+/** The page is rebuilt when Crop photo closes on a tablet: there a warning already brought into sight stays out of the way of the red line, and any other comes back into sight. */
+export function bringsWarning(
+  warning: string | null,
+  { brought, opens, failed }: { brought: string | null; opens: boolean; failed: boolean },
+): boolean {
+  return warning != null && (warning !== brought || (opens && !failed));
+}
+
+export function notSaved(flow: Flow): boolean {
+  return flow.line === 'notSaved' || flow.line === 'notSavedFirst';
+}
+
 export interface Span {
   top: number;
   foot: number;

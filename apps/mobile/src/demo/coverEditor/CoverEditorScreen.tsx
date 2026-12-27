@@ -44,6 +44,7 @@ import {
   framed,
   guestWarning,
   guestsMayOpen,
+  notSaved,
   opened,
   partCancelled,
   partChanged,
@@ -101,6 +102,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   });
   const [asLinked] = useState(flow);
   const [sight] = useState(partSight);
+  const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -296,7 +298,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             phone={device === 'phone'}
             atEnd={atEnd && flow === asLinked}
             warning={guestWarning(flow)}
-            arrives={flow !== asLinked || (!atEnd && flow.noticed === 0)}
+            broughtRef={brought}
+            failed={notSaved(flow)}
             sight={sight}
           >
             <CoverPartBody
