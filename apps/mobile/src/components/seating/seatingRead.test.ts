@@ -18,7 +18,7 @@ describe('Seating reads around a successful write (sc-191004)', () => {
   it('reads again, and keeps the plan on screen, when a colleague’s plan was heard during the read (sc-202198)', () => {
     expect(seating).toMatch(/if \(heard\.kind === 'seating'\) heardPlans\.current \+= 1;/u);
     expect(seating).toMatch(
-      /if \(!isCurrent\(\)\) return;\s+if \(heardPlans\.current !== heardBefore\) \{\s+setLoad\(\(was\) => \(was\.kind === 'loaded' \? was : [^)]+\)\);\s+reload\(\);\s+return;\s+\}\s+keepPlan/u,
+      /if \(!isCurrent\(\)\) return;\s+if \(heardPlans\.current !== heardBefore\) \{\s+setLoad\(\(was\) => \(was\.kind === 'loaded' \? was : [^)]+\)\);\s+(?:\/\/.*\s+)?setAttempt\(\(n\) => n \+ 1\);\s+return;\s+\}\s+keepPlan/u,
     );
   });
 
