@@ -10,7 +10,7 @@ import { SEND_WORDS, type SendKey } from './automaticSends.ts';
 
 export type { Language, Say } from '../writeToGuests/writeWords.ts';
 
-/** sc-190521's copy. notAllowed and eventState are the API's sentences for a 403 and a 409, and nextOn is cut from the app's own next-send sentence. Every other word is read from the app's catalogue. */
+/** sc-190521's copy. notAllowed and eventState are the API's sentences for a 403 and a 409. Every other word is read from the app's catalogue. */
 const STORY = {
   en: {
     remindersLine: 'Reminders about what’s due',
