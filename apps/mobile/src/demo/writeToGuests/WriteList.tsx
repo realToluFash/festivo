@@ -226,6 +226,7 @@ export function MessagesList({
           onPress={acts.onAutomatic}
         />
         {flow.drafts.map((draft) => {
+          const title = titleOr(t, draft.written.title);
           const line = draftLine(
             t,
             draft.written,
@@ -237,9 +238,9 @@ export function MessagesList({
             <Alone key={draft.id} chosen={selected === draft.id}>
               <Row
                 disc="edit"
-                title={t('eventMessages.newMessage')}
+                title={title}
                 line={line.shown.replace(unsent, unbroken(unsent))}
-                said={`${t('eventMessages.newMessage')}. ${line.said}`}
+                said={`${title}. ${line.said}`}
                 chosen={selected === draft.id}
                 onPress={() => acts.onDraft(draft.id)}
                 testID={`demo.write.${draft.id}`}

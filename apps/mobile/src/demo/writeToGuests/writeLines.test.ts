@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,6 +16,7 @@ import {
   headLine,
   noticeWords,
   plannedLines,
+  titleOr,
   toLine,
   totalsLine,
 } from './writeLines.ts';
@@ -337,4 +341,24 @@ it('says each goes line whole in every language', () => {
   );
 
   said.forEach((line, at) => expect(line.endsWith(app[at] ?? '?')).toBe(true));
+});
+
+it('lists a saved message by its title, and as a new message only without one', () => {
+  const { t } = speechIn('en');
+
+  expect(titleOr(t, TITLE)).toBe(TITLE);
+  expect(titleOr(t, '  ')).toBe('New message');
+  expect(readFileSync(join('src', 'demo', 'writeToGuests', 'WriteList.tsx'), 'utf8')).toMatch(
+    /const title = titleOr\(t, draft\.written\.title\);/u,
+  );
+});
+
+it('ends the check with Send, Later and Change it, in that order and once each', () => {
+  const check = readFileSync(join('src', 'demo', 'writeToGuests', 'WriteCheck.tsx'), 'utf8');
+  const ends = [...check.matchAll(/demo\.write\.check\.(send|later|change)"/gu)].map(
+    ([, name]) => name,
+  );
+
+  expect(ends).toEqual(['send', 'later', 'change']);
+  expect(check.indexOf('creditsNotInApp')).toBeLessThan(check.indexOf('demo.write.check.send'));
 });
