@@ -21,6 +21,7 @@ import {
   SAVED_NEEDS,
   TOP,
   WEDDING,
+  WITH_ROW_AND_SEAT,
   companionId,
   crowd,
   guestId,
@@ -104,7 +105,7 @@ describe('the boards’ wedding', () => {
   });
 
   it('keeps every chair inside the room and clear of the next', () => {
-    for (const plan of [WEDDING, crowd(500), crowd(1000)]) {
+    for (const plan of [WEDDING, WITH_ROW_AND_SEAT, crowd(500), crowd(1000)]) {
       expect(overlappingIds(plan)).toEqual(new Set());
       expect(floorItems(plan).every((item) => insideRoom(footprintOf(item), plan))).toBe(true);
     }

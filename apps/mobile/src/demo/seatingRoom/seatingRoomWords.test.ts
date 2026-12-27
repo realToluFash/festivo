@@ -1,8 +1,8 @@
-import { ROOM_MAXIMUM_CM, ROOM_MINIMUM_CM, waitingParties } from '@soirely/domain';
+import { ROOM_MAXIMUM_CM, ROOM_MINIMUM_CM, guestOf, waitingParties } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { PRESETS, readRoom } from './seatingRoomRules.ts';
-import { WEDDING, guestId, table } from './seatingRoomSample.ts';
+import { WEDDING, WITH_ROW_AND_SEAT, guestId, table } from './seatingRoomSample.ts';
 import {
   LANGUAGES,
   STORY_WORDS,
@@ -104,6 +104,17 @@ describe('the demo’s own words', () => {
       ]);
     },
   );
+
+  it('say the zone of a guest in a row or a single seat too', () => {
+    const { t } = speechIn('en');
+    const said = ['Adaora Nnamdi', 'Kosi Nnamdi'].map((name) =>
+      foundSaid(t, WITH_ROW_AND_SEAT, name, guestOf(WITH_ROW_AND_SEAT, guestId(name))!.seat!),
+    );
+    expect(said).toEqual([
+      'Adaora Nnamdi is at Row A, seat 1 · By the garden.',
+      'Kosi Nnamdi is at Seat A · By the garden.',
+    ]);
+  });
 
   it('take each language’s own plural at nought, one, two and a million', () => {
     const guests = LANGUAGES.map((language) => {

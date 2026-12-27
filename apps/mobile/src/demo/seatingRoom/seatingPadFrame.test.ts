@@ -13,10 +13,9 @@ import {
   turnAt,
   turnsRound,
 } from './seatingPadFrame.ts';
-import { ALONE, ROW, padStartOf } from './seatingPadStates.ts';
 import { chairsIn, initialsIn } from './seatingRoomChairs.ts';
 import { placeAt, usableChairs } from './seatingRoomRules.ts';
-import { TOP, WEDDING, crowd, table } from './seatingRoomSample.ts';
+import { ROW, SINGLE, TOP, WEDDING, WITH_ROW_AND_SEAT, crowd, table } from './seatingRoomSample.ts';
 
 const S = 0.39;
 const at = (id: string, plan: SeatingPlan = WEDDING) => placeAt(plan, id)!;
@@ -46,13 +45,9 @@ describe('the frame round what is chosen', () => {
   });
 
   it('is turned by hand for everything but a round table and a single seat', () => {
-    const { plan } = padStartOf('rows', 'en').pad.floor;
-    expect([TOP, table(1), ROW, ALONE].map((id) => turnsRound(at(id, plan!)))).toEqual([
-      true,
-      false,
-      true,
-      false,
-    ]);
+    expect([TOP, table(1), ROW, SINGLE].map((id) => turnsRound(at(id, WITH_ROW_AND_SEAT)))).toEqual(
+      [true, false, true, false],
+    );
   });
 });
 
@@ -81,8 +76,7 @@ describe('a chair in the page', () => {
 
 describe('a picture of an item', () => {
   it('stops where one gesture could not bring it into sight', () => {
-    const plan = padStartOf('rows', 'en').pad.floor.plan!;
-    const long = withOne(at(ROW, plan), { seats: 60 } as never);
+    const long = withOne(at(ROW, WITH_ROW_AND_SEAT), { seats: 60 } as never);
     const size = { w: 942, h: 754 };
     const whole = pictureBox(long, VIEW, size)!;
     const near = pictureBox(long, { s: 2, ox: 0, oy: 0 }, size)!;

@@ -1,19 +1,19 @@
-import type { SeatingPlan } from '@soirely/api-client';
+import type { RoomFeature, SeatingPlan } from '@soirely/api-client';
 
 import { type Pad, type Step, padActed, padOf } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
 import type { Act } from './seatingRoomFlow.ts';
-import { type Change, arrangedPlan } from './seatingRoomLayout.ts';
 import { PRESETS, type Rights, startedPlan, withPreset } from './seatingRoomRules.ts';
 import {
   EVERYONE_SEATED,
   GUESTS,
   NEEDS_LEAD,
-  OTHER_LANDMARKS,
   TOP,
   WEDDING,
+  WITH_ROW_AND_SEAT,
   crowd,
   guestId,
+  landmark,
   table,
 } from './seatingRoomSample.ts';
 import type { Hit, Sight } from './seatingRoomSight.ts';
@@ -122,36 +122,10 @@ function tooSmall(language: Language): Pad {
   );
 }
 
-function added(plan: SeatingPlan, id: string, ...changes: readonly Change[]): SeatingPlan {
-  return changes.reduce((now, change) => {
-    const answer = arrangedPlan(now, change, id, namesIn(speechIn('en')));
-    if (answer.kind !== 'done') throw new Error(`${id} cannot be added: ${answer.kind}`);
-
-    return answer.plan;
-  }, plan);
-}
-
-export const ROW = 'row-a';
-export const ALONE = 'seat-1';
-
-/** The boards seat everybody at tables. A plan has rows and single seats too, with somebody in each. */
-function rowed(): SeatingPlan {
-  const withRow = added(
-    WEDDING,
-    ROW,
-    { kind: 'add', what: 'row', at: null },
-    { kind: 'row', id: ROW, changes: { sectionId: 'garden' } },
-  );
-  const withSeat = added(
-    withRow,
-    ALONE,
-    { kind: 'add', what: 'seat', at: null },
-    { kind: 'seat', id: ALONE, changes: { sectionId: 'stage' } },
-  );
-  const inRow = putIn(AMAKA, [ROW, 3])(withSeat);
-
-  return putIn('Isabel Carvalho', [ALONE, 1])(inRow);
-}
+const OTHER_LANDMARKS: readonly RoomFeature[] = [
+  landmark('dance-floor', 'dance_floor', [1200, 1025, 500, 220]),
+  landmark('pillar', 'pillar', [1860, 1025, 50, 50]),
+];
 
 type Made = (language: Language) => Pad | { pad: Pad; more: Partial<Omit<PadStart, 'pad'>> };
 type Board = readonly [name: string, screen: number] | null;
@@ -375,14 +349,7 @@ const DRAWN = {
       more: { start: { ...startOf('no-plan', language), presetsOpen: true } },
     }),
   ],
-  rows: [
-    null,
-    () => {
-      const pad = padPlayed(room(rowed()), TRAY, search(AMAKA));
-
-      return pad;
-    },
-  ],
+  'row-and-seat': [null, () => padPlayed(room(WITH_ROW_AND_SEAT), TRAY, search('Nnamdi'))],
   'everyone-undecided': [
     null,
     () => padPlayed(room(EVERYONE_SEATED), TRAY, { act: 'filter', filter: { unsure: true } }),

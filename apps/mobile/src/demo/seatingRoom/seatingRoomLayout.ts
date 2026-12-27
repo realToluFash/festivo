@@ -11,16 +11,18 @@ import {
 import { type FloorItem, footprintOf, insideRoom, nameKey } from '@soirely/domain';
 
 import { withOne } from '../../kit/seatingArrange.ts';
-import { COPY_OFFSET_CM, STARTS_AT, type Spot, nearestFree, pulledIn } from './seatingRoomFloor.ts';
-import type { RoomSize } from './seatingRoomFlow.ts';
-import { type Answer, clearSeats, done, placeAt, resizeRoom, settled } from './seatingRoomRules.ts';
 import {
-  type Adding,
-  addTable,
-  changeTable,
-  deleteTable,
+  besideCopied,
+  clearSeats,
   duplicateTable,
-} from './seatingRoomTables.ts';
+  firstFree,
+  placedIn,
+  resizeRoom,
+} from './seatingRoomArrange.ts';
+import { type Spot, middleOf } from './seatingRoomFloor.ts';
+import type { RoomSize } from './seatingRoomFlow.ts';
+import { type Answer, done, placeAt, settled } from './seatingRoomRules.ts';
+import { addTable, changeTable } from './seatingRoomTables.ts';
 
 export type Change =
   | { kind: 'add'; what: TableShape | 'row' | 'seat'; at: Spot | null }
@@ -47,18 +49,6 @@ export function rowLabel(n: number): string {
     label = String.fromCharCode(65 + ((left - 1) % 26)) + label;
 
   return label;
-}
-
-function firstFree(taken: readonly string[], named: (n: number) => string): string {
-  const keys = new Set(taken.map(nameKey));
-  let n = 1;
-  while (keys.has(nameKey(named(n)))) n += 1;
-
-  return named(n);
-}
-
-function placedIn(plan: SeatingPlan, item: FloorItem, from: Spot): Spot {
-  return nearestFree(plan, item, from) ?? pulledIn(plan, item, from);
 }
 
 function withRow(plan: SeatingPlan, id: string, like: Partial<SeatingRow>, from: Spot): Answer {
@@ -198,25 +188,27 @@ function keptInside(plan: SeatingPlan, id: string, answer: Answer): Answer {
     : answer;
 }
 
-function duplicate(plan: SeatingPlan, id: string, adding: Adding): Answer {
+function duplicate(plan: SeatingPlan, id: string, newId: string, names: Names): Answer {
   const row = plan.rows.find((one) => one.id === id);
-  if (row == null) return duplicateTable(plan, id, adding);
+  if (row == null) return duplicateTable(plan, id, newId, names.table);
   const { seats, spacingCm, rotation, sectionId, unusableSeats } = row;
 
-  return withRow(plan, adding.id, { seats, spacingCm, rotation, sectionId, unusableSeats }, [
-    row.xCm + COPY_OFFSET_CM[0],
-    row.yCm + COPY_OFFSET_CM[1],
-  ]);
+  return withRow(
+    plan,
+    newId,
+    { seats, spacingCm, rotation, sectionId, unusableSeats },
+    besideCopied(row),
+  );
 }
 
 function removed(plan: SeatingPlan, id: string): Answer {
-  if (plan.tables.some((one) => one.id === id)) return deleteTable(plan, id);
   if (placeAt(plan, id) == null) return { kind: 'gone' };
   const cleared = clearSeats(plan, id);
 
   return done(
     settled({
       ...cleared.plan,
+      tables: plan.tables.filter((one) => one.id !== id),
       rows: plan.rows.filter((one) => one.id !== id),
       singleSeats: plan.singleSeats.filter((one) => one.id !== id),
     }),
@@ -276,15 +268,18 @@ function sectioned(
 }
 
 export function arrangedPlan(plan: SeatingPlan, change: Change, id: string, names: Names): Answer {
-  const adding: Adding = { id, named: names.table, mustFit: false, on: 'tablet' };
-
   switch (change.kind) {
     case 'add': {
       const { what, at } = change;
-      const middle = STARTS_AT.tablet(plan);
+      const middle = middleOf(plan);
       if (what === 'row') return withRow(plan, id, {}, middle);
       if (what === 'seat') return withSeat(plan, id, names.seat, middle);
-      const added = addTable(plan, what, adding);
+      const added = addTable(plan, what, {
+        id,
+        named: names.table,
+        mustFit: false,
+        on: 'tablet',
+      });
 
       return at == null || added.kind !== 'done' ? added : move(added.plan, id, at);
     }
@@ -297,7 +292,7 @@ export function arrangedPlan(plan: SeatingPlan, change: Change, id: string, name
     case 'move':
       return move(plan, change.id, change.at);
     case 'duplicate':
-      return duplicate(plan, change.id, adding);
+      return duplicate(plan, change.id, id, names);
     case 'clear':
       return placeAt(plan, change.id) == null ? { kind: 'gone' } : clearSeats(plan, change.id);
     case 'delete':

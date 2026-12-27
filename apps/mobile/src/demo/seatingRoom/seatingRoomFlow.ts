@@ -19,11 +19,13 @@ import {
   type RoomRead,
   type SavedNeeds,
   deskOf,
+  done,
   isListed,
   placementStands,
   readRoom,
   received,
   seatGuest,
+  settled,
   startedPlan,
   swapGuests,
   undoMoves,
@@ -196,6 +198,10 @@ function seating(floor: Floor, placement: Placement): Floor {
 
 const NOBODY = { guests: [] } as unknown as SeatingPlan;
 
+function sameRoom(a: RoomSize, b: RoomSize): boolean {
+  return a.roomName === b.roomName && a.widthCm === b.widthCm && a.lengthCm === b.lengthCm;
+}
+
 function startIn(floor: Floor, locale: string): Floor {
   const { sheet } = floor;
   if (sheet?.kind !== 'start') return floor;
@@ -203,7 +209,10 @@ function startIn(floor: Floor, locale: string): Floor {
   if (room == null)
     return { ...floor, sheet: { ...sheet, checked: { width: true, length: true } } };
 
-  return sends(floor, { kind: 'start', room }, sheet.failed);
+  const { failed } = sheet;
+  const same = failed?.save.kind === 'start' && sameRoom(failed.save.room, room);
+
+  return sends(floor, { kind: 'start', room }, same ? failed : null);
 }
 
 function onSheet(floor: Floor, act: Act): Floor | null {
@@ -289,8 +298,11 @@ function retries(floor: Floor): Floor {
   return floor;
 }
 
+const TAKES_BACK: readonly Act['act'][] = ['cancel', 'keep', 'notJust'];
+
 /** One press, or one thing that happened to the plan. What it saves is only asked for here: `answered` has the server's side. */
 export function acted(floor: Floor, act: Act): Floor {
+  if (floor.sending != null && TAKES_BACK.includes(act.act)) return floor;
   const inSheet = onSheet(floor, act);
   if (inSheet != null) return inSheet;
 
@@ -496,9 +508,23 @@ const DONE = { kind: 'done', moves: [], apart: false, tableId: null, atCentre: f
 function marked(plan: SeatingPlan, { id, seat }: SeatingChair): Answer {
   const row = rowOf(plan, id);
 
-  return row == null
-    ? { kind: 'gone' }
-    : changeTable(plan, id, { unusableSeats: toggledUnusable(row, seat) });
+  if (row == null) return { kind: 'gone' };
+  const unusableSeats = toggledUnusable(row, seat);
+  if (row.item.kind === 'table') return changeTable(plan, id, { unusableSeats });
+  const sitting = plan.guests.find(
+    (guest) => guest.seat?.id === id && unusableSeats.includes(guest.seat.seat),
+  );
+  if (sitting != null) return { kind: 'inUse', guestId: sitting.id };
+
+  return done(
+    settled({
+      ...plan,
+      rows: plan.rows.map((one) => (one.id === id ? { ...one, unusableSeats } : one)),
+      singleSeats: plan.singleSeats.map((one) =>
+        one.id === id ? { ...one, unusable: unusableSeats.length > 0 } : one,
+      ),
+    }),
+  );
 }
 
 /** The server's answer to what was sent, or none: a save that never reached it, or whose answer was lost on the way back. */

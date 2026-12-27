@@ -27,15 +27,19 @@ export function useResultRoom(tall: number | null): number {
 
 interface BodyProps {
   bar: Bar;
+  /** Nothing can be sent: a save is on its way, or there is no connection. */
   busy: boolean;
+  /** A save on its way cannot be called back, so Cancel waits for its answer too. */
+  saving: boolean;
   onPress: (press: BarPress) => void;
   onTall: (height: number) => void;
 }
 
-function Body({ bar, busy, onPress, onTall }: BodyProps) {
+function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
   const { t } = useSpeech();
   const { words, detail, presses } = bar;
   const under = useStacked() || detail != null;
+  const waits = (press: BarPress) => (press === 'cancel' ? saving : busy);
   useReadOut([words, detail].filter((part) => part != null).join(' '));
 
   return (
@@ -71,14 +75,11 @@ function Body({ bar, busy, onPress, onTall }: BodyProps) {
             <Pressable
               key={press}
               onPress={() => onPress(press)}
-              disabled={busy && press !== 'cancel'}
-              style={({ pressed }) => [
-                styles.target,
-                (pressed || (busy && press !== 'cancel')) && styles.pressed,
-              ]}
+              disabled={waits(press)}
+              style={({ pressed }) => [styles.target, (pressed || waits(press)) && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={t(PRESS_WORDS[press])}
-              accessibilityState={{ disabled: busy && press !== 'cancel' }}
+              accessibilityState={{ disabled: waits(press) }}
               testID={`demo.seatingRoom.bar.${press}`}
             >
               <View style={styles.press}>

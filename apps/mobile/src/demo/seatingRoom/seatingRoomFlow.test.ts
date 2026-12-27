@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Act, type Floor, acted, answered } from './seatingRoomFlow.ts';
-import { countsOf, deskOf, startedPlan } from './seatingRoomRules.ts';
+import { PRESETS, countsOf, deskOf, startedPlan, unseatGuest } from './seatingRoomRules.ts';
 import {
   COLLEAGUES_ROOM,
   GUESTS,
+  ROW,
+  SINGLE,
   WEDDING,
+  WITH_ROW_AND_SEAT,
   guestId,
   phonePlan,
   table,
@@ -84,6 +87,36 @@ describe('a save that failed', () => {
     const { floor } = startOf('start-failed', 'en');
     expect(floor.sheet).toMatchObject({ kind: 'start', draft: { width: '10', length: '15' } });
     expect(planOf(played(floor, START)).roomName).toBe('Main hall');
+  });
+
+  it.each<[string, Act, object]>([
+    [
+      'typed over',
+      { act: 'draft', draft: { name: 'Annexe', width: '12', length: '20' } },
+      { roomName: 'Annexe', widthCm: 1200, lengthCm: 2000 },
+    ],
+    [
+      'filled from a preset',
+      { act: 'preset', preset: PRESETS[0], written: (cm) => String(cm / 100) },
+      { roomName: 'Main hall', widthCm: 600, lengthCm: 800 },
+    ],
+  ])('starts the room as it was %s since', (_, change, room) => {
+    const { floor } = startOf('start-failed', 'en');
+    expect(planOf(played(floor, change, START))).toMatchObject(room);
+  });
+
+  it('opens the plan the first try had saved, though the form was changed since', () => {
+    const lost = played(floorOf(null, { mishap: 'lost' }), { act: 'startPlan' }, size, START);
+    const again = played(lost, { act: 'draft', draft: { width: '12' } }, START);
+    expect(planOf(again).widthCm).toBe(1000);
+    expect(again.said).toEqual({ kind: 'startedFirst' });
+  });
+
+  it('cannot be cancelled once it is on its way', () => {
+    const saving = sent(startOf('seat-failed', 'en').floor, RETRY);
+    expect(sent(saving, { act: 'cancel' })).toBe(saving);
+    const swapping = sent(startOf('swap', 'en').floor, { act: 'swap' });
+    expect(sent(swapping, { act: 'keep' })).toBe(swapping);
   });
 
   it('cannot be sent twice at once', () => {
@@ -261,6 +294,20 @@ it('puts a chair out of use, and refuses one somebody is in', () => {
   expect(countsOf(planOf(out)).free).toBe(free - 1);
   expect(countsOf(planOf(played(out, { act: 'mark', seat: 9 }))).free).toBe(free);
   expect(played(seats, { act: 'mark', seat: 4 }).said).toEqual({ kind: 'inUse', guestId: marta });
+});
+
+it.each([
+  ['a row', ROW, 5, 1],
+  ['a single seat', SINGLE, 1, 1],
+])('puts a chair in %s out of use once nobody is in it', (_, placeId, seatN, occupied) => {
+  const plan =
+    placeId === SINGLE
+      ? unseatGuest(WITH_ROW_AND_SEAT, guestId('Kosi Nnamdi')).plan
+      : WITH_ROW_AND_SEAT;
+  const mark = (on: typeof plan, n: number) =>
+    played(floorOf(on), { act: 'seats', placeId }, { act: 'mark', seat: n });
+  expect(countsOf(planOf(mark(plan, seatN))).free).toBe(countsOf(plan).free - 1);
+  expect(mark(WITH_ROW_AND_SEAT, occupied).said).toMatchObject({ kind: 'inUse' });
 });
 
 describe('a swap', () => {

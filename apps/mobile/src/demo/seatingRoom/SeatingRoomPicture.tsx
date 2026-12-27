@@ -1,5 +1,4 @@
-import type { SeatingPlan, SeatingTable } from '@soirely/api-client';
-import { isRoundShape } from '@soirely/domain';
+import type { SeatingPlan } from '@soirely/api-client';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Rect, Text as SvgText } from 'react-native-svg';
@@ -8,49 +7,42 @@ import { SECTION_INK } from '../../components/seating/SeatingMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { pictureOf } from './seatingRoomPicture.ts';
+import { type Picture, pictureOf } from './seatingRoomPicture.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { type Sizes, landmarkName } from './seatingRoomWords.ts';
 
 const FONT = 'InstrumentSans-SemiBold';
 
-function Table({
-  table,
+function Place({
+  item,
+  mark,
   ink,
   lit,
-  scale,
-}: {
-  table: SeatingTable;
-  ink: string;
-  lit: boolean | null;
-  scale: number;
-}) {
+}: Picture['places'][number] & { ink: string; lit: boolean | null }) {
   const look = {
     fill: lit === true ? tokens.colorAccentTint : `${ink}24`,
     stroke: lit === true ? tokens.colorAccent : ink,
     strokeWidth: lit === true ? 2.5 : 1.5,
   };
-  const [x, y] = [table.xCm * scale, table.yCm * scale];
-  const [wide, long] = [table.widthCm * scale, table.lengthCm * scale];
-  const radius = wide / 2;
-  const number = /\d+$/u.exec(table.name)?.[0];
+  const { x, y } = mark;
+  const number = item.kind === 'table' ? /\d+$/u.exec(item.one.name)?.[0] : null;
 
   return (
     <G opacity={lit === false ? 0.4 : 1}>
-      {isRoundShape(table.shape) ? (
-        <Circle cx={x} cy={y} r={radius} {...look} />
+      {mark.round ? (
+        <Circle cx={x} cy={y} r={mark.radius} {...look} />
       ) : (
         <Rect
-          x={x - wide / 2}
-          y={y - Math.max(long, 9) / 2}
-          width={wide}
-          height={Math.max(long, 9)}
+          x={x - mark.wide / 2}
+          y={y - mark.long / 2}
+          width={mark.wide}
+          height={mark.long}
           rx={3}
-          transform={`rotate(${table.rotation} ${x} ${y})`}
+          transform={`rotate(${mark.rotation} ${x} ${y})`}
           {...look}
         />
       )}
-      {isRoundShape(table.shape) && radius >= 9.5 && number != null && (
+      {mark.round && mark.radius >= 9.5 && number != null && (
         <SvgText
           x={x}
           y={y + 4.2}
@@ -78,14 +70,14 @@ export function RoomPicture({
 }) {
   const { t, language } = useSpeech();
   const [across, setAcross] = useState(0);
-  const { scale, width, height, features } = pictureOf(plan, across);
+  const { width, height, features, places } = pictureOf(plan, across);
   const size = { width: sizes.shown(plan.widthCm), roomLength: sizes.shown(plan.lengthCm) };
   const named = plan.roomName != null;
   const described = [
     t(named ? 'seating.roomGroup' : 'seating.roomGroupUnnamed', { name: plan.roomName, ...size }),
     ...plan.features.map((feature) => landmarkName(language, feature)),
   ].join(', ');
-  const inkOf = ({ sectionId }: SeatingTable) => {
+  const inkOf = (sectionId: string | null) => {
     const colour = plan.sections.find(({ id }) => id === sectionId)?.colour;
 
     return colour == null ? tokens.seatEdge : SECTION_INK[colour];
@@ -139,13 +131,13 @@ export function RoomPicture({
                 </G>
               ),
             )}
-            {plan.tables.map((table) => (
-              <Table
-                key={table.id}
-                table={table}
-                ink={inkOf(table)}
-                lit={fits == null ? null : fits.includes(table.id)}
-                scale={scale}
+            {places.map(({ item, mark }) => (
+              <Place
+                key={item.one.id}
+                item={item}
+                mark={mark}
+                ink={inkOf(item.one.sectionId)}
+                lit={fits == null ? null : fits.includes(item.one.id)}
               />
             ))}
           </Svg>

@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { shapeDraftOf, shapeRead } from './seatingPadShape.ts';
-import { padStartOf } from './seatingPadStates.ts';
 import { rowsOf } from './seatingRoomRows.ts';
+import { WITH_ROW_AND_SEAT } from './seatingRoomSample.ts';
 import { speechIn } from './seatingRoomWords.ts';
 
 const speech = speechIn('en');
-const plan = padStartOf('rows', 'en').pad.floor.plan!;
-const { item: head } = rowsOf(plan).find(
+const { item: head } = rowsOf(WITH_ROW_AND_SEAT).find(
   ({ item }) => item.kind === 'table' && item.one.shape === 'head',
 )!;
-const { item: row } = rowsOf(plan).find(({ item }) => item.kind === 'row')!;
+const { item: row } = rowsOf(WITH_ROW_AND_SEAT).find(({ item }) => item.kind === 'row')!;
 
 describe('a place’s shape and seats, as typed', () => {
   it('opens on what the table is, and saves the same', () => {
@@ -63,9 +62,9 @@ describe('a place’s shape and seats, as typed', () => {
       null,
       speech.t('seating.spacingRange', { min: '40', max: '100' }),
     ]);
-    expect(shapeRead(speech, row, { ...draft, spacing: '60' }, 'metric').change).toMatchObject({
+    expect(shapeRead(speech, row, { ...draft, spacing: '70' }, 'metric').change).toMatchObject({
       kind: 'row',
-      changes: { spacingCm: 60 },
+      changes: { spacingCm: 70 },
     });
   });
 });

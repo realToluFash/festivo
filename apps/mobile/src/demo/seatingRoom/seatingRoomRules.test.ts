@@ -11,13 +11,13 @@ import {
   accessCues,
   countsOf,
   deskOf,
+  done,
   findGuests,
   firstWithRoom,
   lastFreeChair,
   placementStands,
   readRoom,
   received,
-  resizeRoom,
   scrollForPick,
   seatGuest,
   seatsNeeded,
@@ -42,7 +42,7 @@ import {
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
-import { addTable, changeTable, deleteTable } from './seatingRoomTables.ts';
+import { addTable, changeTable } from './seatingRoomTables.ts';
 import { ok, placing, seat, seatOf } from './seatingRoomTesting.ts';
 
 const seatsOfMoves = (answer: Done) => answer.moves.map((move) => move.to?.seat);
@@ -363,7 +363,7 @@ describe('a save sent again', () => {
   it('never gives a deleted table’s id out again', () => {
     const add = (plan: SeatingPlan, id: string) => addTable(plan, 'cocktail', onPhone(id));
     const one = received(deskOf(phonePlan(0)), 'a', add);
-    const gone = received(one.desk, 'b', (plan) => deleteTable(plan, ok(one.answer).tableId!));
+    const gone = received(one.desk, 'b', (plan) => done({ ...plan, tables: [] }));
     const two = received(gone.desk, 'c', add);
 
     expect(ok(two.answer).tableId).not.toBe(ok(one.answer).tableId);
@@ -437,16 +437,6 @@ describe('the room’s size', () => {
     expect(drafts.map((draft) => `${draft.width} × ${draft.length}`)).toEqual(sizes);
     for (const draft of drafts) expect(readRoom(draft, system, 'en').room).not.toBeNull();
     expect(withPreset(drafts[1]!, PRESETS[2], written)).toEqual({ ...drafts[2] });
-  });
-
-  it('refuses a wall that would cut through the furniture, and keeps the plan', () => {
-    const smaller = { roomName: 'Main hall', widthCm: 1000, lengthCm: 1500 };
-    const refused = resizeRoom(WEDDING, smaller);
-
-    expect(refused.kind === 'outside' && refused.ids).toHaveLength(10);
-    expect(ok(resizeRoom(WEDDING, { ...smaller, widthCm: 3000, lengthCm: 1800 })).plan.guests).toBe(
-      WEDDING.guests,
-    );
   });
 });
 

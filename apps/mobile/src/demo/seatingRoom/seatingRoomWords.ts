@@ -210,11 +210,11 @@ export function sectionOf(t: Say, plan: SeatingPlan, placeId: string): string {
   return row == null ? '' : sectionWords(t, plan, row);
 }
 
-/** Read as one line: “in the zone No section” is not a place, so a table in none says the table alone. */
+/** Read as one line: “in the zone No section” is not a place, so a place in none is said alone. */
 export function foundSaid(t: Say, plan: SeatingPlan, name: string, chair: SeatingChair): string {
   const place = chairPlace(t, plan, chair);
-  const table = plan.tables.find((one) => one.id === chair.id);
-  if (table?.sectionId == null) return story(t, 'foundAt', { name, place });
+  if (rowOf(plan, chair.id)?.item.one.sectionId == null)
+    return story(t, 'foundAt', { name, place });
 
   return story(t, 'foundIn', { name, place, section: sectionOf(t, plan, chair.id) });
 }

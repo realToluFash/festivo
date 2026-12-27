@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { showCounts, filtersOn, placesShown, sectionChoices } from './seatingRoomFilter.ts';
 import { type Change, arrangedPlan, rowLabel } from './seatingRoomLayout.ts';
 import { type Refusal, placeAt } from './seatingRoomRules.ts';
-import { TOP, WEDDING, guestId, table } from './seatingRoomSample.ts';
-import { ROW, padStartOf } from './seatingPadStates.ts';
+import { ROW, TOP, WEDDING, WITH_ROW_AND_SEAT, guestId, table } from './seatingRoomSample.ts';
 import { namesIn, speechIn } from './seatingRoomWords.ts';
 
 const names = namesIn(speechIn('en'));
@@ -21,7 +20,6 @@ function changed(plan: SeatingPlan, change: Change) {
 
 const refused = (plan: SeatingPlan, change: Change) =>
   arrangedPlan(plan, change, 'never', names) as Refusal;
-const rows = () => padStartOf('rows', 'en').pad.floor.plan!;
 
 describe('rows', () => {
   it('are lettered on from Z', () => {
@@ -29,25 +27,30 @@ describe('rows', () => {
   });
 
   it('take the first letter free, and a copy stands beside with nobody in it', () => {
-    const copy = changed(rows(), { kind: 'duplicate', id: ROW });
+    const copy = changed(WITH_ROW_AND_SEAT, { kind: 'duplicate', id: ROW });
     expect(placeAt(copy.plan, copy.id)?.one).toMatchObject({
       label: 'B',
-      seats: 10,
+      seats: 8,
       sectionId: 'garden',
       seated: [],
     });
   });
 
   it('are not cut shorter than whoever sits furthest along', () => {
-    const plan = rows();
-    expect(refused(plan, { kind: 'row', id: ROW, changes: { seats: 2 } })).toEqual({
+    expect(refused(WITH_ROW_AND_SEAT, { kind: 'row', id: ROW, changes: { seats: 2 } })).toEqual({
       kind: 'pastEnd',
-      guestId: guestId('Amaka Eze'),
+      guestId: guestId('Priya Nair'),
       seat: 3,
     });
-    const { plan: shorter } = changed(plan, { kind: 'row', id: ROW, changes: { seats: 3 } });
+    const { plan: shorter } = changed(WITH_ROW_AND_SEAT, {
+      kind: 'row',
+      id: ROW,
+      changes: { seats: 3 },
+    });
     expect(placeAt(shorter, ROW)?.one).toMatchObject({ seats: 3 });
-    expect(refused(plan, { kind: 'row', id: ROW, changes: { unusableSeats: [3] } })).toMatchObject({
+    expect(
+      refused(WITH_ROW_AND_SEAT, { kind: 'row', id: ROW, changes: { unusableSeats: [3] } }),
+    ).toMatchObject({
       kind: 'inUse',
     });
   });
@@ -74,7 +77,7 @@ describe('what stands in the room', () => {
     expect(moves).toHaveLength(6);
     expect(placeAt(plan, TOP)).toBeNull();
     expect(plan.guests.some((guest) => guest.seat?.id === TOP)).toBe(false);
-    expect(placeAt(changed(rows(), { kind: 'delete', id: ROW }).plan, ROW)).toBeNull();
+    expect(placeAt(changed(WITH_ROW_AND_SEAT, { kind: 'delete', id: ROW }).plan, ROW)).toBeNull();
   });
 });
 

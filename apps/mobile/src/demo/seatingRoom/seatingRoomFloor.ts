@@ -6,20 +6,15 @@ const ITEM_CLEAR_CM = 46;
 const FEATURE_CLEAR_CM = 30;
 const SEAT_NAME_CM = 160;
 const CLEAR_REACH_RINGS = 21;
-export const COPY_OFFSET_CM = [60, 420] as const;
 
 export type Spot = readonly [number, number];
 export type Room = Pick<SeatingPlan, 'widthCm' | 'lengthCm'>;
 
-/** Where the search for free floor starts. A phone cannot move a table, and one left in the middle of a small room would block it for good. */
-export const STARTS_AT = {
-  phone: (): Spot => [0, 0],
-  tablet: ({ widthCm, lengthCm }: Room): Spot => [
-    Math.floor(widthCm / 2),
-    Math.floor(lengthCm / 2),
-  ],
-};
-export type Device = keyof typeof STARTS_AT;
+export type Device = 'phone' | 'tablet';
+
+export function middleOf({ widthCm, lengthCm }: Room): Spot {
+  return [Math.floor(widthCm / 2), Math.floor(lengthCm / 2)];
+}
 
 export function featureBox(feature: RoomFeature): FloorBox {
   const angle = (feature.rotation * Math.PI) / 180;
@@ -79,36 +74,108 @@ function ringOf(ring: number): Spot[] {
   return spots.sort((a, b) => rank(a) - rank(b));
 }
 
-/** The API's FloorGeometry::nearestFree: the nearest spot clear of everything, or one that only overlaps nothing when no clear one is close behind it; null when the room has neither. */
-export function nearestFree(plan: SeatingPlan, item: FloorItem, from: Spot): Spot | null {
-  const start = from.map((cm) => Math.round(cm / STEP_CM) * STEP_CM) as [number, number];
-  const body = boxOf(placedAt(item, start));
+type Fit = 'clear' | 'tight' | null;
+
+/** Whether an item can stand at a spot: clear of everything, only overlapping nothing, or not at all. */
+function fitOf(plan: SeatingPlan, item: FloorItem): (spot: Spot) => Fit {
+  const body = boxOf(placedAt(item, [0, 0]));
   const placing = withNameRoom(item, body);
   const others = floorItems(plan).filter((other) => other.one.id !== item.one.id);
   const bodies = others.map(boxOf);
   const placings = others.map((other, index) => withNameRoom(other, bodies[index]!));
   const features = plan.features.map(featureBox);
+
+  return ([x, y]) => {
+    const box = shifted(body, x, y);
+    if (!inRoom(box, plan)) return null;
+    const wanted = shifted(placing, x, y);
+    if (
+      !placings.some((other) => near(wanted, other, ITEM_CLEAR_CM)) &&
+      !features.some((other) => near(wanted, other, FEATURE_CLEAR_CM))
+    )
+      return 'clear';
+
+    return [...bodies, ...features].some((other) => near(box, other, 0)) ? null : 'tight';
+  };
+}
+
+/** The API's FloorGeometry::nearestFree: the nearest spot clear of everything, or one that only overlaps nothing when no clear one is close behind it; null when the room has neither. */
+export function nearestFree(plan: SeatingPlan, item: FloorItem, from: Spot): Spot | null {
+  const start = from.map((cm) => Math.round(cm / STEP_CM) * STEP_CM) as [number, number];
+  const fits = fitOf(plan, item);
   const last = Math.max(plan.widthCm, plan.lengthCm) / STEP_CM;
   let free: { spot: Spot; ring: number } | null = null;
 
   for (let ring = 0; ring <= last; ring += 1) {
     if (free != null && ring - free.ring > CLEAR_REACH_RINGS) return free.spot;
     for (const [i, j] of ringOf(ring)) {
-      const [x, y] = [i * STEP_CM, j * STEP_CM];
-      const box = shifted(body, x, y);
-      if (!inRoom(box, plan)) continue;
-      const wanted = shifted(placing, x, y);
-      const spot: Spot = [start[0] + x, start[1] + y];
-      const clear =
-        !placings.some((other) => near(wanted, other, ITEM_CLEAR_CM)) &&
-        !features.some((other) => near(wanted, other, FEATURE_CLEAR_CM));
-      if (clear) return spot;
-      if (free == null && ![...bodies, ...features].some((other) => near(box, other, 0)))
-        free = { spot, ring };
+      const spot: Spot = [start[0] + i * STEP_CM, start[1] + j * STEP_CM];
+      const fit = fits(spot);
+      if (fit === 'clear') return spot;
+      if (fit === 'tight') free ??= { spot, ring };
     }
   }
 
   return free?.spot ?? null;
+}
+
+interface Line {
+  yCm: number;
+  reach: number;
+  foot: number;
+}
+
+/** The rows that have a table in them, split as the List's own reading order splits them. */
+function tableLines(plan: SeatingPlan): Line[] {
+  let left = floorItems(plan).sort((a, b) => a.one.yCm - b.one.yCm || a.one.xCm - b.one.xCm);
+  const lines: Line[] = [];
+
+  while (left.length > 0) {
+    const { yCm } = left[0]!.one;
+    const { y0, y1 } = boxOf(left[0]!);
+    const reach = (y1 - y0) / 2;
+    const inLine = (item: FloorItem) => Math.abs(item.one.yCm - yCm) <= reach;
+    const here = left.filter(inLine);
+    if (here.some(({ kind }) => kind === 'table'))
+      lines.push({ yCm, reach, foot: Math.max(...here.map((item) => boxOf(item).y1)) });
+    left = left.filter((item) => !inLine(item));
+  }
+
+  return lines;
+}
+
+function stepsTo(end: number): number[] {
+  return Array.from({ length: Math.floor(end / STEP_CM) + 1 }, (_, index) => index * STEP_CM);
+}
+
+/** A phone cannot move a table, so its rooms fill row by row and the List reads in the order tables were added: beside, even tightly, before a new row below, and above the rows only when nothing is left below. */
+export function nextInRows(plan: SeatingPlan, item: FloorItem): Spot | null {
+  const fits = fitOf(plan, item);
+  const across = stepsTo(plan.widthCm);
+  const box = boxOf(placedAt(item, [0, 0]));
+  const lines = tableLines(plan);
+  const firstIn = (rows: readonly number[], wanted: Fit): Spot | null => {
+    for (const y of rows) for (const x of across) if (fits([x, y]) === wanted) return [x, y];
+
+    return null;
+  };
+
+  for (const { yCm, reach } of lines) {
+    const y = Math.min(Math.max(yCm, Math.ceil(-box.y0)), Math.floor(plan.lengthCm - box.y1));
+    const beside =
+      Math.abs(y - yCm) > reach ? null : (firstIn([y], 'clear') ?? firstIn([y], 'tight'));
+    if (beside != null) return beside;
+  }
+  const foot = Math.max(0, ...lines.map((line) => line.foot));
+  const down = stepsTo(plan.lengthCm);
+  const below = down.filter((y) => y + box.y0 >= foot - 0.5);
+
+  return (
+    firstIn(below, 'clear') ??
+    firstIn(below, 'tight') ??
+    firstIn(down, 'clear') ??
+    firstIn(down, 'tight')
+  );
 }
 
 function inRoom(box: FloorBox, { widthCm, lengthCm }: Room): boolean {
@@ -122,17 +189,5 @@ export function pulledIn(plan: SeatingPlan, item: FloorItem, [x, y]: Spot): Spot
   return [
     Math.round(Math.min(Math.max(x, halfX), plan.widthCm - halfX)),
     Math.round(Math.min(Math.max(y, halfY), plan.lengthCm - halfY)),
-  ];
-}
-
-/** What a wall moving in would cut: what already stood past it stays, and refuses nothing (sc-4000). */
-export function cutByWalls(plan: SeatingPlan, to: Room): string[] {
-  const cut = (box: FloorBox) =>
-    (to.widthCm < plan.widthCm && box.x1 > to.widthCm + 0.5) ||
-    (to.lengthCm < plan.lengthCm && box.y1 > to.lengthCm + 0.5);
-
-  return [
-    ...floorItems(plan).flatMap((item) => (cut(boxOf(item)) ? [item.one.id] : [])),
-    ...plan.features.flatMap((feature) => (cut(featureBox(feature)) ? [feature.id] : [])),
   ];
 }

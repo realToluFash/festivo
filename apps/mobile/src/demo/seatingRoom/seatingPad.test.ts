@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { type Pad, type Step, canChange, offering, padActed, padOf } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
-import { ALONE, ROW, padPlayed, padStartOf } from './seatingPadStates.ts';
+import { padPlayed, padStartOf } from './seatingPadStates.ts';
 import { placeAt } from './seatingRoomRules.ts';
-import { TOP, WEDDING, guestId, table } from './seatingRoomSample.ts';
+import { ROW, SINGLE, TOP, WEDDING, guestId, table } from './seatingRoomSample.ts';
 import { floorOf } from './seatingRoomStates.ts';
 import { namesIn, speechIn } from './seatingRoomWords.ts';
 
@@ -194,12 +194,12 @@ describe('arranging', () => {
   });
 
   it('marks a chair at a table, in a row and on its own', () => {
-    const { pad } = padStartOf('rows', 'en');
+    const { pad } = padStartOf('row-and-seat', 'en');
     const marked = (chair: Extract<Step, { pad: 'mark' }>['chair']) =>
       placeAt(padPlayed(pad, { pad: 'mark', chair }).floor.plan!, chair.id)?.one;
     expect(marked(at(3, 9))).toMatchObject({ unusableSeats: [9] });
     expect(marked({ kind: 'row', id: ROW, seat: 5 })).toMatchObject({ unusableSeats: [5] });
-    expect(marked({ kind: 'seat', id: ALONE, seat: 1 })).toMatchObject({ unusable: false });
+    expect(marked({ kind: 'seat', id: SINGLE, seat: 1 })).toMatchObject({ unusable: false });
   });
 });
 
