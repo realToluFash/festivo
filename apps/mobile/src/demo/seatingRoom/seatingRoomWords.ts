@@ -229,6 +229,9 @@ export function tied(words: string): string {
     .replaceAll(' · ', '\u00a0· ')
     .replace(/ \+ (?=\d)/gu, ' +\u00a0')
     .replace(/(?<!\d)(\d{1,3}) (\p{L}{1,3}) (?=\d{1,3}(?!\d))/gu, '$1\u00a0$2\u00a0')
+    .replace(/(?<=· )(\d{1,4}) (?=\p{L})/gu, '$1\u00a0')
+    .replace(/(?<= \p{L}{1,3} )(\d{1,3}) (?=\p{L}{4,})/gu, '$1\u00a0')
+    .replace(/ (\d{1,3}) (?=\p{L}+$)/gu, ' $1\u00a0')
     .replace(/(\p{L}) (?=\d{1,3}(?:[.,]|$))/gu, '$1\u00a0')
     .replace(/(\d) (?=(?:m|ft|in|pi|po|pol)\b)/gu, '$1\u00a0');
 }

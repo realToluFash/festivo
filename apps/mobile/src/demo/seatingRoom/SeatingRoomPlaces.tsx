@@ -135,7 +135,7 @@ export const PlaceRow = memo(function PlaceRow({
         {picked != null && room === 'short' && (
           <View style={[styles.short, stacked && styles.fromEdge]}>
             <Words size={13} line={1.4} weight="semibold" figures accessible>
-              {shortLine(t, name, free, picked.name, picked.people)}
+              {tied(shortLine(t, name, free, picked.name, picked.people))}
             </Words>
             <Pill
               ref={hold(`act.${id}`)}

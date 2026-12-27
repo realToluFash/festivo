@@ -35,10 +35,13 @@ import { type Sizes, presetSize, story, tied } from './seatingRoomWords.ts';
 const BOARD_HEIGHT = 600;
 const MENU_WIDE = 320;
 const LETTER_WIDE = 8;
+const PILL_LETTER_WIDE = 7;
+const PILL_SIDES = 24;
 const FORM_SIDES = 76;
 const FIELD_SIDES = 26;
 /** For the line under feet and inches, or the presets open over the fields they fill. */
 const FEET_TALLER = 36;
+const PILLS_TALLER = 26;
 /** Side by side, the two labels and their marks still have room at this size of text. */
 const BESIDE_UP_TO = 1.2;
 const HINTED = { width: 2400, length: 1800 } as const;
@@ -89,7 +92,12 @@ export function StartSheet({
   const scale = useTextScale();
   const { width: across } = useWindowDimensions();
   const longest = sizes.written(ROOM_MAXIMUM_CM).length * LETTER_WIDE * scale;
-  const beside = scale <= BESIDE_UP_TO && longest <= (across - FORM_SIDES) / 2 - FIELD_SIDES;
+  const column = (across - FORM_SIDES) / 2;
+  const beside = scale <= BESIDE_UP_TO && longest <= column - FIELD_SIDES;
+  const names = { width: t('seating.width'), length: t('seating.length') };
+  const required = t('sso.requiredWord').length * PILL_LETTER_WIDE + PILL_SIDES;
+  const pillsUnder =
+    beside && SIDES.some((side) => (names[side].length * LETTER_WIDE + required) * scale > column);
   const fields: Record<Side, RefObject<TextInputInstance | null>> = {
     width: useRef<TextInputInstance>(null),
     length: useRef<TextInputInstance>(null),
@@ -115,7 +123,9 @@ export function StartSheet({
     <Sheet
       title={t('seating.startPlan')}
       back={t('seating.cancel')}
-      height={BOARD_HEIGHT + (sizes.system === 'us' ? FEET_TALLER : 0)}
+      height={
+        BOARD_HEIGHT + (sizes.system === 'us' ? FEET_TALLER : 0) + (pillsUnder ? PILLS_TALLER : 0)
+      }
       onClose={() => act({ act: 'close' })}
       end={
         <VerbPill
@@ -151,12 +161,12 @@ export function StartSheet({
         </Labelled>
         <View style={beside ? styles.sides : styles.under}>
           {SIDES.map((side) => {
-            const label = t(side === 'width' ? 'seating.width' : 'seating.length');
+            const label = names[side];
             const problem = problems[side];
 
             return (
               <View key={side} style={beside && shared.grow}>
-                <Labelled label={label} required>
+                <Labelled label={label} required under={pillsUnder}>
                   <SizeField
                     ref={fields[side]}
                     label={label}
@@ -196,17 +206,20 @@ export function StartSheet({
 function Labelled({
   label,
   required = false,
+  under = false,
   children,
 }: {
   label: string;
   required?: boolean;
+  /** The pill goes under both sides' names when either has no room, so the fields stay level. */
+  under?: boolean;
   children: React.ReactNode;
 }) {
   const { t } = useSpeech();
 
   return (
     <FieldBox>
-      <View style={styles.label}>
+      <View style={[styles.label, under && styles.labelUnder]}>
         <Words size={15} weight="semibold" style={shared.shrink}>
           {label}
         </Words>
@@ -378,6 +391,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
+  labelUnder: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start' },
   required: {
     minHeight: 22,
     justifyContent: 'center',

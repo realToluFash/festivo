@@ -78,6 +78,7 @@ export function SeatsSheet({
     (swap != null && guest?.id === swap.first);
   const firstLit = chairs.find(isLit)?.seat ?? unsavedAt(floor, row.id);
   const { chosen } = sheet;
+  const widest = t('seating.seatN', { n: Math.max(...chairs.map(({ seat }) => seat)) });
   const shown = chosen ?? firstLit;
   const room = useResultRoom(bar?.floats === true ? bar.tall : null);
 
@@ -144,6 +145,7 @@ export function SeatsSheet({
             {index > 0 && <Rule inset={16} />}
             <ChairRow
               chair={chair}
+              letters={widest.length}
               place={{ kind: row.item.kind, id: row.id, seat: chair.seat }}
               said={
                 row.item.kind === 'seat'
@@ -179,6 +181,8 @@ const STATE_WORD: Partial<Record<ChairState, string>> = {
 
 interface RowProps {
   chair: Chair;
+  /** How long the table's longest chair number is, so that every row's mark lines up. */
+  letters: number;
   place: SeatingChair;
   /** The table and the chair, as a screen reader hears them after an action. */
   said: string;
@@ -191,7 +195,7 @@ interface RowProps {
 }
 
 function ChairRow(props: RowProps) {
-  const { chair, lit, chosen, party, changes, off, act } = props;
+  const { chair, letters, lit, chosen, party, changes, off, act } = props;
   const { t } = useSpeech();
   const stacked = useStacked();
   const scale = useTextScale();
@@ -201,8 +205,7 @@ function ChairRow(props: RowProps) {
     state === 'taken' && guest != null
       ? seatingName(t, guest)
       : t(STATE_WORD[state] ?? 'seating.empty');
-  const numbered = t('seating.seatN', { n: seat });
-  const number = Math.max(NUMBER_WIDE, numbered.length * LETTER_WIDE) * scale;
+  const number = Math.max(NUMBER_WIDE, letters * LETTER_WIDE) * scale;
   const offer = chairOffer({
     state,
     guestId: guest?.id ?? null,
@@ -234,7 +237,7 @@ function ChairRow(props: RowProps) {
         >
           <View style={[styles.number, !stacked && { minWidth: number }]}>
             <PillWords size={15} weight="semibold" figures>
-              {numbered}
+              {t('seating.seatN', { n: seat })}
             </PillWords>
             {stacked && <ChairMark state={state} side={mark} />}
           </View>
