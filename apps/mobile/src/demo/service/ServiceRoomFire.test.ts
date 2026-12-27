@@ -9,6 +9,7 @@ import {
   closeFire,
   courseOffer,
   fireLabel,
+  isFired,
   pickCourse,
   pickScope,
   pressFire,
@@ -82,6 +83,16 @@ describe('Fire in the event overview’s dinner room (sc-190512)', () => {
           .map(([, l]) => l),
       ),
     ).toEqual(new Set([run.tableFired.replace('{{time}}', '21:09')]));
+  });
+
+  it('names no earlier course on a table the sheet calls fired', () => {
+    const s = sheet(open);
+    const calledFired = dinner.tables.filter((t) =>
+      s.tables.some((one) => one.name === `Table ${t.n}` && isFired(one, s.current)),
+    );
+
+    expect(calledFired).toHaveLength(13);
+    expect(calledFired.filter((t) => t.earlier != null).map((t) => t.n)).toEqual([]);
   });
 
   it('fires Table 14 alone, says so in the app’s words, and leaves nothing more to fire', () => {

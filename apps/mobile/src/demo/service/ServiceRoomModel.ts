@@ -755,6 +755,7 @@ function dinnerRoom(): RoomTable[] {
     .filter((t) => !NOT_AT_DINNER.includes(t.n))
     .map((t) => ({
       ...t,
+      earlier: undefined,
       wait: t.wait == null ? null : Math.min(t.wait, 11),
       seats: t.seats.map((s) => ({
         ...s,
