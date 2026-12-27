@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  CREW_STATES,
-  type CrewRow,
-  type CrewStateName,
-  crewDayName,
-  crewPage,
-  crewTime,
-  underTitle,
-} from './crewLinks.ts';
+import { type CrewItem } from '@soirely/api-client';
+
+import { crewDayName, crewTime, underTitle } from '../routes/crew/crew.ts';
+import { CREW_STATES, type CrewStateName, crewPage } from './crewLinks.ts';
 import { sampleItems } from './schedule.ts';
 
 function days(state: CrewStateName, over = {}) {
@@ -19,9 +14,9 @@ function days(state: CrewStateName, over = {}) {
   return shown.days;
 }
 
-function row(state: CrewStateName, id: string): CrewRow {
+function row(state: CrewStateName, id: string): CrewItem {
   const found = days(state)
-    .flatMap((one) => one.rows)
+    .flatMap((one) => one.items)
     .find((one) => one.id === id);
 
   if (found == null) throw new Error(`no ${id}`);
@@ -31,7 +26,7 @@ function row(state: CrewStateName, id: string): CrewRow {
 
 describe('the crew page', () => {
   it('shows every item, hidden from guests, unowned, done and skipped ones included', () => {
-    const ids = days('skipped').flatMap((one) => one.rows.map((item) => item.id));
+    const ids = days('skipped').flatMap((one) => one.items.map((item) => item.id));
 
     expect([...ids].sort()).toEqual(
       sampleItems()
@@ -45,7 +40,7 @@ describe('the crew page', () => {
   it('answers no owner name, note, guest flag or lateness', () => {
     expect(Object.keys(row('live', 'photos')).sort()).toEqual([
       'id',
-      'lasts',
+      'lengthMinutes',
       'place',
       'role',
       'startsAt',
@@ -58,14 +53,14 @@ describe('the crew page', () => {
     const [thursday, friday] = days('before');
 
     expect(thursday?.day).toBe('2026-11-05');
-    expect(friday?.rows.map((one) => one.place).filter((one) => one != null)).toContain('Garden');
-    expect(friday?.rows.at(-1)?.id).toBe('late');
-    expect(crewTime(friday?.rows.at(-1) as CrewRow, '2026-11-06', 'en')).toBe('Sat 00:30');
+    expect(friday?.items.map((one) => one.place).filter((one) => one != null)).toContain('Garden');
+    expect(friday?.items.at(-1)?.id).toBe('late');
+    expect(crewTime(friday?.items.at(-1) as CrewItem, '2026-11-06', 'en-GB')).toBe('Sat 00:30');
   });
 
   it('marks each running item, two at once', () => {
     const on = days('live')
-      .flatMap((one) => one.rows)
+      .flatMap((one) => one.items)
       .filter((one) => one.state === 'now');
 
     expect(on.map((one) => one.id).sort()).toEqual(['photos', 'reception']);
@@ -85,7 +80,7 @@ describe('the crew page', () => {
       },
     })[0];
 
-    expect(friday?.rows.map((one) => [one.id, one.startsAt.slice(11)])).toEqual([
+    expect(friday?.items.map((one) => [one.id, one.startsAt.slice(11)])).toEqual([
       ['speeches', '19:20'],
       ['dinner', '19:20'],
     ]);
@@ -95,7 +90,7 @@ describe('the crew page', () => {
     const items = sampleItems().map((one) =>
       one.id === 'dinner' ? { ...one, starts: '2026-11-06T17:32' } : one,
     );
-    const dinner = days('before', { items })[1]?.rows.find((one) => one.id === 'dinner');
+    const dinner = days('before', { items })[1]?.items.find((one) => one.id === 'dinner');
 
     expect(dinner?.startsAt).toBe('2026-11-06T17:32');
   });
@@ -117,8 +112,8 @@ describe('the crew page', () => {
   });
 
   it('names a day in the reader’s language', () => {
-    expect(crewDayName('2026-11-06', 'en')).toBe('Friday 6 November');
-    expect(crewDayName('2026-11-06', 'fr')).toBe('Vendredi 6 novembre');
+    expect(crewDayName('2026-11-06', 'en-GB')).toBe('Friday 6 November');
+    expect(crewDayName('2026-11-06', 'fr-FR')).toBe('Vendredi 6 novembre');
   });
 
   it.each([
@@ -135,7 +130,7 @@ describe('the crew page', () => {
   });
 
   it('shows Now, Done and Skipped in one order', () => {
-    const states = days('marks').flatMap((one) => one.rows.map((item) => item.state));
+    const states = days('marks').flatMap((one) => one.items.map((item) => item.state));
 
     expect(new Set(states)).toEqual(new Set(['now', 'done', 'skipped', 'ahead']));
   });
