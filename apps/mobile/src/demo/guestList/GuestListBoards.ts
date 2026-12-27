@@ -89,7 +89,12 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   [
     'changedFailed',
     'What changed did not load',
-    'Changed since you looked failed when it was chosen: the list stays, with Try again (as the app does, no board)',
+    'Changed since you looked failed when it was chosen: the list stays, and Try again reads only that, then shows Changed since you looked with the search kept (no board)',
+  ],
+  [
+    'changedFailedTwice',
+    'What changed fails again',
+    'The first Try again fails too: the words come back, and the search, the filter and the list stay (no board)',
   ],
   [
     'view',

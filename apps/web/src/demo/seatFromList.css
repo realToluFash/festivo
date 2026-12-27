@@ -1,0 +1,407 @@
+/* sc-214481: Seat from a list, in Import's column and Roster's Paste a list; only what its check adds is here. */
+.sl-again {
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 15px/1.45 var(--fontFamily);
+}
+
+.sl-check {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.sl-check[inert] {
+  opacity: 0.62;
+}
+
+.sl-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sl-sec > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  font: 700 19px/1.3 var(--fontFamily);
+}
+
+.sl-count {
+  padding: 1px 9px;
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  font: 600 14px/1.5 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-card,
+.sl-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-width: 0;
+  padding: 14px var(--spaceLg);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+}
+
+.sl-card.is-open {
+  border-color: var(--colorAttentionBorder);
+}
+
+.sl-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+}
+
+.sl-name {
+  margin: 0;
+  font: 700 17px/1.3 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sl-name:focus-visible {
+  border-radius: var(--spaceXs);
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.sl-where {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-where.is-end,
+.sl-tag {
+  margin-inline-start: auto;
+}
+
+.sl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.sl-tag.is-open {
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+}
+
+.sl-tag > svg {
+  flex: none;
+}
+
+.sl-tell > svg,
+.sl-notes svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorInkSecondary);
+}
+
+.sl-why {
+  margin: 0;
+  font: 600 15.5px/1.45 var(--fontFamily);
+}
+
+.sl-names {
+  margin: 0;
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: var(--radiusSmall);
+  background: var(--colorInset);
+  font: 500 15px/1.45 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sl-help {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14.5px/1.45 var(--fontFamily);
+}
+
+.sl-field {
+  width: 100%;
+  max-width: 460px;
+}
+
+.sl-hits {
+  margin: 0;
+  padding: var(--spaceXs);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusField);
+  background: var(--colorCard);
+  box-shadow: var(--shadowPopover);
+  list-style: none;
+}
+
+.sl-hit {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-height: var(--sizeHit);
+  padding: 6px 10px;
+  border-radius: var(--radiusSmall);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+  cursor: pointer;
+}
+
+.sl-hit[aria-disabled='true'] {
+  cursor: default;
+}
+
+.sl-hit.is-on {
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1.5px var(--colorAccent);
+}
+
+.sl-hit b,
+.sl-radio b,
+.sl-who b {
+  color: var(--colorInk);
+  font: 600 15px/1.35 var(--fontFamily);
+}
+
+.sl-radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sl-radios legend {
+  margin-bottom: var(--spaceSm);
+  padding: 0;
+  font: 600 14.5px/1.45 var(--fontFamily);
+}
+
+.sl-radio {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 1px var(--spaceMd);
+  min-height: 48px;
+  padding: 7px 14px;
+  border-radius: var(--radiusField);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  cursor: pointer;
+}
+
+.sl-radio:has(input:checked) {
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1.5px var(--colorAccent);
+}
+
+.sl-radio:has(input:focus-visible) {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.sl-radio input {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--colorAccent);
+}
+
+.sl-radio > span {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sl-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sl-over,
+.sl-notes,
+.sl-table ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sl-over li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceLg);
+  padding-block: 10px;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.sl-over .sn-select {
+  flex: 0 1 330px;
+}
+
+.sl-notes li {
+  display: flex;
+  gap: 10px;
+  padding-block: 10px;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.sl-table li {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  min-height: var(--sizeHit);
+  padding-block: var(--spaceXs);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.sl-notes > li:first-child,
+.sl-table > ul:first-child > li:first-child {
+  border-top: 0;
+}
+
+.sl-waits .desk-text {
+  margin-inline: 0;
+  white-space: normal;
+  text-align: start;
+}
+
+.sl-table li .desk-text {
+  margin-inline: 0;
+}
+
+.sl-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+  color: var(--colorInk);
+}
+
+.sl-notes {
+  padding: var(--spaceXs) var(--spaceLg);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+}
+
+.sl-notes .is-warn svg {
+  color: var(--colorAttentionText);
+}
+
+.sl-notes p {
+  margin: 0;
+  font: 500 15px/1.45 var(--fontFamily);
+}
+
+.sl-tell {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 14.5px/1.45 var(--fontFamily);
+}
+
+.sl-tell.is-warn,
+.sl-tell.is-warn > svg {
+  color: var(--colorAttentionText);
+}
+
+.sl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) 20px;
+}
+
+.sl-foot > .gi-foot {
+  margin-inline-start: auto;
+}
+
+.sl-waits {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  min-width: 0;
+}
+
+.sl .gs-pill.is-primary[aria-disabled='true'] {
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
+/* A long Undo names everyone who stays, so it scrolls inside Seating's bar rather than cover the room. */
+.st-bar .sl-said {
+  max-height: 180px;
+  padding-inline: 6px;
+  border-radius: var(--radiusField);
+  overflow-y: auto;
+}
+
+.st-bar .sl-said:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (width <= 40rem) {
+  .sl-card,
+  .sl-table {
+    padding: var(--spaceMd);
+  }
+
+  .sl-tag,
+  .sl-where.is-end {
+    margin-inline-start: 0;
+  }
+
+  .sl-over .sn-select {
+    flex: 1 1 100%;
+  }
+
+  .sl-table li {
+    flex-wrap: wrap;
+  }
+
+  .sl-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sl-foot > .gi-foot {
+    margin-inline-start: 0;
+  }
+
+  .sl-waits {
+    flex: none;
+  }
+}

@@ -55,6 +55,8 @@ export interface FrameProps {
   addSunk: boolean;
   onRetry: () => void;
   onElse: (what: string) => void;
+  /** The … a demo of the guest's page puts in place of this one, or null for none. */
+  dots?: ReactNode;
   children: ReactNode;
 }
 
@@ -68,6 +70,7 @@ export function GuestListFrame({
   addSunk,
   onRetry,
   onElse,
+  dots,
   children,
 }: FrameProps) {
   const insets = useSafeAreaInsets();
@@ -148,15 +151,19 @@ export function GuestListFrame({
                 </BarWords>
               )}
             </Pressable>
-            <Pressable
-              onPress={() => onElse('Page actions')}
-              style={({ pressed }) => [styles.round, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Page actions"
-              testID="demo.guestList.actions"
-            >
-              <Dots />
-            </Pressable>
+            {dots === undefined ? (
+              <Pressable
+                onPress={() => onElse('Page actions')}
+                style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Page actions"
+                testID="demo.guestList.actions"
+              >
+                <Dots />
+              </Pressable>
+            ) : (
+              dots
+            )}
             <Pressable
               onPress={() => onElse('Notifications')}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}

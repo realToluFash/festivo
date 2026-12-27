@@ -133,6 +133,25 @@ const refusals = [
   ['already used', 'garden side', 'seating.sectionTaken'],
 ] as const;
 
+describe('a two-finger turn by the wall (sc-190526)', () => {
+  const long = { ...table, shape: 'rectangular', widthCm: 300, lengthCm: 80, yCm: 130 };
+  const byTheWall = { id: 't7', item: { kind: 'table', one: long } } as unknown as ListRow;
+
+  it('says it would be outside the room, and saves nothing', async () => {
+    await go(() => arrange.turn(byTheWall, 90));
+
+    expect(place).not.toHaveBeenCalled();
+    expect(tell.mock.calls).toEqual([[{ tone: 'amber', words: 'seating.outside' }]]);
+  });
+
+  it('saves a step that still fits', async () => {
+    await go(() => arrange.turn(byTheWall, 180));
+
+    expect(place.mock.calls).toEqual([['wedding', [expect.objectContaining({ rotation: 180 })]]]);
+    expect(tell).not.toHaveBeenCalled();
+  });
+});
+
 describe('closing Edit section from Name (sc-209767)', () => {
   it('saves the name typed and goes back to its row', async () => {
     await edit();
@@ -543,5 +562,38 @@ describe('every other way out of Edit section (sc-209767)', () => {
     await go(() => arrange.choose(null));
 
     expect([arrange.shows.kind, arrange.backToSection]).toEqual(['room', null]);
+  });
+});
+
+describe('a table added to the floor (sc-190526)', () => {
+  it.each([
+    [true, { xCm: 440, yCm: 390 }],
+    [false, { xCm: 437, yCm: 391 }],
+  ])('adds a tapped table at its point in one request, Snap to grid %s', async (on, at) => {
+    await go(() => arrange.setSnapOn(on));
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeAt([437.3, 391.2]));
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', at);
+    expect(place).not.toHaveBeenCalled();
+    expect(arrange.chosen).toBe('t7');
+  });
+
+  it('holds a tapped table at the wall where the grid would put it through', async () => {
+    await go(() => adopt({ ...seating, measurementSystem: 'us' }));
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeAt([142, 600]));
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', {
+      xCm: 140,
+      yCm: 594,
+    });
+  });
+
+  it('leaves where a table goes to the server for Place at the centre', async () => {
+    await go(() => arrange.startPlacing('round'));
+    await go(() => arrange.placeCentre());
+
+    expect(api.addSeatingTable).toHaveBeenCalledExactlyOnceWith('wedding', 'round', undefined);
   });
 });

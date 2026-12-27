@@ -63,6 +63,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  ref,
   testID,
 }: {
   label: string;
@@ -73,6 +74,7 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
 }) {
   const { ink } = BUTTON[kind];
@@ -81,6 +83,7 @@ export function WideButton({
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [

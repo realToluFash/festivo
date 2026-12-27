@@ -666,9 +666,17 @@ function Overview({
   );
 }
 
-export function You({ who, onSignOut }: { who: string; onSignOut: () => void }) {
+export function You({
+  who,
+  onSignOut,
+  joining = false,
+}: {
+  who: string;
+  onSignOut: () => void;
+  joining?: boolean;
+}) {
   return (
-    <View style={styles.you}>
+    <View style={joining ? styles.youJoining : styles.you}>
       <Text size={15} weight="semibold">
         {signedInAs(who)}
       </Text>
@@ -1006,6 +1014,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   blocks: { gap: BLOCK_GAP },
   you: { gap: tokens.spaceHair },
+  youJoining: { gap: tokens.spaceXs },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   titleText: { letterSpacing: 30 * -0.02 },
   foot: { gap: tokens.spaceSm },
