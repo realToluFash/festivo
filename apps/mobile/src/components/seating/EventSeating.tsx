@@ -114,6 +114,7 @@ import { type RoomChoice, SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTabletList } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { type SharePlace, ShareTablesAsk, ShareTablesCard } from './ShareTables.tsx';
+import { useJustBack } from './useJustBack.ts';
 import { usePlanLive } from './usePlanPresence.ts';
 import { type TableSharing, useShareSend } from './useTableSharing.ts';
 
@@ -263,6 +264,8 @@ export function EventSeating({
   useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });
   const offline = stale != null;
   const editable = manages && !offline;
+  const justBack = useJustBack();
+  const arrangeable = manages && (!offline || refreshing || justBack);
   const asOf = useOfflineAsOf(stale?.at ?? null);
 
   /** A colleague's change lands on the plan as it is now, keeping the pick, the open row and the scroll, which are this screen's own (sc-5034). */
@@ -933,7 +936,9 @@ export function EventSeating({
     offline && kind !== 'phone'
       ? { tone: 'done', words: t('seating.changesNeedConnection'), mark: 'offline' }
       : null;
+  const refusedWhileArranging = arrangeable && message?.tone === 'amber' ? message : null;
   const bar: Message | null =
+    refusedWhileArranging ??
     offlineLine ??
     message ??
     (party == null || !pickBar(open).shown
@@ -1165,6 +1170,7 @@ export function EventSeating({
             tab={panel}
             onTab={(next) => setPick((was) => ({ ...was, panel: next }))}
             editable={editable}
+            arrangeable={arrangeable}
             manages={manages}
             filter={filter}
             onFilter={setFilter}
