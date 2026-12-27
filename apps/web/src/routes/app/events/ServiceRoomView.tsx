@@ -47,6 +47,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { stillHeld } from '../../../layers.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
 import { sectionName } from '../../../sectionName.ts';
 import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
@@ -108,8 +109,7 @@ interface LateNotice {
 function settledLate({ id, pressed }: LateNotice): boolean {
   const notice = document.getElementById(`sr-notice-${id}`);
   if (notice == null) return false;
-  const on = document.activeElement;
-  if (on == null || on === document.body || on === pressed) notice.focus();
+  if (stillHeld(pressed)) notice.focus();
 
   return true;
 }
