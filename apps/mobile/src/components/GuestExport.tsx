@@ -46,6 +46,7 @@ export function ExportButton({
   onPress,
   ref,
   measured = false,
+  focusable = !measured,
 }: {
   kind: LayoutKind;
   offline: boolean;
@@ -53,6 +54,7 @@ export function ExportButton({
   ref?: Ref<ViewInstance> | undefined;
   /** A hidden copy that is only measured, so it carries no test ids (sc-71821). */
   measured?: boolean;
+  focusable?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -60,7 +62,7 @@ export function ExportButton({
     return (
       <View
         style={[styles.offline, kind === 'phone' && styles.offlinePhone]}
-        accessible
+        accessible={focusable}
         accessibilityLabel={t('guestExport.needsConnection')}
         testID={measured ? undefined : 'guests.export.offline'}
       >
@@ -84,6 +86,7 @@ export function ExportButton({
       height={tokens.sizeHit}
       full={false}
       grows
+      focusable={focusable}
       onPress={onPress}
       {...(measured ? {} : { testID: 'guests.export' })}
     />

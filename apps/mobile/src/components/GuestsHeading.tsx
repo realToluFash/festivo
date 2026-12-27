@@ -234,6 +234,7 @@ export function GuestsHeading({
               label={t('guestList.addGuest')}
               onPress={onAdd}
               wide={label.wide && !under}
+              focusable={held == null}
               testID="guests.add"
             />
           </View>

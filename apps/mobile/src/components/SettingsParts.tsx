@@ -143,6 +143,7 @@ export function Pill({
   grows = false,
   fitWidth,
   sides,
+  focusable = true,
   accessibilityLabel,
   testID,
   ref,
@@ -162,6 +163,8 @@ export function Pill({
   fitWidth?: number | null | undefined;
   /** The padding at its left and right, instead of its shape's own. */
   sides?: number;
+  /** False for one drawn unseen, which a keyboard's Tab must pass by (sc-213938). */
+  focusable?: boolean;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -211,6 +214,9 @@ export function Pill({
         sides != null && { paddingHorizontal: sides },
         pressed && styles.pressed,
       ]}
+      // Android needs both: `focusable` alone leaves the view a Tab stop (sc-213938).
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
       accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}

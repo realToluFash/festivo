@@ -651,6 +651,7 @@ export function EventScreen({
     guests && guestsTop.exports != null ? (
       <ExportButton
         ref={guestsExport}
+        focusable={guestsTop.held == null}
         kind={kind}
         offline={guestsOffline.stale != null}
         onPress={guestsTop.exports}

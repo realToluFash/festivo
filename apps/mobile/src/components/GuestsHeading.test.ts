@@ -119,7 +119,8 @@ vi.mock('./Title.tsx', () => ({
     }),
 }));
 vi.mock('./TopPrimary.tsx', () => ({
-  TopPrimary: () => createElement('button', { 'data-testid': 'guests.add' }),
+  TopPrimary: ({ focusable }: { focusable: boolean }) =>
+    createElement('button', { 'data-testid': 'guests.add', tabIndex: focusable ? 0 : -1 }),
   usePrimaryLabel: () => ({ wide: false, onSlot: () => {}, measure: null }),
 }));
 vi.mock('./topTitle.ts', () => ({
@@ -400,6 +401,16 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
       }
     },
   );
+
+  it('leaves the + out of the keyboard’s order until it is drawn (sc-213938)', async () => {
+    await open();
+    measured();
+    expect(at('guests.add').getAttribute('tabindex')).toBe('-1');
+
+    await act(async () => answer.arrives([guest]));
+
+    expect(at('guests.add').getAttribute('tabindex')).toBe('0');
+  });
 
   it('holds the card, the search field and two-line rows ruled apart while loading, in the order the list brings them', async () => {
     await open();
