@@ -1,0 +1,91 @@
+# sc-170311 (card, then Accept all, in ORIENT): Seating's assistant proposes chairs held for companions (!seat on the scripted stack): the card's top, then Accept all and the read-out. Pass EVENT, SHOT, ORIENT (LANDSCAPE_LEFT on the iPad).
+appId: host.exp.Exponent
+onFlowComplete:
+  - setOrientation: PORTRAIT
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- eraseText: 60
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 2000
+- swipe:
+    start: 50%, 30%
+    end: 50%, 50%
+- swipe:
+    start: 50%, 30%
+    end: 50%, 50%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-card-top
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.review
+    timeout: 15000
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: seat.acceptAll
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: ${SHOT}-accepted

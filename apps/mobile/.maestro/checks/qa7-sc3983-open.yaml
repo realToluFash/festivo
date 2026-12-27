@@ -1,0 +1,35 @@
+# sc-3983: Guests with the assistant closed, then open and empty, then one answered turn. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.aiLine
+    timeout: 10000
+- takeScreenshot: empty
+- tapOn:
+    id: assistant.input
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: keys
+- inputText: ${Q}
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- hideKeyboard
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: answered

@@ -1,0 +1,39 @@
+# sc-106397: EVENT made not happening behind the open screen (${HELPER_URL}, /service); Start service is refused with refusalStart over the API's line. Waits 6 s on sc106397.settle.never, an id nothing draws, so the screen finishes its read before the state changes.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sc106397.settle.never'
+    timeout: 6000
+    optional: true
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=draft&event=${EVENT}'
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.refusal'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:service.run.refusalStart}}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: refusal-start

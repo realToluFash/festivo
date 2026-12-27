@@ -1,0 +1,28 @@
+# sc-108272: event ${B} opened by a link over checkin; ‹ names checkin's place, not Events, and goes back to checkin. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/check-in
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.back'
+    timeout: 30000
+- takeScreenshot: checkin-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+- assertNotVisible:
+    id: frame.back
+    text: '.*{{t:eventsScreen.title}}.*'
+- takeScreenshot: checkin-over
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.back'
+    timeout: 20000
+- takeScreenshot: checkin-back

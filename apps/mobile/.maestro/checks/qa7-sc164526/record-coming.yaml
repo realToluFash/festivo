@@ -1,0 +1,9 @@
+# sc-164526 subflow: Record a reply open on Coming, by phone, scrolled to who's coming. Needs a guest's details open.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: 'guest.record' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'guest.record' }
+- extendedWaitUntil: { visible: { id: 'guest.record.coming' }, timeout: 15000 }
+- tapOn: { id: 'guest.record.coming' }
+- tapOn: { id: 'guest.record.how.phone' }
+- scrollUntilVisible: { element: { id: 'guest.record.holder' }, direction: DOWN, timeout: 10000 }

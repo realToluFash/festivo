@@ -1,0 +1,25 @@
+# sc-173030: ${G1}'s WhatsApp conversation with the reply window open: type an answer and put the keyboard away. Run qa1-sc173030-wa-window-send once the window has closed.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: expo-go-menu.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${G1}'
+    timeout: 45000
+- tapOn:
+    id: 'messages.row.guest:${G1}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- tapOn:
+    id: 'messages.answer'
+- inputText: '${TEXT}'
+- hideKeyboard
+- extendedWaitUntil:
+    visible: '.*${TEXT}.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-wa-window-typed

@@ -1,0 +1,22 @@
+# sc-108434: the app's design demo Calendar toolbar, /demo/calendar with needsMonth, needsAgenda and needsMenu. Needs ORIENT. needsMonth and needsAgenda open with Show shut; needsMenu opens it.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsMonth
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'calendar.show' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: demo-needsMonth
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsAgenda
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'calendar.show' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: demo-needsAgenda
+- openLink: ${METRO_URL}/--/demo/calendar?state=needsMenu
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: demo-needsMenu

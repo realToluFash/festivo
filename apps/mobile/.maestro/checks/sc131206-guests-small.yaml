@@ -1,0 +1,8 @@
+# sc-131206: an event's Guests opens in the app and counts its people (the small event).
+# Needs ${METRO_URL}, ${EV_SMALL}, signed in as a manager of the event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV_SMALL}?area=guests
+- extendedWaitUntil: { visible: '.*on the list.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: guests-small

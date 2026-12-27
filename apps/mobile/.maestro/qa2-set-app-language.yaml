@@ -1,0 +1,12 @@
+# Sets the app's own language to ${LANG} from the demo's no-connection screen, which keeps the session (qa2, sc-174823).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/unreachable
+- extendedWaitUntil: { visible: { id: 'language.open' }, timeout: 30000 }
+- runFlow: developer-menu-close.yaml
+- tapOn: { id: 'language.open' }
+- extendedWaitUntil: { visible: { id: 'language.${LANG}' }, timeout: 10000 }
+- tapOn: { id: 'language.${LANG}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'language.done', optional: true }
+- waitForAnimationToEnd

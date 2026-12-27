@@ -1,0 +1,27 @@
+# sc-115070: right after the batch's reload, Floor for ${EV} opens with service on; the strip never reads No connection, on the list or on ${TBL}'s table, and a request added at once is added. Make a fresh event live and start service first: past about 10 open requests the scroll to the new one times out. The 2-second window after the strip appears is not timed here: the tester judges it from the list-strip-first, table-strip and added screenshots. A refused or failed add keeps the form open, which the wait on floor.requests.form closing catches.
+appId: host.exp.Exponent
+---
+- evalScript: ${output.w = 'Water ' + (Date.now() % 1000000)}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.strip }, timeout: 30000 }
+- takeScreenshot: list-strip-first
+- assertNotVisible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' }
+- assertVisible: { text: '(?:Connected|Con conexión|En ligne|Com ligação).*' }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- takeScreenshot: table-strip
+- assertNotVisible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.other }
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: ${output.w}
+- tapOn: { id: floor.requests.route }
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { text: '.*${output.w}.*' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { text: '.*${output.w}.*' }
+- takeScreenshot: added

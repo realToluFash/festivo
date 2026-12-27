@@ -1,0 +1,12 @@
+# sc-145612: on the demo's Reset your password, Email focused and empty: the keys' Send, then again with name.example.com. Vars: SHOT.
+appId: host.exp.Exponent
+---
+- pressKey: Enter
+- extendedWaitUntil: { visible: 'Enter your email address\.', timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-refused-empty
+- inputText: 'name.example.com'
+- pressKey: Enter
+- extendedWaitUntil: { visible: 'Enter an email address like name@example\.com\.', timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-refused-malformed

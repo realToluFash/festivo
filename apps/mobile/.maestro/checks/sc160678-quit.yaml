@@ -1,0 +1,35 @@
+# sc-160678: quitting the app mid-answer shows the cut-off on return; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 20000
+- stopApp
+- launchApp:
+    stopApp: false
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible: '{{t:todayScreen.thisWeek}}'
+    timeout: 90000
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff
+    timeout: 15000
+- assertVisible:
+    id: assistant.cutOff.tryAgain
+- takeScreenshot: quit-cutoff

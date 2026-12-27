@@ -1,0 +1,21 @@
+.mg-tools.is-editing {
+  flex-wrap: wrap;
+  gap: var(--spaceXs) 18px;
+}
+
+.mg-edit-ends {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--spaceXs) 18px;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.mg-edit-ends > .desk-text {
+  max-width: 100%;
+  overflow-wrap: normal;
+  text-align: start;
+  white-space: normal;
+}

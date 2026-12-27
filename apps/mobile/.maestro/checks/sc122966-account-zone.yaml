@@ -1,0 +1,51 @@
+# sc-122966: in Portuguese, Account's Time zone finds a zone by its pt_PT city, its English city, its country and its identifier, and not by pt's Brazilian spelling; rows read pt_PT's city and country.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible: { element: { id: 'account.zone' }, timeout: 30000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'account.zone' }
+- extendedWaitUntil: { visible: { id: 'account.zone.field' }, timeout: 15000 }
+- tapOn: { id: 'account.zone.field' }
+- inputText: 'Nova Iorque'
+- extendedWaitUntil: { visible: { id: 'account.zone.America/New_York' }, timeout: 15000 }
+- assertVisible: '.*Nova Iorque.*'
+- takeScreenshot: app-account-nova-iorque
+- eraseText: 60
+- inputText: 'New York'
+- extendedWaitUntil: { visible: { id: 'account.zone.America/New_York' }, timeout: 15000 }
+- takeScreenshot: app-account-new-york
+- eraseText: 60
+- inputText: 'Moscou'
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'account.zone.Europe/Moscow' }
+- takeScreenshot: app-account-moscou
+- eraseText: 60
+- inputText: 'Moscovo'
+- extendedWaitUntil: { visible: { id: 'account.zone.Europe/Moscow' }, timeout: 15000 }
+- takeScreenshot: app-account-moscovo
+- eraseText: 60
+- inputText: 'Irão'
+- extendedWaitUntil: { visible: { id: 'account.zone.Asia/Tehran' }, timeout: 15000 }
+- assertVisible: '.*Teerão.*'
+- takeScreenshot: app-account-irao
+- eraseText: 60
+- inputText: 'Amesterdão'
+- extendedWaitUntil: { visible: { id: 'account.zone.Europe/Amsterdam' }, timeout: 15000 }
+- takeScreenshot: app-account-amesterdao
+- eraseText: 60
+- inputText: 'Barém'
+- extendedWaitUntil: { visible: { id: 'account.zone.Asia/Bahrain' }, timeout: 15000 }
+- takeScreenshot: app-account-barem
+- eraseText: 60
+- inputText: 'Mónaco'
+- extendedWaitUntil: { visible: { id: 'account.zone.Europe/Monaco' }, timeout: 15000 }
+- takeScreenshot: app-account-monaco
+- eraseText: 60
+- inputText: 'Catar'
+- extendedWaitUntil: { visible: { id: 'account.zone.Asia/Qatar' }, timeout: 15000 }
+- takeScreenshot: app-account-catar
+- eraseText: 60
+- inputText: 'Europe/Madrid'
+- extendedWaitUntil: { visible: { id: 'account.zone.Europe/Madrid' }, timeout: 15000 }
+- takeScreenshot: app-account-madrid

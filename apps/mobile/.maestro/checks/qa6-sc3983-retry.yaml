@@ -1,0 +1,40 @@
+# sc-3983: ${Q} on Guests gives a notice whose Try again is enabled at once; pressing it sends again. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- inputText: ${Q}
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- tapOn:
+    id: assistant.aiLine
+- assertVisible:
+    id: assistant.notice
+- takeScreenshot: notice
+- assertVisible:
+    id: assistant.tryAgain
+    enabled: true
+- tapOn:
+    id: assistant.tryAgain
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- takeScreenshot: after-try-again
