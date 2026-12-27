@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import {
+  Platform,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -21,6 +22,7 @@ import { TextField } from '../../components/Field.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
@@ -57,7 +59,7 @@ function Heading({ glyph, title, aside }: { glyph: KitGlyph; title: string; asid
           accessible
           style={styles.headingWords}
         >
-          {title}
+          {titleWithInkRoom(title, Platform.OS)}
         </Words>
       </View>
       {aside != null && (
