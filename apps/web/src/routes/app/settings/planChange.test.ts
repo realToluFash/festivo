@@ -68,6 +68,44 @@ function selfServe(month: number, year: number): ComparedPlan {
   };
 }
 
+describe('Compare plans’ lines name only features that work (sc-215001)', () => {
+  const lines = (change: Partial<PlanDifference>, locale = 'en') =>
+    changeLines(
+      { ...upgrade(PRO), ...change },
+      'solo',
+      'QA',
+      i18next.getFixedT(locale),
+      locale,
+    ).slice(1);
+
+  it.each(['en', 'es', 'fr', 'pt'])(
+    'drops a line that held only Branding and API in %s',
+    (locale) => {
+      const hidden = ['branding', 'api'];
+
+      expect(lines({ adds: hidden, settingsOff: hidden, settingsBack: hidden }, locale)).toEqual(
+        [],
+      );
+    },
+  );
+
+  it('keeps the other features in each line', () => {
+    const some = ['branding', 'email_domains', 'api'];
+
+    expect(
+      lines({
+        adds: ['branding', 'enquiries', 'margin'],
+        settingsOff: some,
+        settingsBack: some,
+      }),
+    ).toEqual([
+      'These Enterprise settings switch off and keep their values: Email domains.',
+      'These settings come back on with the values they kept: Email domains.',
+      'Adds Margin and Enquiries.',
+    ]);
+  });
+});
+
 describe('Compare plans’ tax follows the buyer (sc-3940)', () => {
   const en = i18next.getFixedT('en');
   const before = { name: 'vat', shown: 'plus' } as const;
