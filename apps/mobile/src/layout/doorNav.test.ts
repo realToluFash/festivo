@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { tokens } from '../../theme/tokens.ts';
-import { navSide, titleBeside } from './DoorNav.ts';
+import { tokens } from '../theme/tokens.ts';
+import { navSide, titleBeside } from './doorNav.ts';
 
 describe("the door's title beside the back pill or under it (sc-31780)", () => {
   it('stays beside until the bar, the pill and the title are all measured', () => {

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -64,6 +67,7 @@ import {
   showsStale,
   showsSwitch,
   shownCover,
+  stageLeast,
   startOf,
   stepped,
   uploadAnswer,
@@ -73,6 +77,8 @@ import {
   zoomed,
   zoomsIn,
   zoomsOut,
+  doneAcross,
+  editorBar,
 } from './coverEditorRules.ts';
 
 const { wide, tall, square, tiny, card } = PHOTOS;
@@ -333,8 +339,120 @@ describe('a cover saved earlier, and an iPad’s frame', () => {
     expect(frameAcross({ across: 1000, down: 4000 }, 570)).toBe(400);
   });
 
+  it('never lets the dark surface go under its whole frame with 16 above and under it', () => {
+    expect(stageLeast(335)).toBe(221);
+    expect(stageLeast(640)).toBe(392);
+    for (const across of [320, 335, 353, 400, 408, 544, 640])
+      expect(stageLeast(across)).toBeGreaterThanOrEqual(across * FRAME_RATIO + 32);
+  });
+
   it('has a fill scale that makes the frame one wide', () => {
     expect(fillScale(wide) * wide.across).toBe(1);
+  });
+});
+
+describe('at larger text', () => {
+  const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  const styleOf = (text: string, name: string) => {
+    const found = new RegExp(`\\n {2,4}${name}: \\{([^}]*)\\}`, 'u').exec(text)?.[1];
+    if (found == null) throw new Error(`No style named ${name}.`);
+
+    return found;
+  };
+
+  it.each([
+    ['CoverEditorKit.tsx', 'pill'],
+    ['CoverEditorKit.tsx', 'pillPrimary'],
+    ['CoverEditorKit.tsx', 'noticeAction'],
+    ['CoverEditorKit.tsx', 'busyLine'],
+    ['CoverEditorKit.tsx', 'unsavedPill'],
+    ['CropEditor.tsx', 'resetTarget'],
+    ['CropEditor.tsx', 'reset'],
+    ['CoverBehind.tsx', 'box'],
+    ['CoverBehind.tsx', 'backPill'],
+    ['CoverBehind.tsx', 'required'],
+  ])('gives %s’s %s a least height, never a height', (file, name) => {
+    const style = styleOf(source(file), name);
+
+    expect(style).toMatch(/\bminHeight:/u);
+    expect(style).not.toMatch(/(?<![A-Za-z])height:/u);
+  });
+
+  it('holds no button and no help in the editor to one line', () => {
+    expect(source('CoverEditorKit.tsx')).not.toContain('numberOfLines');
+    expect(source('CropEditor.tsx')).not.toContain('numberOfLines');
+  });
+
+  it('takes the blurry or failure line off the photo and puts the help last', () => {
+    const editor = source('CropEditor.tsx');
+
+    expect(editor).toContain('line={large ? null : line}');
+    expect(editor.indexOf('{large && line != null &&')).toBeLessThan(
+      editor.indexOf('{!large && help}'),
+    );
+    expect(editor.indexOf('{!large && help}')).toBeLessThan(editor.indexOf('{large && help}'));
+  });
+});
+
+describe('the keyboard', () => {
+  const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
+  it('goes away as Save is pressed, so what the save answers is in sight', () => {
+    const screen = source('CoverEditorScreen.tsx');
+
+    expect(screen).toMatch(/putKeysAway\(\);\s*change\(save\);/u);
+  });
+
+  it('goes away as Crop photo opens, or it covers the zoom and the arrows', () => {
+    const screen = source('CoverEditorScreen.tsx');
+
+    expect(screen).toMatch(
+      /onUpload: \(\) => \{\s*putKeysAway\(\);\s*change\(\(now\) => picked\(/u,
+    );
+    expect(screen).toMatch(/onAdjust: \(\) => \{\s*putKeysAway\(\);\s*change\(adjusting\);/u);
+  });
+
+  it('keeps the field typed in above it on New event', () => {
+    const form = source('CoverBehind.tsx');
+
+    expect(form).toContain('useFocusedFieldInSight(');
+    expect(form).toContain('<KeyboardAvoidingView');
+  });
+
+  it('comes back to the Cover photo card on New event with each new crop', () => {
+    const form = source('CoverBehind.tsx');
+    const watched = (effect: RegExp) =>
+      effect
+        .exec(form)?.[1]
+        ?.split(',')
+        .map((name) => name.trim());
+
+    expect(
+      watched(/went\.current = false;(?:(?!useEffect)[\s\S])*?\}, \[([^\]]*)\]\);/u),
+    ).toContain('pending');
+    expect(
+      watched(/if \(went\.current \|\|(?:(?!useEffect)[\s\S])*?\}, \[([^\]]*)\]\);/u),
+    ).toContain('pending');
+  });
+
+  it('is told of every field, or Android leaves the one typed in under it', () => {
+    for (const name of ['CoverBehind.tsx', 'CoverEditorKit.tsx']) {
+      const fields = source(name).match(/<TextField\b/gu) ?? [];
+      const boxed =
+        source(name).match(/<FieldBox>\s*<(Label|Words)\b[^<]*<\/\1>\s*<TextField\b/gu) ?? [];
+
+      expect(fields.length).toBeGreaterThan(0);
+      expect(boxed).toHaveLength(fields.length);
+    }
+  });
+});
+
+describe('the sample', () => {
+  it('names the wedding’s first host as the overview’s demo does', () => {
+    const form = readFileSync(join(import.meta.dirname, 'CoverBehind.tsx'), 'utf8');
+
+    expect(form).toContain('<Host name="Adaeze Obi"');
+    expect(form).not.toContain('Okafor');
   });
 });
 
@@ -695,9 +813,45 @@ describe('a picture guests can open', () => {
   });
 });
 
+describe('the bar over Crop photo', () => {
+  const at = (width: number, scale: number) =>
+    editorBar({
+      width,
+      cancel: 54 * scale,
+      done: doneAcross(37 * scale),
+      words: [42 * scale, 51 * scale],
+      space: 5 * scale,
+    });
+
+  it('keeps Done its least width until its word needs more', () => {
+    expect(doneAcross(37)).toBe(72);
+    expect(doneAcross(132)).toBe(164);
+  });
+
+  it('is one row at the usual size with the title at its middle', () => {
+    for (const width of [360, 375, 393, 720])
+      expect(at(width, 1)).toEqual({ form: 'row', even: true });
+  });
+
+  it('gives the title a row of its own as the words grow, then each of the three', () => {
+    expect([1.353, 1.786, 2.143, 2.643, 3.143, 3.571].map((scale) => at(375, scale).form)).toEqual([
+      'row',
+      'row',
+      'under',
+      'under',
+      'stacked',
+      'stacked',
+    ]);
+  });
+
+  it('stays one row on an iPad at every size', () => {
+    for (const scale of [1, 1.786, 2.643, 3.571]) expect(at(720, scale).form).toBe('row');
+  });
+});
+
 describe('the states and their links', () => {
   it('starts every state as its board draws it', () => {
-    expect(STATE_ORDER).toHaveLength(26);
+    expect(STATE_ORDER).toHaveLength(28);
     expect(STATES.moved.flow.editor?.framing).toEqual(MOVED);
     expect(STATES.sending.flow.editor?.sending).toBe(1);
     expect(STATES.leaving.flow.editor?.asking).toBe(true);
@@ -708,6 +862,18 @@ describe('the states and their links', () => {
     expect(blurLine(PHOTOS.wide, STATES.far.flow.editor?.framing.zoom ?? 1)).toBe('zoom');
     expect(blurLine(PHOTOS.square, 1)).toBe('small');
     expect(saysWhatGuestsLose(STATES.cardNotSaved.flow)).toBe(true);
+  });
+
+  it('says what guests lose when a card they can open is removed, before Save and after one that failed', () => {
+    expect(saysWhatGuestsLose(STATES.cardRemoved.flow)).toBe(true);
+    expect(STATES.cardRemovedNotSaved.flow.line).toBe('notSaved');
+    expect(saysWhatGuestsLose(STATES.cardRemovedNotSaved.flow)).toBe(true);
+    expect(saysWhatGuestsLose(STATES.removed.flow)).toBe(false);
+
+    const { flow } = STATES.cardRemoved;
+    const unshared = { ...flow, saved: { ...flow.saved, guestsCanOpen: false } };
+    expect(saysWhatGuestsLose(unshared)).toBe(false);
+    expect(isDraft(unshared)).toBe(true);
   });
 
   it('retries a state’s failed save with the upload it already has', () => {
