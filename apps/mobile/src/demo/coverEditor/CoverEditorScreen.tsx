@@ -160,8 +160,14 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   }, [saving]);
 
   const actions: PartActions = {
-    onUpload: () => change((now) => picked(now, hands, true)),
-    onAdjust: () => change(adjusting),
+    onUpload: () => {
+      putKeysAway();
+      change((now) => picked(now, hands, true));
+    },
+    onAdjust: () => {
+      putKeysAway();
+      change(adjusting);
+    },
     onRemove: () => change(removed),
     onDescribe: (typed) => change((now) => describedAs(now, typed)),
     onGuests: (on) => change((now) => guestsMayOpen(now, on)),

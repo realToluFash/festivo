@@ -587,7 +587,7 @@ export function saysWebsiteUnderChange(flow: Flow): boolean {
 }
 
 export function saysWhatGuestsLose(flow: Flow): boolean {
-  return (flow.shown === 'removed' || flow.pending != null) && isDraft(flow) && sharedWhole(flow);
+  return isDraft(flow) && sharedWhole(flow);
 }
 
 export function partChanged(flow: Flow): boolean {

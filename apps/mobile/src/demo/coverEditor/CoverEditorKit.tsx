@@ -334,7 +334,6 @@ export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: st
   );
 }
 
-/** The shared field as the boards draw it: its label, a box that grows with its lines, its help and its count. */
 /** A field's label and its box, kept above the keys while it is typed in. What is written under the box stays out of it, or the largest text would bring that into sight in the box's place. */
 export function FieldBox({ children }: { children: ReactNode }) {
   const box = useRef<ViewInstance>(null);
@@ -347,6 +346,7 @@ export function FieldBox({ children }: { children: ReactNode }) {
   );
 }
 
+/** The shared field as the boards draw it: its label, a box that grows with its lines, its help and its count. */
 export function DescribeField({
   label,
   value,

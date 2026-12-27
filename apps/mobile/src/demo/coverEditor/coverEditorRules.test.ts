@@ -400,8 +400,16 @@ describe('the keyboard', () => {
   it('goes away as Save is pressed, so what the save answers is in sight', () => {
     const screen = source('CoverEditorScreen.tsx');
 
-    expect(screen.indexOf('putKeysAway();')).toBeGreaterThan(-1);
-    expect(screen.indexOf('putKeysAway();')).toBeLessThan(screen.indexOf('change(save);'));
+    expect(screen).toMatch(/putKeysAway\(\);\s*change\(save\);/u);
+  });
+
+  it('goes away as Crop photo opens, or it covers the zoom and the arrows', () => {
+    const screen = source('CoverEditorScreen.tsx');
+
+    expect(screen).toMatch(
+      /onUpload: \(\) => \{\s*putKeysAway\(\);\s*change\(\(now\) => picked\(/u,
+    );
+    expect(screen).toMatch(/onAdjust: \(\) => \{\s*putKeysAway\(\);\s*change\(adjusting\);/u);
   });
 
   it('keeps the field typed in above it on New event', () => {
@@ -409,6 +417,22 @@ describe('the keyboard', () => {
 
     expect(form).toContain('useFocusedFieldInSight(');
     expect(form).toContain('<KeyboardAvoidingView');
+  });
+
+  it('comes back to the Cover photo card on New event with each new crop', () => {
+    const form = source('CoverBehind.tsx');
+    const watched = (effect: RegExp) =>
+      effect
+        .exec(form)?.[1]
+        ?.split(',')
+        .map((name) => name.trim());
+
+    expect(
+      watched(/went\.current = false;(?:(?!useEffect)[\s\S])*?\}, \[([^\]]*)\]\);/u),
+    ).toContain('pending');
+    expect(
+      watched(/if \(went\.current \|\|(?:(?!useEffect)[\s\S])*?\}, \[([^\]]*)\]\);/u),
+    ).toContain('pending');
   });
 
   it('is told of every field, or Android leaves the one typed in under it', () => {
