@@ -35,7 +35,7 @@ import {
 } from './GuestListParts.tsx';
 import { Filter, type ListProps } from './GuestListPhone.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
-import { NAMES_GAP, foldBrings, namesStandAbove } from './grownRows.ts';
+import { foldBrings, namesStandAbove } from './grownRows.ts';
 import {
   type Capabilities,
   type Companion,
@@ -645,7 +645,7 @@ const styles = StyleSheet.create({
     columnGap: 17,
     rowGap: 6,
   },
-  value: { flexDirection: 'row', alignItems: 'flex-start', gap: NAMES_GAP },
+  value: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   valueUnder: { gap: 4 },
   valueName: { justifyContent: 'center' },
   wraps: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },

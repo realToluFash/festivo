@@ -5,10 +5,15 @@ import { viewOf } from './guestListRules.ts';
 import { GUESTS } from './guestListSample.ts';
 
 describe('Group and Needs in a row at larger text (sc-190518)', () => {
-  it('keeps them beside their values until the longer one takes half the row', () => {
-    expect(namesStandAbove(139, 624)).toBe(false);
-    expect(namesStandAbove(295, 624)).toBe(false);
-    expect(namesStandAbove(296, 624)).toBe(true);
+  it('puts Necessidades over its value on the narrowest upright tablet and no other', () => {
+    expect(namesStandAbove(304, 600)).toBe(true);
+    expect(namesStandAbove(304, 688)).toBe(false);
+    expect(namesStandAbove(139, 600)).toBe(false);
+  });
+
+  it('counts from half the row on', () => {
+    expect(namesStandAbove(299, 600)).toBe(false);
+    expect(namesStandAbove(300, 600)).toBe(true);
   });
 
   it('does not decide before the row is measured', () => {

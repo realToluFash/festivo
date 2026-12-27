@@ -1,10 +1,8 @@
 import { type View, rowOf } from './guestListRules.ts';
 
-export const NAMES_GAP = 16;
-
 /** Whether Group and Needs stand over their values: beside them, the longer name would take half of what the row has for its words. */
 export function namesStandAbove(longer: number, room: number): boolean {
-  return room > 0 && longer + NAMES_GAP >= room / 2;
+  return room > 0 && longer >= room / 2;
 }
 
 interface Span {
