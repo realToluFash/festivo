@@ -248,12 +248,15 @@ export function TapRow({
   glyph: GlyphName;
   label: string;
   value: string;
-  onPress: () => void;
+  onPress: (from: ViewInstance | null) => void;
   testID: string;
 }) {
+  const row = useRef<ViewInstance>(null);
+
   return (
     <Pressable
-      onPress={onPress}
+      ref={row}
+      onPress={() => onPress(row.current)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
@@ -407,8 +410,10 @@ export function EmptyState({
 }: {
   sentence: string;
   action: string;
-  onAction: () => void;
+  onAction: (from: ViewInstance | null) => void;
 }) {
+  const button = useRef<ViewInstance>(null);
+
   return (
     <View style={styles.empty}>
       <View style={styles.emptyMark}>
@@ -417,7 +422,12 @@ export function EmptyState({
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.centred}>
         {sentence}
       </Text>
-      <PrimaryButton label={action} onPress={onAction} testID="demo.pattern.emptyAction" />
+      <PrimaryButton
+        ref={button}
+        label={action}
+        onPress={() => onAction(button.current)}
+        testID="demo.pattern.emptyAction"
+      />
     </View>
   );
 }

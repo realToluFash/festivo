@@ -153,10 +153,6 @@ function found(id: string): SampleEvent {
 
 const WEDDING = found('evt-wed-4');
 
-export function isTheWedding(event: SampleEvent): boolean {
-  return event.name === WEDDING.name;
-}
-
 const DRAFT: SampleEvent = {
   ...WEDDING,
   id: 'overview-stages-draft',
@@ -164,6 +160,11 @@ const DRAFT: SampleEvent = {
   venue: null,
   arrivalNote: null,
 };
+
+/** By its id, as its name can be changed. */
+export function isTheWedding({ id }: SampleEvent): boolean {
+  return id === WEDDING.id || id === DRAFT.id;
+}
 
 const ENDED = { startsAt: '2026-09-03T17:00:00Z', endsAt: '2026-09-05T14:00:00Z' };
 
