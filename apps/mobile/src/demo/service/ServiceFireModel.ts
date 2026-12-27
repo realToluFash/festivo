@@ -54,7 +54,11 @@ export interface Meal {
   courses: readonly string[];
   sections: readonly Section[];
   now: string;
+  /** The room keeps its course in this demo: a later one can be read about in the sheet and not fired. */
+  stays?: boolean;
 }
+
+export const NO_NEXT_COURSE = 'Moving on to the next course is not part of this demo.';
 
 const MEAL: Meal = { courses: COURSES, sections: SECTIONS, now: NOW };
 
@@ -463,7 +467,12 @@ export function movesOn(s: FireState, course: number): boolean {
   return course > s.current;
 }
 
+export function outOfDemo(s: FireState, course: number): boolean {
+  return s.meal.stays === true && movesOn(s, course);
+}
+
 export function choiceLine(s: FireState, f: FireChoice): string {
+  if (outOfDemo(s, f.course)) return NO_NEXT_COURSE;
   if (f.course < s.current) {
     return `Only tables that never had ${courseWord(f.course, s.meal)} can fire. The room stays on ${courseWord(s.current, s.meal)}.`;
   }
@@ -515,7 +524,7 @@ export function firstTickable(s: FireState): string {
 /** Fire: every target gets the course; a later course moves the room on, and the header follows. */
 export function pressFire(s: FireState): FireState {
   const f = s.fire;
-  if (f == null) return s;
+  if (f == null || outOfDemo(s, f.course)) return s;
   if (!s.online) return offlineTry(s);
   if (f.scope === 'choose' && f.ticked.length === 0) {
     return { ...s, fire: { ...f, error: true }, say: NOTHING_TICKED };

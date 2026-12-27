@@ -568,6 +568,36 @@ describe('Cancel in the editor', () => {
     expect(back.uploads).toBe(1);
   });
 
+  describe('and again on the next visit to the part', () => {
+    const left = partCancelled(editorDiscarded(editorCancelled(editorCancelled(sending))));
+    const next = done(framed(picked(reopened(left), 'tall'), MOVED));
+
+    it('stays busy when the abandoned answer comes first', () => {
+      expect(next.editor?.sending).toBe(2);
+      expect(uploadAnswered(next, 1, 'uploaded')).toBe(next);
+      expect(uploadAnswered(next, 1, 'notUploaded')).toBe(next);
+      expect(uploadAnswered(next, 2, 'uploaded').pending).toMatchObject({
+        photo: 'tall',
+        upload: 2,
+      });
+    });
+
+    it('keeps its own crop when the abandoned answer comes last', () => {
+      const back = uploadAnswered(next, 2, 'uploaded');
+
+      expect(uploadAnswered(back, 1, 'uploaded')).toBe(back);
+      expect(uploadAnswered(back, 1, 'notUploaded')).toBe(back);
+    });
+
+    it('numbers on after a save too', () => {
+      const back = uploadAnswered(next, 2, 'uploaded');
+      const later = reopened(saveAnswered(save(back), back.saves + 1, true));
+
+      expect(later.shown).toBe('saved');
+      expect(done(framed(picked(later, 'wide'), MOVED)).editor?.sending).toBe(3);
+    });
+  });
+
   it('ignores an answer once the editor has closed', () => {
     const left = editorDiscarded(editorCancelled(editorCancelled(sending)));
 

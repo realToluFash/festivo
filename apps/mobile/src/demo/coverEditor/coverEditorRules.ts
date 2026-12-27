@@ -652,12 +652,17 @@ export function saveAnswered(flow: Flow, attempt: number, went: boolean): Flow {
   };
 }
 
+/** The next visit to the part. Its attempts are numbered on from this one's, so an answer still on its way matches none of them. */
+function nextVisit({ saved, fails, attempts, saves }: Flow): Flow {
+  return { ...flowOf(saved, fails), attempts, saves };
+}
+
 export function partCancelled(flow: Flow): Flow {
-  return { ...flowOf(flow.saved, flow.fails), closed: 'cancelled' };
+  return { ...nextVisit(flow), closed: 'cancelled' };
 }
 
 export function reopened(flow: Flow): Flow {
-  return flowOf(flow.saved, flow.fails);
+  return nextVisit(flow);
 }
 
 export function coverRowLine(saved: SavedCover): string | null {

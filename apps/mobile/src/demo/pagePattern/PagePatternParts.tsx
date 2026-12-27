@@ -7,12 +7,14 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { type Anchor, AnchoredMenu } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { BodyTitle } from '../../components/Title.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
 
 const CONTROL = PROPOSED.typeControl;
+const BAR_GROWS_TO = 1.2;
 
 export function PageTopBar({
   back,
@@ -46,7 +48,12 @@ export function PageTopBar({
         testID="demo.pattern.back"
       >
         <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />
-        <Text size={tokens.typeBodyPhone.size} weight="semibold" numberOfLines={1}>
+        <Text
+          size={tokens.typeBodyPhone.size}
+          weight="semibold"
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_GROWS_TO}
+        >
           {back}
         </Text>
       </Pressable>
@@ -113,9 +120,9 @@ export function PageHeader({
 
   return (
     <View style={styles.header}>
-      <Text size={type.size} weight="bold" wholeLines={1.15} accessibilityRole="header">
+      <BodyTitle size={type.size} line={1.15} accessibilityRole="header">
         {title}
-      </Text>
+      </BodyTitle>
       {status != null && <StatusPill word={status} />}
       {keyLine != null && (
         <Text size={tokens.typeBodyPhone.size} muted wholeLines={1.4}>
