@@ -24,6 +24,7 @@ import {
   stackedFinder,
   tell,
   unsyncedOf,
+  uprightFinderTop,
   waitingOf,
   wayOnOf,
 } from './ScanModel.ts';
@@ -214,7 +215,12 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
       expect(doorFromOf(paramsOf(href).from)).toBe('guests');
     expect(searchAskOf(paramsOf(searchHref(3, 'night')))).toBe('3');
   });
-
+  it.each([
+    ['mini', 1133, 409.5],
+    ['11-inch', 1194, 440],
+  ])('starts the viewfinder where an upright iPad %s draws it', (_, height, top) => {
+    expect(uprightFinderTop(height, 24)).toBe(top);
+  });
   it.each([
     ['an iPad mini', 1133, 340],
     ['an 11-inch iPad', 1194, 340],
