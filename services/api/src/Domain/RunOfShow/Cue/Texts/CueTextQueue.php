@@ -109,15 +109,15 @@ final readonly class CueTextQueue
     }
 
     /**
-     * The number's texts whose credits a refund or a reversal took, until they go on others or their cue starts (sc-201663): one left too late is still here, as its cue's page says nothing of it.
+     * The number's texts whose credits a refund or a reversal took, until they go on others or their cue starts (sc-201663). One left too late is still here, so no correction is made for it.
      *
-     * @return array<string, bool> by text id, true once it is queued
+     * @return array<string, array{queued: bool, tooLate: bool}> by text id
      */
     public function waiting(CueTextNumber $number): array
     {
-        $rows = Type\vec(Type\shape(['id' => Type\string(), 'queued' => Type\bool()]))->coerce($this->connection->fetchAllAssociative(
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'status' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT t.id, d.id IS NOT NULL AS queued
+                SELECT t.id, d.status
                 FROM cue_texts t
                 LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
                 LEFT JOIN usage_reservations r ON r.id = COALESCE(t.hold, d.usage_reservation_id)
@@ -133,7 +133,10 @@ final readonly class CueTextQueue
             ['unsent' => ArrayParameterType::STRING],
         ));
 
-        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['id'], $row['queued']]));
+        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+            $row['id'],
+            ['queued' => null !== $row['status'], 'tooLate' => NotificationDeliveryStatus::TooLate->value === $row['status']],
+        ]));
     }
 
     /** A queued text still waiting for credits gives its cue's expected start as it now stands. False once the worker has it, or it is over. */

@@ -2070,6 +2070,27 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextLeftTooLateWhileItsCueWasAnothersIsNotWaitingOnceTheCueComesBack(): void
+    {
+        $token = $this->refundedAfterTurningOn();
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:51:00Z'));
+        $this->edit('Welcome', ['ownerName' => 'Bisi']);
+        $this->runAt('2027-03-06T12:52:00Z');
+        self::assertSame('too_late', $this->cueDelivery()[0]);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:53:00Z'));
+        $this->edit('Welcome', ['ownerName' => 'Tunde']);
+        self::assertSame(['none', 'waiting', 'waiting'], $this->textStates($token));
+
+        $this->pack('txn_2');
+        $this->runAt('2027-03-06T12:54:00Z');
+        self::assertSame(['none', 'held', 'held'], $this->textStates($token));
+        self::assertSame([], $this->textedCues());
+        self::assertSame([], $this->corrections());
+    }
+
+    #[Test]
     public function changeNumberRefusedWhileTextsWaitForCreditsLeavesThemWaiting(): void
     {
         $token = $this->refundedAfterTurningOn();

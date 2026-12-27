@@ -182,7 +182,7 @@ final readonly class CueTextRun
         }
 
         foreach ($texts as $text) {
-            if ($waiting[$text->getId()->toRfc4122()] ?? false) {
+            if ($waiting[$text->getId()->toRfc4122()]['queued'] ?? false) {
                 $this->follow($text, $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] ?? null, $now);
 
                 continue;

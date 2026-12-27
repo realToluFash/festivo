@@ -95,7 +95,12 @@ final readonly class CueTexts
         $byItem = [];
 
         foreach ($texts as $text) {
-            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = isset($waiting[$text->getId()->toRfc4122()]) ? 'waiting' : self::textState($text);
+            $wait = $waiting[$text->getId()->toRfc4122()] ?? null;
+            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = match (true) {
+                null === $wait => self::textState($text),
+                $wait['tooLate'] => 'none',
+                default => 'waiting',
+            };
         }
 
         $cues = Vec\map(
