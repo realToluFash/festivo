@@ -12,6 +12,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
+import { FORM_WORDS } from '../addGuest/guestFormWords.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
@@ -199,22 +200,11 @@ const STORY = {
 
 export const STORY_WORDS = STORY;
 
-/** The single form's own words, which are sc-190516's: neither the story nor the catalogue has them in another language. */
-export const FORM_WORDS = {
-  who: 'Who',
-  contact: 'Contact',
-  add: 'Add',
-  paste: 'Paste',
-  nameHelp: 'A full name is enough. Adding a guest sends them nothing.',
-  allergiesFirst: 'Allergies show first on every list.',
-  showAll: (count: number) => `Show all ${count}`,
-} as const;
-
 const APP = { en, es, fr, pt } as const;
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
-type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
+export type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
 
 /** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
 export function story(
@@ -241,8 +231,10 @@ export function speechIn(language: Language): Speech {
   void i18n.init({
     lng: language,
     resources: {
-      en: { translation: { ...en, adding: STORY.en } },
-      [language]: { translation: { ...APP[language], adding: STORY[language] } },
+      en: { translation: { ...en, adding: STORY.en, form: FORM_WORDS.en } },
+      [language]: {
+        translation: { ...APP[language], adding: STORY[language], form: FORM_WORDS[language] },
+      },
     },
     interpolation: { escapeValue: false },
     initAsync: false,

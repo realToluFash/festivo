@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+
+import { type Reply } from '../addingGuests/addingGuestsRules.ts';
+import { speechIn } from '../addingGuests/addingGuestsWords.ts';
+import { ADD_GUEST_STATES } from './addGuestRules.ts';
+import {
+  type Save,
+  checkedAgain,
+  errorsOf,
+  heard,
+  nameListed,
+  needsCount,
+  newSubmission,
+  retried,
+} from './guestFormRules.ts';
+import { BEFORE, KELECHI } from './guestFormSample.ts';
+import {
+  STARTS,
+  STATE_KEYS,
+  type StateKey,
+  companionAt,
+  saveOf,
+  startOf,
+  stateHref,
+  stateKeyOf,
+} from './guestFormStates.ts';
+
+const { t } = speechIn('en');
+const openedAt = (state: StateKey) => {
+  const start = startOf(state);
+  const sent = newSubmission('evt', start.draft);
+
+  return { start, sent, save: saveOf(start, sent) };
+};
+const answered = (state: StateKey, press: (save: Save) => Save, reply?: Reply) => {
+  const { start, sent, save } = openedAt(state);
+
+  return heard(press(save), sent.key, reply ?? start.replies[0] ?? 'saved');
+};
+const same = (save: Save) => save;
+
+describe('the states', () => {
+  it('keeps every link the story has', () => {
+    for (const key of ADD_GUEST_STATES) expect(stateKeyOf(key)).toBe(key);
+    expect(stateKeyOf('nothing')).toBe('blank');
+    expect(stateHref('tip')).toBe('/demo/add-guest?state=tip');
+  });
+
+  it('draws every approved board but the option not taken and the larger text, each once', () => {
+    const drawn = STATE_KEYS.flatMap((key) => [...STARTS[key].boards]).sort((a, b) => a - b);
+    const all = Array.from({ length: 32 }, (_, at) => at + 1);
+
+    expect(drawn).toEqual(all.filter((board) => board !== 31 && board !== 19));
+  });
+
+  it('opens a refused form on something that is refused, and no other', () => {
+    for (const key of STATE_KEYS) {
+      const { refused, draft } = startOf(key);
+      const wrong = Object.keys(errorsOf(t, () => 'United Kingdom', draft));
+      if (refused) expect(wrong, key).not.toEqual([]);
+      else if (!['blank', 'tip', 'otherTicked', 'otherBlank'].includes(key))
+        expect(wrong, key).toEqual([]);
+    }
+  });
+
+  it('says 2 noted while an Other is blank', () => {
+    for (const key of ['otherTicked', 'allergyRefused', 'otherBlank', 'otherRefused'] as const)
+      expect(needsCount(startOf(key).draft.needs), key).toBe(2);
+  });
+
+  it('has the second name on the list already, and Kelechi Nwosu not yet', () => {
+    expect(nameListed(BEFORE, startOf('duplicate').draft.fullName)).toBe(true);
+    expect(nameListed(BEFORE, startOf('refusedSame').draft.fullName)).toBe(true);
+    expect(nameListed(BEFORE, KELECHI.fullName)).toBe(false);
+  });
+
+  it('opens each companion’s sheet, and removes each kind of row', () => {
+    expect(companionAt(startOf('companion'))?.name).toBe('Obinna Eze');
+    expect(companionAt(startOf('companionBlank'))?.name).toBe('');
+    expect(companionAt(startOf('filled'))).toBeNull();
+    expect(startOf('removedNamed').draft.companions.removed?.name).toBe('Obinna Eze');
+    expect(startOf('removedUnnamed').draft.companions.removed?.name).toBe('');
+  });
+
+  it('adds none, one and two companions', () => {
+    const counts = (['added', 'addedOne', 'addedTwo'] as const).map(
+      (key) => startOf(key).draft.companions.items.length,
+    );
+
+    expect(counts).toEqual([0, 1, 2]);
+    expect(startOf('addedOne').draft.companions.items[0]?.name).toBe('');
+  });
+});
+
+describe('how the saving states answer', () => {
+  it('leaves a check and a retry with nothing found not known, never not added', () => {
+    expect(answered('checking', same)).toMatchObject({ at: 'unknown', replays: true });
+    expect(answered('retrying', same)).toMatchObject({ at: 'unknown', replays: true });
+    expect(answered('unconfirmed', retried)).toMatchObject({ at: 'unknown', replays: true });
+    expect(answered('noResend', checkedAgain)).toMatchObject({ at: 'unknown', replays: false });
+  });
+
+  it('offers no retry where the same details cannot be sent again', () => {
+    const { save } = openedAt('noResend');
+
+    expect(retried(save)).toBe(save);
+  });
+
+  it('confirms the next one', () => {
+    expect(answered('unconfirmed', checkedAgain, 'saved').at).toBe('saved');
+    expect(answered('noResend', checkedAgain, 'saved').at).toBe('saved');
+  });
+
+  it('opens a refusal and an offline press on the form as it was sent', () => {
+    expect(openedAt('refused').save).toEqual({ at: 'form', trouble: 'refused' });
+    expect(openedAt('offline').save).toEqual({ at: 'form', trouble: 'offline' });
+    expect(startOf('refused').draft).toBe(KELECHI);
+  });
+});

@@ -31,11 +31,17 @@ describe('a tablet turned while guests are being added keeps what is open and ty
     );
   });
 
-  it('holds the fields, needs and note of Add guest in one place, in one column or two', () => {
+  it('holds each card of Add guest in one place, in one column or two', () => {
     const form = read('AddingGuestsForm.tsx');
 
-    expect(form.match(/<NeedsCard \/>/gu)).toHaveLength(1);
-    expect(form.match(/<PrivateNote\b/gu)).toHaveLength(1);
-    expect(form.match(/\{who\}/gu)).toHaveLength(1);
+    for (const card of [
+      'WhoCard',
+      'WaysCard',
+      'ContactCard',
+      'NeedsCard',
+      'CompanionsCard',
+      'PrivateNote',
+    ])
+      expect(form.split(`<${card}`), card).toHaveLength(2);
   });
 });
