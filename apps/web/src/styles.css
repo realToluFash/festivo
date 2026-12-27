@@ -6559,6 +6559,15 @@ button.members-row {
   display: none;
 }
 
+/* What became of a code is the screen's news, not a field's error, so it keeps its size and mark. */
+.auth-column [role='status'] .field-error {
+  font: var(--typeBody);
+}
+
+.auth-column [role='status'] .field-error .mark {
+  display: flex;
+}
+
 .auth-column .link-button {
   min-height: var(--space3xl);
 }
