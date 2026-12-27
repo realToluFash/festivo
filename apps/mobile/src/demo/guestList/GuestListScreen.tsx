@@ -1,9 +1,14 @@
-import { type RefObject, useCallback, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
@@ -11,9 +16,10 @@ import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
-import { GuestListFrame, phoneFoot } from './GuestListFrame.tsx';
+import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
+import { NotRead } from './GuestListRead.tsx';
 import { GuestTable } from './GuestListTable.tsx';
 import {
   type Choice,
@@ -21,6 +27,7 @@ import {
   type Found,
   type Guest,
   type Stage,
+  type Start,
   type StateKey,
   capabilitiesOf,
   countsOf,
@@ -33,11 +40,14 @@ import {
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
-import { SORTED, SORTED_DRAFT, named } from './guestListSample.ts';
+import { SORTED, SORTED_ALL_INVITED, SORTED_DRAFT, named } from './guestListSample.ts';
 import { WORDS } from './guestListWords.ts';
+import type { Returned } from './returnsToRow.ts';
 
 const NOBODY: readonly Guest[] = [];
 const ROWS_ABOVE = 3;
+/** How long a read takes here to answer, so its waiting can be seen. */
+const ANSWERS_MS = 1200;
 
 /** Making live sends nothing here: the offer to send invitations is Make live's own, and not this list's. */
 const SENDS_NOTHING: Reach = {
@@ -65,12 +75,19 @@ export function GuestListScreen({ state }: { state: StateKey }) {
   );
 }
 
+function guestsOf(start: Start): readonly Guest[] {
+  if (start.empty) return NOBODY;
+  if (start.stage === 'draft') return SORTED_DRAFT;
+
+  return start.allInvited ? SORTED_ALL_INVITED : SORTED;
+}
+
 function Page({ state }: { state: StateKey }) {
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const [start] = useState(() => startOf(state, layout));
-  const guests = start.empty ? NOBODY : start.stage === 'draft' ? SORTED_DRAFT : SORTED;
+  const guests = useMemo(() => guestsOf(start), [start]);
   const [stage, setStage] = useState(start.stage);
   const [choice, setChoice] = useState(start.choice);
   const [typed, setTyped] = useState(start.typed);
@@ -86,6 +103,37 @@ function Page({ state }: { state: StateKey }) {
 
     return { guest: guest.id, companion: companion?.id ?? null };
   });
+  const [read, setRead] = useState(start.read);
+  const [refreshing, setRefreshing] = useState(start.refreshing);
+  const [changedFailed, setChangedFailed] = useState(start.changedFails);
+  const [returned, setReturned] = useState<Returned | null>(null);
+  const title = useRef<TextHandle>(null);
+  const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ask = useCallback((then?: () => void) => {
+    if (answer.current != null) clearTimeout(answer.current);
+    answer.current = setTimeout(() => {
+      setRead('read');
+      setRefreshing(false);
+      setOfflineAsOf(null);
+      then?.();
+    }, ANSWERS_MS);
+  }, []);
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    ask();
+  }, [ask]);
+  const askAgain = () => {
+    if (read === 'read') setRefreshing(true);
+    else setRead('loading');
+    ask(() => moveScreenReaderFocus(title.current));
+  };
+  useEffect(
+    () => () => {
+      if (answer.current != null) clearTimeout(answer.current);
+    },
+    [],
+  );
+  const pull = usePullToRefresh(refreshing, refresh);
   const [message, setMessage] = useState(false);
   const messageOpener = useRef<ViewInstance | null>(null);
   const askOpener = useRef<ViewInstance | null>(null);
@@ -113,7 +161,15 @@ function Page({ state }: { state: StateKey }) {
     setResets((times) => times + 1);
   };
   const open = guests.find((guest) => guest.id === inHand?.guest) ?? null;
-  const close = () => setInHand(null);
+  const close = () => {
+    if (inHand != null) setReturned({ guest: inHand.guest });
+    setInHand(null);
+  };
+  const choose = (next: Choice) => {
+    setChangedFailed(false);
+    setChoice(next);
+    narrow();
+  };
 
   const props: ListProps = {
     view,
@@ -131,18 +187,19 @@ function Page({ state }: { state: StateKey }) {
     menuStartsOpen: start.menuOpen,
     startAt,
     startAtEnd: start.atEnd,
+    refreshing,
+    pull,
+    titleRef: title,
+    returned,
+    onChangedAgain: changedFailed ? () => choose('changed') : null,
     onTyped: (next: string) => {
       setTyped(next);
       narrow();
     },
-    onChoice: (next: Choice) => {
-      setChoice(next);
-      narrow();
-    },
+    onChoice: choose,
     onClear: () => {
       setTyped('');
-      setChoice('all');
-      narrow();
+      choose('all');
     },
     onFold: (row: Found, opened: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, opened)),
@@ -179,9 +236,12 @@ function Page({ state }: { state: StateKey }) {
         offlineAsOf={offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
         onAdd={
-          caps.adds && !(open != null && layout === 'portrait') ? () => onElse(WORDS.add) : null
+          read === 'read' && caps.adds && !(open != null && layout === 'portrait')
+            ? () => onElse(WORDS.add)
+            : null
         }
-        onRetry={() => setOfflineAsOf(null)}
+        addSunk={read === 'loading' && layout === 'landscape'}
+        onRetry={askAgain}
         onElse={onElse}
       >
         <View
@@ -190,7 +250,17 @@ function Page({ state }: { state: StateKey }) {
           accessibilityElementsHidden={open != null}
           importantForAccessibility={open == null ? 'auto' : 'no-hide-descendants'}
         >
-          {phone ? (
+          {read !== 'read' ? (
+            <NotRead
+              failed={read === 'failed'}
+              phone={phone}
+              side={sideOf(layout)}
+              foot={foot}
+              pull={pull}
+              onRetry={askAgain}
+              titleRef={title}
+            />
+          ) : phone ? (
             <PhoneList props={props} beside={false} foot={foot} />
           ) : (
             <GuestTable props={props} upright={layout === 'portrait'} />
@@ -208,6 +278,8 @@ function Page({ state }: { state: StateKey }) {
                     startAt: besideStart ?? besideAt,
                     startAtEnd: false,
                     reminder: null,
+                    titleRef: undefined,
+                    returned: null,
                   }}
                   beside
                   foot={foot}
@@ -220,6 +292,7 @@ function Page({ state }: { state: StateKey }) {
               marked={inHand?.companion ?? null}
               caps={caps}
               pane={beside}
+              side={sideOf(layout)}
               foot={foot}
               onClose={close}
               onElse={onElse}

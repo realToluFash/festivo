@@ -271,6 +271,11 @@ export function asDraft(guests: readonly Guest[]): Guest[] {
   }));
 }
 
+/** As many guests as before, with nobody still to invite. */
+export function withAllInvited(guests: readonly Guest[]): Guest[] {
+  return guests.map((guest) => (guest.invited ? guest : { ...guest, invited: true }));
+}
+
 export const STATE_KEYS = [
   'top',
   'scrolled',
@@ -288,11 +293,17 @@ export const STATE_KEYS = [
   'draft',
   'day',
   'offline',
+  'loading',
+  'refreshing',
+  'readFailed',
+  'changedFailed',
   'view',
   'large',
   'largeLater',
   'guest',
   'fromCompanion',
+  'allInvited',
+  'sameName',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -304,12 +315,19 @@ export function stateHref(state: StateKey): string {
   return `/demo/guest-list?state=${state}`;
 }
 
+/** The first read of the list. Once it has answered, a later one that fails leaves the list standing. */
+export type Read = 'loading' | 'failed' | 'read';
+
 export interface Start {
   stage: Stage;
   member: Member;
   choice: Choice;
   typed: string;
   empty: boolean;
+  allInvited: boolean;
+  read: Read;
+  refreshing: boolean;
+  changedFails: boolean;
   offlineAsOf: string | null;
   menuOpen: boolean;
   at: string | null;
@@ -326,6 +344,10 @@ const START: Start = {
   choice: 'all',
   typed: '',
   empty: false,
+  allInvited: false,
+  read: 'read',
+  refreshing: false,
+  changedFails: false,
   offlineAsOf: null,
   menuOpen: false,
   at: null,
@@ -357,6 +379,10 @@ export const STARTS: Record<StateKey, Start> = {
   draft: { ...START, stage: 'draft' },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
+  loading: { ...START, read: 'loading' },
+  refreshing: { ...START, refreshing: true },
+  readFailed: { ...START, read: 'failed' },
+  changedFailed: { ...START, changedFails: true },
   view: { ...START, member: 'viewer' },
   large: { ...START, largerText: true },
   largeLater: { ...START, largerText: true, at: 'Kelechi Nwosu', opened: ['Kelechi Nwosu'] },
@@ -367,6 +393,8 @@ export const STARTS: Record<StateKey, Start> = {
     opened: ['Inês Duarte', 'Jamal Idris'],
   },
   fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
+  allInvited: { ...START, allInvited: true },
+  sameName: { ...START, typed: 'tunde bakare' },
 };
 
 export type Layout = 'phone' | 'portrait' | 'landscape';

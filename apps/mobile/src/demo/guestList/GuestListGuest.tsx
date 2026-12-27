@@ -34,6 +34,7 @@ export function GuestStandIn({
   marked,
   caps,
   pane,
+  side,
   foot,
   onClose,
   onElse,
@@ -43,6 +44,7 @@ export function GuestStandIn({
   caps: Capabilities;
   /** Beside the list on an iPad on its side, where Close and Actions stand over the page. */
   pane: boolean;
+  side: number;
   foot: number;
   onClose: () => void;
   onElse: (what: string) => void;
@@ -53,7 +55,11 @@ export function GuestStandIn({
   return (
     <ScrollView
       style={styles.grow}
-      contentContainerStyle={[styles.page, pane && styles.pagePane, { paddingBottom: foot }]}
+      contentContainerStyle={[
+        styles.page,
+        pane && styles.pagePane,
+        { paddingHorizontal: side, paddingBottom: foot },
+      ]}
       showsVerticalScrollIndicator={false}
       testID="demo.guestList.page"
     >
@@ -258,8 +264,8 @@ export function MessageStandIn({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
-  page: { paddingTop: tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl, gap: tokens.spaceXl },
-  pagePane: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.space5xl },
+  page: { paddingTop: tokens.spaceXxs, gap: tokens.spaceXl },
+  pagePane: { paddingTop: tokens.spaceSm },
   paneBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceSm },
   close: {
     minHeight: 44,

@@ -4,6 +4,8 @@ import {
   type FlatListInstance,
   type LayoutChangeEvent,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
@@ -30,6 +32,7 @@ import {
   companionSaid,
   guestSaid,
 } from './GuestListParts.tsx';
+import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
 import { Filter, type ListProps, type Seen, useStartsAt } from './GuestListPhone.tsx';
 import {
   type Capabilities,
@@ -40,6 +43,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { COLUMNS, STANDING, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+import { useReturnsToRow } from './returnsToRow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const SEARCH = 48;
@@ -100,6 +104,7 @@ function TableRow({
   shares,
   last,
   anchor,
+  pressable,
   onOpen,
   onFold,
 }: {
@@ -109,6 +114,7 @@ function TableRow({
   shares: Partial<Record<Column, number>>;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
+  pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
@@ -128,6 +134,7 @@ function TableRow({
     >
       {row.own && (
         <Pressable
+          ref={pressable}
           onPress={() => onOpen(guest, null)}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           accessibilityRole="button"
@@ -183,6 +190,7 @@ function TableRow({
         return (
           <Pressable
             key={companion.id}
+            ref={row.own ? undefined : pressable}
             onPress={() => onOpen(guest, companion)}
             style={({ pressed }) => [
               styles.row,
@@ -276,6 +284,9 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+    view.rows.findIndex((row) => row.guest.id === guest),
+  );
   const watched = useRef(false);
   const narrowedAt = useRef(props.resets);
   useEffect(() => {
@@ -313,10 +324,17 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 
   if (props.empty)
     return (
-      <View style={styles.emptyPage}>
-        <Words size={34} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
-          {WORDS.title}
-        </Words>
+      <ScrollView
+        style={styles.grow}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl {...props.pull} />}
+      >
+        <GuestsTitle
+          phone={false}
+          size={34}
+          refreshing={props.refreshing}
+          titleRef={props.titleRef}
+        />
         <EmptyCard
           wide
           adds={caps.adds}
@@ -326,7 +344,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             )
           }
         />
-      </View>
+      </ScrollView>
     );
 
   const place =
@@ -340,9 +358,12 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
 
   const head = (
     <View>
-      <Words size={34} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
-        {WORDS.title}
-      </Words>
+      <GuestsTitle
+        phone={false}
+        size={34}
+        refreshing={props.refreshing}
+        titleRef={props.titleRef}
+      />
       <View style={styles.summary}>
         <Summary
           totals={totals}
@@ -384,8 +405,9 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
           )}
         </View>
       )}
+      {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       <View
-        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}`}
+        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.onChangedAgain != null}`}
         style={some ? styles.namesRoom : styles.noNames}
         onLayout={place('names')}
       />
@@ -407,10 +429,12 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
             shares={shares}
             last={index === view.rows.length - 1}
             anchor={item.guest.id === opensAt.key ? target : undefined}
+            pressable={item.guest.id === props.returned?.guest ? back : undefined}
             onOpen={props.onOpen}
             onFold={props.onFold}
           />
         )}
+        refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
         ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
         contentContainerStyle={styles.content}
@@ -442,7 +466,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
                   translateY: y.interpolate({
                     inputRange: [0, namesAt - PINNED],
                     outputRange: [namesAt, PINNED],
-                    extrapolate: 'clamp',
+                    extrapolateRight: 'clamp',
                   }),
                 },
               ],
@@ -463,7 +487,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
                 translateY: y.interpolate({
                   inputRange: [0, searchAt],
                   outputRange: [searchAt, 0],
-                  extrapolate: 'clamp',
+                  extrapolateRight: 'clamp',
                 }),
               },
             ],
@@ -567,5 +591,4 @@ const styles = StyleSheet.create({
   indent: { width: 36 },
   needs: { alignItems: 'flex-start', gap: 6 },
   foldCell: { alignItems: 'flex-start' },
-  emptyPage: { flex: 1, paddingTop: tokens.spaceSm, paddingHorizontal: SIDE },
 });

@@ -12,6 +12,8 @@ import {
   type FlatListInstance,
   type LayoutChangeEvent,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -24,6 +26,7 @@ import {
   anchorUnder,
   useAnchorFollowsTurn,
 } from '../../components/SummaryOverlays.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Chevron, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -52,6 +55,7 @@ import {
   guestSaid,
   hasFilledFold,
 } from './GuestListParts.tsx';
+import { ChangedFailed, GuestsTitle, type Pull } from './GuestListRead.tsx';
 import {
   type Capabilities,
   type Choice,
@@ -81,6 +85,7 @@ import {
   pillWords,
   shownWords,
 } from './guestListWords.ts';
+import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -113,6 +118,13 @@ export interface ListProps {
   menuStartsOpen: boolean;
   startAt: number | null;
   startAtEnd: boolean;
+  /** The list is being read again, however that began; a pull has its own spinner as well. */
+  refreshing: boolean;
+  pull: Pull;
+  titleRef: RefObject<TextHandle | null> | undefined;
+  returned: Returned | null;
+  /** Reads what changed again, after it failed when it was chosen. */
+  onChangedAgain: (() => void) | null;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
   onClear: () => void;
@@ -283,10 +295,12 @@ export function SectionHeading({
 function Alone({
   guest,
   companion,
+  pressable,
   onOpen,
 }: {
   guest: Guest;
   companion: Companion;
+  pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
 }) {
   const name = companion.name ?? guestOf(guest.name);
@@ -294,6 +308,7 @@ function Alone({
 
   return (
     <Pressable
+      ref={pressable}
       onPress={() => onOpen(guest, companion)}
       style={({ pressed }) => [styles.alone, pressed && styles.pressed]}
       accessibilityRole="button"
@@ -334,6 +349,7 @@ export function GuestRow({
   first,
   last,
   anchor,
+  pressable,
   onOpen,
   onFold,
 }: {
@@ -346,6 +362,8 @@ export function GuestRow({
   first: boolean;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
+  /** Holds what opens this guest, which takes the focus on the way back. */
+  pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
@@ -373,52 +391,51 @@ export function GuestRow({
     >
       {!first && <View style={styles.hairline} />}
       {row.own ? (
-        <>
-          <View style={lit && styles.lit}>
-            <Pressable
-              onPress={() => onOpen(guest, null)}
-              style={({ pressed }) => [
-                styles.row,
-                rich ? styles.rowRich : styles.rowPlain,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={guestSaid(guest, caps.readsNeeds, says)}
-              accessibilityState={{ selected: lit }}
-              testID={`demo.guestList.guest.${guest.id}`}
-            >
-              <Avatar name={guest.name} />
-              <View style={styles.rowWords}>
-                <Words
-                  size={17}
-                  style={folds && !filled ? { paddingRight: foldWidth + 8 } : undefined}
+        <View style={lit && styles.lit}>
+          <Pressable
+            ref={pressable}
+            onPress={() => onOpen(guest, null)}
+            style={({ pressed }) => [
+              styles.row,
+              rich ? styles.rowRich : styles.rowPlain,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={guestSaid(guest, caps.readsNeeds, says)}
+            accessibilityState={{ selected: lit }}
+            testID={`demo.guestList.guest.${guest.id}`}
+          >
+            <Avatar name={guest.name} />
+            <View style={styles.rowWords}>
+              <Words
+                size={17}
+                style={folds && !filled ? { paddingRight: foldWidth + 8 } : undefined}
+              >
+                {guest.name}
+              </Words>
+              {rich && (
+                <View style={styles.chips}>
+                  {says && <StatusWord standing={stateOf(guest)} />}
+                  {allergies.map((allergy) => (
+                    <AllergyChip key={allergy} word={allergy} />
+                  ))}
+                  {guest.group != null && <GroupChip word={guest.group} />}
+                </View>
+              )}
+              {filled && <View style={styles.foldLine}>{fold}</View>}
+              {folds && !filled && (
+                <View
+                  style={styles.foldBeside}
+                  onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                    setFoldWidth(nativeEvent.layout.width)
+                  }
                 >
-                  {guest.name}
-                </Words>
-                {rich && (
-                  <View style={styles.chips}>
-                    {says && <StatusWord standing={stateOf(guest)} />}
-                    {allergies.map((allergy) => (
-                      <AllergyChip key={allergy} word={allergy} />
-                    ))}
-                    {guest.group != null && <GroupChip word={guest.group} />}
-                  </View>
-                )}
-                {filled && <View style={styles.foldLine}>{fold}</View>}
-                {folds && !filled && (
-                  <View
-                    style={styles.foldBeside}
-                    onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-                      setFoldWidth(nativeEvent.layout.width)
-                    }
-                  >
-                    {fold}
-                  </View>
-                )}
-              </View>
-              <Chevron />
-            </Pressable>
-          </View>
+                  {fold}
+                </View>
+              )}
+            </View>
+            <Chevron />
+          </Pressable>
           {open && (
             <View style={styles.block}>
               {guest.companions.map((companion, at) => {
@@ -452,12 +469,18 @@ export function GuestRow({
               })}
             </View>
           )}
-        </>
+        </View>
       ) : (
         guest.companions
           .filter((companion) => row.companions.includes(companion.id))
           .map((companion) => (
-            <Alone key={companion.id} guest={guest} companion={companion} onOpen={onOpen} />
+            <Alone
+              key={companion.id}
+              guest={guest}
+              companion={companion}
+              pressable={pressable}
+              onOpen={onOpen}
+            />
           ))
       )}
     </View>
@@ -635,6 +658,9 @@ export function PhoneList({
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const [current, setCurrent] = useState(opensAt.section);
+  const back = useReturnsToRow(list, placing, props.returned, (guest) =>
+    items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
+  );
 
   const [drawn] = useState(() => {
     const sections = new Map<number, number>();
@@ -674,11 +700,14 @@ export function PhoneList({
 
   if (props.empty)
     return (
-      <View style={[styles.emptyPage, { paddingBottom: foot }]}>
+      <ScrollView
+        style={styles.grow}
+        contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
+        refreshControl={<RefreshControl {...props.pull} />}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.emptyHead}>
-          <Words size={28} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
-            {WORDS.title}
-          </Words>
+          <GuestsTitle phone size={28} refreshing={props.refreshing} titleRef={props.titleRef} />
           {caps.adds && (
             <PlusButton
               size={48}
@@ -696,7 +725,7 @@ export function PhoneList({
             )
           }
         />
-      </View>
+      </ScrollView>
     );
 
   const top = (
@@ -704,9 +733,12 @@ export function PhoneList({
       style={styles.head}
       onLayout={({ nativeEvent }: LayoutChangeEvent) => setHead(nativeEvent.layout.height)}
     >
-      <Words size={28} line={1.2} weight="bold" tracking={-0.02} accessibilityRole="header">
-        {WORDS.title}
-      </Words>
+      <GuestsTitle
+        phone={!beside}
+        size={28}
+        refreshing={props.refreshing}
+        titleRef={props.titleRef}
+      />
       <Summary
         totals={totals}
         counts={counts}
@@ -740,6 +772,7 @@ export function PhoneList({
           <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
         )}
       </View>
+      {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard
@@ -819,12 +852,14 @@ export function PhoneList({
                   first={item.first}
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}
+                  pressable={item.key === props.returned?.guest ? back : undefined}
                   onOpen={props.onOpen}
                   onFold={props.onFold}
                 />
               )}
             </Drawn>
           )}
+          refreshControl={<RefreshControl {...props.pull} />}
           ListHeaderComponent={beside ? undefined : top}
           ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
@@ -975,7 +1010,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   pinnedControlsStacked: { alignSelf: 'flex-end' },
-  emptyPage: { flex: 1, paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
+  emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
   emptyHead: {
     minHeight: 48,
     flexDirection: 'row',

@@ -72,6 +72,26 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   ['day', 'On the day', 'Open check-in stands first (boards 11, 38 and 54)'],
   ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39 and 55)'],
   [
+    'loading',
+    'Loading',
+    'The title stays, with shapes where the list will be; pull down to have it answer (as the app does, no board)',
+  ],
+  [
+    'refreshing',
+    'Refreshing',
+    'The list stands while it is read again. Pull down on any list for the whole of it (as the app does, no board)',
+  ],
+  [
+    'readFailed',
+    'The guests did not load',
+    'The app’s words and Try again, which loads them (as the app does, no board)',
+  ],
+  [
+    'changedFailed',
+    'What changed did not load',
+    'Changed since you looked failed when it was chosen: the list stays, with Try again (as the app does, no board)',
+  ],
+  [
     'view',
     'For a member who can view',
     'No +, no Add guest, no Needs column and plain folds (boards 13, 40 and 56)',
@@ -95,6 +115,16 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
     'fromCompanion',
     'Opened from a companion',
     'Their guest’s page, with the companion marked (boards 22, 42 and 59)',
+  ],
+  [
+    'allInvited',
+    'Nobody left to invite',
+    'The top line leaves the figure out at zero, seen and aloud (no board)',
+  ],
+  [
+    'sameName',
+    'Two guests of one name',
+    'Each opens their own page, and the way back returns to that guest (no board)',
   ],
 ];
 

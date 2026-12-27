@@ -1,6 +1,13 @@
 import { compareGuestNames } from '@soirely/domain';
 
-import { type Companion, type Guest, type Reply, asDraft, byName } from './guestListRules.ts';
+import {
+  type Companion,
+  type Guest,
+  type Reply,
+  asDraft,
+  byName,
+  withAllInvited,
+} from './guestListRules.ts';
 
 export const GROUPS = {
   bride: 'Bride’s side',
@@ -367,6 +374,7 @@ export const GUESTS: readonly Guest[] = build();
 
 export const SORTED: readonly Guest[] = byName(GUESTS);
 export const SORTED_DRAFT: readonly Guest[] = byName(asDraft(GUESTS));
+export const SORTED_ALL_INVITED: readonly Guest[] = withAllInvited(SORTED);
 
 export function named(name: string, guests: readonly Guest[] = SORTED): Guest | null {
   return guests.find((guest) => guest.name === name) ?? null;

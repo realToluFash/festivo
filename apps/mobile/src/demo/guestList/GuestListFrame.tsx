@@ -21,6 +21,10 @@ import { WORDS, offlineWords } from './guestListWords.ts';
 
 const FOOT_FADE = 112;
 
+export function sideOf(layout: Layout): number {
+  return layout === 'phone' ? tokens.spaceXxl : tokens.space5xl;
+}
+
 export function phoneFoot(bottomInset: number): number {
   return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
 }
@@ -46,6 +50,8 @@ export interface FrameProps {
   backToList: (() => void) | null;
   /** Add guest in the top bar of an iPad, for a member who may add. */
   onAdd: (() => void) | null;
+  /** Add guest's shape in its place while the list is first read, on an iPad on its side. */
+  addSunk: boolean;
   onRetry: () => void;
   onElse: (what: string) => void;
   children: ReactNode;
@@ -58,6 +64,7 @@ export function GuestListFrame({
   offlineAsOf,
   backToList,
   onAdd,
+  addSunk,
   onRetry,
   onElse,
   children,
@@ -65,7 +72,7 @@ export function GuestListFrame({
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const phone = layout === 'phone';
-  const side = phone ? tokens.spaceXxl : tokens.space5xl;
+  const side = sideOf(layout);
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
@@ -97,6 +104,13 @@ export function GuestListFrame({
             </Pressable>
           )}
           <View style={styles.ends}>
+            {addSunk && (
+              <View
+                style={styles.addSunk}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
+            )}
             {!phone && onAdd != null && (
               <Pressable
                 onPress={onAdd}
@@ -296,6 +310,12 @@ const styles = StyleSheet.create({
     paddingRight: 18,
     borderRadius: 22,
     ...jewelFill('violet'),
+  },
+  addSunk: {
+    width: 126,
+    height: tokens.sizeHit,
+    borderRadius: 22,
+    backgroundColor: tokens.colorNeutralFill,
   },
   assistant: {
     height: tokens.sizeHit,

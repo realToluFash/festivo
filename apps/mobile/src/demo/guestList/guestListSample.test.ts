@@ -13,7 +13,16 @@ import {
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
-import { ASKED, GUESTS, PEOPLE, SORTED, SORTED_DRAFT, named } from './guestListSample.ts';
+import {
+  ASKED,
+  GUESTS,
+  PEOPLE,
+  SORTED,
+  SORTED_ALL_INVITED,
+  SORTED_DRAFT,
+  named,
+} from './guestListSample.ts';
+import { notYetWords, totalsSaid } from './guestListWords.ts';
 
 const counts = countsOf(SORTED);
 
@@ -286,6 +295,38 @@ describe('the sample as a draft', () => {
       'Abimbola Lawal',
       'Abiodun Salako',
     ]);
+  });
+});
+
+describe('the sample with nobody left to invite', () => {
+  it('keeps both totals, and moves the 60 to No reply', () => {
+    expect(totalsOf(SORTED_ALL_INVITED)).toEqual({ guests: 1000, people: 1186, notYetInvited: 0 });
+    expect(countsOf(SORTED_ALL_INVITED)).toMatchObject({
+      invited: 1000,
+      coming: 612,
+      maybe: 48,
+      noReply: 274,
+      notComing: 66,
+      notYetInvited: 0,
+    });
+  });
+
+  it('leaves the figure out of the top line, seen and aloud', () => {
+    const totals = totalsOf(SORTED_ALL_INVITED);
+
+    expect(notYetWords(totals)).toBeNull();
+    expect(totalsSaid(totals)).toBe('1,000 guests, 1,186 people.');
+  });
+});
+
+describe('two guests of one name', () => {
+  it('are two rows, told apart by their id', () => {
+    const { rows, shown } = viewOf(SORTED, STARTS.sameName.choice, STARTS.sameName.typed);
+
+    expect(shown).toBe(2);
+    expect(rows.map((row) => row.guest.name)).toEqual(['Tunde Bakare', 'Tunde Bakare']);
+    expect(new Set(rows.map((row) => row.guest.id)).size).toBe(2);
+    expect(rows.map((row) => row.guest.group)).toEqual(['Work', 'Groom’s side']);
   });
 });
 
