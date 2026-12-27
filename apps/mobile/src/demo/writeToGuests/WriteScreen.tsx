@@ -15,6 +15,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
@@ -25,7 +26,8 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import type { TextHandle } from '../../components/Text.tsx';
+import { type TextHandle, TitleCap } from '../../components/Text.tsx';
+import { titleSize } from '../../layout/textSize.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
@@ -67,8 +69,15 @@ const OPENED_BY: Record<Sheet, keyof Openers> = {
   when: 'sendRef',
 };
 
+const TITLE = 28;
+
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
-  const page = <Page state={state} />;
+  const { fontScale } = useWindowDimensions();
+  const page = (
+    <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
+      <Page state={state} />
+    </TitleCap.Provider>
+  );
 
   return (
     <SpeechProvider language={language}>

@@ -66,6 +66,7 @@ export function WideButton({
   tall = false,
   low = false,
   onPress,
+  onFocus,
   ref,
   testID,
 }: {
@@ -76,6 +77,7 @@ export function WideButton({
   tall?: boolean;
   low?: boolean;
   onPress: () => void;
+  onFocus?: () => void;
   ref?: Ref<ViewInstance>;
   testID: string;
 }) {
@@ -87,6 +89,7 @@ export function WideButton({
     <Pressable
       ref={ref}
       onPress={onPress}
+      onFocus={onFocus}
       disabled={off}
       style={({ pressed }) => [
         styles.button,
@@ -163,6 +166,7 @@ export function LinkButton({
   weight = 'semibold',
   chevron = false,
   onPress,
+  onFocus,
   ref,
   style,
   testID,
@@ -173,6 +177,7 @@ export function LinkButton({
   weight?: 'regular' | 'semibold';
   chevron?: boolean;
   onPress: () => void;
+  onFocus?: () => void;
   ref?: Ref<ViewInstance>;
   style?: StyleProp<ViewStyle>;
   testID: string;
@@ -183,6 +188,7 @@ export function LinkButton({
     <Pressable
       ref={ref}
       onPress={onPress}
+      onFocus={onFocus}
       hitSlop={6}
       style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
       accessibilityRole="button"
@@ -378,7 +384,6 @@ export function SheetBar({
   );
 }
 
-/** Between two rows of a card, from the words to the card's own padding. */
 /** What an empty field asks for, on the field's own line: iOS sets its own a few points low once the text grows. */
 export function FieldHint({ size, ink, words }: { size: number; ink: string; words: string }) {
   return (
@@ -395,6 +400,7 @@ export function FieldHint({ size, ink, words }: { size: number; ink: string; wor
   );
 }
 
+/** Between two rows of a card, from the words to the card's own padding. */
 export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
   return (
     <View style={{ marginRight: end }}>
@@ -457,7 +463,7 @@ const styles = StyleSheet.create({
   },
   tickSmall: { borderRadius: 5 },
   tickOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
-  help: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  help: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   section: { paddingLeft: 4 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barTitle: { flexShrink: 1, textAlign: 'center' },

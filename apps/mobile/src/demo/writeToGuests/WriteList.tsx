@@ -171,7 +171,7 @@ export function MessagesList({
           accessible
           accessibilityRole="header"
           accessibilityLabel={t('eventNav.messages')}
-          style={styles.shrink}
+          style={stacked ? styles.shrink : styles.whole}
         >
           {t('eventNav.messages')}
         </PillWords>
@@ -744,12 +744,15 @@ const styles = StyleSheet.create({
     minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 12,
+    columnGap: 12,
+    rowGap: 6,
     paddingTop: 2,
     paddingBottom: 4,
   },
-  headStacked: { flexWrap: 'wrap', paddingBottom: 10 },
+  headStacked: { rowGap: 12, paddingBottom: 10 },
+  whole: { flexShrink: 0, maxWidth: '100%' },
   headPinned: { borderBottomWidth: 1, borderBottomColor: LOOK.soft },
   new: {
     minHeight: 44,

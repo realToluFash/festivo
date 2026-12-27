@@ -12,6 +12,7 @@ import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
+import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -159,7 +160,7 @@ function Framed({ area, shown, now, backToList, onArea, onElse, children }: Fram
           <View style={styles.fade} pointerEvents="none" />
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
-            at={word(area)}
+            at={AREA_WORDS[area]}
             badge={null}
             onTab={(next) => (next == null ? setMore(true) : toArea(next))}
           />
