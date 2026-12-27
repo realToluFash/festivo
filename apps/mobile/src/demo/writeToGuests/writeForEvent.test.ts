@@ -17,7 +17,7 @@ import {
 import { reduce, shut } from './writeFlow.ts';
 import { NOT_REPLIED, factsOf, flowIn, messagesWay, writeHref } from './writeForEvent.ts';
 import { noticeWords } from './writeLines.ts';
-import { audienceOf } from './writeRules.ts';
+import { audienceOf, presetCounts } from './writeRules.ts';
 import { EVENT } from './writeSample.ts';
 import { speechIn } from './writeWords.ts';
 
@@ -142,6 +142,20 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
 });
 
 describe('what the box says of its event', () => {
+  it.each(OWN)('counts who it can write to as the Overview and the list do: %s', (state) => {
+    const visit = begun(state);
+    const id = eventOf(state);
+    const { coming, maybe, notComing, noReply } = toldOf(visit, id).guests;
+
+    expect(presetCounts(flowIn(visit, id, null).people)).toMatchObject({
+      all: listOf(visit, id).length,
+      coming,
+      maybe,
+      notComing,
+      noReply,
+    });
+  });
+
   it('names the event it was opened from, and offers its own groups', () => {
     for (const state of OWN) {
       const visit = begun(state);
