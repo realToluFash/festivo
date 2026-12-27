@@ -1,7 +1,6 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -12,7 +11,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
@@ -21,19 +19,19 @@ import { TitleCap } from '../../components/Text.tsx';
 import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EventBar, EventSidebar, MoreSheet, areaTrack } from '../events/EventFrame.tsx';
+import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import { AREAS, type AreaKey, areaOf } from '../events/EventsSample.ts';
+import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
 import {
   BarWords,
   Dots,
   MainAction,
   Mark,
-  type StageGlyph,
   Words,
   useMarkSize,
   useTextScale,
@@ -42,7 +40,6 @@ import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
   capUnderName,
-  assistantKeepsWord,
   entryScroll,
   pinnedGrowth,
   roomKept,
@@ -56,6 +53,7 @@ import {
 } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
+import { useAssistantWord } from './useAssistantWord.ts';
 
 const LINE_SHOWS_AFTER = 96;
 const END_SETTLES_MS = 400;
@@ -201,7 +199,14 @@ export function StageFrame({
       >
         <TopBar back={layout !== 'landscape'} reader={event.reader} open={open} />
       </View>
-      {layout === 'portrait' && <AreaStrip without={without} onArea={onArea} />}
+      {layout === 'portrait' && (
+        <AreaStrip
+          chosen="overview"
+          without={without}
+          onArea={onArea}
+          testID="demo.overviewStages.area"
+        />
+      )}
       {event.offlineAsOf != null && (
         <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
       )}
@@ -312,25 +317,7 @@ const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
 function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: Open }) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
-  const { fontScale } = useWindowDimensions();
-  const [room, setRoom] = useState({ bar: 0, back: 0, word: 0, scale: fontScale });
-  const measured = room.scale === fontScale && room.bar > 0 && room.word > 0;
-  const worded =
-    !measured || assistantKeepsWord({ ...room, round: tokens.sizeHit, gap: tokens.spaceSm });
-  const widthOf =
-    (part: 'bar' | 'back' | 'word') =>
-    ({ nativeEvent }: LayoutChangeEvent) => {
-      const { width } = nativeEvent.layout;
-      setRoom((last) =>
-        last.scale === fontScale && last[part] === width
-          ? last
-          : {
-              ...(last.scale === fontScale ? last : { bar: 0, back: 0, word: 0 }),
-              scale: fontScale,
-              [part]: width,
-            },
-      );
-    };
+  const { worded, widthOf } = useAssistantWord();
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
@@ -434,51 +421,6 @@ function RoundButton({
     >
       {children}
     </Pressable>
-  );
-}
-
-const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
-
-/** The app's bar of areas on an upright iPad: one strip that scrolls, with no arrow. */
-function AreaStrip({
-  without,
-  onArea,
-}: {
-  without: AreaKey | undefined;
-  onArea: (area: AreaKey) => void;
-}) {
-  return (
-    <View style={styles.strip}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.stripRow}
-        accessibilityRole="tablist"
-      >
-        {AREAS.filter((area) => area !== without).map((area) => {
-          const on = area === 'overview';
-          const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
-          const glyph: StageGlyph = STRIP_GLYPH[area] ?? AREA_GLYPH[area];
-
-          return (
-            <Pressable
-              key={area}
-              onPress={() => onArea(areaOf(area) ?? 'overview')}
-              style={[areaTrack.tab, on && styles.stripOn]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={AREA_WORDS[area]}
-              testID={`demo.overviewStages.area.${area}`}
-            >
-              <Mark name={glyph} size={18} ink={ink} />
-              <BarWords size={15} weight="semibold" ink={ink}>
-                {AREA_WORDS[area]}
-              </BarWords>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -603,19 +545,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  strip: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: tokens.space5xl,
-    marginBottom: tokens.spaceSm,
-    padding: tokens.spaceXxs,
-    borderRadius: 26,
-    backgroundColor: BOARD.colorTrackStrip,
-    overflow: 'hidden',
-  },
-  stripRow: { alignItems: 'center', gap: tokens.spaceHair },
-  stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
   line: {
     position: 'absolute',
     left: 0,
