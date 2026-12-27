@@ -28,7 +28,6 @@ export function useReturnsToRow(
 ): { row: RefObject<ViewInstance | null>; onTouched: () => void } {
   const row = useRef<ViewInstance | null>(null);
   const seen = useRef(returned);
-  const holding = useRef(false);
   const find = useRef(indexOf);
   const returning = useRef(onReturning);
   useEffect(() => {
@@ -36,8 +35,8 @@ export function useReturnsToRow(
     returning.current = onReturning;
   });
   const onTouched = useCallback(() => {
-    holding.current = false;
-  }, []);
+    placing.returning.letsGo();
+  }, [placing]);
 
   // Before the return below, which begins in the same commit as the guest is let go.
   useEffect(onTouched, [onTouched, resets, inHand]);
@@ -47,7 +46,7 @@ export function useReturnsToRow(
     const index = find.current(returned.guest);
     if (index < 0) return undefined;
     returning.current();
-    holding.current = true;
+    placing.returning.holds(index);
     placing.scrolls.rests();
     const stands = standsOf();
     let wait: ReturnType<typeof setTimeout> | null = null;
@@ -55,7 +54,8 @@ export function useReturnsToRow(
     let focused = false;
     const step = () => {
       tries += 1;
-      if (!holding.current || tries > TRIES) return;
+      if (tries > TRIES) placing.returning.letsGo();
+      if (placing.returning.row() == null) return;
       if (placing.scrolls.watches()) {
         wait = setTimeout(step, SETTLES_MS);
 
@@ -76,7 +76,7 @@ export function useReturnsToRow(
       }
       at.measureInWindow((_x, top, _wide, tall) =>
         placing.frame.current?.measureInWindow((_frameX, frameTop, _frameWide, frameTall) => {
-          if (!holding.current) return;
+          if (placing.returning.row() == null) return;
           const above = top - (frameTop + placing.room.current);
           const below = top + tall + placing.foot - (frameTop + frameTall);
           const by = above < 0 ? above : Math.max(0, Math.min(below, above));
@@ -84,7 +84,7 @@ export function useReturnsToRow(
           if (placed && !focused) moveScreenReaderFocus(row.current);
           focused = placed;
           if (stands(placing.offset.current, placing.tall.current, placed)) {
-            holding.current = false;
+            placing.returning.letsGo();
 
             return;
           }

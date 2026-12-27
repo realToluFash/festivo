@@ -21,16 +21,21 @@ interface CellProps extends ViewProps {
   children?: ReactNode;
 }
 
-/** An iPad turned keeps the guest under the pinned column names there while the rows above are measured at the new width, and never once the list is touched or the row stands. */
+/** An iPad turned keeps the guest under the pinned column names there while the rows above are measured at the new width, and never once the list is touched or the row stands. Another hold still running lets go, and its guest is the one kept. */
 export function useTurnKeepsRow(
   list: RefObject<FlatListInstance | null>,
   placing: Placing,
   y: Animated.Value,
   upright: boolean,
+  startLetsGo: () => number | null,
 ) {
   const { width } = useWindowDimensions();
   const turned = useRef({ width, upright });
   const held = useRef<number | null>(null);
+  const letGo = useRef(startLetsGo);
+  useEffect(() => {
+    letGo.current = startLetsGo;
+  });
   const [drawn] = useState(() => {
     const laid = new Map<number, Laid>();
     let line = 0;
@@ -99,7 +104,8 @@ export function useTurnKeepsRow(
     // The width can change a moment before the layout does. The wait starts again with the layout: a scroll sent while an iPad lays the page out anew can leave the old page on the screen.
     turned.current = { width, upright };
     const was = drawn.turned();
-    held.current ??= was;
+    const starting = letGo.current();
+    held.current = placing.returning.letsGo() ?? starting ?? held.current ?? was;
     placing.scrolls.rests();
     const stands = standsOf();
     let wait: ReturnType<typeof setTimeout> | null = null;

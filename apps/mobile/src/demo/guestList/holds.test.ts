@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Scrolls, scrollsOf, standsOf } from './holds.ts';
+import { type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 
 describe('telling a hold’s own scrolls from any other', () => {
   const hears = (scrolls: Scrolls, times: number) =>
@@ -61,6 +61,16 @@ describe('telling a hold’s own scrolls from any other', () => {
     scrolls.asked();
     scrolls.watches();
     expect(hears(scrolls, 3)).toEqual([false, false, true]);
+  });
+});
+
+describe('a hold that another ends', () => {
+  it('hands its row over once, the first row of the list too', () => {
+    const holding = holdingOf();
+    expect(holding.letsGo()).toBeNull();
+    holding.holds(0);
+    expect(holding.row()).toBe(0);
+    expect([holding.letsGo(), holding.row(), holding.letsGo()]).toEqual([0, null, null]);
   });
 });
 
