@@ -86,7 +86,6 @@ function sameSpot(one: Spot | null, other: Spot): boolean {
 export function useSpot(
   root: RefObject<ViewInstance | null>,
   view: RefObject<ViewInstance | null>,
-  /** The part of the page it opens under, when that reaches lower than what was pressed. */
   under?: RefObject<ViewInstance | null>,
 ): Spot | null {
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -185,7 +184,6 @@ function usePlaceByLayout(
   };
 }
 
-/** What the keys cover of a view that ends `short` of the window's foot. */
 export function useKeysAtFoot(short = 0): number {
   return Math.max(0, useWindowKeysCover(useWindowDimensions().height, useKeysUp()) - short);
 }
@@ -230,7 +228,6 @@ function StayingBar({
   );
 }
 
-/** A body that keeps the field being typed in above the keys, as the app's own forms do. */
 export function LayerBody({
   handle,
   foot,
@@ -243,10 +240,8 @@ export function LayerBody({
 }: {
   handle?: RefObject<BodyHandle | null>;
   foot: number;
-  /** As tall as what it holds, up to its sheet's most. */
   hugs?: boolean;
   startsAtEnd?: boolean;
-  /** Its scroll bar stays for as long as something is out of sight. */
   shows?: boolean;
   onMore?: (more: boolean) => void;
   children: ReactNode;
@@ -352,7 +347,6 @@ const MENU = 360;
 const DOCK = 420;
 const DIALOG = 520;
 const EDGE = 16;
-/** The box's own foot stays in sight under a popover: Insert, Preview and the page's edge. */
 const OVER_TOOLS = 72;
 /** Room a popover keeps over its chip if it must, above the keys or at larger text: its bar, its field and a few rows. */
 const TYPED_IN = 340;
@@ -360,7 +354,6 @@ const READ_LARGE = 640;
 
 export type Form = 'page' | 'popover' | 'menu' | 'panel';
 
-/** Where a layer stands: a bottom sheet on a phone, and on an iPad under its chip, over its button, or beside the page. */
 function useStand(
   form: Form,
   at: Spot | null,
@@ -422,7 +415,6 @@ function Riser({ rise, children }: { rise: Animated.Value; children: ReactNode }
   );
 }
 
-/** Over the page, and closed by a press outside it, a pull on its head, the back gesture or Escape. */
 export function Over({
   form,
   at = null,
@@ -438,7 +430,6 @@ export function Over({
 }: {
   form: Form;
   at?: Spot | null;
-  /** How far under the page's own sheet this one starts, on a phone. */
   drop?: number;
   most?: number;
   tall?: boolean;
