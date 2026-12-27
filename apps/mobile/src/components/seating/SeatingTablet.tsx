@@ -724,9 +724,10 @@ export function SeatingTablet({
   );
 
   const titleLook = kind === 'tabletLandscape' ? SIDE_TITLE : UPRIGHT_TITLE;
+  const titleDraws = atAccessibilitySizes(fontScale) ? titleLook.steps : titleLook.size;
   const headTitle = (
     <BodyTitle
-      size={titleLook.size}
+      size={titleDraws}
       line={titleLook.line}
       accessibilityRole="header"
       ref={titleRef}
@@ -768,7 +769,7 @@ export function SeatingTablet({
           <PaneTitleRow
             title={headTitle}
             words={t('eventNav.seating')}
-            size={titleLook.size}
+            size={titleDraws}
             titleStyle={titleLook.style}
             beside={headBeside}
             gap={14}
@@ -1746,8 +1747,8 @@ function OfflinePill({ words }: { words: string }) {
   );
 }
 
-const SIDE_TITLE = { size: 24, line: undefined, style: { letterSpacing: 24 * -0.02 } };
-const UPRIGHT_TITLE = { size: 30, line: 34 / 30, style: { letterSpacing: 30 * -0.02 } };
+const SIDE_TITLE = { size: 24, steps: 30, line: undefined, style: { letterSpacing: 24 * -0.02 } };
+const UPRIGHT_TITLE = { size: 30, steps: 30, line: 34 / 30, style: { letterSpacing: 30 * -0.02 } };
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

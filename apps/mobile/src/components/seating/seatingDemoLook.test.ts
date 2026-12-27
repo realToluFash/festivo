@@ -19,6 +19,19 @@ describe('Seating’s title and section swatches as the demo draws them (sc-2067
     expect(tablet).toContain('style={[styles.grow, titleLook.style]}');
   });
 
+  it('draws the title on its side at the demo’s size from the accessibility sizes on, and measures it at that size (sc-209795)', () => {
+    const demo = readFileSync(join('src', 'demo', 'seating', 'SeatingTablet.tsx'), 'utf8');
+    expect(demo).toContain('const SIDE_TITLE_STEPS = 30;');
+    expect(demo.match(/size=\{large \? SIDE_TITLE_STEPS : 24\}/gu)).toHaveLength(2);
+    expect(tablet).toMatch(/SIDE_TITLE = \{ size: 24, steps: 30,/u);
+    expect(tablet).toMatch(/UPRIGHT_TITLE = \{ size: 30, steps: 30,/u);
+    expect(tablet).toContain(
+      'const titleDraws = atAccessibilitySizes(fontScale) ? titleLook.steps : titleLook.size;',
+    );
+    expect(tablet).toMatch(/<BodyTitle\s+size=\{titleDraws\}/u);
+    expect(tablet).toMatch(/<PaneTitleRow[^/]*size=\{titleDraws\}/u);
+  });
+
   it('gives the upright title row 52, free to grow', () => {
     expect(tablet).toMatch(/uprightHead: \{ minHeight: 52,[^}]*paddingVertical: 0 \}/u);
   });
@@ -38,6 +51,13 @@ describe('Seating’s title and section swatches as the demo draws them (sc-2067
     }
     expect(tablet).toContain("kind === 'tabletLandscape' ? styles.sideHead : styles.uprightHead,");
     expect(tablet).toContain("  side: { flex: 1, flexDirection: 'row' },");
+  });
+
+  it('draws a line under the view-only sentence (sc-209795)', () => {
+    const sideSummary = /\n {2}sideSummary: \{([^}]*)\}/u.exec(tablet)?.[1] ?? '';
+    expect(sideSummary).toContain('borderBottomWidth: 1,');
+    expect(sideSummary).toContain('borderBottomColor: tokens.colorBorder,');
+    expect(tablet).toContain('<View style={styles.sideSummary}>{summary}</View>');
   });
 
   it('draws every section swatch through one circle, at 20, 16 and 12', () => {
