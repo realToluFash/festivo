@@ -280,6 +280,9 @@ export function ErrorLine({ words }: { words: string }) {
   );
 }
 
+/** One view reports a field's focus: its whole block, or its box alone at the accessibility sizes. */
+const UNWATCHED = { onFocus: undefined, onBlur: undefined, onLayout: undefined };
+
 export function Labelled({
   label,
   required = false,
@@ -309,7 +312,7 @@ export function Labelled({
   useReadOut(error, { quietAtMount: true, afterTyping: typed });
 
   return (
-    <View ref={field} {...(stacked ? {} : watch)} style={styles.labelled}>
+    <View ref={field} {...watch} {...(stacked && UNWATCHED)} style={styles.labelled}>
       <View style={styles.labelRow}>
         <Words size={15} weight="semibold" style={styles.shrink}>
           {label + place}
@@ -354,7 +357,7 @@ export function Box({
   const stacked = useStacked();
 
   return (
-    <View ref={box} {...(stacked ? watch : {})}>
+    <View ref={box} {...watch} {...(!stacked && UNWATCHED)}>
       <TextField
         {...rest}
         ref={fieldRef}
