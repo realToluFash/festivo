@@ -45,6 +45,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
+import { scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
@@ -269,12 +270,20 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const room = useRef(PINNED + NAMES);
+  const tall = useRef(0);
 
   const [scrolled] = useState(() => {
     const offset = { current: 0 };
+    const scrolls = scrollsOf();
 
     return {
       offset,
+      scrolls,
+      /** A list mounted anew is already at its top, so it sends no scroll to say so. */
+      atTop: () => {
+        offset.current = 0;
+        y.setValue(0);
+      },
       onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
         useNativeDriver: false,
         listener: ({ nativeEvent }: { nativeEvent: { contentOffset: { y: number } } }) => {
@@ -284,7 +293,15 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     };
   });
   const placing = useMemo(
-    () => ({ frame, target, offset: scrolled.offset, room, foot: tokens.space6xl }),
+    () => ({
+      frame,
+      target,
+      offset: scrolled.offset,
+      room,
+      tall,
+      scrolls: scrolled.scrolls,
+      foot: tokens.space6xl,
+    }),
     [scrolled],
   );
   const [opensAt] = useState(() => {
@@ -294,20 +311,35 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(list, placing, y, upright);
+  const { row: back, onTouched: backTouched } = useReturnsToRow(
+    list,
+    placing,
+    props,
+    () => {
+      starts.onTouched();
+      turnTouched();
+    },
+    (guest) => view.rows.findIndex((row) => row.guest.id === guest),
+  );
   const onTouched = () => {
     starts.onTouched();
     turnTouched();
+    backTouched();
   };
-  const back = useReturnsToRow(list, placing, props.returned, onTouched, (guest) =>
-    view.rows.findIndex((row) => row.guest.id === guest),
-  );
+  useEffect(() => {
+    const heard = y.addListener(() => {
+      if (scrolled.scrolls.heard()) onTouched();
+    });
+
+    return () => y.removeListener(heard);
+  });
   const narrowedAt = useRef(props.resets);
   useEffect(() => {
     if (narrowedAt.current === props.resets) return;
     narrowedAt.current = props.resets;
-    y.setValue(0);
+    scrolled.atTop();
     turnTouched();
-  }, [y, props.resets, turnTouched]);
+  }, [scrolled, props.resets, turnTouched]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
 
@@ -431,13 +463,25 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         scrollEventThrottle={16}
         onScrollBeginDrag={onTouched}
         onScrollToTop={onTouched}
+        onContentSizeChange={(_wide: number, height: number) => {
+          tall.current = height;
+        }}
         CellRendererComponent={TurnedCell}
         initialScrollIndex={
           props.resets === 0 && opensAt.index != null && opensAt.index > 0
             ? opensAt.index
             : undefined
         }
-        onScrollToIndexFailed={NOTHING}
+        onScrollToIndexFailed={({
+          index,
+          averageItemLength,
+        }: {
+          index: number;
+          averageItemLength: number;
+        }) => {
+          scrolled.scrolls.asked();
+          list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+        }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={16}
@@ -500,8 +544,6 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     </View>
   );
 }
-
-const NOTHING = () => undefined;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
