@@ -8,6 +8,7 @@ import { routes } from '../routes/index.tsx';
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const PRIVACY = 'Privacy, opens in a new tab';
+const SHORT = 'Use at least 15 characters.';
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
@@ -20,6 +21,15 @@ async function open(state: string) {
   await screen.findByRole('heading', { name: 'Create your account' }, FIRST_LOAD);
 
   return router;
+}
+
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const typed = () => ['Full name', 'Email', 'Password'].map((label) => field(label).value);
+
+function type(password: string): void {
+  fireEvent.change(field('Full name'), { target: { value: 'Kemi Adebayo' } });
+  fireEvent.change(field('Email'), { target: { value: 'kemi@example.com' } });
+  fireEvent.change(field('Password'), { target: { value: password } });
 }
 
 const form = () => screen.getByLabelText('Full name').closest('form')!;
@@ -65,26 +75,23 @@ describe('Privacy on Create your account (sc-23907)', () => {
 
   it('keeps what was typed, and checks and sends nothing', async () => {
     const router = await open('');
-    const name = screen.getByLabelText('Full name') as HTMLInputElement;
-
-    fireEvent.change(name, { target: { value: 'Kemi Adebayo' } });
+    type('a long enough password');
     fireEvent.click(privacy());
 
-    expect(name.value).toBe('Kemi Adebayo');
-    expect(name.getAttribute('aria-invalid')).toBe('false');
+    expect(typed()).toEqual(['Kemi Adebayo', 'kemi@example.com', 'a long enough password']);
     expect(submit().getAttribute('aria-busy')).toBe('false');
     expect(router.state.location.search).toBe('?page=register');
   });
 
-  it('keeps the entries and the errors a check left', async () => {
+  it('keeps the entries and the error a check left', async () => {
     await open('');
-    const name = screen.getByLabelText('Full name') as HTMLInputElement;
-
-    fireEvent.change(name, { target: { value: 'Kemi Adebayo' } });
+    type('nine char');
     fireEvent.click(submit());
+    screen.getByText(SHORT);
     fireEvent.click(privacy());
 
-    expect(name.value).toBe('Kemi Adebayo');
-    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
+    expect(typed()).toEqual(['Kemi Adebayo', 'kemi@example.com', 'nine char']);
+    expect(screen.getByText(SHORT)).toBeDefined();
+    expect(field('Password').getAttribute('aria-invalid')).toBe('true');
   });
 });
