@@ -99,6 +99,7 @@ const CLEAR = 48;
 const BAR_ENDS = 6;
 /** Of the blank a body ends on, nobody misses what is over this. */
 const FOOT_KEPT = 25;
+const REFUSED_CLEAR = 12;
 
 export interface BodyHandle {
   toEnd: () => void;
@@ -106,6 +107,8 @@ export interface BodyHandle {
   show: (view: ViewInstance | null) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
   endAt: (view: ViewInstance | null, glides: boolean) => void;
+  /** Where `form` is too tall to show from `field` down, rests the field at the body's top until something is typed: left alone, the form's foot is shown and the field is not. */
+  showRefused: (field: ViewInstance | null, form: ViewInstance | null) => void;
   keepPlace: () => void;
   backToPlace: () => void;
 }
@@ -187,6 +190,21 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    showRefused: (field, form) => {
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        form?.measureInWindow((_left, formTop, _width, high) => {
+          field?.measureInWindow((_at, y) => {
+            if (formTop + high - y + REFUSED_CLEAR <= room) return;
+            body.hold();
+            scroll.current?.scrollTo({
+              y: Math.max(0, body.offset.current + y - top - REFUSED_CLEAR),
+              animated: true,
+            });
+          });
+        });
+      });
+    },
     keepPlace: () => place.keep(body.offset.current),
     backToPlace: () => place.goBack((y) => scroll.current?.scrollTo({ y, animated: false })),
     endAt: (view, glides) => {

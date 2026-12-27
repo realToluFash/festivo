@@ -181,6 +181,7 @@ export function ToPicker({
       open={open}
       setOpen={openFoot}
       whoRef={who}
+      onRefused={(field, form) => body.current?.showRefused(field, form)}
       column={footScrolls}
       bottom={phone ? bottom : 0}
     />
@@ -700,6 +701,7 @@ function FilterFoot({
   open,
   setOpen,
   whoRef,
+  onRefused,
   column,
   bottom,
 }: {
@@ -712,6 +714,7 @@ function FilterFoot({
   open: FootOpen;
   setOpen: (open: FootOpen) => void;
   whoRef: RefObject<ViewInstance | null>;
+  onRefused: (field: ViewInstance | null, form: ViewInstance | null) => void;
   /** It ends what scrolls, and does not stand under it. The name's hint goes over its field there: under it, both are too tall to stay over the keys. */
   column: boolean;
   bottom: number;
@@ -722,9 +725,20 @@ function FilterFoot({
   const { seeing, name, problem } = open;
   const place = [styles.foot, column && styles.footInColumn, { paddingBottom: bottom + 12 }];
   const field = useRef<TextInputInstance>(null);
+  const form = useRef<ViewInstance>(null);
+  const [refusals, setRefusals] = useState(0);
+  const refused = useRef(onRefused);
+  useEffect(() => {
+    refused.current = onRefused;
+  });
+  useEffect(() => {
+    if (refusals > 0)
+      refused.current(field.current as unknown as ViewInstance | null, form.current);
+  }, [refusals]);
   const save = () => {
     const wrong = audienceNameProblem(flow.saved, name ?? '');
     if (wrong != null) {
+      if (column) setRefusals(refusals + 1);
       setOpen({
         ...open,
         problem: nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction),
@@ -755,12 +769,13 @@ function FilterFoot({
 
   if (name != null)
     return (
-      <View style={place}>
+      <View ref={form} style={place} collapsable={false}>
         <FieldBox>
           <NameBody
             label={t('eventMessages.nameAudience')}
             name={name}
             wrong={problem}
+            errorAttempt={refusals}
             about={column ? t('eventMessages.nameHint') : null}
             hint={!column}
             act={t('eventMessages.saveAudience')}

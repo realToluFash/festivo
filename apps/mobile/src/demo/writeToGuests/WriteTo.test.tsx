@@ -30,6 +30,8 @@ const window = vi.hoisted(() => ({
   layout: 'portrait',
   scrolls: {} as Record<string, ScrollProps>,
   scrolledTo: [] as number[],
+  holds: 0,
+  form: { top: 0, high: 0, fieldTop: 0 },
 }));
 
 const { Drawn, Scroller } = vi.hoisted(() => {
@@ -53,6 +55,8 @@ const { Drawn, Scroller } = vi.hoisted(() => {
     useImperativeHandle(ref, () => ({
       scrollToEnd: () => undefined,
       scrollTo: ({ y }: { y: number }) => window.scrolledTo.push(y),
+      measureInWindow: (told: (x: number, y: number, wide: number, high: number) => void) =>
+        told(0, 100, 380, 400),
     }));
 
     return <div data-testid={props.testID}>{props.children}</div>;
@@ -100,6 +104,9 @@ vi.mock('../../components/Screen.tsx', async () => {
 });
 vi.mock('../../components/focusedFieldInSight.ts', () => ({
   useFocusedFieldInSight: () => ({
+    hold: () => {
+      window.holds += 1;
+    },
     resized: () => undefined,
     scrolled: () => undefined,
     touched: () => undefined,
@@ -119,12 +126,14 @@ vi.mock('../../components/messages/ToPanels.tsx', () => ({
   NameBody: (props: {
     name: string;
     wrong: string | null;
+    fieldRef: Ref<HTMLInputElement>;
     onName: (name: string) => void;
     onSave: () => void;
     onCancel: () => void;
   }) => (
     <>
       <input
+        ref={props.fieldRef}
         data-testid="name"
         value={props.name}
         onChange={(event) => props.onName(event.target.value)}
@@ -231,12 +240,21 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   Object.assign(HTMLElement.prototype, {
-    measureInWindow: (told: (x: number, y: number, wide: number, high: number) => void) =>
-      told(0, 0, 380, openNames),
+    measureInWindow(
+      this: HTMLElement,
+      told: (x: number, y: number, wide: number, high: number) => void,
+    ) {
+      const { top, high, fieldTop } = window.form;
+      if (this.dataset.testid === 'name') told(0, fieldTop, 380, 60);
+      else if (this.querySelector('[data-testid="name"]') != null) told(0, top, 380, high);
+      else told(0, 0, 380, openNames);
+    },
   });
   window.size = { width: 834, height: 1194, fontScale: 3.1 };
   window.layout = 'portrait';
   openNames = 0;
+  window.holds = 0;
+  window.form = { top: 0, high: 0, fieldTop: 0 };
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   draw();
@@ -277,6 +295,25 @@ describe('naming an audience at the largest text', () => {
     expect(inList('name')).toBe(true);
     expect(find('wrong')?.textContent).not.toBe('');
     expect(window.scrolledTo).toEqual([]);
+  });
+
+  it('rests a refused field at the top, at each press, where the form is too tall to show whole', () => {
+    press(SAVE_THIS);
+    act(() => body().onScroll({ nativeEvent: { contentOffset: { y: 700 } } }));
+    window.form = { top: 0, high: 500, fieldTop: 80 };
+    press('save');
+    expect([window.scrolledTo.at(-1), window.holds]).toEqual([668, 1]);
+
+    press('save');
+    expect([window.scrolledTo.length, window.holds]).toEqual([2, 2]);
+  });
+
+  it('moves nothing as a name is refused where the field, its message and both buttons show', () => {
+    press(SAVE_THIS);
+    window.form = { top: 100, high: 380, fieldTop: 180 };
+    press('save');
+
+    expect([window.scrolledTo.length, window.holds]).toEqual([0, 0]);
   });
 
   it('keeps a name half typed through a turn, with both buttons in the list', () => {
