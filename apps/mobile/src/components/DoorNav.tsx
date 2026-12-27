@@ -2,6 +2,7 @@ import { type RefObject, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { navSide, titleBeside } from '../layout/doorNav.ts';
+import { NAV_LEAST } from '../layout/focusedHeader.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Back } from './SettingsParts.tsx';
 import { Text, type TextHandle } from './Text.tsx';
@@ -63,7 +64,8 @@ export function DoorNav({
 const styles = StyleSheet.create({
   bar: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
   row: {
-    minHeight: 52,
+    // The bar's border is its 52nd point.
+    minHeight: NAV_LEAST - 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: tokens.spaceSm,

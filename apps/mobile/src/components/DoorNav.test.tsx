@@ -7,7 +7,7 @@ import type { TextHandle } from './Text.tsx';
 import { DoorNav } from './DoorNav.tsx';
 
 const LETTER = 0.55;
-const phone = vi.hoisted(() => ({ fontScale: 1, width: 402 }));
+const phone = vi.hoisted(() => ({ fontScale: 1, width: 402, label: 'Convidados' }));
 
 interface BoxStyle {
   borderBottomWidth?: number;
@@ -32,8 +32,7 @@ vi.mock('react-native', () => {
 
   function View({ children, style, testID, onLayout }: BoxProps) {
     const look = flat(style);
-    const label = 'Convidados';
-    const pill = 12 + 18 * phone.fontScale + 4 + textWidth(label, 15) + 16;
+    const pill = 12 + 18 * phone.fontScale + 4 + textWidth(phone.label, 15) + 16;
     const laid =
       look.borderBottomWidth != null
         ? phone.width
@@ -44,7 +43,7 @@ vi.mock('react-native', () => {
     useEffect(() => onLayout?.({ nativeEvent: { layout: { width: laid } } }), [laid]);
 
     return (
-      <div data-testid={testID} data-look={JSON.stringify(look)}>
+      <div data-testid={testID} data-look={JSON.stringify(look)} data-laid={laid}>
         {children}
       </div>
     );
@@ -104,7 +103,7 @@ async function shown() {
         <DoorNav
           title="Entradas"
           titleRef={title}
-          label="Convidados"
+          label={phone.label}
           onBack={onBack}
           backTestID="checkIn.back"
           testID="checkIn.nav"
@@ -120,6 +119,7 @@ async function shown() {
 beforeEach(() => {
   phone.fontScale = 1;
   phone.width = 402;
+  phone.label = 'Convidados';
 });
 
 describe('the phone Check-in header (sc-213511)', () => {
@@ -130,6 +130,25 @@ describe('the phone Check-in header (sc-213511)', () => {
     expect(left).toBeGreaterThan(0);
     expect(left).toBe(right);
     expect(at('checkIn.nav.under')).toBeNull();
+  });
+
+  it('stands 52 points tall at the default text size, its border included', async () => {
+    const { at } = await shown();
+    const row = at('checkIn.back')!.parentElement!.parentElement!;
+    const { minHeight } = JSON.parse(row.dataset.look!) as BoxStyle;
+    const { borderBottomWidth } = JSON.parse(row.parentElement!.dataset.look!) as BoxStyle;
+
+    expect(minHeight! + borderBottomWidth!).toBe(52);
+  });
+
+  it('keeps a pill wider than the bar inside it', async () => {
+    phone.fontScale = 3.12;
+    phone.label = 'Convidados e acompanhantes';
+    const { at } = await shown();
+    const pill = at('checkIn.back')!.parentElement!;
+
+    expect(Number(pill.dataset.laid)).toBe(phone.width - 16);
+    expect(at('checkIn.nav.under')?.textContent).toBe('Entradas');
   });
 
   it('puts the whole title under the pill once the larger text leaves it no room, and back again', async () => {
