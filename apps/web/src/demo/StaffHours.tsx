@@ -39,6 +39,7 @@ import { clockOfKitchen } from './kitchen.ts';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { RW } from './roster.ts';
+import { SaveRefused } from './SaveRefused.tsx';
 import { JW, clock, jobsAt } from './shifts.ts';
 import { YOU } from './staffLink.ts';
 import { STATIONS_EVENT } from './stations.ts';
@@ -509,10 +510,7 @@ function CorrectPanel({
           />
         </div>
         {refused ? (
-          <p className="mn-failed" role="alert">
-            <Glyph name="alert" size={17} weight={2.2} />
-            {STAFF_ERASED.refused}
-          </p>
+          <SaveRefused words={STAFF_ERASED.refused} />
         ) : (
           <p className="desk-help">{HW.keepsOriginal}</p>
         )}

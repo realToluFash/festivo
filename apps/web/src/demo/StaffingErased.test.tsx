@@ -100,11 +100,23 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save times' }));
 
     const refusal = 'Not saved. This event’s staff details were erased';
-    expect(screen.getByRole('alert').textContent).toContain(refusal);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(refusal);
+    expect(document.activeElement).toBe(alert);
     expect(screen.queryByRole('button', { name: 'Save times' })).toBeNull();
+
     const panel = screen.getByRole('complementary', { name: /^Correct/ });
-    fireEvent.click(within(panel).getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement);
+    const close = within(panel).getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement;
+    const stops = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select')];
+    const next = stops.find(
+      (one) => alert.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(next).toBe(close);
+
+    fireEvent.click(close);
     expect(await screen.findByText(TOTAL, undefined, SLOW)).toBeTruthy();
+    const heading = screen.getByRole('heading', { name: 'Staff details were erased' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     namesNobody();
   });
 
