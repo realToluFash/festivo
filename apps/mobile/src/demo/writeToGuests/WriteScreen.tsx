@@ -1,0 +1,392 @@
+import type { MessageToken } from '@soirely/domain';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+
+import { readOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
+import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
+import { laterFirst } from '../../kit/scheduledMessages.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { EventsShell } from '../events/Route.tsx';
+import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { CheckSheet } from './WriteCheck.tsx';
+import { Composer, type Openers } from './WriteComposer.tsx';
+import { tokenNames } from './WriteField.tsx';
+import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
+import { GuestsTab } from './WriteGuestsTab.tsx';
+import { InsertMenu } from './WriteInsert.tsx';
+import { LayerBody, Over, type Spot, hiddenBehind, useSpot } from './WriteLayer.tsx';
+import { type ListActs, MessagesList, StartCard } from './WriteList.tsx';
+import { MessagePage } from './WriteMessage.tsx';
+import { PreviewAs } from './WritePreview.tsx';
+import { WaitingPage } from './WriteQueue.tsx';
+import { SpeechProvider, useSpeech } from './WriteSpeech.tsx';
+import { Timeline } from './WriteTimeline.tsx';
+import { BackInTheBox } from './WriteToast.tsx';
+import { ToPicker } from './WriteTo.tsx';
+import { WhenSheet } from './WriteWhen.tsx';
+import { type Act, type Flow, type Sheet, reduce } from './writeFlow.ts';
+import { laterDate, laterTime } from './writeLines.ts';
+import { EVENT, NOW } from './writeSample.ts';
+import { type StateKey, STARTS } from './writeStates.ts';
+import type { Language } from './writeWords.ts';
+
+const SECOND = 1000;
+/** Past the end of any message: Insert goes last until the caret has been put somewhere. */
+const AT_THE_END = Number.MAX_SAFE_INTEGER;
+const OPENS_THE_BOX: readonly Act['do'][] = ['new', 'openDraft', 'cancel', 'change'];
+const TYPES_AT_ONCE: readonly Act['do'][] = ['new', 'cancel'];
+const OPENED_BY: Record<Sheet, keyof Openers> = {
+  to: 'chipRef',
+  insert: 'insertRef',
+  as: 'asRef',
+  check: 'sendRef',
+  when: 'sendRef',
+};
+
+export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
+  const page = <Page state={state} />;
+
+  return (
+    <SpeechProvider language={language}>
+      {state === 'cannot-send' ? (
+        <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+      ) : (
+        <EventsShell>{page}</EventsShell>
+      )}
+    </SpeechProvider>
+  );
+}
+
+function Page({ state }: { state: StateKey }) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const { layout, tell } = useShell();
+  const [start] = useState(() => STARTS[state]());
+  const [flow, act] = useReducer(reduce, start.flow);
+  const [area, setArea] = useState<Area>(start.area);
+  const [box, setBox] = useState({ opened: 0, typing: start.typing });
+  const [toldOf, setToldOf] = useState(0);
+  const [opensAt] = useState(() =>
+    start.flow.sheet === 'when' ? start.goesAt : laterFirst(EVENT.endsAt, Date.parse(NOW)),
+  );
+  const root = useRef<ViewInstance>(null);
+  const chipRef = useRef<ViewInstance>(null);
+  const insertRef = useRef<ViewInstance>(null);
+  const sendRef = useRef<ViewInstance>(null);
+  const asRef = useRef<ViewInstance>(null);
+  const body = useRef<TextInputInstance>(null);
+  const caretRef = useRef<{ at: number; next: number | null }>({ at: AT_THE_END, next: null });
+  const title = useRef<TextHandle>(null);
+  const newButton = useRef<ViewInstance>(null);
+  const phone = layout === 'phone';
+  const { page, sheet } = flow;
+  const composing = page.kind === 'compose';
+  const counting = flow.messages.some((one) => one.state === 'counting');
+  const told = TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const shown = useMemo(() => shownSample(told), [told]);
+  const now = useMemo(() => new Date(told.now), [told]);
+  const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
+  const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
+  const go = (one: Act) => {
+    if (OPENS_THE_BOX.includes(one.do)) {
+      caretRef.current = { at: AT_THE_END, next: null };
+      setBox(({ opened }) => ({ opened: opened + 1, typing: TYPES_AT_ONCE.includes(one.do) }));
+    }
+    if (one.do === 'schedule')
+      readOut(
+        t('eventMessages.scheduledSaid', {
+          date: laterDate(speech, one.goesAt),
+          time: laterTime(speech, one.goesAt),
+        }),
+      );
+    act(one);
+  };
+  const back = () => {
+    if (sheet === 'when') go({ do: 'sheet', sheet: 'check' });
+    else if (sheet === 'check') go({ do: 'edit' });
+    else if (sheet != null) go({ do: 'sheet', sheet: null });
+    else if (flow.previewing) go({ do: 'preview', on: false });
+    else go({ do: composing ? 'close' : 'list' });
+  };
+
+  useSystemBack(area === 'messages' && page.kind !== 'list', back);
+  useEffect(() => {
+    if (!counting) return undefined;
+    const beat = setInterval(() => act({ do: 'tick' }), SECOND);
+
+    return () => clearInterval(beat);
+  }, [counting]);
+  useReturns(flow, { chipRef, insertRef, sendRef, asRef }, newButton, title);
+  useEffect(() => {
+    if (flow.cancelled === 0 || (phone && composing)) return;
+    readOut(t(composing ? 'eventMessages.cancelledBack' : 'eventMessages.cancelledSaid'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flow.cancelled]);
+
+  const insert = (token: MessageToken) => {
+    const names = tokenNames(t);
+    const text = fieldOfWire(flow.written.wire, names);
+    const at = Math.min(caretRef.current.at, text.length);
+    const next = inserted(text, { start: at, end: at }, token, names);
+    caretRef.current = { at: next.caret, next: next.caret };
+    go({ do: 'write', part: { wire: fieldWire(next.text, names) } });
+    go({ do: 'sheet', sheet: null });
+    setTimeout(() => body.current?.focus(), SETTLED_MS);
+  };
+  const acts: ListActs = {
+    onNew: () => go({ do: 'new' }),
+    onDraft: (id) => go({ do: 'openDraft', id }),
+    onMessage: (id) => go({ do: 'openMessage', id }),
+    onWaiting: () => go({ do: 'waiting' }),
+    onAutomatic: () => (phone ? onElse(t('eventMessages.automatic.heading')) : go({ do: 'list' })),
+    onElse,
+    onMakeLive: () => onElse(t('eventLive.makeLive')),
+  };
+  const begun = start.conversations || flow.messages.length > 0;
+  const atRest = begun ? 'automatic' : null;
+  const selected =
+    page.kind === 'message' ? page.id : page.kind === 'waiting' ? 'waiting' : flow.draft;
+  const message =
+    page.kind === 'message'
+      ? (flow.messages.find((one) => one.id === page.id) ?? null)
+      : phone && composing
+        ? flow.scheduled
+        : null;
+  const detail =
+    message != null ? (
+      <MessagePage message={message} flow={flow} act={go} sends={start.sends} onElse={onElse} />
+    ) : page.kind === 'waiting' ? (
+      <WaitingPage flow={flow} />
+    ) : phone ? null : (
+      <Timeline sends={start.sends} onElse={onElse} />
+    );
+  const composer = composing && (
+    <Composer
+      key={box.opened}
+      flow={flow}
+      act={go}
+      typing={box.typing}
+      chipRef={chipRef}
+      insertRef={insertRef}
+      sendRef={sendRef}
+      asRef={asRef}
+      bodyRef={body}
+      caretRef={caretRef}
+      titleRef={title}
+      onClose={() => go({ do: 'close' })}
+    />
+  );
+  const covered = sheet != null || (phone && composing);
+
+  return (
+    <View ref={root} style={styles.fill} collapsable={false}>
+      <View style={styles.fill} {...hiddenBehind(covered)}>
+        <WriteFrame
+          area={area}
+          shown={shown}
+          now={now}
+          backToList={
+            phone && area === 'messages' && detail != null ? () => go({ do: 'list' }) : null
+          }
+          onArea={(next) => {
+            if (composing) go({ do: 'close' });
+            setArea(next);
+          }}
+          onElse={onElse}
+        >
+          {area === 'guests' ? (
+            <GuestsTab people={flow.people} stage={start.stage} titleRef={title} onElse={onElse} />
+          ) : (
+            <View style={styles.columns}>
+              <View
+                style={[
+                  phone ? styles.fill : styles.list,
+                  layout === 'portrait' && styles.listUpright,
+                  phone && detail != null && styles.behind,
+                ]}
+                pointerEvents={phone && detail != null ? 'none' : 'auto'}
+                {...hiddenBehind(phone && detail != null)}
+              >
+                <MessagesList
+                  flow={flow}
+                  stage={start.stage}
+                  conversations={start.conversations}
+                  sends={start.sends}
+                  scrolled={start.scrolled}
+                  longer={start.scrolled}
+                  selected={page.kind === 'list' ? atRest : phone ? null : selected}
+                  acts={acts}
+                  titleRef={title}
+                  newRef={newButton}
+                />
+              </View>
+              {(!phone || detail != null) && (
+                <View style={[styles.fill, !phone && styles.pane]}>
+                  {!phone && composing ? (
+                    composer
+                  ) : !phone && !begun && page.kind === 'list' ? (
+                    <View style={styles.centred}>
+                      <View style={styles.startCard}>
+                        <StartCard
+                          live={start.stage === 'planning'}
+                          line={t('eventMessages.noneLine')}
+                          button={t('eventMessages.new')}
+                          glyph="plus"
+                          sends={start.sends}
+                          acts={acts}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <Detail key={page.kind === 'message' ? page.id : page.kind}>{detail}</Detail>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+        </WriteFrame>
+      </View>
+      {phone && composing && (
+        <Over
+          form="page"
+          white
+          covered={sheet != null}
+          onClose={() => {
+            putKeysAway();
+            go({ do: 'close' });
+          }}
+          testID="demo.write.sheet"
+        >
+          {composer}
+          {flow.cancelled > toldOf && (
+            <BackInTheBox
+              key={`told-${flow.cancelled}`}
+              words={t('eventMessages.cancelledBack')}
+              onGone={onTold}
+            />
+          )}
+        </Over>
+      )}
+      {sheet === 'to' && (
+        <Anchored root={root} by={chipRef}>
+          {(at) => <ToPicker flow={flow} act={go} at={at} choosing={start.choosing} />}
+        </Anchored>
+      )}
+      {sheet === 'insert' && (
+        <Anchored root={root} by={insertRef}>
+          {(at) => (
+            <InsertMenu
+              at={at}
+              onInsert={insert}
+              onClose={() => go({ do: 'sheet', sheet: null })}
+            />
+          )}
+        </Anchored>
+      )}
+      {sheet === 'as' && (
+        <Anchored root={root} by={asRef}>
+          {(at) => <PreviewAs flow={flow} act={go} at={at} />}
+        </Anchored>
+      )}
+      {sheet === 'check' && (
+        <CheckSheet
+          flow={flow}
+          act={go}
+          billing={start.billing}
+          atEnd={start.atEnd}
+          covered={false}
+          sentAt={NOW}
+        />
+      )}
+      {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
+    </View>
+  );
+}
+
+/** A page beside the list, or over it on a phone, at its own place each way up. */
+function Detail({ children }: { children: ReactNode }) {
+  const foot = useFoot();
+  const { layout } = useShell();
+  const gutter = useGutter();
+  const side = layout === 'phone' ? gutter : layout === 'landscape' ? 38 : 20;
+
+  return (
+    <LayerBody foot={foot} testID="demo.write.detail">
+      <View style={{ paddingHorizontal: side, paddingTop: layout === 'phone' ? 7 : 16 }}>
+        {children}
+      </View>
+    </LayerBody>
+  );
+}
+
+function Anchored({
+  root,
+  by,
+  children,
+}: {
+  root: RefObject<ViewInstance | null>;
+  by: RefObject<ViewInstance | null>;
+  children: (at: Spot | null) => ReactNode;
+}) {
+  return children(useSpot(root, by));
+}
+
+/** The screen reader goes back to what opened a sheet, and to Write once the box has shut. */
+function useReturns(
+  flow: Flow,
+  openers: Openers,
+  newButton: RefObject<ViewInstance | null>,
+  title: RefObject<TextHandle | null>,
+): void {
+  const { sheet, page } = flow;
+  const was = useRef({ sheet, page: page.kind });
+
+  useEffect(() => {
+    const before = was.current;
+    was.current = { sheet, page: page.kind };
+    const target = (): ScreenReaderTarget | null => {
+      if (before.sheet != null && sheet == null && page.kind === before.page)
+        return before.sheet === 'insert' ? null : openers[OPENED_BY[before.sheet]].current;
+      if (before.page === page.kind) return null;
+      if (page.kind === 'list') return newButton.current ?? title.current;
+
+      return page.kind === 'compose' ? title.current : null;
+    };
+    const wait = setTimeout(() => {
+      const view = target();
+      if (view != null) moveScreenReaderFocus(view);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(wait);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet, page.kind]);
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, minWidth: 0 },
+  columns: { flex: 1, flexDirection: 'row' },
+  list: { width: 330 },
+  listUpright: { width: 318 },
+  behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
+  pane: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
+  centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  startCard: { width: 366, maxWidth: '100%' },
+});

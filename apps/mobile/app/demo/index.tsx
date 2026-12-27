@@ -77,6 +77,7 @@ import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewSt
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
+import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -3682,6 +3683,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The guest list (sc-190518) · phone, tablet portrait and landscape',
     boards: GUEST_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Write to guests (sc-190522) · phone, tablet portrait and landscape',
+    boards: WRITE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -154,6 +154,7 @@ const scheduled = (channels: Written['channels']): Message => ({
   sentAt: null,
   written: { ...SHUTTLES, channels },
 });
+const GOES_LATER: Flow = { ...EMPTY, messages: [scheduled(['email'])] };
 const TEXTED: Written = { ...SHUTTLES, channels: ['sms'] };
 const NO_CREDITS: Flow = { ...EMPTY, balance: 0 };
 const HELD = sent(NO_CREDITS, { ...BLANK, written: TEXTED }).message;
@@ -202,11 +203,11 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   }),
   'check-no-channel': () => ({ ...BASE, flow: checking({ channels: [] }) }),
   'not-sent': () => ({ ...BASE, flow: checking({}, { refused: true }) }),
-  unfinished: () => ({ ...BASE, flow: { ...EMPTY, made: 1, drafts: [UNFINISHED] } }),
+  unfinished: () => ({ ...BASE, flow: { ...GOES_LATER, made: 1, drafts: [UNFINISHED] } }),
   'draft-event': () => ({ ...BASE, stage: 'draft', conversations: false }),
   'no-conversations': () => ({ ...BASE, conversations: false }),
-  'cannot-send': () => ({ ...BASE, sends: false }),
-  scrolled: () => ({ ...BASE, scrolled: true }),
+  'cannot-send': () => ({ ...BASE, flow: GOES_LATER, sends: false }),
+  scrolled: () => ({ ...BASE, flow: GOES_LATER, scrolled: true }),
   'same-guests': () => ({ ...BASE, area: 'guests' }),
   'check-three-end': () => ({
     ...BASE,
@@ -216,7 +217,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'check-ask-owner': () => ({
     ...BASE,
     billing: false,
-    flow: checking({ channels: ['email', 'sms'] }, { balance: 0 }),
+    flow: checking({ channels: ['email', 'sms'] }),
   }),
   'check-texts-alone': () => ({ ...BASE, flow: checking({ channels: ['sms'] }, { balance: 0 }) }),
   'sent-waiting': () => ({ ...BASE, flow: opened(HELD, { balance: 0 }) }),

@@ -1,0 +1,517 @@
+import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/domain';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { TextField } from '../../components/Field.tsx';
+import { MessageGlyph } from '../../components/MessageMarks.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import {
+  AtFirstLine,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
+import { MessageField } from './WriteField.tsx';
+import { LayerBody, useKeysAtFoot } from './WriteLayer.tsx';
+import { BarPill, ErrorLine, HelpLine, PillWords, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import { MessagePreview } from './WritePreview.tsx';
+import { useSpeech } from './WriteSpeech.tsx';
+import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';
+import {
+  channelWord,
+  chipWord,
+  deliveryLine,
+  guestCount,
+  laterDate,
+  laterTime,
+  plannedLines,
+} from './writeLines.ts';
+import { type Channel, CHANNELS, excludedFrom, isBlank, planOf } from './writeRules.ts';
+
+const INK2 = tokens.colorInkSecondary;
+const SIDE = 20;
+/** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
+const FIELD_MOST = 2;
+
+export interface Openers {
+  chipRef: RefObject<ViewInstance | null>;
+  insertRef: RefObject<ViewInstance | null>;
+  sendRef: RefObject<ViewInstance | null>;
+  asRef: RefObject<ViewInstance | null>;
+}
+
+/** The box a message is written in: a sheet's inside on a phone, the pane beside the list on an iPad. */
+export function Composer({
+  flow,
+  act,
+  typing,
+  chipRef,
+  insertRef,
+  sendRef,
+  asRef,
+  bodyRef,
+  caretRef,
+  titleRef,
+  onClose,
+}: {
+  flow: Flow;
+  act: (one: Act) => void;
+  typing: boolean;
+  bodyRef: RefObject<TextInputInstance | null>;
+  caretRef: RefObject<{ at: number; next: number | null }>;
+  titleRef: RefObject<TextHandle | null>;
+  onClose: () => void;
+} & Openers) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const stacked = useStacked();
+  const size = useFieldSize();
+  const { bottom } = useSafeAreaInsets();
+  const keys = useKeysAtFoot();
+  const { written, previewing, scheduled, problem } = flow;
+  const mark = useMarkSize(18);
+  const ready = maySend(written);
+  const send = scheduled == null ? t('eventMessages.send') : t('eventMessages.save');
+  const sheet = (which: 'to' | 'insert') => {
+    putKeysAway();
+    act({ do: 'sheet', sheet: which });
+  };
+  const go = () => {
+    putKeysAway();
+    act({ do: scheduled == null ? 'send' : 'keep' });
+  };
+
+  useEffect(() => {
+    if (!typing) return undefined;
+    const wait = setTimeout(() => bodyRef.current?.focus(), 700);
+
+    return () => clearTimeout(wait);
+  }, [typing, bodyRef]);
+
+  return (
+    <View style={[styles.box, { paddingBottom: keys }]} testID="demo.write.composer">
+      <SheetBar
+        title={
+          previewing
+            ? t('eventMessages.preview')
+            : isBlank(written.title) || scheduled == null
+              ? t('eventMessages.newMessage')
+              : written.title
+        }
+        titleRef={titleRef}
+        back={previewing ? t('eventMessages.edit') : t('eventBudget.mark.close')}
+        onBack={() => {
+          if (previewing) {
+            act({ do: 'preview', on: false });
+            return;
+          }
+          putKeysAway();
+          onClose();
+        }}
+        end={
+          <View ref={sendRef} collapsable={false}>
+            <BarPill label={send} off={!ready} onPress={go} testID="demo.write.send" />
+          </View>
+        }
+        stacked={stacked}
+        gutter={SIDE}
+        testID="demo.write.composer"
+      />
+      <View style={styles.rule} />
+      <View style={[styles.grow, !previewing && styles.gone]}>
+        {previewing && <MessagePreview flow={flow} act={act} asRef={asRef} />}
+      </View>
+      <View style={[styles.grow, previewing && styles.gone]}>
+        <LayerBody foot={12} testID="demo.write.composer.body">
+          {scheduled?.goesAt != null && (
+            <Row>
+              <HelpLine
+                glyph="clock"
+                size={14}
+                words={t('eventMessages.editing', {
+                  date: laterDate(speech, scheduled.goesAt),
+                  time: laterTime(speech, scheduled.goesAt),
+                })}
+              />
+            </Row>
+          )}
+          <ToRow flow={flow} chipRef={chipRef} onPress={() => sheet('to')} />
+          <ByRow flow={flow} act={act} />
+          <Row>
+            <FieldBox>
+              <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
+              {problem === 'title' && (
+                <ErrorLine
+                  words={t('writing.titleTooLong', { count: SUBJECT_MAXIMUM })}
+                  testID="demo.write.title.error"
+                />
+              )}
+            </FieldBox>
+          </Row>
+          <Pressable
+            onPress={() => bodyRef.current?.focus()}
+            accessible={false}
+            style={styles.body}
+          >
+            <FieldBox>
+              <MessageField
+                t={t}
+                wire={written.wire}
+                wrong={problem === 'message'}
+                size={size}
+                fieldRef={bodyRef}
+                caretRef={caretRef}
+                onWire={(wire) => act({ do: 'write', part: { wire } })}
+              />
+              {problem === 'message' && (
+                <ErrorLine
+                  words={t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM })}
+                  testID="demo.write.body.error"
+                />
+              )}
+            </FieldBox>
+          </Pressable>
+        </LayerBody>
+        <View style={styles.rule} />
+        <View style={[styles.foot, { paddingBottom: keys > 0 ? 0 : Math.max(bottom - 14, 4) }]}>
+          <Pressable
+            ref={insertRef}
+            onPress={() => sheet('insert')}
+            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('eventMessages.insert')}
+            testID="demo.write.insert"
+          >
+            <MessageGlyph name="braces" size={mark} ink={tokens.colorAccent} weight={2.2} />
+            <PillWords size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+              {t('eventMessages.insert')}
+            </PillWords>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              putKeysAway();
+              act({ do: 'preview', on: true });
+            }}
+            disabled={!ready}
+            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('eventMessages.preview')}
+            accessibilityState={{ disabled: !ready }}
+            testID="demo.write.preview"
+          >
+            <KitMark
+              name="eye"
+              size={mark}
+              ink={ready ? tokens.colorAccent : tokens.colorInkTertiary}
+              weight={2.1}
+            />
+            <PillWords
+              size={15}
+              line={1.25}
+              weight="semibold"
+              ink={ready ? tokens.colorAccent : tokens.colorInkTertiary}
+            >
+              {t('eventMessages.preview')}
+            </PillWords>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function useFieldSize(): number {
+  return 17 * Math.min(useTextScale(), FIELD_MOST);
+}
+
+function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
+function ToRow({
+  flow,
+  chipRef,
+  onPress,
+}: {
+  flow: Flow;
+  chipRef: RefObject<ViewInstance | null>;
+  onPress: () => void;
+}) {
+  const { t } = useSpeech();
+  const stacked = useStacked();
+  const mark = useMarkSize(16);
+  const { written, problem, sheet, saved } = flow;
+  const count = writtenTo(flow).length;
+  const open = sheet === 'to';
+  const word = chipWord(t, written.to, saved);
+  const counted = guestCount(t, count);
+  const all = written.to.kind === 'preset' && written.to.preset === 'all';
+
+  return (
+    <Row>
+      <View style={[styles.line, stacked && styles.lineStacked]}>
+        <Words size={15} line={1.3} ink={INK2}>
+          {t('eventMessages.to')}
+        </Words>
+        <Pressable
+          ref={chipRef}
+          onPress={onPress}
+          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('eventMessages.to')}: ${word}, ${counted}`}
+          accessibilityState={{ expanded: open }}
+          testID="demo.write.to"
+        >
+          <PillWords
+            size={15}
+            line={1.25}
+            weight="semibold"
+            ink={tokens.colorAccent}
+            style={styles.shrink}
+          >
+            {word}
+          </PillWords>
+          <KitMark name={open ? 'up' : 'down'} size={mark} ink={tokens.colorAccent} weight={2.4} />
+        </Pressable>
+        <Words
+          size={14}
+          line={1.3}
+          ink={INK2}
+          figures
+          style={styles.shrink}
+          testID="demo.write.count"
+        >
+          {counted}
+        </Words>
+      </View>
+      {all && (
+        <Words size={13} line={1.4} ink={INK2} accessible style={styles.scope}>
+          {t('writing.allScope')}
+        </Words>
+      )}
+      {(problem === 'nobody' || problem === 'choose') && (
+        <ErrorLine
+          words={t(
+            problem === 'nobody' ? 'eventMessages.nobodyMatches' : 'eventMessages.chooseOne',
+          )}
+          testID="demo.write.to.error"
+        />
+      )}
+    </Row>
+  );
+}
+
+function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const stacked = useStacked();
+  const mark = useMarkSize(16);
+  const { channels } = flow.written;
+  const audience = writtenTo(flow);
+  const planned = plannedLines(
+    speech,
+    planOf(audience, channels),
+    channels,
+    excludedFrom(audience, channels),
+  );
+  const press = (channel: Channel) =>
+    act({
+      do: 'write',
+      part: {
+        channels: channels.includes(channel)
+          ? channels.filter((one) => one !== channel)
+          : [...channels, channel],
+      },
+    });
+
+  return (
+    <Row>
+      <View style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
+        <Words size={15} line={1.3} ink={INK2}>
+          {t('writing.by')}
+        </Words>
+        {CHANNELS.map((channel) => {
+          const on = channels.includes(channel);
+
+          return (
+            <Pressable
+              key={channel}
+              onPress={() => press(channel)}
+              hitSlop={{ top: 2, bottom: 2 }}
+              style={({ pressed }) => [
+                styles.channel,
+                on && styles.channelOn,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="checkbox"
+              accessibilityLabel={channelWord(t, channel)}
+              accessibilityState={{ checked: on }}
+              testID={`demo.write.by.${channel}`}
+            >
+              <TickBox on={on} small />
+              <PillWords
+                size={14}
+                line={1.25}
+                weight="semibold"
+                ink={on ? tokens.colorAccent : tokens.colorInk}
+              >
+                {channelWord(t, channel)}
+              </PillWords>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.delivery}>
+        <AtFirstLine on words={14} line={1.4} mark={mark}>
+          <MessageGlyph name="page" size={mark} ink={tokens.colorInk} weight={2.1} />
+        </AtFirstLine>
+        <View style={styles.grow}>
+          <Words size={14} line={1.4} weight="semibold" accessible testID="demo.write.delivery">
+            {deliveryLine(speech, channels)}
+          </Words>
+          {planned.map((line) => (
+            <Words
+              key={line.shown}
+              size={13}
+              line={1.45}
+              ink={INK2}
+              figures
+              accessible
+              accessibilityLabel={line.said}
+            >
+              {line.shown}
+            </Words>
+          ))}
+        </View>
+      </View>
+    </Row>
+  );
+}
+
+function TitleField({
+  flow,
+  act,
+  stacked,
+  bodyRef,
+}: {
+  flow: Flow;
+  act: (one: Act) => void;
+  stacked: boolean;
+  bodyRef: RefObject<TextInputInstance | null>;
+}) {
+  const { t } = useSpeech();
+  const field = useRef<TextInputInstance>(null);
+  const size = useFieldSize();
+
+  return (
+    <Pressable
+      onPress={() => field.current?.focus()}
+      accessible={false}
+      style={[styles.line, styles.titleLine, stacked && styles.lineStacked]}
+    >
+      <Words size={15} line={1.3} ink={INK2}>
+        {t('writing.title')}
+      </Words>
+      <TextField
+        ref={field}
+        value={flow.written.title}
+        onChangeText={(title) => act({ do: 'write', part: { title } })}
+        wrong={flow.problem === 'title'}
+        placeholder={t('eventForm.optional')}
+        placeholderTextColor={tokens.colorInkTertiary}
+        autoCapitalize="sentences"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => bodyRef.current?.focus()}
+        allowFontScaling={false}
+        accessibilityLabel={`${t('writing.title')}, ${t('eventForm.optional')}`}
+        style={[
+          styles.title,
+          { fontSize: size },
+          flow.written.title !== '' && styles.titleWritten,
+          stacked ? styles.titleStacked : styles.grow,
+        ]}
+        testID="demo.write.title"
+      />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  gone: { display: 'none' },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  pressed: { opacity: tokens.opacityPressed },
+  box: { flex: 1, minWidth: 0, backgroundColor: tokens.colorCard },
+  rule: { height: 1, backgroundColor: RULE },
+  row: {
+    paddingVertical: 10,
+    paddingHorizontal: SIDE,
+    borderBottomWidth: 1,
+    borderBottomColor: RULE,
+  },
+  titleLine: { marginVertical: -3 },
+  line: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wraps: { flexWrap: 'wrap' },
+  lineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  chip: {
+    minHeight: 36,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingLeft: 14,
+    paddingRight: 10,
+    borderWidth: 1,
+    borderColor: '#DBD4FC',
+    borderRadius: 20,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  scope: { marginTop: 8 },
+  channel: {
+    minHeight: 43,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingLeft: 10,
+    paddingRight: 12,
+    borderWidth: 1.5,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+  },
+  channelOn: { borderColor: '#DBD4FC', backgroundColor: tokens.colorAccentTint },
+  delivery: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 7 },
+  title: {
+    minHeight: 38,
+    paddingVertical: 4,
+    paddingHorizontal: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+  },
+  titleStacked: { alignSelf: 'stretch' },
+  titleWritten: { fontWeight: '600' },
+  body: { flexGrow: 1, paddingHorizontal: SIDE, minHeight: 66, paddingTop: 9 },
+  foot: {
+    paddingHorizontal: SIDE,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 24,
+  },
+  tool: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
+});

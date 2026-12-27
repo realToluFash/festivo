@@ -52,7 +52,7 @@ export interface Message {
 }
 
 export type Page = { kind: 'list' | 'compose' | 'waiting' } | { kind: 'message'; id: string };
-export type Sheet = 'to' | 'insert' | 'check' | 'when';
+export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when';
 export type Problem = 'title' | 'message' | 'nobody' | 'choose';
 
 export interface Flow {

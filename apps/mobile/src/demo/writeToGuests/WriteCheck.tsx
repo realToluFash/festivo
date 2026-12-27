@@ -1,0 +1,321 @@
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useShell } from '../../components/settingsShell.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { AtFirstLine, Hairline, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { type BodyHandle, LayerBody, Over, useArrival } from './WriteLayer.tsx';
+import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
+import { useSpeech } from './WriteSpeech.tsx';
+import { type Act, type Flow, checkFor, writtenTo } from './writeFlow.ts';
+import {
+  type CheckRow,
+  checkRows,
+  contextLine,
+  creditWords,
+  explanation,
+  laterDate,
+  laterTime,
+  reasonLine,
+} from './writeLines.ts';
+import { type PageOnly, excludedFrom, namesShown } from './writeRules.ts';
+import { NAMED_FIRST } from './writeSample.ts';
+
+const INK2 = tokens.colorInkSecondary;
+const WORDS_AT = 48;
+/** The check may reach a little higher than the box under it, as its boards do. */
+const HIGHER = -14;
+
+/** What sending does, before it is done: who gets what, what it uses, and what will wait. */
+export function CheckSheet({
+  flow,
+  act,
+  billing,
+  atEnd,
+  covered,
+  sentAt,
+}: {
+  flow: Flow;
+  act: (one: Act) => void;
+  billing: boolean;
+  atEnd: boolean;
+  covered: boolean;
+  sentAt: string;
+}) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const { layout, tell } = useShell();
+  const { bottom } = useSafeAreaInsets();
+  const heading = useArrival(covered);
+  const body = useRef<BodyHandle>(null);
+  const [more, setMore] = useState(false);
+  const phone = layout === 'phone';
+  const { written, scheduled } = flow;
+  const { channels } = written;
+  const check = checkFor(flow);
+  const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
+  const credits = creditWords(t, check, channels);
+  const context = contextLine(t, written, flow.saved);
+  const at = scheduled?.goesAt ?? null;
+  const close = () => act({ do: 'edit' });
+  const change = t(at == null ? 'eventMessages.changeIt' : 'eventMessages.keepScheduled');
+
+  useEffect(() => {
+    if (!flow.refused) return undefined;
+    const wait = setTimeout(() => body.current?.toEnd(), 80);
+
+    return () => clearTimeout(wait);
+  }, [flow.refused]);
+
+  return (
+    <Over
+      form="panel"
+      drop={HIGHER}
+      covered={covered}
+      onClose={close}
+      head={
+        <View style={[styles.side, styles.head]}>
+          <LinkButton
+            label={change}
+            size={17}
+            weight="regular"
+            onPress={close}
+            testID="demo.write.check.change"
+          />
+        </View>
+      }
+      testID="demo.write.check"
+    >
+      <LayerBody
+        handle={body}
+        hugs
+        foot={phone ? bottom + 14 : 24}
+        startsAtEnd={atEnd}
+        onMore={setMore}
+        testID="demo.write.check.body"
+      >
+        <View style={[styles.side, styles.body]}>
+          <Words
+            size={13}
+            line={1.35}
+            weight="semibold"
+            ink={INK2}
+            accessible
+            accessibilityLabel={context.said}
+          >
+            {context.shown}
+          </Words>
+          <Words
+            ref={heading}
+            size={20}
+            line={1.25}
+            weight="bold"
+            tracking={-0.02}
+            accessible
+            accessibilityRole="header"
+            style={styles.heading}
+          >
+            {t('writing.cannotUndo', { count: check.people })}
+          </Words>
+          <Words size={15} line={1.45} ink={INK2} accessible style={styles.explains}>
+            {at == null
+              ? explanation(speech, channels, check)
+              : t('eventMessages.goesNowInstead', {
+                  date: laterDate(speech, at),
+                  time: laterTime(speech, at),
+                })}
+          </Words>
+          {rows.length > 0 && (
+            <Card style={styles.card}>
+              {rows.map((row) => (
+                <Row
+                  key={row.mark}
+                  row={row}
+                  names={row.mark === 'page' ? check.plan.pageOnly : []}
+                />
+              ))}
+              <Words
+                size={17}
+                line={1.3}
+                weight="bold"
+                tracking={-0.01}
+                figures
+                accessible
+                style={styles.total}
+              >
+                {t('writing.total', { count: check.people })}
+              </Words>
+            </Card>
+          )}
+          {(credits.credits != null || credits.email != null) && (
+            <View style={styles.helps}>
+              {credits.credits != null && <HelpLine glyph="coin" words={credits.credits} />}
+              {credits.email != null && <HelpLine glyph="email" words={credits.email} />}
+            </View>
+          )}
+          {credits.waits != null && (
+            <>
+              <View style={styles.waits}>
+                <Notice kind="heed" words={credits.waits} testID="demo.write.check.waits" />
+              </View>
+              {(check.without != null || !billing) && (
+                <View style={styles.instead}>
+                  {check.without != null && (
+                    <WideButton
+                      label={t(`eventMessages.${check.without.key}`)}
+                      kind="tint"
+                      hugs
+                      onPress={() =>
+                        act({ do: 'confirm', at: sentAt, without: check.without?.without ?? null })
+                      }
+                      testID="demo.write.check.without"
+                    />
+                  )}
+                  {!billing && (
+                    <WideButton
+                      label={t('eventMessages.askOwner')}
+                      kind="tint"
+                      hugs
+                      onPress={() => tell(t('eventMessages.ownersSent', { count: 1 }))}
+                      testID="demo.write.check.ask"
+                    />
+                  )}
+                </View>
+              )}
+              {billing && (
+                <View style={styles.billing}>
+                  <HelpLine glyph="info" words={t('eventMessages.creditsNotInApp')} />
+                </View>
+              )}
+            </>
+          )}
+          <View style={styles.actions}>
+            <WideButton
+              label={t('writing.sendTo', { count: check.people })}
+              kind="main"
+              tall
+              onPress={() => act({ do: 'confirm', at: sentAt, without: null })}
+              testID="demo.write.check.send"
+            />
+            {at == null && (
+              <WideButton
+                label={t('eventMessages.later')}
+                kind="tint"
+                onPress={() => act({ do: 'sheet', sheet: 'when' })}
+                testID="demo.write.check.later"
+              />
+            )}
+          </View>
+          {flow.refused && (
+            <View style={styles.refused}>
+              <Notice
+                kind="fail"
+                words={t('eventMessages.sendOffline')}
+                testID="demo.write.check.refused"
+              />
+            </View>
+          )}
+        </View>
+      </LayerBody>
+      {more && <View style={styles.fade} pointerEvents="none" />}
+    </Over>
+  );
+}
+
+function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
+  const { t } = useSpeech();
+  const mark = useMarkSize(19);
+  const [all, setAll] = useState(false);
+  const shown = namesShown(names, all, NAMED_FIRST);
+
+  return (
+    <>
+      <View style={styles.row}>
+        <AtFirstLine on words={17} line={1.3} mark={mark}>
+          <MessageMark name={row.mark} size={mark} />
+        </AtFirstLine>
+        <View style={styles.grow}>
+          <Words size={17} line={1.3} figures accessible accessibilityLabel={row.said}>
+            {`${row.words} · `}
+            <Words size={17} line={1.3} weight="bold" figures>
+              {row.count}
+            </Words>
+          </Words>
+          {row.under != null && (
+            <Words size={13} line={1.4} ink={INK2} figures accessible>
+              {row.under}
+            </Words>
+          )}
+          {shown.map((one) => {
+            const line = reasonLine(t, one);
+
+            return (
+              <Words
+                key={one.person.id}
+                size={13}
+                line={1.45}
+                ink={INK2}
+                accessible
+                accessibilityLabel={line.said}
+              >
+                {line.shown}
+              </Words>
+            );
+          })}
+          {shown.length < names.length && (
+            <LinkButton
+              label={t('eventMessages.seeAll', { count: names.length })}
+              onPress={() => setAll(true)}
+              style={styles.seeAll}
+              testID="demo.write.check.seeAll"
+            />
+          )}
+        </View>
+      </View>
+      <Hairline inset={WORDS_AT} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  side: { paddingHorizontal: 20 },
+  head: { minHeight: 55, paddingTop: 3, justifyContent: 'center' },
+  body: { paddingTop: 6 },
+  heading: { marginTop: 3 },
+  explains: { marginTop: 10 },
+  card: { marginTop: 11, paddingRight: 16 },
+  row: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingVertical: 11,
+    paddingLeft: 16,
+  },
+  seeAll: { minHeight: 40, marginTop: 2 },
+  total: { paddingVertical: 14, paddingLeft: WORDS_AT },
+  helps: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 18,
+    rowGap: 4,
+    marginTop: 11,
+    paddingHorizontal: 4,
+  },
+  waits: { marginTop: 11 },
+  instead: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 11 },
+  billing: { marginTop: 10, paddingHorizontal: 4 },
+  actions: { gap: 11, marginTop: 13 },
+  refused: { marginTop: 12 },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 44,
+    backgroundImage: LOOK.foot,
+  },
+});
