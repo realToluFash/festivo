@@ -1,4 +1,4 @@
-import { formatPhone, phoneE164, readable } from '@soirely/domain';
+import { formatPhone, phoneE164, readable, startTicks } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { countsOf, stateOf, totalsOf } from '../guestList/guestListRules.ts';
@@ -59,6 +59,13 @@ describe('the sample', () => {
       'notYetInvited',
       'maybe',
     ]);
+  });
+
+  it('starts Record a reply with a held companion ticked, as nobody has said they will not come', () => {
+    const emeka = detailsOf(guest(EMEKA));
+
+    expect(emeka.companions.map((one) => one.state)).toEqual(['held']);
+    expect([...startTicks(emeka)]).toEqual(emeka.companions.map((one) => one.id));
   });
 
   it('gives a change on the page to the list', () => {

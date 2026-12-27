@@ -135,7 +135,8 @@ function companionsOf(guest: Listed): Companion[] {
     id: one.id,
     fullName: one.name,
     state,
-    coming: standing === 'coming',
+    // As the API sends it: true until the guest says otherwise, so Record a reply starts with them ticked.
+    coming: true,
     namedByGuest: false,
     needs: needsOf(one.allergies, []),
   }));
