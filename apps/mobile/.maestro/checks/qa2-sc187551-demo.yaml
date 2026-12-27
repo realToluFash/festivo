@@ -1,0 +1,11 @@
+# sc-187551 (qa2): the app demo's reminder reply-source states, for side-by-side. Vars: METRO_URL, LAYOUT, STATE_SUFFIX (empty or Es).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=replyFromReminderButton${STATE_SUFFIX}
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestDetails-${LAYOUT}-replyFromReminderButton${STATE_SUFFIX}-demo
+- openLink: ${METRO_URL}/--/demo/guests?state=replyFromReminderLink${STATE_SUFFIX}
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestDetails-${LAYOUT}-replyFromReminderLink${STATE_SUFFIX}-demo

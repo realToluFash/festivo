@@ -1,0 +1,30 @@
+# sc-188919 (qa4): the demo's Settings > Members > Priya (reach=on), in ORIENT, beside qa3-sc188919-member-band. Remove fully in view, Soirely silent, Remove's check fails and the Ask opens with the band; Keep with the band up; Soirely answers, the band clears. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/settings/members?state=priya&reach=on
+- extendedWaitUntil: { visible: { id: 'demo.reach' }, timeout: 60000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible:
+    { element: { id: 'members.remove' }, direction: DOWN, centerElement: true, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.remove' }
+- takeScreenshot: a-demo-member-before
+- tapOn: { id: 'demo.reach.soirely' }
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- takeScreenshot: c2-demo-member-ask
+- tapOn: { id: 'members.remove.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-demo-member-band-noask
+- tapOn: { id: 'demo.reach.soirely' }
+- runFlow:
+    when: { visible: { id: 'offline.retry' } }
+    commands:
+      - tapOn: { id: 'offline.retry', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: e-demo-member-cleared

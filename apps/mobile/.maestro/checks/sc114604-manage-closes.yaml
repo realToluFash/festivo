@@ -1,0 +1,40 @@
+# sc-114604: as service.manage with nobody leading the floor on ${EV}: Table 1's moments carry Done and Decline; one declined with its reason, one marked Done, both in Closed at this table with who and when.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../scripts/sc114604-prep.js, env: { LEAD: none } }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: manage-top
+- scrollUntilVisible:
+    { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: manage-moments
+- assertVisible:
+    { id: 'floor\.request\.done\..*', below: { text: 'Toast for the couple' }, index: 0 }
+- tapOn: { id: 'floor\.request\.decline\..*', below: { text: 'Toast for the couple' }, index: 0 }
+- extendedWaitUntil: { visible: { id: 'floor\.request\.reason\..*' }, timeout: 10000 }
+- tapOn: { id: 'floor\.request\.reason\..*' }
+- inputText: The couple asked to skip toasts
+- assertVisible: { id: floor.requests }
+- takeScreenshot: manage-declining
+- tapOn: { id: 'floor\.request\.declineSend\..*' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible:
+    { element: { text: 'Birthday song' }, direction: UP, timeout: 15000, centerElement: true }
+- tapOn: { id: 'floor\.request\.done\..*', below: { text: 'Birthday song' }, index: 0 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible:
+    {
+      element: { text: '.*The couple asked to skip toasts.*' },
+      timeout: 15000,
+      centerElement: true,
+    }
+- assertVisible: { text: '.*The couple asked to skip toasts.*' }
+- takeScreenshot: manage-closed

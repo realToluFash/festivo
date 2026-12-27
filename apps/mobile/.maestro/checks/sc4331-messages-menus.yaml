@@ -1,0 +1,24 @@
+# sc-4331: the six Messages demo menus (To, Filter, Insert, Stop, the bell, Preview as) open under their trigger (#3490).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=to
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: to-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=filterMenu
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: filterMenu-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=insert
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: insert-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=stopAction
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: stopAction-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=bell
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: bell-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=previewAs
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 9000, optional: true }
+- takeScreenshot: previewAs-demo

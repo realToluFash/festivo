@@ -1,0 +1,38 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: ../sc3969-optout-pair.yaml
+    env:
+      STATE: optOutEmail
+      NAME: Kemi
+      GUEST_ID: ${G_EMAIL}
+      LAST_LINE: 'Only the guest can change this.'
+- runFlow:
+    file: ../sc3969-optout-pair.yaml
+    env:
+      STATE: optOutTexts
+      NAME: Tunde
+      GUEST_ID: ${G_TEXTS}
+      LAST_LINE: 'Only the guest can change this.'
+- runFlow:
+    file: ../sc3969-optout-pair.yaml
+    env:
+      STATE: optOutTextsWhatsApp
+      NAME: Sade
+      GUEST_ID: ${G_TEXTSWA}
+      LAST_LINE: 'Unsubscribed from WhatsApp on.*'
+- runFlow:
+    file: ../sc3969-optout-pair.yaml
+    env:
+      STATE: optOutAll
+      NAME: Emeka
+      GUEST_ID: ${G_ALL}
+      LAST_LINE: 'Unsubscribed from WhatsApp on.*'
+- runFlow:
+    file: ../sc3969-optout-pair.yaml
+    env:
+      STATE: optOutNoMobile
+      NAME: Ngozi
+      GUEST_ID: ${G_NOMOBILE}
+      LAST_LINE: 'Only the guest can change this.'

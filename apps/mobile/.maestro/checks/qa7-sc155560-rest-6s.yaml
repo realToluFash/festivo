@@ -1,0 +1,11 @@
+# sc-155560 regression (sc-123666): Hoxton typed on the iPhone SE; does the rest bring the suggestions into view without a swipe, within 6 s? Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc155560/at-rest.yaml
+- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.address' }
+- takeScreenshot: at-6s
+- swipe: { from: { id: 'eventForm.venue.address' }, direction: UP, duration: 2500 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.address' }
+- takeScreenshot: after-box-swipe

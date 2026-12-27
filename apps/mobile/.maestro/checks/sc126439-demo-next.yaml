@@ -1,0 +1,22 @@
+# sc-126439: the Design demo's Next at ${Q}: the next tray, then Start the tray and its Undo band. Vars: METRO_URL, Q (such as size=ax5&lang=fr).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/next-tray?state=nextTray&${Q}
+- extendedWaitUntil: { visible: { id: 'nextTray.back' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'nextTray.start' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'nextTray.start' }
+- takeScreenshot: a-fresh
+- tapOn: { id: 'nextTray.start' }
+- extendedWaitUntil: { visible: { id: 'nextTray.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'nextTray.undo' }
+- takeScreenshot: b-undo

@@ -1,0 +1,6 @@
+# sc-145612: hide the on-screen keys with the iPad's keyboard key at the bottom right. Vars: SHOT.
+appId: host.exp.Exponent
+---
+- tapOn: { point: '97%,97%' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}

@@ -1,0 +1,47 @@
+# sc-100169: the app demo's /demo/limit-reached at every state the story compares against, at ${ORIENT}, one screenshot each. Needs ${METRO_URL}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveManage
+- waitForAnimationToEnd: { timeout: 8000 }
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveManage
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveOther
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveOther
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveSending
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveSending
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveSentOne
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveSentOne
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveSentSeveral
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveSentSeveral
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveNotSent
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveNotSent
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestManage
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestOther
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestOther
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=accept
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: accept
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=acceptSent
+- extendedWaitUntil: { visible: '(Your plan allows|Every team seat).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: acceptSent

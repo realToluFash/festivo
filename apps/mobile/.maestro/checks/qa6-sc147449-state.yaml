@@ -1,0 +1,30 @@
+# sc-147449: Seating, then its assistant opened with the conversation empty, a screenshot of each, for a state set up beforehand (Nobody to seat, Auto-seat by group has a proposal, Explains only). Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${SHOT}-seating
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-assistant
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-assistant-2
+- tapOn:
+    id: assistant.close

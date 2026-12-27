@@ -1,0 +1,24 @@
+# A fresh launch with Calendar's subscribe sheet left open (sc-102662). Needs ${EMAIL} and ${PASSWORD}.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 90000
+- openLink: soirely://calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.open'
+    timeout: 60000
+- tapOn:
+    id: 'calendarFeed.open'
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.copy'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: feed-open

@@ -1,0 +1,27 @@
+# sc-125896: the opened conversation on an iPad, portrait: avatar first in the header, messages at the pane's foot.
+# ${EV} event, ${MID} the message to open, ${OPENED_TEXT} text its conversation shows.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MID}'
+- extendedWaitUntil:
+    visible:
+      text: '${OPENED_TEXT}'
+      index: 1
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduled
+- extendedWaitUntil:
+    visible:
+      text: '.*where to find us.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo

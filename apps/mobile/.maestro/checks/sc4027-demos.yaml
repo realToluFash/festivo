@@ -1,0 +1,38 @@
+# sc-4027: the Design demo's Seating at several states, on the phone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=seat
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating|Table.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: seat
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=picked
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating|Table.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: picked
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=seated
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating|Table.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: seated
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=tableGuests
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating|Table.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: tableGuests
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=chair
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating|Table.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: chair

@@ -1,0 +1,94 @@
+# sc-116575: signed in, a door code's Join as, then Sign out; with the keys up, Next from Your name to Mobile number, then 7700900123 typed a digit at a time. Pass CODE. Screenshots: signedout-name, number, d1..d10, after2s, after5s, scrolled-down. Signs the session out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'redeem.joinAs.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: signedout-name
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: number
+- inputText: '7'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d1
+- inputText: '7'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d2
+- inputText: '0'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d3
+- inputText: '0'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d4
+- inputText: '9'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d5
+- inputText: '0'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d6
+- inputText: '0'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d7
+- inputText: '1'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d8
+- inputText: '2'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d9
+- inputText: '3'
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: d10
+- extendedWaitUntil:
+    visible:
+      id: 'sc116575.never'
+    timeout: 2000
+    optional: true
+- takeScreenshot: after2s
+- extendedWaitUntil:
+    visible:
+      id: 'sc116575.never'
+    timeout: 3000
+    optional: true
+- takeScreenshot: after5s
+- swipe:
+    start: 50%, 20%
+    end: 50%, 55%
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: scrolled-down
+- swipe:
+    start: 50%, 20%
+    end: 50%, 55%
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'redeem.event.number'
+- takeScreenshot: scrolled-down-more

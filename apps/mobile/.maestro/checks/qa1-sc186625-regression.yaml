@@ -1,0 +1,133 @@
+# sc-186625 (qa1): regression; Close takes the Cancelled banner down, and after a second Cancel, Send takes it down. iPhone, New message with SUBJ, Send with KEYS (up or down), Go, Cancel; Close removes the banner and keeps the subject; Send, Go, Cancel again, then Send removes it. EV is a live event; SUBJ the subject; PROXY the stack's proxy; LAYOUT names screenshots.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- eraseText: 120
+- inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: The gate code is 1904.
+- hideKeyboard:
+    optional: true
+- runFlow:
+    when:
+      true: ${KEYS == 'down'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /keys?to=off
+      - waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - tapOn:
+          point: 50%,22%
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - tapOn:
+          point: 50%,22%
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    direction: DOWN
+    timeout: 10000
+    centerElement: false
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [0-9]….*'
+    timeout: 40000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- takeScreenshot: reg-banner-up-${LAYOUT}
+- tapOn: '{{t:toast.close}}'
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 3000
+- assertVisible:
+    id: messages.subject
+    text: '${SUBJ}.*'
+- takeScreenshot: reg-closed-${LAYOUT}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- takeScreenshot: reg-send-took-it-down-${LAYOUT}

@@ -1,0 +1,51 @@
+# sc-176552 (qa2): New's countdown shows its subject as the title, the To line under it and, on a tablet, its row in the list from the first frame. Requests go through scripts/qa-slow-proxy.mjs on ${PROXY} (`--method '*' --path '.*'`); DELAY ms is set on every request from Send (0 for none). EV is a live event with guests; SUBJ is the Subject (empty for none); BODY the Message. Stops on the check sheet with the delay set; the press and the frames are taken outside Maestro (adb), as its tap waits for the countdown to settle. ORIENT is PORTRAIT or LANDSCAPE_LEFT. Screenshots named for ${LAYOUT} and ${CASE}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${SUBJ != ''}
+    commands:
+      - tapOn:
+          id: messages.subject
+      - inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- inputText: ${BODY}
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: ${CASE}-${LAYOUT}-check

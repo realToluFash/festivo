@@ -1,0 +1,10 @@
+# sc-183315: the app demo's tellMixedOne state.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tellMixedOne
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.send'
+    timeout: 20000
+- takeScreenshot: demo-tellMixedOne

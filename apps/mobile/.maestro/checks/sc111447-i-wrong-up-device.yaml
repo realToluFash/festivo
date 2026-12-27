@@ -1,0 +1,13 @@
+# sc-111447 retest (iPhone): sc111447-i-wrong-up.yaml, then a simulator picture of the screen with its keyboard, and another 3 s later.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447-i-wrong-up.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=now
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=later

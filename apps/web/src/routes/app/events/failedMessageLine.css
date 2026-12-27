@@ -1,0 +1,30 @@
+.mg-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spaceHair);
+}
+
+.mg-failed p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  max-width: min(86%, 500px);
+  color: var(--colorBroken);
+  font: 500 14px/1.45 var(--fontFamily);
+  text-align: right;
+}
+
+.mg-failed svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.mg-failed .desk-text[data-off] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.mg-failed .desk-text[data-off]:hover {
+  text-decoration: none;
+}

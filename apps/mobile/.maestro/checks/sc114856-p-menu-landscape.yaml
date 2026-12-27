@@ -1,0 +1,39 @@
+# sc-114856 (iPad landscape): the audit log's Type menu, top and foot, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.messages'
+- takeScreenshot: menu-top
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          from:
+            id: 'audit.menu.type.messages'
+          direction: UP
+          duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.audit_log'
+- assertVisible:
+    id: 'audit.menu.type.service'
+    optional: true
+- takeScreenshot: menu-foot
+- tapOn:
+    id: 'audit.menu.type.audit_log'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 15000
+- takeScreenshot: picked-audit-log

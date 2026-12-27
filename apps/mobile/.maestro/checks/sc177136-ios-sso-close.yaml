@@ -1,0 +1,5 @@
+# sc-177136 on iOS: on the provider's sign-in sheet, closes it with its ✕ (top left) without signing in.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: 9%,12%

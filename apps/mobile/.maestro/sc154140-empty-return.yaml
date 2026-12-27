@@ -1,0 +1,13 @@
+# sc-154140: on a fresh door code's event step in ${ORIENT}, keys up on an empty Your name, press Return to Mobile number. Needs ORIENT, CODE and METRO_URL. Screenshots: empty-name, empty-return-number.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil: { visible: { id: 'redeem.name.field' }, timeout: 30000 }
+- tapOn: { id: 'redeem.name.field' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: empty-name
+- pressKey: Enter
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: empty-return-number
+- setOrientation: PORTRAIT

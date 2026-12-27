@@ -1,0 +1,6 @@
+# sc-31228 (qa7): sc31228-demo-not-open with the iPad on its side (landscape), for the docked Book a consultation panel. Takes the same values as sc31228-demo-not-open.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: sc31228-demo-not-open.yaml

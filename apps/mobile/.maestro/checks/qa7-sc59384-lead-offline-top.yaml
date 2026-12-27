@@ -1,0 +1,29 @@
+# sc-59384: the floor lead on ${EVENT_ID} (Chicken run out) with the API and hub taken away: the alert's Choose is refused on the device, and the line is read at the top of Service. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- tapOn: { id: 'going.choose.*', waitToSettleTimeoutMs: 3000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.choose.*' }, timeout: 15000 }
+- assertNotVisible: { id: 'runOut.panel' }
+- takeScreenshot: going-${L}-runOutOffline-choose-product
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 5000 }
+- takeScreenshot: going-${L}-runOutOffline-header-product

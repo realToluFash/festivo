@@ -1,0 +1,75 @@
+# sc-177001 (qa3): New message's check on a phone; the To band is one line, follows the channel ticks, does nothing on a tap, and Change it brings the chip row back. EV is a live event with guests that have email and mobile.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: 'Doors open'
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.to
+- takeScreenshot: new-check-product
+- tapOn:
+    id: messages.check.to
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check
+- takeScreenshot: new-line-tapped-product
+- runFlow:
+    when:
+      visible:
+        id: messages.check.sms
+    commands:
+      - tapOn:
+          id: messages.check.sms
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.check.to
+      - takeScreenshot: new-sms-on-product
+- runFlow:
+    when:
+      visible:
+        id: messages.check.whatsapp
+    commands:
+      - tapOn:
+          id: messages.check.whatsapp
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.check.to
+      - takeScreenshot: new-three-on-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: new-check-foot-product
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.to
+- assertVisible:
+    id: messages.to
+- takeScreenshot: new-changed-product
