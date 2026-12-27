@@ -7,7 +7,7 @@ import {
   shownProblem,
   typedProblem,
 } from '@soirely/domain';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -20,7 +20,7 @@ import { useArrival } from '../layerHooks.ts';
 import { Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { FormPage } from './AddingGuestsFormPage.tsx';
-import { DockedSheet, SmallSheet } from './AddingGuestsLayer.tsx';
+import { type BodyHandle, DockedSheet, SmallSheet } from './AddingGuestsLayer.tsx';
 import { Card, ErrorLine } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import type { Say } from './addingGuestsWords.ts';
@@ -40,12 +40,18 @@ export function GroupPicks({ form }: { form: GuestForm }) {
   const [typed, setTyped] = useState('');
   const [returned, setReturned] = useState<PickProblem | null>(null);
   const box = useRef<ViewInstance>(null);
-  const watch = useFocusedFieldWatch(box);
+  const block = useRef<ViewInstance>(null);
+  const body = useRef<BodyHandle>(null);
   const stacked = useStacked();
+  const watch = useFocusedFieldWatch(stacked ? box : block);
   const options = groupOptions<CountedGroup>(groups, typed);
   const create = typedProblem(groups, typed) == null ? options.create : null;
   const problem = shownProblem(groups, typed, returned);
+  const wrong = problem != null;
   const lead = draft.fullName.trim();
+  useEffect(() => {
+    if (stacked && wrong) body.current?.land([block.current], block.current);
+  }, [stacked, wrong]);
   const pick = (group: string | null) => {
     form.pressed({ group });
     form.close();
@@ -62,6 +68,7 @@ export function GroupPicks({ form }: { form: GuestForm }) {
         title={t('guestGroups.group')}
         titleRef={title}
         onCancel={form.close}
+        handle={body}
         foot={tokens.space5xl}
         docked
         testID="demo.addingGuests.group"
@@ -80,11 +87,11 @@ export function GroupPicks({ form }: { form: GuestForm }) {
               {t('guestGroups.chooseOrType')}
             </Wording>
           )}
-          <View ref={stacked ? null : box} {...(stacked ? {} : watch)} style={styles.typed}>
-            <View ref={stacked ? box : null} {...(stacked ? watch : {})}>
+          <View ref={block} {...(stacked ? {} : watch)} style={styles.typed}>
+            <View ref={box} {...(stacked ? watch : {})}>
               <TextField
                 value={typed}
-                wrong={problem != null}
+                wrong={wrong}
                 onChangeText={(words) => {
                   setTyped(words);
                   setReturned(null);
