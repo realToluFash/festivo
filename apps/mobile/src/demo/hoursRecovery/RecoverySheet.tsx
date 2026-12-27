@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   type GestureResponderEvent,
@@ -7,7 +7,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -16,22 +15,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
-import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
-import {
-  OwnWindowOrigin,
-  SETTLED_MS,
-  ScreenScroll,
-  useBodyScreenScroll,
-  useFocusOnAnswer,
-} from '../../components/Screen.tsx';
-import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import {
-  SilentWindowName,
-  useFocusBack,
-  useUnnamedWindow,
-  useWindowTurn,
-} from '../../components/Sheet.tsx';
+import { OwnWindowOrigin, ScreenScroll } from '../../components/Screen.tsx';
+import { SilentWindowName, useFocusBack, useWindowTurn } from '../../components/Sheet.tsx';
 import type { Layer } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import {
@@ -50,6 +36,7 @@ import { useOpenSheet } from '../../openSheets.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useModalOpen } from '../../updateRequired.ts';
+import { useTitleTakesFocus, useWindowBody } from '../windowOfItsOwn.ts';
 import { RecoveryAsk, type RecoveryAskProps } from './RecoveryAsk.tsx';
 import { type BarVerb, RecoveryBar } from './RecoveryBar.tsx';
 import { LOOK } from './recoveryLook.ts';
@@ -101,11 +88,18 @@ export function RecoverySheet({
   if (!shown && onScreen) setOnScreen(false);
   useOpenSheet(open, onCancel, waits);
   useFocusBack(open, opener);
-  const { heading, read, hidden } = useTitleTakesFocus(title, onScreen, covered, reduced);
+  const heading = useRef<TextHandle>(null);
+  const { read, hidden } = useTitleTakesFocus({
+    title,
+    heading,
+    onScreen,
+    covered,
+    arriving: reduced ? 0 : tokens.motionSlow,
+  });
 
   const [height, setHeight] = useState(0);
   const drag = useHeaderDrag({ shift, height, held: waits, onClose: onCancel });
-  const { origin, body } = useBody(toTop, reduced);
+  const { origin, body, scroll } = useWindowBody(toTop, reduced);
   const foot = layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom });
 
   return (
@@ -183,7 +177,7 @@ export function RecoverySheet({
                 />
               </View>
               <ScrollView
-                {...body.handlers}
+                {...body}
                 style={docks ? styles.fill : styles.body}
                 contentContainerStyle={[
                   styles.inside,
@@ -192,7 +186,7 @@ export function RecoverySheet({
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
-                <ScreenScroll.Provider value={body.scroll}>{children}</ScreenScroll.Provider>
+                <ScreenScroll.Provider value={scroll}>{children}</ScreenScroll.Provider>
               </ScrollView>
             </Animated.View>
           </View>
@@ -311,73 +305,6 @@ function useHeaderDrag(now: DragNow) {
   useEffect(() => drag.follow(now));
 
   return drag.handlers;
-}
-
-/** The title takes screen reader focus once the window is up, unless a question already covers the sheet (sc-11032). */
-function useTitleTakesFocus(title: string, onScreen: boolean, covered: boolean, reduced: boolean) {
-  const heading = useRef<TextHandle>(null);
-  const asked = useRef(covered);
-  const android = Platform.OS === 'android';
-  const hidden = useUnnamedWindow(android, onScreen, title, reduced ? 0 : tokens.motionSlow);
-
-  useEffect(() => {
-    asked.current = covered;
-  });
-
-  const target = useMemo<RefObject<ScreenReaderTarget | null>>(
-    () => ({
-      get current() {
-        return asked.current ? null : heading.current;
-      },
-    }),
-    [],
-  );
-  const { shown } = useFocusOnAnswer(
-    onScreen && !hidden ? title : undefined,
-    target,
-    android ? 0 : SETTLED_MS,
-  );
-
-  return { heading, read: shown, hidden };
-}
-
-function useBody(toTop: number, reduced: boolean) {
-  const ref = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const origin = useRef(0);
-  const scroll = useBodyScreenScroll(ref, offset, origin);
-  const field = useFocusedFieldInSight(ref, offset, origin, scroll.answeringNow);
-  const { hold } = field;
-  const wentTo = useRef(toTop);
-  const [handlers] = useState(() => ({
-    ref,
-    scrollEventThrottle: 16,
-    onLayout: () => {
-      field.resized();
-      scroll.resized.forEach((follow) => follow());
-    },
-    onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
-      offset.current = event.nativeEvent.contentOffset.y;
-      field.scrolled();
-      scroll.scrolled.forEach((landed) => landed(offset.current));
-    },
-    onTouchStart: () => field.touched(true),
-    onTouchEnd: () => field.touched(false),
-    onTouchCancel: () => field.touched(false),
-    onScrollBeginDrag: () => field.dragged(true),
-    onScrollEndDrag: () => field.dragged(false),
-    onMomentumScrollBegin: () => field.glided(true),
-    onMomentumScrollEnd: () => field.glided(false),
-  }));
-
-  useEffect(() => {
-    if (toTop === wentTo.current) return;
-    wentTo.current = toTop;
-    hold();
-    ref.current?.scrollTo({ y: 0, animated: !reduced });
-  }, [toTop, reduced, hold]);
-
-  return { origin, body: { handlers, scroll } };
 }
 
 const styles = StyleSheet.create({

@@ -299,10 +299,12 @@ function doorOf(inside: InsideEvent | null | undefined): string | null {
 }
 
 function openDoor(eventId: string, cameFrom: string | undefined): void {
-  router.push({
-    pathname: '/events/[id]/check-in',
-    params: { id: eventId, [CAME_FROM]: cameFrom },
-  });
+  leaveThen(() =>
+    router.push({
+      pathname: '/events/[id]/check-in',
+      params: { id: eventId, [CAME_FROM]: cameFrom },
+    }),
+  );
 }
 
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
@@ -997,12 +999,12 @@ export function AppFrame({
                   email={email}
                   managed={managedRefusal(waiting, () => {
                     closeSwitcher();
-                    setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                    setTimeout(() => leaveThen(() => router.push('/settings/account')), SETTLED_MS);
                   })}
                   events={switcherOutside(signedIn, now)}
                   onEvent={(eventId) => {
                     closeSwitcher();
-                    router.push(chosenHref(eventId));
+                    leaveThen(() => router.push(chosenHref(eventId)));
                   }}
                   onClose={closeSwitcher}
                   onPick={(id) => {
@@ -2037,7 +2039,7 @@ function OutsideYou({
                 opens
                 onPress={() => {
                   onLeave();
-                  router.navigate(SECTION_HREF.account);
+                  leaveThen(() => router.navigate(SECTION_HREF.account));
                 }}
                 testID={`${idPrefix}.account`}
               />
@@ -2271,9 +2273,11 @@ function FrameSidebar({
       creates: organisation != null && roleHolds(organisation, 'events.create'),
       search: searchOffered({ organisation, pausedIn }) && !inEvent,
       open: (opens) => {
-        if (opens.to === 'account') router.navigate(SECTION_HREF.account);
-        if (opens.to === 'event') router.push(`/events/${opens.id}`);
-        if (opens.to === 'search') router.push(SEARCH_HREF);
+        leaveThen(() => {
+          if (opens.to === 'account') router.navigate(SECTION_HREF.account);
+          if (opens.to === 'event') router.push(`/events/${opens.id}`);
+          if (opens.to === 'search') router.push(SEARCH_HREF);
+        });
       },
       useOrgOpener: useFrameOrgOpener,
     }),

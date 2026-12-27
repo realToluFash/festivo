@@ -2787,6 +2787,7 @@
     "languageNotSetLine": "Sin definir · el idioma del navegador o, si Soirely no lo ofrece, el de la organización: {{language}}",
     "languageChose": "Idioma elegido en su propia página: {{language}}. Esa elección prevalece.",
     "duplicateLine": "Dos invitados pueden tener el mismo nombre. Guarde los dos o cambie este nombre.",
+    "viewGuest": "Ver ficha",
     "contactMatch": "Estos datos ya figuran en la lista de invitados",
     "backToEditing": "Volver a editar",
     "saveAnyway": "Guardar de todos modos",

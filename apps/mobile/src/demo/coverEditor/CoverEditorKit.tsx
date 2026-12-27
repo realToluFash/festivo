@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, type RefObject, useRef } from 'react';
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   type TextInputInstance,
@@ -13,6 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { SETTLED_MS } from '../../components/intoView.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
@@ -174,6 +176,39 @@ export function PillButton({
       </Words>
     </Pressable>
   );
+}
+
+export interface Sizes {
+  box: number;
+  content: number;
+}
+
+/** A column taller than its room shows its scroll bar for a moment as it opens, and each time it grows. */
+export function useBarFlash(
+  scroll: RefObject<ScrollViewInstance | null> | undefined,
+  sizesRef: RefObject<Sizes>,
+) {
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = useCallback(() => {
+    clearTimeout(waiting.current);
+    if (scroll == null) return;
+    waiting.current = setTimeout(() => {
+      const { box, content } = sizesRef.current;
+      if (content > box) scroll.current?.flashScrollIndicators();
+    }, SETTLED_MS);
+  }, [scroll, sizesRef]);
+  const measured = useCallback(
+    (part: Partial<Sizes>) => {
+      const before = sizesRef.current;
+      sizesRef.current = { ...before, ...part };
+      if (sizesRef.current.content > before.content) flash();
+    },
+    [flash, sizesRef],
+  );
+
+  useEffect(() => () => clearTimeout(waiting.current), []);
+
+  return { flash, measured };
 }
 
 const NOTICE = {

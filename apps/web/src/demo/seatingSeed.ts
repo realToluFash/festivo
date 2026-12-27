@@ -151,6 +151,9 @@ import {
   tooBig,
   withMoved,
 } from './selection.ts';
+import type { GuestsBeyond, SeatMove } from './seatListPlan.ts';
+import { listSeedOf } from './seatListSample.ts';
+import { isListSeatingState } from './seatListStates.ts';
 
 const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
 /** Four colleagues on Table 3, beside the five on Table 4 at a desk, and four on Table 6, below it, so full cards meet side by side and row above row (sc-138508). */
@@ -222,6 +225,8 @@ export interface Bar {
   at?: 'floor';
   /** sc-5029: this Undo is the room history's latest step, not a seating's own one-step Undo. */
   room?: true;
+  /** sc-214481: the whole list's result or its Undo, focused as Seating opens; many names scroll inside it. */
+  list?: true;
 }
 
 export interface FieldSeed {
@@ -313,6 +318,8 @@ export interface Ui {
     stale?: boolean;
     auto?: AutoSeat;
     assist?: SeatAssist | null | undefined;
+    /** sc-214481: everyone one list seated, so Undo puts back whoever it can. */
+    list?: readonly SeatMove[] | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -343,6 +350,8 @@ export interface Ui {
   auto: AutoSeat;
   /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
   assist?: SeatAssist | null | undefined;
+  /** sc-214481: guests a pasted list can name whom neither the plan nor Without a seat shows. */
+  beyond?: GuestsBeyond | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
@@ -589,6 +598,7 @@ export function seedOf(state: SeatingState | null): Ui {
   const at = (s: number, cx: number, cy: number) => ({ s, cx, cy });
 
   if (isAutoState(state)) return autoSeedOf(ui, state);
+  if (isListSeatingState(state)) return listSeedOf(state);
   if (isNoteState(state)) return notesSeedOf(ui, state);
   if (isFeatureState(state)) return featureSeedOf(ui, state);
   if (isLayoutState(state)) return layoutSeedOf(ui, state);
