@@ -5,10 +5,12 @@ import {
   type LayoutChangeEvent,
   View,
   type ViewProps,
+  useWindowDimensions,
 } from 'react-native';
 
 import type { Placing } from './GuestListPhone.tsx';
 import { type Laid, rowAtLine } from './guestListRules.ts';
+import { standsOf } from './holds.ts';
 
 const TURNS_MS = 400;
 const SETTLES_MS = 160;
@@ -19,18 +21,30 @@ interface CellProps extends ViewProps {
   children?: ReactNode;
 }
 
-/** An iPad turned keeps the guest under the pinned column names there, as the last scroll left them since the rows are measured anew before the turn is known here, while the rows above are measured at the new width, and never once the list is touched. */
+/** An iPad turned keeps the guest under the pinned column names there while the rows above are measured at the new width, and never once the list is touched or the row stands. Another hold still running lets go, and its guest is the one kept. */
 export function useTurnKeepsRow(
   list: RefObject<FlatListInstance | null>,
   placing: Placing,
   y: Animated.Value,
   upright: boolean,
+  startLetsGo: () => number | null,
 ) {
-  const turned = useRef(upright);
+  const { width } = useWindowDimensions();
+  const turned = useRef({ width, upright });
   const held = useRef<number | null>(null);
-  const under = useRef<number | null>(null);
+  const letGo = useRef(startLetsGo);
+  useEffect(() => {
+    letGo.current = startLetsGo;
+  });
   const [drawn] = useState(() => {
     const laid = new Map<number, Laid>();
+    let line = 0;
+    let wide: number | null = null;
+    let turning = false;
+    let under: number | null = null;
+    const look = () => {
+      if (!turning) under = rowAtLine(laid, line);
+    };
 
     function Cell({ index, onLayout, onFocusCapture, children, style }: CellProps) {
       useEffect(
@@ -45,8 +59,12 @@ export function useTurnKeepsRow(
           style={style}
           onFocusCapture={onFocusCapture}
           onLayout={(event: LayoutChangeEvent) => {
-            const { y, height } = event.nativeEvent.layout;
-            laid.set(index, { top: y, tall: height });
+            const { y: top, height, width: across } = event.nativeEvent.layout;
+            laid.set(index, { top, tall: height });
+            // A turn measures the rows anew before it is known here, so their first new width stops the looking.
+            wide ??= across;
+            turning = across !== wide;
+            look();
             onLayout?.(event);
           }}
         >
@@ -55,20 +73,41 @@ export function useTurnKeepsRow(
       );
     }
 
-    return { laid, Cell };
+    return {
+      laid,
+      Cell,
+      scrolledTo: (at: number) => {
+        line = at;
+        look();
+      },
+      /** Whoever was under the names before the turn; the rows are looked at afresh from here. */
+      turned: () => {
+        const was = under;
+        wide = null;
+        turning = false;
+
+        return was;
+      },
+    };
   });
 
   useEffect(() => {
     const heard = y.addListener(({ value }) => {
-      under.current = rowAtLine(drawn.laid, value + placing.room.current);
+      drawn.scrolledTo(value + placing.room.current);
     });
 
     return () => y.removeListener(heard);
   }, [drawn, placing, y]);
   useEffect(() => {
-    if (turned.current === upright) return undefined;
-    turned.current = upright;
-    held.current ??= under.current;
+    const { width: wasWide, upright: wasUpright } = turned.current;
+    if (wasWide === width && wasUpright === upright) return undefined;
+    // The width can change a moment before the layout does. The wait starts again with the layout: a scroll sent while an iPad lays the page out anew can leave the old page on the screen.
+    turned.current = { width, upright };
+    const was = drawn.turned();
+    const starting = letGo.current();
+    held.current = placing.returning.letsGo() ?? starting ?? held.current ?? was;
+    placing.scrolls.rests();
+    const stands = standsOf();
     let wait: ReturnType<typeof setTimeout> | null = null;
     let tries = 0;
     const step = () => {
@@ -80,12 +119,25 @@ export function useTurnKeepsRow(
 
         return;
       }
+      if (placing.scrolls.watches()) {
+        wait = setTimeout(step, SETTLES_MS);
+
+        return;
+      }
       const at = drawn.laid.get(index);
-      if (at == null)
+      if (at == null) {
+        placing.scrolls.asked();
         list.current?.scrollToIndex({ index, animated: false, viewOffset: placing.room.current });
-      else {
+      } else {
         const offset = Math.max(0, at.top - placing.room.current);
-        if (Math.abs(offset - placing.offset.current) >= 1) {
+        const placed = Math.abs(offset - placing.offset.current) < 1;
+        if (stands(placing.offset.current, placing.tall.current, placed)) {
+          held.current = null;
+
+          return;
+        }
+        if (!placed) {
+          placing.scrolls.asked();
           list.current?.scrollToOffset({ offset, animated: false });
         }
       }
@@ -96,7 +148,7 @@ export function useTurnKeepsRow(
     return () => {
       if (wait != null) clearTimeout(wait);
     };
-  }, [drawn, list, placing, upright]);
+  }, [drawn, list, placing, upright, width]);
 
   const onTouched = useCallback(() => {
     held.current = null;

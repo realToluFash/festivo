@@ -17,7 +17,15 @@ describe('an iPad turned on the guest list keeps its place (sc-190518)', () => {
   });
 
   it('measures the table’s rows, so the one under the pinned names is brought back', () => {
-    expect(table).toContain('useTurnKeepsRow(list, placing, y, upright)');
+    expect(table).toMatch(/useTurnKeepsRow\(\s*list,\s*placing,\s*y,\s*upright,/u);
     expect(table).toContain('CellRendererComponent={TurnedCell}');
+  });
+
+  it('ends the holds that were running, so two never pull the table to different rows', () => {
+    const turn = read('useTurnKeepsRow.tsx');
+
+    expect(table).toMatch(/upright,\s*starts\.letsGo,/u);
+    expect(turn).toContain('const starting = letGo.current();');
+    expect(turn).toContain('placing.returning.letsGo() ?? starting ?? held.current ?? was;');
   });
 });

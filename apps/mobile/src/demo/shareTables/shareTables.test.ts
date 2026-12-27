@@ -198,3 +198,10 @@ describe('the states', () => {
     expect(shareStateOf(undefined)).toBeNull();
   });
 });
+
+it('has a checking state that holds, beside each unconfirmed one (sc-213753)', () => {
+  for (const lng of ['', 'Es', 'Pt'] as const) {
+    expect(sharingOf(`shareUnsure${lng}`)).toMatchObject({ stage: 'unsure', held: false });
+    expect(sharingOf(`shareChecking${lng}`)).toMatchObject({ stage: 'checking', held: true });
+  }
+});

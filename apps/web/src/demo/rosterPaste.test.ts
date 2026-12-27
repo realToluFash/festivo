@@ -190,6 +190,7 @@ describe('lines that may not be one person', () => {
       ['contact'],
       ['contact'],
     ]);
+    expect(row(review, 2).name).toBe('Waiters:');
     expect(row(review, 2).job).toBeNull();
     const alone = act(review, roster, row(review, 4), 'alone');
     expect(needsLook(check(alone, 4))).toBe(false);

@@ -103,6 +103,7 @@ import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
 import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
 import { DeleteWay } from './DeleteWay.tsx';
@@ -1409,18 +1410,18 @@ function ScreenTop({
   const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
-      <View style={[staysStyle, style]}>
+      <HeaderRow style={[staysStyle, style]}>
         <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
         </TopControlsRow>
         {!untitled && titleRow}
         {under}
-      </View>
+      </HeaderRow>
     );
 
   return (
-    <View style={[staysStyle, style]}>
+    <HeaderRow style={[staysStyle, style]}>
       {kind === 'tabletPortrait' &&
         (holdTopControls && backView != null ? (
           <BandTopControls>{backView}</BandTopControls>
@@ -1429,7 +1430,7 @@ function ScreenTop({
         ))}
       {!untitled && titleRow}
       {under}
-    </View>
+    </HeaderRow>
   );
 }
 

@@ -88,6 +88,7 @@ import {
   pillWords,
   shownWords,
 } from './guestListWords.ts';
+import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -204,6 +205,9 @@ export interface Placing {
   target: RefObject<ViewInstance | null>;
   offset: RefObject<number>;
   room: RefObject<number>;
+  tall: RefObject<number>;
+  scrolls: Scrolls;
+  returning: Holding;
   foot: number;
 }
 
@@ -211,7 +215,7 @@ const TRIES = 50;
 const QUICK = 25;
 const ASKS_AGAIN = 5;
 
-/** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched. */
+/** Holds a list at the row it opened at, or at its end, while the rows above it are still being measured, and never once the list is touched or the row stands. */
 export function useStartsAt(
   list: RefObject<FlatListInstance | null>,
   placing: Placing,
@@ -234,20 +238,31 @@ export function useStartsAt(
     if (at == null || at < 0) return undefined;
     let wait: ReturnType<typeof setTimeout> | null = null;
     let tries = 0;
-    const to = (offset: number) =>
+    const stands = standsOf();
+    const to = (offset: number) => {
+      placing.scrolls.asked();
       list.current?.scrollToOffset({ offset: Math.max(0, offset), animated: false });
+    };
     const step = () => {
       tries += 1;
-      if (touched.current || tries > TRIES) return;
+      if (tries > TRIES) touched.current = true;
+      if (touched.current) return;
+      if (placing.scrolls.watches()) {
+        wait = setTimeout(step, 160);
+
+        return;
+      }
       const row = placing.target.current;
       if (row == null) {
         // The first jump can land short, as after a turn, and the row is then never drawn unless it is asked for again.
-        if (tries % ASKS_AGAIN === 0)
+        if (tries % ASKS_AGAIN === 0) {
+          placing.scrolls.asked();
           list.current?.scrollToIndex({
             index: at,
             animated: false,
             viewOffset: placing.room.current,
           });
+        }
         wait = setTimeout(step, 160);
 
         return;
@@ -257,7 +272,14 @@ export function useStartsAt(
           const delta = start.atEnd
             ? top + tall + placing.foot - frameTop - frameTall
             : top - frameTop - placing.room.current;
-          if (Math.abs(delta) >= 1) to(placing.offset.current + delta);
+          if (touched.current) return;
+          const placed = Math.abs(delta) < 1;
+          if (stands(placing.offset.current, placing.tall.current, placed)) {
+            touched.current = true;
+
+            return;
+          }
+          if (!placed) to(placing.offset.current + delta);
           wait = setTimeout(step, tries < QUICK ? 160 : 400);
         }),
       );
@@ -272,6 +294,12 @@ export function useStartsAt(
   return {
     onTouched: () => {
       touched.current = true;
+    },
+    letsGo: () => {
+      const index = touched.current ? null : start.index;
+      touched.current = true;
+
+      return index;
     },
   };
 }
@@ -648,7 +676,13 @@ export function PhoneList({
   const target = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
   const room = useRef(beside ? 0 : PINNED);
-  const placing = useMemo(() => ({ frame, target, offset, room, foot }), [foot]);
+  const tall = useRef(0);
+  const [scrolls] = useState(scrollsOf);
+  const [returning] = useState(holdingOf);
+  const placing = useMemo(
+    () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
+    [foot, returning, scrolls],
+  );
   const [opensAt] = useState(() => {
     const index = props.startAtEnd
       ? items.length - 1
@@ -666,9 +700,17 @@ export function PhoneList({
   });
   const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
   const [current, setCurrent] = useState(opensAt.section);
-  const back = useReturnsToRow(list, placing, props.returned, starts.onTouched, (guest) =>
-    items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
+  const { row: back, onTouched: backTouched } = useReturnsToRow(
+    list,
+    placing,
+    props,
+    starts.onTouched,
+    (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
   );
+  const onTouched = () => {
+    starts.onTouched();
+    backTouched();
+  };
 
   const [drawn] = useState(() => {
     const sections = new Map<number, number>();
@@ -873,17 +915,23 @@ export function PhoneList({
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
+            if (scrolls.heard()) onTouched();
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
             settle();
           }}
           scrollEventThrottle={16}
-          onScrollBeginDrag={starts.onTouched}
+          onScrollBeginDrag={onTouched}
+          onScrollToTop={onTouched}
+          onContentSizeChange={(_wide, height) => {
+            tall.current = height;
+          }}
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
-          onScrollToIndexFailed={({ index, averageItemLength }) =>
-            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
-          }
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            scrolls.asked();
+            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+          }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -900,7 +948,7 @@ export function PhoneList({
               room.current = tall;
             }}
             onSearch={() => {
-              starts.onTouched();
+              onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
               setTimeout(() => field.current?.focus(), 400);
             }}
