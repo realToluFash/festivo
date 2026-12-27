@@ -64,6 +64,14 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     );
   });
 
+  it('finishes a check a colleague’s change overtook with a second read, leaving Refreshing… as it was (sc-213753)', () => {
+    const overtaken = seating.slice(seating.indexOf('if (heardPlans.current !== heardBefore)'));
+    const branch = overtaken.slice(0, overtaken.indexOf('return;'));
+
+    expect(branch).toContain('setAttempt((n) => n + 1);');
+    expect(branch).not.toMatch(/reload\(\)|setOnlyChecking/u);
+  });
+
   it('draws no act for a member who can only view', () => {
     expect(card).toMatch(/\{!readOnly && \(\s+<View style=\{phone \? styles\.actions/u);
   });

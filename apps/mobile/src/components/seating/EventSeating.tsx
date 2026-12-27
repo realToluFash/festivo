@@ -296,7 +296,8 @@ export function EventSeating({
         if (!isCurrent()) return;
         if (heardPlans.current !== heardBefore) {
           setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
-          reload();
+          // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
+          setAttempt((n) => n + 1);
           return;
         }
         keepPlan(event.id, { seating, numbers });
@@ -322,7 +323,7 @@ export function EventSeating({
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch, keep, reload, stepShare]);
+  }, [event.id, attempt, watch, keep, stepShare]);
 
   // Any read of the plan checks an answer that was lost: a pull, a return to the app, or Check status.
   useEffect(() => {
