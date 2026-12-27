@@ -64,7 +64,7 @@ export function MessagePreview({
   return (
     <View style={styles.page}>
       <LayerBody foot={bottom + 24} testID="demo.write.previewed">
-        <View style={[styles.inside, { paddingHorizontal: side }]}>
+        <View style={[styles.inside, across && styles.insidePad, { paddingHorizontal: side }]}>
           <Pressable
             ref={asRef}
             onPress={() => act({ do: 'sheet', sheet: 'as' })}
@@ -89,7 +89,7 @@ export function MessagePreview({
           <View style={[styles.halves, across && styles.across]}>
             <View style={across && styles.pageHalf}>
               <Heading>{t('eventMessages.previewHeading', { name: person.name })}</Heading>
-              <GuestPage flow={flow} person={person} />
+              <GuestPage flow={flow} person={person} across={across} />
             </View>
             <View style={across && styles.grow}>
               <Heading>{t('eventMessages.whatSoirelySends')}</Heading>
@@ -125,16 +125,16 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-function GuestPage({ flow, person }: { flow: Flow; person: Person }) {
+function GuestPage({ flow, person, across }: { flow: Flow; person: Person; across: boolean }) {
   const theirs = speechIn(person.language);
   const { title, wire } = flow.written;
   const when = [laterDate(theirs, EVENT.startsAt), laterTime(theirs, EVENT.startsAt), EVENT.venue];
 
   return (
     <Card style={styles.clipped} testID="demo.write.previewed.page">
-      <View style={styles.pageHead}>
+      <View style={[styles.pageHead, across && styles.pageHeadPad]}>
         <Words
-          size={20}
+          size={across ? 19 : 20}
           line={1.25}
           weight="bold"
           tracking={-0.02}
@@ -329,6 +329,7 @@ const styles = StyleSheet.create({
   clipped: { overflow: 'hidden' },
   page: { flex: 1, backgroundColor: LOOK.page },
   inside: { paddingTop: 11 },
+  insidePad: { paddingTop: 14 },
   as: {
     minHeight: 48,
     flexDirection: 'row',
@@ -354,6 +355,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
     backgroundImage: HEAD,
   },
+  pageHeadPad: { paddingHorizontal: 14 },
   pageBody: { gap: 7, paddingVertical: 14, paddingHorizontal: 16 },
   email: { gap: 9, paddingVertical: 14, paddingHorizontal: 16 },
   from: { flexDirection: 'row', alignItems: 'center', gap: 8 },

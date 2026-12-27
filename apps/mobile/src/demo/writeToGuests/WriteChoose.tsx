@@ -53,7 +53,7 @@ export function ChooseGuests({
       : t('eventMessages.shown', { shown: rows.length, total: all.length });
 
   return (
-    <View style={styles.fill}>
+    <View style={phone ? styles.fill : styles.hugs}>
       <View style={[styles.top, { paddingHorizontal: side }]}>
         <Search typed={typed} onTyped={onTyped} />
         <View style={[styles.counts, stacked && styles.countsStacked]}>
@@ -86,7 +86,7 @@ export function ChooseGuests({
         data={rows}
         keyExtractor={(person) => person.id}
         extraData={chosen}
-        style={styles.shrink}
+        style={phone ? styles.shrink : styles.hugs}
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: phone ? bottom + 12 : 12 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -220,6 +220,7 @@ function Search({ typed, onTyped }: { typed: string; onTyped: (typed: string) =>
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   shrink: { flex: 1 },
+  hugs: { flexShrink: 1, flexGrow: 0, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   top: { gap: 9, paddingTop: 9, paddingBottom: 11 },
@@ -253,9 +254,14 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: LOOK.soft,
   },
-  guest: { backgroundColor: tokens.colorCard },
-  first: { borderTopLeftRadius: 18, borderTopRightRadius: 18 },
-  last: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 },
+  guest: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: LOOK.hair,
+    backgroundColor: tokens.colorCard,
+  },
+  first: { borderTopWidth: 1, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  last: { borderBottomWidth: 1, borderBottomLeftRadius: 18, borderBottomRightRadius: 18 },
   guestLine: {
     minHeight: 56,
     flexDirection: 'row',

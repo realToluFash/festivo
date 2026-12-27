@@ -1,18 +1,20 @@
 import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
-import type { TextHandle } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -23,7 +25,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { MessageField } from './WriteField.tsx';
-import { LayerBody, useKeysAtFoot } from './WriteLayer.tsx';
+import { LayerBody, hiddenBehind, useKeysAtFoot } from './WriteLayer.tsx';
 import { BarPill, ErrorLine, HelpLine, PillWords, RULE, SheetBar, TickBox } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -57,6 +59,7 @@ export function Composer({
   act,
   typing,
   chipRef,
+  toRef,
   insertRef,
   sendRef,
   asRef,
@@ -68,6 +71,7 @@ export function Composer({
   flow: Flow;
   act: (one: Act) => void;
   typing: boolean;
+  toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   caretRef: RefObject<{ at: number; next: number | null }>;
   titleRef: RefObject<TextHandle | null>;
@@ -78,7 +82,11 @@ export function Composer({
   const stacked = useStacked();
   const size = useFieldSize();
   const { bottom } = useSafeAreaInsets();
-  const keys = useKeysAtFoot();
+  const { height } = useWindowDimensions();
+  const [short, setShort] = useState(0);
+  const box = useRef<ViewInstance>(null);
+  const phone = useShellLayout() === 'phone';
+  const keys = useKeysAtFoot(phone ? 0 : short);
   const { written, previewing, scheduled, problem } = flow;
   const mark = useMarkSize(18);
   const ready = maySend(written);
@@ -100,7 +108,14 @@ export function Composer({
   }, [typing, bodyRef]);
 
   return (
-    <View style={[styles.box, { paddingBottom: keys }]} testID="demo.write.composer">
+    <View
+      ref={box}
+      onLayout={() =>
+        box.current?.measureInWindow((_x, y, _width, tall) => setShort(height - y - tall))
+      }
+      style={[styles.box, { paddingBottom: keys }]}
+      testID="demo.write.composer"
+    >
       <SheetBar
         title={
           previewing
@@ -146,7 +161,9 @@ export function Composer({
               />
             </Row>
           )}
-          <ToRow flow={flow} chipRef={chipRef} onPress={() => sheet('to')} />
+          <View ref={toRef} collapsable={false}>
+            <ToRow flow={flow} chipRef={chipRef} onPress={() => sheet('to')} />
+          </View>
           <ByRow flow={flow} act={act} />
           <Row>
             <FieldBox>
@@ -413,6 +430,7 @@ function TitleField({
   const { t } = useSpeech();
   const field = useRef<TextInputInstance>(null);
   const size = useFieldSize();
+  const empty = flow.written.title === '';
 
   return (
     <Pressable
@@ -423,27 +441,29 @@ function TitleField({
       <Words size={15} line={1.3} ink={INK2}>
         {t('writing.title')}
       </Words>
-      <TextField
-        ref={field}
-        value={flow.written.title}
-        onChangeText={(title) => act({ do: 'write', part: { title } })}
-        wrong={flow.problem === 'title'}
-        placeholder={t('eventForm.optional')}
-        placeholderTextColor={tokens.colorInkTertiary}
-        autoCapitalize="sentences"
-        returnKeyType="next"
-        submitBehavior="submit"
-        onSubmitEditing={() => bodyRef.current?.focus()}
-        allowFontScaling={false}
-        accessibilityLabel={`${t('writing.title')}, ${t('eventForm.optional')}`}
-        style={[
-          styles.title,
-          { fontSize: size },
-          flow.written.title !== '' && styles.titleWritten,
-          stacked ? styles.titleStacked : styles.grow,
-        ]}
-        testID="demo.write.title"
-      />
+      <View style={stacked ? styles.titleStacked : styles.grow}>
+        {empty && (
+          <View style={styles.optional} pointerEvents="none" {...hiddenBehind(true)}>
+            <Text size={size} maxFontSizeMultiplier={1} style={styles.optionalWord}>
+              {t('eventForm.optional')}
+            </Text>
+          </View>
+        )}
+        <TextField
+          ref={field}
+          value={flow.written.title}
+          onChangeText={(title) => act({ do: 'write', part: { title } })}
+          wrong={flow.problem === 'title'}
+          autoCapitalize="sentences"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => bodyRef.current?.focus()}
+          allowFontScaling={false}
+          accessibilityLabel={`${t('writing.title')}, ${t('eventForm.optional')}`}
+          style={[styles.title, { fontSize: size }, !empty && styles.titleWritten]}
+          testID="demo.write.title"
+        />
+      </View>
     </Pressable>
   );
 }
@@ -503,6 +523,8 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     backgroundColor: 'transparent',
   },
+  optional: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
+  optionalWord: { color: tokens.colorInkTertiary },
   titleStacked: { alignSelf: 'stretch' },
   titleWritten: { fontWeight: '600' },
   body: { flexGrow: 1, paddingHorizontal: SIDE, minHeight: 66, paddingTop: 9 },

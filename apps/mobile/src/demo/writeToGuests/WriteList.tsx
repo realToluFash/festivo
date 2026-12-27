@@ -42,6 +42,13 @@ const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
 
+/** Words that wrap as one, until larger text needs every place to break. */
+function useUnbroken(): (words: string) => string {
+  const stacked = useStacked();
+
+  return (words) => (stacked ? words : words.replaceAll(' ', '\u00a0'));
+}
+
 const day = (locale: string, at: string) =>
   new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
     new Date(`${at}T12:00:00Z`),
@@ -115,6 +122,8 @@ export function MessagesList({
   const speech = useSpeech();
   const { t, locale } = speech;
   const layout = useShellLayout();
+  const unbroken = useUnbroken();
+  const unsent = t('eventMessages.notSentYet');
   const phone = layout === 'phone';
   const stacked = useStacked();
   const foot = useFoot();
@@ -229,7 +238,7 @@ export function MessagesList({
               <Row
                 disc="edit"
                 title={t('eventMessages.newMessage')}
-                line={line.shown}
+                line={line.shown.replace(unsent, unbroken(unsent))}
                 said={`${t('eventMessages.newMessage')}. ${line.said}`}
                 chosen={selected === draft.id}
                 onPress={() => acts.onDraft(draft.id)}
@@ -307,7 +316,7 @@ export function MessagesList({
                       disc="group"
                       title={t('eventMessages.invite.title')}
                       when={day(locale, '2026-10-01')}
-                      line={`${t('eventMessages.toAll')} · ${t('eventMessages.reached', { count: 99, total: 101 })}`}
+                      line={`${t('eventMessages.toAll')} · ${unbroken(t('eventMessages.reached', { count: 99, total: 101 }))}`}
                       onPress={() => acts.onElse(t('eventMessages.invite.title'))}
                       testID="demo.write.invitation"
                     />
@@ -389,10 +398,13 @@ function MessageRow({
   acts: ListActs;
 }) {
   const { t, locale } = useSpeech();
+  const unbroken = useUnbroken();
   const { id, state, written, people, reached } = message;
   const to = rowTo(t, written.to, flow.saved);
   const done =
-    state === 'sent' ? t('eventMessages.reached', { count: reached, total: people }) : null;
+    state === 'sent'
+      ? unbroken(t('eventMessages.reached', { count: reached, total: people }))
+      : null;
   const zone = { timeZone: 'Europe/London' };
   const when =
     state === 'scheduled'
@@ -661,11 +673,12 @@ export function StartCard({
   acts: Pick<ListActs, 'onNew' | 'onMakeLive'>;
 }) {
   const { t } = useSpeech();
+  const phone = useShellLayout() === 'phone';
 
   return (
     <Card style={styles.start} testID="demo.write.start">
       <View style={styles.picture}>
-        <BubblesPicture />
+        <BubblesPicture size={phone ? 150 : 178} />
       </View>
       <Words
         size={20}

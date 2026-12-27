@@ -52,7 +52,6 @@ const SECOND = 1000;
 /** Past the end of any message: Insert goes last until the caret has been put somewhere. */
 const AT_THE_END = Number.MAX_SAFE_INTEGER;
 const OPENS_THE_BOX: readonly Act['do'][] = ['new', 'openDraft', 'cancel', 'change'];
-const TYPES_AT_ONCE: readonly Act['do'][] = ['new', 'cancel'];
 const OPENED_BY: Record<Sheet, keyof Openers> = {
   to: 'chipRef',
   insert: 'insertRef',
@@ -82,13 +81,13 @@ function Page({ state }: { state: StateKey }) {
   const [start] = useState(() => STARTS[state]());
   const [flow, act] = useReducer(reduce, start.flow);
   const [area, setArea] = useState<Area>(start.area);
-  const [box, setBox] = useState({ opened: 0, typing: start.typing });
   const [toldOf, setToldOf] = useState(0);
   const [opensAt] = useState(() =>
     start.flow.sheet === 'when' ? start.goesAt : laterFirst(EVENT.endsAt, Date.parse(NOW)),
   );
   const root = useRef<ViewInstance>(null);
   const chipRef = useRef<ViewInstance>(null);
+  const toRef = useRef<ViewInstance>(null);
   const insertRef = useRef<ViewInstance>(null);
   const sendRef = useRef<ViewInstance>(null);
   const asRef = useRef<ViewInstance>(null);
@@ -97,6 +96,10 @@ function Page({ state }: { state: StateKey }) {
   const title = useRef<TextHandle>(null);
   const newButton = useRef<ViewInstance>(null);
   const phone = layout === 'phone';
+  const [box, setBox] = useState({
+    opened: 0,
+    typing: start.typing && (phone || start.flow.cancelled > 0),
+  });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
   const counting = flow.messages.some((one) => one.state === 'counting');
@@ -108,7 +111,10 @@ function Page({ state }: { state: StateKey }) {
   const go = (one: Act) => {
     if (OPENS_THE_BOX.includes(one.do)) {
       caretRef.current = { at: AT_THE_END, next: null };
-      setBox(({ opened }) => ({ opened: opened + 1, typing: TYPES_AT_ONCE.includes(one.do) }));
+      setBox(({ opened }) => ({
+        opened: opened + 1,
+        typing: one.do === 'cancel' || (one.do === 'new' && phone),
+      }));
     }
     if (one.do === 'schedule')
       readOut(
@@ -185,6 +191,7 @@ function Page({ state }: { state: StateKey }) {
       act={go}
       typing={box.typing}
       chipRef={chipRef}
+      toRef={toRef}
       insertRef={insertRef}
       sendRef={sendRef}
       asRef={asRef}
@@ -286,7 +293,7 @@ function Page({ state }: { state: StateKey }) {
         </Over>
       )}
       {sheet === 'to' && (
-        <Anchored root={root} by={chipRef}>
+        <Anchored root={root} by={chipRef} under={toRef}>
           {(at) => <ToPicker flow={flow} act={go} at={at} choosing={start.choosing} />}
         </Anchored>
       )}
@@ -330,7 +337,7 @@ function Detail({ children }: { children: ReactNode }) {
 
   return (
     <LayerBody foot={foot} testID="demo.write.detail">
-      <View style={{ paddingHorizontal: side, paddingTop: layout === 'phone' ? 7 : 16 }}>
+      <View style={{ paddingHorizontal: side, paddingTop: layout === 'phone' ? 7 : 13 }}>
         {children}
       </View>
     </LayerBody>
@@ -340,13 +347,15 @@ function Detail({ children }: { children: ReactNode }) {
 function Anchored({
   root,
   by,
+  under,
   children,
 }: {
   root: RefObject<ViewInstance | null>;
   by: RefObject<ViewInstance | null>;
+  under?: RefObject<ViewInstance | null>;
   children: (at: Spot | null) => ReactNode;
 }) {
-  return children(useSpot(root, by));
+  return children(useSpot(root, by, under));
 }
 
 /** The screen reader goes back to what opened a sheet, and to Write once the box has shut. */
@@ -388,5 +397,5 @@ const styles = StyleSheet.create({
   behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
   pane: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
-  startCard: { width: 366, maxWidth: '100%' },
+  startCard: { width: 400, maxWidth: '100%' },
 });

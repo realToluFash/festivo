@@ -43,7 +43,7 @@ export function WaitingPage({ flow }: { flow: Flow }) {
         <HelpLine glyph="clock" words={t('eventMessages.held.inOrder')} />
         <HelpLine glyph="info" words={t('eventMessages.creditsNotInApp')} />
       </View>
-      <Card>
+      <Card style={styles.list}>
         {waiting.map((notice, index) => {
           const channel = channelWord(t, notice.channel);
           const title = titleOr(t, notice.message.written.title);
@@ -83,6 +83,7 @@ export function WaitingPage({ flow }: { flow: Flow }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  list: { maxWidth: 480 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   helps: { gap: 4, marginTop: 12, marginBottom: 14, paddingHorizontal: 8 },
   row: {

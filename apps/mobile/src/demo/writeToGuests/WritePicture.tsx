@@ -9,8 +9,8 @@ const ROSE = '#D96C8A';
 const LILAC = '#8B6CD6';
 
 /** Two speech bubbles among confetti, over what starts a first message. */
-export function BubblesPicture() {
-  const width = useMarkSize(150);
+export function BubblesPicture({ size }: { size: number }) {
+  const width = useMarkSize(size);
 
   return (
     <Svg

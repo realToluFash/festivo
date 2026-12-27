@@ -5,7 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { ReadOut, readOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShell } from '../../components/settingsShell.ts';
+import { useShell, useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -36,6 +36,7 @@ export function MessagePage({
 }) {
   const speech = useSpeech();
   const { t } = speech;
+  const phone = useShellLayout() === 'phone';
   const { state, written } = message;
   const head = headLine(speech, message, flow.saved);
 
@@ -62,7 +63,13 @@ export function MessagePage({
       >
         {head.shown}
       </Words>
-      <View style={[styles.bubble, state === 'sent' ? styles.bubbleSent : styles.bubbleWaits]}>
+      <View
+        style={[
+          styles.bubble,
+          !phone && styles.bubblePad,
+          state === 'sent' ? styles.bubbleSent : styles.bubbleWaits,
+        ]}
+      >
         <MessageWords wire={written.wire} />
       </View>
       {state === 'counting' && (
@@ -354,6 +361,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderBottomRightRadius: 5,
   },
+  bubblePad: { maxWidth: '84%' },
   bubbleSent: { backgroundColor: tokens.colorAccentTint },
   bubbleWaits: {
     borderWidth: 1.5,

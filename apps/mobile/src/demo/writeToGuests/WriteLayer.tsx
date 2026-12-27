@@ -84,6 +84,8 @@ function sameSpot(one: Spot | null, other: Spot): boolean {
 export function useSpot(
   root: RefObject<ViewInstance | null>,
   view: RefObject<ViewInstance | null>,
+  /** The part of the page it opens under, when that reaches lower than what was pressed. */
+  under?: RefObject<ViewInstance | null>,
 ): Spot | null {
   const [spot, setSpot] = useState<Spot | null>(null);
   const { width, height } = useWindowDimensions();
@@ -93,15 +95,19 @@ export function useSpot(
       root.current?.measureInWindow((left, top) => {
         view.current?.measureInWindow((x, y, wide, tall) => {
           if (wide === 0) return;
-          const next = { x: x - left, y: y - top, width: wide, height: tall };
-          setSpot((was) => (sameSpot(was, next) ? was : next));
+          const at = (down: number, high: number) => {
+            const next = { x: x - left, y: down - top, width: wide, height: high };
+            setSpot((was) => (sameSpot(was, next) ? was : next));
+          };
+          if (under?.current == null) at(y, tall);
+          else under.current.measureInWindow((_x, down, _wide, high) => at(down, high));
         });
       });
     ask();
     const settled = setTimeout(ask, TURNED_MS);
 
     return () => clearTimeout(settled);
-  }, [root, view, width, height]);
+  }, [root, view, under, width, height]);
 
   return spot;
 }
@@ -177,8 +183,9 @@ function usePlaceByLayout(
   };
 }
 
-export function useKeysAtFoot(): number {
-  return useWindowKeysCover(useWindowDimensions().height, useKeysUp());
+/** What the keys cover of a view that ends `short` of the window's foot. */
+export function useKeysAtFoot(short = 0): number {
+  return Math.max(0, useWindowKeysCover(useWindowDimensions().height, useKeysUp()) - short);
 }
 
 export interface BodyHandle {
@@ -281,6 +288,10 @@ const MENU = 360;
 const DOCK = 420;
 const DIALOG = 520;
 const EDGE = 16;
+/** The box's own foot stays in sight under a popover: Insert, Preview and the page's edge. */
+const OVER_TOOLS = 72;
+/** Room a popover keeps above the keys, over its chip if it must: its bar, its field and a few rows. */
+const TYPED_IN = 340;
 
 export type Form = 'page' | 'popover' | 'menu' | 'panel';
 
@@ -323,14 +334,12 @@ function useStand(
       { width: MENU, left: at.x - 8, bottom: foot, maxHeight: at.y - insets.top - EDGE },
     ];
   }
-  const under = at.y + at.height + 8;
-  const room = Math.min(most, height - under - Math.max(keys, insets.bottom) - EDGE);
+  const foot = height - Math.max(keys + EDGE, OVER_TOOLS);
+  const below = at.y + at.height + 1;
+  const under = keys > 0 ? Math.max(insets.top + EDGE, Math.min(below, foot - TYPED_IN)) : below;
+  const room = Math.min(most, foot - under);
 
-  return [
-    styles.floating,
-    { width: POPOVER, left: at.x, top: under, maxHeight: room },
-    tall && { height: room },
-  ];
+  return [styles.floating, { width: POPOVER, left: at.x, top: under, maxHeight: room }];
 }
 
 /** What slides holds its size while the keys move: iOS eases every size the keys change, and would put a sheet still rising back where it began. */
