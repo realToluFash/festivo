@@ -21,6 +21,7 @@ import {
   doorFromOf,
   doorHref,
   scanHref,
+  phoneStackedFinder,
   stackedFinder,
   tell,
   unsyncedOf,
@@ -227,5 +228,13 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
     ['a short window', 834, 250],
   ])('sizes the viewfinder under a stacked top for %s (sc-213264)', (_, height, side) => {
     expect(stackedFinder(height)).toBe(side);
+  });
+});
+
+describe('a phone’s viewfinder under a stacked top (sc-213380)', () => {
+  it('takes the room it is left, between its least and its full size', () => {
+    expect(phoneStackedFinder(0)).toBe(200);
+    expect(phoneStackedFinder(221.6)).toBe(221);
+    expect(phoneStackedFinder(500)).toBe(248);
   });
 });
