@@ -24,7 +24,7 @@ use App\Repository\AuditExportRepository;
 use App\Repository\OrganisationExportRepository;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\S3ClientRefusingDeletes;
+use App\Tests\Double\S3ClientFailingOnCue;
 use App\Tests\Traits\OnboardsAccounts;
 use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
@@ -51,7 +51,7 @@ final class PreparedExportPruneTest extends ApiTestCase
 
     private string $bucket;
 
-    private S3ClientRefusingDeletes $s3;
+    private S3ClientFailingOnCue $s3;
 
     private ObjectStore $store;
 
@@ -65,7 +65,7 @@ final class PreparedExportPruneTest extends ApiTestCase
         $this->client->disableReboot();
         $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
         $this->bucket = 'prune-test-' . Uuid::v4()->toRfc4122();
-        $this->s3 = new S3ClientRefusingDeletes(Configuration::create([
+        $this->s3 = new S3ClientFailingOnCue(Configuration::create([
             'endpoint' => $env('STORAGE_ENDPOINT'),
             'region' => $env('STORAGE_REGION'),
             'accessKeyId' => $env('STORAGE_KEY'),
@@ -134,6 +134,28 @@ final class PreparedExportPruneTest extends ApiTestCase
         self::assertSame([], $this->store->keptUnder(OrganisationExports::PREFIX));
         $this->downloadArchive($export);
         $this->assertRefused(ErrorCode::ExportUsed);
+    }
+
+    #[Test]
+    public function aStoreThatFailsIsAnErrorAndLeavesTheLinkUsable(): void
+    {
+        $archive = $this->readyArchive();
+        $audit = $this->readyAudit();
+        $this->s3->unreachable = true;
+
+        $this->downloadArchive($archive);
+        self::assertResponseStatusCodeSame(503);
+        $this->downloadAudit($audit);
+        self::assertResponseStatusCodeSame(503);
+
+        $this->s3->unreachable = false;
+        $kept = $this->store->readKept((string) $archive->getFileKey());
+        $this->downloadArchive($archive);
+        self::assertResponseStatusCodeSame(200);
+        self::assertResponseHeaderSame('Content-Length', (string) Str\Byte\length($kept));
+        self::assertSame($kept, $this->client->getInternalResponse()->getContent());
+        $this->downloadAudit($audit);
+        self::assertResponseStatusCodeSame(200);
     }
 
     #[Test]
@@ -236,18 +258,12 @@ final class PreparedExportPruneTest extends ApiTestCase
         $size = 64 * 1024 * 1024;
         $this->store->keep($key, Str\repeat('x', $size), 'text/csv');
         self::service(AuditExportRepository::class)->claimReady($export, 1, $key, new DateTimeImmutable(self::AT));
-        $read = 0;
+        $fetched = $this->store->fetchKept($key);
+        self::mockTime(new DateTimeImmutable(self::DAY_LATER));
 
-        foreach ($this->store->streamKept($key) as $chunk) {
-            if (0 === $read) {
-                self::mockTime(new DateTimeImmutable(self::DAY_LATER));
-                self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->auditExports());
-            }
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->auditExports());
 
-            $read += Str\Byte\length($chunk);
-        }
-
-        self::assertSame($size, $read);
+        self::assertSame($size, Str\Byte\length((string) \stream_get_contents($fetched)));
     }
 
     #[Test]

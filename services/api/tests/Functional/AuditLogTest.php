@@ -1362,8 +1362,10 @@ final class AuditLogTest extends ApiTestCase
         $files = self::service(PreparedFiles::class);
         $bytes = 0;
 
-        foreach ($files->chunks(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by), 'audit.export_expired') as $chunk) {
-            $bytes += Str\Byte\length($chunk);
+        $file = $files->fetched(self::service(AuditExports::class)->download($organisation, $export->getId()->toRfc4122(), $by), 'audit.export_expired');
+
+        while (!\feof($file)) {
+            $bytes += Str\Byte\length((string) \fread($file, 16 * 1024));
         }
 
         return [$peak, ['peak' => \memory_get_peak_usage() - $before, 'bytes' => $bytes]];
