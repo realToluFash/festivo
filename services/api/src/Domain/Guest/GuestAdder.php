@@ -56,7 +56,7 @@ final readonly class GuestAdder
     ) {
     }
 
-    /** Refused 409 `guest_already_listed`, naming the guest already there, unless `allowDuplicate`; 403 past the plan's people per event or the ceiling (sc-3930). */
+    /** Refused 409 `guest_already_listed`, with `guest` the one to open when only one person's name matches, unless `allowDuplicate`; 403 past the plan's people per event or the ceiling (sc-3930). */
     public function add(Event $event, NewGuest $new, User $by, bool $allowDuplicate, bool $checkContactMatches = false, ?IdempotencyKey $key = null): Guest
     {
         [$guest, $created] = $this->entityManager->wrapInTransaction(function () use ($event, $new, $by, $allowDuplicate, $checkContactMatches, $key): array {
@@ -126,7 +126,8 @@ final readonly class GuestAdder
 
     private function refuseMatches(Event $event, NewGuest $new, bool $checkContactMatches): void
     {
-        $name = null !== $this->guestRepository->findOneNamed($event, $new->nameKey);
+        $named = $this->guestRepository->findNamed($event, $new->nameKey, 2);
+        $name = [] !== $named;
 
         if ($checkContactMatches && (null !== $new->email || null !== $new->mobile)) {
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -141,7 +142,13 @@ final readonly class GuestAdder
         }
 
         if ($name) {
-            throw new ApiException(ErrorCode::GuestAlreadyListed, 'guest.already_listed', parameters: ['{name}' => $new->fullName]);
+            throw new ApiException(
+                ErrorCode::GuestAlreadyListed,
+                'guest.already_listed',
+                // Without the contact check, an email or a mobile may match too, and a contact match names nobody (sc-202199).
+                members: $checkContactMatches && 1 === Iter\count($named) ? ['guest' => ['id' => ($named[0]->getHost() ?? $named[0])->getId()->toRfc4122()]] : [],
+                parameters: ['{name}' => $new->fullName],
+            );
         }
     }
 

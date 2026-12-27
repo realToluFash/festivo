@@ -3,11 +3,14 @@ import { type ReactNode, type RefObject, useCallback, useRef, useState } from 'r
 import type { ViewInstance } from 'react-native';
 
 import { useLayout } from '../layout/useLayout.ts';
+import { leaveThen } from '../leaveHeld.ts';
 import { NotificationsFeed } from './NotificationsFeed.tsx';
 import { type Anchor, anchorUnder, useAnchorFollowsTurn } from './SummaryOverlays.tsx';
 
 /** What a bell opens (sc-83081): on a phone Notifications, its own screen; on a tablet the popover under the bell, its right edge in line with the bell's, and focus back on the bell as it closes. */
-export function useBellOpens(onPhone: () => void = () => router.push('/notifications')): {
+export function useBellOpens(
+  onPhone: () => void = () => leaveThen(() => router.push('/notifications')),
+): {
   ref: RefObject<ViewInstance | null>;
   open: () => void;
   popover: ReactNode;

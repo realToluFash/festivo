@@ -14,11 +14,13 @@ const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', mes
 export function AreaStrip({
   chosen,
   without,
+  word = (area) => AREA_WORDS[area],
   onArea,
   testID,
 }: {
   chosen: AreaKey;
   without?: AreaKey | undefined;
+  word?: (area: AreaKey) => string;
   onArea: (area: AreaKey) => void;
   testID: string;
 }) {
@@ -41,12 +43,12 @@ export function AreaStrip({
               style={[areaTrack.tab, on && styles.stripOn]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={AREA_WORDS[area]}
+              accessibilityLabel={word(area)}
               testID={`${testID}.${area}`}
             >
               <Mark name={STRIP_GLYPH[area] ?? AREA_GLYPH[area]} size={18} ink={ink} />
               <BarWords size={15} weight="semibold" ink={ink}>
-                {AREA_WORDS[area]}
+                {word(area)}
               </BarWords>
             </Pressable>
           );

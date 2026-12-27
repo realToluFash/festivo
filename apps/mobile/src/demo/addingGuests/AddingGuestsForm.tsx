@@ -12,6 +12,7 @@ import {
   Chevron,
   Hairline,
   Mark,
+  PillWords,
   Tile,
   TintDisc,
   Words,
@@ -19,16 +20,9 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import type { StageGlyph } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { Bar, Layer, LayerBody, useArrival } from './AddingGuestsLayer.tsx';
-import {
-  Box,
-  Card,
-  Labelled,
-  LinkButton,
-  NumberFields,
-  PillWords,
-  QUIET,
-} from './AddingGuestsParts.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { Bar, Layer, LayerBody } from './AddingGuestsLayer.tsx';
+import { Box, Card, Labelled, LinkButton, NumberFields, QUIET } from './AddingGuestsParts.tsx';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import { FORM_WORDS } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -426,7 +420,6 @@ function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) =
     <Card style={styles.formCard}>
       <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
       <View style={styles.note}>
-        <Helper>{t('guestNeeds.noteHint')}</Helper>
         <View ref={box} {...watch}>
           <NoteBox
             value={note}
@@ -435,6 +428,7 @@ function PrivateNote({ note, onNote }: { note: string; onNote: (typed: string) =
             testID="demo.addingGuests.form.note"
           />
         </View>
+        <Helper>{t('guestNeeds.noteHint')}</Helper>
       </View>
     </Card>
   );

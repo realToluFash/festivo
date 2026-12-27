@@ -80,7 +80,9 @@ import { ACCOUNT_PAGES } from './account.ts';
 import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import { GENERAL_PAGES } from './general.ts';
 import { MESSAGES_PAGES } from './messages.ts';
+import { SeatFromListPage } from './SeatFromList.tsx';
 import { SeatingPage } from './Seating.tsx';
+import { LIST_PAGES } from './seatListSample.ts';
 import { SEATING_PAGES } from './seating.ts';
 import { SchedulePage } from './Schedule.tsx';
 import { SCHEDULE_PAGES } from './schedule.ts';
@@ -425,6 +427,7 @@ export default function Demo() {
       <Route path="events/:id/messages" element={<EventPage messages />} />
       <Route path="events/:id/messages/automatic" element={<EventPage messages automatic />} />
       <Route path="events/:id/seating" element={<SeatingPage />} />
+      <Route path="events/:id/seating/list" element={<SeatFromListPage />} />
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
       <Route path="events/:id/menu" element={<MenuPage />} />
@@ -941,6 +944,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="31" title="31 · Venue and seating · Seating on an event">
           <h3>Seating in A · The room · desktop</h3>
           <BoardPages pages={SEATING_PAGES} />
+          <h3>Seat from a list (sc-214481) · desktop, reflowed at 320 px</h3>
+          <BoardPages pages={LIST_PAGES} />
         </DemoPage>
 
         <DemoPage id="28" title="28 · Organisations and access · Settings at a desk">
