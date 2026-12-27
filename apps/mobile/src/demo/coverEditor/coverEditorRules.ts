@@ -263,12 +263,12 @@ export function atPosition(photo: Photo, position: number): Framing {
   return held(photo, { zoom: 1, x: 0, y: (0.5 - position / 100) * reach(photo, 1).y * 2 });
 }
 
-/** The zoom the blurry line speaks of. In the column the line stands over the slider, so it waits there for the finger to lift: the slider keeps its place under it. */
+/** The zoom the blurry line speaks of. In the column the line takes room from the photo and pushes the slider down, so it waits there until every finger has lifted. */
 export function zoomSpokenOf(
   zoom: number,
-  { slidFrom, inColumn }: { slidFrom: number | null; inColumn: boolean },
+  { heldFrom, inColumn }: { heldFrom: number | null; inColumn: boolean },
 ): number {
-  return inColumn && slidFrom != null ? slidFrom : zoom;
+  return inColumn && heldFrom != null ? heldFrom : zoom;
 }
 
 export type Device = 'phone' | 'side' | 'upright';

@@ -154,8 +154,8 @@ function Body({
   const resting = editorRests(editor);
   const sending = editor.sending != null;
   const act = (action: PhotoAction) => onFraming(acted(photo, editor.framing, action));
-  const [slidFrom, setSlidFrom] = useState<number | null>(null);
-  const spoken = zoomSpokenOf(editor.framing.zoom, { slidFrom, inColumn: large });
+  const [heldFrom, setHeldFrom] = useState<number | null>(null);
+  const spoken = zoomSpokenOf(editor.framing.zoom, { heldFrom, inColumn: large });
   const blur = blurLine(photo, spoken);
   const line = sending
     ? ({ kind: 'busy', words: W.uploading } as const)
@@ -188,7 +188,7 @@ function Body({
       framing={editor.framing}
       resting={resting}
       onFraming={onFraming}
-      onSlide={setSlidFrom}
+      onHold={setHeldFrom}
     />
   );
   const reset = (
@@ -243,6 +243,7 @@ function Body({
         line={large ? null : line}
         lineMost={phone ? across : 420}
         onFraming={onFraming}
+        onHold={setHeldFrom}
         hidden={editor.asking}
       />
       <UnderPhoto foot={foot} said={large ? (line?.words ?? null) : null} hidden={editor.asking}>
@@ -363,14 +364,13 @@ function ZoomRow({
   framing,
   resting,
   onFraming,
-  onSlide,
+  onHold,
 }: {
   photo: Photo;
   framing: Framing;
   resting: boolean;
   onFraming: (framing: Framing) => void;
-  /** The zoom a slide began at, and null once the finger has lifted. */
-  onSlide: (from: number | null) => void;
+  onHold: (from: number | null) => void;
 }) {
   const [across, setAcross] = useState(0);
   const held = useRef<{ x: number; share: number } | null>(null);
@@ -382,7 +382,7 @@ function ZoomRow({
   const at = railShare(framing.zoom) * run;
   const letGo = () => {
     held.current = null;
-    onSlide(null);
+    onHold(null);
   };
 
   return (
@@ -401,7 +401,7 @@ function ZoomRow({
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => {
           held.current = { x: event.nativeEvent.pageX, share: railShare(latest.current.zoom) };
-          onSlide(latest.current.zoom);
+          onHold(latest.current.zoom);
         }}
         onResponderMove={(event) => {
           if (held.current == null) return;
@@ -437,6 +437,7 @@ function Stage({
   line,
   lineMost,
   onFraming,
+  onHold,
   hidden,
 }: {
   photo: Photo;
@@ -446,6 +447,8 @@ function Stage({
   line: { kind: 'busy' | 'fail' | 'heed'; words: string } | null;
   lineMost: number;
   onFraming: (framing: Framing) => void;
+  /** The zoom a touch began at, and null once every finger has lifted. */
+  onHold: (from: number | null) => void;
   hidden: boolean;
 }) {
   const [box, setBox] = useState({ across: 0, down: 0 });
@@ -517,6 +520,7 @@ function Stage({
   const end = () => {
     gesture.current = null;
     setDown(false);
+    onHold(null);
   };
 
   return (
@@ -564,6 +568,7 @@ function Stage({
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => {
           setDown(true);
+          onHold(latest.current.zoom);
           setTouched(true);
           const { pageX, pageY, locationX, locationY } = event.nativeEvent;
           corner.current = { x: pageX - locationX, y: pageY - locationY };

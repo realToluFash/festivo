@@ -862,14 +862,15 @@ describe('a picture guests can open', () => {
   });
 });
 
-describe('the blurry line in the column over the slider', () => {
-  it('waits for the finger to lift, so the slider keeps its place under it', () => {
-    expect(zoomSpokenOf(2.4, { slidFrom: 1, inColumn: true })).toBe(1);
-    expect(zoomSpokenOf(2.4, { slidFrom: null, inColumn: true })).toBe(2.4);
+describe('the blurry line in the column under the photo', () => {
+  it('waits for the fingers to lift, so the photo and the slider keep their place under them', () => {
+    expect(zoomSpokenOf(2.4, { heldFrom: 1, inColumn: true })).toBe(1);
+    expect(zoomSpokenOf(1, { heldFrom: 2.4, inColumn: true })).toBe(2.4);
+    expect(zoomSpokenOf(2.4, { heldFrom: null, inColumn: true })).toBe(2.4);
   });
 
   it('comes as the zoom passes while it floats over the photo', () => {
-    expect(zoomSpokenOf(2.4, { slidFrom: 1, inColumn: false })).toBe(2.4);
+    expect(zoomSpokenOf(2.4, { heldFrom: 1, inColumn: false })).toBe(2.4);
   });
 });
 
