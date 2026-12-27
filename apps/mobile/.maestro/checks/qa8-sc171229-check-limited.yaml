@@ -1,0 +1,46 @@
+# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): past the hourly ask budget, Ask an owner on a Scheduled message's Send now check shows the limited line. As qa2-sc171229-check-limited, but scrolls the list so the message row clears the composer on a small phone (iPhone SE). Needs EV and MID (a Scheduled SMS at a short balance), signed in without billing.manage and past the budget.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- scroll
+- scroll
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${MID}'
+    timeout: 15000
+- tapOn:
+    id: 'messages.row.${MID}'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.sched.now'
+    timeout: 15000
+- tapOn:
+    id: 'messages.sched.now'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'messages.check.askOwner'
+    timeout: 10000
+- tapOn:
+    id: 'messages.check.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.askFailed'
+    timeout: 15000
+- assertVisible:
+    id: 'messages.check.askOwner'
+- takeScreenshot: check-limited

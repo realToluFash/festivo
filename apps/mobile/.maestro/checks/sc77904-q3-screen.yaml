@@ -1,0 +1,10 @@
+# sc-77904 (qa3): the app's link screen for ${WHO} on event ${E}; P prefixes the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${E}/staff-link?person=${WHO}
+- extendedWaitUntil:
+    visible:
+      id: staffLink.status
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${PFX}-screen

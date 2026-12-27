@@ -1,0 +1,71 @@
+# sc-147449 (qa3): Left out's out-of-reach reason on the product: Seating's assistant sent a propose_seats call naming a table outside the plan (dev4's path, #192441), the card showing the reason even with no seat proposed. Pass EVENT, SHOT; ORIENT (PORTRAIT, or LANDSCAPE_LEFT for the tablet on its side).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: assistant.startAgain
+    direction: UP
+    timeout: 120000
+    optional: true
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- scrollUntilVisible:
+    element:
+      id: assistant.input
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!tool propose_seats {"tables":[{"tableId":"11111111-1111-4111-8111-111111111111","why":"Essai","guests":["g1"]}],"notPlaced":[]}'
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: ${SHOT}-reach-typed
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: 'seat\.(card|leftOut)'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- hideKeyboard
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: ${SHOT}-reach-card
+- scrollUntilVisible:
+    element:
+      id: seat.leftOut
+    direction: UP
+    centerElement: true
+    speed: 40
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.leftOut
+- takeScreenshot: ${SHOT}-reach-leftout

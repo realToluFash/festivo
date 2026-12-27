@@ -1,0 +1,13 @@
+# sc-97 qa2: the app's Budget on an event, top and scrolled, for the side-by-side with the app demo's Budget (no margin under any plan).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*${EVENT_NAME}.*', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${LAYOUT}-product-top
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*'
+- takeScreenshot: ${LAYOUT}-product-foot

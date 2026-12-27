@@ -1,0 +1,134 @@
+/* sc-212706's crew page keeps the cue page's floors: ink on white (AAA, 7:1 and over) and nothing under 20px, Done and Skipped rows included. */
+.crew-day-name {
+  margin: 0 0 var(--spaceSm);
+  font: 700 26px/1.2 var(--fontFamily);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  scroll-margin-top: var(--opensBelow, var(--spaceSm));
+}
+
+/* A short last day still has room to open with its heading at the top. */
+.crew-day.is-today:last-of-type {
+  min-height: 100svh;
+}
+
+/* At the foot, and last in the page: losing or finding the connection moves no row. */
+.crew-asof {
+  position: sticky;
+  bottom: 0;
+  padding: var(--spaceLg) 0;
+  border-top: 1px solid var(--colorBorder);
+  background: var(--colorCard);
+}
+
+.crew-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'when state'
+    'what what';
+  gap: var(--spaceXs) var(--spaceXl);
+  padding: var(--spaceXl) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.crew-row.is-now {
+  margin: var(--spaceXs) 0;
+  padding: var(--spaceXl);
+  border: 3px solid var(--colorInk);
+  border-radius: var(--radiusCardPhone);
+}
+
+.crew-row.is-now + .crew-row:not(.is-now) {
+  border-top: 0;
+}
+
+.crew-when {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: when;
+  gap: 0 var(--spaceLg);
+  align-items: baseline;
+  margin: 0;
+  font: 500 20px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.crew-time {
+  font: 700 26px/1.2 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.crew-state {
+  display: inline-flex;
+  grid-area: state;
+  gap: var(--spaceXs);
+  align-items: center;
+  align-self: start;
+  margin: 0;
+  font: 700 20px/1.3 var(--fontFamily);
+}
+
+.crew-state svg {
+  flex: none;
+}
+
+.crew-state.is-now {
+  padding: var(--spaceXxs) var(--spaceLg);
+  border-radius: var(--radiusPill);
+  background: var(--colorInk);
+  color: var(--colorCard);
+}
+
+.crew-now-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+}
+
+.crew-what {
+  grid-area: what;
+  min-width: 0;
+}
+
+.crew-title {
+  margin: 0;
+  font: 700 24px/1.25 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.crew-under {
+  margin: 0;
+  font: 500 20px/1.35 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+@media (width >= 48rem) {
+  .crew-day-name {
+    font-size: 30px;
+  }
+
+  .crew-row {
+    grid-template-columns: 9.5rem 1fr auto;
+    grid-template-areas: 'when what state';
+  }
+
+  .crew-row,
+  .crew-row.is-now {
+    padding-inline: var(--spaceXl);
+  }
+
+  .crew-when {
+    flex-direction: column;
+  }
+
+  .crew-title {
+    font-size: 26px;
+  }
+
+  .crew-under {
+    font-size: 22px;
+  }
+}

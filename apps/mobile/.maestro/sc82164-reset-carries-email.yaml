@@ -1,0 +1,15 @@
+# sc-82164: Sign in with an email typed, then Forgot your password?: Reset your password carries the email,
+# with Send the link above the keys. Vars: EMAIL, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- tapOn: { id: 'welcome.email' }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 30000 }
+- tapOn: { id: 'signIn.email' }
+- inputText: ${EMAIL}
+- tapOn: { id: 'signIn.forgot' }
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 15000 }
+- tapOn: { id: 'recovery.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-19-reset-carries-email

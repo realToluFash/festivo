@@ -1,0 +1,19 @@
+# sc-1361 (in ${ORIENT}): the app demo's Next at ?state=${STATE}, top then further down, for a side-by-side with the product.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/next-tray?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: 'Next'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}-1
+- scroll
+- assertVisible:
+    text: 'Floor'
+- takeScreenshot: demo-${STATE}-2
+- scroll
+- assertVisible:
+    text: 'Floor'
+- takeScreenshot: demo-${STATE}-3

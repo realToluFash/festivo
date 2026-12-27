@@ -1,0 +1,9 @@
+# sc-180113: the Messages demo in iPad landscape, at STATE (write|check).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil: { visible: { id: messages.send }, timeout: 30000, optional: true }
+- waitForAnimationToEnd
+- assertVisible: '{{t:eventNav.messages}}'
+- takeScreenshot: demo

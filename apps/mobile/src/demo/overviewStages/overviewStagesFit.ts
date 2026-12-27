@@ -1,0 +1,74 @@
+import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
+
+/** What a drag, leaving the page or loading it again leaves of the room kept: nothing, so the room is what is asked then. */
+export const NO_ROOM_KEPT = 0;
+
+/** The room under the last card while the page rests: it grows at once with what a message asks and is never taken back, so nothing moves under a finger when a message leaves. */
+export function roomKept(kept: number, asked: number): number {
+  return Math.max(kept, asked);
+}
+
+/** From the first accessibility size on, two things that shared a line each take their own: a status or a button goes under its heading, a button under its row, Undo under its message. */
+export function stacks(textScale: number): boolean {
+  return atAccessibilitySizes(textScale);
+}
+
+/** The line pinned under the top bar repeats a name the cover already gives at the reader's size. From the accessibility sizes on it keeps its usual size, so the name stays whole; below them it grows as far as the bar does. */
+export function pinnedGrowth(textScale: number, most: number): number {
+  return stacks(textScale) ? 1 : most;
+}
+
+/** A number stays on the line of its unit, so 1 h 12 min parts only between the two, and a time on the line of its "at". */
+export function unitsKept(words: string): string {
+  return words.replace(/(\d) (h|min)\b/g, '$1\u00a0$2').replace(/\bat (\d)/g, 'at\u00a0$1');
+}
+
+export function onOneLine(words: string): string {
+  return words.replaceAll(' ', '\u00a0');
+}
+
+/** Assistant keeps its word in the bar while everything beside Events fits the bar's width; where it does not, it is its mark alone, before the bell or the menu gives up any room. */
+export function assistantKeepsWord({
+  bar,
+  back,
+  word,
+  round,
+  gap,
+}: {
+  bar: number;
+  back: number;
+  word: number;
+  round: number;
+  gap: number;
+}): boolean {
+  return back + word + 2 * round + 3 * gap <= bar;
+}
+
+const ACTION_CLEAR = 8;
+
+/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or starts below the screen, where it is reached by scrolling as any card is. */
+export function entryScroll({
+  top,
+  bottom,
+  fade,
+  screen,
+}: {
+  top: number;
+  bottom: number;
+  fade: number;
+  screen: number;
+}): number {
+  const cut = Math.ceil(bottom + ACTION_CLEAR - (screen - fade));
+
+  return top >= screen || cut <= 0 ? 0 : cut;
+}
+
+/** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */
+export const NAME_AS_TITLE = 26;
+
+/** From the accessibility sizes on no text on the page draws larger than its name: the size the name drew at or, until it says, the app's step for it. Below those sizes there is no cap. */
+export function capUnderName(fontScale: number, drawn?: number): number | null {
+  if (!atAccessibilitySizes(fontScale)) return null;
+
+  return drawn ?? titleSize(NAME_AS_TITLE, fontScale);
+}

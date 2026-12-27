@@ -1,0 +1,36 @@
+# sc-185025 (qa1): a Draft's Guests whose list request is answered with a refusal. Needs ${EV} (a Draft's event id), ${METRO_URL}, and the account's membership suspended in the database while the API is briefly paused (the harness has no /membership change for your own organisation) and restored afterwards.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'event.nav.guests' }, timeout: 30000 }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn: { id: 'event.nav.guests' }
+- extendedWaitUntil: { visible: { id: 'guests.failed.retry' }, timeout: 20000, optional: true }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: failed-1
+- swipe: { start: '50%, 80%', end: '50%, 55%' }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: failed-2
+- swipe: { start: '50%, 80%', end: '50%, 55%' }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: failed-3
+- swipe: { start: '50%, 80%', end: '50%, 55%' }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: failed-4
+- swipe: { start: '50%, 80%', end: '50%, 55%' }
+- extendedWaitUntil: { visible: '.*', timeout: 5000 }
+- takeScreenshot: failed-5
