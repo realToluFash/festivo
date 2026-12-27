@@ -181,7 +181,7 @@ function PlanPage({
     [plan, tab, onPick],
   );
   const letGo = useOpensAt(places, scroll, body.offset, start.opensAt, () => {
-    if (picked != null) bringsTable(picked, list.rows);
+    if (picked != null && start.opensAt === 'tray') bringsTable(picked, list.rows);
   });
 
   const choosesFor = chair == null ? null : `${chair.id}.${chair.seat}`;
