@@ -71,7 +71,7 @@ export function AutomaticSheet({
       >
         <View style={styles.inside}>{children}</View>
       </LayerBody>
-      {more && <MoreFade on="page" />}
+      <MoreFade on="page" shown={more} />
     </Over>
   );
 }

@@ -113,7 +113,7 @@ export function OffDialog({ question, act }: { question: OffQuestion; act: (one:
             </View>
           </View>
         </LayerBody>
-        {more && <MoreFade on="card" />}
+        <MoreFade on="card" shown={more} />
       </Animated.View>
     </View>
   );
