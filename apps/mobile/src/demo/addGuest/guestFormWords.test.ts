@@ -88,14 +88,22 @@ describe('the words of the form', () => {
     ]);
   });
 
-  it('splits the fields to fix into the notice’s two lines', () => {
-    expect(LANGUAGES.map((language) => toFixWords(speechIn(language).t, 2))).toEqual([
+  it('splits the fields to fix into the notice’s two lines, for one and for several', () => {
+    const inBoth = (count: number) =>
+      LANGUAGES.map((language) => toFixWords(speechIn(language).t, count));
+
+    expect(inBoth(1)).toEqual([
+      { title: 'One field needs fixing', body: 'Nothing was saved.' },
+      { title: 'Hay un campo que corregir', body: 'No se ha guardado nada.' },
+      { title: 'Un champ est à corriger', body: 'Rien n’a été enregistré.' },
+      { title: 'Há um campo a corrigir', body: 'Não foi guardado nada.' },
+    ]);
+    expect(inBoth(2)).toEqual([
       { title: '2 fields need fixing', body: 'Nothing was saved.' },
       { title: 'Hay 2 campos que corregir', body: 'No se ha guardado nada.' },
       { title: '2 champs sont à corriger', body: 'Rien n’a été enregistré.' },
       { title: 'Há 2 campos a corrigir', body: 'Não foi guardado nada.' },
     ]);
-    expect(toFixWords(t, 1).title).toBe('One field needs fixing');
   });
 
   it('asks about a guest with no name without a gap where the name would be', () => {
