@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -42,8 +43,11 @@ export function ChooseGuests({
   onChosen: (ids: readonly string[]) => void;
 }) {
   const { t } = useSpeech();
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
   const stacked = useStacked();
+  /** On its side at larger text the counts take the last of the room over the keys, where the names found go. */
+  const cramped = useKeysUp() && stacked && layout === 'landscape';
   const { bottom } = useSafeAreaInsets();
   const all = withPages(people);
   const rows = found(all, typed);
@@ -62,28 +66,30 @@ export function ChooseGuests({
     <View style={phone ? styles.fill : styles.hugs}>
       <View style={[styles.top, { paddingHorizontal: side }]}>
         <Search typed={typed} onTyped={search} />
-        <View style={[styles.counts, stacked && styles.countsStacked]}>
-          <Words
-            size={14}
-            line={1.35}
-            ink={INK2}
-            figures
-            accessible
-            testID="demo.write.choose.shown"
-          >
-            {shown}
-          </Words>
-          <Words
-            size={14}
-            line={1.35}
-            weight="semibold"
-            figures
-            accessible
-            testID="demo.write.choose.count"
-          >
-            {t('eventMessages.chosen', { count: chosen.length })}
-          </Words>
-        </View>
+        {!cramped && (
+          <View style={[styles.counts, stacked && styles.countsStacked]}>
+            <Words
+              size={14}
+              line={1.35}
+              ink={INK2}
+              figures
+              accessible
+              testID="demo.write.choose.shown"
+            >
+              {shown}
+            </Words>
+            <Words
+              size={14}
+              line={1.35}
+              weight="semibold"
+              figures
+              accessible
+              testID="demo.write.choose.count"
+            >
+              {t('eventMessages.chosen', { count: chosen.length })}
+            </Words>
+          </View>
+        )}
         {wrong && (
           <ErrorLine words={t('eventMessages.chooseOne')} testID="demo.write.choose.error" />
         )}
