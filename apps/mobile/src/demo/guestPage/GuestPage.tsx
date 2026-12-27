@@ -101,7 +101,7 @@ export function GuestPage({
   const read = visit.read === 'read';
   const page = usePlaceOnPage(scroll, marked, {
     further: startsFurther && read,
-    brings: open.companion != null && read,
+    brings: read ? open.companion : null,
     upright,
     foot: open.foot,
   });

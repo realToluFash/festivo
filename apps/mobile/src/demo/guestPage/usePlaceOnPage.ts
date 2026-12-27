@@ -47,7 +47,7 @@ export function usePlaceOnPage(
     brings,
     upright,
     foot,
-  }: { further: boolean; brings: boolean; upright: boolean; foot: number },
+  }: { further: boolean; brings: string | null; upright: boolean; foot: number },
 ) {
   const cards = useRef(0);
   const columns = useRef([0, 0]);
@@ -91,14 +91,19 @@ export function usePlaceOnPage(
     [scroll],
   );
 
+  const footNow = useRef(foot);
   useEffect(() => {
-    if (!further && !brings) return undefined;
+    footNow.current = foot;
+  }, [foot]);
+  // It runs once for each opening: the room at the foot changes with a turn, and a second run then would forget the card being read.
+  useEffect(() => {
+    if (!further && brings == null) return undefined;
     steps(() => {
       if (further) to(Number.MAX_SAFE_INTEGER);
       else
         marked.current?.measureInWindow((_x, top, _width, height) => {
           scroll.current?.measureInWindow((_left, start) => {
-            const hidden = top + height + ROOM_UNDER - (start + room.current - foot);
+            const hidden = top + height + ROOM_UNDER - (start + room.current - footNow.current);
             if (hidden > 0) to(offset.current + hidden);
           });
         });
@@ -106,7 +111,7 @@ export function usePlaceOnPage(
     }, OPENS_MS);
 
     return stops;
-  }, [further, brings, foot, marked, scroll, steps, stops, to, tops]);
+  }, [further, brings, marked, scroll, steps, stops, to, tops]);
 
   const was = useRef(upright);
   useEffect(() => {
