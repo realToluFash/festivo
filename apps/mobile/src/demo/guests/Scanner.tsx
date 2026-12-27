@@ -348,10 +348,18 @@ function OfflineStrip({ waiting, fits }: { waiting: number; fits: boolean }) {
   );
 }
 
-function CountChip({ arrived, expected }: { arrived: number; expected: number }) {
+function CountChip({
+  arrived,
+  expected,
+  grows = false,
+}: {
+  arrived: number;
+  expected: number;
+  grows?: boolean;
+}) {
   return (
     <View accessible accessibilityLabel={say.arrivedSaid(arrived, expected)} testID="scan.count">
-      <Glass height={36} grows style={styles.chip}>
+      <Glass height={36} grows={grows} style={styles.chip}>
         <DoorGlyph side={16} ink={tokens.colorInkOnDark} />
         <Text size={15} weight="semibold" accessible={false} style={[styles.white, styles.figures]}>
           {`${say.arrivedOf(arrived, expected)} ${W.arrived}`}
@@ -385,9 +393,9 @@ function Viewfinder({ side, onRead, open }: { side: number; onRead: () => void; 
   );
 }
 
-function Hint() {
+function Hint({ grows = false }: { grows?: boolean }) {
   return (
-    <Glass height={36} grows style={styles.hint}>
+    <Glass height={36} grows={grows} style={styles.hint}>
       <Text size={15} weight="semibold" accessible={false} style={styles.white}>
         {W.pointAtCode}
       </Text>
@@ -396,7 +404,7 @@ function Hint() {
 }
 
 /** ‹ Check-in on the camera: the house's back, in glass and white. */
-function GlassBack({ from }: { from: DoorFrom }) {
+function GlassBack({ from, grows = false }: { from: DoorFrom; grows?: boolean }) {
   const { t } = useTranslation();
 
   return (
@@ -407,7 +415,7 @@ function GlassBack({ from }: { from: DoorFrom }) {
       accessibilityLabel={t('frame.backTo', { place: W.checkIn })}
       testID="scan.back"
     >
-      <Glass height={44} grows style={styles.backGlass}>
+      <Glass height={44} grows={grows} style={styles.backGlass}>
         <Glyph name="back" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
         <Text size={15} weight="semibold" accessible={false} style={styles.white}>
           {W.checkIn}
@@ -449,7 +457,7 @@ function StackedTop({
       testID="scan.stackedTop"
     >
       <View style={styles.stackedRow}>
-        {from != null && <GlassBack from={from} />}
+        {from != null && <GlassBack from={from} grows />}
         <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
           {W.scanCode}
         </Text>
@@ -611,7 +619,7 @@ export function ScannerScreen({
       {stacked ? (
         <StackedTop
           from={backTo}
-          count={showChip && <CountChip {...count} />}
+          count={showChip && <CountChip {...count} grows />}
           strip={strip}
           onBottom={setStackedBottom}
         />
@@ -631,7 +639,7 @@ export function ScannerScreen({
             onRead={onRead}
             open={result == null}
           />
-          {result == null && <Hint />}
+          {result == null && <Hint grows={stacked} />}
         </View>
       )}
       {result != null && camera && <View style={styles.dim} pointerEvents="none" />}
