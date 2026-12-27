@@ -521,7 +521,7 @@ export function standingWords(
     return {
       title: t('guestList.repliesReopened', {
         name: standing.by,
-        date: replyDate(standing.at, zone, locale),
+        date: replyDate(standing.at, zone, locale).replaceAll(' ', '\u00a0'),
       }),
     };
   const date = formatWallDay(standing.on, locale, true);

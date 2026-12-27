@@ -9,14 +9,12 @@ import {
   useAnchorFollowsTurn,
 } from '../../components/SummaryOverlays.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { BarWords, Dots, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { BarWords, Dots, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { ActionMark } from './GuestPageParts.tsx';
+import { ActionMark, CARD_SIDE, useRoom } from './GuestPageParts.tsx';
 import type { Action, Menu } from './guestPageRules.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { actionWords, story } from './guestPageWords.ts';
-
-const WIDTH = 317;
 
 export function BarDots({
   opener,
@@ -141,8 +139,14 @@ export function GuestMenu({
   const first = useRef<ViewInstance>(null);
   const settles = useRef(startsOpen);
   const icon = useMarkSize(20);
-  const wide = useStacked();
-  const width = Math.min(wide ? 420 : WIDTH, frame.width - side * 2);
+  const room = useRoom();
+  const width = Math.min(room(317), frame.width - side * 2);
+
+  const item = {
+    minHeight: room(48),
+    paddingVertical: room(6),
+    paddingHorizontal: room(CARD_SIDE),
+  };
 
   const close = useRef(onClose);
   useEffect(() => {
@@ -168,9 +172,16 @@ export function GuestMenu({
       onClose={onClose}
       opener={opener}
       width={width}
+      below={0}
       first={first}
       head={
-        <View style={styles.head}>
+        <View
+          style={{
+            paddingTop: room(11),
+            paddingBottom: room(9),
+            paddingHorizontal: room(CARD_SIDE),
+          }}
+        >
           <Words
             size={13}
             weight="semibold"
@@ -187,14 +198,14 @@ export function GuestMenu({
       <View style={styles.items}>
         {menu.map((group, index) => (
           <View key={group[0]}>
-            {index > 0 && <View style={styles.band} />}
+            {index > 0 && <View style={[styles.band, { height: room(8) }]} />}
             {group.map((action, place) => (
               <View key={action}>
-                {place > 0 && <View style={styles.rule} />}
+                {place > 0 && <View style={[styles.rule, { marginLeft: room(CARD_SIDE) }]} />}
                 <Pressable
                   ref={index === 0 && place === 0 ? first : undefined}
                   onPress={() => onChoose(action)}
-                  style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                  style={({ pressed }) => [styles.item, item, pressed && styles.itemPressed]}
                   accessibilityRole="button"
                   accessibilityLabel={actionWords(t, action)}
                   testID={`demo.guestPage.menu.${action}`}
@@ -241,17 +252,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   actions: { backgroundColor: tokens.colorCard },
-  head: { paddingTop: 11, paddingBottom: 10, paddingHorizontal: 16 },
   items: { marginVertical: -tokens.spaceXs, borderTopWidth: 1, borderTopColor: BOARD.colorLine },
-  band: { height: 8, backgroundColor: BOARD.colorHairline },
-  rule: { height: 1, marginLeft: 16, backgroundColor: tokens.colorBorder },
-  item: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
+  band: { backgroundColor: BOARD.colorHairline },
+  rule: { height: 1, backgroundColor: tokens.colorBorder },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemPressed: { backgroundColor: tokens.colorInset },
 });

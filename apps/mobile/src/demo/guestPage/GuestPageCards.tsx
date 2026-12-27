@@ -7,7 +7,7 @@ import {
   householdRows,
   shownReply,
 } from '@soirely/domain';
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -15,17 +15,20 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillWords } from '../addingGuests/AddingGuestsParts.tsx';
 import { AllergyChip, LOOK, ReplyMark } from '../guestList/GuestListParts.tsx';
 import type { Standing as Mark } from '../guestList/guestListRules.ts';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import {
+  CARD_SIDE,
   Card,
   Door,
   Facts,
   Heading,
   Help,
+  MARK_COLUMN,
   Pair,
   type Press,
   Rule,
   said,
+  useRoom,
 } from './GuestPageParts.tsx';
 import {
   type Conversation,
@@ -51,6 +54,7 @@ import {
 } from './guestPageWords.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
+const REPLY_GOES_UNDER = 1.5;
 
 export interface CardsProps {
   guest: GuestDetails;
@@ -74,7 +78,7 @@ export function PageCard({ section, ...props }: CardsProps & { section: Section 
       return <SeatCard {...props} />;
     case 'conversation':
       return (
-        <Card testID="demo.guestPage.conversationCard">
+        <Card doors testID="demo.guestPage.conversationCard">
           <ConversationDoor {...props} />
         </Card>
       );
@@ -98,6 +102,7 @@ function useCompanionName(guest: GuestDetails): (at: number) => string {
 
 function NeedsCard({ guest }: CardsProps) {
   const { t } = useSpeech();
+  const room = useRoom();
   const nameOf = useCompanionName(guest);
   const people = [
     { key: guest.id, name: guest.fullName, needs: guest.needs ?? null },
@@ -121,7 +126,7 @@ function NeedsCard({ guest }: CardsProps) {
           line={1.45}
           ink={SECONDARY}
           accessible
-          style={styles.paragraph}
+          style={{ paddingTop: room(12), paddingBottom: room(11) }}
           testID="demo.guestPage.noNeeds"
         >
           {story(t, 'noNeeds')}
@@ -137,12 +142,12 @@ function NeedsCard({ guest }: CardsProps) {
               ink={SECONDARY}
               accessible
               accessibilityRole="header"
-              style={styles.person}
+              style={{ paddingTop: room(12) }}
             >
               {person.name}
             </Words>
           )}
-          <PersonNeeds {...person} />
+          <PersonNeeds allergies={person.allergies} rows={person.rows} note={person.note} />
         </View>
       ))}
     </Card>
@@ -155,13 +160,14 @@ function PersonNeeds({
   note,
 }: ReturnType<typeof needsRows> & { note: GuestNeeds['note'] }) {
   const { t } = useSpeech();
+  const room = useRoom();
   const lock = useMarkSize(14);
 
   return (
     <>
       {allergies.length > 0 && (
         <View
-          style={styles.allergies}
+          style={[styles.allergies, { minHeight: room(48), paddingVertical: room(12) }]}
           accessible
           accessibilityLabel={said([t('guestNeeds.allergies'), allergies.join(', ')])}
           testID="demo.guestPage.needs.allergies"
@@ -181,7 +187,7 @@ function PersonNeeds({
         <>
           {(allergies.length > 0 || rows.length > 0) && <Rule />}
           <View
-            style={styles.note}
+            style={[styles.note, { paddingTop: room(12), paddingBottom: room(11) }]}
             accessible
             accessibilityLabel={said([t('guestNeeds.privateNote'), note])}
             testID="demo.guestPage.needs.note"
@@ -282,21 +288,51 @@ function Person({
 }) {
   const { t } = useSpeech();
   const word = t(REPLY_KEY[state]);
+  const room = useRoom();
+  const side = room(CARD_SIDE);
+  const scale = useTextScale();
+  const [wraps, setWraps] = useState(false);
 
   return (
     <View
       ref={ref}
-      style={[styles.person20, lit && styles.lit]}
+      style={[
+        styles.person,
+        wraps && styles.personAtTop,
+        {
+          minHeight: room(48),
+          marginHorizontal: -side,
+          paddingVertical: room(12),
+          paddingHorizontal: side,
+        },
+        lit && styles.lit,
+      ]}
       accessible
       accessibilityLabel={said([name, word, allergies.join(', '), help])}
       accessibilityState={lit ? { selected: true } : {}}
       testID={testID}
     >
-      <View style={styles.personMark}>
+      <View style={{ width: room(MARK_COLUMN) }}>
         <ReplyMark standing={markOf(state)} size={20} />
       </View>
       <View style={styles.grow}>
-        <Pair label={name} value={word} quiet={unnamed} />
+        {scale > REPLY_GOES_UNDER ? (
+          <Pair label={name} value={word} quiet={unnamed} />
+        ) : (
+          <View style={styles.nameAndReply}>
+            <Words
+              size={17}
+              ink={unnamed ? SECONDARY : tokens.colorInk}
+              style={styles.grow}
+              onLayout={(event) => setWraps(event.nativeEvent.layout.height > 17 * scale * 2)}
+            >
+              {name}
+            </Words>
+            <PillWords size={17} ink={SECONDARY}>
+              {word}
+            </PillWords>
+          </View>
+        )}
         {allergies.length > 0 && (
           <View style={styles.chips}>
             {allergies.map((allergy) => (
@@ -313,10 +349,11 @@ function Person({
 function SeatCard(props: CardsProps) {
   const { guest, stands, seat, conversation, onSeat } = props;
   const { t } = useSpeech();
+  const room = useRoom();
   const words = seatWords(t, guest, seat);
 
   return (
-    <Card testID="demo.guestPage.seatCard">
+    <Card doors testID="demo.guestPage.seatCard">
       <Door
         glyph="seat"
         label={t('seating.seatBlock')}
@@ -327,7 +364,7 @@ function SeatCard(props: CardsProps) {
       />
       {stands.manages && conversation != null && (
         <>
-          <Rule inset={36} />
+          <Rule inset={room(MARK_COLUMN)} />
           <ConversationDoor {...props} />
         </>
       )}
@@ -376,6 +413,7 @@ function WhoCard({ guest, stands }: CardsProps) {
 
 function InvitationCard({ guest, stands }: CardsProps) {
   const speech = useSpeech();
+  const room = useRoom();
   const { rows, note } = invitationWords(speech, guest, stands, ZONE);
 
   return (
@@ -390,7 +428,7 @@ function InvitationCard({ guest, stands }: CardsProps) {
             line={1.45}
             ink={SECONDARY}
             accessible
-            style={styles.paragraph}
+            style={{ paddingVertical: room(13) }}
             testID="demo.guestPage.invitation.note"
           >
             {note}
@@ -433,9 +471,7 @@ function ReplyCard({ guest, stands }: CardsProps) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  paragraph: { paddingVertical: 13 },
-  person: { paddingTop: 12 },
-  allergies: { minHeight: 48, justifyContent: 'center', paddingVertical: 12 },
+  allergies: { justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
   chipsEnd: {
     flexGrow: 1,
@@ -445,17 +481,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 6,
   },
-  note: { gap: 3, paddingTop: 12, paddingBottom: 11 },
+  note: { gap: 3 },
   noteLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  person20: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: -16,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  personMark: { width: 36 },
+  person: { flexDirection: 'row', alignItems: 'center' },
+  personAtTop: { alignItems: 'flex-start' },
+  nameAndReply: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   lit: { backgroundColor: LOOK.selected, boxShadow: `inset 3px 0 0 ${tokens.colorAccent}` },
   replyEnd: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
 });

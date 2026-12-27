@@ -20,14 +20,39 @@ import type { Row } from './guestPageWords.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 
+/** The room around words grows with them, as far as a mark beside them does. */
+export function useRoom(): (points: number) => number {
+  const hundred = useMarkSize(100);
+
+  return (points) => Math.round((points * hundred) / 100);
+}
+
+export const CARD_SIDE = 16;
+export const MARK_COLUMN = 36;
+
 /** Called with what was pressed, for the focus to come back to. */
 export type Press = (from: ViewInstance | null) => void;
 /** The boards' blue notice; no scheme has it yet. */
 const SAPPHIRE = ['#1F45B8', '#2A62E8'] as const;
 
-export function Card({ children, testID }: { children: ReactNode; testID?: string }) {
+export function Card({
+  children,
+  doors = false,
+  testID,
+}: {
+  children: ReactNode;
+  doors?: boolean;
+  testID?: string;
+}) {
+  const room = useRoom();
+  const grown = {
+    paddingTop: room(doors ? 4 : 13),
+    paddingBottom: room(doors ? 5 : 7),
+    paddingHorizontal: room(CARD_SIDE),
+  };
+
   return (
-    <View style={styles.card} testID={testID}>
+    <View style={[styles.card, grown]} testID={testID}>
       {children}
     </View>
   );
@@ -42,9 +67,11 @@ export function Heading({
   title: string;
   end?: ReactNode;
 }) {
+  const room = useRoom();
+
   return (
-    <View style={styles.heading}>
-      <View style={styles.headingName}>
+    <View style={[styles.heading, { marginBottom: room(6) }]}>
+      <View style={[styles.headingName, { gap: room(8) }]}>
         <View style={styles.headingTile}>
           <Tile glyph={glyph} colour={BOARD.colorGuests} />
         </View>
@@ -110,7 +137,7 @@ export function Pair({
 
 export function Help({ children }: { children: string }) {
   return (
-    <Words size={13} line={1.4} ink={SECONDARY} style={styles.help}>
+    <Words size={13} line={1.4} ink={SECONDARY}>
       {children}
     </Words>
   );
@@ -119,11 +146,13 @@ export function Help({ children }: { children: string }) {
 const WHOLE = ['email', 'mobile'];
 
 export function Facts({ rows, testID }: { rows: readonly Row[]; testID: string }) {
+  const room = useRoom();
+
   return rows.map((row, at) => (
     <View key={row.key}>
       {at > 0 && <Rule />}
       <View
-        style={styles.fact}
+        style={[styles.fact, { minHeight: room(48), paddingVertical: room(12) }]}
         accessible
         accessibilityLabel={said([row.label, row.value, row.help])}
         testID={`${testID}.${row.key}`}
@@ -151,11 +180,13 @@ export function Door({
   testID: string;
 }) {
   const own = useRef<ViewInstance>(null);
+  const room = useRoom();
+  const row = { minHeight: room(48), paddingVertical: room(12) };
   const disc = useMarkSize(28);
   const mark = useMarkSize(16);
   const drawn = (
     <>
-      <View style={styles.doorMark}>
+      <View style={[styles.doorMark, { width: room(MARK_COLUMN) + 4 }]}>
         <View
           style={[
             styles.disc,
@@ -187,7 +218,7 @@ export function Door({
   const words = said([label, value, ...help]);
   if (onPress == null)
     return (
-      <View style={styles.door} accessible accessibilityLabel={words} testID={testID}>
+      <View style={[styles.door, row]} accessible accessibilityLabel={words} testID={testID}>
         {drawn}
       </View>
     );
@@ -196,7 +227,7 @@ export function Door({
     <Pressable
       ref={own}
       onPress={() => onPress(own.current)}
-      style={({ pressed }) => [styles.door, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.door, row, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={words}
       testID={testID}
@@ -250,7 +281,7 @@ export function NoticeCard({
       accessibilityLabel={fix.label}
       testID={fix.testID}
     >
-      <PillWords size={15} line={1.25} weight="semibold" ink={ink} style={styles.shrink}>
+      <PillWords size={14} line={1.25} weight="semibold" ink={ink} style={styles.shrink}>
         {fix.label}
       </PillWords>
     </Pressable>
@@ -258,15 +289,16 @@ export function NoticeCard({
   const under = fix != null && !across;
 
   return (
-    <View
-      style={[styles.notice, fill, under || line != null ? styles.atTop : styles.atMiddle]}
-      testID={testID}
-    >
+    <View style={[styles.notice, fill]} testID={testID}>
       <View style={[styles.noticeTile, { width: tile, height: tile }]}>
         <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
       </View>
       <View style={styles.noticeWords}>
-        <View accessible accessibilityLabel={said([title, line])} style={styles.noticeSaid}>
+        <View
+          accessible
+          accessibilityLabel={said([title, line])}
+          style={[styles.noticeSaid, { minHeight: tile }]}
+        >
           <Words
             size={15}
             line={1.4}
@@ -283,7 +315,7 @@ export function NoticeCard({
         </View>
         {under && button}
       </View>
-      {!under && button}
+      {!under && button !== false && <View style={styles.beside}>{button}</View>}
     </View>
   );
 }
@@ -333,9 +365,6 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   card: {
-    paddingTop: 13,
-    paddingBottom: 5,
-    paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: BOARD.colorHairline,
     borderRadius: BOARD.radiusCard,
@@ -350,29 +379,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: 12,
     rowGap: 4,
-    marginBottom: 6,
   },
-  headingName: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingName: { flexShrink: 1, flexDirection: 'row', alignItems: 'center' },
   headingTile: { marginLeft: tokens.spaceXxs },
   rule: { height: 1, backgroundColor: BOARD.colorHairline },
   pair: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: 16,
-    rowGap: 2,
+    columnGap: 12,
+    rowGap: 1,
   },
   label: { maxWidth: '100%' },
   value: { flexGrow: 1, maxWidth: '100%', textAlign: 'right' },
-  help: { marginTop: 3 },
-  fact: { minHeight: 48, justifyContent: 'center', paddingVertical: 12 },
-  door: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 13,
-  },
-  doorMark: { width: 36, marginLeft: -4, marginRight: 4 },
+  fact: { justifyContent: 'center' },
+  door: { flexDirection: 'row', alignItems: 'center' },
+  doorMark: { marginLeft: -4 },
   disc: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -382,13 +404,12 @@ const styles = StyleSheet.create({
   doorEnd: { marginLeft: 12 },
   notice: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 18,
   },
-  atTop: { alignItems: 'flex-start' },
-  atMiddle: { alignItems: 'center' },
   noticeTile: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -396,7 +417,8 @@ const styles = StyleSheet.create({
     backgroundColor: BOARD.colorCoverPill,
   },
   noticeWords: { flex: 1, minWidth: 0, gap: 10 },
-  noticeSaid: { gap: 2 },
+  beside: { alignSelf: 'center' },
+  noticeSaid: { gap: 2, justifyContent: 'center' },
   fix: {
     alignSelf: 'flex-start',
     minHeight: 44,

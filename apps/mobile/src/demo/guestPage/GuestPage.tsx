@@ -22,7 +22,7 @@ import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx'
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
-import { NoticeCard, type NoticeLook, said as sentences } from './GuestPageParts.tsx';
+import { NoticeCard, type NoticeLook, said as sentences, useRoom } from './GuestPageParts.tsx';
 import { LoadingGuest, NoGuest } from './GuestPageRead.tsx';
 import {
   type Action,
@@ -107,6 +107,8 @@ export function GuestPage({
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
   const { said } = visit;
+  const room = useRoom();
+  const gap = room(17);
 
   useEffect(() => () => onLeft(guest.id), [onLeft, guest.id]);
   useEffect(() => forgets(sections));
@@ -182,11 +184,14 @@ export function GuestPage({
               upright={upright}
               onAction={onAction}
             />
-            <View style={[styles.columns, upright && styles.columnsAcross]} onLayout={page.onCards}>
+            <View
+              style={[{ gap, marginTop: room(20) }, upright && styles.columnsAcross]}
+              onLayout={page.onCards}
+            >
               {columnsOf(sections).map((column, at) => (
                 <View
                   key={at}
-                  style={[styles.column, upright && styles.columnAcross]}
+                  style={[{ gap }, upright && styles.columnAcross]}
                   onLayout={page.onColumn(at)}
                 >
                   {column
@@ -228,15 +233,17 @@ function Who({
   const { t } = useSpeech();
   const reply = shownReply(guest);
   const word = t(REPLY_KEY[reply]);
+  const room = useRoom();
+  const avatar = room(upright ? 64 : 56);
 
   return (
-    <View style={styles.who}>
-      <Avatar name={guest.fullName} size={upright ? 64 : 56} />
-      <View style={styles.whoWords}>
+    <View style={[styles.who, { gap: room(14) }]}>
+      <Avatar name={guest.fullName} size={avatar} />
+      <View style={[styles.whoWords, { minHeight: avatar }]}>
         <Words
           ref={heading}
           size={upright ? 28 : 24}
-          line={1.2}
+          line={1.15}
           weight="bold"
           tracking={-0.02}
           accessible
@@ -265,11 +272,12 @@ function Chips({ guest, stands }: { guest: GuestDetails; stands: Stands }) {
   const { t } = useSpeech();
   const allergies = stands.manages ? needsRows(t, guest).allergies : [];
   const group = guest.group?.name ?? null;
+  const room = useRoom();
   if (allergies.length === 0 && group == null) return null;
 
   return (
     <View
-      style={styles.chips}
+      style={[styles.chips, { marginTop: room(12) }]}
       accessible
       accessibilityLabel={sentences([allergies.join(', '), group])}
       testID="demo.guestPage.chips"
@@ -278,8 +286,8 @@ function Chips({ guest, stands }: { guest: GuestDetails; stands: Stands }) {
         <AllergyChip key={word} word={word} large />
       ))}
       {group != null && (
-        <View style={styles.group}>
-          <PillWords size={14} line={1.25} weight="semibold" ink={SECONDARY}>
+        <View style={[styles.group, { minHeight: room(28) }]}>
+          <PillWords size={13} line={1.25} weight="semibold" ink={SECONDARY}>
             {group}
           </PillWords>
         </View>
@@ -342,6 +350,7 @@ function Notices({
   const speech = useSpeech();
   const { t } = speech;
   const own = useRef<ViewInstance>(null);
+  const room = useRoom();
   const step = shortcutOf(guest, stands);
   const failure = failureOf(speech, said, menu);
   const standing = noticesOf(guest, stands, reported);
@@ -349,7 +358,7 @@ function Notices({
   if (step == null && failure == null && standing.length === 0) return null;
 
   return (
-    <View style={styles.notices}>
+    <View style={[styles.notices, { marginTop: room(20) }]}>
       {step != null && (
         <View style={!fills && styles.step}>
           <WideButton
@@ -396,19 +405,17 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   page: { paddingTop: 8 },
   pagePane: { paddingTop: 4 },
-  saidDone: { marginBottom: 14 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  whoWords: { flex: 1, minWidth: 0, gap: 3 },
+  saidDone: { marginBottom: 16 },
+  who: { flexDirection: 'row', alignItems: 'flex-start' },
+  whoWords: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
-    marginTop: 12,
   },
   group: {
-    minHeight: 28,
     justifyContent: 'center',
     paddingVertical: 3,
     paddingHorizontal: 11,
@@ -417,10 +424,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: tokens.colorCard,
   },
-  notices: { gap: 16, marginTop: 20 },
+  notices: { gap: 16, marginBottom: -3 },
   step: { alignSelf: 'flex-start', minWidth: 220, maxWidth: '100%' },
-  columns: { gap: 17, marginTop: 20 },
   columnsAcross: { flexDirection: 'row', alignItems: 'flex-start', gap: 25 },
-  column: { gap: 17 },
   columnAcross: { flex: 1, minWidth: 0 },
 });

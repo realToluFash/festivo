@@ -254,7 +254,7 @@ describe('the words of the guest’s page', () => {
     expect(
       standingWords(EN, { kind: 'reopened', by: HOST, at: '2026-11-05T09:41:00Z' }, EMEKA, ZONE)
         .title,
-    ).toBe('Reply reopened by Folake Adeyemi, 5 Nov. They can answer until the event starts.');
+    ).toBe('Reply reopened by Folake Adeyemi, 5\u00a0Nov. They can answer until the event starts.');
   });
 
   it('names the menu’s own row in the way to try again', () => {

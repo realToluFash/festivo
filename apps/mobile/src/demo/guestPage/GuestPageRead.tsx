@@ -41,7 +41,7 @@ export function LoadingGuest({ upright }: { upright: boolean }) {
               <View key={card} style={styles.card}>
                 <View style={styles.heading}>
                   <View style={[styles.shape, styles.tile]} />
-                  <Shape width={120} height={16} />
+                  <Shape width={96} height={16} />
                 </View>
                 {Array.from({ length: rows }, (_, row) => (
                   <View key={row} style={styles.row}>
@@ -69,7 +69,7 @@ export function NoGuest({
 }) {
   const { t } = useSpeech();
   const disc = useMarkSize(64);
-  const mark = useMarkSize(30);
+  const mark = useMarkSize(28);
   const title = gone ? t('guestList.notFound') : story(t, 'loadFailed');
   const line = t(gone ? 'guestList.notFoundLine' : 'guestList.loadFailedLine');
   useReadOut(`${title} ${line}`);
@@ -84,6 +84,7 @@ export function NoGuest({
           ref={heading}
           size={17}
           weight="bold"
+          tracking={-0.01}
           accessible
           accessibilityRole="header"
           style={styles.centred}
@@ -111,7 +112,7 @@ export function NoGuest({
 }
 
 const styles = StyleSheet.create({
-  shape: { backgroundColor: tokens.colorNeutralFill },
+  shape: { backgroundColor: tokens.colorInsetBorder },
   who: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   whoWords: { gap: 9 },
   avatar: { width: 56, height: 56, borderRadius: 28 },
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, minWidth: 0, gap: 17 },
   card: {
     paddingTop: 13,
-    paddingBottom: 9,
+    paddingBottom: 7,
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: BOARD.colorHairline,
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  none: { alignItems: 'center', gap: 16, paddingTop: 48, paddingHorizontal: 20 },
+  none: { alignItems: 'center', gap: 16, paddingTop: 43, paddingHorizontal: 20 },
   disc: {
     alignItems: 'center',
     justifyContent: 'center',
