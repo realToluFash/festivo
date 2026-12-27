@@ -121,6 +121,7 @@ export function GuestMenu({
   name,
   menu,
   side,
+  pane,
   onChoose,
   onClose,
 }: {
@@ -130,6 +131,7 @@ export function GuestMenu({
   name: string;
   menu: Menu;
   side: number;
+  pane: boolean;
   onChoose: (action: Action) => void;
   onClose: () => void;
 }) {
@@ -168,11 +170,11 @@ export function GuestMenu({
 
   return (
     <AnchoredMenu
-      at={open && at != null ? { ...at, x: frame.width - side - at.width } : null}
+      at={open && at != null ? { ...at, x: pane ? at.x : frame.width - side - at.width } : null}
       onClose={onClose}
       opener={opener}
       width={width}
-      below={0}
+      below={pane ? 6 : 0}
       first={first}
       head={
         <View

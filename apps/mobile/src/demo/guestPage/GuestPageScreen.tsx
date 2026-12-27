@@ -296,6 +296,7 @@ function Guests({ state }: { state: StateKey }) {
             name={guest.fullName}
             menu={menuOf(guest, stands)}
             side={sideOf(layout)}
+            pane={layout === 'landscape'}
             onChoose={(action) => act(at)(action, dots.current)}
             onClose={close}
           />
