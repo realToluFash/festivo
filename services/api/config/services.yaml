@@ -48,6 +48,7 @@ services:
             $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+            $fetchingS3: '@async_aws.client.s3_fetch'
 
     app.storage.brief:
         class: App\Storage\ObjectStore

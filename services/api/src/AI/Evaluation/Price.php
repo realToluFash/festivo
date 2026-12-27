@@ -29,11 +29,17 @@ final readonly class Price
     public static function of(string $model): ?self
     {
         return match ($model) {
-            'claude-opus-5-5' => new self(4.0, 5.0, 0.20, 20.0),
+            'claude-opus-5-5' => self::dearest(),
             'claude-sonnet-5-5' => new self(2.0, 2.50, 0.10, 10.0),
             'claude-haiku-5-5' => new self(0.10, 0.125, 0.01, 0.50, 100_000, new self(0.50, 0.625, 0.05, 2.50)),
             default => null,
         };
+    }
+
+    /** A model with no rate is over-counted, never missed (sc-80909). */
+    public static function ofOrDearest(?string $model): self
+    {
+        return (null === $model ? null : self::of($model)) ?? self::dearest();
     }
 
     /** One response's cost; a prompt counts its cache reads and writes towards the long-prompt price, each response on its own. */
@@ -49,6 +55,12 @@ final readonly class Price
             + $tokens->cacheCreationInput * $this->cacheWrite
             + $tokens->cacheReadInput * $this->cacheRead
             + $tokens->output * $this->output) / self::MILLION;
+    }
+
+    /** Opus 5.5's: a dearer model added to `of` takes its place here. */
+    private static function dearest(): self
+    {
+        return new self(4.0, 5.0, 0.20, 20.0);
     }
 
     public function label(): string
