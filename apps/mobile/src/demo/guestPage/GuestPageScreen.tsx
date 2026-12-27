@@ -185,6 +185,7 @@ function Guests({ state }: { state: StateKey }) {
   const act =
     (id: string): Act =>
     (action, from) => {
+      if (sending) return;
       put(id, { said: null, over: null });
       if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
       else if (action === 'copy') {
@@ -195,7 +196,7 @@ function Guests({ state }: { state: StateKey }) {
           offers(menuOf(guest, stands), 'markInvited');
         setToast({ words: t('guestList.linkCopied'), marks: marks ? id : null });
       } else
-        later(() => {
+        answers(() => {
           change(id, action === 'unmark' ? notInvited : (guest) => reopened(guest, HOST, now));
           landed(id, action === 'unmark' ? { said: 'unmarked' } : {});
           moveScreenReaderFocus(name.current);
