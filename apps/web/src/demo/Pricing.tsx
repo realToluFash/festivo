@@ -10,7 +10,7 @@ import { pageTitle, usePageTitle } from '../pageTitle.ts';
 import { PageFooter } from './BoardPage.tsx';
 import { CountryPicker } from './CountryPicker.tsx';
 import {
-  FEATURE_ORDER,
+  SHOWN_FEATURES,
   LIMIT_KEYS,
   LIMIT_ORDER,
   NAMED_PLANS,
@@ -397,7 +397,7 @@ function Plan({
             <dd>{limitText(plan, key, locale) ?? t(`${COMPARE}.unlimited`)}</dd>
           </div>
         ))}
-        {FEATURE_ORDER.map((feature) => (
+        {SHOWN_FEATURES.map((feature) => (
           <div key={feature} className="pr-row">
             <dt>{t(`${COMPARE}.features.${feature}`)}</dt>
             <dd>
@@ -639,7 +639,7 @@ function LoadingPlan({
             </dd>
           </div>
         ))}
-        {FEATURE_ORDER.map((feature) => (
+        {SHOWN_FEATURES.map((feature) => (
           <div key={feature} className="pr-row">
             <dt>
               <Bar text={t(`${COMPARE}.features.${feature}`)} />

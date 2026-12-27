@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AGENCY_METER,
   CATALOGUE,
   COMPARE_WORDS,
   ENTERPRISE_METER,
+  FEATURE_ORDER,
   FREE_METER,
   MID_PERIOD,
+  PLAN_ORDER,
+  SHOWN_FEATURES,
+  SOLO_METER,
   TALK_WINDOW_MS,
   answerTalk,
   buyerOf,
@@ -116,6 +121,60 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     );
     expect(lines).toContain(
       'These Enterprise settings switch off and keep their values: Email domains.',
+    );
+  });
+
+  it('shows a buyer 14 features, and keeps Branding and API in the catalogue (sc-215001)', () => {
+    expect(SHOWN_FEATURES).toEqual([
+      'service_floor',
+      'guest_list',
+      'seating',
+      'invitations',
+      'budget',
+      'vendors',
+      'sms_channel',
+      'whatsapp_channel',
+      'assistant',
+      'guest_data_deletion',
+      'margin',
+      'enquiries',
+      'email_domains',
+      'audit_log',
+    ]);
+    expect(FEATURE_ORDER).toHaveLength(16);
+    expect(CATALOGUE.agency.features).toContain('branding');
+    expect(CATALOGUE.enterprise.features).toEqual(expect.arrayContaining(['branding', 'api']));
+  });
+
+  it('names what a move adds without Branding or API, and drops the line when nothing is left (sc-215001)', () => {
+    const adds = (to: keyof typeof CATALOGUE, from: keyof typeof CATALOGUE) =>
+      changesFor(CATALOGUE[to], CATALOGUE[from], SOLO_METER, 'en-US', 'en').filter((line) =>
+        line.startsWith('Adds'),
+      );
+    expect(adds('agency', 'free')).toEqual(['Adds Margin and Enquiries.']);
+    expect(adds('agency', 'solo')).toEqual([]);
+    expect(adds('enterprise', 'agency')).toEqual(['Adds Email domains and Audit log.']);
+  });
+
+  it('never names Branding or API, whichever way the move goes and whatever is set (sc-215001)', () => {
+    const set = { ...AGENCY_METER, settings: ['branding', 'email_domains', 'api'] as const };
+    for (const lang of ['en', 'fr'] as const) {
+      const { branding, api } = COMPARE_WORDS[lang].features;
+      for (const to of PLAN_ORDER) {
+        for (const from of PLAN_ORDER) {
+          const lines = changesFor(CATALOGUE[to], CATALOGUE[from], set, 'en-US', lang);
+          expect(lines.join('\n'), `${from} to ${to}`).not.toMatch(
+            new RegExp(`${branding}|\\b${api}\\b`, 'u'),
+          );
+          expect(lines.every((line) => line.trim() !== '')).toBe(true);
+        }
+      }
+    }
+    expect(changesFor(CATALOGUE.free, CATALOGUE.enterprise, set, 'en-US', 'en')).toContain(
+      'These Enterprise settings switch off and keep their values: Email domains.',
+    );
+    expect(changesFor(CATALOGUE.enterprise, CATALOGUE.free, set, 'en-US', 'en')).toContain(
+      'These settings come back on with the values they kept: Email domains.',
     );
   });
 

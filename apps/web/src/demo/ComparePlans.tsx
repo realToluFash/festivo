@@ -21,7 +21,7 @@ import {
   termText,
   termsChanged,
   type Catalogue,
-  FEATURE_ORDER,
+  SHOWN_FEATURES,
   LIMIT_ORDER,
   type Meter,
   NEXT_MONTH,
@@ -229,7 +229,7 @@ export function ComparePlans({
                   ))}
                 </tr>
               ))}
-              {FEATURE_ORDER.map((feature) => (
+              {SHOWN_FEATURES.map((feature) => (
                 <tr key={feature}>
                   <th scope="row">{w.features[feature]}</th>
                   {plans.map((plan) => (
