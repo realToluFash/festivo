@@ -22,7 +22,12 @@ import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import {
+  TOLD,
+  VIEWER_LOOKING,
+  shownSample,
+  wentLive,
+} from '../overviewStages/overviewStagesSample.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
 import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
@@ -104,6 +109,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const own = useMemo(() => guestsOf(start), [start]);
   const guests = within?.guests ?? own;
   const [stage, setStage] = useState(start.stage);
+  const [told, setTold] = useState(TOLD[TOLD_AT[start.stage]]);
   const [choice, setChoice] = useState(start.choice);
   const [typed, setTyped] = useState(start.typed);
   const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
@@ -163,10 +169,11 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const [startView] = useState(view);
   const startAt = rowAt(startView, start.at);
   const [besideStart, setBesideStart] = useState(startAt);
-  const shown = useMemo(() => shownSample(TOLD[TOLD_AT[stage]]), [stage]);
-  const now = useMemo(() => new Date(TOLD[TOLD_AT[stage]].now), [stage]);
+  const shown = useMemo(() => shownSample(told), [told]);
+  const now = useMemo(() => new Date(told.now), [told.now]);
   const live = useMakeLive(null, SENDS_NOTHING, () => {
     setStage('planning');
+    setTold(wentLive);
     tell(WORDS.madeLive);
   });
 
