@@ -1,7 +1,7 @@
 import { type SeatingPlan, TABLE_SHAPES, type TableShape } from '@soirely/api-client';
 import { isRoundShape } from '@soirely/domain';
-import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { SeatIcon } from '../../components/seating/SeatingMarks.tsx';
 import type { ListRow } from '../../kit/seatingList.ts';
@@ -296,6 +296,8 @@ function Rename({ pad, plan, row, name, problem, act }: FormProps) {
     setWrong(problem);
   }
   const label = t(item.kind === 'row' ? 'seating.label' : 'seating.name');
+  const field = useRef<TextInputInstance>(null);
+  useEffect(() => field.current?.focus(), []);
 
   return (
     <>
@@ -308,6 +310,7 @@ function Rename({ pad, plan, row, name, problem, act }: FormProps) {
       <View style={styles.form}>
         <Labelled label={label}>
           <SizeField
+            ref={field}
             label={label}
             value={typed}
             wrong={wrong != null}

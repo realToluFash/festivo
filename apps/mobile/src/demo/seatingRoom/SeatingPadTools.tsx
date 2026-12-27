@@ -191,6 +191,7 @@ const VIEW_GAP = 7;
 export function ToolBar({
   pad,
   room,
+  prints,
   act,
   onPrint,
   addRef,
@@ -199,6 +200,7 @@ export function ToolBar({
   pad: Pad;
   /** How far it may reach before it runs into the count. */
   room: number;
+  prints: boolean;
   act: (step: Step) => void;
   onPrint: () => void;
   addRef: Ref<ViewInstance>;
@@ -274,12 +276,14 @@ export function ToolBar({
         onPress={() => act({ pad: 'toggle', what: 'filter' })}
         testID="demo.seatingPad.filter"
       />
-      <Ghost
-        words={t('seatingPrint.print')}
-        icon="print"
-        onPress={onPrint}
-        testID="demo.seatingPad.print"
-      />
+      {prints && (
+        <Ghost
+          words={t('seatingPrint.print')}
+          icon="print"
+          onPress={onPrint}
+          testID="demo.seatingPad.print"
+        />
+      )}
     </Float>
   );
 }

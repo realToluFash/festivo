@@ -59,6 +59,18 @@ describe('what a tap does', () => {
     expect(seatOf(swapped, MARTA)).toEqual(at(5, 1));
   });
 
+  it('lets go of the ring with the card, when something else is opened', () => {
+    const open = padPlayed(room(), { pad: 'tapChair', chair: at(3, 4) });
+    expect(open.floor.marks).toHaveLength(1);
+    const others: Step[] = [
+      TRAY,
+      { pad: 'toggle', what: 'add' },
+      { pad: 'mode', mode: 'seat' },
+      { pad: 'view', view: 'list' },
+    ];
+    for (const step of others) expect(padPlayed(open, step).floor.marks).toEqual([]);
+  });
+
   it('says what a held or an unusable chair is, with somebody picked or not', () => {
     const picked = padPlayed(room(), TRAY, pick(AMAKA));
     for (const pad of [room(), picked])

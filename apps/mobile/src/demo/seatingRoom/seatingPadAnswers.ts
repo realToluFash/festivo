@@ -198,5 +198,8 @@ function layoutAnswered(
 }
 
 export function padAnswered(pad: Pad, names: Names): Pad {
-  return pad.saving == null ? floorAnswered(pad, names) : layoutAnswered(pad, pad.saving, names);
+  const next =
+    pad.saving == null ? floorAnswered(pad, names) : layoutAnswered(pad, pad.saving, names);
+
+  return { ...next, dropped: false };
 }

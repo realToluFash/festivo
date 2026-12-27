@@ -73,6 +73,8 @@ export function SeatingPadGuests({
   const heading = useArrival(false);
   const list = useRef<FlatList<Item>>(null);
   const keys = useKeysAtFoot(EDGE);
+  /** The keyboard leaves room for few results, so the switch over them scrolls away with them. */
+  const typing = keys > 0;
   const tray = useMemo(() => trayOf(plan, filter, GROUP_ORDER), [plan, filter]);
   const items = useMemo(() => trayItems(plan, floor, tray), [plan, floor, tray]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
@@ -149,6 +151,23 @@ export function SeatingPadGuests({
         return null;
     }
   };
+
+  const undecided = (
+    <>
+      <SwitchLine
+        label={t('seating.showUnsure')}
+        on={filter.unsure}
+        onChange={(unsure) => act({ act: 'filter', filter: { unsure } })}
+        testID="demo.seatingPad.unsure"
+      />
+      {filter.unsure && (
+        <Words size={13} line={1.3} ink={INK2} figures accessible style={styles.more}>
+          {t('seating.moreUnsure', { count: tray.undecided })}
+        </Words>
+      )}
+      <Rule />
+    </>
+  );
 
   return (
     <View
@@ -236,21 +255,11 @@ export function SeatingPadGuests({
           </ScrollView>
         </View>
       )}
-      <SwitchLine
-        label={t('seating.showUnsure')}
-        on={filter.unsure}
-        onChange={(unsure) => act({ act: 'filter', filter: { unsure } })}
-        testID="demo.seatingPad.unsure"
-      />
-      {filter.unsure && (
-        <Words size={13} line={1.3} ink={INK2} figures accessible style={styles.more}>
-          {t('seating.moreUnsure', { count: tray.undecided })}
-        </Words>
-      )}
-      <Rule />
+      {!typing && undecided}
       <FlatList
         ref={list}
         data={items}
+        {...(typing && { ListHeaderComponent: undecided })}
         keyExtractor={(item) => `${item.kind}.${item.key}`}
         renderItem={render}
         initialNumToRender={ROWS_FIRST}
@@ -346,7 +355,8 @@ const GuestRow = memo(function GuestRow({
   const gripped = useGrip(drag, lead.id, !still);
 
   return (
-    <View style={away && styles.away}>
+    // Kept a view of its own: made one while a finger carries the guest, it takes the row from under that finger.
+    <View collapsable={false} style={away && styles.away}>
       {ruled && <Rule inset={NAMES_AT} />}
       <View style={picked && MARKED}>
         <GestureDetector gesture={held}>

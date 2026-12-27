@@ -247,6 +247,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const saving = busy(pad);
   const keys = useKeysAtFoot();
   const bounds = boundsOf(size, panel, keys);
+  const raised = guests && !upright && keys > 0;
   const openers = useOpeners();
   const { add, filter, key, count, settings: roomChip } = openers;
   const { boxes, hold } = useBoxes();
@@ -262,7 +263,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const whole = sight.kind === 'fit';
 
   const overPanel = ({ x, y }: Point) =>
-    guests && (upright ? y > size.h - TRAY : x > size.w - panel && y > UNDER_BAR);
+    guests && (upright ? y > size.h - TRAY : x > size.w - panel && (raised || y > UNDER_BAR));
   const { drag, carried, measure } = useGuestDrag({
     starts: start.carried,
     hitAt: (x, y) => (overPanel({ x, y }) ? null : hitAt(plan, items, view, { x, y })),
@@ -359,7 +360,8 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
 
       <ToolBar
         pad={pad}
-        room={size.w - 2 * EDGE - (upright ? 0 : countWide + BETWEEN)}
+        room={size.w - 2 * EDGE - (raised ? panel + BETWEEN : upright ? 0 : countWide + BETWEEN)}
+        prints={!raised}
         act={act}
         onPrint={() => onElse(t('seatingPrint.print'))}
         addRef={add}
@@ -420,7 +422,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           drag={drag}
           carriedId={carried?.guestId ?? null}
           opensAtEnd={start.start.opensAt === 'end'}
-          style={upright ? styles.tray : styles.panel}
+          style={upright ? styles.tray : [styles.panel, raised && styles.raised]}
         />
       )}
       {bar != null && (
@@ -566,6 +568,8 @@ const styles = StyleSheet.create({
     width: PANEL,
     borderRadius: 24,
   },
+  /** Over the count that opened it, so that names found are seen over the keyboard. */
+  raised: { top: PANEL_EDGE },
   tray: {
     left: 0,
     right: 0,

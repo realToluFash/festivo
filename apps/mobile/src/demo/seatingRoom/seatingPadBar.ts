@@ -46,7 +46,7 @@ export function padBarOf(speech: Speech, pad: Pad, across: Across): PadBar | nul
   const { t } = speech;
   const { floor, placing } = pad;
   const { plan, short } = floor;
-  if (plan == null || floor.swap != null) return null;
+  if (plan == null || floor.swap != null || (pad.dropped && floor.sending != null)) return null;
   if (placing != null && floor.said == null)
     return {
       stays: true,

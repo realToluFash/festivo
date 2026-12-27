@@ -74,6 +74,7 @@ export interface Pad {
   saving: { key: string; save: PadSave } | null;
   /** The seat was chosen before the guest, so what is said of it stands at the foot. */
   chairFirst: boolean;
+  dropped: boolean;
 }
 
 export type PadAct =
@@ -126,6 +127,7 @@ export function padOf(floor: Floor, more: Partial<Pad> = {}): Pad {
     ask: null,
     saving: null,
     chairFirst: false,
+    dropped: false,
     ...more,
   };
 }
@@ -462,7 +464,7 @@ function onPad(pad: Pad, act: PadAct): Pad {
           : [...pad.openRows, act.placeId],
       };
     case 'drop':
-      return drop(pad, act.guestId, act.on);
+      return { ...drop(pad, act.guestId, act.on), dropped: true };
     case 'ask':
       return { ...pad, ask: act.ask, open: act.ask == null ? pad.open : null };
     case 'delete': {
@@ -527,10 +529,15 @@ function onPad(pad: Pad, act: PadAct): Pad {
   }
 }
 
+const LETS_THE_CHAIR_GO = new Set(['tray', 'view', 'mode', 'toggle']);
+
 export function padActed(pad: Pad, step: Step): Pad {
   if (busy(pad) && callsBack(step)) return pad;
+  const next = 'pad' in step ? onPad(pad, step) : onFloor(pad, step);
+  const leaves = pad.open?.kind === 'chair' && next.open?.kind !== 'chair';
+  if (!leaves || !LETS_THE_CHAIR_GO.has('pad' in step ? step.pad : step.act)) return next;
 
-  return 'pad' in step ? onPad(pad, step) : onFloor(pad, step);
+  return { ...next, floor: { ...next.floor, marks: [] } };
 }
 
 export function offering(pad: Pad): ReadonlySet<string> {

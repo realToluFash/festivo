@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { padActed } from './seatingPad.ts';
 import { padBarOf } from './seatingPadBar.ts';
 import {
   type Box,
@@ -11,7 +12,7 @@ import {
   underRow,
 } from './seatingPadBeside.ts';
 import { type PadKey, padStartOf } from './seatingPadStates.ts';
-import { PANEL } from './seatingRoomSight.ts';
+import { type Hit, PANEL } from './seatingRoomSight.ts';
 import { speechIn } from './seatingRoomWords.ts';
 
 const BOX = { w: 942, h: 754 };
@@ -56,6 +57,18 @@ describe('the bar', () => {
       expect(padBarOf(speechIn('en'), { ...pad, view }, { room: ALONE, scale: 1 })?.at, view).toBe(
         'foot',
       );
+  });
+
+  it('asks for no table while a guest let go over one is saved, and does over the floor', () => {
+    const { pad } = padStartOf('dragging', 'en');
+    const guestId = pad.floor.plan!.guests.find(({ fullName }) => fullName === 'Amaka Eze')!.id;
+    const barAfter = (on: Hit) =>
+      padBarOf(speechIn('en'), padActed(pad, { pad: 'drop', guestId, on }), {
+        room: BESIDE,
+        scale: 1,
+      });
+    expect(barAfter({ kind: 'place', placeId: 'table-7' })).toBeNull();
+    expect(barAfter({ kind: 'floor' })?.words).toBe('Now pick a table for Amaka Eze.');
   });
 
   it('says the board’s words', () => {
