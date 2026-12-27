@@ -12,7 +12,9 @@ describe('the states', () => {
   it('has one for each of the 46 boards, and none for the two retired', () => {
     const numbers = Array.from({ length: 48 }, (_, at) => String(at + 1).padStart(2, '0'));
 
-    expect(Object.values(BOARD_OF)).toEqual(numbers.filter((one) => !['04', '05'].includes(one)));
+    expect(Object.values(BOARD_OF).filter((board) => board != null)).toEqual(
+      numbers.filter((one) => !['04', '05'].includes(one)),
+    );
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });
 

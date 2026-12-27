@@ -11,7 +11,7 @@ import {
   withChanges,
 } from './automaticSample.ts';
 
-/** Each state with the number of the board it is drawn on. 04 and 05 are retired. */
+/** Each state with the number of the board it is drawn on, or null where a state stands beside the boards. 04 and 05 are retired. */
 export const BOARD_OF = {
   messages: '01',
   timeline: '02',
@@ -59,6 +59,10 @@ export const BOARD_OF = {
   'preview-rules': '46',
   'channels-not-saved': '47',
   'switch-not-saved': '48',
+  'not-saved-again': null,
+  'channels-not-allowed': null,
+  'switch-event-state': null,
+  'preview-in-french': null,
 } as const;
 
 export type StateKey = keyof typeof BOARD_OF;
@@ -271,9 +275,16 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'preview-sms': () => at({}, preview('reminders', { channel: 'sms' })),
   'preview-rules': () => at({}, preview('reminders', { channel: 'sms', rules: true })),
   'channels-not-saved': () =>
+    at({}, { ...channels('reminders'), troubles: { remindersWhatsApp: 'notSaved' } }),
+  'switch-not-saved': () => at({}, { troubles: { reminders: 'notSaved' } }),
+  'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),
+  'channels-not-allowed': () =>
     at(
-      { connected: false },
-      { ...channels('reminders'), troubles: { remindersWhatsApp: 'notSaved' } },
+      { refuses: { remindersWhatsApp: 'notAllowed' } },
+      { ...channels('reminders'), troubles: { remindersWhatsApp: 'notAllowed' } },
     ),
-  'switch-not-saved': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),
+  'switch-event-state': () =>
+    at({ refuses: { before: 'eventState' } }, { troubles: { before: 'eventState' } }),
+  'preview-in-french': () =>
+    at({ changes: { 'abimbola-lawal': { language: 'fr' } } }, preview('reminders')),
 };

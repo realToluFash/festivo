@@ -128,10 +128,17 @@ export function rulesWords(t: Say, message: Message): string {
 }
 
 export const previewSaid = (t: Say, message: Message): string =>
-  `${t('eventMessages.preview')}, ${nameOf(t, message)}`;
+  `${story(t, 'previewHeading')}, ${nameOf(t, message)}`;
 
 export const channelsSaid = (t: Say, message: Message, waiting: number): string =>
   `${story(t, 'channels')}, ${nameOf(t, message)}, ${waitingWords(t, waiting)}`;
 
 export const switchSaid = (t: Say, key: Switch, trouble?: Trouble): string =>
   trouble == null ? nameOf(t, key) : `${nameOf(t, key)}, ${troubleWords(t, trouble)}`;
+
+/** What a save came to, with the state the switch is left in where it failed. */
+export function landedSaid(t: Say, key: Switch, on: boolean, trouble: Trouble | null): string {
+  const now = t(`eventMessages.automatic.${on ? 'isOn' : 'isOff'}`, { name: nameOf(t, key) });
+
+  return trouble == null ? now : `${troubleWords(t, trouble)} ${now}`;
+}

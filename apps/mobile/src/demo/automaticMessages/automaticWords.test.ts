@@ -6,6 +6,7 @@ import { LANGUAGES, type Language } from '../writeToGuests/writeWords.ts';
 import {
   channelsSaid,
   estimateWords,
+  landedSaid,
   nextWords,
   previewSaid,
   questionTitle,
@@ -169,6 +170,19 @@ describe('what a screen reader hears', () => {
       'Channels, Reminders to answer, 61 sends waiting',
       'Channels, Before you come, 64 sends waiting',
     ]);
+  });
+
+  it('names Preview as its sheet does, in each language', () => {
+    expect(inEach(({ t: say }) => previewSaid(say, 'before').split(', ')[0] ?? '')).toEqual(
+      inEach(({ t: say }) => story(say, 'previewHeading')),
+    );
+  });
+
+  it('says what a save came to, and how the switch stands where it failed', () => {
+    expect(landedSaid(t, 'reminders', false, null)).toBe('Reminders to answer is off.');
+    expect(landedSaid(t, 'reminders', true, 'notSaved')).toBe(
+      'Not saved. Try again. Reminders to answer is on.',
+    );
   });
 
   it('says a failed save after its switch', () => {
