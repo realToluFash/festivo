@@ -17,6 +17,7 @@ import {
   NumberFields,
   QUIET,
   Round,
+  PillWords,
   StatePill,
 } from './AddingGuestsParts.tsx';
 import {
@@ -188,9 +189,9 @@ function PlacesPill({ places }: { places: number }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Words size={13} line={1.2} weight="bold" figures>
+      <PillWords size={13} line={1.2} weight="bold" figures>
         {`+${places}`}
-      </Words>
+      </PillWords>
     </View>
   );
 }

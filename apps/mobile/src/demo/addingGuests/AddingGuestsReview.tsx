@@ -10,7 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody, useArrival } from './AddingGuestsLayer.tsx';
-import { Card, WideButton } from './AddingGuestsParts.tsx';
+import { Card, PillWords, WideButton } from './AddingGuestsParts.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
 import {
   type Judged,
@@ -450,9 +450,9 @@ function FixBar({ fix, onNext }: { fix: number; onNext: () => void }) {
         testID="demo.addingGuests.review.next"
       >
         <Mark name="down" size={chevron} ink={tokens.colorAccent} weight={2.4} />
-        <Words size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+        <PillWords size={16} line={1.25} weight="semibold" ink={tokens.colorAccent}>
           {t('adding.next')}
-        </Words>
+        </PillWords>
       </Pressable>
     </View>
   );

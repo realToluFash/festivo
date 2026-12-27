@@ -12,7 +12,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from './AddingGuestsLayer.tsx';
-import { WideButton } from './AddingGuestsParts.tsx';
+import { PillWords, WideButton } from './AddingGuestsParts.tsx';
 import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -116,15 +116,16 @@ export function AddedToast({ count, onGone }: { count: number; onGone: () => voi
       <View style={[styles.done, { width: mark, height: mark, borderRadius: mark / 2 }]}>
         <Glyph name="tick" size={Math.round(mark * 0.6)} ink={tokens.colorInkOnDark} weight={3.2} />
       </View>
-      <Words
+      <PillWords
         size={15}
         weight="semibold"
         ink={tokens.colorInkOnDark}
         accessible
+        accessibilityLabel={words}
         style={styles.toastWords}
       >
         {words}
-      </Words>
+      </PillWords>
     </Animated.View>
   );
 }

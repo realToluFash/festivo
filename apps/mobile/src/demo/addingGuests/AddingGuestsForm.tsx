@@ -18,7 +18,15 @@ import {
 import type { StageGlyph } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Bar, Layer, LayerBody, useArrival } from './AddingGuestsLayer.tsx';
-import { Box, Card, Labelled, LinkButton, NumberFields, QUIET } from './AddingGuestsParts.tsx';
+import {
+  Box,
+  Card,
+  Labelled,
+  LinkButton,
+  NumberFields,
+  PillWords,
+  QUIET,
+} from './AddingGuestsParts.tsx';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import { FORM_WORDS } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -62,6 +70,7 @@ export function AddGuestForm({
 }) {
   const { t } = useSpeech();
   const { layout, tell } = useShell();
+  const beside = layout === 'landscape';
   const title = useArrival(covered);
   const [name, setName] = useState('');
   const [greet, setGreet] = useState('');
@@ -192,25 +201,16 @@ export function AddGuestForm({
         testID="demo.addingGuests.form"
       />
       <LayerBody foot={tokens.space5xl} testID="demo.addingGuests.form.body">
-        {layout === 'landscape' ? (
-          <View style={styles.columns}>
-            <View style={styles.column}>
-              {who}
-              {ways}
-              {contact}
-            </View>
-            <View style={styles.column}>
-              <NeedsCard />
-            </View>
-          </View>
-        ) : (
-          <View style={styles.stack}>
+        <View style={beside ? styles.columns : styles.stack}>
+          <View style={[styles.cards, beside ? styles.half : styles.whole]}>
             {who}
             {ways}
             {contact}
+          </View>
+          <View style={beside ? styles.half : styles.whole}>
             <NeedsCard />
           </View>
-        )}
+        </View>
       </LayerBody>
     </Layer>
   );
@@ -263,9 +263,9 @@ function AddVerb({ onPress }: { onPress: () => void }) {
       accessibilityLabel={FORM_WORDS.add}
       testID="demo.addingGuests.form.add"
     >
-      <Words size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
+      <PillWords size={16} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
         {FORM_WORDS.add}
-      </Words>
+      </PillWords>
     </Pressable>
   );
 }
@@ -282,9 +282,9 @@ function PastePill({ onPress }: { onPress: () => void }) {
       testID="demo.addingGuests.form.paste"
     >
       <Mark name="clipboard" size={mark} ink={tokens.colorInk} weight={2.2} />
-      <Words size={15} line={1.2} weight="semibold">
+      <PillWords size={15} line={1.2} weight="semibold">
         {FORM_WORDS.paste}
-      </Words>
+      </PillWords>
     </Pressable>
   );
 }
@@ -427,7 +427,7 @@ function Chip({
       testID={testID}
     >
       {on && <KitMark name="tick" size={mark} ink={tokens.colorAccent} weight={2.8} />}
-      <Words
+      <PillWords
         size={15}
         line={1.2}
         weight={on ? 'semibold' : 'regular'}
@@ -435,7 +435,7 @@ function Chip({
         style={styles.chipWords}
       >
         {words}
-      </Words>
+      </PillWords>
     </Pressable>
   );
 }
@@ -443,9 +443,11 @@ function Chip({
 const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   grow: { flex: 1, minWidth: 0 },
-  stack: { gap: 18 },
+  cards: { gap: 18 },
+  stack: { flexDirection: 'column', alignItems: 'stretch', gap: 18 },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
-  column: { flex: 1, minWidth: 0, gap: 18 },
+  whole: { flexGrow: 0, width: '100%' },
+  half: { flexGrow: 1, width: '48%' },
   formCard: { paddingTop: 13, paddingHorizontal: 15, paddingBottom: 17 },
   formHeading: {
     minHeight: 28,

@@ -3,12 +3,14 @@ import {
   type RefObject,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   PanResponder,
   Pressable,
@@ -36,7 +38,8 @@ import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { PillWords } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ABOVE_ROW = 8;
@@ -126,16 +129,17 @@ function BarAtSize({
   const [side, setSide] = useState(0);
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
   const heading = (
-    <Words
+    <PillWords
       ref={titleRef}
       size={17}
       weight="bold"
       accessible
       accessibilityRole="header"
+      accessibilityLabel={title}
       style={styles.title}
     >
       {title}
-    </Words>
+    </PillWords>
   );
 
   return (
@@ -150,9 +154,9 @@ function BarAtSize({
             accessibilityLabel={t('guestList.cancel')}
             testID={`${testID}.cancel`}
           >
-            <Words size={17} ink={tokens.colorAccent}>
+            <PillWords size={17} ink={tokens.colorAccent}>
               {t('guestList.cancel')}
-            </Words>
+            </PillWords>
           </Pressable>
         </View>
         {!stacked && heading}
@@ -165,6 +169,43 @@ function BarAtSize({
       {stacked && heading}
     </View>
   );
+}
+
+const TURNED_MS = 600;
+
+/** Each way up goes back to where it was left, unless the body was touched since: two columns are shorter than one, and the turn cuts the place to fit. */
+function usePlaceByLayout(
+  scroll: RefObject<ScrollViewInstance | null>,
+  offset: RefObject<number>,
+): { laidOut: () => void; touched: () => void } {
+  const layout = useShellLayout();
+  const left = useRef(new Map<string, number>());
+  const back = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const places = left.current;
+    const now = () => offset.current;
+    back.current = places.get(layout) ?? null;
+    const landed = setTimeout(() => {
+      back.current = null;
+    }, TURNED_MS);
+
+    return () => {
+      clearTimeout(landed);
+      places.set(layout, now());
+    };
+  }, [layout, offset]);
+
+  return {
+    laidOut: () => {
+      if (back.current == null || Keyboard.isVisible()) return;
+      scroll.current?.scrollTo({ y: back.current, animated: false });
+    },
+    touched: () => {
+      back.current = null;
+      left.current.clear();
+    },
+  };
 }
 
 /** A body that keeps the field being typed in above the keys, as the app's own forms do. */
@@ -189,6 +230,7 @@ export function LayerBody({
   const screenScroll = useBodyScreenScroll(scroll, offset, origin);
   const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
   const { hold } = sight;
+  const place = usePlaceByLayout(scroll, offset);
 
   useEffect(() => {
     origin.current = windowOrigin;
@@ -213,7 +255,9 @@ export function LayerBody({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
+      onContentSizeChange={place.laidOut}
       onLayout={() => {
+        place.laidOut();
         sight.resized();
         screenScroll.resized.forEach((follow) => follow());
       }}
@@ -224,6 +268,7 @@ export function LayerBody({
       }}
       onTouchStart={() => {
         onTouched?.();
+        place.touched();
         sight.touched(true);
       }}
       onTouchEnd={() => sight.touched(false)}

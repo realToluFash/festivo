@@ -1,6 +1,7 @@
 import { callingCode, countryChoices } from '@soirely/domain';
-import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useMemo, useRef } from 'react';
 import {
+  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -15,6 +16,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { TextField } from '../../components/Field.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Mark, type StageGlyph, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
@@ -39,6 +41,14 @@ export function Card({
       {children}
     </View>
   );
+}
+
+/** Words that give their pill or button its width. */
+export function PillWords({
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof Words>, 'children'> & { children: string }) {
+  return <Words {...rest}>{titleWithInkRoom(children, Platform.OS)}</Words>;
 }
 
 const BUTTON = {
@@ -91,9 +101,9 @@ export function WideButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <Words size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
+      <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
         {label}
-      </Words>
+      </PillWords>
     </Pressable>
   );
 }
@@ -124,9 +134,9 @@ export function LinkButton({
       accessibilityLabel={spoken}
       testID={testID}
     >
-      <Words size={15} weight="semibold" ink={tokens.colorAccent}>
+      <PillWords size={15} weight="semibold" ink={tokens.colorAccent}>
         {label}
-      </Words>
+      </PillWords>
       {glyph != null && <Mark name={glyph} size={mark} ink={tokens.colorAccent} weight={2.4} />}
     </Pressable>
   );
@@ -143,7 +153,7 @@ export function StatePill({ jewel, words }: { jewel: Jewel; words: string }) {
       importantForAccessibility="no-hide-descendants"
     >
       <Mark name="warn" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
-      <Words
+      <PillWords
         size={13}
         line={1.25}
         weight="semibold"
@@ -151,7 +161,7 @@ export function StatePill({ jewel, words }: { jewel: Jewel; words: string }) {
         style={styles.shrink}
       >
         {words}
-      </Words>
+      </PillWords>
     </View>
   );
 }
@@ -267,9 +277,9 @@ export function Labelled({
         </Words>
         {required && (
           <View style={styles.required}>
-            <Words size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+            <PillWords size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
               {t('sso.requiredWord')}
-            </Words>
+            </PillWords>
           </View>
         )}
       </View>
