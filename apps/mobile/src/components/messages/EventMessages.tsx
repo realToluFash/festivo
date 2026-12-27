@@ -153,6 +153,7 @@ import {
 } from '../../kit/guestMessages.ts';
 import { arrivalFocusKey, forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { forgetQueued, skipQueued } from '../../kit/queuedAtZero.ts';
+import { keepRefused, letIn, wasRefused } from '../../kit/messagesRefused.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -252,7 +253,7 @@ import { ChangeReceiptLines } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
 import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
-import { readOut, ReadsAloud, sayThenMove } from '../ReadOut.tsx';
+import { readOut, ReadsAloud, sayThenMove, useReadOut } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
@@ -625,7 +626,9 @@ export function EventMessages({
   const closed = closedOf(event, now);
   const closedWords = closed == null ? null : t(`eventMessages.${closed}`);
   const writes = manages && closed == null;
-  const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [list, setList] = useState<ListLoad>(() => ({
+    kind: wasRefused(accountId, event.id) ? 'forbidden' : 'loading',
+  }));
   const [newMessages, setNewMessages] = useState<readonly GuestMessageDetails[]>([]);
   const lastListed = useRef<{
     eventId: string;
@@ -941,6 +944,7 @@ export function EventMessages({
     ).then(
       ([found, conversations]) => {
         if (!current) return;
+        letIn(accountId, event.id);
         setInbox(conversations);
         const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
@@ -974,6 +978,7 @@ export function EventMessages({
       (error: unknown) => {
         if (!current) return;
         if (error instanceof ApiError && error.status === 403) {
+          keepRefused(accountId, event.id);
           failing.answered('list');
           setList({ kind: 'forbidden' });
         } else {
@@ -988,7 +993,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, reads, ask, failing, toldSends]);
+  }, [accountId, event.id, reads, ask, failing, toldSends]);
 
   const replyBy = event.replyBy ?? null;
 
@@ -1439,6 +1444,9 @@ export function EventMessages({
                       };
   // The refusal is no page of its own: Back, the bell and the tabs are the frame's again.
   const forbidden = !reads || list.kind === 'forbidden';
+  useReadOut(forbidden ? `${t('forbidden.title')}. ${t('forbidden.body')}` : null, {
+    interrupts: true,
+  });
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
@@ -2032,11 +2040,11 @@ export function EventMessages({
           return;
         }
         if (found.state === 'forbidden') {
+          keepRefused(accountId, event.id);
           setDraft(null);
           setWaitingNews([]);
           setOpen(null);
           setList({ kind: 'forbidden' });
-          readOut(`${t('forbidden.title')}. ${t('forbidden.body')}`, { interrupts: true });
           return;
         }
         if (key.current?.key === request.key) key.current = null;

@@ -48,6 +48,20 @@ describe('Against plan at a desk (sc-89)', () => {
     expect(within(card).getByText('5 payments scheduled')).toBeDefined();
   });
 
+  it.each([
+    ['plan', 'Against plan', 0],
+    ['plan_after', 'Against plan', 0],
+    ['plan_empty', 'Against plan', 0],
+    ['planning', 'What it will cost', 1],
+    ['planning_empty', 'What it will cost', 1],
+  ])('leaves the lowest confetti off Against plan alone: %s', SLOW, async (state, name, lowest) => {
+    await open(state);
+
+    const card = screen.getByRole('region', { name });
+    expect(card.querySelectorAll('.desk-piece.p5')).toHaveLength(lowest);
+    expect(card.querySelectorAll('.desk-piece:is(.p1, .p2, .p3, .p4)')).toHaveLength(4);
+  });
+
   it('leads each quoted category to its vendor’s page, and the rest nowhere', SLOW, async () => {
     await open('plan');
 

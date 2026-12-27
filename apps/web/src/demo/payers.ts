@@ -558,6 +558,25 @@ const FLAGGED: Book = {
   },
 };
 
+/** One fixed cost of £1,234,567.00, all of it Mr and Mrs Obi's (sc-212727). */
+const MILLIONS: Book = {
+  lines: [{ id: 'room', name: 'Room hire', category: 'venue', basis: 'fixed', rate: 123456700 }],
+  payers: SAMPLE_PAYERS.filter((one) => one.id === 'obi'),
+  splits: { room: { kind: 'one', payerId: 'obi' } },
+};
+
+const CHIEF: PayerEntry = { id: 'chief', name: 'Chief Bakare', note: '', link: 'notSent' };
+
+/** The same room, and Chief Bakare's dinner at £2,000.00 a head: a share that is a range, £192,000.00 to £266,000.00, not sent yet (sc-212727). */
+const MILLIONS_RANGE: Book = {
+  lines: [
+    ...MILLIONS.lines,
+    { id: 'dinner', name: 'Dinner', category: 'catering', basis: 'perHead', rate: 200000 },
+  ],
+  payers: [...MILLIONS.payers, CHIEF],
+  splits: { ...MILLIONS.splits, dinner: { kind: 'one', payerId: CHIEF.id } },
+};
+
 const NOT_PRICED: Book = {
   ...SAMPLE_BOOK,
   splits: { ...SAMPLE_SPLITS, arch: { kind: 'one', payerId: 'couple' } },
@@ -615,6 +634,8 @@ const STATE_NAMES = [
   'choose_fixed_blank',
   'choose_fixed_decimals',
   'choose_fixed_over',
+  'payers_millions',
+  'payers_millions_range',
 ] as const;
 
 export type PayersState = (typeof STATE_NAMES)[number];
@@ -728,6 +749,8 @@ export function startOf(
   if (name === 'payer_renamed') book = editPayer(SAMPLE_BOOK, 'obi', RENAMED, 'Adaeze’s parents');
   if (name === 'split_flag') book = FLAGGED;
   if (name === 'payer_not_priced') book = NOT_PRICED;
+  if (name === 'payers_millions') book = MILLIONS;
+  if (name === 'payers_millions_range') book = MILLIONS_RANGE;
   if (name === 'payer_cap')
     book = {
       ...SAMPLE_BOOK,
@@ -745,7 +768,8 @@ export function startOf(
   if (kind === 'copied' || kind === 'refused' || kind === 'shared')
     book = withLink(book, 'couple', 'sent');
 
-  const payments = name === 'payer_paid_past' ? PAID_PAST : PAYMENTS;
+  const payments =
+    name === 'payer_paid_past' ? PAID_PAST : name.startsWith('payers_millions') ? [] : PAYMENTS;
   const paidShown = name !== 'payer_share_alone';
   const read = served(book, payments, paidShown);
   const problem = (typed: string) => nameProblem(t, typed, read.payers, null, locale);
@@ -779,7 +803,14 @@ export function startOf(
               : name === 'payer_edit'
                 ? { id: 'obi', name: RENAMED, note: 'Adaeze’s parents', ...blank }
                 : null;
-  const pane = name === 'link_all_revoked' ? 'bakare' : name === 'web_share' ? 'couple' : null;
+  const pane =
+    name === 'payers_millions_range'
+      ? CHIEF.id
+      : name === 'link_all_revoked'
+        ? 'bakare'
+        : name === 'web_share'
+          ? 'couple'
+          : null;
   const choosing: ChooseStart | null =
     name === 'payers_stale'
       ? { ticked: ['dj'], mode: 'one', stale: removedMeanwhile(KAYODE.name) }
@@ -970,6 +1001,14 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
       {
         to: at('payer_share_alone'),
         name: 'No vendors and nothing paid: the share alone (payer_share_alone)',
+      },
+      {
+        to: at('payers_millions'),
+        name: 'A cost of £1,234,567.00, one payer: no sideways scroll at 320 px, Spanish and French too (payers_millions)',
+      },
+      {
+        to: at('payers_millions_range'),
+        name: 'Chief Bakare’s share from £192,000.00 to £266,000.00: at 320 px the range sits under the name (payers_millions_range)',
       },
     ],
   },

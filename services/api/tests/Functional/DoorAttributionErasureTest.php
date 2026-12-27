@@ -84,6 +84,8 @@ final class DoorAttributionErasureTest extends ApiTestCase
         $after = $this->doorList();
         self::assertSame($read['count'], $after['count']);
         self::assertStringNotContainsString('Person at', Json\encode($after));
+        self::assertSame(self::arrivals($read), self::arrivals($after));
+        self::assertSame(Vec\fill(3, ['Erased guest', true]), self::names($after));
         self::assertSame([null, 'Person at ada@lumen.pt'], [$this->added($walkIn), $this->added($guest)], 'who added a guest to the list stays');
         self::assertNotNull($this->db()->fetchOne('SELECT door_attribution_erased_at FROM events WHERE id = :id', ['id' => $this->eventId]));
         self::assertSame([], $this->nextRun());
@@ -396,6 +398,31 @@ final class DoorAttributionErasureTest extends ApiTestCase
     private function doorList(): array
     {
         return $this->sent('GET', '/check-in');
+    }
+
+    /**
+     * @param array<string, mixed> $read
+     *
+     * @return list<array{string, bool, ?string, list<?string>}> each guest, whether they walked in, and when they and their companions arrived
+     */
+    private static function arrivals(array $read): array
+    {
+        $arrival = Type\nullable(Type\shape(['at' => Type\string()], true));
+        $guests = Type\vec(Type\shape(['id' => Type\string(), 'walkIn' => Type\bool(), 'arrival' => $arrival, 'companions' => Type\vec(Type\shape(['arrival' => $arrival], true))], true))->coerce($read['guests'] ?? null);
+
+        return Vec\map($guests, static fn (array $one): array => [$one['id'], $one['walkIn'], $one['arrival']['at'] ?? null, Vec\map($one['companions'], static fn (array $companion): ?string => $companion['arrival']['at'] ?? null)]);
+    }
+
+    /**
+     * @param array<string, mixed> $read
+     *
+     * @return list<array{?string, bool}>
+     */
+    private static function names(array $read): array
+    {
+        $guests = Type\vec(Type\shape(['fullName' => Type\nullable(Type\string()), 'erased' => Type\bool()], true))->coerce($read['guests'] ?? null);
+
+        return Vec\map($guests, static fn (array $one): array => [$one['fullName'], $one['erased']]);
     }
 
     private function added(string $guest): ?string

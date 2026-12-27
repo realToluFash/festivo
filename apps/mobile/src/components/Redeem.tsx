@@ -168,6 +168,16 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
     else go(to);
   }
 
+  /** A code typed here and refused keeps the step it was typed on, so the focus and the keys stay (sc-209382). */
+  function answered(typed: string, answer: Opened): void {
+    if (answer.to.kind !== 'enter') {
+      opened(typed, answer);
+      return;
+    }
+    setAccount(answer.account);
+    setStep({ kind: 'enter', typed, line: answer.to.line, busy: false });
+  }
+
   // A code in the link, as the QR carries it, is opened at once, as whoever this device is signed in as.
   useEffect(() => {
     let live = true;
@@ -258,8 +268,9 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
           step={step}
           onContinue={(typed) => {
             setStep({ ...step, typed, line: null, busy: true, signedOut: false });
-            void opening(typed).then((answer) => opened(typed, answer));
+            void opening(typed).then((answer) => answered(typed, answer));
           }}
+          onLine={(line) => setStep({ ...step, line })}
         />
       );
     case 'tooMany':
@@ -396,21 +407,24 @@ function SignedOutInView() {
 function EnterStep({
   step,
   onContinue,
+  onLine,
 }: {
   step: Extract<Step, { kind: 'enter' }>;
   onContinue: (typed: string) => void;
+  onLine: (line: CodeLine | null) => void;
 }) {
   const { t } = useTranslation();
   const field = useRef<TextInputInstance>(null);
-  const typed = useRef(step.typed);
-  const [line, setLine] = useState(step.line);
+  const [startedWith] = useState(step.typed);
+  const typed = useRef(startedWith);
+  const { line } = step;
   const said = line == null ? null : t(`redeem.line.${line}`);
 
   function send(): void {
     if (step.busy) return;
     const problem = codeProblem(typed.current);
-    setLine(problem);
     if (problem != null) {
+      onLine(problem);
       focusChecked(field);
       return;
     }
@@ -438,10 +452,10 @@ function EnterStep({
         <InsideField
           ref={field}
           label={t('redeem.doorCode')}
-          defaultValue={step.typed}
+          defaultValue={startedWith}
           onChangeText={(text) => {
             typed.current = text;
-            if (line != null) setLine(null);
+            if (line != null) onLine(null);
           }}
           state={said == null ? 'plain' : 'blank'}
           line={said}
@@ -453,7 +467,7 @@ function EnterStep({
           returnKeyType="go"
           submitBehavior="submit"
           onSubmitEditing={send}
-          autoFocus={step.typed === ''}
+          autoFocus={startedWith === ''}
           testID="redeem.enter.code"
         />
         {said != null && (

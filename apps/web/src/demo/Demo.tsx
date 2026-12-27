@@ -182,6 +182,8 @@ import { RunViewPage } from './RunView.tsx';
 import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
 import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
+import { CREW_PAGES } from './crewLinks.ts';
+import { CrewPageRoute, CrewPreviewRoute } from './CrewPage.tsx';
 import { CUE_PAGES } from './cueLinks.ts';
 import { TEXT_ME_PAGES } from './textMe.ts';
 import { RUN_PAGES } from './runView.ts';
@@ -437,12 +439,14 @@ export default function Demo() {
       <Route path="events/:id/schedule" element={<SchedulePage />} />
       <Route path="events/:id/schedule/start-from" element={<StartSchedulePage />} />
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
+      <Route path="events/:id/schedule/crew" element={<CrewPreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="events/:id/assistant" element={<AssistantAreas />} />
       <Route path="events/:id/assistant/budget" element={<BudgetAssistant />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
+      <Route path="crew" element={<CrewPageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
       <Route path="calendar" element={<Calendar />} />
       <Route path="consultations" element={<Consultations />} />
@@ -817,6 +821,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             · phone first, tablet and desk
           </h3>
           <BoardPages pages={CUE_PAGES} />
+          <h3>
+            Everyone working the event sees the whole running order at one link (sc-212706) · phone
+            first, tablet and desk
+          </h3>
+          <BoardPages pages={CREW_PAGES} />
           <h3>
             The person speaking gets a text when they’re nearly on (sc-14611) · phone first, tablet
             and desk

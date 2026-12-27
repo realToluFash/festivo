@@ -277,7 +277,7 @@ function Empty({ event, line, home }: { event: OrganisationEvent; line: string; 
   const navigate = useNavigate();
 
   return (
-    <CoverCard event={event}>
+    <CoverCard event={event} lowestPiece={false}>
       <Says>{t('budget.noCosts')}</Says>
       <OnCard>{line}</OnCard>
       <div className="bt-card-foot">
@@ -335,7 +335,7 @@ function Comparison({
     <>
       {unrecorded && <InfoLine>{t('againstPlan.unrecorded')}</InfoLine>}
       <div className="plan-card">
-        <CoverCard event={event} label={t('againstPlan.title')}>
+        <CoverCard event={event} label={t('againstPlan.title')} lowestPiece={false}>
           <ul className="desk-glass-tags">
             <li className="desk-glass">{t('againstPlan.title')}</li>
           </ul>

@@ -174,6 +174,15 @@ describe('The run view (sc-1404)', () => {
     expect(cssRule('.gs-top.rv-top', RUN_CSS)).toContain('align-items: flex-start;');
   });
 
+  it('gives the heading 16rem beside the clock, or the row above it (sc-212721)', async () => {
+    await onRun([DINNER]);
+    const head = screen.getByRole('heading', { level: 1 }).parentElement;
+
+    expect(head?.className).toBe('rv-head');
+    expect(head?.nextElementSibling?.className).toBe('rv-clock');
+    expect(cssRule('.rv-head', RUN_CSS)).toContain('flex: 1 1 16rem;');
+  });
+
   it('measures the track, not the window, as the sidebar takes its share (sc-210545)', () => {
     expect(cssRule('.rv-track', RUN_CSS)).toContain('container: rv-track / inline-size;');
   });
@@ -339,6 +348,10 @@ describe('The run view’s marks and owners (sc-206777)', () => {
     const main = screen.getByRole('table', { name: 'Main' });
     const owners = [...main.querySelectorAll('.rv-owner')].map((cell) => cell.textContent);
 
+    expect(screen.getByRole('heading', { level: 1 }).parentElement?.textContent).toBe(
+      'Run of show',
+    );
+    expect(screen.queryByText(/at the venue/u)).toBeNull();
     expect(owners).toEqual(['', 'DJ', '']);
     expect(within(main).getByRole('columnheader', { name: 'Role' })).toBeDefined();
     expect(main.textContent).toContain('Done');

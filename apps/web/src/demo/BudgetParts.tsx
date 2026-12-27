@@ -141,15 +141,19 @@ export function PageTitle({
 }
 
 const PIECES = [1, 2, 3, 4, 5, 6];
+const LOWEST = 5;
 
 /** A's card: the event's Confetti cover under Events A's scrim, its words white on it. */
 export function BudgetCard({
   event,
   label,
+  lowestPiece = true,
   children,
 }: {
   event: SampleEvent;
   label: string;
+  /** Off on Against plan: a card at its 150 px would cut the piece in two. */
+  lowestPiece?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -158,7 +162,7 @@ export function BudgetCard({
       aria-label={label}
     >
       <span className="ev-scrim" aria-hidden="true" />
-      {PIECES.map((piece) => (
+      {PIECES.filter((piece) => lowestPiece || piece !== LOWEST).map((piece) => (
         <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
       ))}
       <div className="ev-card-inner bud-card-inner">{children}</div>

@@ -1,3 +1,5 @@
+import { type ErasedList, erasedPeople } from './DoorErased.ts';
+import { KEPT } from './DoorRefusals.ts';
 import { doorPeople, replyLine } from './GuestsModel.ts';
 import { GUESTS, READER, WEDDING, replyByOf } from './GuestsSample.ts';
 import {
@@ -29,6 +31,10 @@ export const SCAN_STATES = [
   'offlineNotOnList',
   'offlineNoList',
   'cameraOff',
+  'erasedScanning',
+  'erasedHost',
+  'erasedArrived',
+  'allErasedScanning',
   'accessEnded',
   'accessEndedOther',
   'accessEndedMember',
@@ -65,6 +71,7 @@ export interface Scanned {
   companion: boolean;
   arrivedAt: string | null;
   by: string | null;
+  erased?: boolean;
 }
 
 export type ScanResult =
@@ -77,10 +84,22 @@ export type ScanResult =
 /** The codes the demo's camera reads in turn, each the guest a board draws: a code holds the guest and nothing else. */
 export const READS = ['ines', 'folasade', 'musa', 'camille', null] as const;
 
-function peopleOf(key: string): Scanned[] {
+/** The list each state scans against once some of its guests are erased (sc-213108). */
+const ERASED_IN: Partial<Record<ScanState, ErasedList>> = {
+  erasedScanning: 'mixed',
+  erasedHost: 'mixed',
+  erasedArrived: 'mixed',
+  allErasedScanning: 'all',
+};
+
+export function erasedIn(state: ScanState | null): ErasedList | null {
+  return state == null ? null : (ERASED_IN[state] ?? null);
+}
+
+function peopleOf(key: string, erased: ErasedList | null): Scanned[] {
   const g = GUESTS.find((one) => one.key === key);
   if (g == null) throw new Error(`The sample has ${key}.`);
-  return doorPeople()
+  return (erased == null ? doorPeople() : erasedPeople(erased))
     .filter((p) => p.key === key || p.key.startsWith(`${key}.`))
     .flatMap((p) =>
       p.kind === 'walkin'
@@ -94,15 +113,17 @@ function peopleOf(key: string): Scanned[] {
               companion: p.companion,
               arrivedAt: p.arrivedAt,
               by: p.by,
+              ...(p.erased && { erased: true }),
             },
           ],
     );
 }
 
-/** What the code read brings up: the guest and their companions, or the one answer for any code not on the list. */
-export function readOf(key: string | null): ScanResult {
+/** What the code read brings up: the guest and their companions, or the one answer for any code not on the list. An erased guest's code is deleted with their details, so it is one of those. */
+export function readOf(key: string | null, erased: ErasedList | null = null): ScanResult {
   if (key == null) return { kind: 'notOnList' };
-  const people = peopleOf(key);
+  const people = peopleOf(key, erased);
+  if (people[0]?.erased) return { kind: 'notOnList' };
   return { kind: 'guest', people, twice: people[0]?.arrivedAt != null };
 }
 
@@ -118,11 +139,13 @@ const READ_IN: Partial<Record<ScanState, string | null>> = {
   notOnList: null,
   offlineValid: 'ines',
   offlineNotOnList: null,
+  erasedHost: 'ines',
+  erasedArrived: 'musa',
 };
 
 export function lineOf(p: Scanned, locale: string, twice: boolean): string {
   if (p.arrivedAt != null) {
-    const at = say.arrivedAt(p.arrivedAt, p.by ?? '');
+    const at = say.arrivedAt(p.arrivedAt, p.by);
     if (p.companion) return say.companionOf(at);
     return twice ? at : `${REPLY_WORD[p.kind]} · ${at}`;
   }
@@ -174,6 +197,9 @@ export function resultOf(state: ScanState | null, unsynced = 0): ScanResult | nu
     return { kind: 'accessEnded', way: wayBack(outsideOf(refused), E2.id, null, NOW), unsynced };
   const key = scannedOf(state);
   if (key === undefined) return null;
+  const erased = erasedIn(state);
+  if (key != null && erased != null)
+    return { kind: 'guest', people: peopleOf(key, erased), twice: false };
   const read = readOf(key);
   if (state !== 'arrivedFromScan' || read.kind !== 'guest') return read;
   const [host, ...rest] = read.people;
@@ -219,18 +245,22 @@ export function doorFromOf(param: string | undefined): DoorFrom {
   return param === 'night' ? 'night' : 'guests';
 }
 
-/** Check-in at the door, keeping &from=night through the scanner and back. */
-export function doorHref(from: DoorFrom): string {
-  return `/demo/guests/check-in?state=door${from === 'night' ? '&from=night' : ''}`;
+/** Check-in at the door, keeping &from=night, the erased list and the refused warning through the scanner and back. */
+export function doorHref(from: DoorFrom, erased: ErasedList | null = null): string {
+  const state = erased == null ? 'door' : `${erased}Erased`;
+  return `/demo/guests/check-in?state=${state}&refused=${KEPT}${from === 'night' ? '&from=night' : ''}`;
 }
 
-export function scanHref(from: DoorFrom): string {
-  return `/demo/guests/scan?state=scanning${from === 'night' ? '&from=night' : ''}`;
+export function scanHref(from: DoorFrom, erased: ErasedList | null = null): string {
+  const state = { mixed: 'erasedScanning', all: 'allErasedScanning', none: 'scanning' }[
+    erased ?? 'none'
+  ];
+  return `/demo/guests/scan?state=${state}&refused=${KEPT}${from === 'night' ? '&from=night' : ''}`;
 }
 
 /** Search by name's way back to Check-in: each tap its own ask, so a second tap focuses the search again. */
-export function searchHref(tap: number, from: DoorFrom): string {
-  return `${doorHref(from)}&focus=search&tap=${tap}`;
+export function searchHref(tap: number, from: DoorFrom, erased: ErasedList | null = null): string {
+  return `${doorHref(from, erased)}&focus=search&tap=${tap}`;
 }
 
 export function searchAskOf(params: { focus?: string; tap?: string }): string | null {

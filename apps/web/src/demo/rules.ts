@@ -195,8 +195,8 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
   {
     name: 'Create your account',
     states: [
-      { name: 'First visit', to: at('register') },
-      { name: 'Left blank', to: at('register', 'blank') },
+      { name: 'First visit, Privacy above Create account (sc-23907)', to: at('register') },
+      { name: 'Left blank, Privacy still there (sc-23907)', to: at('register', 'blank') },
       { name: 'Too short', to: at('register', 'short') },
       { name: 'A breached password', to: at('register', 'breached') },
       { name: 'Too many sign-ups', to: at('register', 'limited') },

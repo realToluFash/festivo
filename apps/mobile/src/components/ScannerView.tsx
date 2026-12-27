@@ -1,18 +1,24 @@
 import { ApiError, type CheckIn, type OrganisationEvent } from '@soirely/api-client';
-import { NO_ANSWER_MS, countLine } from '@soirely/domain';
+import { countLine } from '@soirely/domain';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Stack } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { clockOf } from '../kit/checkIn.ts';
-import { answerWithin } from '../kit/answerWithin.ts';
 import {
   DOOR_POLL_MS,
   doorAccessRefused,
@@ -25,9 +31,9 @@ import {
   type WaitingArrival,
   isCheckInCode,
   passesLater,
+  refusedAsErased,
   rescanned,
   scanned,
-  sendWaiting,
   unwait,
   waitFor,
   withWaiting,
@@ -42,10 +48,21 @@ import {
   retireDoor,
   settleWaiting,
 } from '../kit/doorStore.ts';
+import { syncDoor } from '../kit/doorSync.ts';
+import { tapsOut } from '../kit/doorTaps.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { breakableName } from '../kit/nameBreaks.ts';
 import { cardTags } from '../kit/eventsList.ts';
 import { type Person, peopleOf, saidOf } from '../kit/scanPeople.ts';
+import {
+  CAMERA_TOP,
+  FINDER_GAP,
+  HINT,
+  UPRIGHT_FINDER,
+  UPRIGHT_HEAD_TOP,
+  phoneWarningMost,
+  uprightHeadMost,
+} from '../kit/scanLayout.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -57,6 +74,7 @@ import { Glass } from './Glass.tsx';
 import { Glyph } from './Glyph.tsx';
 import { GuestsCard } from './GuestsCard.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { RefusedArrivals, useRefusedArrivals } from './RefusedArrivals.tsx';
 import { DoorGlyph, MarkSlot } from './ReplyMark.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { RowList, TextAction } from './Summary.tsx';
@@ -66,7 +84,6 @@ import { useShownTitle } from './useShownTitle.ts';
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
-const CAMERA_TOP = 56;
 
 type Shown = { kind: 'guest'; guestId: string; twice: boolean } | { kind: 'notOnList' };
 
@@ -79,6 +96,7 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
   const [waiting, setWaiting] = useState<WaitingArrival[]>([]);
   const waitingNow = useRef<WaitingArrival[]>([]);
   const settled = useRef(new Set<WaitingArrival>());
+  const restoredWaiting = useRef<readonly WaitingArrival[]>([]);
   const unanswered = useRef(new Set<WaitingArrival>());
   const listNow = useRef<CheckIn | null>(null);
   const live = useRef(true);
@@ -158,6 +176,7 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
     void Promise.all([keptList(eventId), keptWaiting(accountId, eventId)]).then(([kept, held]) => {
       if (!current || refused.current) return;
       waitingNow.current = held;
+      restoredWaiting.current = held;
       setWaiting(held);
       if (listNow.current == null && kept != null) {
         listNow.current = kept.checkIn;
@@ -192,40 +211,42 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
       sendingWaiting.current
     )
       return;
-    const sending = waitingNow.current;
-    if (sending.length === 0) return;
+    if (waitingNow.current.length === 0) return;
 
     sendingWaiting.current = true;
-    const send = async (one: WaitingArrival) => {
-      if (!accepts()) throw new Error('The door list is no longer open.');
-      try {
-        return await answerWithin(NO_ANSWER_MS, (signal) =>
-          api.arrive(eventId, one.guestId, one.at, signal),
-        );
-      } catch (error) {
-        if ((await verifyWrite(error)) !== 'open')
-          throw new Error('The door list could not be confirmed open.');
-        throw error;
-      }
+    const waitingStill = async () => {
+      // Check-in may have sent some of the restored ones since this screen read them.
+      const kept = await keptWaiting(accountId, eventId);
+      const sentElsewhere = new Set(
+        restoredWaiting.current.filter(
+          (one) => !kept.some((other) => other.guestId === one.guestId && other.at === one.at),
+        ),
+      );
+      if (waitingNow.current.some((one) => sentElsewhere.has(one)))
+        changeWaiting((was) => was.filter((one) => !sentElsewhere.has(one)));
+      return waitingNow.current.filter((one) => !settled.current.has(one));
     };
-    const answered = (one: WaitingArrival) => {
-      settled.current.add(one);
-      void settleWaiting(accountId, eventId, one);
-    };
-    void sendWaiting(sending, send, answered).then(async ({ left, checkIn }) => {
-      try {
-        if (!live.current) return;
-        const done = new Set(sending.slice(0, sending.length - left.length));
-        if (checkIn != null && (await read()) === undefined) {
-          shown(checkIn, { keepOffline: true });
-        }
-        if (live.current && done.size > 0) {
-          changeWaiting((was) => was.filter((one) => !done.has(one)));
-        }
-      } finally {
+    void syncDoor({
+      accountId,
+      eventId,
+      waiting: waitingStill,
+      accepts,
+      afterFailedWrite: async (error) => verifyWrite(error),
+      onAnswered: (one) => settled.current.add(one),
+      onErased: (one) => {
+        settled.current.add(one);
+        changeWaiting((was) => was.filter((other) => other !== one));
+        void read();
+      },
+    })
+      .then(async ({ sent, checkIn }) => {
+        if (!live.current || sent.length === 0) return;
+        if ((await read()) === undefined && checkIn != null) shown(checkIn, { keepOffline: true });
+        if (live.current) changeWaiting((was) => was.filter((one) => !sent.includes(one)));
+      })
+      .finally(() => {
         sendingWaiting.current = false;
-      }
-    });
+      });
   }, [
     accountId,
     eventId,
@@ -252,10 +273,12 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
       return 'recorded';
     }
     unanswered.current.add(tap);
-    // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
-    await keepUnsettled();
-    if (refused.current) return 'refused';
+    const out = tapsOut(accountId, eventId);
+    out.add(personId);
     try {
+      // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
+      await keepUnsettled();
+      if (refused.current) return 'refused';
       const checkIn = await api.arrive(eventId, personId);
       for (const one of unanswered.current) if (one.guestId === personId) answered(one);
       if (accepts() && waitingNow.current.some((one) => one.guestId === personId))
@@ -267,6 +290,7 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
       const door = await verifyWrite(error);
       if (!later) {
         if (door === 'open' || !doorAccessRefused(error)) answered(tap);
+        if (refusedAsErased(error)) void read();
         return 'refused';
       }
       if (door === 'closed') return 'refused';
@@ -274,6 +298,8 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
       lost(error);
       keep();
       return 'recorded';
+    } finally {
+      out.delete(personId);
     }
   };
 
@@ -410,6 +436,7 @@ function Result({
     );
 
   const trailOf = (p: Person): ReactNode => {
+    if (p.erased) return null;
     if (!p.arrived)
       return <ArrivedButton name={p.name} id={p.id} big={big} onPress={() => onArrive(p)} />;
     if (!undoable.has(p.id)) return null;
@@ -655,6 +682,13 @@ export function ScannerView({
   const { account } = useSignedIn();
   const door = useDoorList(eventId, account?.id ?? null, account?.name ?? null);
   const wayOn = useDoorWayOn(eventId, door.unavailable, cameFrom);
+  const refused = useRefusedArrivals(
+    account?.id ?? null,
+    eventId,
+    wayOn.focused && !door.unavailable,
+  );
+  const warning = refused.count > 0 && !door.unavailable ? <RefusedArrivals {...refused} /> : null;
+  const { height } = useWindowDimensions();
   const [permission, requestPermission] = useCameraPermissions();
   const [shownScan, setShownScan] = useState<Shown | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
@@ -814,7 +848,7 @@ export function ScannerView({
       </>
     ) : null;
   const hint = (
-    <Glass height={36} style={styles.hint}>
+    <Glass height={HINT} style={styles.hint}>
       <Text size={15} weight="semibold" accessible={false} style={styles.white}>
         {t('checkIn.scan.pointAtCode')}
       </Text>
@@ -888,6 +922,7 @@ export function ScannerView({
             />
           )}
           {strip}
+          {warning}
           {panel ?? (
             <Text size={20} weight="bold" style={styles.head}>
               {t('checkIn.scan.pointAtCode')}
@@ -907,13 +942,34 @@ export function ScannerView({
       {door.unavailable && <Stack.Screen options={{ gestureEnabled: false }} />}
       {camera}
       {top}
-      <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
+      <View
+        style={[
+          styles.under,
+          portrait && [
+            styles.underWide,
+            {
+              top: insets.top + UPRIGHT_HEAD_TOP,
+              maxHeight: uprightHeadMost(height, insets.top),
+            },
+          ],
+        ]}
+      >
         {countWords != null && !noList && <CountChip words={countWords} />}
         {strip}
+        {panel == null && warning != null && (
+          <ScrollView
+            style={
+              portrait ? styles.warnWide : [styles.warn, { maxHeight: phoneWarningMost(height) }]
+            }
+            alwaysBounceVertical={false}
+          >
+            {warning}
+          </ScrollView>
+        )}
       </View>
       {cameraOpen && (
         <View style={styles.room} pointerEvents="none">
-          <Viewfinder side={portrait ? 340 : 248} />
+          <Viewfinder side={portrait ? UPRIGHT_FINDER : 248} />
           {!paused && hint}
         </View>
       )}
@@ -940,6 +996,7 @@ export function ScannerView({
               alwaysBounceVertical={false}
               testID="scan.panel"
             >
+              {warning}
               {panel}
             </ScrollView>
           </View>
@@ -999,9 +1056,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   underWide: { position: 'absolute', right: tokens.spaceXxl, alignItems: 'flex-end' },
+  warn: { alignSelf: 'stretch', flexGrow: 0 },
+  warnWide: { width: 380, flexGrow: 0, flexShrink: 1 },
   chip: { gap: 7, paddingLeft: tokens.spaceMd, paddingRight: 14 },
   hint: { paddingHorizontal: tokens.spaceLg },
-  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
+  room: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: FINDER_GAP },
   finder: { alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: 42, height: 42, borderColor: tokens.colorInkOnDark },
   dim: {
@@ -1023,7 +1082,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
-  sheetBody: { paddingHorizontal: tokens.spaceXxl },
+  sheetBody: { gap: 18, paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -1040,6 +1099,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   floatBody: {
+    gap: 18,
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,

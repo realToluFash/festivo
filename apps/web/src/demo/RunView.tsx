@@ -135,7 +135,7 @@ function RunViewBody({
           <DemoBell tell={tell} />
         </div>
         <header className="gs-top rv-top">
-          <div className="mn-head">
+          <div className="rv-head">
             <h1 className="gs-title">{RW.title}</h1>
             {!run.erased && <p className="mn-sub">{RW.sub}</p>}
           </div>
