@@ -76,7 +76,7 @@ export function AutomaticCard({
             accessibilityLabel={switchSaid(t, message, trouble)}
             accessibilityState={{
               checked: shownOn(live, message),
-              busy: live.saving[message] != null,
+              busy: live.saving[message] != null || live.waiting === message,
             }}
             testID={`${id}.switch`}
           >
