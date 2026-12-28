@@ -1,5 +1,6 @@
 import type { EventType } from '@soirely/domain';
 
+import type { Seat } from '../guestPage/guestPageRules.ts';
 import type { GuestCounts } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Guest,
@@ -61,10 +62,7 @@ export function guestsAlone(guests: readonly Guest[]): GuestCounts {
 const AT_A_TABLE = 8;
 
 /** Who sits where, for an event with some of those coming still to seat: the guests the boards draw, who are drawn without a seat, are the first of them. */
-export function seatsFrom(
-  guests: readonly Guest[],
-  unseated: number,
-): ReadonlyMap<string, { table: string; seat: number }> {
+export function seatsFrom(guests: readonly Guest[], unseated: number): ReadonlyMap<string, Seat> {
   const nth = ({ id }: Guest) => Number(id.slice(id.lastIndexOf('g') + 1));
   const seated = guests
     .filter((guest) => stateOf(guest) === 'coming')
@@ -74,7 +72,11 @@ export function seatsFrom(
   return new Map(
     seated.map(({ id }, at) => [
       id,
-      { table: `Table ${Math.floor(at / AT_A_TABLE) + 1}`, seat: (at % AT_A_TABLE) + 1 },
+      {
+        table: `Table ${Math.floor(at / AT_A_TABLE) + 1}`,
+        seat: (at % AT_A_TABLE) + 1,
+        section: null,
+      },
     ]),
   );
 }

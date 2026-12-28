@@ -4,8 +4,9 @@ import { SeatingRoomScreen } from '../../src/demo/seatingRoom/SeatingRoomScreen.
 import { languageOf } from '../../src/demo/seatingRoom/seatingRoomWords.ts';
 
 export default function DemoSeatingRoom() {
-  const { state, words, n } = useLocalSearchParams<{
+  const { state, event, words, n } = useLocalSearchParams<{
     state?: string;
+    event?: string;
     words?: string;
     n?: string;
   }>();
@@ -13,6 +14,11 @@ export default function DemoSeatingRoom() {
   const language = languageOf(typeof words === 'string' ? words : undefined);
 
   return (
-    <SeatingRoomScreen key={`${key}.${language}.${n ?? ''}`} state={key} language={language} />
+    <SeatingRoomScreen
+      key={`${key}.${event}.${language}.${n ?? ''}`}
+      state={key}
+      event={typeof event === 'string' ? event : null}
+      language={language}
+    />
   );
 }
