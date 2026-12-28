@@ -6,7 +6,9 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -685,6 +687,9 @@ export function OnMark({ word }: { word: string }) {
   );
 }
 
+/** The room a phone needs for the picture at its full size with the button clear of the tabs. */
+const ALL_IN_SIGHT = 690;
+
 export function StartCard({
   live,
   line,
@@ -703,11 +708,14 @@ export function StartCard({
   const { t } = useSpeech();
   const phone = useShellLayout() === 'phone';
   const stacked = useStacked();
+  const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const low = phone && height - top - bottom < ALL_IN_SIGHT;
 
   return (
-    <Card style={styles.start} testID="demo.write.start">
-      <View style={styles.picture}>
-        <BubblesPicture size={phone ? 150 : 178} />
+    <Card style={[styles.start, low && styles.startLow]} testID="demo.write.start">
+      <View style={[styles.picture, low && styles.pictureLow]}>
+        <BubblesPicture size={low ? 86 : phone ? 150 : 178} />
       </View>
       <Words
         size={20}
@@ -875,7 +883,9 @@ const styles = StyleSheet.create({
   pillUnder: { alignSelf: 'flex-start', marginTop: 4 },
   startAt: { marginTop: 14 },
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
+  startLow: { paddingTop: 14 },
   picture: { marginBottom: 16 },
+  pictureLow: { marginBottom: 8 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },

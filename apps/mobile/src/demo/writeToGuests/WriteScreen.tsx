@@ -55,7 +55,7 @@ import { Timeline } from './WriteTimeline.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
-import { type Act, type Flow, type Sheet, reduce } from './writeFlow.ts';
+import { type Act, type Flow, type Sheet, opensAtEnd, reduce } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import { EVENT, NOW } from './writeSample.ts';
 import { type StateKey, STARTS } from './writeStates.ts';
@@ -312,7 +312,7 @@ function Page({ state }: { state: StateKey }) {
                     <Detail
                       key={page.kind === 'message' ? page.id : page.kind}
                       handle={detailBody}
-                      startsAtEnd={message?.state === 'counting'}
+                      startsAtEnd={message != null && opensAtEnd(message)}
                     >
                       {detail}
                     </Detail>
@@ -380,7 +380,6 @@ function Detail({
   children,
 }: {
   handle: RefObject<BodyHandle | null>;
-  /** Cancel has ten seconds, so it is in sight from the first of them. */
   startsAtEnd: boolean;
   children: ReactNode;
 }) {

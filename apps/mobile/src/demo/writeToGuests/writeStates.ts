@@ -135,6 +135,7 @@ const BLANK: Message = {
   reached: 0,
   told: [],
   waits: [],
+  turn: 0,
   cameFrom: { written: SHUTTLES, draft: null, scheduled: null },
 };
 const opened = (message: Message, more: Partial<Flow> = {}): Flow => ({
