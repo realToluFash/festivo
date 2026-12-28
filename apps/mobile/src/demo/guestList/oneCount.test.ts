@@ -94,12 +94,7 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
 
     const drawn = {
       coming: [...overview.coming, overview.card?.['coming'], row?.coming, event.guests?.coming],
-      noReply: [
-        overview.noReply,
-        overview.card?.['noReply'],
-        row?.notReplied,
-        event.guests?.notReplied,
-      ],
+      noReply: [overview.noReply, overview.card?.['noReply'], event.guests?.notReplied],
       notComing: [overview.card?.['notComing'], event.guests?.cantMake],
       maybe: [overview.card?.['maybe']],
       held: [overview.card?.['held']],
@@ -108,6 +103,7 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
       for (const figure of given(drawn[choice]))
         expect([choice, figure]).toEqual([choice, list(choice)]);
     if (event.guests != null) expect(given(drawn.coming).length).toBeGreaterThan(1);
+    if (row != null) expect(row.notReplied).toBe((list('noReply') ?? 0) + guests.heldNoReply);
 
     expect(listed).toBe(totals.people);
     if (listed != null) expect(listWords(guests)).toBe(`${totals.people} on the list`);
@@ -138,6 +134,20 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
       'Replies from invited guests. Coming: 96. Not sure yet: 10. No reply: 21. Not coming: 9. Total invited: 136. Opens the filter.',
     );
     expect(guests.filter(isHeldMatch)).toHaveLength(6);
+  });
+
+  it('counts no companion held behind a guest who owes a reply as a reply on Events', () => {
+    const visit = begun('planning');
+    const { invited, coming, maybe, notComing, noReply, held, heldNoReply } =
+      listedIn(visit)[0]?.told.guests ?? TOLD.setup.guests;
+
+    expect(listGuests(listedIn(visit))[WEDDING]).toEqual({
+      invited: 142,
+      coming: 96,
+      replied: 117,
+    });
+    expect(coming + maybe + notComing + (held - heldNoReply)).toBe(117);
+    expect([noReply + heldNoReply, invited - 117]).toEqual([25, 25]);
   });
 
   it('says in Reply by and Dates who has not replied, companions included, as the list has them', () => {
@@ -179,7 +189,7 @@ describe('the organisation’s totals are its events’', () => {
     const each = listedIn(visit).filter((seen) => onEvents(visit, seen) != null);
 
     expect(outstanding(visit)).toBe(
-      each.reduce((sum, seen) => sum + (onTheList(visit, seen)('noReply') ?? 0), 0),
+      each.reduce((sum, { told: { guests } }) => sum + guests.noReply + guests.heldNoReply, 0),
     );
   });
 
@@ -263,12 +273,21 @@ describe('a change to one list is every page’s', () => {
 
       return {
         coming: [row?.coming, overview.coming[0], page?.coming, list('coming')],
-        noReply: [row?.notReplied, overview.noReply, page?.notReplied, list('noReply')],
+        noReply: [overview.noReply, page?.notReplied, list('noReply')],
+        owedOnEvents: row?.notReplied,
       };
     };
 
-    expect(read(before)).toEqual({ coming: [96, 96, 96, 96], noReply: [21, 21, 21, 21] });
-    expect(read(after)).toEqual({ coming: [97, 97, 97, 97], noReply: [20, 20, 20, 20] });
+    expect(read(before)).toEqual({
+      coming: [96, 96, 96, 96],
+      noReply: [21, 21, 21],
+      owedOnEvents: 25,
+    });
+    expect(read(after)).toEqual({
+      coming: [97, 97, 97, 97],
+      noReply: [20, 20, 20],
+      owedOnEvents: 24,
+    });
   });
 
   it('leaves the other event of the day as it was', () => {
