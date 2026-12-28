@@ -348,31 +348,49 @@ describe('the check', () => {
   });
 
   it('says what the credits cover, then what waits', () => {
-    expect(creditWords(en.t, check(['email'], 6), ['email'])).toEqual({
+    expect(creditWords(en, check(['email'], 6), ['email'])).toEqual({
       credits: 'Email uses no credits.',
       email: null,
       waits: null,
     });
-    expect(creditWords(en.t, check(['email', 'sms'], 6), ['email', 'sms'])).toEqual({
-      credits: 'Texts use 6 credits.',
+    expect(creditWords(en, check(['email', 'sms'], 6), ['email', 'sms'])).toEqual({
+      credits: '6 credits cover 6 SMS messages.',
       email: 'Email goes either way.',
       waits: '52 SMS messages will wait for credits.',
     });
     expect(
-      creditWords(en.t, check(['email', 'sms', 'whatsapp'], 6), ['email', 'sms', 'whatsapp']),
+      creditWords(en, check(['email', 'sms', 'whatsapp'], 6), ['email', 'sms', 'whatsapp']),
     ).toEqual({
-      credits: 'Texts and WhatsApp messages use 6 credits.',
+      credits: '6 credits cover 4 SMS messages and 2 WhatsApp messages.',
       email: 'Email goes either way.',
       waits: '21 WhatsApp messages will wait for credits. 31 SMS messages will wait for credits.',
     });
-    expect(creditWords(en.t, check(['sms'], 0), ['sms'])).toEqual({
+    expect(creditWords(en, check(['sms'], 0), ['sms'])).toEqual({
       credits: null,
       email: null,
       waits: '58 SMS messages will wait for credits. Nobody will get a notice yet.',
     });
-    expect(creditWords(en.t, check(['sms'], 60), ['sms']).credits).toBe(
+    expect(creditWords(en, check(['sms'], 60), ['sms']).credits).toBe(
       'Texts use 58 credits. Credits after sending: 2.',
     );
+  });
+
+  it('says what part of the credits goes each way in four languages', () => {
+    const ways: Channel[] = ['sms', 'whatsapp'];
+    const line = (language: Language, balance: number, channels = ways) =>
+      creditWords(speechIn(language), check(channels, balance), channels).credits;
+
+    expect((['es', 'fr', 'pt'] as const).map((language) => line(language, 6))).toEqual([
+      '6 créditos cubren 4 SMS y 2 mensajes de WhatsApp.',
+      '6 crédits couvrent 4 SMS et 2 messages WhatsApp.',
+      '6 créditos cobrem 4 SMS e 2 mensagens de WhatsApp.',
+    ]);
+    expect(LANGUAGES.map((language) => line(language, 1, ['whatsapp']))).toEqual([
+      '1 credit covers 1 WhatsApp message.',
+      '1 crédito cubre 1 mensaje de WhatsApp.',
+      '1 crédit couvre 1 message WhatsApp.',
+      '1 crédito cobre 1 mensagem de WhatsApp.',
+    ]);
   });
 
   it('explains the page alone when nobody gets a notice yet', () => {

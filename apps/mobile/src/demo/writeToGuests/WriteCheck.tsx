@@ -13,6 +13,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { useHeldHeading } from './useHeldHeading.ts';
 import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
@@ -38,8 +39,9 @@ const WORDS_AT = 48;
 const HIGHER = -21;
 const CLOCK = 40;
 const FOOT = 17;
+const HELD_FOOT = 10;
 
-/** What sending does, before it is done: who gets what, what it uses, and what will wait. Its heading stays where the rest scrolls, until words of the accessibility sizes would fill the sheet with it. */
+/** What sending does, before it is done: who gets what, what it uses, and what will wait. Its heading stays where the rest scrolls, as long as that leaves room to read the rest. */
 export function CheckSheet({
   flow,
   act,
@@ -71,12 +73,16 @@ export function CheckSheet({
   const stacked = useStacked();
   const least = Math.max(bottom, FOOT);
   const edge = phone ? 10.5 : upright ? 19.5 : 24;
+  const fit = useHeldHeading(!stacked, {
+    under: edge + HELD_FOOT + 1,
+    clear: upright ? 0 : bottom,
+  });
   const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
   const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
-  const credits = creditWords(t, check, channels);
+  const credits = creditWords(speech, check, channels);
   const paid = channels.some((channel) => channel !== 'email');
   const context = contextLine(t, written, flow.saved);
   const at = scheduled?.goesAt ?? null;
@@ -84,7 +90,7 @@ export function CheckSheet({
   const change = t(at == null ? 'eventMessages.changeIt' : 'eventMessages.keepScheduled');
 
   const heading = (
-    <>
+    <View onLayout={fit.onWords}>
       <EventLine style={styles.event} />
       <Words
         size={13}
@@ -108,7 +114,7 @@ export function CheckSheet({
       >
         {story(t, 'cannotUndo', { count: check.people })}
       </Words>
-    </>
+    </View>
   );
 
   useEffect(() => {
@@ -125,7 +131,7 @@ export function CheckSheet({
       covered={covered}
       onClose={close}
       head={
-        !stacked && (
+        fit.held && (
           <>
             <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
               {heading}
@@ -143,11 +149,15 @@ export function CheckSheet({
         shows
         startsAtEnd={startsAtEnd}
         onMore={setMore}
-        onSized={(room, content) => setScrolls(room > 0 && content - foot + least > room)}
+        onSized={(room, content) => {
+          const now = content - foot + least > room;
+          setScrolls(now);
+          fit.onScrolls(room, now);
+        }}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, stacked && { paddingTop: edge }]}>
-          {stacked && heading}
+        <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
+          {!fit.held && heading}
           <Words
             size={15}
             line={1.45}
@@ -156,7 +166,7 @@ export function CheckSheet({
             style={[
               styles.explains,
               paid && styles.explainsPaid,
-              scrolls && !stacked && styles.explainsUnder,
+              scrolls && fit.held && styles.explainsUnder,
             ]}
           >
             {at == null
@@ -339,7 +349,7 @@ const styles = StyleSheet.create({
   side: { paddingHorizontal: 20 },
   event: { marginBottom: 3 },
   heading: { marginTop: 3 },
-  held: { paddingBottom: 10 },
+  held: { paddingBottom: HELD_FOOT },
   explains: { marginTop: 11.5 },
   explainsPaid: { marginTop: 8 },
   explainsUnder: { marginTop: 12 },

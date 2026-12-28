@@ -65,6 +65,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'check-long-name': ['The longest check', 'All three channels, and an event with a long name'],
   'check-long-name-end': ['The longest check, at its end', 'Send, Later and Change it together'],
   'check-long-name-small': ['The same end, a small phone', 'At 375 by 667'],
+  'check-long-name-small-top': ['The longest check, a small phone', 'As it opens, at 375 by 667'],
   'later-long-name': ['When it goes, a long name', 'The event’s name takes two lines, with SMS'],
   'edit-offline': [
     'Editing with no connection',

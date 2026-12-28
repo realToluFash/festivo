@@ -11,10 +11,13 @@ import { WhenSheet } from './WriteWhen.tsx';
 import type { Act, Flow } from './writeFlow.ts';
 import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 
+type Laid = (event: { nativeEvent: { layout: { height: number } } }) => void;
+
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   foot: 0,
   stacked: false,
+  words: (() => {}) as Laid,
   sized: (_room: number, _content: number) => {},
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
@@ -39,7 +42,11 @@ vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Pressable: Pressed,
   StyleSheet: { create: (styles: unknown) => styles },
-  View: Drawn,
+  View: ({ onLayout, ...rest }: ComponentProps<typeof Drawn> & { onLayout?: Laid }) => {
+    if (onLayout != null) device.words = onLayout;
+
+    return <Drawn {...rest} />;
+  },
 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34 }),
@@ -184,12 +191,24 @@ describe('a check taller than its sheet (boards 59 to 63)', () => {
     expect(parts()).toEqual({ over: true, inside: false, line: true });
   });
 
-  it('lets the heading scroll too at the accessibility sizes, where it would fill the sheet', () => {
+  it('lets the heading scroll too where it would leave less than 240 under it, and no sooner', () => {
+    const [held, scrolls] = [
+      { over: true, inside: false, line: true },
+      { over: false, inside: true, line: false },
+    ];
     device.stacked = true;
     draw('check', 'check-long-name', 'phone');
-    act(() => device.sized(700, 1900));
-
-    expect(parts()).toEqual({ over: false, inside: true, line: false });
+    expect(parts()).toEqual(scrolls);
+    for (const [words, room, then] of [
+      [265, 790, held],
+      [265, 505, held],
+      [932, 0, scrolls],
+      [932, 790, scrolls],
+    ] as const) {
+      act(() => device.words({ nativeEvent: { layout: { height: words } } }));
+      act(() => device.sized(room, 1900));
+      expect(parts()).toEqual(then);
+    }
   });
 });
 

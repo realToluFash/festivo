@@ -302,7 +302,25 @@ export interface CreditWords {
   waits: string | null;
 }
 
-export function creditWords(t: Say, check: Check, channels: readonly Channel[]): CreditWords {
+/** What the credits stretch to where some notices wait: how many by each paid way. */
+function coversWords({ t, locale }: Speech, credits: number, sms: number, whatsApp: number) {
+  const covered = [
+    sms > 0 ? story(t, 'coveredSms', { count: sms }) : null,
+    whatsApp > 0 ? story(t, 'coveredWhatsApp', { count: whatsApp }) : null,
+  ].filter((part) => part != null);
+
+  return story(t, 'covers', {
+    count: credits,
+    coveredNotices: listFormat(locale, { style: 'long', type: 'conjunction' }).format(covered),
+  });
+}
+
+export function creditWords(
+  speech: Speech,
+  check: Check,
+  channels: readonly Channel[],
+): CreditWords {
+  const { t } = speech;
   if (channels.length === 0) return { credits: null, email: null, waits: null };
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return { credits: t('eventMessages.emailNoCredits'), email: null, waits: null };
@@ -313,18 +331,20 @@ export function creditWords(t: Say, check: Check, channels: readonly Channel[]):
   const uses =
     coverage.used === 0
       ? null
-      : t(
-          `eventMessages.${creditsUseKey(
-            {
-              toldByTexts: told('sms'),
-              textsHeld: smsWaits,
-              toldByWhatsApp: told('whatsapp'),
-              whatsAppHeld: whatsAppWaits,
-            },
-            channels,
-          )}`,
-          { count: coverage.used },
-        );
+      : waiting
+        ? coversWords(speech, coverage.used, told('sms'), told('whatsapp'))
+        : t(
+            `eventMessages.${creditsUseKey(
+              {
+                toldByTexts: told('sms'),
+                textsHeld: smsWaits,
+                toldByWhatsApp: told('whatsapp'),
+                whatsAppHeld: whatsAppWaits,
+              },
+              channels,
+            )}`,
+            { count: coverage.used },
+          );
   const waits = [
     whatsAppWaits > 0 ? t('eventMessages.whatsAppHeld', { count: whatsAppWaits }) : null,
     smsWaits > 0 ? t('eventMessages.smsHeld', { count: smsWaits }) : null,

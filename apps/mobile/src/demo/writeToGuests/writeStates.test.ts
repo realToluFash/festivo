@@ -15,12 +15,12 @@ import {
 const check = (state: keyof typeof BOARD_OF) => checkFor(STARTS[state]().flow);
 
 describe('the states', () => {
-  it('has one for each of the 62 boards', () => {
+  it('has one for each of the 64 boards', () => {
     const boards = [...Object.values(BOARD_OF), ...Object.values(DRAWN_AGAIN)]
       .filter((board) => board != null)
       .sort();
 
-    expect(boards).toEqual(Array.from({ length: 62 }, (_, at) => String(at + 1).padStart(2, '0')));
+    expect(boards).toEqual(Array.from({ length: 64 }, (_, at) => String(at + 1).padStart(2, '0')));
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });
 

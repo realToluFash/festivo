@@ -81,12 +81,18 @@ export const BOARD_OF = {
   'check-long-name': '59',
   'check-long-name-end': '60',
   'check-long-name-small': '61',
+  'check-long-name-small-top': '63',
   'later-long-name': '62',
   'edit-offline': null,
   'walk-in': null,
 } as const;
-/** Drawn again once the event was named on them. */
-export const DRAWN_AGAIN = { check: '51', later: '52', 'check-filter': '58' } as const;
+/** Drawn again since: once the event was named on them, and once the credits said what they cover. */
+export const DRAWN_AGAIN = {
+  check: '51',
+  later: '52',
+  'check-filter': '58',
+  'check-few-credits': '64',
+} as const;
 export type StateKey = keyof typeof BOARD_OF;
 export const STATE_KEYS = Object.keys(BOARD_OF) as readonly StateKey[];
 
@@ -364,6 +370,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'check-long-name': () => LONGEST,
   'check-long-name-end': () => ({ ...LONGEST, atEnd: true }),
   'check-long-name-small': () => ({ ...LONGEST, atEnd: true }),
+  'check-long-name-small-top': () => LONGEST,
   'later-long-name': () => ({
     ...BASE,
     flow: checking({ channels: ['email', 'sms'] }, { sheet: 'when' }),

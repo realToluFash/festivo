@@ -167,7 +167,7 @@ export function LayerBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const toEnd = useRef(startsAtEnd);
   const blank = Math.max(1, foot - FOOT_KEPT);
-  const seen = useRef({ content: 0, room: 0, more: false });
+  const seen = useRef({ content: 0, room: 0, laid: false, more: false });
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
   const [place] = useState(keptPlace);
@@ -258,11 +258,11 @@ export function LayerBody({
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           place.laidOut();
           look();
-          onSized?.(seen.current.room, content);
+          if (seen.current.laid) onSized?.(seen.current.room, content);
         }}
         onLayout={(event) => {
           const { y, height: room } = event.nativeEvent.layout;
-          seen.current.room = room;
+          Object.assign(seen.current, { room, laid: true });
           if (shows) setBar((was) => ({ ...was, top: y, room }));
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
