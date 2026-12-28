@@ -146,6 +146,7 @@ export function Pill({
   sides,
   focusable = true,
   steady = false,
+  startWidth,
   onWidth,
   accessibilityLabel,
   testID,
@@ -170,6 +171,8 @@ export function Pill({
   focusable?: boolean | undefined;
   /** A growing pill as wide and as tall as the larger of its two labels, so going busy moves nothing around it (sc-213753). */
   steady?: boolean;
+  /** A steady pill's whole width, measured elsewhere: held from its first draw until it has measured its own. */
+  startWidth?: number | undefined;
   onWidth?: (width: number) => void;
   accessibilityLabel?: string;
   testID?: string;
@@ -223,6 +226,8 @@ export function Pill({
     full,
   });
 
+  const heldAt = held.width != null ? held.width + 2 * (side + ring) : holds ? startWidth : null;
+
   return (
     <Pressable
       ref={ref}
@@ -249,7 +254,7 @@ export function Pill({
                 minHeight: Math.max(height, held.height + 2 * (pad + ring)),
                 paddingVertical: pad,
               },
-              held.width != null && { width: held.width + 2 * (side + ring), maxWidth: '100%' },
+              heldAt != null && { width: heldAt, maxWidth: '100%' },
             ]
           : { height, borderRadius: height / 2 },
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
