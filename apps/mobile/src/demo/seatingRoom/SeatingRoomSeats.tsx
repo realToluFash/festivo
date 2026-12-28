@@ -337,6 +337,8 @@ function ChairPill({
   ) : null;
 }
 
+const ROW_ROOM = 6;
+
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   card: { overflow: 'hidden' },
@@ -348,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     columnGap: 12,
     rowGap: 4,
-    paddingVertical: 6,
+    paddingVertical: ROW_ROOM,
     paddingHorizontal: 16,
   },
   rowStacked: {
@@ -358,9 +360,12 @@ const styles = StyleSheet.create({
     rowGap: 8,
     paddingVertical: 12,
   },
+  /** It takes the row's own room above and below, so that the row presses from edge to edge. */
   words: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 48,
+    marginVertical: -ROW_ROOM,
+    paddingVertical: ROW_ROOM,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
