@@ -91,6 +91,22 @@ class HeaderExitTest {
   }
 
   @Test
+  fun `Tab leaves after the last stop, though one it has already passed sits below`() {
+    val sidebar = stop(root, 0, 0, 100, 40)
+    val group = FrameLayout(activity).also { body.addView(it, place(0, 180, 300, 100)) }
+    val guest = stop(group, 0, 0, 300, 60)
+    val showAll = stop(group, 0, 59, 100, 41)
+    scroll.inside[View.FOCUS_FORWARD] = add
+    scroll.inside[View.FOCUS_DOWN] = showAll
+
+    press(from = showAll)
+    assertSame(guest, root.findFocus())
+
+    press(from = guest)
+    assertSame(sidebar, root.findFocus())
+  }
+
+  @Test
   fun `a move inside the scroll view stays Android's`() {
     stop(root, 0, 0, 100, 40)
 
