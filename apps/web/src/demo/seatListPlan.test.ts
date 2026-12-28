@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { proposedGuests } from './autoSeat.ts';
-import { NO_CHOICES, OUT, checkList, readList } from './seatList.ts';
+import {
+  NO_LIST_CHOICES as NO_CHOICES,
+  LIST_OUT as OUT,
+  checkList,
+  readList,
+} from '@soirely/domain';
 import { choicesKept, listUndone, planChanges, seatedFromList } from './seatListPlan.ts';
 import {
   LIST_PAGES,

@@ -882,7 +882,8 @@ export type RoomNeed = 'near_exit' | 'wheelchair_space';
 /** The notes, and every guest or named companion who can hold one, whatever their reply, with the room's needs among theirs; read and written with seating.manage alone. */
 export interface SeatingNotes {
   notes: SeatingNote[];
-  guests: { id: string; fullName: string; access: RoomNeed[] }[];
+  /** `leadId` names whose companion they are. */
+  guests: { id: string; fullName: string; leadId?: string | null; access: RoomNeed[] }[];
 }
 
 export function asSeatingNotes(raw: unknown): SeatingNotes | null {
@@ -913,7 +914,8 @@ export function asSeatingNotes(raw: unknown): SeatingNotes | null {
           (need): need is RoomNeed => need === 'near_exit' || need === 'wheelchair_space',
         )
       : [];
-    guests.push({ id: one.id, fullName: one.fullName, access });
+    const leadId = typeof one.leadId === 'string' ? one.leadId : null;
+    guests.push({ id: one.id, fullName: one.fullName, leadId, access });
   }
   return { notes, guests };
 }
