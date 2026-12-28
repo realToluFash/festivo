@@ -26,6 +26,7 @@ const STORY = {
     paste: 'Paste',
     emptyCaption: 'Replies will appear here as they come in.',
     status: 'Status',
+    valueSaid: '{{name}}: {{value}}',
     opens: 'Opens guest details for {{name}}.',
     bar: 'Replies from invited guests. Coming: {{coming, number}}. Not sure yet: {{maybe, number}}. No reply: {{noReply, number}}. Not coming: {{notComing, number}}. Total invited: {{invited, number}}. Opens the filter.',
   },
@@ -52,6 +53,7 @@ const STORY = {
     paste: 'Pegar',
     emptyCaption: 'Aquí verá las respuestas a medida que lleguen.',
     status: 'Estado',
+    valueSaid: '{{name}}: {{value}}',
     opens: 'Abre la ficha de {{name}}.',
     bar: 'Respuestas de los invitados. Viene: {{coming, number}}. Por confirmar: {{maybe, number}}. Sin respuesta: {{noReply, number}}. No viene: {{notComing, number}}. Total con invitación: {{invited, number}}. Abre el filtro.',
   },
@@ -78,6 +80,7 @@ const STORY = {
     paste: 'Coller',
     emptyCaption: 'Les réponses s’afficheront ici au fur et à mesure.',
     status: 'Statut',
+    valueSaid: '{{name}} : {{value}}',
     opens: 'Ouvre la fiche de {{name}}.',
     bar: 'Réponses des invités. Vient : {{coming, number}}. À confirmer : {{maybe, number}}. Sans réponse : {{noReply, number}}. Ne vient pas : {{notComing, number}}. Total avec invitation : {{invited, number}}. Ouvre le filtre.',
   },
@@ -103,6 +106,7 @@ const STORY = {
     paste: 'Colar',
     emptyCaption: 'As respostas aparecem aqui à medida que chegam.',
     status: 'Estado',
+    valueSaid: '{{name}}: {{value}}',
     opens: 'Abre a ficha de {{name}}.',
     bar: 'Respostas dos convidados. Vem: {{coming, number}}. Por confirmar: {{maybe, number}}. Sem resposta: {{noReply, number}}. Não vem: {{notComing, number}}. Total com convite: {{invited, number}}. Abre o filtro.',
   },
@@ -192,6 +196,14 @@ function wordsIn(language: Language) {
       return [...dietNames(t, coded), ...accessNames(t, coded)];
     });
 
+  const needsSaid = (allergies: readonly string[], needs: readonly string[]) =>
+    allergies.length + needs.length === 0
+      ? null
+      : own('valueSaid', {
+          name: COLUMNS.needs,
+          value: [...allergyWords(allergies), ...needWords(needs)].join(', '),
+        });
+
   const totalsWords = (totals: Totals) =>
     `${own('guests', { count: totals.guests })}, ${own('people', { count: totals.people })}`;
 
@@ -269,9 +281,7 @@ function wordsIn(language: Language) {
       return [
         companionName(guest, companion),
         standing === stateOf(guest) ? null : STANDING[standing],
-        readsNeeds && companion.allergies.length > 0
-          ? allergyWords(companion.allergies).join(', ')
-          : null,
+        readsNeeds ? needsSaid(companion.allergies, []) : null,
         standing === 'held' ? WORDS.heldLine : null,
       ]
         .filter((part) => part != null)
@@ -282,9 +292,8 @@ function wordsIn(language: Language) {
       [
         guest.name,
         says ? STANDING[stateOf(guest)] : null,
-        readsNeeds && guest.allergies.length > 0 ? allergyWords(guest.allergies).join(', ') : null,
-        readsNeeds && guest.needs.length > 0 ? needWords(guest.needs).join(', ') : null,
-        guest.group,
+        readsNeeds ? needsSaid(guest.allergies, guest.needs) : null,
+        guest.group == null ? null : own('valueSaid', { name: COLUMNS.group, value: guest.group }),
       ]
         .filter((part) => part != null)
         .join('. '),
@@ -292,13 +301,12 @@ function wordsIn(language: Language) {
     /** A companion found by their own name: their guest's row is not there to say the allergy. */
     aloneSaid: (guest: Guest, companion: Companion, readsNeeds: boolean): string => {
       const standing = standingOf(guest, companion);
+      const needs = readsNeeds ? needsSaid(companion.allergies, []) : null;
 
       return [
         `${companionName(guest, companion)}.`,
         `${STANDING[standing]}.`,
-        readsNeeds && companion.allergies.length > 0
-          ? `${allergyWords(companion.allergies).join(', ')}.`
-          : null,
+        needs == null ? null : `${needs}.`,
         `${guestOf(guest.name)}.`,
         standing === 'held' ? WORDS.heldLine : null,
       ]
