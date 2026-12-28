@@ -972,6 +972,49 @@ function longCourse(name: string, label: string): ScheduleStart {
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
 
+/** sc-216033's four rows: plain, both pills, a long course name, and a long title with a long hyphenated owner. */
+export function narrowItems(): Item[] {
+  return [
+    item('plain', 'Doors open', '2026-11-06T17:00', 30, null, 'Ebele Nwosu', 'Venue'),
+    item('pills', 'Grand entrance', '2026-11-06T17:30', 15, null, 'Ngozi Obi', 'Aunt', {
+      fixed: true,
+      guests: true,
+    }),
+    item('course', 'Dinner', '2026-11-06T18:00', 75, null, 'Femi Ade', 'Host', { course: 'k2' }),
+    item(
+      'long',
+      'The bride’s and the groom’s families thank everybody who travelled',
+      '2026-11-06T19:30',
+      30,
+      null,
+      'Oluwaseun Okonkwo-Williams',
+      'Father of the bride',
+    ),
+  ];
+}
+
+const narrow = (name: string, over: Partial<ScheduleStart> = {}): ScheduleStart =>
+  start({ ...longCourse(LONG_PT, name), items: narrowItems(), ...over });
+
+/** The table's own words as the product writes them, so the demo is measured on the real lengths (sc-216033). */
+export function tableWords(locale: string): {
+  starts: string;
+  item: string;
+  fixed: string;
+  shown: string;
+  marks: Readonly<Record<Mark, string>>;
+} {
+  const t = i18next.getFixedT(locale.slice(0, 2));
+
+  return {
+    starts: t('schedule.starts'),
+    item: t('schedule.item'),
+    fixed: t('schedule.fixed'),
+    shown: t('schedule.shown'),
+    marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
+  };
+}
+
 const after = (id: string, title: string): Place => ({ kind: 'after', id, title });
 
 /** sc-3894: Speeches lasts 45 minutes now, as someone else saved it after the list was shown. */
@@ -1194,6 +1237,12 @@ const STATES = {
       focus: 'limit',
     }),
   readOnly: () => start({ name: 'Read only, without run_of_show.manage', manage: false }),
+  narrow: () => narrow('Four rows that fit 320 px, with Move'),
+  narrowReadOnly: () => narrow('The same rows, read only', { manage: false }),
+  narrowNight: () =>
+    narrow('The same rows on the night: one done, one running, one skipped', {
+      marks: { plain: 'done', pills: 'running', course: 'skipped' },
+    }),
   courseEmpty: () => editingLate({ name: 'Editing Late food, Course empty: No course' }),
   coursePicker: () =>
     editingLate({
@@ -1779,6 +1828,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'At 40rem and under (narrow the window)',
     states: (['placePicker', 'formPage'] as const).map(link),
+  },
+  {
+    name: 'At 320, nothing scrolls sideways and words stay whole (sc-216033)',
+    states: (['narrow', 'narrowReadOnly', 'narrowNight'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
   },
   {
     name: 'The day tabs keep their words whole, from 375 to 1440 (sc-64803)',

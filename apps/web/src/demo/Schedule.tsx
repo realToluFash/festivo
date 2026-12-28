@@ -100,6 +100,7 @@ import {
   scheduleStart,
   ownerless,
   startsCell,
+  tableWords,
   tablesOn,
   timeOf,
   trackOf,
@@ -1245,6 +1246,7 @@ function PlaceTable({
   move: RowMove | null;
 }) {
   const id = placeHeadingId(place);
+  const words = tableWords(reader.locale);
   const over = (key: string) =>
     move == null
       ? {}
@@ -1289,13 +1291,13 @@ function PlaceTable({
                 </th>
               )}
               <th scope="col" className="ro-starts">
-                {RW.starts}
+                {words.starts}
                 {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
                 {RW.lasts}
               </th>
-              <th scope="col">{RW.item}</th>
+              <th scope="col">{words.item}</th>
               <th scope="col" className="ro-wide ro-owner">
                 {ownersErased ? RW.role : RW.owner}
               </th>
@@ -1320,7 +1322,7 @@ function PlaceTable({
                 >
                   {move != null && (
                     <td className="ro-handle">
-                      <MoveCell one={one} move={move} />
+                      <MoveCell one={one} move={move} marks={words.marks} />
                     </td>
                   )}
                   <td className="ro-starts">
@@ -1357,13 +1359,13 @@ function PlaceTable({
                           {one.fixed && (
                             <span className="ro-pill">
                               <Glyph name="lock" size={13} weight={2.4} />
-                              {RW.fixed}
+                              {words.fixed}
                             </span>
                           )}
                           {one.guests && (
                             <span className="ro-pill">
                               <Glyph name="eye" size={13} weight={2.4} />
-                              {RW.shown}
+                              {words.shown}
                             </span>
                           )}
                         </span>
@@ -1414,13 +1416,21 @@ interface RowMove {
 
 const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const;
 
-function MoveCell({ one, move }: { one: Item; move: RowMove }) {
+function MoveCell({
+  one,
+  move,
+  marks,
+}: {
+  one: Item;
+  move: RowMove;
+  marks: Readonly<Record<Mark, string>>;
+}) {
   const mark = move.mark(one);
   if (mark != null)
     return (
       <span className="ro-mark">
         <Glyph name={MARK_GLYPH[mark]} size={14} weight={2.4} />
-        {MW.status[mark]}
+        {marks[mark]}
       </span>
     );
   if (!move.can(one)) return null;

@@ -950,3 +950,35 @@
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
 }
+
+/* Beside the Move column a pill wraps between words, and a word's cap leaves that column out; on the night its words are wider than its button (sc-216033). */
+@media (width <= 40rem) {
+  .ro-pill {
+    white-space: normal;
+  }
+
+  .ro-pill svg {
+    flex: none;
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandle: calc(var(--sizeHit) + var(--spaceXs) + var(--spaceMd));
+    --roWordCap: calc(100cqw - 72px - var(--roHandle) - var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+}
+
+/* Under 24rem the night's words stand under their mark, which leaves Item the room. */
+@media (width <= 24rem) {
+  .ro-mark {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 88px;
+  }
+}

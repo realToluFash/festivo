@@ -858,3 +858,38 @@ describe('Undo after a move that kept times, and the order held (sc-3894)', () =
     ]);
   });
 });
+
+describe('The item table at 320 px (sc-216033)', () => {
+  const words = {
+    'es-ES': ['Inicio', 'Elemento', 'Hora fija', 'Visible para los invitados', 'Terminado'],
+    'fr-FR': ['Début', 'Élément', 'Heure fixe', 'Visible par les invités', 'Terminé'],
+    'pt-BR': ['Início', 'Item', 'Hora fixa', 'Visível para os convidados', 'Concluído'],
+  };
+
+  it.each(Object.entries(words))(
+    'reads its headings, pills and marks in %s',
+    SLOW,
+    async (locale, all) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const table = screen.getByRole('table');
+      for (const word of all) expect(within(table).getByText(word)).toBeTruthy();
+    },
+  );
+
+  it('gives a Move button to every row, and none to a reader', SLOW, async () => {
+    await open('narrow');
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(4);
+    cleanup();
+    await open('narrowReadOnly');
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
+  });
+
+  it('wraps a pill between words, and takes the Move column from a word’s cap', () => {
+    const sheet = stylesheet(import.meta.dirname, 'schedule.css');
+    const phone = sheet.slice(sheet.lastIndexOf('@media (width <= 40rem)'));
+    expect(cssRule('.ro-pill', phone)).toContain('white-space: normal');
+    expect(sheet).toMatch(
+      /\.ro-fit:has\(\.ro-handle\) \{[^}]*--roWordCap: [^;]*var\(--roHandle\)/u,
+    );
+  });
+});
