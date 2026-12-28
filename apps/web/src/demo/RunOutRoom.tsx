@@ -8,7 +8,7 @@ import { AlertRow, List, Panel, Plan, Sections } from './ServiceRoom.tsx';
 import { BAN_GLYPH } from './serviceGlyphs.ts';
 import { type Room, alertsOf, goToTable, roomSeed, tableOf } from './serviceRoom.ts';
 import './serviceRoom.css';
-import { showPanel } from './showPanel.ts';
+import { showPanel } from '../routes/app/events/showPanel.ts';
 
 /** Plan and List (sc-4026) while an item is run out: a table with anyone waiting for a choice reads Waiting for a choice. */
 export function RunOutRoom({
