@@ -343,7 +343,10 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   typing: () => ({ ...BASE, flow: composing({ to: EVERYONE }), typing: true }),
   'typing-filter': () => ({
     ...BASE,
-    flow: composing({ to: { kind: 'filter', conditions: CONDITIONS } }),
+    flow: composing({
+      to: { kind: 'filter', conditions: CONDITIONS },
+      channels: ['email', 'sms'],
+    }),
     typing: true,
   }),
   'send-now': () => {

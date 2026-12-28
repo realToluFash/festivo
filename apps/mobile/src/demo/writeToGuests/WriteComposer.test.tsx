@@ -250,9 +250,9 @@ describe('who it goes to, under the title', () => {
     device.keysUp = true;
     draw(flowOf('typing'));
     expect(find(WHO)).toBeNull();
-    scrollTo(59);
+    scrollTo(48);
     expect(find(WHO)).toBeNull();
-    scrollTo(60);
+    scrollTo(49);
     expect(find(WHO)?.textContent).toContain('105 guests');
     scrollTo(20);
     expect(find(WHO)).toBeNull();

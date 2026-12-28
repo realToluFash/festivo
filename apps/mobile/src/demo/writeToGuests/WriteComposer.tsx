@@ -56,6 +56,7 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
+const UNDER_WORDS = 11;
 /** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
 const FIELD_MOST = 2;
 
@@ -372,7 +373,9 @@ function ToRow({
   return (
     <Row>
       <View
-        onLayout={({ nativeEvent: { layout } }) => onLine(layout.y + layout.height)}
+        onLayout={({ nativeEvent: { layout } }) =>
+          onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
+        }
         style={[styles.line, stacked && styles.lineStacked]}
       >
         <Words size={15} line={1.3} ink={INK2}>
