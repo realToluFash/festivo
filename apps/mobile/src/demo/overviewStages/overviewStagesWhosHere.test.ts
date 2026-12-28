@@ -340,6 +340,17 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page).toContain("<DottedParts parts={person.facts.split(' · ')} size={15}");
     expect(page).not.toContain('unitsKept');
     expect(page).toContain('<View style={stacked ? styles.coverUnder : styles.coverBeside}>');
+    expect(page).toContain(
+      "besideCover: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },",
+    );
+    expect(page).toContain('coverBeside: { marginTop: 1 },');
+    expect(page).toContain(
+      'style={[styles.personWords, person.pills.length > 0 && styles.clearOfPills]}',
+    );
+    expect(page).toContain('clearOfPills: { paddingVertical: 10 },');
+    expect(page).toContain(
+      "padStationLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },",
+    );
     expect(page).toContain('backgroundImage: BOARD.footFade,');
     expect(page.match(/<BarWords/g)).toHaveLength(2);
   });
