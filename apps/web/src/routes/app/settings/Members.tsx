@@ -353,7 +353,7 @@ function MembersLoaded({
     organisation.name,
     waiting == null && organisation.role.seededAs === 'administrator',
   );
-  const moved = useRef<{ to: string | null } | null>(null);
+  const moved = useRef<{ to: string | null; row?: string | null } | null>(null);
   const toSays = useRef(false);
   const granted = grantableRoles(roles, organisation);
   const [more, setMore] = useState<More>('idle');
@@ -436,8 +436,13 @@ function MembersLoaded({
   useEffect(() => {
     // A run for an earlier open, such as the mount's still pending when a row is clicked, leaves the move to the open that asked for it.
     if (moved.current?.to !== open) return;
+    const left = moved.current.row;
+    const row = [
+      ...(rows.current?.querySelectorAll<HTMLElement>('button[data-member]') ?? []),
+    ].find((one) => one.dataset.member === left);
     moved.current = null;
     if (toSays.current) focusWhenFree(cardWords);
+    else if (row != null) row.focus();
     else if (!split || open == null) title()?.focus();
     else if (focusLost())
       focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
@@ -450,7 +455,7 @@ function MembersLoaded({
     setNotice(null);
   }, []);
   const back = () => {
-    moved.current = { to: null };
+    moved.current = { to: null, row: person?.status === 'left_or_removed' ? person.id : null };
     setOpen(null);
   };
   const answer = useCallback((id: string) => setDialog({ kind: 'request', id }), []);
@@ -965,9 +970,9 @@ const PersonRow = memo(function PersonRow({
       name={member.user.name}
       tag={member.status === 'active' ? undefined : <Tag {...memberTag(t, member)} />}
       line={line}
-      {...(member.status === 'left_or_removed'
-        ? {}
-        : { size: column ? 'small' : 'row', on, onPress: () => onPerson(member.id) })}
+      size={column ? 'small' : 'row'}
+      on={on}
+      onPress={() => onPerson(member.id)}
     />
   );
 });
