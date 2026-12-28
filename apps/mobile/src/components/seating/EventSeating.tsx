@@ -253,13 +253,16 @@ export function EventSeating({
         ...unreached,
         retry: () => {
           setOnlyChecking(false);
+          stepShare({ type: 'check' });
           unreached.retry();
         },
       },
-    [unreached],
+    [unreached, stepShare],
   );
   const pull = usePullToRefresh(refreshing, () => {
     setOnlyChecking(false);
+    // Only a person's own check takes Check status: reads the screen starts by itself follow every answer elsewhere, and would hold it (sc-209795).
+    stepShare({ type: 'check' });
     (stale?.retry ?? freshen)();
   });
   useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });
@@ -293,46 +296,44 @@ export function EventSeating({
     const heardBefore = heardPlans.current;
     const isCurrent = () => live && version === writeVersion.current;
 
-    watch(
-      Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
-    ).then(
-      ([seating, numbers]) => {
-        if (!isCurrent()) return;
-        if (heardPlans.current !== heardBefore) {
-          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
-          // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
-          setAttempt((n) => n + 1);
-          return;
-        }
-        keepPlan(event.id, { seating, numbers });
-        setLoad({ kind: 'loaded', seating, numbers });
-        stepShare(sharingRead(seating));
-      },
-      (error: unknown) => {
-        if (!isCurrent()) return;
-        const kept = afterFailedRead(error, event.id);
+    watch(Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]))
+      .then(
+        ([seating, numbers]) => {
+          if (!isCurrent()) return;
+          if (heardPlans.current !== heardBefore) {
+            setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
+            // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
+            setAttempt((n) => n + 1);
+            return;
+          }
+          keepPlan(event.id, { seating, numbers });
+          setLoad({ kind: 'loaded', seating, numbers });
+          stepShare(sharingRead(seating));
+        },
+        (error: unknown) => {
+          if (!isCurrent()) return;
+          const kept = afterFailedRead(error, event.id);
 
-        if (kept != null) keep(kept.at);
-        setLoad((was) =>
-          was.kind === 'loaded'
-            ? was
-            : kept != null
-              ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
-              : { kind: 'failed' },
-        );
-        stepShare({ type: 'readFailed' });
-      },
-    );
+          if (kept != null) keep(kept.at);
+          setLoad((was) =>
+            was.kind === 'loaded'
+              ? was
+              : kept != null
+                ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
+                : { kind: 'failed' },
+          );
+          stepShare({ type: 'readFailed' });
+        },
+      )
+      .then(() => {
+        // A pull can join a read a write has since made old: its check ends unanswered, or Checking status… would never end.
+        if (live && !isCurrent()) stepShare({ type: 'readFailed' });
+      });
 
     return () => {
       live = false;
     };
   }, [event.id, attempt, watch, keep, stepShare]);
-
-  // Any read of the plan checks an answer that was lost: a pull, a return to the app, or Check status.
-  useEffect(() => {
-    if (refreshing) stepShare({ type: 'check' });
-  }, [refreshing, stepShare]);
 
   // The question goes with the plan it was about, so a new plan never opens it again. One being sent waits for its answer.
   const planGone = load.kind === 'loaded' && load.seating.plan == null;

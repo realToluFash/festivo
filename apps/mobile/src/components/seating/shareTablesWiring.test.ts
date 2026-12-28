@@ -35,6 +35,19 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     expect(seating).toContain("stepShare({ type: 'readFailed' });");
   });
 
+  it('is checked by Check status, a pull and Try again, never by a read the screen starts itself (sc-209795)', () => {
+    expect(seating.match(/stepShare\(\{ type: 'check' \}\);/gu)).toHaveLength(3);
+    expect(seating).toMatch(/onCheck=\{\(\) => \{\s+stepShare\(\{ type: 'check' \}\);/u);
+    expect(seating).toMatch(/stepShare\(\{ type: 'check' \}\);\s+unreached\.retry\(\);/u);
+    expect(seating).toMatch(
+      /stepShare\(\{ type: 'check' \}\);\s+\(stale\?\.retry \?\? freshen\)\(\);/u,
+    );
+  });
+
+  it('ends the check of a read a write has made old, so Checking status… never stays (sc-209795)', () => {
+    expect(seating).toContain("if (live && !isCurrent()) stepShare({ type: 'readFailed' });");
+  });
+
   it('keeps Check status on offline, with Share and Stop off', () => {
     const check = card.slice(
       card.indexOf('const checkStatus ='),
