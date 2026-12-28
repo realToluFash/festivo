@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
-import { WORDS } from '../guestList/guestListWords.ts';
+import { listWords } from '../guestList/guestListWords.ts';
 import { LayerBody } from './AddingGuestsLayer.tsx';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
 import type { Judged } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
+
+const { WORDS } = listWords('en');
 
 const shell = vi.hoisted(() => ({
   layout: 'phone' as Layout,

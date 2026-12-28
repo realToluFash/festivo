@@ -33,6 +33,8 @@ const drawn = vi.hoisted(() => ({
   href: null as string | null,
   page: null as ComponentProps<typeof GuestPage> | null,
   record: null as ComponentProps<typeof RecordSheet> | null,
+  fontScale: 1,
+  beside: 0,
 }));
 
 vi.mock('react-native', () => ({
@@ -40,7 +42,7 @@ vi.mock('react-native', () => ({
   Keyboard: { dismiss: () => undefined },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
 vi.mock('expo-router', () => ({
   router: { push: (href: string) => (drawn.href = href) },
@@ -124,8 +126,9 @@ vi.mock('./GuestListFrame.tsx', () => ({
 vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('./GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('./GuestListPhone.tsx', () => ({
-  PhoneList: ({ props }: { props: ListProps }) => {
+  PhoneList: ({ props, beside }: { props: ListProps; beside: boolean }) => {
     drawn.list = props;
+    if (beside) drawn.beside += 1;
     drawn.saw?.(props);
 
     return null;
@@ -339,6 +342,32 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
   beforeEach(() => {
     drawn.page = null;
     drawn.record = null;
+    drawn.fontScale = 1;
+  });
+
+  it('has the whole page on an iPad on its side from the second accessibility size, a companion’s row too, and stays open as the text size crosses it', () => {
+    keepVisit(begun('planning'));
+    const sized = (fontScale: number) => {
+      drawn.fontScale = fontScale;
+      drawn.beside = 0;
+      draw('top', 'landscape');
+
+      return [drawn.page?.open.alone, drawn.beside > 0];
+    };
+    expect(sized(2.14)).toEqual([undefined, false]);
+    const row = seen().list.view.rows.find(({ guest }) => guest.companions.length > 0);
+    const companion = row?.guest.companions[0];
+    if (row == null || companion == null) throw new Error('nobody on the list brings a companion');
+    act(() => seen().list.onOpen(row.guest, companion));
+
+    expect([page().open.companion, page().open.pane]).toEqual([companion.id, true]);
+    expect(sized(2.14)).toEqual([true, false]);
+    expect(sized(1.79)).toEqual([false, true]);
+    expect(sized(2.35)).toEqual([true, false]);
+    expect(page().open.guest.id).toBe(row.guest.id);
+
+    act(() => page().open.onClose());
+    expect(seen().list.returned).toEqual({ guest: row.guest.id });
   });
 
   it.each(['phone', 'portrait', 'landscape'] as const)(

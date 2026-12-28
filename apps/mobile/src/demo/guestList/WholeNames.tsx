@@ -1,15 +1,18 @@
 import { type ComponentProps, useState } from 'react';
-import { Platform, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { CappedWholeWords, useWholeWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { headingRoom, oneLine } from './wholeNamesRules.ts';
 
 const HEADING = 18;
 const COUNT = 16;
+const LIST_HEADING = 20;
+const LIST_COUNT = 17;
+const DOT_ROOM = 0.6;
 
 /** Someone's name. From the accessibility sizes on, one with a word wider than its room is drawn smaller, never broken. */
 export function NameWords({
@@ -59,11 +62,13 @@ export function FittedWords({
   size,
   weight = 'semibold',
   tracking = 0,
+  ink = tokens.colorInk,
   children,
 }: {
   size: number;
   weight?: 'semibold' | 'bold';
   tracking?: number;
+  ink?: string;
   children: string;
 }) {
   const { fontScale } = useWindowDimensions();
@@ -71,7 +76,15 @@ export function FittedWords({
 
   if (!atAccessibilitySizes(fontScale))
     return (
-      <Words size={size} line={1.25} weight={weight} tracking={tracking} figures style={style}>
+      <Words
+        size={size}
+        line={1.25}
+        weight={weight}
+        tracking={tracking}
+        ink={ink}
+        figures
+        style={style}
+      >
         {children}
       </Words>
     );
@@ -83,13 +96,34 @@ export function FittedWords({
       line={1.25}
       breakAfterHyphens
       accessible={false}
-      style={[
-        { color: tokens.colorInk, fontVariant: ['tabular-nums'], letterSpacing: size * tracking },
-        style,
-      ]}
+      style={[{ color: ink, fontVariant: ['tabular-nums'], letterSpacing: size * tracking }, style]}
     >
       {children}
     </CappedWholeWords>
+  );
+}
+
+/** A heading with its count beside it. Where the count goes to the next line its dot is left out, as `DottedParts` leaves it. */
+export function CountedWords({ word, count }: { word: string; count: string }) {
+  const gap = Math.round(LIST_COUNT * DOT_ROOM * Math.max(1, useTextScale()));
+  const figures = { size: LIST_COUNT, line: 1.25, ink: tokens.colorInkSecondary, figures: true };
+
+  return (
+    <View style={styles.clipped}>
+      <View style={[styles.wrapped, { marginLeft: -gap }]}>
+        <View style={[styles.part, { paddingLeft: gap }]}>
+          <FittedWords size={LIST_HEADING} weight="bold" tracking={-0.01}>
+            {word}
+          </FittedWords>
+        </View>
+        <View style={[styles.part, { paddingLeft: gap }]}>
+          <Words {...figures} style={[styles.dot, { width: gap }]}>
+            ·
+          </Words>
+          <Words {...figures}>{count}</Words>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -127,3 +161,10 @@ export function PinnedWords({
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  clipped: { flexShrink: 1, overflow: 'hidden' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
+  part: { maxWidth: '100%' },
+  dot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
+});

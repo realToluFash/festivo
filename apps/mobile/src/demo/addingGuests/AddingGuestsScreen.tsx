@@ -7,7 +7,7 @@ import { EventsShell } from '../events/Route.tsx';
 import { GuestListPage } from '../guestList/GuestListScreen.tsx';
 import { type Guest, byName, startOf } from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
-import { WORDS } from '../guestList/guestListWords.ts';
+import { listWords } from '../guestList/guestListWords.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
@@ -67,6 +67,7 @@ function savedBefore(added: boolean): Ledger {
 function Adding({ state }: { state: StateKey }) {
   const { layout } = useShell();
   const { language } = useSpeech();
+  const { WORDS } = listWords(language);
   const [start] = useState(() => STARTS[state]);
   const [list, setList] = useState(() => ({
     id: 0,

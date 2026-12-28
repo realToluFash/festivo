@@ -5,7 +5,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wordsIn } from '../../layout/textSize.ts';
-import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
+import { CountedWords, FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { headingRoom } from './wholeNamesRules.ts';
 
 const LARGEST = 3.12;
@@ -22,6 +22,7 @@ const drawn = vi.hoisted(() => ({
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
+  StyleSheet: { create: (styles: object) => styles },
   View: ({
     onLayout,
     children,
@@ -42,6 +43,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
     return null;
   },
   useMarkSize: (size: number) => size,
+  useTextScale: () => drawn.fontScale,
 }));
 vi.mock('../../components/Title.tsx', () => ({
   CappedWholeWords: (props: Record<string, unknown>) => {
@@ -148,5 +150,15 @@ describe('the pinned heading (board 60)', () => {
         [16, false],
       ],
     );
+  });
+});
+
+describe('a heading on the phone with its count', () => {
+  it('keeps its word whole and its dot with the count, out of sight where the count takes the next line', () => {
+    drawn.fontScale = LARGEST;
+    draw(<CountedWords word="Sin respuesta" count="214" />);
+
+    expect(drawn.whole).toMatchObject({ children: 'Sin respuesta', size: 20 });
+    expect(drawn.plain.map(({ children }) => children)).toEqual(['·', '214']);
   });
 });

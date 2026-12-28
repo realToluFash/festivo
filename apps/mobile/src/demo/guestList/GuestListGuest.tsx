@@ -4,15 +4,9 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Dots, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
-import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord } from './GuestListParts.tsx';
-import {
-  type Capabilities,
-  type Guest,
-  companionName,
-  standingOf,
-  stateOf,
-} from './guestListRules.ts';
-import { STANDING, WORDS } from './guestListWords.ts';
+import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord, ToGuests } from './GuestListParts.tsx';
+import { type Capabilities, type Guest, standingOf, stateOf } from './guestListRules.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
 
@@ -22,6 +16,7 @@ export function GuestStandIn({
   marked,
   caps,
   pane,
+  alone,
   side,
   foot,
   onClose,
@@ -30,14 +25,17 @@ export function GuestStandIn({
   guest: Guest;
   marked: string | null;
   caps: Capabilities;
-  /** Beside the list on an iPad on its side, where Close and Actions stand over the page. */
+  /** On an iPad on its side, where Close and Actions stand over the page. */
   pane: boolean;
+  /** With the page's whole width, so Guests stands in place of Close. */
+  alone: boolean;
   side: number;
   foot: number;
   onClose: () => void;
   onElse: (what: string) => void;
 }) {
-  const allergies = caps.readsNeeds ? guest.allergies : [];
+  const { WORDS, companionName, STANDING, allergyWords } = useListWords();
+  const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
 
   return (
     <ScrollView
@@ -51,18 +49,22 @@ export function GuestStandIn({
       testID="demo.guestList.page"
     >
       {pane && (
-        <View style={styles.paneBar}>
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={WORDS.close}
-            testID="demo.guestList.page.close"
-          >
-            <Words size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-              {WORDS.close}
-            </Words>
-          </Pressable>
+        <View style={[styles.paneBar, alone && styles.paneBarAlone]}>
+          {alone ? (
+            <ToGuests onPress={onClose} />
+          ) : (
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={WORDS.close}
+              testID="demo.guestList.page.close"
+            >
+              <Words size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+                {WORDS.close}
+              </Words>
+            </Pressable>
+          )}
           <Pressable
             onPress={() => onElse(WORDS.actions)}
             style={({ pressed }) => [styles.actions, pressed && styles.pressed]}
@@ -131,7 +133,7 @@ export function GuestStandIn({
                 <View
                   style={[styles.line, on && styles.marked]}
                   accessible
-                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${companion.allergies.join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
+                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${allergyWords(companion.allergies).join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
                   accessibilityState={{ selected: on }}
                   testID={`demo.guestList.page.companion.${companion.id}`}
                 >
@@ -142,7 +144,7 @@ export function GuestStandIn({
                     </Words>
                     {allergic && (
                       <View style={styles.lineChips}>
-                        {companion.allergies.map((allergy) => (
+                        {allergyWords(companion.allergies).map((allergy) => (
                           <AllergyChip key={allergy} word={allergy} />
                         ))}
                       </View>
@@ -172,6 +174,7 @@ const styles = StyleSheet.create({
   page: { paddingTop: tokens.spaceXxs, gap: tokens.spaceXl },
   pagePane: { paddingTop: tokens.spaceSm },
   paneBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceSm },
+  paneBarAlone: { justifyContent: 'space-between' },
   close: {
     minHeight: 44,
     justifyContent: 'center',
