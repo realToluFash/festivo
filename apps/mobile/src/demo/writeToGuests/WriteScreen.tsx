@@ -34,6 +34,10 @@ import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { AutomaticLayers, AutomaticPane } from '../automaticMessages/AutomaticPane.tsx';
+import { AutomaticWords } from '../automaticMessages/AutomaticSpeech.tsx';
+import { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
+import { useAutomaticPage } from '../automaticMessages/useAutomaticPage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -56,10 +60,10 @@ import { MessagePage } from './WriteMessage.tsx';
 import { PreviewAs } from './WritePreview.tsx';
 import { WaitingPage } from './WriteQueue.tsx';
 import { SpeechProvider, useSpeech } from './WriteSpeech.tsx';
-import { Timeline } from './WriteTimeline.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
+import { automaticOf } from './writeAutomatic.ts';
 import { type Act, type Flow, type Sheet, opensAtEnd, reduce } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import type { EventFacts } from './writeSample.ts';
@@ -110,7 +114,9 @@ export function WriteShell({
   const [start] = useState(begin);
   const page = (
     <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
-      <Page start={start} about={about} />
+      <AutomaticWords language={language}>
+        <Page start={start} about={about} />
+      </AutomaticWords>
     </TitleCap.Provider>
   );
 
@@ -160,6 +166,15 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
   const counting = flow.messages.some((one) => one.state === 'counting');
+  const begun = start.conversations || flow.messages.length > 0;
+  const listed = area === 'messages' && page.kind === 'list';
+  const [schedule] = useState(() => automaticOf(start));
+  const automatic = useAutomaticPage(schedule, {
+    rests: about == null && !phone && begun,
+    credits: flow.balance,
+    away: !listed,
+  });
+  const timeline = listed && automatic.shown;
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
@@ -199,7 +214,13 @@ function Page({ start, about }: { start: Start; about: About | null }) {
 
     return () => clearInterval(beat);
   }, [counting]);
-  useReturns(flow, { chipRef, insertRef, sendRef, asRef }, newButton, title);
+  useReturns(
+    flow,
+    { chipRef, insertRef, sendRef, asRef },
+    newButton,
+    title,
+    automatic.flow.screen === 'timeline',
+  );
   useEffect(() => {
     if (flow.cancelled === 0 || (phone && composing)) return;
     readOut(t(composing ? 'eventMessages.cancelledBack' : 'eventMessages.cancelledSaid'));
@@ -223,18 +244,20 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     go({ do: 'sheet', sheet: null });
     setTimeout(() => body.current?.focus(), SETTLED_MS);
   };
+  const toList = () => automatic.act({ do: 'messages' });
+  const leaveFor = (one: Act) => {
+    toList();
+    go(one);
+  };
   const acts: ListActs = {
-    onNew: () => go({ do: 'new' }),
-    onDraft: (id) => go({ do: 'openDraft', id }),
-    onMessage: (id) => go({ do: 'openMessage', id }),
-    onWaiting: () => go({ do: 'waiting' }),
-    onAutomatic: () => (phone ? onElse(t('eventMessages.automatic.heading')) : go({ do: 'list' })),
+    onNew: () => leaveFor({ do: 'new' }),
+    onDraft: (id) => leaveFor({ do: 'openDraft', id }),
+    onMessage: (id) => leaveFor({ do: 'openMessage', id }),
+    onWaiting: () => leaveFor({ do: 'waiting' }),
     onElse,
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
-  const begun = start.conversations || flow.messages.length > 0;
   const last = about == null ? null : (flow.messages[0] ?? null);
-  const atRest = last?.id ?? (begun ? 'automatic' : null);
   const selected =
     page.kind === 'message' ? page.id : page.kind === 'waiting' ? 'waiting' : flow.draft;
   const message =
@@ -257,9 +280,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       />
     ) : page.kind === 'waiting' ? (
       <WaitingPage flow={flow} />
-    ) : phone ? null : (
-      <Timeline sends={start.sends} onElse={onElse} />
-    );
+    ) : null;
+  const overList = phone && (detail != null || timeline);
   const composer = composing && (
     <Composer
       key={box.opened}
@@ -277,7 +299,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       onClose={() => go({ do: 'close' })}
     />
   );
-  const covered = sheet != null || (phone && composing);
+  const covered = sheet != null || (phone && composing) || automatic.covered;
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
@@ -287,11 +309,16 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           shown={shown}
           now={now}
           backToList={
-            phone && area === 'messages' && detail != null ? () => go({ do: 'list' }) : null
+            phone && timeline
+              ? toList
+              : phone && area === 'messages' && detail != null
+                ? () => go({ do: 'list' })
+                : null
           }
           leave={about?.leave}
           ways={about?.ways}
           onArea={(next) => {
+            toList();
             if (composing) go({ do: 'close' });
             if (about != null && next === 'guests') about.toGuests();
             else setArea(next);
@@ -306,30 +333,45 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 style={[
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
-                  phone && detail != null && styles.behind,
+                  overList && styles.behind,
                 ]}
-                pointerEvents={phone && detail != null ? 'none' : 'auto'}
-                {...hiddenBehind(phone && detail != null)}
+                pointerEvents={overList ? 'none' : 'auto'}
+                {...hiddenBehind(overList)}
               >
                 <TitleCap.Provider value={listCap}>
                   <MessagesList
                     flow={flow}
                     stage={start.stage}
                     conversations={start.conversations}
-                    automatic={about == null ? undefined : null}
+                    automatic={
+                      about != null ? null : (
+                        <AutomaticSummary
+                          ref={automatic.hold('summary')}
+                          setup={automatic.flow.live.setup}
+                          loading={automatic.flow.loading}
+                          open={!phone && timeline}
+                          onPress={() => {
+                            automatic.act({ do: 'open' });
+                            go({ do: 'list' });
+                          }}
+                        />
+                      )
+                    }
                     sends={start.sends}
                     scrolled={start.scrolled}
                     longer={start.scrolled}
-                    selected={page.kind === 'list' ? atRest : phone ? null : selected}
+                    selected={page.kind === 'list' ? (last?.id ?? null) : phone ? null : selected}
                     acts={acts}
                     titleRef={title}
                     newRef={newButton}
                   />
                 </TitleCap.Provider>
               </View>
-              {(!phone || detail != null) && (
+              {(!phone || overList) && (
                 <View style={[styles.fill, !phone && styles.pane]}>
-                  {!phone && composing ? (
+                  {timeline ? (
+                    <AutomaticPane automatic={automatic} onElse={onElse} />
+                  ) : !phone && composing ? (
                     composer
                   ) : !phone && !begun && page.kind === 'list' ? (
                     <ScrollView contentContainerStyle={styles.centred}>
@@ -411,6 +453,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         />
       )}
       {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
+      <AutomaticLayers automatic={automatic} root={root} />
     </View>
   );
 }
@@ -465,12 +508,13 @@ function Anchored({
   return children(useSpot(root, by, under));
 }
 
-/** The screen reader goes back to what opened a sheet, and to Write once the box has shut. */
+/** The screen reader goes back to what opened a sheet, and to Write once the box has shut. The timeline takes it itself. */
 function useReturns(
   flow: Flow,
   openers: Openers,
   newButton: RefObject<ViewInstance | null>,
   title: RefObject<TextHandle | null>,
+  toTimeline: boolean,
 ): void {
   const { sheet, page } = flow;
   const was = useRef({ sheet, page: page.kind });
@@ -482,7 +526,7 @@ function useReturns(
       if (before.sheet != null && sheet == null && page.kind === before.page)
         return before.sheet === 'insert' ? null : openers[OPENED_BY[before.sheet]].current;
       if (before.page === page.kind) return null;
-      if (page.kind === 'list') return newButton.current ?? title.current;
+      if (page.kind === 'list') return toTimeline ? null : (newButton.current ?? title.current);
 
       return page.kind === 'compose' ? title.current : null;
     };
