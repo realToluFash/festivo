@@ -17,8 +17,11 @@ import { STORY_WORDS, listWords } from './guestListWords.ts';
 const {
   aloneSaid,
   barSaid,
+  companionName,
+  companionSaid,
   foldSaid,
   foldWords,
+  guestSaid,
   notYetWords,
   pillWords,
   reminderSaid,
@@ -129,11 +132,53 @@ describe('a fold’s words', () => {
 
   it('says the allergies of a companion found alone, to a member who reads needs', () => {
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', true)).toBe(
-      'Layla Idris. Coming. Milk. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
+      'Layla Idris. Coming. Needs: Milk. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', false)).toBe(
       'Layla Idris. Coming. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
+  });
+});
+
+describe('a row, aloud', () => {
+  const jamal = guest('Jamal Idris');
+  const [with_] = jamal.companions;
+  if (with_ == null) throw new Error('Jamal Idris comes with nobody');
+  const full: Guest = {
+    ...jamal,
+    name: 'Bayo Ade',
+    group: 'Work',
+    allergies: ['Tree nuts', 'Sesame'],
+    needs: ['Halal'],
+  };
+
+  it('names a companion with no name by their guest', () => {
+    expect(companionName(full, { ...with_, name: null })).toBe('Guest of Bayo Ade');
+    expect(companionName(full, { ...with_, name: 'Tola Ade' })).toBe('Tola Ade');
+  });
+
+  it('says which value is the group and which are needs', () => {
+    expect(guestSaid(full, true, true)).toBe(
+      'Bayo Ade. Coming. Needs: Tree nuts, Sesame, Halal. Group: Work',
+    );
+    expect(companionSaid(full, { ...with_, name: 'Tola Ade', allergies: ['Milk'] }, true)).toBe(
+      'Tola Ade. Needs: Milk',
+    );
+  });
+
+  it('leaves out the name of a value the guest has not, or the member may not read', () => {
+    expect(guestSaid(full, false, true)).toBe('Bayo Ade. Coming. Group: Work');
+    expect(guestSaid({ ...full, group: null, allergies: [], needs: [] }, true, true)).toBe(
+      'Bayo Ade. Coming',
+    );
+  });
+
+  it.each([
+    ['es', 'Grupo: Work'],
+    ['fr', 'Groupe\u00a0: Work'],
+    ['pt', 'Grupo: Work'],
+  ] as const)('names the group in %s', (language, said) => {
+    expect(listWords(language).guestSaid(full, false, false)).toBe(`Bayo Ade. ${said}`);
   });
 });
 
