@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import en from '../../../i18n/locales/en.json';
 import { type Session, __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -366,8 +367,10 @@ describe('Seat from a list (sc-214481)', () => {
     await act(async () => press('Seat 4 guests'));
     const again = document.getElementById('sl-seat') as HTMLElement;
     await waitFor(() => expect(document.activeElement).toBe(again));
-    expect(again.textContent).toBe('Try again');
-    expect(screen.getByRole('alert').textContent).toContain('No answer came back');
+    expect(again.textContent).toBe(en.seatFromList.again);
+    const alert = screen.getByRole('alert').textContent;
+    expect(alert).toContain(en.seatFromList.failedTitle);
+    expect(alert).toContain(en.seatFromList.failedLine);
     await act(async () => fireEvent.click(again));
     await waitFor(() => expect(router.state.location.pathname).toBe(SEATING));
     expect(posts()[1]?.key).toBe(posts()[0]?.key);
