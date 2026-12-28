@@ -376,16 +376,18 @@ export function MemberPage({
         />
       )}
       {acts && suspended && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
-      <section className="desk-block">
-        <Head title={t('membersScreen.howTheyGotHere')} />
-        <ul className="desk-rows">
-          {history.map((one, index) => (
-            <li key={index} className="desk-row is-plain">
-              <RowWords title={one.what} lines={[formatDay(one.at, dateLocale())]} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {history.length > 0 && (
+        <section className="desk-block">
+          <Head title={t('membersScreen.howTheyGotHere')} />
+          <ul className="desk-rows">
+            {history.map((one, index) => (
+              <li key={index} className="desk-row is-plain">
+                <RowWords title={one.what} lines={[formatDay(one.at, dateLocale())]} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {after.length > 0 && (
         <div className="desk-after">
           {after.map((line) => (
