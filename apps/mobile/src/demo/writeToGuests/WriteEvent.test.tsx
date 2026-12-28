@@ -19,6 +19,7 @@ const device = vi.hoisted(() => ({
   stacked: false,
   words: (() => {}) as Laid,
   sized: (_room: number, _content: number) => {},
+  more: (_more: boolean) => {},
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -41,7 +42,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Pressable: Pressed,
-  StyleSheet: { create: (styles: unknown) => styles },
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: ({ onLayout, ...rest }: ComponentProps<typeof Drawn> & { onLayout?: Laid }) => {
     if (onLayout != null) device.words = onLayout;
 
@@ -78,8 +79,8 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => device.stacked,
 }));
 vi.mock('./WriteLayer.tsx', () => ({
-  LayerBody: ({ children, foot, onSized }: ComponentProps<typeof LayerBody>) => {
-    Object.assign(device, { foot, sized: onSized });
+  LayerBody: ({ children, foot, onSized, onMore }: ComponentProps<typeof LayerBody>) => {
+    Object.assign(device, { foot, sized: onSized, more: onMore });
 
     return <div data-testid="body">{children}</div>;
   },
@@ -210,6 +211,18 @@ describe('a check taller than its sheet (boards 59 to 63)', () => {
       expect(parts()).toEqual(then);
     }
   });
+});
+
+it('shades a check’s lower edge while anything is under it, and not at its end', () => {
+  const shaded = () => host.querySelector('[data-testid="demo.write.check.more"]') != null;
+  draw('check', 'check-long-name', 'phone');
+  expect(shaded()).toBe(false);
+
+  act(() => device.more(true));
+  expect(shaded()).toBe(true);
+
+  act(() => device.more(false));
+  expect(shaded()).toBe(false);
 });
 
 describe('when it goes', () => {

@@ -40,6 +40,8 @@ const HIGHER = -21;
 const CLOCK = 40;
 const FOOT = 17;
 const HELD_FOOT = 10;
+const FADE = 22;
+const SHADE = 16;
 
 /** What sending does, before it is done: who gets what, what it uses, and what will wait. Its heading stays where the rest scrolls, as long as that leaves room to read the rest. */
 export function CheckSheet({
@@ -284,7 +286,12 @@ export function CheckSheet({
           )}
         </View>
       </LayerBody>
-      {more && <View style={styles.fade} pointerEvents="none" />}
+      {more && (
+        <View style={styles.more} pointerEvents="none" testID="demo.write.check.more">
+          <View style={styles.fade} />
+          <View style={styles.shade} />
+        </View>
+      )}
     </Over>
   );
 }
@@ -381,12 +388,11 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 10 },
   pairStacked: { flexDirection: 'column' },
   refused: { marginTop: 12 },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 44,
-    backgroundImage: LOOK.foot,
+  more: { position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE },
+  fade: { ...StyleSheet.absoluteFill, backgroundImage: LOOK.foot },
+  shade: {
+    ...StyleSheet.absoluteFill,
+    top: FADE - SHADE,
+    backgroundImage: 'linear-gradient(180deg, rgba(13,13,18,0) 0%, rgba(13,13,18,0.18) 100%)',
   },
 });
