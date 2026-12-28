@@ -258,4 +258,13 @@ describe('the room caption as it is drawn (sc-208108)', () => {
     expect(layer?.dataset.touch).toBe(touch);
     expect((layer?.firstElementChild as HTMLElement).dataset.touch).toBe(touch);
   });
+
+  it('over a floor that is no target for a screen reader (sc-216425)', async () => {
+    await render(caption);
+
+    expect(drawn.get('seating.floor')).toMatchObject({
+      accessible: false,
+      importantForAccessibility: 'no',
+    });
+  });
 });
