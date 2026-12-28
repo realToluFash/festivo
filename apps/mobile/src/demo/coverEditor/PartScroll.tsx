@@ -15,9 +15,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
-import { useTextScale } from '../overviewStages/StageMarks.tsx';
+import { useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import type { WindowBody } from '../windowOfItsOwn.ts';
-import { FADE, FootFade, LOOK, NOTICE_ROW, type Sizes, useBarFlash } from './CoverEditorKit.tsx';
+import {
+  FADE,
+  FootFade,
+  LOOK,
+  NOTICE_PAD,
+  NOTICE_ROW,
+  type Sizes,
+  useBarFlash,
+} from './CoverEditorKit.tsx';
 import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
 
 const UNDER = 24;
@@ -52,7 +60,7 @@ function startsAtTop(offset: RefObject<number>) {
   offset.current = 0;
 }
 
-/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn. Each new `warning` brings it to Not saved yet and the sentence's first two lines, and `broughtRef` keeps the last one that did. */
+/** The part's own scroller on the boards' page colour. While `atEnd` it rests at its end, as boards 13, 22 and 27 are drawn. Each new `warning` brings it to Not saved yet and the sentence's first two lines, or at the accessibility sizes to as much of the warning as there is room for, and `broughtRef` keeps the last one that did. */
 export function PartScroll({
   phone,
   atEnd,
@@ -79,9 +87,10 @@ export function PartScroll({
   const screen = useContext(ScreenScroll);
   const reduced = useReducedMotion();
   const scale = useTextScale();
+  const stacked = useStacked();
   const foot = phone ? insets.bottom : 0;
   // Reduce Motion is known only a moment after the page mounts, so a move under way reads these here: as dependencies they would cut it short.
-  const latest = useRef({ reduced, scale, foot, failed, atEnd });
+  const latest = useRef({ reduced, scale, stacked, foot, failed, atEnd });
   const sizes = useRef<Sizes>({ box: 0, content: 0 });
   const { flash, measured: resized } = useBarFlash(screen?.ref, sizes);
   const owed = useRef<{ glides: boolean; to: number | null } | null>(null);
@@ -90,7 +99,7 @@ export function PartScroll({
   const [more, setMore] = useState(false);
 
   useLayoutEffect(() => {
-    latest.current = { reduced, scale, foot, failed, atEnd };
+    latest.current = { reduced, scale, stacked, foot, failed, atEnd };
   });
 
   useLayoutEffect(() => {
@@ -118,7 +127,7 @@ export function PartScroll({
         spanOf(sight.sentence.current, within),
       ]);
       const { box, content } = sizes.current;
-      const { reduced, scale, foot } = latest.current;
+      const { reduced, scale, stacked, foot } = latest.current;
       const owes = owed.current;
       if (owes == null || preview == null || mark == null || words == null || box === 0) return;
       const most = Math.max(0, content - box);
@@ -126,9 +135,16 @@ export function PartScroll({
         {
           preview,
           mark,
-          lines: { top: words.top, foot: Math.min(words.foot, words.top + 2 * NOTICE_ROW * scale) },
+          lines: stacked
+            ? { top: words.top - NOTICE_PAD, foot: words.foot + NOTICE_PAD }
+            : { top: words.top, foot: Math.min(words.foot, words.top + 2 * NOTICE_ROW * scale) },
         },
-        { offset: Math.min(screen.offset.current, most), room: box - Math.max(FADE, foot), most },
+        {
+          offset: Math.min(screen.offset.current, most),
+          room: box - Math.max(FADE, foot),
+          most,
+          leads: stacked,
+        },
       );
       if (settled) owed.current = null;
       if (to == null || (to === owes.to && !settled)) return;

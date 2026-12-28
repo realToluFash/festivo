@@ -7,13 +7,15 @@ import {
   handsOf,
   opensAtEnd,
 } from '../../src/demo/coverEditor/coverEditorRules.ts';
+import { languageOf } from '../../src/demo/writeToGuests/writeWords.ts';
 
 export default function DemoCoverEditor() {
-  const { state, at, photo, fails } = useLocalSearchParams<{
+  const { state, at, photo, fails, words } = useLocalSearchParams<{
     state?: string;
     at?: string;
     photo?: string;
     fails?: string;
+    words?: string;
   }>();
   const shown = coverStateOf(state);
 
@@ -23,6 +25,7 @@ export default function DemoCoverEditor() {
       atEnd={opensAtEnd(at)}
       hands={handsOf(photo, shown)}
       fails={failsOf(fails)}
+      language={languageOf(words)}
     />
   );
 }

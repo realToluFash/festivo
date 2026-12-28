@@ -637,16 +637,29 @@ export interface WarningAt {
   /** The word Preview, then Not saved yet: on one row, or the mark on the row below. */
   preview: Span;
   mark: Span;
-  /** The sentence's first two lines. */
+  /** The sentence's first two lines, or the whole notice at the accessibility sizes. */
   lines: Span;
 }
 
 export const WARNING_GAP = 12;
+/** Under the bar at the accessibility sizes, where a warning taller than its room shows all it can. */
+const LEAD_GAP = 3;
 
 /** Where the page has to go for Not saved yet and the sentence's first two lines to be in sight, from above or below; null when they are. `room` ends where the lower edge starts to fade. */
 export function warningRest(
   at: WarningAt,
-  { offset, room, most }: { offset: number; room: number; most: number },
+  {
+    offset,
+    room,
+    most,
+    leads = false,
+  }: {
+    offset: number;
+    room: number;
+    most: number;
+    /** `lines` is the whole notice: where the mark cannot stand with it, the page rests past the mark. */
+    leads?: boolean;
+  },
 ): number | null {
   const highest = at.mark.top - WARNING_GAP;
   const least = at.lines.foot - room;
@@ -655,6 +668,8 @@ export function warningRest(
 
     return Math.abs(rest - offset) < 1 ? null : rest;
   };
+  if (least > highest && leads)
+    return held(Math.min(Math.max(least, at.mark.foot + LEAD_GAP), at.lines.top - LEAD_GAP));
   if (least > highest) return held(Math.min(least, at.lines.top - WARNING_GAP));
   if (offset > highest) return held(highest);
   if (offset >= least) return null;

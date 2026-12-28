@@ -27,7 +27,8 @@ import {
   showsSwitch,
   shownCover,
 } from './coverEditorRules.ts';
-import { PART_LINE, W, describeCount } from './coverEditorWords.ts';
+import { type CoverWords, describeCount } from './coverEditorWords.ts';
+import { useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 import type { PartSight } from './PartScroll.tsx';
 
 export interface PartActions {
@@ -48,7 +49,7 @@ export interface CropOpeners {
 }
 
 /** What a screen reader hears for the frame: the description typed, or what the frame holds. */
-export function frameLabel(flow: Flow): string {
+export function frameLabel(flow: Flow, W: CoverWords): string {
   const cover = shownCover(flow);
   const typed = flow.described.trim();
   if (typed !== '') return typed;
@@ -75,6 +76,8 @@ function PhotoControls({
   chooseRef,
   adjustRef,
 }: CropOpeners & { flow: Flow; top: number; actions: PartActions }) {
+  const W = useCoverWords();
+  const language = useCoverLanguage();
   const adjust = flow.shown === 'pending' && flow.pending != null;
   const busy = flow.saving != null;
   const whole = showsSwitch(flow);
@@ -111,7 +114,7 @@ function PhotoControls({
         label={W.describe}
         value={flow.described}
         help={whole && flow.guestsCanOpen ? W.cardHelp : W.describeHelp}
-        counter={describeCount([...flow.described].length, DESCRIBE_MOST)}
+        counter={describeCount(language, [...flow.described].length, DESCRIBE_MOST)}
         off={busy}
         onChange={actions.onDescribe}
         testID="demo.coverEditor.part.describe"
@@ -147,6 +150,7 @@ function PhotoControls({
 /** Cover photo's column: what is said at its top, the frame, what is said about the pick, then one card of controls. */
 export function CoverPartBody({
   flow,
+  title,
   actions,
   sight,
   answer,
@@ -155,22 +159,27 @@ export function CoverPartBody({
   adjustRef,
 }: CropOpeners & {
   flow: Flow;
+  /** The part's title, while the bar leaves it to the column. */
+  title: ReactNode;
   actions: PartActions;
   replaceRef: RefObject<ViewInstance | null>;
   sight: PartSight;
   /** The save the line at its top answers, once one was made here. */
   answer: number | undefined;
 }) {
+  const W = useCoverWords();
   const notSaved = flow.line === 'notSaved' || flow.line === 'notSavedFirst';
   const notOpened = flow.line === 'notOpened';
   const loses = saysWhatGuestsLose(flow);
+  const stacked = useStacked();
 
   return (
     <>
+      {title}
       {notSaved && flow.line != null && (
         <Notice
           kind="fail"
-          words={PART_LINE[flow.line]}
+          words={W[flow.line]}
           answer={answer}
           quiet={lineHeard(flow)}
           testID="demo.coverEditor.part.line"
@@ -203,7 +212,7 @@ export function CoverPartBody({
             <CoverFrame
               cover={shownCover(flow)}
               across={across}
-              label={frameLabel(flow)}
+              label={frameLabel(flow, W)}
               testID="demo.coverEditor.part.frame"
             />
             {isDraft(flow) && (
@@ -217,14 +226,13 @@ export function CoverPartBody({
           </View>
         )}
       </Measured>
-      {notOpened && (
-        <Notice kind="fail" words={PART_LINE.notOpened} testID="demo.coverEditor.part.line" />
-      )}
+      {notOpened && <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />}
       {loses && (
         <Notice
           kind="heed"
           words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
           wordsRef={sight.sentence}
+          leads={stacked}
           testID="demo.coverEditor.part.loses"
         />
       )}
@@ -279,6 +287,7 @@ export function NewEventCover({
   chooseRef,
   adjustRef,
 }: CropOpeners & { flow: Flow; actions: PartActions }) {
+  const W = useCoverWords();
   const stacked = useStacked();
 
   if (!hasPhoto(flow))
@@ -286,7 +295,7 @@ export function NewEventCover({
       <>
         {flow.line === 'notOpened' && (
           <View style={styles.formLine}>
-            <Notice kind="fail" words={PART_LINE.notOpened} testID="demo.coverEditor.part.line" />
+            <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />
           </View>
         )}
         <View style={[styles.formTop, stacked && styles.formTopStacked]}>
@@ -323,7 +332,7 @@ export function NewEventCover({
               cover={shownCover(flow)}
               across={across}
               radius={12}
-              label={frameLabel(flow)}
+              label={frameLabel(flow, W)}
               testID="demo.coverEditor.part.frame"
             />
           </View>

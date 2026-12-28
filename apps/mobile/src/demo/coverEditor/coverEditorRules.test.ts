@@ -1000,6 +1000,30 @@ describe('the sentence about what guests lose, in sight', () => {
     expect(warningRest(tall, { offset: 0, room: 150, most: 900 })).toBe(358);
   });
 
+  it('shows the whole notice, or starts just under the bar where the notice is taller', () => {
+    const tablet = {
+      preview: { top: 299, foot: 355 },
+      mark: { top: 297, foot: 357 },
+      lines: { top: 373, foot: 726 },
+    };
+    const taller = { ...tablet, lines: { top: 373, foot: 986 } };
+    const at = { offset: 0, most: 2000, leads: true };
+
+    expect(warningRest(tablet, { ...at, room: 527 })).toBe(199);
+    expect(warningRest(taller, { ...at, room: 527 })).toBe(370);
+    expect(warningRest(taller, { ...at, room: 707 })).toBe(279);
+  });
+
+  it('rests past Not saved yet where only the notice fits, never part-way through it', () => {
+    const phone = {
+      preview: { top: 370, foot: 426 },
+      mark: { top: 434, foot: 494 },
+      lines: { top: 510, foot: 928 },
+    };
+
+    expect(warningRest(phone, { offset: 0, room: 443, most: 2000, leads: true })).toBe(497);
+  });
+
   it('never goes past either end', () => {
     expect(warningRest(oneRow, { offset: 0, room: 260, most: 40 })).toBe(40);
     expect(warningRest({ ...oneRow, mark: { top: 4, foot: 30 } }, { offset: 90, ...small })).toBe(

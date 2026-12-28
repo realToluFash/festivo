@@ -188,7 +188,9 @@ afterEach(() => {
 const draw = (state: CoverState, layout: string) => {
   drawn.layout = layout;
   act(() =>
-    root.render(<CoverEditorScreen {...{ state, atEnd: false, hands: 'wide', fails: {} }} />),
+    root.render(
+      <CoverEditorScreen {...{ state, atEnd: false, hands: 'wide', fails: {}, language: 'en' }} />,
+    ),
   );
 };
 /** Android asks the newest listener first, and leaves the screen when none takes the press. */

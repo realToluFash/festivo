@@ -25,7 +25,7 @@ import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
 import { CoverPartBody, type PartActions } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
-import { EditorBar } from './EditorBar.tsx';
+import { BarTitle, EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
@@ -64,7 +64,8 @@ import {
   uploadAnswer,
   uploadAnswered,
 } from './coverEditorRules.ts';
-import { W } from './coverEditorWords.ts';
+import type { Language } from '../writeToGuests/writeWords.ts';
+import { CoverSpeech, useCoverWords } from './CoverSpeech.tsx';
 import { PartScroll, partSight } from './PartScroll.tsx';
 import { PartWindow } from './PartWindow.tsx';
 
@@ -77,14 +78,17 @@ export interface CoverEditorProps {
   atEnd: boolean;
   hands: PhotoKey;
   fails: Partial<Record<Step, number>>;
+  language: Language;
 }
 
 export function CoverEditorScreen(props: CoverEditorProps) {
-  const { state, atEnd, hands, fails } = props;
+  const { state, atEnd, hands, fails, language } = props;
 
   return (
     <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
-      <Demo {...props} />
+      <CoverSpeech language={language}>
+        <Demo {...props} />
+      </CoverSpeech>
     </EventsShell>
   );
 }
@@ -95,6 +99,7 @@ interface Shown {
 }
 
 function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
+  const W = useCoverWords();
   const start = STATES[state];
   const shell = useShell();
   const device: Device =
@@ -115,6 +120,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
   const heading = useRef<TextHandle>(null);
+  const [titleInPage, setTitleInPage] = useState<number | null>(null);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -238,6 +244,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
 
   const changed = partChanged(flow);
+  const warning = guestWarning(flow);
   const cancelPart = () => {
     if (changed) setLeaving(true);
     else change(partCancelled);
@@ -273,7 +280,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               label: partVerb(flow) === 'use' ? W.use : W.save,
               on: changed,
               busy: flow.saving == null ? null : W.saving,
-              hint: guestWarning(flow) == null ? undefined : W.noViewer,
+              hint: warning == null ? undefined : W.noViewer,
               onPress: () => {
                 putKeysAway();
                 change(save);
@@ -283,6 +290,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             waits={flow.saving != null}
             least={PART_BAR}
             onCancel={cancelPart}
+            onTitleGoes={device === 'phone' && warning != null ? setTitleInPage : undefined}
             testID="demo.coverEditor.part"
           />
         }
@@ -329,7 +337,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               body={body}
               phone={device === 'phone'}
               atEnd={atEnd && flow === asLinked}
-              warning={guestWarning(flow)}
+              warning={warning}
               broughtRef={brought}
               failed={notSaved(flow)}
               noticed={flow.noticed}
@@ -337,6 +345,13 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             >
               <CoverPartBody
                 flow={flow}
+                title={
+                  titleInPage != null && (
+                    <BarTitle ref={heading} size={titleInPage}>
+                      {W.title}
+                    </BarTitle>
+                  )
+                }
                 actions={actions}
                 chooseRef={chooseRef}
                 replaceRef={replaceRef}
@@ -375,6 +390,7 @@ function EventPage({
   onCover: () => void;
   onElse: () => void;
 }) {
+  const W = useCoverWords();
   const shell = useShell();
   const insets = useSafeAreaInsets();
   const [toastTall, setToastTall] = useState(0);
@@ -501,6 +517,7 @@ function FormHost({
 
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const W = useCoverWords();
   const heading = useRef<TextHandle>(null);
   const stacked = useStacked();
 

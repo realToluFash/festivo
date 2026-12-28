@@ -20,7 +20,7 @@ import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 
@@ -41,6 +41,8 @@ export const FADE = 24;
 const NOTICE_TEXT = 15;
 const NOTICE_LINE = 1.4;
 export const NOTICE_ROW = NOTICE_TEXT * NOTICE_LINE;
+export const NOTICE_PAD = 14;
+const LEAD_LINE = 1.2;
 
 const DRAWN = {
   bin: [
@@ -230,6 +232,7 @@ export function Notice({
   answer,
   quiet = false,
   whole = false,
+  leads = false,
   testID,
 }: {
   kind: NoticeKind;
@@ -254,11 +257,14 @@ export function Notice({
   quiet?: boolean;
   /** At the largest text its words step down rather than break inside one. */
   whole?: boolean;
+  /** Its mark stands in the first line and the words run the notice's whole width under it. */
+  leads?: boolean;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const Line = whole ? WholeLine : Words;
   const fills = useStacked() && whole;
+  const scale = useTextScale();
   const labelled = (second = false) => {
     const ink = second ? tokens.colorInkOnDark : deep;
 
@@ -271,6 +277,37 @@ export function Notice({
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
   const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
+  const mark = (
+    <View style={styles.noticeMark}>
+      <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
+    </View>
+  );
+
+  if (leads)
+    return (
+      <View
+        ref={shown}
+        style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
+        testID={testID}
+      >
+        <View ref={wordsRef} style={styles.noticeWords}>
+          <Words
+            ref={read}
+            size={NOTICE_TEXT}
+            line={LEAD_LINE}
+            weight="semibold"
+            ink={tokens.colorInkOnDark}
+            accessible
+            accessibilityLabel={words}
+          >
+            <View style={styles.leadRoom} />
+            {words}
+          </Words>
+          <View style={[styles.leadMark, { height: NOTICE_TEXT * LEAD_LINE * scale }]}>{mark}</View>
+        </View>
+      </View>
+    );
+
   return (
     <View
       ref={shown}
@@ -278,9 +315,7 @@ export function Notice({
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       testID={testID}
     >
-      <View style={styles.noticeMark}>
-        <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
-      </View>
+      {mark}
       <View ref={wordsRef} style={styles.noticeWords}>
         {title != null && (
           <Line size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
@@ -582,10 +617,12 @@ const styles = {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 12,
-      paddingVertical: 14,
+      paddingVertical: NOTICE_PAD,
       paddingHorizontal: 16,
       borderRadius: 18,
     },
+    leadRoom: { width: 48, height: 1 },
+    leadMark: { position: 'absolute', left: 0, top: 0, justifyContent: 'center' },
     noticeMark: {
       width: 36,
       height: 36,
