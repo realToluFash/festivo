@@ -22,10 +22,12 @@ export function usePlaceKept(
   picked: string | null,
   upright: boolean,
   opensAtEnd: boolean,
+  /** While somebody types, the field they type in, wherever the turn has laid it out. */
+  field: (() => number) | null,
 ) {
   const list = useRef<FlatList<Row>>(null);
   const seen = useRef<readonly string[]>([]);
-  const now = useRef({ rows, picked });
+  const now = useRef({ rows, picked, field });
   const stood = useRef(upright);
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
@@ -40,16 +42,21 @@ export function usePlaceKept(
   );
 
   useEffect(() => {
-    now.current = { rows, picked };
-  }, [rows, picked]);
+    now.current = { rows, picked, field };
+  }, [rows, picked, field]);
 
   useEffect(() => {
     if (stood.current === upright) return undefined;
     stood.current = upright;
     const { picked: one } = now.current;
     const kept = one != null && seen.current.includes(one) ? one : seen.current[0];
-    if (kept == null) return undefined;
     const go = () => {
+      const typed = now.current.field;
+      if (typed != null) {
+        list.current?.scrollToOffset({ offset: typed(), animated: false });
+        return;
+      }
+      if (kept == null) return;
       const index = now.current.rows.findIndex((row) => holds(row, kept));
       if (index >= 0)
         list.current?.scrollToIndex({

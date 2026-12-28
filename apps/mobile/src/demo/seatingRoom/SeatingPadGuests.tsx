@@ -1,6 +1,6 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import { pickedParty } from '@soirely/domain';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
@@ -18,11 +18,12 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival, usePullToClose, useRise } from '../layerHooks.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
 import { hidden } from './SeatingPadDrawing.tsx';
 import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
+import { usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, trayItems } from './seatingRoomItems.ts';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
 import { resultWords } from './SeatingRoomPhone.tsx';
@@ -78,12 +79,25 @@ export function SeatingPadGuests({
     [party, needs, may],
   );
   const finding = filter.search.trim() !== '';
-  const paged = upright && !finding;
+  const grown = usePadGrown();
+  /** At the usual sizes only: larger text has one layout both ways up. */
+  const wide = upright && !grown;
+  const paged = wide && !finding;
   const rows = useMemo<readonly (Item | Block)[]>(
     () => (paged ? inColumns(items, carriedId) : items),
     [paged, items, carriedId],
   );
-  const { list, ...kept } = usePlaceKept(rows, picked, upright, opensAtEnd);
+  const typing = keys > 0;
+  const seeks = grown && typing;
+  const searchAt = useRef(0);
+  const toSearch = useCallback(() => searchAt.current - SEARCH_CLEAR, []);
+  const { list, ...kept } = usePlaceKept(
+    rows,
+    picked,
+    upright,
+    opensAtEnd,
+    seeks ? toSearch : null,
+  );
   const [page, setPage] = useState(0);
   const [tall, setTall] = useState(0);
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
@@ -155,6 +169,7 @@ export function SeatingPadGuests({
             guest={item.guest}
             ends={item.ends}
             wide={upright}
+            grown={grown}
             onShow={onShow}
           />
         );
@@ -178,22 +193,18 @@ export function SeatingPadGuests({
     <SwitchLine
       label={t('seating.showUnsure')}
       on={filter.unsure}
-      aside={upright}
+      aside={wide}
       onChange={(on) => act({ act: 'filter', filter: { unsure: on } })}
       testID="demo.seatingPad.unsure"
     />
   );
   const more = filter.unsure && (
-    <Words
-      size={13}
-      line={1.3}
-      ink={INK2}
-      figures
-      accessible
-      style={upright ? styles.moreAside : styles.more}
-    >
-      {t('seating.moreUnsure', { count: tray.undecided })}
-    </Words>
+    // The room is a view's: words beside a list in a column give up their own lines to it.
+    <View style={wide ? styles.moreAside : styles.more}>
+      <Words size={13} line={1.3} ink={INK2} figures accessible>
+        {t('seating.moreUnsure', { count: tray.undecided })}
+      </Words>
+    </View>
   );
   const undecided = (
     <>
@@ -202,10 +213,130 @@ export function SeatingPadGuests({
       <Rule />
     </>
   );
-  const typing = keys > 0;
   const pages = paged && page > 0 && rows[0]?.kind === 'block' && cues.length === 0;
   /** The last page stands at the top like any other. */
-  const under = pages ? tall - page + RULE : 0;
+  const under = pages ? tall - page + RULE : seeks ? tall : 0;
+
+  useEffect(() => {
+    if (!seeks) return undefined;
+    const wait = setTimeout(
+      () => list.current?.scrollToOffset({ offset: toSearch(), animated: true }),
+      KEYS_UP_MS,
+    );
+
+    return () => clearTimeout(wait);
+  }, [seeks, list, toSearch]);
+
+  const head = (
+    <View style={[styles.head, grown && styles.headGrown]}>
+      <Words
+        ref={heading}
+        size={20}
+        line={1.25}
+        weight="bold"
+        tracking={-0.01}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={finding ? title : `${title}, ${total}`}
+        style={shared.grow}
+      >
+        {title}
+        {!finding && (
+          <Words size={17} ink={INK2} figures>
+            {tied(` · ${total}`)}
+          </Words>
+        )}
+      </Words>
+      {wide && <View style={styles.aside}>{unsure}</View>}
+      <AtFirstLine on={grown} words={20} line={1.25} mark={CLOSE}>
+        <Pressable
+          onPress={close}
+          style={({ pressed }) => [styles.close, pressed && shared.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('seating.close')}
+          testID="demo.seatingPad.guests.close"
+        >
+          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
+        </Pressable>
+      </AtFirstLine>
+    </View>
+  );
+  const tools = (
+    <View
+      collapsable={false}
+      style={wide && styles.tools}
+      onLayout={({ nativeEvent }) => {
+        searchAt.current = nativeEvent.layout.y;
+      }}
+    >
+      <View
+        collapsable={false}
+        style={wide ? { width: chips ? SEARCH_BESIDE : SEARCH_ALONE } : styles.search}
+      >
+        <SearchField
+          value={filter.search}
+          onChange={(search) => act({ act: 'filter', filter: { search } })}
+          onFocus={() => undefined}
+        />
+      </View>
+      {chips && (
+        <View style={wide && shared.grow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={wide ? styles.chipsBeside : styles.chips}
+          >
+            <GroupChip
+              words={t('seating.groupCount', { group: t('seating.listAll'), n: tray.listed })}
+              on={tray.chosen.length === 0}
+              onPress={() => act({ act: 'filter', filter: { groups: [] } })}
+              testID="demo.seatingPad.group.all"
+            />
+            {tray.groups.map(({ group, people }, index) => {
+              const key = group ?? '';
+              const on = tray.chosen.includes(key);
+
+              return (
+                <GroupChip
+                  key={key}
+                  words={t('seating.groupCount', {
+                    group: group ?? t('seating.noGroup'),
+                    n: people,
+                  })}
+                  on={on}
+                  onPress={() =>
+                    act({
+                      act: 'filter',
+                      filter: {
+                        groups: on
+                          ? tray.chosen.filter((one) => one !== key)
+                          : [...tray.chosen, key],
+                      },
+                    })
+                  }
+                  testID={`demo.seatingPad.group.${index}`}
+                />
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+      {wide && !chips && more}
+    </View>
+  );
+  /** Larger text leaves a panel no room for the guests, so all that stands over them goes up with them. The search is next to what it finds. */
+  const above = grown ? (
+    <View>
+      {head}
+      {unsure}
+      {more}
+      {tools}
+      <Rule />
+    </View>
+  ) : (
+    !upright && typing && undecided
+  );
 
   return (
     <Animated.View
@@ -214,100 +345,16 @@ export function SeatingPadGuests({
       testID="demo.seatingPad.guests"
     >
       <View collapsable={false} {...pulled}>
-        {upright && <View style={styles.grab} {...hidden} />}
-        <View style={styles.head}>
-          <Words
-            ref={heading}
-            size={20}
-            line={1.25}
-            weight="bold"
-            tracking={-0.01}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={finding ? title : `${title}, ${total}`}
-            style={shared.grow}
-          >
-            {title}
-            {!finding && (
-              <Words size={17} ink={INK2} figures>
-                {tied(` · ${total}`)}
-              </Words>
-            )}
-          </Words>
-          {upright && <View style={styles.aside}>{unsure}</View>}
-          <Pressable
-            onPress={close}
-            style={({ pressed }) => [styles.close, pressed && shared.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('seating.close')}
-            testID="demo.seatingPad.guests.close"
-          >
-            <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-          </Pressable>
-        </View>
+        {upright && <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />}
+        {!grown && head}
       </View>
-      <View collapsable={false} style={upright && styles.tools}>
-        <View
-          collapsable={false}
-          style={upright ? { width: chips ? SEARCH_BESIDE : SEARCH_ALONE } : styles.search}
-        >
-          <SearchField
-            value={filter.search}
-            onChange={(search) => act({ act: 'filter', filter: { search } })}
-            onFocus={() => undefined}
-          />
-        </View>
-        {chips && (
-          <View style={upright && shared.grow}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={upright ? styles.chipsBeside : styles.chips}
-            >
-              <GroupChip
-                words={t('seating.groupCount', { group: t('seating.listAll'), n: tray.listed })}
-                on={tray.chosen.length === 0}
-                onPress={() => act({ act: 'filter', filter: { groups: [] } })}
-                testID="demo.seatingPad.group.all"
-              />
-              {tray.groups.map(({ group, people }, index) => {
-                const key = group ?? '';
-                const on = tray.chosen.includes(key);
-
-                return (
-                  <GroupChip
-                    key={key}
-                    words={t('seating.groupCount', {
-                      group: group ?? t('seating.noGroup'),
-                      n: people,
-                    })}
-                    on={on}
-                    onPress={() =>
-                      act({
-                        act: 'filter',
-                        filter: {
-                          groups: on
-                            ? tray.chosen.filter((one) => one !== key)
-                            : [...tray.chosen, key],
-                        },
-                      })
-                    }
-                    testID={`demo.seatingPad.group.${index}`}
-                  />
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-        {upright && !chips && more}
-      </View>
-      {upright ? <Rule /> : !typing && undecided}
+      {!grown && tools}
+      {!grown && (upright ? <Rule /> : !typing && undecided)}
       <FlatList
         ref={list}
         {...kept}
         data={rows}
-        {...(!upright && typing && { ListHeaderComponent: undecided })}
+        {...(above && { ListHeaderComponent: above })}
         {...(pages && { snapToInterval: page })}
         keyExtractor={(item) => `${item.kind}.${item.key}`}
         renderItem={render}
@@ -324,6 +371,9 @@ export function SeatingPadGuests({
 }
 
 const FOOT = 12;
+const CLOSE = 44;
+const SEARCH_CLEAR = 8;
+const KEYS_UP_MS = 60;
 const RULE = 1;
 const ROWS_FIRST = 14;
 const BLOCKS_FIRST = 2;
@@ -347,6 +397,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: tokens.colorControlBorder,
   },
+  grabGrown: { marginBottom: 9 },
   head: {
     minHeight: 56,
     flexDirection: 'row',
@@ -356,7 +407,8 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   aside: { flexShrink: 1, marginRight: 8 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headGrown: { alignItems: 'flex-start', paddingTop: 8, paddingBottom: 4 },
+  close: { width: CLOSE, height: CLOSE, alignItems: 'center', justifyContent: 'center' },
   tools: {
     flexDirection: 'row',
     alignItems: 'center',

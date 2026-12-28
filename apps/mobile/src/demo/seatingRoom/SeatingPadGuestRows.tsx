@@ -11,6 +11,7 @@ import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
 import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { hidden } from './SeatingPadDrawing.tsx';
+import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { INK2, MARKED, Rule, TickDisc, shared } from './SeatingRoomParts.tsx';
 import { type AccessCue, countsOf } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -19,6 +20,8 @@ import { chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWord
 import { type GuestDrag, useGrip, useHeldRow } from './useGuestDrag.ts';
 
 const NAMES_AT = 64;
+/** Larger text takes the avatar's room for the name, as on the phone. */
+const FROM_EDGE = 16;
 const EDGE = 12;
 
 export function ResultHeading({ words, alone }: { words: string; alone: boolean }) {
@@ -60,12 +63,14 @@ export function Everyone({ plan }: { plan: SeatingPlan }) {
       <Words size={17} weight="semibold" accessible style={shared.centred}>
         {t('seating.everyoneSeated')}
       </Words>
-      <Words size={14} line={1.4} ink={INK2} figures accessible style={shared.centred}>
-        {tied(line)}
-      </Words>
+      <PadFacts size={14} line={1.4} ink={INK2} figures accessible centred>
+        {line}
+      </PadFacts>
     </View>
   );
 }
+
+const [GRIP_ROOM, TICK] = [20, 22];
 
 interface GuestRowProps {
   party: WaitingParty;
@@ -90,6 +95,8 @@ export const GuestRow = memo(function GuestRow({
   onPick,
 }: GuestRowProps) {
   const { t } = useSpeech();
+  const grown = usePadGrown();
+  const tick = useMarkSize(TICK);
   const { lead } = party;
   const title = partyTitle(t, party);
   const reply =
@@ -105,7 +112,7 @@ export const GuestRow = memo(function GuestRow({
   return (
     // Kept a view of its own: made one while a finger carries the guest, it takes the row from under that finger.
     <View collapsable={false} style={away && styles.away}>
-      {ruled && <Rule inset={NAMES_AT} />}
+      {ruled && <Rule inset={grown ? FROM_EDGE : NAMES_AT} />}
       <View style={picked && MARKED}>
         <GestureDetector gesture={held}>
           <View collapsable={false} style={styles.line}>
@@ -118,17 +125,17 @@ export const GuestRow = memo(function GuestRow({
               accessibilityState={still ? {} : { selected: picked }}
               testID={`demo.seatingPad.guest.${lead.id}`}
             >
-              <Avatar name={seatingName(t, lead)} />
+              {!grown && <Avatar name={seatingName(t, lead)} />}
               <View style={styles.names}>
-                <Words size={17} line={1.3}>
+                <PadWords size={17} line={1.3}>
                   {tied(title)}
-                </Words>
-                <Words size={13} line={1.3} ink={INK2}>
-                  {tied(line)}
-                </Words>
+                </PadWords>
+                <PadFacts size={13} line={1.3} ink={INK2}>
+                  {line}
+                </PadFacts>
               </View>
-              {picked && <TickDisc />}
-              {!picked && !still && <View style={styles.gripRoom} />}
+              {picked && <TickDisc size={TICK} />}
+              {!picked && !still && <View style={{ width: grown ? tick : GRIP_ROOM }} />}
             </Pressable>
             {!picked && !still && (
               <GestureDetector gesture={gripped}>
@@ -152,6 +159,7 @@ export const FoundRow = memo(function FoundRow({
   guest,
   ends,
   wide,
+  grown,
   onShow,
 }: {
   plan: SeatingPlan;
@@ -159,6 +167,7 @@ export const FoundRow = memo(function FoundRow({
   ends: boolean;
   /** Room for the seat and its section on lines of their own, with the way to them at the end. */
   wide: boolean;
+  grown: boolean;
   onShow: (guestId: string) => void;
 }) {
   const { t } = useSpeech();
@@ -167,6 +176,7 @@ export const FoundRow = memo(function FoundRow({
   if (seat == null) return null;
   const place = chairPlace(t, plan, seat);
   const section = sectionOf(t, plan, seat.id);
+  const apart = wide || grown;
 
   return (
     <>
@@ -176,24 +186,29 @@ export const FoundRow = memo(function FoundRow({
           accessible
           accessibilityLabel={foundSaid(t, plan, name, seat)}
         >
-          <Avatar name={name} />
+          {!grown && <Avatar name={name} />}
           <View style={styles.names}>
-            <Words size={17} line={1.3}>
+            <PadWords size={17} line={1.3}>
               {name}
-            </Words>
-            <Words size={13} line={1.3} ink={INK2} figures>
-              {wide ? place : `${place} · ${section}`}
-            </Words>
-            {wide && (
-              <Words size={13} line={1.3} ink={INK2}>
+            </PadWords>
+            <PadWords size={13} line={1.3} ink={INK2} figures>
+              {apart ? tied(place) : `${place} · ${section}`}
+            </PadWords>
+            {apart && (
+              <PadWords size={13} line={1.3} ink={INK2}>
                 {section}
-              </Words>
+              </PadWords>
             )}
           </View>
         </View>
         <Pressable
           onPress={() => onShow(guest.id)}
-          style={({ pressed }) => [styles.show, wide && styles.showWide, pressed && shared.pressed]}
+          style={({ pressed }) => [
+            styles.show,
+            wide && styles.showWide,
+            grown && styles.showGrown,
+            pressed && shared.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
           testID={`demo.seatingPad.show.${guest.id}`}
@@ -204,7 +219,7 @@ export const FoundRow = memo(function FoundRow({
           </PillWords>
         </Pressable>
       </View>
-      <Rule inset={ends ? 0 : NAMES_AT} />
+      <Rule inset={ends ? 0 : grown ? FROM_EDGE : NAMES_AT} />
     </>
   );
 });
@@ -277,7 +292,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   names: { flex: 1, minWidth: 0, gap: 1 },
-  gripRoom: { width: 20 },
   grip: {
     position: 'absolute',
     top: 0,
@@ -316,6 +330,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   showWide: { alignSelf: 'center', marginLeft: 0 },
+  showGrown: { marginLeft: 0 },
   carried: {
     position: 'absolute',
     left: 0,
