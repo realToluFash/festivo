@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { inboxOf, peopleOf } from './automaticInbox.ts';
+import { STARTS as WRITE_STARTS } from '../writeToGuests/writeStates.ts';
+import { inboxOf, peopleOf, tabOf } from './automaticInbox.ts';
 import { beforeSent, press, settle, startLive } from './automaticPaid.ts';
 import { STARTS, STATE_KEYS } from './automaticStates.ts';
 
@@ -29,6 +30,19 @@ describe('the Messages tab behind the timeline', () => {
     expect(rows('whatsapp-follow-up')).toEqual(['reminders 2026-10-28 25/26 email+sms']);
     expect(inboxOf(setupOf('whatsapp-follow-up'))?.scheduled).toBe(true);
     expect(inboxOf(setupOf('example-nobody'))?.scheduled).toBe(false);
+  });
+
+  it('opens on the morning Write to guests does, before Shuttle times is written', () => {
+    const waiting = (key: (typeof STATE_KEYS)[number]) =>
+      WRITE_STARTS[tabOf(setupOf(key))]().flow.messages.map(({ written }) => written.title);
+
+    expect(tabOf(setupOf('messages'))).toBe('messages');
+    expect([waiting('messages'), waiting('no-date-far-off'), waiting('draft')]).toEqual([
+      [],
+      [],
+      [],
+    ]);
+    expect(waiting('few-credits')).toEqual(['Shuttle times']);
   });
 
   it('counts the event’s own guests as a state has changed them', () => {

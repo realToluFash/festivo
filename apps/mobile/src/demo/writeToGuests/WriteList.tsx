@@ -621,7 +621,7 @@ export function StartCard({
   return (
     <Card style={[styles.start, low && styles.startLow]} testID="demo.write.start">
       <View style={[styles.picture, low && styles.pictureLow]}>
-        <BubblesPicture size={low ? 86 : phone ? 150 : 178} />
+        <BubblesPicture size={low ? 76 : phone ? 150 : 178} />
       </View>
       <Words
         size={20}
@@ -646,7 +646,7 @@ export function StartCard({
         </Words>
       )}
       {sends && (
-        <View style={styles.startButton}>
+        <View style={[styles.startButton, low && styles.startButtonLow]}>
           <WideButton
             label={live ? button : t('eventLive.makeLive')}
             kind="main"
@@ -759,13 +759,14 @@ const styles = StyleSheet.create({
   pillUnder: { alignSelf: 'flex-start', marginTop: 4 },
   startAt: { marginTop: 14 },
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
-  startLow: { paddingTop: 14 },
+  startLow: { marginTop: -6, paddingTop: 8 },
   picture: { marginBottom: 16 },
   pictureLow: { marginBottom: 8 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },
   startButton: { alignSelf: 'stretch', marginTop: 18 },
+  startButtonLow: { marginTop: 12 },
   ghostWords: { marginTop: 22, marginBottom: 12, paddingHorizontal: 4 },
   ghost: {
     minHeight: 56,

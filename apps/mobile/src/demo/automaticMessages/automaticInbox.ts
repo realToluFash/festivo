@@ -1,7 +1,8 @@
 import type { Channel, Person } from '../writeToGuests/writeRules.ts';
-import { GOES_AT } from '../writeToGuests/writeStates.ts';
+import { GOES_AT, type StateKey } from '../writeToGuests/writeStates.ts';
 import { type Reach, channelsGone, reachOf } from './automaticPaid.ts';
 import { type Message, type Setup, nowOf } from './automaticRules.ts';
+import { SEEN } from './automaticSample.ts';
 
 export type Gone =
   | { kind: 'automatic'; message: Message; reach: Reach; by: readonly Channel[] }
@@ -37,6 +38,13 @@ export function inboxOf(setup: Setup): Inbox | null {
     scheduled,
     done: gone.sort((a, b) => b.at - a.at).map(({ row }) => row),
   };
+}
+
+/** Which of Write to guests' inboxes stands under the timeline. The planner writes Shuttle times there on the morning of the 24th, so it waits here from the next day on. */
+export function tabOf(setup: Setup): StateKey {
+  if (!setup.live) return 'draft-event';
+
+  return nowOf(setup) > Date.parse(SEEN.sat24Oct) ? 'scrolled' : 'messages';
 }
 
 /** The guests as the Messages tab counts them, with what this state changed. */

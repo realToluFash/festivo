@@ -12,7 +12,7 @@ import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewSta
 import { WriteFrame, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { type ListActs, MessagesList } from '../writeToGuests/WriteList.tsx';
 import { STARTS as MESSAGES_STARTS } from '../writeToGuests/writeStates.ts';
-import { inboxOf, peopleOf } from './automaticInbox.ts';
+import { inboxOf, peopleOf, tabOf } from './automaticInbox.ts';
 import { LaterInbox } from './AutomaticInbox.tsx';
 import { AutomaticLayers, AutomaticPane, FootFade } from './AutomaticPane.tsx';
 import { AutomaticSpeech, useWords } from './AutomaticSpeech.tsx';
@@ -55,7 +55,7 @@ function Page({ start }: { start: Start }) {
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(setup.now), [setup.now]);
   const list = useMemo(() => {
-    const from = MESSAGES_STARTS[setup.live ? 'scrolled' : 'draft-event']();
+    const from = MESSAGES_STARTS[tabOf(setup)]();
 
     return { ...from, flow: { ...from.flow, people: peopleOf(setup) } };
   }, [setup]);
