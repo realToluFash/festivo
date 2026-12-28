@@ -84,6 +84,7 @@ import {
   goneOf,
   headingLine,
   holderOf,
+  isNextDay,
   itemOf,
   itemsOn,
   lastsCell,
@@ -1325,7 +1326,7 @@ function PlaceTable({
                       <MoveCell one={one} move={move} marks={words.marks} />
                     </td>
                   )}
-                  <td className="ro-starts">
+                  <td className={isNextDay(one, day) ? 'ro-starts is-next-day' : 'ro-starts'}>
                     {startsCell(one, day, reader)}
                     {dropWords(one.id)}
                   </td>

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { cssRule, stylesheet } from '../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -859,6 +859,8 @@ describe('Undo after a move that kept times, and the order held (sc-3894)', () =
   });
 });
 
+const SHEET = stylesheet(import.meta.dirname, 'schedule.css');
+
 describe('The item table at 320 px (sc-216033)', () => {
   const words = {
     'es-ES': ['Inicio', 'Elemento', 'Hora fija', 'Visible para los invitados', 'Terminado'],
@@ -872,24 +874,43 @@ describe('The item table at 320 px (sc-216033)', () => {
     async (locale, all) => {
       await open('narrowNight', `&locale=${locale}`);
       const table = screen.getByRole('table');
-      for (const word of all) expect(within(table).getByText(word)).toBeTruthy();
+      for (const word of all) expect(within(table).getAllByText(word)).not.toHaveLength(0);
     },
   );
 
   it('gives a Move button to every row, and none to a reader', SLOW, async () => {
     await open('narrow');
-    expect(document.querySelectorAll('.ro-grip')).toHaveLength(4);
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(5);
     cleanup();
     await open('narrowReadOnly');
     expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
   });
 
-  it('wraps a pill between words, and takes the Move column from a word’s cap', () => {
-    const sheet = stylesheet(import.meta.dirname, 'schedule.css');
-    const phone = sheet.slice(sheet.lastIndexOf('@media (width <= 40rem)'));
+  it('marks only the start after midnight as the next day’s', SLOW, async () => {
+    await open('narrow');
+    const marked = [...document.querySelectorAll('.is-next-day')];
+    expect(marked.map((one) => one.textContent)).toEqual(['Sat 00:30']);
+  });
+
+  const phone = mediaBlock(
+    '(width <= 40rem)',
+    SHEET.slice(SHEET.lastIndexOf('@media (width <= 40rem)')),
+  );
+  const small = mediaBlock('(width <= 24rem)', SHEET);
+
+  it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
     expect(cssRule('.ro-pill', phone)).toContain('white-space: normal');
-    expect(sheet).toMatch(
-      /\.ro-fit:has\(\.ro-handle\) \{[^}]*--roWordCap: [^;]*var\(--roHandle\)/u,
-    );
+    const cap = cssRule('.ro-fit', phone);
+    expect(cap).toMatch(/--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u);
+    expect(cssRule('.ro-fit:has(.ro-handle)', phone)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', phone)).toContain('--roStarts: 92px');
+  });
+
+  it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
+    expect(cssRule('.ro-table td.ro-starts', small)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit:has(.is-next-day)', small)).toContain('--roStarts: 72px');
+    expect(cssRule('.ro-mark', small)).toContain('flex-direction: column');
+    expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
+    expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
   });
 });

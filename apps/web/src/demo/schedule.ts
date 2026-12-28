@@ -477,9 +477,13 @@ export function dayAndTime(wall: string, reader: Reader): string {
   return `${dayName(wall.slice(0, 10), reader)}, ${timeOf(wall, reader)}`;
 }
 
+export function isNextDay(one: Item, day: string): boolean {
+  return one.starts.slice(0, 10) !== day;
+}
+
 /** A start after midnight carries its weekday, since it sits on the tab of the day before. */
 export function startsCell(one: Item, day: string, reader: Reader): string {
-  if (one.starts.slice(0, 10) === day) return timeOf(one.starts, reader);
+  if (!isNextDay(one, day)) return timeOf(one.starts, reader);
   const weekday = new Intl.DateTimeFormat(reader.locale, {
     timeZone: 'UTC',
     weekday: 'short',
@@ -972,7 +976,7 @@ function longCourse(name: string, label: string): ScheduleStart {
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
 
-/** sc-216033's four rows: plain, both pills, a long course name, and a long title with a long hyphenated owner. */
+/** sc-216033's rows: plain, both pills, a long course name, a long title with a long hyphenated owner, and both pills after midnight. */
 export function narrowItems(): Item[] {
   return [
     item('plain', 'Doors open', '2026-11-06T17:00', 30, null, 'Ebele Nwosu', 'Venue'),
@@ -990,6 +994,10 @@ export function narrowItems(): Item[] {
       'Oluwaseun Okonkwo-Williams',
       'Father of the bride',
     ),
+    item('late', 'Late food', '2026-11-07T00:30', 30, null, 'Amara Eze', 'Kitchen', {
+      fixed: true,
+      guests: true,
+    }),
   ];
 }
 
@@ -1237,11 +1245,11 @@ const STATES = {
       focus: 'limit',
     }),
   readOnly: () => start({ name: 'Read only, without run_of_show.manage', manage: false }),
-  narrow: () => narrow('Four rows that fit 320 px, with Move'),
+  narrow: () => narrow('Five rows that fit 320 px, with Move'),
   narrowReadOnly: () => narrow('The same rows, read only', { manage: false }),
   narrowNight: () =>
-    narrow('The same rows on the night: one done, one running, one skipped', {
-      marks: { plain: 'done', pills: 'running', course: 'skipped' },
+    narrow('The same rows on the night: two done, one running, one skipped', {
+      marks: { plain: 'done', pills: 'running', course: 'skipped', late: 'done' },
     }),
   courseEmpty: () => editingLate({ name: 'Editing Late food, Course empty: No course' }),
   coursePicker: () =>
