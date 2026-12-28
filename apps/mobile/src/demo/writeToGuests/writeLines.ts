@@ -120,6 +120,20 @@ export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
   return paused(t('eventMessages.toAudience', { audience: chipWord(t, to, saved) }));
 }
 
+/** Under the box's title while To is out of sight: short enough for a phone's bar. Its parts, as it may take two lines. */
+export function barLine(t: Say, to: To, saved: readonly Saved[], count: number): readonly string[] {
+  const guests = guestCount(t, count);
+  if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
+  if (to.kind === 'filter')
+    return [hasNoConditionYet(to) ? story(t, 'toFilter') : story(t, 'toFiltered', { count })];
+  const words =
+    to.kind === 'preset' && to.preset === 'all'
+      ? story(t, 'toAll', { guestCount: guests })
+      : story(t, 'toNamed', { audience: chipWord(t, to, saved), guestCount: guests });
+
+  return words.split(DOT);
+}
+
 /** Over the check's heading. A title of spaces is no title. */
 export function contextLine(t: Say, written: Written, saved: readonly Saved[]): Line {
   const to = toLine(t, written.to, saved);
@@ -134,6 +148,15 @@ export function channelsInOrder(channels: readonly Channel[]): readonly Channel[
 
 function list(locale: string, words: readonly string[]): string {
   return listFormat(locale, { type: 'conjunction' }).format(words);
+}
+
+export function channelNames({ t, locale }: Speech, channels: readonly Channel[]): string {
+  return channels.length === 0
+    ? story(t, 'pageOnlyAlone')
+    : list(
+        locale,
+        channelsInOrder(channels).map((one) => channelWord(t, one)),
+      );
 }
 
 export function deliveryLine({ t, locale }: Speech, channels: readonly Channel[]): string {
@@ -413,6 +436,31 @@ export function draftLine(t: Say, written: Written, people: number, saved: reado
 
 export function titleOr(t: Say, title: string): string {
   return isBlank(title) ? t('eventMessages.newMessage') : title;
+}
+
+export interface Asked {
+  title: string;
+  line: string;
+}
+
+/** By the title and the time that are saved: neither answer changes the time. */
+export function leaveQuestion(speech: Speech, { written, goesAt }: Message): Asked {
+  const { t } = speech;
+  const at = goesAt ?? '';
+
+  return {
+    title: isBlank(written.title)
+      ? story(t, 'saveChanges')
+      : story(t, 'saveChangesTo', { subject: written.title }),
+    line: story(t, 'goesEitherWay', { date: laterDate(speech, at), time: laterTime(speech, at) }),
+  };
+}
+
+export function cancelQuestion(t: Say, { written }: Message): Asked {
+  return {
+    title: t('eventMessages.cancelSubject', { subject: titleOr(t, written.title) }),
+    line: t('eventMessages.cancelLine'),
+  };
 }
 
 /** The email notice, in the guest's language whoever is reading. */

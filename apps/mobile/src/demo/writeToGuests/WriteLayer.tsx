@@ -150,6 +150,7 @@ export function LayerBody({
   shows = false,
   onMore,
   onSized,
+  onScrolled,
   children,
   testID,
 }: {
@@ -160,6 +161,7 @@ export function LayerBody({
   shows?: boolean;
   onMore?: (more: boolean) => void;
   onSized?: (room: number, content: number) => void;
+  onScrolled?: (y: number) => void;
   children: ReactNode;
   testID?: string;
 }) {
@@ -190,6 +192,7 @@ export function LayerBody({
     onScrolled: (y) => {
       down.setValue(y);
       look();
+      onScrolled?.(y);
     },
   });
 

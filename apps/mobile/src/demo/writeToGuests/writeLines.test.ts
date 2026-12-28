@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  barLine,
+  cancelQuestion,
+  channelNames,
   chipWord,
   checkRows,
   contextLine,
@@ -15,13 +18,14 @@ import {
   goesLines,
   guestCount,
   headLine,
+  leaveQuestion,
   noticeWords,
   plannedLines,
   titleOr,
   toLine,
   totalsLine,
 } from './writeLines.ts';
-import { type Written, FRESH, reduce, startFlow } from './writeFlow.ts';
+import { type Message, type Written, FRESH, reduce, startFlow } from './writeFlow.ts';
 import {
   type Channel,
   type To,
@@ -98,6 +102,132 @@ describe('the words', () => {
     ]);
     expect(at('es')[3]).toBe('Enviar a 1.000.000 de invitados');
     expect(at('pt')[3]).toBe(`Enviar a 1${NB}000${NB}000 de convidados`);
+  });
+});
+
+describe('a scheduled message in the box', () => {
+  const at = '2026-10-31T11:00:00Z';
+  const scheduled = (part: Partial<Written>): Message => ({
+    id: 'one',
+    state: 'scheduled',
+    written: written(part),
+    left: 0,
+    goesAt: at,
+    sentAt: null,
+    people: 64,
+    reached: 0,
+    told: [],
+    waits: [],
+    turn: 0,
+    cameFrom: { written: written(part), draft: null, scheduled: null },
+  });
+
+  it('asks before a change is lost, by the title and the time that are saved', () => {
+    expect(
+      LANGUAGES.map((language) => leaveQuestion(speechIn(language), scheduled({ title: TITLE }))),
+    ).toEqual([
+      {
+        title: 'Save your changes to “Shuttle times”?',
+        line: 'It goes Sat 31 Oct at 11:00 either way.',
+      },
+      {
+        title: '¿Guardar los cambios en «Shuttle times»?',
+        line: 'En ambos casos, se enviará el sáb, 31 oct a las 11:00.',
+      },
+      {
+        title: `Enregistrer les modifications du message «${NB}Shuttle times${NB}»${NB}?`,
+        line: 'Dans les deux cas, l’envoi reste prévu le sam. 31 oct. à 11:00.',
+      },
+      {
+        title: 'Guardar as alterações à mensagem «Shuttle times»?',
+        line: 'Em ambos os casos, o envio mantém-se agendado para sábado, 31/10 às 11:00.',
+      },
+    ]);
+  });
+
+  it('asks without a title where the message has none', () => {
+    expect(
+      each((language) => leaveQuestion(speechIn(language), scheduled({ title: '  ' })).title),
+    ).toEqual([
+      'Save your changes?',
+      '¿Guardar los cambios?',
+      `Enregistrer les modifications${NB}?`,
+      'Guardar as alterações?',
+    ]);
+    expect(cancelQuestion(en.t, scheduled({ title: '' }))).toEqual({
+      title: 'Cancel “New message”?',
+      line: 'It will not be sent, and this cannot be undone.',
+    });
+  });
+
+  it('names its channels in one order, and the page where it has none', () => {
+    const named = (channels: readonly Channel[]) =>
+      each((language) => channelNames(speechIn(language), channels));
+
+    expect(named(['email'])).toEqual(['Email', 'Correo electrónico', 'E-mail', 'E-mail']);
+    expect(named(['whatsapp', 'sms', 'email'])).toEqual([
+      'Email, SMS and WhatsApp',
+      'Correo electrónico, SMS y WhatsApp',
+      'E-mail, SMS et WhatsApp',
+      'E-mail, SMS e WhatsApp',
+    ]);
+    expect(named([])).toEqual([
+      'Page only',
+      'Solo en su página',
+      'Uniquement sur leur page',
+      'Só na página de cada um',
+    ]);
+  });
+});
+
+describe('the line under the title while To is out of sight', () => {
+  const under = (to: To, count: number) =>
+    each((language) => barLine(speechIn(language).t, to, SAVED, count).join(' · '));
+  const ticked: To = { kind: 'chosen', ids: CHOSEN };
+
+  it('says a named audience with its count, and All guests short', () => {
+    expect(under(EVERYONE, 105)).toEqual([
+      'To All guests · 105 guests',
+      'Para: Todos · 105 invitados',
+      `À${NB}: Tous · 105 invités`,
+      'Para: Todos · 105 convidados',
+    ]);
+    expect(under(COMING, 0)[0]).toBe('To Coming · 0 guests');
+    expect(under(COMING, 64)).toEqual([
+      'To Coming · 64 guests',
+      'Para: Viene · 64 invitados',
+      `À${NB}: Vient · 64 invités`,
+      'Para: Vem · 64 convidados',
+    ]);
+    expect(under({ kind: 'saved', id: 'evening' }, 9)[0]).toBe('To Evening guests · 9 guests');
+  });
+
+  it('counts chosen guests and a filter’s, and says a filter alone until it has a condition', () => {
+    expect(under(ticked, 1)).toEqual([
+      'To 1 selected guest',
+      'Para: 1 seleccionado',
+      'À 1 invité sélectionné',
+      'Para: 1 selecionado',
+    ]);
+    expect(under(ticked, 3)).toEqual([
+      'To 3 selected guests',
+      'Para: 3 seleccionados',
+      'À 3 invités sélectionnés',
+      'Para: 3 selecionados',
+    ]);
+    expect(under(FILTER, 31)).toEqual([
+      'To 31 matching guests',
+      'Para 31 invitados del filtro',
+      'À 31 invités filtrés',
+      'Para 31 convidados do filtro',
+    ]);
+    expect(under(FILTER, 1_000_000)[2]).toBe('À 1\u202f000\u202f000 d’invités filtrés');
+    expect(under({ kind: 'filter', conditions: [] }, 0)).toEqual([
+      'To filtered guests',
+      'Para: Invitados con filtro',
+      `À${NB}: Invités filtrés`,
+      'Para: Convidados com filtro',
+    ]);
   });
 });
 
