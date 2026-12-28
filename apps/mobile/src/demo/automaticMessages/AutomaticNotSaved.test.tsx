@@ -228,7 +228,9 @@ const press = (...testIDs: string[]) =>
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const open = (state: StateKey, layout: typeof device.layout = 'phone') => {
   device.layout = layout;
-  act(() => root.render(<AutomaticScreen key={state} state={state} language="en" />));
+  act(() =>
+    root.render(<AutomaticScreen key={`${state}.${layout}`} state={state} language="en" />),
+  );
 };
 
 beforeEach(() => {
@@ -396,14 +398,11 @@ describe('a save that fails with its card out of sight (boards 54 and 55)', () =
 });
 
 describe('where a state’s timeline stands as it opens', () => {
-  it('is at its end on a phone where Channels was closed from there, and at its top on an iPad', () => {
+  it('is at its end on a phone where Channels was closed from there (board 49)', () => {
     device.places = IN_SIGHT;
     open('paid-not-saved');
-    expect(device.scrolls).toEqual([{ y: 900 - 737, animated: false }]);
-    device.scrolls = [];
-    open('paid-not-saved-channels', 'landscape');
 
-    expect(device.scrolls).toEqual([]);
+    expect(device.scrolls).toEqual([{ y: 900 - 737, animated: false }]);
   });
 
   it('keeps the line’s first words in sight where the end is further than that', () => {
@@ -413,12 +412,11 @@ describe('where a state’s timeline stands as it opens', () => {
     expect(device.scrolls).toEqual([{ y: 200 - 115 - 8, animated: false }]);
   });
 
-  it('shows the last line whole only where its row is on screen (board 56)', () => {
+  it('has the last line whole beside the list on an iPad, and is at its top on a phone (board 56)', () => {
     device.places = UNDER_THE_TABS;
     open('three-not-saved');
     expect(device.scrolls).toEqual([]);
-    device.places = IN_SIGHT;
-    open('two-still-not-saved', 'landscape');
+    open('three-not-saved', 'landscape');
 
     expect(device.scrolls).toEqual([{ y: 560 + 270 + 28 - 742, animated: false }]);
   });

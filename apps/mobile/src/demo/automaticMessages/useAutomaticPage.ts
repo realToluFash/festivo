@@ -140,14 +140,9 @@ export function useAutomaticPage(
     placed.current = true;
     const row = ways.current.get('before.channels');
     const line = ways.current.get('beforeTexts.unsaved');
-    if (start.place === 'end' && !rests && line != null) scroller.current?.toEnd(line);
     if (start.place === 'row' && row != null) scroller.current?.show(row, row, false);
-    if (start.place != null || live.troubles.beforeTexts == null) return;
-    row?.measureInWindow((_x, y, _wide, height) =>
-      scroller.current?.finds({ y, height }, (where) => {
-        if (where === 'on') showUnsaved('beforeTexts', false);
-      }),
-    );
+    else if (rests) showUnsaved('beforeTexts', false);
+    else if (start.place === 'end' && line != null) scroller.current?.toEnd(line);
   };
 
   return {
