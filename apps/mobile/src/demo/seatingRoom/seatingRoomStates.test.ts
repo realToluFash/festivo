@@ -67,6 +67,7 @@ describe('what each board says at its foot', () => {
       ['This change was not saved.', 'Amaka Eze · Table 3, seat 9', 'retry', 'cancel'],
     ],
     ['pick-cleared', ['That seat is no longer available. Choose another seat.']],
+    ['guest-gone', ['Amaka Eze is no longer on the guest list.']],
     ['undone', ['Undone. Everything is back as it was.']],
     ['undo-refused', ['These seats changed since. Nothing was undone.']],
     ['party-chairs', null],

@@ -104,6 +104,8 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
       });
     case 'seatGone':
       return story(t, 'seatGone');
+    case 'guestGone':
+      return story(t, 'guestGone', { name: seatingName(t, said.guest) });
     case 'undone':
       return t('seating.undone');
     case 'undoRefused':
