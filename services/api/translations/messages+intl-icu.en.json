@@ -135,7 +135,7 @@
     "validation.seating_outside_room": "{name} would sit outside the room.",
     "validation.seating_renumber_taken": "{name} is already taken by a table you did not choose.",
     "validation.seating_list_twice": "A person or a table is on this list twice. Nobody was seated.",
-    "validation.seating_list_too_many": "You can seat up to {most, number, ::group-auto} people from one list. Seat them in smaller lists.",
+    "validation.seating_list_too_many": "You can seat up to {most, number, ::group-auto} people from one list. Split the list into smaller lists.",
     "validation.seating_copy_outside_room": "The copy of {name} would sit outside the room, so nothing was added.",
     "validation.seating_row_outside_room": "Row {label} would sit outside the room.",
     "seating.no_such_item": "This table, row or seat is not on the plan.",

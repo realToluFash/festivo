@@ -175,6 +175,12 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Placement à partir d’une liste** (sc-214825). Le titre du conflit reprend la
+  première phrase du détail, « Le plan de table a changé depuis la vérification
+  de la liste. ». Le détail confirme « Personne n’a été placé. ». La limite à
+  l’enregistrement inclut les accompagnants. La lecture de la liste a sa propre
+  limite de noms collés.
+
 - **Déroulé sur tablette** (sc-211374). Les confirmations reprennent le titre
   complet entre guillemets, puis « a commencé » ou « a pris fin ». Ces verbes
   conviennent quel que soit le genre du titre. « À » vaut pour toutes les heures.
