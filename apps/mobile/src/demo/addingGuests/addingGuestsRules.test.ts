@@ -12,7 +12,6 @@ import {
 import { SORTED } from '../guestList/guestListSample.ts';
 import {
   type Batch,
-  type Ledger,
   REVIEWING,
   type Row,
   type Saving,
@@ -26,6 +25,8 @@ import {
   listedOf,
   locked,
   madeFrom,
+  inOneColumn,
+  landsAt,
   matchesOf,
   nextToFix,
   numberChosen,
@@ -36,6 +37,7 @@ import {
   received,
   removeSaid,
   removed,
+  rowEnd,
   sent,
   stillToPick,
   summaryOf,
@@ -449,42 +451,42 @@ describe('the save', () => {
 describe('a reply lost after the save, from the review’s list', () => {
   interface Turn {
     saving: Saving;
-    ledger: Ledger;
+    guests: readonly Guest[];
   }
   const all = judged(rowsOf(SIX_FIXED), LISTED);
   const press = (turn: Turn, key: string, reply: Parameters<typeof answered>[1]): Turn => {
     const saving = sent(turn.saving, () => batchOf(all, key));
-    const ledger =
+    const guests =
       saving.at === 'adding' && reply !== 'refused' && reply !== 'unsent'
-        ? received(turn.ledger, saving.batch)
-        : turn.ledger;
+        ? received(turn.guests, saving.batch)
+        : turn.guests;
 
-    return { saving: answered(saving, reply), ledger };
+    return { saving: answered(saving, reply), guests };
   };
 
   it('leaves five guests, seven people and one confirmation after two retries', () => {
-    const turns: Turn[] = [{ saving: REVIEWING, ledger: new Map() }];
+    const turns: Turn[] = [{ saving: REVIEWING, guests: SORTED }];
     for (const [key, reply] of [
       ['one', 'lost'],
       ['two', 'running'],
       ['three', 'saved'],
     ] as const)
       turns.push(press(turns[turns.length - 1] as Turn, key, reply));
-    const { ledger } = turns[turns.length - 1] as Turn;
-    const added = [...ledger.values()].flat();
+    const { guests } = turns[turns.length - 1] as Turn;
+    const added = guests.filter((one) => !SORTED.includes(one));
 
-    expect([...ledger.keys()]).toEqual(['one']);
-    expect(added).toHaveLength(5);
+    expect(added.map((one) => one.id).sort()).toEqual([1, 2, 3, 4, 5].map((at) => `one.${at}`));
     expect(peopleAdded(added)).toBe(7);
+    expect(guests).toEqual(byName(guests));
     expect(turns.filter((turn) => turn.saving.at === 'added')).toHaveLength(1);
     expect(turns.at(-1)?.saving).toMatchObject({ at: 'added', batch: { key: 'one' } });
   });
 
   it('adds again for a new batch after a confirmed one', () => {
-    const first = press({ saving: REVIEWING, ledger: new Map() }, 'one', 'saved');
-    const second = press({ saving: REVIEWING, ledger: first.ledger }, 'two', 'saved');
+    const first = press({ saving: REVIEWING, guests: SORTED }, 'one', 'saved');
+    const second = press({ saving: REVIEWING, guests: first.guests }, 'two', 'saved');
 
-    expect([...second.ledger.values()].flat()).toHaveLength(10);
+    expect(second.guests).toHaveLength(SORTED.length + 10);
   });
 });
 
@@ -536,5 +538,43 @@ describe('a pasted list', () => {
       places: 2,
       people: 8,
     });
+  });
+});
+
+describe('the review at the largest text sizes (AG-01)', () => {
+  it('is one column once the list would keep less than 240', () => {
+    expect(inOneColumn({ room: 647, bar: 90, foot: 317 })).toBe(false);
+    expect(inOneColumn({ room: 647, bar: 90, foot: 318 })).toBe(true);
+  });
+
+  it('ends a row to fix with Next, and the last with the way to the end, each kept once it is fixed for as long as it is open', () => {
+    const all = judged(rowsOf(SIX), LISTED);
+    const hannah = all[2] as (typeof all)[number];
+    const fixed = { ...hannah, fix: false };
+    const shut = { ...fixed, row: { ...fixed.row, open: false } };
+
+    const key = hannah.row.key;
+    const needed = new Set([key]);
+    const end = (one: typeof hannah, left: number, last: string | null = null) =>
+      rowEnd(one, { left, needed, last });
+
+    expect([end(hannah, 3), end(hannah, 1, key)]).toEqual(['next', 'skip']);
+    expect([end(fixed, 2), end(fixed, 1), end(fixed, 0, key)]).toEqual(['next', 'next', 'skip']);
+    expect(end(fixed, 0)).toBeNull();
+    expect([end(shut, 1), end(shut, 0, key)]).toEqual([null, null]);
+    expect(rowEnd(fixed, { left: 2, needed: new Set(), last: null })).toBeNull();
+  });
+
+  it('lands on the row where all of the reason fits under it, and else as near the field as it takes', () => {
+    const tops = [100, 340, 480, 585];
+
+    expect([700, 400, 300, 210, 90].map((room) => landsAt(tops, 780, room))).toEqual([
+      100, 480, 480, 585, 585,
+    ]);
+    expect(landsAt([], 780, 700)).toBeNull();
+  });
+
+  it('shows a refused card from its top where its field fits, and else ends with the field’s reason', () => {
+    expect([460, 459].map((room) => landsAt([320], 780, room, true))).toEqual([320, 321]);
   });
 });

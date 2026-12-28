@@ -1599,7 +1599,8 @@ function GuestRows({
         </View>
       ) : (
         view.groups.map((group) => (
-          <View key={group.standing} testID={`guests.group.${group.standing}`}>
+          // Collapsed, Android draws it as a box beside its rows and Tab takes them out of order (sc-213938).
+          <View key={group.standing} collapsable={false} testID={`guests.group.${group.standing}`}>
             <GroupHead word={t(REPLY_KEY[group.standing])} count={group.count} />
             <RowList items={group.rows.map(({ person, indent }) => row(person, indent))} />
             {group.collapsed && (

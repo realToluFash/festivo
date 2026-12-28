@@ -5,7 +5,7 @@ import type {
   TableShape,
 } from '@soirely/api-client';
 import { FLOOR_STEPS, type FloorItem, overlappingIds } from '@soirely/domain';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
@@ -17,7 +17,6 @@ import {
   floorItemName,
   itemChosen,
   refusedStepWords,
-  savingListener,
   snapper,
   tappedAt,
 } from '../../kit/seatingArrange.ts';
@@ -43,6 +42,23 @@ interface SectionName {
 interface SentName {
   name: string | null;
 }
+
+/** The panel's fields with words typed and not yet applied. */
+function typedDrafts() {
+  let held = 0;
+
+  return {
+    any: () => held > 0,
+    hold: () => {
+      held += 1;
+      return () => {
+        held -= 1;
+      };
+    },
+  };
+}
+
+export const TypedDraftsContext = createContext<ReturnType<typeof typedDrafts> | null>(null);
 
 const UNTYPED: SectionName = { typed: null, tried: null };
 const ADDED_SECTION = 'section';
@@ -78,7 +94,7 @@ export function useSeatingArrange({
   seating: Seating | null;
   rows: readonly ListRow[];
   editable: boolean;
-  /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
+  /** Placing stops (sc-5034). A drag that ends offline is still sent, so it is saved or said not to be (sc-215610). */
   offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
@@ -153,11 +169,13 @@ export function useSeatingArrange({
   };
 
   const [writer] = useState(() => seatingWriter(quiet));
+  const [drafts] = useState(typedDrafts);
   useEffect(
     () =>
       writer.listen({
         adopt,
-        saveLine: savingListener(setSave, onSaving),
+        started: onSaving,
+        saveLine: setSave,
         changed: (error, item) => {
           setSectionName((now) => ({ ...now, tried: null }));
           tell({ tone: 'amber', words: refusedStepWords(t, error.problem.changedBy, item) });
@@ -199,15 +217,16 @@ export function useSeatingArrange({
       if (sentNames.current.get(section.id) === sent) sentNames.current.delete(section.id);
     };
     const write = writer.write(
-      (latest) =>
+      (latest, change) =>
         api.changeSeatingSection(
           event.id,
           section.id,
-          { name },
+          change,
           latest?.plan?.sections.find((one) => one.id === section.id)?.version ?? section.version,
         ),
       {
         field,
+        sets: { id: section.id, change: { name } },
         done: () => {
           answered();
           if (triedName.current === name) clearRefusal(field);
@@ -228,30 +247,41 @@ export function useSeatingArrange({
     return true;
   };
 
+  /** While the fields are off and the room is not (sc-215610), a form holding words not sent stays open under a touch on the plan. */
+  const keepsForm = (): boolean => {
+    if (editable) return false;
+    const typed = shows.kind === 'sectionEdit' ? sectionName.typed?.trim() : undefined;
+    return drafts.any() || (typed != null && typed !== sectionName.tried);
+  };
+
   const step = (
     item: FloorItem,
     change: Parameters<typeof arranged>[2],
     field?: string,
   ): Promise<void> | null => {
-    if (plan == null || offline) return null;
+    if (plan == null) return null;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
+    const words = t('seating.outside', { name: floorItemName(t, item) });
 
     if (placement == null) {
-      const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
       return null;
     }
     return writer.write(
-      (latest) => {
+      (latest, unsent) => {
         const newest = newestOf(latest, item);
-        const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
+        const now = latest?.plan == null ? placement : arranged(latest.plan, newest, unsent);
+        if (now == null) return null;
 
-        return api.arrangeSeating(event.id, [
-          { ...(now ?? placement), version: newest.one.version },
-        ]);
+        return api.arrangeSeating(event.id, [{ ...now, version: newest.one.version }]);
       },
-      { field, item },
+      {
+        field,
+        item,
+        sets: { id: item.one.id, change },
+        unfit: () => tell({ tone: 'amber', words }),
+      },
     );
   };
 
@@ -283,6 +313,8 @@ export function useSeatingArrange({
   return {
     chosen,
     chosenRow,
+    drafts,
+    keepsForm,
     /** False where Edit section keeps its form open on a refused name. */
     choose: (id: string | null): boolean => {
       if (!leaveSection()) return false;
@@ -345,11 +377,13 @@ export function useSeatingArrange({
     overlaps,
     write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
-      if (leaveSection()) setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
+      if (!keepsForm() && leaveSection())
+        setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
       return step(row.item, { xCm: at[0], yCm: at[1] });
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),
     turn: (row: ListRow, rotation: number) => step(row.item, { rotation }),
+    gone: () => tell({ tone: 'amber', words: t('seating.notSaved') }),
     step,
     name: (row: ListRow) => placeName(t, row),
   };
@@ -371,6 +405,7 @@ export type SeatingArrange = ReturnType<typeof useSeatingArrange>;
 
 const quiet: WriterHooks = {
   adopt: () => undefined,
+  started: () => undefined,
   saveLine: () => undefined,
   changed: () => undefined,
   refused: () => undefined,

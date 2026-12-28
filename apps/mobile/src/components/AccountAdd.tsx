@@ -11,6 +11,7 @@ import {
   type NumberDraft,
 } from '../kit/accountPage.ts';
 import { emailMessage } from '../kit/formChecks.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import { discardAsk } from './AccountName.tsx';
 import { focusPicker } from './CountryPicker.tsx';
@@ -62,6 +63,7 @@ export function AddScreen({
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
   const [discarding, setDiscarding] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendOnce] = useState(untilAnswered);
   const changed =
     draft?.replaces == null ? typed.trim() !== '' : typed !== heldNumber || country !== heldCountry;
   const leaves = useLeaveAsk(open && changed && !sending, () => setDiscarding(true), onClose);
@@ -77,8 +79,10 @@ export function AddScreen({
     return phoneProblemMessage(phoneLengthProblem(typed, country), country, t);
   }
 
-  async function add(sendingSaid: () => Promise<void>): Promise<void> {
-    if (sending) return;
+  const add = (sendingSaid: () => Promise<void>) => sendOnce(() => send(sendingSaid));
+
+  async function send(sendingSaid: () => Promise<void>): Promise<void> {
+    if (sending || !open) return;
     const checked = check();
     if (checked != null) {
       const on = email

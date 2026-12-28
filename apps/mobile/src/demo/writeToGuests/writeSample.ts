@@ -6,15 +6,6 @@ export const BALANCE = 6;
 export const WRITER = 'Folake Adeyemi';
 export const ORGANISATION = 'Ire Events';
 
-export const EVENT = {
-  name: 'Adaeze & Tunde’s wedding',
-  hosts: ['Adaeze', 'Tunde'],
-  venue: 'The Ashcombe Rooms',
-  zone: 'Europe/London',
-  startsAt: '2026-11-05T18:00:00Z',
-  endsAt: '2026-11-07T15:00:00Z',
-} as const;
-
 /** Saturday 24 October, 9:41 in London. */
 export const NOW = '2026-10-24T08:41:00Z';
 
@@ -26,6 +17,29 @@ export const GROUPS = {
   evening: 'Evening',
 } as const;
 type Group = keyof typeof GROUPS;
+
+/** What the message box says of its event, to the team and to its guests. */
+export interface EventFacts {
+  name: string;
+  hosts: readonly string[];
+  venue: string | null;
+  zone: string;
+  startsAt: string;
+  endsAt: string;
+  now: string;
+  groups: readonly string[];
+}
+
+export const EVENT: EventFacts & { venue: string } = {
+  name: 'Adaeze & Tunde’s wedding',
+  hosts: ['Adaeze', 'Tunde'],
+  venue: 'The Ashcombe Rooms',
+  zone: 'Europe/London',
+  startsAt: '2026-11-05T18:00:00Z',
+  endsAt: '2026-11-07T15:00:00Z',
+  now: NOW,
+  groups: Object.keys(GROUPS),
+};
 
 export const SAVED: readonly Saved[] = [
   {
@@ -108,11 +122,11 @@ Yaw Darko g 1
 `;
 
 const MAYBE = `
-Ayo Balogun g
+Ayo Balogun g w
 Chief Mrs Folasade Okonkwo-Williams b f 1
 Lucía Ortega s
 Mireille Fontaine e
-Segun Adebayo g
+Segun Adebayo g w
 Wole Adeyinka g 1
 Yetunde Afolabi b m 1
 Nuria Vidal s
@@ -130,7 +144,7 @@ Rita Amoah g
 `;
 
 const NO_REPLY = `
-Abimbola Lawal
+Abimbola Lawal w f
 Bolanle Okeke b m
 Dr Emeka Nwosu b f 1
 Farid Mansour k
@@ -181,7 +195,7 @@ function plain(word: string): string {
     .toLowerCase();
 }
 
-function emailOf(name: string): string {
+export function emailOf(name: string): string {
   return `${name
     .split(' ')
     .filter((part) => !TITLES.includes(part))

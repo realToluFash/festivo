@@ -218,23 +218,30 @@ export interface Switches {
 
 const AS_SET: Switches = { guestsWrite: true, muted: false };
 
+/** Where a row goes in a demo that has drawn it, in place of the page that explains it. */
+export type Ways = Partial<Record<Destination | 'allDates', (from: ViewInstance | null) => void>>;
+
+const NO_WAYS: Ways = {};
+
 /** One of the three pages the home links to, pushed inside the event; Back returns to Overview. */
 export function OverviewPageScreen({
   page,
   shown,
   switches = AS_SET,
+  ways = NO_WAYS,
 }: {
   page: OverviewPage;
   shown: PageShown;
   switches?: Switches;
+  ways?: Ways;
 }) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
   const { first, second } =
     page === 'people'
-      ? peopleCards(shown)
+      ? peopleCards(shown, ways)
       : page === 'about'
-        ? aboutCards(shown)
+        ? aboutCards(shown, ways)
         : settingsCards(shown, switches);
 
   return (
@@ -271,6 +278,7 @@ function Detail({
   label,
   value,
   to,
+  ways,
   testID,
 }: {
   edits: boolean;
@@ -278,16 +286,23 @@ function Detail({
   label: string;
   value: string;
   to: Destination;
+  ways: Ways;
   testID: string;
 }) {
   return edits ? (
-    <TapRow glyph={glyph} label={label} value={value} onPress={open(to)} testID={testID} />
+    <TapRow
+      glyph={glyph}
+      label={label}
+      value={value}
+      onPress={ways[to] ?? open(to)}
+      testID={testID}
+    />
   ) : (
     <Row label={label} value={value} />
   );
 }
 
-function peopleCards({ event, listed, edits }: PageShown): Halves {
+function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
   const guests =
     event.guests == null && listed != null ? (
       <SectionCard heading="Guests">
@@ -295,7 +310,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           glyph="users"
           label="On the list"
           value={String(listed)}
-          onPress={open('people-listed')}
+          onPress={ways['people-listed'] ?? open('people-listed')}
           testID="demo.overviewHome.people.listed"
         />
       </SectionCard>
@@ -313,21 +328,21 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           glyph="tick"
           label="Coming"
           value={String(event.guests.coming)}
-          onPress={open('people-coming')}
+          onPress={ways['people-coming'] ?? open('people-coming')}
           testID="demo.overviewHome.people.coming"
         />
         <TapRow
           glyph="hourglass"
           label="Not replied"
           value={String(event.guests.notReplied)}
-          onPress={open('people-not-replied')}
+          onPress={ways['people-not-replied'] ?? open('people-not-replied')}
           testID="demo.overviewHome.people.notReplied"
         />
         <TapRow
           glyph="userX"
           label="Can’t make it"
           value={String(event.guests.cantMake)}
-          onPress={open('people-cant-make')}
+          onPress={ways['people-cant-make'] ?? open('people-cant-make')}
           testID="demo.overviewHome.people.cantMake"
         />
       </SectionCard>
@@ -339,7 +354,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
         <EmptyState
           sentence="No hosts are named yet."
           action="Add a host"
-          onAction={open('people-add-host')}
+          onAction={ways['people-add-host'] ?? open('people-add-host')}
         />
       </SectionCard>
     ) : (
@@ -350,6 +365,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
           label="Hosts"
           value={event.hosts.length === 0 ? 'No hosts yet' : event.hosts.join(' and ')}
           to="people-hosts"
+          ways={ways}
           testID="demo.overviewHome.people.hosts"
         />
       </SectionCard>
@@ -364,7 +380,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
         glyph="people"
         label="Everyone on this event"
         value={String(event.team.length)}
-        onPress={open('people-team')}
+        onPress={ways['people-team'] ?? open('people-team')}
         testID="demo.overviewHome.people.team"
       />
     </SectionCard>
@@ -381,7 +397,7 @@ function peopleCards({ event, listed, edits }: PageShown): Halves {
   };
 }
 
-function aboutCards({ event, edits, flows }: PageShown): Halves {
+function aboutCards({ event, edits, flows }: PageShown, ways: Ways): Halves {
   const time = event.ends == null ? event.starts : `${event.starts} to ${event.ends}`;
 
   return {
@@ -406,7 +422,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
             glyph="calendar"
             label="Dates"
             value={`${event.dateShort} · ${time}`}
-            onPress={go(flows.allDates)}
+            onPress={ways.allDates ?? go(flows.allDates)}
             testID="demo.overviewHome.about.dates"
           />
           {event.replyBy != null && (
@@ -416,6 +432,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
               label="Reply by"
               value={event.replyBy}
               to="about-reply-by"
+              ways={ways}
               testID="demo.overviewHome.about.replyBy"
             />
           )}
@@ -426,6 +443,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
               label="Venue"
               value={event.venue}
               to="about-venue"
+              ways={ways}
               testID="demo.overviewHome.about.venue"
             />
           )}
@@ -441,6 +459,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
           label="Name"
           value={event.name}
           to="about-name"
+          ways={ways}
           testID="demo.overviewHome.about.name"
         />
         <Detail
@@ -449,6 +468,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
           label="Cover"
           value="Default cover"
           to="about-cover"
+          ways={ways}
           testID="demo.overviewHome.about.cover"
         />
         <Detail
@@ -457,6 +477,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
           label="Type"
           value={event.type}
           to="about-type"
+          ways={ways}
           testID="demo.overviewHome.about.type"
         />
         {event.currency != null && (
@@ -466,6 +487,7 @@ function aboutCards({ event, edits, flows }: PageShown): Halves {
             label="Currency"
             value={event.currency}
             to="about-currency"
+            ways={ways}
             testID="demo.overviewHome.about.currency"
           />
         )}

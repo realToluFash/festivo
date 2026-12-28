@@ -10,6 +10,7 @@ import {
   introOf,
   noticeOf,
   peopleLine,
+  placeOf,
   removeWords,
   speechIn,
   story,
@@ -179,5 +180,20 @@ describe('the words of the review', () => {
       `Les 250 premières sur 312 sont affichées. Reste à choisir${NB}: 62.`,
       'São apresentadas as primeiras 250 de 312. Por escolher: 62.',
     ]);
+  });
+});
+
+describe('whose a field is, in one column (AG-01)', () => {
+  it('follows its label on one line, and starts its spoken name', () => {
+    const places = LANGUAGES.map((at) => placeOf(speechIn(at).t, ' Hannah Weber ', 3, 6));
+
+    expect(places.map(({ shown }) => shown)).toEqual(
+      ['3 of 6', '3 de 6', '3 sur 6', '3 de 6'].map((at) => `${NB}· ${at.replaceAll(' ', NB)}`),
+    );
+    expect(places[0]?.said('Mobile number')).toBe('Mobile number, 3 of 6, Hannah Weber');
+  });
+
+  it('leaves out a name that is blank', () => {
+    expect(placeOf(speechIn('en').t, ' ', 6, 6).said('Full name')).toBe('Full name, 6 of 6');
   });
 });

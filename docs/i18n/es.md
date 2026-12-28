@@ -50,6 +50,14 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Sentar a partir de una lista** (sc-214825). El aviso de conflicto y su título
+  usan «El plano de mesas ha cambiado desde que se revisó la lista.». El detalle
+  confirma «No se ha sentado a nadie.». El límite al guardar incluye a los
+  acompañantes. El lector tiene su propio límite de nombres pegados.
+  En la revisión se omiten líneas y se sienta a invitados. «No viene» conserva
+  el texto de la respuesta. Si no se puede confirmar el guardado, el aviso
+  indica que las elecciones siguen ahí y que reintentar no duplicará asientos.
+
 - **Recuperación en la hoja de cocina** (sc-209123). Use «Volver a comprobar»
   para consultar el estado de la copia. La confirmación «Esta copia no se ha
   guardado» se comparte con la API y se mantiene si se entregó otra copia a cocina.

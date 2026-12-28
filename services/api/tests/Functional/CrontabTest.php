@@ -120,6 +120,18 @@ final class CrontabTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function seatingListKeysExpireEveryHour(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:seating-lists:expire'));
+        self::assertContains(
+            '50 * * * * php /app/bin/console app:seating-lists:expire --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
     public function unansweredRecoveriesExpireEveryFiveMinutes(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));

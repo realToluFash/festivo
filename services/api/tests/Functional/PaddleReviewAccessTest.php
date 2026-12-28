@@ -11,6 +11,7 @@ use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -42,6 +43,15 @@ final class PaddleReviewAccessTest extends ApiTestCase
         self::assertSame(15, $checked);
         self::assertSame([], $refused);
         self::assertTrue($this->refuses($gate, 'guest_links_page', true));
+    }
+
+    #[Test]
+    #[TestWith(['front_page_card'])]
+    #[TestWith(['pricing_card'])]
+    public function previewKeepsThePublicPagesLinkCardsOpen(string $route): void
+    {
+        self::assertNotNull(self::service(RouterInterface::class)->getRouteCollection()->get($route));
+        self::assertFalse($this->refuses($this->gate(preview: true, checkout: false), $route, true));
     }
 
     #[Test]

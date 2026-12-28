@@ -23,6 +23,7 @@ interface Drawn {
   style?: unknown;
   accessibilityElementsHidden?: boolean;
   pointerEvents?: string;
+  collapsable?: boolean;
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
@@ -41,6 +42,7 @@ vi.mock('react-native', () => {
     style,
     accessibilityElementsHidden,
     pointerEvents,
+    collapsable,
     onLayout,
   }: Drawn) =>
     createElement(
@@ -49,6 +51,7 @@ vi.mock('react-native', () => {
         'data-testid': testID,
         'aria-hidden': accessibilityElementsHidden,
         'data-pointer': pointerEvents,
+        'data-collapsable': collapsable,
         ref: (node: Element | null) => {
           if (node == null) return;
           styles.set(node, style);
@@ -412,6 +415,13 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
       }
     },
   );
+
+  it('holds a group’s rows inside its own view, so Tab reaches Show all after them (sc-213938)', async () => {
+    await open();
+    await act(async () => answer.arrives([{ ...guest, reply: 'coming' }]));
+
+    expect(at('guests.group.coming').getAttribute('data-collapsable')).toBe('false');
+  });
 
   it('leaves Export and the + out of the keyboard’s order while they are held (sc-213938)', async () => {
     const stops = () =>

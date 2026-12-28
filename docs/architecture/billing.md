@@ -282,6 +282,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
   Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
   plans catalogue; a version without it reads as published.
+- The catalogue's features that are not built yet (`branding`, `api`) are left out of Pricing and
+  Compare plans, and of the lines that say what a move changes: `NOT_BUILT` in the web's
+  `planFeatures.ts`. The story that ships one takes it off that list (sc-215001).
 - The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
 
 ## Built, sc-3940: tax, currency and invoices by country

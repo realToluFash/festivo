@@ -7,6 +7,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -14,38 +15,38 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
+import { useLayerScroll } from '../layerHooks.ts';
 import {
   Chevron,
   BarWords,
   Hairline,
   JewelDisc,
-  Mark,
   PillWords,
   Words,
-  useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useFoot } from './WriteFrame.tsx';
+import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
+import { type Flow, type Message, doneMessages, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import { EVENT, MISSED_INVITATION } from './writeSample.ts';
+import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
-import { AUTOMATIC } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
-const CHOSEN = '#F7F5FE';
+/** In English alone until the linguist has worded it (sc-202234). */
+const NOTHING_YET = 'Something to tell your guests?';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
 
 /** Words that wrap as one, until larger text needs every place to break. */
-function useUnbroken(): (words: string) => string {
+export function useUnbroken(): (words: string) => string {
   const stacked = useStacked();
 
   return (words) => (stacked ? words : words.replaceAll(' ', '\u00a0'));
@@ -91,7 +92,6 @@ export interface ListActs {
   onDraft: (id: string) => void;
   onMessage: (id: string) => void;
   onWaiting: () => void;
-  onAutomatic: () => void;
   onElse: (what: string) => void;
   onMakeLive: () => void;
 }
@@ -105,6 +105,8 @@ export function MessagesList({
   longer,
   selected,
   acts,
+  automatic,
+  inbox,
   titleRef,
   newRef,
 }: {
@@ -118,6 +120,10 @@ export function MessagesList({
   /** The row whose page is open beside the list on an iPad. */
   selected: string | null;
   acts: ListActs;
+  /** The way in to Automatic messages; null for an event it has no dates or counts of. */
+  automatic: ReactNode;
+  /** The conversations of a later day, in place of this day's. */
+  inbox?: ReactNode;
   titleRef: Ref<TextHandle>;
   newRef: Ref<ViewInstance>;
 }) {
@@ -132,13 +138,19 @@ export function MessagesList({
   const scroll = useRef<ScrollViewInstance>(null);
   const placed = useRef(!scrolled);
   const [pinned, setPinned] = useState(scrolled);
+  const body = useLayerScroll(scroll, {
+    onTouched: () => {
+      placed.current = true;
+    },
+    onScrolled: (y) => setPinned(y > PINS_AT),
+  });
   const side = phone ? tokens.spaceXxl : 16;
   const live = stage === 'planning';
   const begun = conversations || flow.messages.length > 0;
   const waiting = heldNotices(flow);
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
-  const sent = flow.messages.filter((one) => one.state === 'sent');
+  const sent = doneMessages(flow);
   const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
@@ -205,13 +217,12 @@ export function MessagesList({
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        onScroll={(event) => setPinned(event.nativeEvent.contentOffset.y > PINS_AT)}
         onContentSizeChange={() => {
+          body.laidOut();
           if (!placed.current) scroll.current?.scrollTo({ y: SCROLLED_TO, animated: false });
         }}
-        onTouchStart={() => {
-          placed.current = true;
-        }}
+        onLayout={body.laidOut}
+        {...body.handlers}
         testID="demo.write.list"
       >
         <Words size={15} line={1.35} weight="semibold" figures accessible>
@@ -222,11 +233,8 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        <AutomaticCard
-          live={live}
-          open={!phone && selected === 'automatic'}
-          onPress={acts.onAutomatic}
-        />
+        {automatic}
+        {inbox}
         {flow.drafts.map((draft) => {
           const title = titleOr(t, draft.written.title);
           const line = draftLine(
@@ -268,7 +276,7 @@ export function MessagesList({
             />
           </View>
         )}
-        {live && begun && (
+        {inbox == null && live && begun && (
           <>
             {conversations && (
               <Section word={t('eventMessages.needsYou')} count="2">
@@ -380,7 +388,7 @@ export function waitingLine(t: Say, waiting: ReturnType<typeof heldNotices>): st
     : t('eventMessages.held.lineBoth', { sms, whatsapp });
 }
 
-function Listed({ at, children }: { at: number; children: ReactNode }) {
+export function Listed({ at, children }: { at: number; children: ReactNode }) {
   return (
     <View>
       {at > 0 && <Hairline inset={INSET} />}
@@ -414,7 +422,7 @@ function MessageRow({
       ? new Intl.DateTimeFormat(locale, {
           day: 'numeric',
           month: 'short',
-          timeZone: EVENT.zone,
+          timeZone: speech.event.zone,
         }).format(new Date(message.goesAt ?? ''))
       : state === 'sent' && message.sentAt != null
         ? laterTime(speech, message.sentAt)
@@ -434,7 +442,15 @@ function MessageRow({
   );
 }
 
-function Section({ word, count, children }: { word: string; count?: string; children: ReactNode }) {
+export function Section({
+  word,
+  count,
+  children,
+}: {
+  word: string;
+  count?: string;
+  children: ReactNode;
+}) {
   return (
     <View style={styles.sectionAt}>
       <SectionWord count={count}>{word}</SectionWord>
@@ -447,11 +463,13 @@ function Alone({ chosen, children }: { chosen: boolean; children: ReactNode }) {
   return <Card style={[styles.aloneAt, styles.clipped, chosen && styles.chosen]}>{children}</Card>;
 }
 
-export function Disc({ glyph, size = 40 }: { glyph: 'edit' | 'coin' | 'group'; size?: number }) {
+type DiscGlyph = 'edit' | 'coin' | 'group' | 'clock';
+
+export function Disc({ glyph, size = 40 }: { glyph: DiscGlyph; size?: number }) {
   return (
     <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}>
-      {glyph === 'group' ? (
-        <MessageGlyph name="group" size={size / 2} ink={tokens.colorAccent} weight={2} />
+      {glyph === 'group' || glyph === 'clock' ? (
+        <MessageGlyph name={glyph} size={size / 2} ink={tokens.colorAccent} weight={2} />
       ) : (
         <KitMark name={glyph} size={size / 2} ink={tokens.colorAccent} weight={2} />
       )}
@@ -459,7 +477,7 @@ export function Disc({ glyph, size = 40 }: { glyph: 'edit' | 'coin' | 'group'; s
   );
 }
 
-function Row({
+export function Row({
   unknown = false,
   disc,
   title,
@@ -475,7 +493,7 @@ function Row({
 }: {
   /** A sender no guest was found for. */
   unknown?: boolean;
-  disc?: 'edit' | 'coin' | 'group';
+  disc?: DiscGlyph;
   title: string;
   bold?: boolean;
   when?: string | undefined;
@@ -564,92 +582,6 @@ function Row({
   );
 }
 
-function AutomaticCard({
-  live,
-  open,
-  onPress,
-}: {
-  live: boolean;
-  open: boolean;
-  onPress: () => void;
-}) {
-  const { t } = useSpeech();
-  const stacked = useStacked();
-  const side = useMarkSize(28);
-  const mark = useMarkSize(17);
-  const heading = t('eventMessages.automatic.heading');
-  const on = t('eventMessages.automatic.on');
-  const named = (
-    <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
-      {heading}
-    </Words>
-  );
-  const rows = [
-    { word: t('eventMessages.automatic.reminders'), next: AUTOMATIC.nextReminder },
-    { word: t('eventMessages.automatic.before'), next: AUTOMATIC.nextBefore },
-  ];
-  const said = live
-    ? rows.map((row) => `${row.word}. ${row.next}. ${on}`).join('. ')
-    : `${rows.map((row) => row.word).join('. ')}. ${AUTOMATIC.whenLive}`;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.outlined,
-        styles.automatic,
-        open && styles.open,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`${heading}. ${said}`}
-      accessibilityState={{ selected: open }}
-      testID="demo.write.automatic"
-    >
-      <View style={styles.automaticHead}>
-        <View style={[styles.tile, { width: side, height: side }]}>
-          <MessageGlyph name="clock" size={mark} ink={tokens.colorAccent} weight={2.1} />
-        </View>
-        {stacked ? <View style={styles.grow} /> : named}
-        <Chevron />
-      </View>
-      {stacked && named}
-      {rows.map((row, at) => (
-        <View key={row.word}>
-          {at > 0 && <Hairline />}
-          <View
-            style={[
-              styles.automaticRow,
-              !live && styles.automaticShort,
-              stacked && styles.automaticStacked,
-            ]}
-          >
-            <View style={!stacked && styles.grow}>
-              <Words size={17} line={1.3} weight="medium">
-                {row.word}
-              </Words>
-              {live && (
-                <Words size={13} line={1.4} ink={INK2} figures>
-                  {row.next}
-                </Words>
-              )}
-            </View>
-            {live && <OnMark word={on} />}
-          </View>
-        </View>
-      ))}
-      {!live && (
-        <View style={styles.whenLive}>
-          <Mark name="info" size={mark} ink={INK2} weight={2} />
-          <Words size={13} line={1.4} ink={INK2} style={styles.shrink}>
-            {AUTOMATIC.whenLive}
-          </Words>
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 export function OnMark({ word }: { word: string }) {
   return (
     <View style={styles.on}>
@@ -660,6 +592,9 @@ export function OnMark({ word }: { word: string }) {
     </View>
   );
 }
+
+/** The room a phone needs for the picture at its full size with the button clear of the tabs. */
+const ALL_IN_SIGHT = 690;
 
 export function StartCard({
   live,
@@ -679,11 +614,14 @@ export function StartCard({
   const { t } = useSpeech();
   const phone = useShellLayout() === 'phone';
   const stacked = useStacked();
+  const { height } = useWholeWindow();
+  const { top, bottom } = useSafeAreaInsets();
+  const low = phone && height - top - bottom < ALL_IN_SIGHT;
 
   return (
-    <Card style={styles.start} testID="demo.write.start">
-      <View style={styles.picture}>
-        <BubblesPicture size={phone ? 150 : 178} />
+    <Card style={[styles.start, low && styles.startLow]} testID="demo.write.start">
+      <View style={[styles.picture, low && styles.pictureLow]}>
+        <BubblesPicture size={low ? 76 : phone ? 150 : 178} />
       </View>
       <Words
         size={20}
@@ -694,7 +632,7 @@ export function StartCard({
         accessibilityRole="header"
         style={styles.centredWords}
       >
-        {live ? AUTOMATIC.nothingYet : story(t, 'makeLive')}
+        {live ? NOTHING_YET : story(t, 'makeLive')}
       </Words>
       {live && (
         <Words
@@ -708,7 +646,7 @@ export function StartCard({
         </Words>
       )}
       {sends && (
-        <View style={styles.startButton}>
+        <View style={[styles.startButton, low && styles.startButtonLow]}>
           <WideButton
             label={live ? button : t('eventLive.makeLive')}
             kind="main"
@@ -778,41 +716,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.raised,
   },
-  open: { borderColor: tokens.colorAccent, backgroundColor: CHOSEN },
-  automatic: { marginTop: 12, paddingHorizontal: 15, paddingTop: 11, paddingBottom: 3 },
-  automaticHead: {
-    minHeight: 28,
-    marginBottom: 3,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  automaticRow: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 7,
-  },
-  automaticShort: { minHeight: 48 },
-  automaticStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
-  tile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  whenLive: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
+  open: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorRowSelected },
   on: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   waitingAt: { marginTop: 8 },
   aloneAt: { marginTop: 8, marginBottom: 8 },
-  chosen: { backgroundColor: CHOSEN },
+  chosen: { backgroundColor: tokens.colorRowSelected },
   sectionAt: { marginTop: 15, gap: 11 },
   disc: {
     flexShrink: 0,
@@ -830,7 +738,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   rowStacked: { alignItems: 'flex-start' },
-  rowChosen: { backgroundColor: CHOSEN },
+  rowChosen: { backgroundColor: tokens.colorRowSelected },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   edge: {
     position: 'absolute',
@@ -851,11 +759,14 @@ const styles = StyleSheet.create({
   pillUnder: { alignSelf: 'flex-start', marginTop: 4 },
   startAt: { marginTop: 14 },
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
+  startLow: { marginTop: -6, paddingTop: 8 },
   picture: { marginBottom: 16 },
+  pictureLow: { marginBottom: 8 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },
   startButton: { alignSelf: 'stretch', marginTop: 18 },
+  startButtonLow: { marginTop: 12 },
   ghostWords: { marginTop: 22, marginBottom: 12, paddingHorizontal: 4 },
   ghost: {
     minHeight: 56,

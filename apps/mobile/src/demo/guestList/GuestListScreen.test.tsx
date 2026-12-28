@@ -1,19 +1,40 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import {
+  begun,
+  eventOf,
+  keepVisit,
+  listGuests,
+  listedIn,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import type { GuestPage } from '../guestPage/GuestPage.tsx';
+import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
+import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
-import { GuestListScreen } from './GuestListScreen.tsx';
-import type { Layout, StateKey } from './guestListRules.ts';
+import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
+import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
+import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
+import { GuestListRoute } from './Route.tsx';
+import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
+import { LONG_LIST, longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
   layout: 'phone' as Layout,
   frame: null as FrameProps | null,
   list: null as ListProps | null,
+  saw: null as ((list: ListProps) => void) | null,
+  href: null as string | null,
+  page: null as ComponentProps<typeof GuestPage> | null,
+  record: null as ComponentProps<typeof RecordSheet> | null,
+  fontScale: 1,
+  beside: 0,
 }));
 
 vi.mock('react-native', () => ({
@@ -21,8 +42,14 @@ vi.mock('react-native', () => ({
   Keyboard: { dismiss: () => undefined },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
+vi.mock('expo-router', () => ({
+  router: { push: (href: string) => (drawn.href = href) },
+  useFocusEffect: () => undefined,
+  useNavigation: () => ({}),
+}));
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -53,6 +80,40 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
 
   return { Grown: createContext(1) };
 });
+vi.mock('../../components/GuestInvitation.tsx', () => ({ MarkInvited: () => null }));
+vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { TitleCap: createContext(1) };
+});
+vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../guestPage/GuestPage.tsx', () => ({
+  GuestPage: (props: ComponentProps<typeof GuestPage>) => {
+    drawn.page = props;
+
+    return null;
+  },
+}));
+vi.mock('../guestPage/GuestPageMenu.tsx', () => ({
+  BarDots: () => null,
+  GuestMenu: () => null,
+}));
+vi.mock('../guestPage/GuestPageRecord.tsx', () => ({
+  AgreeSheet: () => null,
+  RecordSheet: (props: ComponentProps<typeof RecordSheet>) => {
+    drawn.record = props;
+
+    return null;
+  },
+}));
+vi.mock('../guestPage/GuestPageSheets.tsx', () => ({
+  ReplaceAsk: () => null,
+  StandInSheet: () => null,
+  TellSheet: () => null,
+}));
 vi.mock('./GuestListFrame.tsx', () => ({
   phoneFoot: () => 0,
   sideOf: () => 0,
@@ -62,11 +123,13 @@ vi.mock('./GuestListFrame.tsx', () => ({
     return props.children;
   },
 }));
-vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null, MessageStandIn: () => null }));
+vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('./GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('./GuestListPhone.tsx', () => ({
-  PhoneList: ({ props }: { props: ListProps }) => {
+  PhoneList: ({ props, beside }: { props: ListProps; beside: boolean }) => {
     drawn.list = props;
+    if (beside) drawn.beside += 1;
+    drawn.saw?.(props);
 
     return null;
   },
@@ -74,6 +137,7 @@ vi.mock('./GuestListPhone.tsx', () => ({
 vi.mock('./GuestListTable.tsx', () => ({
   GuestTable: ({ props }: { props: ListProps }) => {
     drawn.list = props;
+    drawn.saw?.(props);
 
     return null;
   },
@@ -97,7 +161,22 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout) => {
   drawn.layout = layout;
-  act(() => root.render(<GuestListScreen state={state} />));
+  act(() => root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />));
+};
+const link = (event: string, filter: Choice | null = null) => {
+  act(() =>
+    root.render(
+      <GuestListRoute
+        key={`${event}.${filter}`}
+        state="top"
+        event={event}
+        filter={filter}
+        language="en"
+      />,
+    ),
+  );
+
+  return seen();
 };
 const press = (testID: string) =>
   act(() => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`)?.click());
@@ -132,7 +211,7 @@ describe('Make live on the guest list (sc-190518)', () => {
       hosts: before.frame.shown.hosts,
       startsAt: before.frame.shown.startsAt,
     });
-    expect(after.frame.shown).toEqual(shownSample(TOLD.planningUnsent));
+    expect(after.frame.shown).toEqual(shownSample(wentLive(longListAt('draft', 'manager').told)));
     expect([after.list.stage, after.list.totals]).toEqual(['planning', before.list.totals]);
     expect(after.list.view).toBe(before.list.view);
     expect(after.list.counts).toMatchObject({ invited: 0, notYetInvited: 1000 });
@@ -147,6 +226,250 @@ describe('Make live on the guest list (sc-190518)', () => {
 
     expect(after.frame.shown).toBe(before.frame.shown);
     expect([after.list.stage, after.list.totals]).toEqual(['draft', before.list.totals]);
+  });
+});
+
+describe('an event’s own list, opened and gone back to (sc-190518)', () => {
+  const WEDDING = eventOf('day');
+  const GALA = eventOf('dayLarge');
+  const stands = ({ frame, list }: ReturnType<typeof seen>) => ({
+    event: frame.shown.id,
+    choice: list.view.choice,
+    typed: list.view.typed,
+    top: list.startAt == null ? null : list.view.rows[list.startAt]?.guest.id,
+    folds: [...list.pressed],
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'keeps each event’s filter, search, folds and place, with the other opened between, %s',
+    (layout) => {
+      drawn.layout = layout;
+      keepVisit(begun('day'));
+      const list = () => seen().list;
+      link(WEDDING, 'noReply');
+      expect(stands(seen())).toMatchObject({ event: WEDDING, choice: 'noReply', top: null });
+      expect(list().view.rows).toHaveLength(14);
+      act(() => list().onTyped('a'));
+      const row = list().view.rows[4];
+      if (row == null) throw new Error('there are too few guests');
+      act(() => list().onFold(row, true));
+      act(() => list().onPlace(row.guest.id));
+      link(GALA);
+      expect(stands(seen())).toEqual({
+        event: GALA,
+        choice: 'all',
+        typed: '',
+        top: null,
+        folds: [],
+      });
+      act(() => list().onTyped('o'));
+      const back = {
+        event: WEDDING,
+        choice: 'noReply',
+        typed: 'a',
+        top: row.guest.id,
+        folds: [[row.guest.id, true]],
+      };
+      expect(stands(link(WEDDING))).toEqual(back);
+      expect(stands(link(GALA)).typed).toBe('o');
+      expect(stands(link(WEDDING, 'coming'))).toEqual({
+        ...back,
+        choice: 'coming',
+        typed: '',
+        top: null,
+        folds: [],
+      });
+    },
+  );
+
+  it('forgets the place once the list is narrowed again, as it then stands at its top', () => {
+    drawn.layout = 'phone';
+    keepVisit(begun('day'));
+    const { list } = link(WEDDING);
+    act(() => list.onPlace(list.view.rows[60]?.guest.id ?? null));
+    act(() => seen().list.onChoice('coming'));
+    link(GALA);
+
+    expect(stands(link(WEDDING))).toMatchObject({ choice: 'coming', top: null });
+  });
+
+  it('draws nothing of another event’s list on the way in', () => {
+    keepVisit(begun('day'));
+    link(GALA);
+    const first: string[] = [];
+    drawn.saw = ({ view }) => {
+      for (const one of view.rows) first.push(one.guest.id);
+    };
+    link(WEDDING);
+    drawn.saw = null;
+
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.every((id) => id.startsWith(`${WEDDING}.`))).toBe(true);
+  });
+});
+
+describe('a guest’s page, opened from the list (sc-190519)', () => {
+  const WEDDING = eventOf('planning');
+  const page = () => {
+    if (drawn.page == null) throw new Error('no page is drawn');
+
+    return drawn.page;
+  };
+  const told = () => {
+    const seen = visitNow().events[WEDDING];
+    if (seen == null) throw new Error('the wedding is not in the visit');
+
+    return seen.told;
+  };
+  const opens = (which: (guest: Guest) => boolean) => {
+    const row = seen().list.view.rows.find(({ guest }) => which(guest));
+    if (row == null) throw new Error('nobody on the list is like that');
+    act(() => seen().list.onOpen(row.guest, null));
+
+    return row.guest;
+  };
+  const figures = () => {
+    const { list } = seen();
+    const { guests, unseated } = told();
+
+    return {
+      list: [list.counts.coming, list.counts.noReply],
+      overview: [guests.coming, guests.noReply, unseated],
+      events: listGuests(listedIn(visitNow()))[WEDDING],
+    };
+  };
+
+  beforeEach(() => {
+    drawn.page = null;
+    drawn.record = null;
+    drawn.fontScale = 1;
+  });
+
+  it('has the whole page on an iPad on its side from the second accessibility size, a companion’s row too, and stays open as the text size crosses it', () => {
+    keepVisit(begun('planning'));
+    const sized = (fontScale: number) => {
+      drawn.fontScale = fontScale;
+      drawn.beside = 0;
+      draw('top', 'landscape');
+
+      return [drawn.page?.open.alone, drawn.beside > 0];
+    };
+    expect(sized(2.14)).toEqual([undefined, false]);
+    const row = seen().list.view.rows.find(({ guest }) => guest.companions.length > 0);
+    const companion = row?.guest.companions[0];
+    if (row == null || companion == null) throw new Error('nobody on the list brings a companion');
+    act(() => seen().list.onOpen(row.guest, companion));
+
+    expect([page().open.companion, page().open.pane]).toEqual([companion.id, true]);
+    expect(sized(2.14)).toEqual([true, false]);
+    expect(sized(1.79)).toEqual([false, true]);
+    expect(sized(2.35)).toEqual([true, false]);
+    expect(page().open.guest.id).toBe(row.guest.id);
+
+    act(() => page().open.onClose());
+    expect(seen().list.returned).toEqual({ guest: row.guest.id });
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'records a reply there, and the list, the Overview and Events all count it, %s',
+    (layout) => {
+      drawn.layout = layout;
+      keepVisit(begun('planning'));
+      link(WEDDING, 'noReply');
+      const guest = opens((one) => stateOf(one) === 'noReply' && one.companions.length === 0);
+      const before = figures();
+      expect(page().guest).toMatchObject({ id: guest.id, fullName: guest.name, repliedAt: null });
+      act(() => page().onAction('record', null));
+      expect(drawn.record?.open).toBe(true);
+      act(() =>
+        drawn.record?.onSave({
+          answer: 'coming',
+          how: 'phone',
+          companions: new Set(),
+          holder: true,
+        }),
+      );
+      expect(figures()).toEqual(before);
+      act(() => vi.runAllTimers());
+
+      const [coming = 0, noReply = 0] = before.list;
+      expect(figures()).toEqual({
+        list: [coming + 1, noReply - 1],
+        overview: [
+          (before.overview[0] ?? 0) + 1,
+          (before.overview[1] ?? 0) - 1,
+          (before.overview[2] ?? 0) + 1,
+        ],
+        events: {
+          ...before.events,
+          coming: (before.events?.coming ?? 0) + 1,
+          replied: (before.events?.replied ?? 0) + 1,
+        },
+      });
+      expect(page().guest).toMatchObject({ reply: 'coming', replyRecorded: { how: 'phone' } });
+      link(WEDDING, 'coming');
+      opens((one) => one.id === guest.id);
+      expect(page().guest).toMatchObject({ reply: 'coming', replyRecorded: { how: 'phone' } });
+    },
+  );
+
+  it('keeps needs and access requests from a member who only views, and refuses them every change', () => {
+    const sections = () => {
+      const { guest, stands } = page();
+
+      return sectionsOf(guest, stands, { conversation: false });
+    };
+    keepVisit(begun('canView'));
+    link(WEDDING);
+    opens((one) => stateOf(one) === 'coming');
+    expect(sections()).not.toContain('needs');
+    expect(menuOf(page().guest, page().stands)).toEqual([]);
+
+    keepVisit(begun('planning'));
+    link(WEDDING, 'coming');
+    opens((one) => one.needs.length + one.allergies.length > 0);
+    expect(sections()).toContain('needs');
+    const needs = page().guest.needs ?? { allergies: [], diet: [], access: [] };
+    expect(needs.allergies.length + needs.diet.length + needs.access.length).toBeGreaterThan(0);
+  });
+
+  it('changes nothing while offline, and takes the change once Try again has read', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING, 'noReply');
+    const { frame } = seen();
+    expect(frame.offlineAsOf).toBe(told().offlineAsOf);
+    expect(frame.offlineAsOf).not.toBeNull();
+    const guest = opens(() => true);
+    act(() => page().onAction('reopenFirst', null));
+    act(() => vi.runAllTimers());
+    expect(page().guest.repliesReopened ?? null).toBeNull();
+    expect(page().visit.said).toBe('notReopened');
+
+    act(() => frame.onRetry());
+    act(() => vi.runAllTimers());
+    expect([seen().frame.offlineAsOf, told().offlineAsOf]).toEqual([null, null]);
+    act(() => page().onAction('reopenFirst', null));
+    act(() => vi.runAllTimers());
+    expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('opens on the long list too, with a page of its own for each guest', () => {
+    draw('top', 'phone');
+    opens((one) => one.name === 'Dr Emeka Nwosu');
+
+    expect(page().guest).toMatchObject({ greetAs: 'Dr Nwosu', email: 'emeka.nwosu@example.com' });
+  });
+
+  it('sends a reminder in the event’s own message box: to everybody owed, or to the guest it is sent from', () => {
+    drawn.layout = 'phone';
+    keepVisit(begun('planning'));
+    link(WEDDING);
+    act(() => seen().list.onReminder({ current: null }));
+    expect(drawn.href).toBe(`/demo/write-to-guests?event=${WEDDING}&to=noReply&words=en`);
+
+    const guest = opens((one) => one.reply === 'noReply');
+    act(() => page().onAction('remind', null));
+    expect(drawn.href).toBe(`/demo/write-to-guests?event=${WEDDING}&to=${guest.id}&words=en`);
   });
 });
 
@@ -201,5 +524,53 @@ describe('Try again on what changed (sc-190518)', () => {
     answers();
 
     expect([look(seen().list).choice, seen().list.onChangedAgain]).toEqual(['coming', null]);
+  });
+});
+
+describe('a reminder prepared offline (sc-190522)', () => {
+  const sent = (asked: string) => {
+    const written = reduce(flowIn(visitNow(), LONG_LIST.id, asked), {
+      do: 'write',
+      part: { wire: 'Please reply' },
+    });
+    const pressed = (one: Act) => {
+      const { refused, messages, written: left } = reduce(written, one);
+
+      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+    };
+
+    return [
+      pressed({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }),
+      pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
+    ];
+  };
+  const REFUSED = { refused: true, states: [], words: 'Please reply' };
+  const NOT_SENT = [REFUSED, REFUSED];
+  const SENT = [
+    { refused: false, states: ['counting'], words: '' },
+    { refused: false, states: ['scheduled'], words: '' },
+  ];
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'is neither sent nor scheduled from the list’s own offline link until Try again is answered, %s',
+    (layout) => {
+      draw('offline', layout);
+      expect(sent(NOT_REPLIED)).toEqual(NOT_SENT);
+
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+      expect(seen().frame.offlineAsOf).toBeNull();
+      expect(sent(NOT_REPLIED)).toEqual(SENT);
+    },
+  );
+
+  it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
+    drawn.layout = 'phone';
+    const guest = () => visitNow().lists[LONG_LIST.id]?.[0]?.id ?? '';
+    act(() => root.render(<GuestPageScreen key="offline" state="offline" language="en" />));
+    expect(sent(guest())).toEqual(NOT_SENT);
+
+    act(() => root.render(<GuestPageScreen key="noReply" state="no-reply" language="en" />));
+    expect(sent(guest())).toEqual(SENT);
   });
 });

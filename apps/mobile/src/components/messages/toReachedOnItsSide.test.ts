@@ -109,7 +109,9 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
   it('measures the composer below notices, including when the keyboard comes up', () => {
     expect(composer).toContain('landscape?.onComposerLayout(height, underMessage);');
     expect(composer).toContain('useLayoutEffect(reportComposerLayout, [reportComposerLayout]);');
-    expect(follow).toMatch(/view\.current\.footAt = y;\s+view\.current\.footHeight = height;/u);
+    expect(follow).toMatch(
+      /view\.current\.footAt = y;\s+view\.current\.footHeight = height - footRoom;/u,
+    );
     expect(follow).toContain('view.current.composerHeight = height;');
     expect(follow).toContain(
       'sendBeside || sendOnPage ? subjectTopAt(footAt, footHeight, composerHeight) : footAt',
@@ -118,7 +120,7 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
 
   it('insets the pushed conversation page in landscape with or without the keyboard', () => {
     expect(messages).toMatch(
-      /if \(open\.kind === 'message' && phone\)\s+page = \(\s+<View\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top, paddingBottom: keysUp \? 0 : insets\.bottom \},\s+phoneLandscape && sideInsets\('phone', insets\),\s+\]\}/u,
+      /if \(open\.kind === 'message' && phone\)\s+page = \(\s+<View\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top, paddingBottom: keysUp \|\| footRoom > 0 \? 0 : insets\.bottom \},\s+phoneLandscape && sideInsets\('phone', insets\),\s+\]\}/u,
     );
   });
 });

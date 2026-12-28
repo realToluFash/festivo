@@ -1,6 +1,6 @@
 import type { GuestDetails } from '@soirely/api-client';
 import { shownReply } from '@soirely/domain';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,13 +19,31 @@ import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { sideOf } from '../guestList/GuestListFrame.tsx';
 import { GuestListPage, type Within } from '../guestList/GuestListScreen.tsx';
-import { asDraft, startOf } from '../guestList/guestListRules.ts';
+import {
+  type Choice,
+  type Guest,
+  type Start,
+  asDraft,
+  startOf,
+} from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
+import { longListAt } from '../guestList/longList.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
+import { VIEWER_LOOKING, retried } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type Seen,
+  guestsIn,
+  keepVisit,
+  kept,
+  startVisit,
+  useVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { useEventWays, useOpensOver } from '../overviewStages/useEventWays.ts';
+import { writeHref } from '../writeToGuests/writeForEvent.ts';
 import { type Act, GuestPage, type Visit } from './GuestPage.tsx';
 import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
 import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
@@ -40,102 +58,148 @@ import {
   relinked,
   reopened,
 } from './guestPageRules.ts';
-import {
-  AFTER_CLOSE,
-  EVENT_NAME,
-  HOST,
-  LISTED,
-  TODAY,
-  detailsOf,
-  listedAs,
-} from './guestPageSample.ts';
-import { MessageSheet, ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
+import { AFTER_CLOSE, HOST, LISTED, TODAY } from './guestPageSample.ts';
+import { ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
 import { SpeechProvider, useSpeech } from './GuestPageSpeech.tsx';
-import { type Over, STARTS, type StateKey, listStartOf, standsOf } from './guestPageStates.ts';
+import {
+  type Over,
+  type PageStart,
+  STARTS,
+  type StateKey,
+  listStartOf,
+  standsOf,
+} from './guestPageStates.ts';
 import { actionWords, story } from './guestPageWords.ts';
+import { changedIn, detailsIn, seatIn, standsIn } from './guestsKept.ts';
 
 /** How long a send takes here to answer, so its waiting can be seen. */
 const ANSWERS_MS = 900;
 
 export function GuestPageScreen({ state, language }: { state: StateKey; language: Language }) {
-  const page = (
-    <SpeechProvider language={language}>
-      <Guests state={state} />
-    </SpeechProvider>
+  return (
+    <GuestsShell language={language} views={STARTS[state].member === 'viewer'}>
+      <PageState start={STARTS[state]} />
+    </GuestsShell>
   );
+}
 
-  return STARTS[state].member === 'viewer' ? (
+export function GuestsShell({
+  language,
+  views,
+  children,
+}: {
+  language: Language;
+  views: boolean;
+  children: ReactNode;
+}) {
+  const page = <SpeechProvider language={language}>{children}</SpeechProvider>;
+
+  return views ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
   );
 }
 
+function PageState({ start }: { start: PageStart }) {
+  const { layout } = useShell();
+  const [opened] = useState(() => {
+    const listed = start.phase === 'draft' ? asDraft(LISTED) : LISTED;
+    const first = named(start.guest, listed);
+    if (first == null) throw new Error(`${start.guest} is not on the list`);
+    const gone = start.read === 'gone' ? first : null;
+    const list = listStartOf(start, startOf('top', layout));
+    const long = longListAt(list.stage, list.member, list.offlineAsOf);
+    const seen = startVisit(
+      long,
+      listed.filter((guest) => guest !== gone),
+      (visit) => changedIn(visit, long.told.event.id, first.id, start.told),
+    );
+
+    return { seen, list, page: { start, first, gone } };
+  });
+
+  return <Guests {...opened} filter={null} />;
+}
+
 const OPENS = {
   edit: 'edit',
   markInvited: 'mark',
   record: 'record',
-  remind: 'message',
   replace: 'replace',
   agree: 'agree',
 } as const satisfies Partial<Record<Action, Over>>;
-
-const NO_WAYS = {};
 
 type ListPage = NonNullable<Within['page']>;
 
 const visiting = (guest: string): Visit => ({ guest, read: 'read', over: null, said: null });
 
-function Guests({ state }: { state: StateKey }) {
+/** A list of guests with each one's own page: an event's as the visit has it, or a state of the boards. What is done on a page is kept in the visit, where the list, the Overview and Events all read it. */
+export function Guests({
+  seen,
+  list,
+  filter,
+  ways: added,
+  page = null,
+}: {
+  seen: Seen;
+  list: Start;
+  filter: Choice | null;
+  /** A demo's own ways to add to the list, beside the event's. */
+  ways?: Within['ways'];
+  page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
+}) {
   const { layout, tell } = useShell();
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
+  const areas = useEventWays(seen, language);
+  const ways = useMemo(() => (added == null ? areas : { ...areas, ...added }), [areas, added]);
+  const opensOver = useOpensOver();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [start] = useState(() => STARTS[state]);
-  const [stands] = useState(() => standsOf(start));
-  const draft = start.phase === 'draft';
-  const now = start.closed ? AFTER_CLOSE : TODAY;
-  const [listed] = useState(() => (draft ? asDraft(LISTED) : LISTED));
-  const [first] = useState(() => {
-    const guest = named(start.guest, listed);
-    if (guest == null) throw new Error(`${start.guest} is not on the list`);
-
-    return guest;
-  });
-  const [changed, setChanged] = useState<ReadonlyMap<string, GuestDetails>>(
-    () => new Map([[first.id, start.told(detailsOf(first, draft))]]),
+  const { id: event } = seen.told.event;
+  const all = useVisit();
+  const { told } = all.events[event] ?? seen;
+  const start = page?.start ?? null;
+  const gone = page?.gone ?? null;
+  const stands = useMemo(
+    () => (start == null ? standsIn(told, seen.listOnly) : standsOf(start)),
+    [start, told, seen.listOnly],
   );
+  const now = start == null ? told.now : start.closed ? AFTER_CLOSE : TODAY;
   const [reported, setReported] = useState<ReadonlySet<string>>(
-    () => new Set(start.reported ? [first.id] : []),
+    () => new Set(page?.start.reported ? [page.first.id] : []),
   );
-  const [visit, setVisit] = useState<Visit>(() => ({
-    guest: first.id,
-    read: start.read,
-    over: start.over,
-    said: start.said,
-  }));
+  const [visit, setVisit] = useState<Visit>(() =>
+    page == null
+      ? visiting('')
+      : {
+          guest: page.first.id,
+          read: page.start.read,
+          over: page.start.over,
+          said: page.start.said,
+        },
+  );
   const [sending, setSending] = useState(false);
-  const [offline, setOffline] = useState(start.offlineAsOf != null);
+  const [offline, setOffline] = useState(list.offlineAsOf != null);
+  const onOffline = useCallback(
+    (is: boolean) => {
+      setOffline(is);
+      const left = visitNow().events[event]?.told;
+      if (!is && left?.offlineAsOf != null)
+        keepVisit(kept(visitNow(), event, { told: retried(left) }));
+    },
+    [event],
+  );
   const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
   const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
-  const [startsMenu] = useState(start.over === 'menu');
-  const gone = start.read === 'gone' ? first : null;
-  const guests = useMemo(
-    () =>
-      listed
-        .filter((guest) => guest !== gone)
-        .map((guest) => {
-          const details = changed.get(guest.id);
-
-          return details == null ? guest : listedAs(guest, details);
-        }),
-    [listed, changed, gone],
-  );
+  const [startsMenu] = useState(start?.over === 'menu');
+  const guestAt = (id: string): Guest | null =>
+    guestsIn(all, event)?.find((one) => one.id === id) ?? (gone?.id === id ? gone : null);
   const detailsFor = (id: string): GuestDetails | null => {
-    const guest = listed.find((one) => one.id === id);
+    const guest = guestAt(id);
 
-    return changed.get(id) ?? (guest == null ? null : detailsOf(guest, draft));
+    return guest == null ? null : detailsIn(all, event, guest);
   };
 
   const dots = useRef<ViewInstance>(null);
@@ -170,11 +234,7 @@ function Guests({ state }: { state: StateKey }) {
   const landed = (id: string, part: Partial<Visit>) =>
     setVisit((was) => (was.guest === id ? { ...was, ...part } : was));
   const change = (id: string, to: (guest: GuestDetails) => GuestDetails) =>
-    setChanged((was) => {
-      const guest = was.get(id) ?? detailsFor(id);
-
-      return guest == null ? was : new Map(was).set(id, to(guest));
-    });
+    keepVisit(changedIn(visitNow(), event, id, to));
   const onLeft = useCallback((id: string) => {
     setToast(null);
     setVisit((was) => (was.guest === id ? visiting('') : was));
@@ -194,7 +254,8 @@ function Guests({ state }: { state: StateKey }) {
       if (sending) return;
       put(id, { said: null, over: null });
       setToast(null);
-      if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
+      if (action === 'remind') opensOver(writeHref(event, id, language), name.current);
+      else if (action in OPENS) show(id, OPENS[action as keyof typeof OPENS], from);
       else if (action === 'copy' && offline) later(() => landed(id, { said: 'notCopied' }));
       else if (action === 'copy') {
         const guest = detailsFor(id);
@@ -223,7 +284,7 @@ function Guests({ state }: { state: StateKey }) {
     landed(at, { over: null, ...part });
   };
   const stays = () => setRefused(true);
-  const growth = start.largerText ? largerTextGrowth(fontScale) : 1;
+  const growth = list.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
   useSystemBack(asking, () => {
@@ -240,15 +301,15 @@ function Guests({ state }: { state: StateKey }) {
         />
       );
     const details = detailsFor(open.id);
-    const seen = visitOf(open.id);
-    if (details == null || seen.read !== 'read' || menuOf(details, stands).length === 0)
+    const shown = visitOf(open.id);
+    if (details == null || shown.read !== 'read' || menuOf(details, stands).length === 0)
       return null;
 
     return (
       <BarDots
         opener={dots}
         label={story(t, 'guestActions')}
-        open={seen.over === 'menu'}
+        open={shown.over === 'menu'}
         onPress={() => show(open.id, 'menu', dots.current)}
         testID="demo.guestPage.actions"
       />
@@ -265,10 +326,11 @@ function Guests({ state }: { state: StateKey }) {
           open={open}
           upright={layout === 'portrait'}
           guest={details}
+          seat={seatIn(all, event, open.guest)}
           stands={stands}
           reported={reported.has(id)}
           visit={visitOf(id)}
-          further={start.further && id === first.id}
+          further={start?.further === true && id === page?.first.id}
           refs={{ dots, name }}
           onAction={act(id)}
           onOver={(over, from) => show(id, over, from)}
@@ -286,16 +348,19 @@ function Guests({ state }: { state: StateKey }) {
     <View style={styles.fill}>
       <View style={styles.fill} {...hiddenBehind(asking)}>
         <GuestListPage
-          state="top"
+          seen={seen}
+          filter={filter}
           within={{
-            start: listStartOf(start, startOf('top', layout)),
-            guests,
-            ways: NO_WAYS,
+            start: list,
+            ways,
+            language,
             page: {
               from:
-                start.companion == null ? null : (first.companions[start.companion]?.id ?? null),
+                start?.companion == null
+                  ? null
+                  : (page?.first.companions[start.companion]?.id ?? null),
               gone,
-              onOffline: setOffline,
+              onOffline,
               dots: barDots,
               draw: drawn,
             },
@@ -364,7 +429,7 @@ function Guests({ state }: { state: StateKey }) {
               key={`tell.${at}.${round}`}
               open={showing('tell')}
               name={guest.fullName}
-              event={EVENT_NAME}
+              event={told.event.name}
               email={guest.email != null && guest.optOuts?.email == null}
               whatsApp={guest.whatsAppConsent != null}
               sending={sending}
@@ -381,13 +446,6 @@ function Guests({ state }: { state: StateKey }) {
                   () => landed(at, { over: null, said: 'offline' }),
                 )
               }
-              onClose={close}
-            />
-            <MessageSheet
-              key={`message.${at}.${round}`}
-              open={showing('message')}
-              name={guest.fullName}
-              opener={opener}
               onClose={close}
             />
             <StandInSheet

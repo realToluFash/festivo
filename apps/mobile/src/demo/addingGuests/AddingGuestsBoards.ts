@@ -88,6 +88,14 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Still not confirmed after a retry',
     'The first retry finds the save still running, the second has it confirmed: five are added once (no board)',
   ],
+  'one-to-fix': [
+    'One row left to fix',
+    'At the largest text sizes it ends with the way to the end of the list, and keeps it once it is fixed (board 50)',
+  ],
+  'pasted-to-fix': [
+    'A pasted list with three rows to fix',
+    'At the largest text sizes a fixed row keeps Next while it is open and others wait (no board)',
+  ],
 };
 
 export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({

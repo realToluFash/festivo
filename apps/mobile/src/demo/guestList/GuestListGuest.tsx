@@ -1,23 +1,12 @@
-import { type RefObject, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import { Sheet } from '../../components/Sheet.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { FieldBox } from '../coverEditor/CoverEditorKit.tsx';
 import { Dots, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
-import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord } from './GuestListParts.tsx';
-import {
-  type Capabilities,
-  type Guest,
-  companionName,
-  standingOf,
-  stateOf,
-} from './guestListRules.ts';
-import { STANDING, WORDS, figure } from './guestListWords.ts';
+import { AllergyChip, Avatar, LOOK, ReplyMark, StatusWord, ToGuests } from './GuestListParts.tsx';
+import { type Capabilities, type Guest, standingOf, stateOf } from './guestListRules.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 const SECONDARY = tokens.colorInkSecondary;
 
@@ -27,6 +16,7 @@ export function GuestStandIn({
   marked,
   caps,
   pane,
+  alone,
   side,
   foot,
   onClose,
@@ -35,15 +25,17 @@ export function GuestStandIn({
   guest: Guest;
   marked: string | null;
   caps: Capabilities;
-  /** Beside the list on an iPad on its side, where Close and Actions stand over the page. */
+  /** On an iPad on its side, where Close and Actions stand over the page. */
   pane: boolean;
+  /** With the page's whole width, so Guests stands in place of Close. */
+  alone: boolean;
   side: number;
   foot: number;
   onClose: () => void;
   onElse: (what: string) => void;
 }) {
-  const allergies = caps.readsNeeds ? guest.allergies : [];
-  const held = standingOf(guest) === 'held';
+  const { WORDS, companionName, STANDING, allergyWords } = useListWords();
+  const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
 
   return (
     <ScrollView
@@ -57,18 +49,22 @@ export function GuestStandIn({
       testID="demo.guestList.page"
     >
       {pane && (
-        <View style={styles.paneBar}>
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={WORDS.close}
-            testID="demo.guestList.page.close"
-          >
-            <Words size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-              {WORDS.close}
-            </Words>
-          </Pressable>
+        <View style={[styles.paneBar, alone && styles.paneBarAlone]}>
+          {alone ? (
+            <ToGuests onPress={onClose} />
+          ) : (
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={WORDS.close}
+              testID="demo.guestList.page.close"
+            >
+              <Words size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+                {WORDS.close}
+              </Words>
+            </Pressable>
+          )}
           <Pressable
             onPress={() => onElse(WORDS.actions)}
             style={({ pressed }) => [styles.actions, pressed && styles.pressed]}
@@ -127,7 +123,8 @@ export function GuestStandIn({
           {guest.companions.map((companion, at) => {
             const on = marked === companion.id;
             const name = companionName(guest, companion);
-            const standing = standingOf(guest);
+            const standing = standingOf(guest, companion);
+            const held = standing === 'held';
             const allergic = caps.readsNeeds && companion.allergies.length > 0;
 
             return (
@@ -136,7 +133,7 @@ export function GuestStandIn({
                 <View
                   style={[styles.line, on && styles.marked]}
                   accessible
-                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${companion.allergies.join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
+                  accessibilityLabel={`${name}. ${STANDING[standing]}.${allergic ? ` ${allergyWords(companion.allergies).join(', ')}.` : ''}${held ? ` ${WORDS.heldLine}` : ''}`}
                   accessibilityState={{ selected: on }}
                   testID={`demo.guestList.page.companion.${companion.id}`}
                 >
@@ -147,7 +144,7 @@ export function GuestStandIn({
                     </Words>
                     {allergic && (
                       <View style={styles.lineChips}>
-                        {companion.allergies.map((allergy) => (
+                        {allergyWords(companion.allergies).map((allergy) => (
                           <AllergyChip key={allergy} word={allergy} />
                         ))}
                       </View>
@@ -171,108 +168,13 @@ export function GuestStandIn({
   );
 }
 
-/** A stand-in for New message, as Prepare reminder opens it: the audience chosen, nothing written, and no way to send. */
-export function MessageStandIn({
-  open,
-  count,
-  opener,
-  onClose,
-}: {
-  open: boolean;
-  count: number;
-  opener: RefObject<ViewInstance | null>;
-  onClose: () => void;
-}) {
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
-  const [was, setWas] = useState(open);
-  if (was !== open) {
-    setWas(open);
-    if (open) {
-      setTitle('');
-      setMessage('');
-    }
-  }
-
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      opener={opener as RefObject<ScreenReaderTarget | null>}
-      testID="demo.guestList.message"
-    >
-      <View style={styles.sheet}>
-        <Words size={22} line={1.2} weight="bold" accessible accessibilityRole="header">
-          {WORDS.newMessage}
-        </Words>
-        <View style={styles.field}>
-          <Words size={14} weight="semibold" ink={SECONDARY}>
-            {WORDS.to}
-          </Words>
-          <View
-            style={styles.audience}
-            accessible
-            accessibilityLabel={`${WORDS.hasntReplied}, ${figure(count)}`}
-            accessibilityState={{ selected: true }}
-            testID="demo.guestList.message.audience"
-          >
-            <Glyph name="tick" size={16} ink={tokens.colorAccent} weight={2.6} />
-            <Words size={15} line={1.25} weight="semibold" ink={tokens.colorAccent} figures>
-              {`${WORDS.hasntReplied} · ${figure(count)}`}
-            </Words>
-          </View>
-        </View>
-        <FieldBox>
-          <View style={styles.field}>
-            <Words size={14} weight="semibold" ink={SECONDARY}>
-              {WORDS.messageTitle}
-            </Words>
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              style={styles.input}
-              accessibilityLabel={WORDS.messageTitle}
-              testID="demo.guestList.message.title"
-            />
-          </View>
-        </FieldBox>
-        <FieldBox>
-          <View style={styles.field}>
-            <Words size={14} weight="semibold" ink={SECONDARY}>
-              {WORDS.message}
-            </Words>
-            <TextField
-              value={message}
-              onChangeText={setMessage}
-              multiline
-              style={[styles.input, styles.inputTall]}
-              accessibilityLabel={WORDS.message}
-              testID="demo.guestList.message.body"
-            />
-          </View>
-        </FieldBox>
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => [styles.sheetClose, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={WORDS.close}
-          testID="demo.guestList.message.close"
-        >
-          <Words size={16} line={1.25} weight="semibold">
-            {WORDS.close}
-          </Words>
-        </Pressable>
-      </View>
-    </Sheet>
-  );
-}
-
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   page: { paddingTop: tokens.spaceXxs, gap: tokens.spaceXl },
   pagePane: { paddingTop: tokens.spaceSm },
   paneBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceSm },
+  paneBarAlone: { justifyContent: 'space-between' },
   close: {
     minHeight: 44,
     justifyContent: 'center',
@@ -336,35 +238,4 @@ const styles = StyleSheet.create({
   },
   lineChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 2 },
   marked: { backgroundColor: LOOK.selected, boxShadow: `inset 3px 0 0 ${tokens.colorAccent}` },
-  sheet: { gap: tokens.spaceXl, padding: tokens.spaceXxl },
-  field: { gap: tokens.spaceXs },
-  audience: {
-    alignSelf: 'flex-start',
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXs,
-    paddingHorizontal: tokens.spaceLg,
-    borderRadius: 18,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  input: {
-    minHeight: 48,
-    paddingVertical: tokens.spaceMd,
-    paddingHorizontal: tokens.spacePillEnd,
-    borderWidth: 1.5,
-    borderColor: LOOK.fieldBorder,
-    borderRadius: 14,
-    backgroundColor: tokens.colorCard,
-    fontSize: 17,
-    color: tokens.colorInk,
-  },
-  inputTall: { minHeight: 112, textAlignVertical: 'top' },
-  sheetClose: {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 24,
-    backgroundColor: tokens.colorNeutralFill,
-  },
 });

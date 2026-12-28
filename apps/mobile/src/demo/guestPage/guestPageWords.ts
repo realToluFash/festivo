@@ -475,8 +475,9 @@ export function replyRows(
   if (guest.repliedAt == null) return [];
   const date = replyDate(guest.repliedAt, zone, locale);
   const by = guest.replyRecorded ?? null;
-  const ask = guest.reply === 'maybe' ? (guest.askAgain ?? null) : null;
-  const asked = guest.reply === 'maybe' && stands.replyBy != null ? stands.replyBy : null;
+  const waits = guest.reply === 'maybe' && guest.whatsAppReplySource == null;
+  const ask = waits ? (guest.askAgain ?? null) : null;
+  const asked = waits ? stands.replyBy : null;
   const from = t(repliedKey(guest, true), { date }).split(' · ')[1];
   const first: Row =
     by != null
@@ -505,7 +506,7 @@ export function replyRows(
               ),
               value: '',
             }
-          : asked != null && guest.whatsAppReplySource == null
+          : asked != null
             ? { key: 'asked', label: story(t, 'askedBy'), value: formatWallDay(asked, locale) }
             : {
                 key: 'replied',
@@ -581,7 +582,11 @@ export function seatWords(
       seat == null
         ? t('seating.notSeatedYet')
         : t('seating.tableSeat', { table: seat.table, seat: seat.seat }),
-    help: seatHelp(guest, seat, t('seating.shapeRound')),
+    help: seatHelp(
+      guest,
+      seat == null ? null : { section: seat.section ?? t('seating.noSection') },
+      t('seating.shapeRound'),
+    ),
   };
 }
 

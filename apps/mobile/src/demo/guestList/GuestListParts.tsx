@@ -20,6 +20,7 @@ import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx'
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
+  BarWords,
   Mark,
   Words,
   useMarkSize,
@@ -27,6 +28,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
   type Choice,
   type Companion,
@@ -36,29 +38,15 @@ import {
   REPLIES,
   type Standing,
   type Totals,
-  companionName,
+  allergicCompanions,
   initialsOf,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import {
-  CHOICE,
-  STANDING,
-  WORDS,
-  barSaid,
-  figure,
-  foldSaid,
-  foldWords,
-  notYetWords,
-  reminderSaid,
-  reminderWords,
-  shownWords,
-  totalsSaid,
-  totalsWords,
-} from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 export const LOOK = {
-  selected: '#F7F5FE',
+  selected: tokens.colorRowSelected,
   tableHead: '#FAFAFC',
   fieldBorder: tokens.colorFieldBorder,
   held: '#454B6B',
@@ -196,6 +184,7 @@ export function ReplyMark({ standing, size = 16 }: { standing: Standing; size?: 
 }
 
 export function StatusWord({ standing, size = 13 }: { standing: Standing; size?: number }) {
+  const { STANDING } = useListWords();
   return (
     <View style={styles.status}>
       <ReplyMark standing={standing} size={size + 3} />
@@ -222,15 +211,9 @@ export function AllergyChip({ word, large = false }: { word: string; large?: boo
   return (
     <View style={[styles.chip, styles.chipAllergy, large && styles.chipLarge]}>
       <Mark name="failed" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
-      <Words
-        size={large ? 14 : 12}
-        line={1.25}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        style={styles.shrink}
-      >
+      <FittedWords size={large ? 14 : 12} ink={tokens.colorInkOnDark}>
         {word}
-      </Words>
+      </FittedWords>
     </View>
   );
 }
@@ -238,9 +221,9 @@ export function AllergyChip({ word, large = false }: { word: string; large?: boo
 export function NeedTag({ word }: { word: string }) {
   return (
     <View style={styles.need}>
-      <Words size={12} line={1.25} weight="semibold" ink={SECONDARY}>
+      <FittedWords size={12} ink={SECONDARY}>
         {word}
-      </Words>
+      </FittedWords>
     </View>
   );
 }
@@ -258,6 +241,7 @@ export function Fold({
   onPress: () => void;
   testID: string;
 }) {
+  const { foldWords, foldSaid } = useListWords();
   const words = foldWords(guest, readsNeeds);
   const filled = words.includes('·');
   const ink = filled ? tokens.colorInkOnDark : tokens.colorInk;
@@ -286,7 +270,7 @@ export function Fold({
 }
 
 export function hasFilledFold(guest: Guest, readsNeeds: boolean): boolean {
-  return foldWords(guest, readsNeeds).includes('·');
+  return readsNeeds && allergicCompanions(guest) > 0;
 }
 
 /** A companion's lines: the name, what they are allergic to, and Held with the app's line while their guest has not accepted. */
@@ -304,18 +288,23 @@ export function CompanionLines({
   /** A table says the standing in its own column. */
   says: boolean;
 }) {
-  const held = standingOf(guest) === 'held';
+  const { companionName, WORDS, allergyWords } = useListWords();
+  const standing = standingOf(guest, companion);
+  const held = standing === 'held';
+  const apart = standing !== stateOf(guest);
 
   return (
     <View style={styles.companion}>
-      <Words size={15} weight={marked ? 'semibold' : 'regular'}>
+      <NameWords size={15} weight={marked ? 'semibold' : 'regular'}>
         {companionName(guest, companion)}
-      </Words>
-      {((says && held) || (readsNeeds && companion.allergies.length > 0)) && (
+      </NameWords>
+      {((says && apart) || (readsNeeds && companion.allergies.length > 0)) && (
         <View style={styles.chips}>
-          {says && held && <StatusWord standing="held" />}
+          {says && apart && <StatusWord standing={standing} />}
           {readsNeeds &&
-            companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
+            allergyWords(companion.allergies).map((allergy) => (
+              <AllergyChip key={allergy} word={allergy} />
+            ))}
         </View>
       )}
       {held && (
@@ -325,31 +314,6 @@ export function CompanionLines({
       )}
     </View>
   );
-}
-
-export function companionSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const held = standingOf(guest) === 'held';
-
-  return [
-    companionName(guest, companion),
-    held ? STANDING.held : null,
-    readsNeeds && companion.allergies.length > 0 ? companion.allergies.join(', ') : null,
-    held ? WORDS.heldLine : null,
-  ]
-    .filter((part) => part != null)
-    .join('. ');
-}
-
-export function guestSaid(guest: Guest, readsNeeds: boolean, says: boolean): string {
-  return [
-    guest.name,
-    says ? STANDING[stateOf(guest)] : null,
-    readsNeeds && guest.allergies.length > 0 ? guest.allergies.join(', ') : null,
-    readsNeeds && guest.needs.length > 0 ? guest.needs.join(', ') : null,
-    guest.group,
-  ]
-    .filter((part) => part != null)
-    .join('. ');
 }
 
 const SHARE = StyleSheet.create({
@@ -382,6 +346,7 @@ export function Summary({
   expanded: boolean;
   onPress: () => void;
 }) {
+  const { notYetWords, totalsSaid, barSaid, totalsWords } = useListWords();
   const notYet = notYetWords(totals);
   const phone = useShellLayout() === 'phone';
   const onOwnLine = useStacked() && phone;
@@ -398,16 +363,14 @@ export function Summary({
       testID="demo.guestList.summary"
     >
       <View style={styles.totals}>
-        <View style={styles.totalsFirst}>
-          <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
-            {totalsWords(totals)}
-          </Words>
+        <Words size={size} weight="semibold" testID="demo.guestList.totals">
+          {totalsWords(totals)}
           {notYet != null && !onOwnLine && (
             <Words size={size} ink={SECONDARY}>
-              {' · '}
+              {'\u00a0·\u00a0'}
             </Words>
           )}
-        </View>
+        </Words>
         {notYet != null && (
           <Words size={size} ink={SECONDARY} figures testID="demo.guestList.notYet">
             {notYet}
@@ -429,21 +392,30 @@ export function SearchField({
   value,
   onChange,
   field,
+  fits,
 }: {
   value: string;
   onChange: (typed: string) => void;
   field?: RefObject<TextInputInstance | null>;
+  /** In an iPad's rows at larger text: the width it needs beside the filter, and its words then grow as all others do. */
+  fits?: number;
 }) {
+  const { WORDS } = useListWords();
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
-  const scale = Math.min(useTextScale(), 1.6);
+  const grown = useTextScale();
+  const scale = fits == null ? Math.min(grown, 1.6) : grown;
 
   return (
     <View
       ref={box}
       {...watch}
-      style={[styles.search, focused && styles.searchFocused]}
+      style={[
+        styles.search,
+        focused && styles.searchFocused,
+        fits != null && { flexBasis: fits, minHeight: 17 * scale * 1.3 + 12 },
+      ]}
       accessibilityRole="search"
       testID="demo.guestList.search"
     >
@@ -489,6 +461,7 @@ export function PlusButton({
   onPress: () => void;
   testID: string;
 }) {
+  const { WORDS } = useListWords();
   return (
     <Pressable
       onPress={onPress}
@@ -512,6 +485,7 @@ export function FilterPill({
   open,
   onPress,
   opener,
+  grows = false,
   testID,
 }: {
   words: string;
@@ -519,23 +493,29 @@ export function FilterPill({
   open: boolean;
   onPress: () => void;
   opener: RefObject<ViewInstance | null>;
+  /** Its words take a second line before they leave the screen. */
+  grows?: boolean;
   testID: string;
 }) {
+  const { WORDS } = useListWords();
   const chevron = useMarkSize(18);
 
   return (
     <Pressable
       ref={opener}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, open && styles.pillOpen, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.pill,
+        grows && styles.pillGrown,
+        open && styles.pillOpen,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${WORDS.show}: ${said}`}
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
-      <Words size={15} line={1.25} weight="semibold" figures style={styles.shrink}>
-        {words}
-      </Words>
+      <FittedWords size={15}>{words.replace(' · ', '\u00A0·\u00A0')}</FittedWords>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
   );
@@ -558,6 +538,7 @@ export function FilterMenu({
   onChoose: (choice: Choice) => void;
   onClose: () => void;
 }) {
+  const { CHOICE, figure } = useListWords();
   const first = useRef<ViewInstance>(null);
 
   return (
@@ -609,14 +590,17 @@ export function FilterMenu({
 export function CountLine({
   shown,
   guests,
+  wraps = false,
   onClear,
 }: {
   shown: number;
   guests: number;
+  wraps?: boolean;
   onClear: () => void;
 }) {
+  const { shownWords, WORDS } = useListWords();
   return (
-    <View style={styles.countLine}>
+    <View style={[styles.countLine, wraps && styles.countWraps]}>
       <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
         {shownWords(shown, guests)}
       </Words>
@@ -672,16 +656,9 @@ export function FilledButton({
       testID={testID}
     >
       {glyph != null && <Glyph name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.4} />}
-      <Words
-        size={16}
-        line={1.25}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        figures
-        style={styles.shrink}
-      >
+      <FittedWords size={16} ink={tokens.colorInkOnDark}>
         {label}
-      </Words>
+      </FittedWords>
     </Pressable>
   );
 }
@@ -697,6 +674,7 @@ export function ReminderButton({
   onPress: () => void;
   opener: RefObject<ViewInstance | null>;
 }) {
+  const { reminderWords, reminderSaid } = useListWords();
   return (
     <FilledButton
       label={reminderWords(count)}
@@ -720,6 +698,7 @@ export function DraftCard({
   onMakeLive: () => void;
   opener: RefObject<ViewInstance | null>;
 }) {
+  const { WORDS } = useListWords();
   return (
     <View style={[styles.draft, inRow && styles.draftRow]} testID="demo.guestList.draft">
       <View style={inRow ? styles.grow : undefined}>
@@ -743,6 +722,7 @@ export function DraftCard({
 }
 
 export function NoMatch({ onClear }: { onClear: () => void }) {
+  const { WORDS } = useListWords();
   return (
     <View style={styles.noMatch} testID="demo.guestList.noMatch">
       <View style={styles.noMatchDisc}>
@@ -864,6 +844,11 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
   );
 }
 
+/** The widths the empty list's words are drawn in. They grow with the text, so that a line holds as many words. */
+const EMPTY_TITLE = 320;
+const EMPTY_MEASURE = 300;
+const EMPTY_ACTIONS = 360;
+
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
@@ -874,8 +859,13 @@ export function EmptyCard({
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
+  const { WORDS } = useListWords();
   const mark = useMarkSize(18);
   const small = useMarkSize(14);
+  const scale = Math.max(1, useTextScale());
+  const measure = { maxWidth: EMPTY_MEASURE * scale };
+  const stacked = useStacked() || (!wide && scale > 1);
+  const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
@@ -886,16 +876,26 @@ export function EmptyCard({
           line={1.25}
           weight="bold"
           tracking={-0.01}
-          style={[styles.centred, styles.emptyTitle]}
+          style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
           accessibilityRole="header"
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words size={15} line={1.45} ink={SECONDARY} style={[styles.centred, styles.emptyLine]}>
+        <Words
+          size={15}
+          line={1.45}
+          ink={SECONDARY}
+          style={[styles.centred, styles.emptyLine, measure]}
+        >
           {WORDS.emptyLine}
         </Words>
         {adds && (
-          <View style={[styles.emptyActions, wide && styles.emptyActionsWide]}>
+          <View
+            style={[
+              styles.emptyActions,
+              wide && [styles.emptyActionsWide, { width: EMPTY_ACTIONS * scale }],
+            ]}
+          >
             <FilledButton
               label={WORDS.add}
               glyph="plus"
@@ -904,10 +904,10 @@ export function EmptyCard({
               onPress={() => onWay('add')}
               testID="demo.guestList.empty.add"
             />
-            <View style={styles.ways}>
+            <View style={[styles.ways, stacked && styles.waysStacked]}>
               <Pressable
                 onPress={() => onWay('contacts')}
-                style={({ pressed }) => [styles.way, styles.wayTint, pressed && styles.pressed]}
+                style={({ pressed }) => [way, styles.wayTint, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel={WORDS.fromContacts}
                 testID="demo.guestList.empty.contacts"
@@ -915,19 +915,13 @@ export function EmptyCard({
                 <View style={styles.wayChip}>
                   <Glyph name="users" size={mark} ink={tokens.colorAccent} weight={2.2} />
                 </View>
-                <Words
-                  size={15}
-                  line={1.25}
-                  weight="semibold"
-                  ink={tokens.colorAccent}
-                  style={styles.grow}
-                >
+                <FittedWords size={15} ink={tokens.colorAccent}>
                   {WORDS.fromContacts}
-                </Words>
+                </FittedWords>
               </Pressable>
               <Pressable
                 onPress={() => onWay('paste')}
-                style={({ pressed }) => [styles.way, styles.wayPaste, pressed && styles.pressed]}
+                style={({ pressed }) => [way, styles.wayPaste, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel={WORDS.paste}
                 testID="demo.guestList.empty.paste"
@@ -938,7 +932,7 @@ export function EmptyCard({
                 </Words>
               </Pressable>
             </View>
-            <View style={styles.emptyNote}>
+            <View style={[styles.emptyNote, measure]}>
               <View style={styles.emptyNoteMark}>
                 <Glyph name="lock" size={small} ink={SECONDARY} weight={2.2} />
               </View>
@@ -966,11 +960,13 @@ export function EmptyCard({
 
 export function RoundControl({
   label,
+  size = 44,
   onPress,
   testID,
   children,
 }: {
   label: string;
+  size?: number;
   onPress: () => void;
   testID: string;
   children: ReactNode;
@@ -978,7 +974,11 @@ export function RoundControl({
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.round,
+        { width: size, height: size, borderRadius: size / 2 },
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
@@ -988,7 +988,37 @@ export function RoundControl({
   );
 }
 
+/** The way back over a guest's page on an iPad on its side, where the page has the list's room. */
+export function ToGuests({ onPress }: { onPress: () => void }) {
+  const { WORDS } = useListWords();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.toGuests, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={WORDS.backToGuests}
+      testID="demo.guestList.back"
+    >
+      <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
+      <BarWords size={15} weight="semibold">
+        {WORDS.title}
+      </BarWords>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  toGuests: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXxs,
+    paddingLeft: tokens.spaceMd,
+    paddingRight: tokens.spaceXl,
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+  },
   pressed: { opacity: tokens.opacityPressed },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
@@ -1036,7 +1066,6 @@ const styles = StyleSheet.create({
   companion: { gap: 3, paddingVertical: 9, minHeight: 44, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   summary: { alignSelf: 'stretch', gap: 6 },
-  totalsFirst: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1 },
   totals: { flexDirection: 'row', flexWrap: 'wrap' },
   bar: { height: 8, flexDirection: 'row', gap: 2 },
   share: { minWidth: 8, flexBasis: 0, borderRadius: 4 },
@@ -1099,6 +1128,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     flexShrink: 1,
   },
+  pillGrown: { borderRadius: 40 },
   pillOpen: { backgroundColor: tokens.colorAccentTint },
   menuLine: {
     minHeight: 48,
@@ -1111,6 +1141,7 @@ const styles = StyleSheet.create({
   menuTick: { width: 18, alignItems: 'center' },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  countWraps: { flexWrap: 'wrap' },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {
     flexDirection: 'row',
@@ -1157,14 +1188,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
-  emptyTitle: { marginTop: 12, maxWidth: 320 },
-  emptyLine: { marginTop: 6, maxWidth: 300 },
+  emptyTitle: { marginTop: 12 },
+  emptyLine: { marginTop: 6 },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
-  emptyActionsWide: { alignSelf: 'center', width: 360, maxWidth: '100%' },
+  emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },
+  waysStacked: { flexDirection: 'column' },
+  wayBeside: { flex: 1, minWidth: 0 },
+  wayStacked: { justifyContent: 'center' },
   way: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1188,7 +1220,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 6,
     marginTop: 14,
-    maxWidth: 300,
   },
   emptyNoteMark: { marginTop: 2 },
   emptyCaption: { marginTop: 20, paddingHorizontal: 4 },
@@ -1214,12 +1245,9 @@ const styles = StyleSheet.create({
   ghostBar: { height: 8, borderRadius: 4, backgroundColor: tokens.colorNeutralFill },
   ghostEnd: { width: 60, height: 24, borderRadius: 12 },
   round: {
-    width: 44,
-    height: 44,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
 });

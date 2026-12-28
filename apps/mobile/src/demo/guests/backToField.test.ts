@@ -128,15 +128,14 @@ describe('leaving a question for the first matching field (sc-202200)', () => {
 });
 
 describe('the questions that go back to a named field', () => {
-  it.each([
-    'components/GuestForm.tsx',
-    'demo/guests/GuestAdd.tsx',
-    'demo/addGuest/AddGuestForm.tsx',
-  ])('%s names it and leaves the move to the question', (file) => {
-    const source = readFileSync(join('src', file), 'utf8');
+  it.each(['components/GuestForm.tsx', 'demo/guests/GuestAdd.tsx'])(
+    '%s names it and leaves the move to the question',
+    (file) => {
+      const source = readFileSync(join('src', file), 'utf8');
 
-    expect(source).toMatch(
-      /goesTo\.current = [^;]+;\s*(?:setAsk\(null\)|setMatched\(\[\]\)|stopAsking\(\));\s*\},\s*goesTo,/u,
-    );
-  });
+      expect(source).toMatch(
+        /goesTo\.current = [^;]+;\s*(?:setAsk\(null\)|setMatched\(\[\]\)|stopAsking\(\));\s*\},\s*goesTo,/u,
+      );
+    },
+  );
 });

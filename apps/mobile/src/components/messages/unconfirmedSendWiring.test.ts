@@ -105,9 +105,10 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     const refusal = between('if (forbidden)', 'const pendingNew =');
 
     expect(refusal).toContain("bodyEdges(kind).filter((edge) => edge !== 'bottom')");
-    expect(refusal).toContain('[styles.refusalRoom, { flexBasis: footRoom }]');
-    expect(refusal).toContain('[styles.refusalRoom, { flexBasis: footRoom, minHeight: footRoom }]');
+    expect(refusal).toContain('[styles.refusalRoom, { height: footRoom }]');
+    expect(refusal).toContain('[styles.refusalRoom, { height: footRoom, minHeight: footRoom }]');
     expect(page).toContain('refusalRoom: { flexGrow: 1, flexShrink: 1 },');
+    expect(refusal).not.toContain('flexBasis');
   });
 
   it('keeps the check as far from the screen’s edge and the message box as the demo does', () => {

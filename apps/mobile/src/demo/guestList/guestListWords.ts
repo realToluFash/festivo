@@ -1,159 +1,329 @@
+import { accessNames, allergyNames, companionShown, dietNames } from '@soirely/domain';
+
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { needsOf } from '../guestPage/guestPageSample.ts';
+import { heldLine, speechIn, story } from '../guestPage/guestPageWords.ts';
 import type { Choice, Companion, Counts, Guest, Standing, Totals } from './guestListRules.ts';
-import { allergicCompanions, companionName, standingOf } from './guestListRules.ts';
+import { allergicCompanions, standingOf, stateOf } from './guestListRules.ts';
 
-const FIGURES = new Intl.NumberFormat('en');
-
-export function figure(count: number): string {
-  return FIGURES.format(count);
-}
-
-export const WORDS = {
-  title: 'Guests',
-  find: 'Find a guest',
-  clearSearch: 'Clear search',
-  add: 'Add guest',
-  clear: 'Clear',
-  show: 'Show',
-  noMatch: 'No guests match',
-  noMatchLine: 'Try a different name, or clear the filters.',
-  heldLine: 'Comes only if their host accepts.',
-  blocked: 'Guests can’t be invited until this event is live.',
-  draftLine: 'Making this event live does not automatically send invitations.',
-  makeLive: 'Make live',
-  madeLive: '✓ Live',
-  checkIn: 'Open check-in',
-  tryAgain: 'Try again',
-  loading: 'Loading…',
-  refreshing: 'Refreshing…',
-  loadFailed: 'We could not load the guests.',
-  loadFailedLine: 'Check your connection and try again.',
-  changedFailed: 'We could not load what changed.',
-  emptyTitle: 'Who’s coming?',
-  emptyLine: 'Add the people you’d love to see. Nobody is invited until you say so.',
-  fromContacts: 'From contacts',
-  paste: 'Paste',
-  emptyNote: 'Soirely takes only their name, one number and one email.',
-  emptyCaption: 'Your list will show replies as they come in.',
-  close: 'Close',
-  actions: 'Actions',
-  needs: 'Needs',
-  allergies: 'Allergies',
-  companions: 'Companions',
-  newMessage: 'New message',
-  to: 'To',
-  hasntReplied: 'Hasn’t replied',
-  messageTitle: 'Title',
-  message: 'Message',
+/** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
+const STORY = {
+  en: {
+    guests_one: '{{count, number}} guest',
+    guests_other: '{{count, number}} guests',
+    people_one: '{{count, number}} person',
+    people_other: '{{count, number}} people',
+    notYetSaid_one: '{{count, number}} guest not yet invited',
+    notYetSaid_other: '{{count, number}} guests not yet invited',
+    allergic_one: '{{count, number}} with an allergy',
+    allergic_other: '{{count, number}} with allergies',
+    reminder: 'Prepare reminder ({{count, number}})',
+    reminderSaid_one: 'Prepare reminder for {{count, number}} guest',
+    reminderSaid_other: 'Prepare reminder for {{count, number}} guests',
+    draftLine: 'Making this event live does not automatically send invitations.',
+    emptyTitle: 'Who’s coming?',
+    emptyLine: 'Add the people you’d love to see there. This step does not send any invitations.',
+    paste: 'Paste',
+    emptyCaption: 'Replies will appear here as they come in.',
+    status: 'Status',
+    valueSaid: '{{name}}: {{value}}',
+    opens: 'Opens guest details for {{name}}.',
+    bar: 'Replies from invited guests. Coming: {{coming, number}}. Not sure yet: {{maybe, number}}. No reply: {{noReply, number}}. Not coming: {{notComing, number}}. Total invited: {{invited, number}}. Opens the filter.',
+  },
+  es: {
+    guests_one: '{{count, number}} invitado',
+    guests_other: '{{count, number}} invitados',
+    guests_many: '{{count, number}} de invitados',
+    people_one: '{{count, number}} persona',
+    people_other: '{{count, number}} personas',
+    people_many: '{{count, number}} de personas',
+    notYetSaid_one: '{{count, number}} invitado sin invitar',
+    notYetSaid_other: '{{count, number}} invitados sin invitar',
+    notYetSaid_many: '{{count, number}} de invitados sin invitar',
+    allergic_one: '{{count, number}} con alergia',
+    allergic_other: '{{count, number}} con alergia',
+    reminder: 'Preparar recordatorio ({{count, number}})',
+    reminderSaid_one: 'Preparar recordatorio para {{count, number}} invitado',
+    reminderSaid_other: 'Preparar recordatorio para {{count, number}} invitados',
+    reminderSaid_many: 'Preparar recordatorio para {{count, number}} de invitados',
+    draftLine: 'Al publicar el evento, no se envían invitaciones automáticamente.',
+    emptyTitle: '¿Quién viene?',
+    emptyLine:
+      'Añada a las personas que quiere ver en el evento. En este paso no se envían invitaciones.',
+    paste: 'Pegar',
+    emptyCaption: 'Aquí verá las respuestas a medida que lleguen.',
+    status: 'Estado',
+    valueSaid: '{{name}}: {{value}}',
+    opens: 'Abre la ficha de {{name}}.',
+    bar: 'Respuestas de los invitados. Viene: {{coming, number}}. Por confirmar: {{maybe, number}}. Sin respuesta: {{noReply, number}}. No viene: {{notComing, number}}. Total con invitación: {{invited, number}}. Abre el filtro.',
+  },
+  fr: {
+    guests_one: '{{count, number}} invité',
+    guests_other: '{{count, number}} invités',
+    guests_many: '{{count, number}} d’invités',
+    people_one: '{{count, number}} personne',
+    people_other: '{{count, number}} personnes',
+    people_many: '{{count, number}} de personnes',
+    notYetSaid_one: '{{count, number}} invité sans invitation',
+    notYetSaid_other: '{{count, number}} invités sans invitation',
+    notYetSaid_many: '{{count, number}} d’invités sans invitation',
+    allergic_one: 'dont {{count, number}} avec une allergie',
+    allergic_other: 'dont {{count, number}} avec des allergies',
+    reminder: 'Préparer un rappel ({{count, number}})',
+    reminderSaid_one: 'Préparer un rappel pour {{count, number}} invité',
+    reminderSaid_other: 'Préparer un rappel pour {{count, number}} invités',
+    reminderSaid_many: 'Préparer un rappel pour {{count, number}} d’invités',
+    draftLine: 'La publication de l’événement ne déclenche aucun envoi automatique d’invitations.',
+    emptyTitle: 'Qui vient ?',
+    emptyLine:
+      'Ajoutez les personnes que vous souhaitez convier. Aucune invitation n’est envoyée à cette étape.',
+    paste: 'Coller',
+    emptyCaption: 'Les réponses s’afficheront ici au fur et à mesure.',
+    status: 'Statut',
+    valueSaid: '{{name}} : {{value}}',
+    opens: 'Ouvre la fiche de {{name}}.',
+    bar: 'Réponses des invités. Vient : {{coming, number}}. À confirmer : {{maybe, number}}. Sans réponse : {{noReply, number}}. Ne vient pas : {{notComing, number}}. Total avec invitation : {{invited, number}}. Ouvre le filtre.',
+  },
+  pt: {
+    guests_one: '{{count, number}} convidado',
+    guests_other: '{{count, number}} convidados',
+    guests_many: '{{count, number}} de convidados',
+    people_one: '{{count, number}} pessoa',
+    people_other: '{{count, number}} pessoas',
+    people_many: '{{count, number}} de pessoas',
+    notYetSaid_one: '{{count, number}} convidado sem convite',
+    notYetSaid_other: '{{count, number}} convidados sem convite',
+    notYetSaid_many: '{{count, number}} de convidados sem convite',
+    allergic_one: '{{count, number}} com alergia',
+    allergic_other: '{{count, number}} com alergia',
+    reminder: 'Preparar lembrete ({{count, number}})',
+    reminderSaid_one: 'Preparar lembrete para {{count, number}} convidado',
+    reminderSaid_other: 'Preparar lembrete para {{count, number}} convidados',
+    reminderSaid_many: 'Preparar lembrete para {{count, number}} de convidados',
+    draftLine: 'Ao publicar o evento, não são enviados convites automaticamente.',
+    emptyTitle: 'Quem vem?',
+    emptyLine: 'Adicione quem gostaria de ver no evento. Neste passo não são enviados convites.',
+    paste: 'Colar',
+    emptyCaption: 'As respostas aparecem aqui à medida que chegam.',
+    status: 'Estado',
+    valueSaid: '{{name}}: {{value}}',
+    opens: 'Abre a ficha de {{name}}.',
+    bar: 'Respostas dos convidados. Vem: {{coming, number}}. Por confirmar: {{maybe, number}}. Sem resposta: {{noReply, number}}. Não vem: {{notComing, number}}. Total com convite: {{invited, number}}. Abre o filtro.',
+  },
 } as const;
 
-export const COLUMNS = {
-  name: 'Name',
-  status: 'Status',
-  group: 'Group',
-  needs: 'Needs',
-  companions: 'Companions',
-} as const;
+export const STORY_WORDS = STORY;
 
-export const STANDING: Record<Standing, string> = {
-  coming: 'Coming',
-  maybe: 'Not sure yet',
-  noReply: 'No reply',
-  notComing: 'Not coming',
-  notYetInvited: 'Not yet invited',
-  held: 'Held',
-};
+type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
 
-export const CHOICE: Record<Choice, string> = {
-  changed: 'Changed since you looked',
-  all: 'All',
-  invited: 'Invited',
-  coming: STANDING.coming,
-  maybe: STANDING.maybe,
-  noReply: STANDING.noReply,
-  notComing: STANDING.notComing,
-  notYetInvited: STANDING.notYetInvited,
-  held: STANDING.held,
-};
+function wordsIn(language: Language) {
+  const { t, i18n } = speechIn(language);
+  i18n.addResourceBundle(language, 'translation', { guestRows: STORY[language] }, true);
+  const own = (key: Base<keyof (typeof STORY)['en']>, values?: Record<string, unknown>) =>
+    t(`guestRows.${key}`, values);
+  const figure = (count: number) => t('guestList.figure', { count });
 
-export function totalsWords(totals: Totals): string {
-  return `${figure(totals.guests)} ${totals.guests === 1 ? 'guest' : 'guests'}, ${figure(totals.people)} ${totals.people === 1 ? 'person' : 'people'}`;
+  const WORDS = {
+    title: t('eventNav.guests'),
+    backToGuests: t('guestList.backToGuests'),
+    find: t('guestList.find'),
+    clearSearch: t('search.clear'),
+    add: t('guestList.addGuest'),
+    clear: t('guestList.clear'),
+    show: t('calendar.show'),
+    noMatch: t('guestList.noMatch'),
+    noMatchLine: t('guestList.noMatchLine'),
+    heldLine: heldLine(t),
+    blocked: t('eventLive.guestsBlocked'),
+    draftLine: own('draftLine'),
+    makeLive: t('eventLive.makeLive'),
+    madeLive: t('eventLive.madeLive'),
+    checkIn: t('checkIn.open'),
+    tryAgain: t('status.retry'),
+    loading: t('guestNumbers.loading'),
+    refreshing: t('eventsScreen.refreshing'),
+    loadFailed: t('guestList.loadFailed'),
+    loadFailedLine: t('guestList.loadFailedLine'),
+    changedFailed: t('guestList.changed.failed'),
+    emptyTitle: own('emptyTitle'),
+    emptyLine: own('emptyLine'),
+    fromContacts: t('fromContacts.button'),
+    paste: own('paste'),
+    emptyNote: t('fromContacts.line').split('. ').slice(1).join('. '),
+    emptyCaption: own('emptyCaption'),
+    close: t('eventLive.close'),
+    actions: story(t, 'actions'),
+    needs: t('guestNeeds.needs'),
+    allergies: t('guestNeeds.allergies'),
+    companions: t('guestList.companionsTitle'),
+  };
+
+  const COLUMNS = {
+    name: t('nameCard.title'),
+    status: own('status'),
+    group: t('guestGroups.group'),
+    needs: WORDS.needs,
+    companions: WORDS.companions,
+  };
+
+  const STANDING: Record<Standing, string> = {
+    coming: t('guestList.reply.coming'),
+    maybe: t('guestList.reply.maybe'),
+    noReply: t('guestList.reply.noReply'),
+    notComing: t('guestList.reply.notComing'),
+    notYetInvited: t('guestList.reply.notYetInvited'),
+    held: t('guestList.reply.held'),
+  };
+
+  const CHOICE: Record<Choice, string> = {
+    changed: t('guestList.changed.filter'),
+    all: t('guestList.all'),
+    invited: t('guestList.invited'),
+    coming: STANDING.coming,
+    maybe: STANDING.maybe,
+    noReply: STANDING.noReply,
+    notComing: STANDING.notComing,
+    notYetInvited: STANDING.notYetInvited,
+    held: STANDING.held,
+  };
+
+  const allergyWords = (allergies: readonly string[]) =>
+    allergies.flatMap((one) => allergyNames(t, needsOf([one], [])));
+  const needWords = (needs: readonly string[]) =>
+    needs.flatMap((one) => {
+      const coded = needsOf([], [one]);
+
+      return [...dietNames(t, coded), ...accessNames(t, coded)];
+    });
+
+  const needsSaid = (allergies: readonly string[], needs: readonly string[]) =>
+    allergies.length + needs.length === 0
+      ? null
+      : own('valueSaid', {
+          name: COLUMNS.needs,
+          value: [...allergyWords(allergies), ...needWords(needs)].join(', '),
+        });
+
+  const totalsWords = (totals: Totals) =>
+    `${own('guests', { count: totals.guests })}, ${own('people', { count: totals.people })}`;
+
+  const guestOf = (host: string) => t('guestList.guestOf', { host });
+  const opensGuest = (guest: Guest) => ` ${own('opens', { name: guest.name })}`;
+  const companionName = (guest: Guest, companion: Companion) =>
+    companionShown(
+      t,
+      guest.name,
+      guest.companions.map((one) => one.name),
+      guest.companions.findIndex((one) => one.id === companion.id),
+    );
+
+  const allergicOf = (guest: Guest, readsNeeds: boolean) => {
+    const count = readsNeeds ? allergicCompanions(guest) : 0;
+
+    return count === 0 ? null : own('allergic', { count });
+  };
+
+  return {
+    WORDS,
+    COLUMNS,
+    STANDING,
+    CHOICE,
+    figure,
+    allergyWords,
+    needWords,
+    totalsWords,
+    guestOf,
+    companionName,
+    opensGuest,
+    offlineWords: (time: string): string => t('offline.asOf', { time }),
+
+    /** Null at zero: the figure is left out, not shown as 0. */
+    notYetWords: (totals: Totals): string | null =>
+      totals.notYetInvited === 0
+        ? null
+        : t('guestNumbers.notYetInvited', { count: totals.notYetInvited }),
+
+    totalsSaid: (totals: Totals): string =>
+      totals.notYetInvited === 0
+        ? `${totalsWords(totals)}.`
+        : `${totalsWords(totals)}. ${own('notYetSaid', { count: totals.notYetInvited })}.`,
+
+    barSaid: ({ coming, maybe, noReply, notComing, invited }: Counts): string =>
+      own('bar', { coming, maybe, noReply, notComing, invited }),
+
+    pillWords: (choice: Choice, counts: Counts): string =>
+      `${CHOICE[choice]} · ${figure(counts[choice])}`,
+
+    shownWords: (shown: number, total: number): string => t('guestList.shown', { shown, total }),
+
+    reminderWords: (count: number): string => own('reminder', { count }),
+
+    reminderSaid: (count: number): string => own('reminderSaid', { count }),
+
+    /** A companion with two allergies is one companion with an allergy. */
+    foldWords: (guest: Guest, readsNeeds: boolean): string =>
+      [`+${figure(guest.companions.length)}`, allergicOf(guest, readsNeeds)]
+        .filter((part) => part != null)
+        .join(' · '),
+
+    /** The fold's name aloud; whether it is open is its state, said apart. */
+    foldSaid: (guest: Guest, readsNeeds: boolean): string =>
+      [
+        t('guestList.countCompanions', { count: guest.companions.length }),
+        allergicOf(guest, readsNeeds),
+      ]
+        .filter((part) => part != null)
+        .join(', '),
+
+    companionSaid: (guest: Guest, companion: Companion, readsNeeds: boolean): string => {
+      const standing = standingOf(guest, companion);
+
+      return [
+        companionName(guest, companion),
+        standing === stateOf(guest) ? null : STANDING[standing],
+        readsNeeds ? needsSaid(companion.allergies, []) : null,
+        standing === 'held' ? WORDS.heldLine : null,
+      ]
+        .filter((part) => part != null)
+        .join('. ');
+    },
+
+    guestSaid: (guest: Guest, readsNeeds: boolean, says: boolean): string =>
+      [
+        guest.name,
+        says ? STANDING[stateOf(guest)] : null,
+        readsNeeds ? needsSaid(guest.allergies, guest.needs) : null,
+        guest.group == null ? null : own('valueSaid', { name: COLUMNS.group, value: guest.group }),
+      ]
+        .filter((part) => part != null)
+        .join('. '),
+
+    /** A companion found by their own name: their guest's row is not there to say the allergy. */
+    aloneSaid: (guest: Guest, companion: Companion, readsNeeds: boolean): string => {
+      const standing = standingOf(guest, companion);
+      const needs = readsNeeds ? needsSaid(companion.allergies, []) : null;
+
+      return [
+        `${companionName(guest, companion)}.`,
+        `${STANDING[standing]}.`,
+        needs == null ? null : `${needs}.`,
+        `${guestOf(guest.name)}.`,
+        standing === 'held' ? WORDS.heldLine : null,
+      ]
+        .filter((part) => part != null)
+        .join(' ')
+        .concat(opensGuest(guest));
+    },
+  };
 }
 
-/** Null at zero: the figure is left out, not shown as 0. */
-export function notYetWords(totals: Totals): string | null {
-  return totals.notYetInvited === 0 ? null : `${figure(totals.notYetInvited)} not yet invited`;
+export type ListWords = ReturnType<typeof wordsIn>;
+
+const made = new Map<Language, ListWords>();
+
+export function listWords(language: Language): ListWords {
+  const words = made.get(language) ?? wordsIn(language);
+  made.set(language, words);
+
+  return words;
 }
-
-export function totalsSaid(totals: Totals): string {
-  const notYet =
-    totals.notYetInvited === 0
-      ? ''
-      : ` ${figure(totals.notYetInvited)} ${totals.notYetInvited === 1 ? 'guest' : 'guests'} not yet invited.`;
-
-  return `${totalsWords(totals)}.${notYet}`;
-}
-
-export function barSaid(counts: Counts): string {
-  return `Replies: ${figure(counts.coming)} coming, ${figure(counts.maybe)} not sure yet, ${figure(counts.noReply)} no reply, ${figure(counts.notComing)} not coming, of ${figure(counts.invited)} invited. Opens the filter`;
-}
-
-export function pillWords(choice: Choice, counts: Counts): string {
-  return `${CHOICE[choice]} · ${figure(counts[choice])}`;
-}
-
-export function shownWords(shown: number, guests: number): string {
-  return `${figure(shown)} of ${figure(guests)} shown`;
-}
-
-export function reminderWords(count: number): string {
-  return `Prepare reminder (${figure(count)})`;
-}
-
-export function reminderSaid(count: number): string {
-  return `Prepare reminder for ${figure(count)} ${count === 1 ? 'guest' : 'guests'}`;
-}
-
-/** A companion with two allergies is one companion with an allergy. */
-export function foldWords(guest: Guest, readsNeeds: boolean): string {
-  const allergic = readsNeeds ? allergicCompanions(guest) : 0;
-  const plus = `+${figure(guest.companions.length)}`;
-  if (allergic === 0) return plus;
-
-  return `${plus} · ${figure(allergic)} ${allergic === 1 ? 'with an allergy' : 'with allergies'}`;
-}
-
-/** The fold's name aloud; whether it is open is its state, said apart. */
-export function foldSaid(guest: Guest, readsNeeds: boolean): string {
-  const allergic = readsNeeds ? allergicCompanions(guest) : 0;
-  const count = guest.companions.length;
-  const companions = `${figure(count)} ${count === 1 ? 'companion' : 'companions'}`;
-  if (allergic === 0) return companions;
-
-  return `${companions}, ${figure(allergic)} ${allergic === 1 ? 'with an allergy' : 'with allergies'}`;
-}
-
-export function guestOf(host: string): string {
-  return `Guest of ${host}`;
-}
-
-/** A companion found by their own name: their guest's row is not there to say the allergy. */
-export function aloneSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const standing = standingOf(guest);
-  const allergies =
-    readsNeeds && companion.allergies.length > 0 ? ` ${companion.allergies.join(', ')}.` : '';
-  const held = standing === 'held' ? ` ${WORDS.heldLine}` : '';
-
-  return `${companionName(guest, companion)}. ${STANDING[standing]}.${allergies} ${guestOf(guest.name)}.${held} Opens ${guest.name}`;
-}
-
-export function offlineWords(asOf: string): string {
-  return `Offline · as of ${asOf}`;
-}
-
-export function makeLiveTitle(event: string): string {
-  return `Make ${event} live?`;
-}
-
-export const MAKE_LIVE_LINE =
-  'Guests can be invited, and they can see it. It can’t go back to being a draft.';
-export const NOT_YET = 'Not yet';

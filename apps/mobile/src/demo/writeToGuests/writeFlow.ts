@@ -47,11 +47,17 @@ export interface Message {
   reached: number;
   told: readonly Channel[];
   waits: readonly Notice[];
+  /** Its place among the messages that have gone, from 1: the list puts the newest first, the queue the oldest. */
+  turn: number;
   /** What Cancel puts back: the box as it was, its row in the list, or the message as it was scheduled. */
   cameFrom: { written: Written; draft: string | null; scheduled: Message | null };
 }
 
-export type Page = { kind: 'list' | 'compose' | 'waiting' } | { kind: 'message'; id: string };
+export type Page =
+  | { kind: 'list' | 'waiting' }
+  /** `asked`: opened by another page, for one message, and not yet closed. */
+  | { kind: 'compose'; asked?: true }
+  | { kind: 'message'; id: string };
 export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when';
 export type Problem = 'title' | 'message' | 'nobody' | 'choose';
 
@@ -119,6 +125,11 @@ export function hasWords(written: Written): boolean {
   return !isBlank(written.title) || !isBlank(written.wire);
 }
 
+/** Close on a message another page asked for goes back there while nothing is written, as nothing would be left in the box to show. */
+export function goesBack({ page, written }: Flow): boolean {
+  return page.kind === 'compose' && page.asked === true && !hasWords(written);
+}
+
 export function maySend(written: Written): boolean {
   return !isBlank(written.wire);
 }
@@ -142,9 +153,21 @@ export function problemOf(flow: Flow): Problem | null {
 }
 
 export function heldNotices(flow: Flow): readonly (Notice & { message: Message })[] {
-  return flow.messages.flatMap((message) =>
-    message.state === 'sent' ? message.waits.map((notice) => ({ ...notice, message })) : [],
-  );
+  return flow.messages
+    .filter((one) => one.state === 'sent')
+    .sort((one, other) => one.turn - other.turn)
+    .flatMap((message) => message.waits.map((notice) => ({ ...notice, message })));
+}
+
+export function doneMessages(flow: Flow): readonly Message[] {
+  return flow.messages
+    .filter((one) => one.state === 'sent')
+    .sort((one, other) => other.turn - one.turn);
+}
+
+/** What there is to do is at a message's foot: Cancel, for its ten seconds, or the way to the notices that wait. */
+export function opensAtEnd({ state, waits }: Message): boolean {
+  return state === 'counting' || waits.length > 0;
 }
 
 /** The open message goes to the list as one row: its own where it came from one, none where it is blank. */
@@ -174,6 +197,13 @@ function put(flow: Flow): Flow {
     made: flow.made + 1,
     drafts: [{ id: `draft-${flow.made + 1}`, written }, ...flow.drafts],
   };
+}
+
+/** The event's messages with the box shut: what was written in it is a draft, however the page is left. */
+export function shut(flow: Flow): Pick<Flow, 'drafts' | 'messages' | 'made' | 'balance'> {
+  const { drafts, messages, made, balance } = put(flow);
+
+  return { drafts, messages, made, balance };
 }
 
 function withMessage(flow: Flow, message: Message): readonly Message[] {
@@ -211,6 +241,7 @@ function blankMessage(flow: Flow): Message {
     reached: 0,
     told: [],
     waits: [],
+    turn: 0,
     cameFrom: { written: flow.written, draft: flow.draft, scheduled: flow.scheduled },
   };
 }
@@ -233,13 +264,14 @@ export function sent(flow: Flow, message: Message): { message: Message; used: nu
         channel === 'email' ? plan.email.length > 0 : goes.includes(channel),
       ),
       waits: coverage.waits,
+      turn: Math.max(0, ...flow.messages.map((one) => one.turn)) + 1,
     },
   };
 }
 
 function tick(flow: Flow): Flow {
   let next = flow;
-  for (const message of flow.messages) {
+  for (const message of [...flow.messages].reverse()) {
     if (message.state !== 'counting') continue;
     if (message.left > 1) {
       next = { ...next, messages: withMessage(next, { ...message, left: message.left - 1 }) };
@@ -281,8 +313,12 @@ function cancel(flow: Flow, id: string): Flow {
   };
 }
 
+/** What a press of Send or Schedule that is refused leaves: the sheet it was pressed in, with everything written. */
+function refusal(flow: Flow): Flow | null {
+  return flow.refusals > 0 ? { ...flow, refusals: flow.refusals - 1, refused: true } : null;
+}
+
 function confirm(flow: Flow, at: string, without: readonly Channel[] | null): Flow {
-  if (flow.refusals > 0) return { ...flow, refusals: flow.refusals - 1, refused: true };
   const channels = flow.written.channels.filter((one) => without?.includes(one) !== true);
   const message = blankMessage(flow);
 
@@ -351,14 +387,12 @@ export function reduce(flow: Flow, act: Act): Flow {
       return gone(flow, { ...scheduled, written });
     }
     case 'confirm':
-      return confirm(flow, act.at, act.without);
+      return refusal(flow) ?? confirm(flow, act.at, act.without);
     case 'schedule':
-      return gone(flow, {
-        ...blankMessage(flow),
-        state: 'scheduled',
-        left: 0,
-        goesAt: act.goesAt,
-      });
+      return (
+        refusal(flow) ??
+        gone(flow, { ...blankMessage(flow), state: 'scheduled', left: 0, goesAt: act.goesAt })
+      );
     case 'tick':
       return tick(flow);
     case 'cancel':

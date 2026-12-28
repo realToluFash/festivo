@@ -11,7 +11,7 @@ import {
   byName,
   capabilitiesOf,
   choiceOf,
-  companionName,
+  companionStandings,
   countsOf,
   foldOpen,
   found,
@@ -133,6 +133,20 @@ describe('a guest’s state', () => {
     expect(isHeldMatch(guest('A', 'coming', [companion('1')]))).toBe(false);
     expect(isHeldMatch(guest('A', 'noReply', [companion('1')], { invited: false }))).toBe(false);
   });
+
+  it('counts a guest under Held by their companions’ own standing', () => {
+    const away = { ...companion('1'), away: true } as const;
+    const alone = guest('A', 'notComing', [away]);
+    const mixed = guest('B', 'notComing', [away, companion('2')]);
+
+    expect(countsOf([alone, mixed])).toMatchObject({ held: 1, notComing: 2 });
+    expect(viewOf([alone, mixed], 'held', '').rows.map((row) => row.guest.name)).toEqual(['B']);
+    expect(companionStandings({ guest: mixed, own: true, companions: [] })).toEqual([
+      'notComing',
+      'held',
+    ]);
+    expect(companionStandings({ guest: mixed, own: false, companions: ['2'] })).toEqual(['held']);
+  });
 });
 
 describe('search', () => {
@@ -198,8 +212,13 @@ describe('the filter', () => {
   });
 
   it('reads an unknown choice as All', () => {
-    expect(choiceOf('walkIn')).toBe('all');
+    expect(choiceOf('walkIn')).toBeNull();
     expect(choiceOf('held')).toBe('held');
+    expect(['coming', 'noreply', 'notcoming'].map(choiceOf)).toEqual([
+      'coming',
+      'noReply',
+      'notComing',
+    ]);
   });
 
   it('is narrowed by a filter or by a search, not by All alone', () => {
@@ -295,11 +314,6 @@ describe('a fold', () => {
 
     expect(allergicCompanions(one)).toBe(1);
     expect(allergicCompanions(bayo)).toBe(0);
-  });
-
-  it('names a companion with no name by their guest', () => {
-    expect(companionName(bayo, companion('b2'))).toBe('Guest of Bayo Ade');
-    expect(companionName(bayo, companion('b1', 'Tola Ade'))).toBe('Tola Ade');
   });
 });
 

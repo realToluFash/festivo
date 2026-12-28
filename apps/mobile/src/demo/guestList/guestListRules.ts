@@ -1,5 +1,8 @@
 import { compareGuestNames, nameKey } from '@soirely/domain';
 
+import { stageOf } from '../overviewStages/overviewStagesRules.ts';
+import type { Told } from '../overviewStages/overviewStagesSample.ts';
+
 export type Reply = 'coming' | 'maybe' | 'noReply' | 'notComing';
 export type GuestState = Reply | 'notYetInvited';
 export type Standing = GuestState | 'held';
@@ -8,6 +11,7 @@ export interface Companion {
   id: string;
   name: string | null;
   allergies: readonly string[];
+  away?: true;
 }
 
 export interface Guest {
@@ -44,8 +48,9 @@ export const CHOICES = [
 ] as const;
 export type Choice = (typeof CHOICES)[number];
 
-export function choiceOf(value: string | undefined): Choice {
-  return CHOICES.find((choice) => choice === value) ?? 'all';
+/** A link writes a filter in small letters, as Events' own links do. */
+export function choiceOf(value: string | undefined): Choice | null {
+  return CHOICES.find((choice) => choice.toLowerCase() === value?.toLowerCase()) ?? null;
 }
 
 /** As the API's GuestStanding: nobody owes a reply until they are invited. */
@@ -53,15 +58,16 @@ export function stateOf(guest: Guest): GuestState {
   return !guest.invited && guest.reply === 'noReply' ? 'notYetInvited' : guest.reply;
 }
 
-/** A companion waits with their guest, and is Held until their guest is Coming. */
-export function standingOf(guest: Guest): Standing {
+/** A companion waits with their guest, and is Held until their guest is Coming, unless they were said not to come. */
+export function standingOf(guest: Guest, companion?: Companion): Standing {
   const state = stateOf(guest);
+  if (companion?.away === true) return 'notComing';
 
   return state === 'coming' || state === 'notYetInvited' ? state : 'held';
 }
 
 export function isHeldMatch(guest: Guest): boolean {
-  return guest.companions.length > 0 && standingOf(guest) === 'held';
+  return guest.companions.some((one) => standingOf(guest, one) === 'held');
 }
 
 export function byName(guests: readonly Guest[]): Guest[] {
@@ -138,6 +144,15 @@ export function found(guest: Guest, typed: string): Found | null {
     .map((one) => one.id);
 
   return own || companions.length > 0 ? { guest, own, companions } : null;
+}
+
+/** The companions a row draws under its guest, or alone where only they were found, each with their own standing. */
+export function companionStandings(row: Found): Standing[] {
+  const { guest, own, companions } = row;
+
+  return guest.companions
+    .filter((one) => own || companions.includes(one.id))
+    .map((one) => standingOf(guest, one));
 }
 
 export interface View {
@@ -226,10 +241,6 @@ export function reminderCount(view: View, counts: Counts, sending: Sending): num
 
 export function allergicCompanions(guest: Guest): number {
   return guest.companions.filter((one) => one.allergies.length > 0).length;
-}
-
-export function companionName(guest: Guest, companion: Companion): string {
-  return companion.name ?? `Guest of ${guest.name}`;
 }
 
 export function initialsOf(name: string): string {
@@ -399,6 +410,33 @@ export const STARTS: Record<StateKey, Start> = {
   sameName: { ...START, typed: 'tunde bakare' },
 };
 
+/** An event's own list, for who the visit's reader is there and at the stage the event is in. */
+export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {
+  const at = stageOf({ draft: event.status === 'draft', ...event }, now);
+
+  return {
+    ...START,
+    stage: at === 'setup' ? 'draft' : at === 'day' ? 'day' : 'planning',
+    member: !reader.edits ? 'viewer' : reader.messages ? 'manager' : 'noMessages',
+    offlineAsOf,
+    largerText,
+  };
+}
+
+/** Where an event's list was left. */
+export interface ListPlace {
+  choice: Choice;
+  typed: string;
+  pressed: ReadonlyMap<string, boolean>;
+  /** The guest at its top, or null for the list's own top. */
+  at: string | null;
+}
+
+/** A link that names a filter opens the list on it from its top; any other opens the list as it was left. */
+export function placeFor(left: ListPlace | null, filter: Choice | null): ListPlace | null {
+  return filter == null ? left : { choice: filter, typed: '', pressed: new Map(), at: null };
+}
+
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
 const FIRST_FOLD = ['Adebayo Ogunlesi'];
@@ -428,6 +466,12 @@ export function startOf(state: StateKey, layout: Layout): Start {
 export function rowAt(view: View, name: string | null): number | null {
   if (name == null) return null;
   const at = view.rows.findIndex((row) => row.guest.name === name);
+
+  return at < 0 ? null : at;
+}
+
+export function rowOf(view: View, guest: string | null): number | null {
+  const at = view.rows.findIndex((row) => row.guest.id === guest);
 
   return at < 0 ? null : at;
 }

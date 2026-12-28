@@ -27,6 +27,8 @@ export interface RowHeights {
   headed: (tall: number) => void;
   measured: (row: Shaped, tall: number, across: number, scale: number) => void;
   layout: (rows: readonly Shaped[], index: number) => RowLayout;
+  /** The row a line across the list's content falls on, or null above the first. */
+  at: (rows: readonly Shaped[], line: number) => number | null;
 }
 
 /** The heights a long list is laid out by, from `top`. Left to itself, React Native guesses the rows it has not drawn from an average that moves with each row, and drawing one at the edge can move it out of reach again, without end (sc-190518). Here a row is measured once, and what is guessed for a shape does not change after its first row. iOS can lay the rows out at a new text size before the list hears of it, so the lists key each measured row on the scale: it is drawn anew and reports again. */
@@ -38,6 +40,17 @@ export function rowHeightsOf(top: number): RowHeights {
   let sized = 1;
   let of: readonly Shaped[] | null = null;
   let tops: number[] = [];
+  const lay = (rows: readonly Shaped[]) => {
+    if (of === rows) return;
+    let next = head;
+    tops = rows.map((row) => {
+      const at = next;
+      next += tallOf(row);
+
+      return at;
+    });
+    of = rows;
+  };
   const nameOf = ({ key, shape }: Shaped) => `${key} ${shape}`;
   const tallOf = (row: Shaped) => known.get(nameOf(row)) ?? typical.get(row.shape) ?? row.guess;
 
@@ -61,16 +74,7 @@ export function rowHeightsOf(top: number): RowHeights {
       of = null;
     },
     layout: (rows, index) => {
-      if (of !== rows) {
-        let next = head;
-        tops = rows.map((row) => {
-          const at = next;
-          next += tallOf(row);
-
-          return at;
-        });
-        of = rows;
-      }
+      lay(rows);
       const row = rows[index];
 
       return {
@@ -78,6 +82,12 @@ export function rowHeightsOf(top: number): RowHeights {
         length: row == null ? 0 : tallOf(row),
         offset: tops[index] ?? head,
       };
+    },
+    at: (rows, line) => {
+      lay(rows);
+      const at = tops.findLastIndex((top) => top <= line + 1);
+
+      return at < 0 ? null : at;
     },
   };
 }

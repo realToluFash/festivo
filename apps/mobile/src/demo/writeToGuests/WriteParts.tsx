@@ -318,6 +318,10 @@ export function SectionWord({ children, count }: { children: string; count?: str
 export interface BarProps {
   title: string;
   titleRef?: ComponentProps<typeof Words>['ref'];
+  /** False where the title is the first line of what scrolls. */
+  titled?: boolean;
+  /** For a title a host wrote, which its own field has whole. */
+  titleLines?: number;
   back: string;
   onBack: () => void;
   end?: ReactNode;
@@ -326,10 +330,12 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own. */
+/** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
   titleRef,
+  titled = true,
+  titleLines,
   back,
   onBack,
   end,
@@ -348,7 +354,8 @@ export function SheetBar({
       accessible
       accessibilityRole="header"
       accessibilityLabel={title}
-      style={styles.barTitle}
+      numberOfLines={titleLines}
+      style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
       {title}
     </PillWords>
@@ -356,7 +363,7 @@ export function SheetBar({
 
   return (
     <View style={{ paddingHorizontal: gutter }}>
-      <View style={styles.barRow}>
+      <View style={[styles.barRow, stacked && styles.barWraps]}>
         <View style={[styles.side, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
             <LinkButton
@@ -368,12 +375,12 @@ export function SheetBar({
             />
           </View>
         </View>
-        {!stacked && heading}
+        {titled && !stacked && heading}
         <View style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
         </View>
       </View>
-      {stacked && <View style={styles.barUnder}>{heading}</View>}
+      {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
     </View>
   );
 }
@@ -465,7 +472,10 @@ const styles = StyleSheet.create({
   help: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   section: { paddingLeft: 4 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
+  /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
+  barTitleCut: { paddingHorizontal: 6 },
   barUnder: { paddingBottom: 12 },
   side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
   sideEven: { flexBasis: 0 },

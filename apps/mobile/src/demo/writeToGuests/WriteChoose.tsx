@@ -62,12 +62,21 @@ export function ChooseGuests({
     rows.length === all.length
       ? guestCount(t, all.length)
       : t('eventMessages.shown', { shown: rows.length, total: all.length });
+  const ticked = t('eventMessages.chosen', { count: chosen.length });
 
   return (
     <View style={phone ? styles.fill : styles.hugs}>
       <View style={[styles.top, { paddingHorizontal: side }]}>
         <Search typed={typed} onTyped={search} />
-        {!cramped && (
+        {cramped ? (
+          <View
+            style={[styles.countsSaid, { left: side, right: side }]}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={`${shown}, ${ticked}`}
+            testID="demo.write.choose.said"
+          />
+        ) : (
           <View style={[styles.counts, stacked && styles.countsStacked]}>
             <Words
               size={14}
@@ -87,7 +96,7 @@ export function ChooseGuests({
               accessible
               testID="demo.write.choose.count"
             >
-              {t('eventMessages.chosen', { count: chosen.length })}
+              {ticked}
             </Words>
           </View>
         )}
@@ -241,6 +250,8 @@ const styles = StyleSheet.create({
   top: { gap: 9, paddingTop: 9, paddingBottom: 11 },
   counts: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 },
   countsStacked: { flexDirection: 'column', gap: 2 },
+  /** The gap under the search, where a screen reader still finds the counts. */
+  countsSaid: { position: 'absolute', bottom: 0, height: 11 },
   search: {
     flexShrink: 0,
     minHeight: 48,

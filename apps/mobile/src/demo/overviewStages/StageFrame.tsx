@@ -89,6 +89,8 @@ export interface StageFrameProps {
   covered: boolean;
   onRetry: () => void;
   open: Open;
+  /** Messages in the bar. A row's waiting messages are in conversations that are not drawn, so the row stays explained. */
+  onMessages: () => void;
   /** The dark bar, and how far up from the page's foot its top stands: the page ends above it. */
   bar: ReactNode;
   barTop: number | null;
@@ -107,6 +109,7 @@ export function StageFrame({
   covered,
   onRetry,
   open,
+  onMessages,
   bar,
   barTop,
   fromTop,
@@ -192,6 +195,7 @@ export function StageFrame({
 
   const onArea = (area: AreaKey) => {
     if (area === 'overview') scroll.current?.scrollTo({ y: 0, animated: true });
+    else if (area === 'messages') onMessages();
     else open(area);
   };
 

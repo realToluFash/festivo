@@ -137,6 +137,7 @@ export function Composer({
               : written.title
         }
         titleRef={titleRef}
+        titleLines={2}
         back={previewing ? t('eventMessages.edit') : t('eventBudget.mark.close')}
         onBack={() => {
           if (previewing) {

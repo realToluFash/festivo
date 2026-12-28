@@ -1,5 +1,5 @@
 import { callingCode, countryChoices } from '@soirely/domain';
-import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ReactNode, type Ref, type RefObject, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -15,6 +15,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { TextField } from '../../components/Field.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { NOTE_SHORTEST, NOTE_TALLEST } from '../../kit/noteBox.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper, KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -23,7 +24,10 @@ import {
   type StageGlyph,
   Words,
   useMarkSize,
+  useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -33,15 +37,17 @@ export function Card({
   children,
   wrong = false,
   style,
+  ref,
   testID,
 }: {
   children: ReactNode;
+  ref?: Ref<ViewInstance> | undefined;
   wrong?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   return (
-    <View style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
+    <View ref={ref} style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
       {children}
     </View>
   );
@@ -63,6 +69,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  style,
   ref,
   testID,
 }: {
@@ -74,12 +81,14 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  style?: StyleProp<ViewStyle>;
   ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
 }) {
   const { ink } = BUTTON[kind];
   const off = disabled || kind === 'off' || sending;
   const mark = useMarkSize(18);
+  const stacked = useStacked();
 
   return (
     <Pressable
@@ -93,6 +102,7 @@ export function WideButton({
         kind === 'tint' && styles.buttonTint,
         kind === 'off' && styles.buttonOff,
         (sending || pressed) && styles.sending,
+        style,
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
@@ -100,9 +110,20 @@ export function WideButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
-        {label}
-      </PillWords>
+      {stacked && glyph == null && !hugs ? (
+        <WholeLine
+          {...{ size: 16, line: 1.25, weight: 'semibold', ink }}
+          centred
+          accessible={false}
+          style={styles.buttonWhole}
+        >
+          {label}
+        </WholeLine>
+      ) : (
+        <PillWords size={16} line={1.25} weight="semibold" ink={ink} style={styles.buttonWords}>
+          {label}
+        </PillWords>
+      )}
     </Pressable>
   );
 }
@@ -226,8 +247,23 @@ export function TickBox({ on, locked = false }: { on: boolean; locked?: boolean 
   );
 }
 
+/** At the accessibility sizes the reason runs on under its mark, which would otherwise take a column of its own. */
 export function ErrorLine({ words }: { words: string }) {
   const mark = useMarkSize(15);
+  const stacked = useStacked();
+  if (stacked)
+    return (
+      <Words
+        size={13}
+        weight="semibold"
+        ink={tokens.colorBrokenText}
+        accessible
+        accessibilityLabel={words}
+      >
+        <Mark name="warn" size={mark} ink={tokens.colorBrokenText} weight={2.4} />
+        {` ${words}`}
+      </Words>
+    );
 
   return (
     <View style={styles.error}>
@@ -247,33 +283,56 @@ export function ErrorLine({ words }: { words: string }) {
   );
 }
 
+/** One view reports a field's focus: its whole block, or its box alone at the accessibility sizes. */
+export const UNWATCHED = { onFocus: undefined, onBlur: undefined, onLayout: undefined };
+
 export function Labelled({
   label,
   required = false,
   error = null,
   typed,
   help,
+  counter,
+  under,
+  raised = false,
+  place = '',
+  blockRef,
   children,
 }: {
   label: string;
+  /** Whose field it is, after its label. */
+  place?: string;
+  blockRef?: RefObject<ViewInstance | null>;
   required?: boolean;
   error?: string | null;
   /** What the field holds: its line is read out once the typing stops. */
   typed?: string;
   help?: string | null;
+  counter?: string | null;
+  /** Against the box's lower edge, with room of its own to touch. */
+  under?: ReactNode;
+  /** Over the field that follows, while something hangs from this one. */
+  raised?: boolean;
   children: ReactNode;
 }) {
   const { t } = useSpeech();
-  const field = useRef<ViewInstance>(null);
+  const own = useRef<ViewInstance>(null);
+  const field = blockRef ?? own;
+  const stacked = useStacked();
   const watch = useFocusedFieldWatch(field);
   useReadOut(error, { quietAtMount: true, afterTyping: typed });
 
   return (
-    <View ref={field} {...watch} style={styles.labelled}>
+    <View
+      ref={field}
+      {...watch}
+      {...(stacked && UNWATCHED)}
+      style={[styles.labelled, raised && styles.raised]}
+    >
       <View style={styles.labelRow}>
-        <Words size={15} weight="semibold" style={styles.shrink}>
-          {label}
-        </Words>
+        <Wording size={15} weight="semibold" style={stacked ? styles.growsWhole : styles.shrink}>
+          {label + place}
+        </Wording>
         {required && (
           <View style={styles.required}>
             <PillWords size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
@@ -284,8 +343,31 @@ export function Labelled({
       </View>
       {children}
       {error != null && <ErrorLine words={error} />}
-      {help != null && <Helper>{help}</Helper>}
+      {(help != null || counter != null) && (
+        <View style={styles.helpRow}>
+          <View style={stacked ? styles.growsWhole : styles.shrink}>
+            {help != null && <Helper whole>{help}</Helper>}
+          </View>
+          {counter != null && <Counter words={counter} />}
+        </View>
+      )}
+      {under}
     </View>
+  );
+}
+
+export function Counter({ words }: { words: string }) {
+  return (
+    <Words
+      size={13}
+      line={1.4}
+      ink={tokens.colorInkSecondary}
+      figures
+      accessible
+      style={styles.counter}
+    >
+      {words}
+    </Words>
   );
 }
 
@@ -298,7 +380,15 @@ export function Box({
   ...rest
 }: Pick<
   TextInputProps,
-  'value' | 'onChangeText' | 'keyboardType' | 'autoCapitalize' | 'autoCorrect'
+  | 'value'
+  | 'onChangeText'
+  | 'onFocus'
+  | 'onBlur'
+  | 'placeholder'
+  | 'keyboardType'
+  | 'autoCapitalize'
+  | 'autoCorrect'
+  | 'multiline'
 > & {
   label: string;
   required?: boolean;
@@ -308,18 +398,25 @@ export function Box({
 }) {
   const { t } = useSpeech();
   const hint = [required ? t('sso.requiredWord') : null, error].filter((part) => part != null);
+  const box = useRef<ViewInstance>(null);
+  // With its label and its reason a field can be taller than the room over the keys, and the reason's end would then be kept in view, not what is typed.
+  const watch = useFocusedFieldWatch(box);
+  const stacked = useStacked();
 
   return (
-    <TextField
-      {...rest}
-      ref={fieldRef}
-      wrong={error != null}
-      returnKeyType="done"
-      accessibilityLabel={label}
-      {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
-      style={[styles.box, error != null && styles.boxWrong]}
-      testID={testID}
-    />
+    <View ref={box} {...watch} {...(!stacked && UNWATCHED)}>
+      <TextField
+        {...rest}
+        ref={fieldRef}
+        wrong={error != null}
+        placeholderTextColor={tokens.colorInkSecondary}
+        {...(rest.multiline ? {} : { returnKeyType: 'done' })}
+        accessibilityLabel={label}
+        {...(hint.length === 0 ? {} : { accessibilityHint: hint.join('. ') })}
+        style={[styles.box, rest.multiline && styles.boxNote, error != null && styles.boxWrong]}
+        testID={testID}
+      />
+    </View>
   );
 }
 
@@ -330,8 +427,10 @@ export function NumberFields({
   number,
   error = null,
   fieldRef,
+  rowRef,
   onCountry,
   onNumber,
+  onLeft,
   testID,
 }: {
   label: string;
@@ -339,17 +438,30 @@ export function NumberFields({
   number: string;
   error?: string | null;
   fieldRef?: RefObject<TextInputInstance | null>;
+  rowRef?: RefObject<ViewInstance | null>;
   onCountry: (code: string) => void;
   onNumber: (typed: string) => void;
+  onLeft?: () => void;
   testID: string;
 }) {
   const { t, language } = useSpeech();
   const chevron = useMarkSize(17);
+  const scale = useTextScale();
+  const [room, setRoom] = useState(0);
+  const [codeWide, setCodeWide] = useState(0);
+  const under = room > 0 && codeWide + 8 + NUMBER_ROOM * scale > room;
   const choices = useMemo(() => dialled(language), [language]);
 
   return (
-    <View style={styles.numberRow}>
-      <View style={[styles.country, error != null && styles.boxWrong]}>
+    <View
+      {...(rowRef == null ? {} : { ref: rowRef })}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      style={[styles.numberRow, under && styles.numberUnder]}
+    >
+      <View
+        onLayout={(event) => setCodeWide(event.nativeEvent.layout.width)}
+        style={[styles.country, error != null && styles.boxWrong]}
+      >
         <View
           style={styles.countryDrawn}
           accessibilityElementsHidden
@@ -375,7 +487,7 @@ export function NumberFields({
           />
         </View>
       </View>
-      <View style={styles.number}>
+      <View style={under ? undefined : styles.number}>
         <Box
           label={label}
           value={number}
@@ -383,12 +495,15 @@ export function NumberFields({
           keyboardType="phone-pad"
           error={error}
           {...(fieldRef == null ? {} : { fieldRef })}
+          {...(onLeft == null ? {} : { onBlur: onLeft })}
           testID={`${testID}.number`}
         />
       </View>
     </View>
   );
 }
+
+const NUMBER_ROOM = 150;
 
 function dialled(language: string) {
   return countryChoices(language).flatMap(({ code, name }) => {
@@ -457,6 +572,7 @@ const styles = StyleSheet.create({
   buttonOff: { backgroundColor: LOOK.soft },
   sending: { opacity: 0.72 },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  buttonWhole: { flex: 1 },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   statePill: {
     minHeight: 24,
@@ -488,6 +604,15 @@ const styles = StyleSheet.create({
   error: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingTop: 1 },
   errorMark: { paddingTop: 1 },
   labelled: { gap: 6 },
+  raised: { zIndex: 2 },
+  helpRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
+  growsWhole: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
+  counter: { marginLeft: 'auto' },
   labelRow: {
     minHeight: 20,
     flexDirection: 'row',
@@ -505,10 +630,19 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   box: { minHeight: 48 },
+  boxNote: {
+    minHeight: NOTE_SHORTEST,
+    maxHeight: NOTE_TALLEST,
+    paddingVertical: 12,
+    lineHeight: 22,
+    textAlignVertical: 'top',
+  },
   boxWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
   numberRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  numberUnder: { flexDirection: 'column', flexWrap: 'nowrap' },
   number: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
   country: {
+    alignSelf: 'flex-start',
     minHeight: 48,
     justifyContent: 'center',
     paddingLeft: 12,

@@ -12,6 +12,7 @@ import {
 import {
   ScrollView,
   StyleSheet,
+  TextInput,
   type TextInputInstance,
   View,
   type ViewInstance,
@@ -33,9 +34,18 @@ import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { AutomaticLayers, AutomaticPane } from '../automaticMessages/AutomaticPane.tsx';
+import { AutomaticWords } from '../automaticMessages/AutomaticSpeech.tsx';
+import { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
+import { useAutomaticPage } from '../automaticMessages/useAutomaticPage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import {
+  TOLD,
+  type Told,
+  VIEWER_LOOKING,
+  shownSample,
+} from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { CheckSheet } from './WriteCheck.tsx';
@@ -50,14 +60,14 @@ import { MessagePage } from './WriteMessage.tsx';
 import { PreviewAs } from './WritePreview.tsx';
 import { WaitingPage } from './WriteQueue.tsx';
 import { SpeechProvider, useSpeech } from './WriteSpeech.tsx';
-import { Timeline } from './WriteTimeline.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
-import { type Act, type Flow, type Sheet, reduce } from './writeFlow.ts';
+import { automaticOf } from './writeAutomatic.ts';
+import { type Act, type Flow, type Sheet, goesBack, opensAtEnd, reduce } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
-import { EVENT, NOW } from './writeSample.ts';
-import { type StateKey, STARTS } from './writeStates.ts';
+import type { EventFacts } from './writeSample.ts';
+import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
 const SECOND = 1000;
@@ -77,17 +87,42 @@ const TITLE = 28;
 /** An upright iPad's list is narrow, so its larger words stop short of the page's title. */
 const NARROW = 0.72;
 
+/** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. Back leaves for the page it was opened from, and Guests for the event's list. */
+export interface About {
+  told: Told;
+  facts: EventFacts;
+  ways: Readonly<Record<string, () => void>>;
+  leave: () => void;
+  toGuests: () => void;
+  onFlow: (flow: Flow) => void;
+}
+
 export function WriteScreen({ state, language }: { state: StateKey; language: Language }) {
+  return <WriteShell begin={STARTS[state]} language={language} about={null} />;
+}
+
+export function WriteShell({
+  begin,
+  language,
+  about,
+}: {
+  begin: () => Start;
+  language: Language;
+  about: About | null;
+}) {
   const { fontScale } = useWindowDimensions();
+  const [start] = useState(begin);
   const page = (
     <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
-      <Page state={state} />
+      <AutomaticWords language={language}>
+        <Page start={start} about={about} />
+      </AutomaticWords>
     </TitleCap.Provider>
   );
 
   return (
-    <SpeechProvider language={language}>
-      {state === 'cannot-send' ? (
+    <SpeechProvider language={language} event={about?.facts}>
+      {!start.sends ? (
         <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
       ) : (
         <EventsShell>{page}</EventsShell>
@@ -96,16 +131,15 @@ export function WriteScreen({ state, language }: { state: StateKey; language: La
   );
 }
 
-function Page({ state }: { state: StateKey }) {
+function Page({ start, about }: { start: Start; about: About | null }) {
   const speech = useSpeech();
-  const { t } = speech;
+  const { t, event } = speech;
   const { layout, tell } = useShell();
-  const [start] = useState(() => STARTS[state]());
   const [flow, act] = useReducer(reduce, start.flow);
   const [area, setArea] = useState<Area>(start.area);
   const [toldOf, setToldOf] = useState(0);
   const [opensAt] = useState(() =>
-    start.flow.sheet === 'when' ? start.goesAt : laterFirst(EVENT.endsAt, Date.parse(NOW)),
+    start.flow.sheet === 'when' ? start.goesAt : laterFirst(event.endsAt, Date.parse(event.now)),
   );
   const root = useRef<ViewInstance>(null);
   const chipRef = useRef<ViewInstance>(null);
@@ -123,14 +157,27 @@ function Page({ state }: { state: StateKey }) {
   const { fontScale } = useWindowDimensions();
   const listCap =
     titleSize(TITLE, fontScale) * (layout === 'portrait' && stacks(fontScale) ? NARROW : 1);
+  /** The notice of a cancelled send stands where the keys would, so the caret waits for it to go. */
+  const waits = phone && stacks(fontScale);
   const [box, setBox] = useState({
     opened: 0,
-    typing: start.typing && (phone || start.flow.cancelled > 0),
+    typing: start.typing && (start.flow.cancelled > 0 ? !waits : phone),
   });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
   const counting = flow.messages.some((one) => one.state === 'counting');
-  const told = TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const begun = start.conversations || flow.messages.length > 0;
+  const listed = area === 'messages' && page.kind === 'list';
+  const [schedule] = useState(() => automaticOf(start));
+  const automatic = useAutomaticPage(schedule, {
+    rests: about == null && !phone && begun,
+    credits: flow.balance,
+    away: !listed,
+  });
+  const timeline = listed && automatic.shown;
+  const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const onFlow = about?.onFlow;
+  useEffect(() => onFlow?.(flow), [flow, onFlow]);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
@@ -140,10 +187,10 @@ function Page({ state }: { state: StateKey }) {
       caretRef.current = { at: AT_THE_END, next: null };
       setBox(({ opened }) => ({
         opened: opened + 1,
-        typing: one.do === 'cancel' || (one.do === 'new' && phone),
+        typing: (one.do === 'cancel' && !waits) || (one.do === 'new' && phone),
       }));
     }
-    if (one.do === 'schedule')
+    if (one.do === 'schedule' && !reduce(flow, one).refused)
       readOut(
         t('eventMessages.scheduledSaid', {
           date: laterDate(speech, one.goesAt),
@@ -152,12 +199,17 @@ function Page({ state }: { state: StateKey }) {
       );
     act(one);
   };
+  const close = () => {
+    if (about != null && goesBack(flow)) about.leave();
+    else go({ do: 'close' });
+  };
   const back = () => {
     if (sheet === 'when') go({ do: 'sheet', sheet: 'check' });
     else if (sheet === 'check') go({ do: 'edit' });
     else if (sheet != null) go({ do: 'sheet', sheet: null });
     else if (flow.previewing) go({ do: 'preview', on: false });
-    else go({ do: composing ? 'close' : 'list' });
+    else if (composing) close();
+    else go({ do: 'list' });
   };
 
   useSystemBack(area === 'messages' && page.kind !== 'list', back);
@@ -167,12 +219,25 @@ function Page({ state }: { state: StateKey }) {
 
     return () => clearInterval(beat);
   }, [counting]);
-  useReturns(flow, { chipRef, insertRef, sendRef, asRef }, newButton, title);
+  useReturns(
+    flow,
+    { chipRef, insertRef, sendRef, asRef },
+    newButton,
+    title,
+    automatic.flow.screen === 'timeline',
+  );
   useEffect(() => {
     if (flow.cancelled === 0 || (phone && composing)) return;
     readOut(t(composing ? 'eventMessages.cancelledBack' : 'eventMessages.cancelledSaid'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.cancelled]);
+
+  useEffect(() => {
+    const free = TextInput.State.currentlyFocusedInput() == null;
+    if (toldOf > 0 && waits && composing && sheet == null && !flow.previewing && free)
+      body.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toldOf]);
 
   const insert = (token: MessageToken) => {
     const names = tokenNames(t);
@@ -184,17 +249,20 @@ function Page({ state }: { state: StateKey }) {
     go({ do: 'sheet', sheet: null });
     setTimeout(() => body.current?.focus(), SETTLED_MS);
   };
+  const toList = () => automatic.act({ do: 'messages' });
+  const leaveFor = (one: Act) => {
+    toList();
+    go(one);
+  };
   const acts: ListActs = {
-    onNew: () => go({ do: 'new' }),
-    onDraft: (id) => go({ do: 'openDraft', id }),
-    onMessage: (id) => go({ do: 'openMessage', id }),
-    onWaiting: () => go({ do: 'waiting' }),
-    onAutomatic: () => (phone ? onElse(t('eventMessages.automatic.heading')) : go({ do: 'list' })),
+    onNew: () => leaveFor({ do: 'new' }),
+    onDraft: (id) => leaveFor({ do: 'openDraft', id }),
+    onMessage: (id) => leaveFor({ do: 'openMessage', id }),
+    onWaiting: () => leaveFor({ do: 'waiting' }),
     onElse,
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
-  const begun = start.conversations || flow.messages.length > 0;
-  const atRest = begun ? 'automatic' : null;
+  const last = about == null ? null : (flow.messages[0] ?? null);
   const selected =
     page.kind === 'message' ? page.id : page.kind === 'waiting' ? 'waiting' : flow.draft;
   const message =
@@ -202,7 +270,9 @@ function Page({ state }: { state: StateKey }) {
       ? (flow.messages.find((one) => one.id === page.id) ?? null)
       : phone && composing
         ? flow.scheduled
-        : null;
+        : !phone && page.kind === 'list'
+          ? last
+          : null;
   const detail =
     message != null ? (
       <MessagePage
@@ -215,9 +285,8 @@ function Page({ state }: { state: StateKey }) {
       />
     ) : page.kind === 'waiting' ? (
       <WaitingPage flow={flow} />
-    ) : phone ? null : (
-      <Timeline sends={start.sends} onElse={onElse} />
-    );
+    ) : null;
+  const overList = phone && (detail != null || timeline);
   const composer = composing && (
     <Composer
       key={box.opened}
@@ -232,10 +301,10 @@ function Page({ state }: { state: StateKey }) {
       bodyRef={body}
       caretRef={caretRef}
       titleRef={title}
-      onClose={() => go({ do: 'close' })}
+      onClose={close}
     />
   );
-  const covered = sheet != null || (phone && composing);
+  const covered = sheet != null || (phone && composing) || automatic.covered;
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
@@ -245,11 +314,19 @@ function Page({ state }: { state: StateKey }) {
           shown={shown}
           now={now}
           backToList={
-            phone && area === 'messages' && detail != null ? () => go({ do: 'list' }) : null
+            phone && timeline
+              ? toList
+              : phone && area === 'messages' && detail != null
+                ? () => go({ do: 'list' })
+                : null
           }
+          leave={about?.leave}
+          ways={about?.ways}
           onArea={(next) => {
+            toList();
             if (composing) go({ do: 'close' });
-            setArea(next);
+            if (about != null && next === 'guests') about.toGuests();
+            else setArea(next);
           }}
           onElse={onElse}
         >
@@ -261,29 +338,45 @@ function Page({ state }: { state: StateKey }) {
                 style={[
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
-                  phone && detail != null && styles.behind,
+                  overList && styles.behind,
                 ]}
-                pointerEvents={phone && detail != null ? 'none' : 'auto'}
-                {...hiddenBehind(phone && detail != null)}
+                pointerEvents={overList ? 'none' : 'auto'}
+                {...hiddenBehind(overList)}
               >
                 <TitleCap.Provider value={listCap}>
                   <MessagesList
                     flow={flow}
                     stage={start.stage}
                     conversations={start.conversations}
+                    automatic={
+                      about != null ? null : (
+                        <AutomaticSummary
+                          ref={automatic.hold('summary')}
+                          setup={automatic.flow.live.setup}
+                          loading={automatic.flow.loading}
+                          open={!phone && timeline}
+                          onPress={() => {
+                            automatic.act({ do: 'open' });
+                            go({ do: 'list' });
+                          }}
+                        />
+                      )
+                    }
                     sends={start.sends}
                     scrolled={start.scrolled}
                     longer={start.scrolled}
-                    selected={page.kind === 'list' ? atRest : phone ? null : selected}
+                    selected={page.kind === 'list' ? (last?.id ?? null) : phone ? null : selected}
                     acts={acts}
                     titleRef={title}
                     newRef={newButton}
                   />
                 </TitleCap.Provider>
               </View>
-              {(!phone || detail != null) && (
+              {(!phone || overList) && (
                 <View style={[styles.fill, !phone && styles.pane]}>
-                  {!phone && composing ? (
+                  {timeline ? (
+                    <AutomaticPane automatic={automatic} onElse={onElse} />
+                  ) : !phone && composing ? (
                     composer
                   ) : !phone && !begun && page.kind === 'list' ? (
                     <ScrollView contentContainerStyle={styles.centred}>
@@ -302,7 +395,7 @@ function Page({ state }: { state: StateKey }) {
                     <Detail
                       key={page.kind === 'message' ? page.id : page.kind}
                       handle={detailBody}
-                      startsAtEnd={message?.state === 'counting'}
+                      startsAtEnd={message != null && opensAtEnd(message)}
                     >
                       {detail}
                     </Detail>
@@ -320,7 +413,7 @@ function Page({ state }: { state: StateKey }) {
           covered={sheet != null}
           onClose={() => {
             putKeysAway();
-            go({ do: 'close' });
+            close();
           }}
           testID="demo.write.sheet"
         >
@@ -356,9 +449,16 @@ function Page({ state }: { state: StateKey }) {
         </Anchored>
       )}
       {sheet === 'check' && (
-        <CheckSheet flow={flow} act={go} billing={start.billing} covered={false} sentAt={NOW} />
+        <CheckSheet
+          flow={flow}
+          act={go}
+          billing={start.billing}
+          covered={false}
+          sentAt={event.now}
+        />
       )}
       {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
+      <AutomaticLayers automatic={automatic} root={root} />
     </View>
   );
 }
@@ -370,7 +470,6 @@ function Detail({
   children,
 }: {
   handle: RefObject<BodyHandle | null>;
-  /** Cancel has ten seconds, so it is in sight from the first of them. */
   startsAtEnd: boolean;
   children: ReactNode;
 }) {
@@ -414,12 +513,13 @@ function Anchored({
   return children(useSpot(root, by, under));
 }
 
-/** The screen reader goes back to what opened a sheet, and to Write once the box has shut. */
+/** The screen reader goes back to what opened a sheet, and to Write once the box has shut. The timeline takes it itself. */
 function useReturns(
   flow: Flow,
   openers: Openers,
   newButton: RefObject<ViewInstance | null>,
   title: RefObject<TextHandle | null>,
+  toTimeline: boolean,
 ): void {
   const { sheet, page } = flow;
   const was = useRef({ sheet, page: page.kind });
@@ -431,7 +531,7 @@ function useReturns(
       if (before.sheet != null && sheet == null && page.kind === before.page)
         return before.sheet === 'insert' ? null : openers[OPENED_BY[before.sheet]].current;
       if (before.page === page.kind) return null;
-      if (page.kind === 'list') return newButton.current ?? title.current;
+      if (page.kind === 'list') return toTimeline ? null : (newButton.current ?? title.current);
 
       return page.kind === 'compose' ? title.current : null;
     };
