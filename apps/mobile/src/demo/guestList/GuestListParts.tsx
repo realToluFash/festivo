@@ -8,6 +8,7 @@ import {
   View,
   type ViewInstance,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
@@ -28,6 +29,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
   type Choice,
@@ -540,6 +542,8 @@ export function FilterMenu({
 }) {
   const { CHOICE, figure } = useListWords();
   const first = useRef<ViewInstance>(null);
+  const stacked = useStacked();
+  const width = menuWidth(useTextScale(), useWindowDimensions().width);
 
   return (
     <AnchoredMenu
@@ -547,13 +551,14 @@ export function FilterMenu({
       opener={opener as RefObject<ScreenReaderTarget | null>}
       first={first as RefObject<ScreenReaderTarget | null>}
       onClose={onClose}
-      width={288}
+      width={width}
       align={align}
       below={6}
       testID="demo.guestList.menu"
     >
       {lines.map((line, index) => {
         const on = line.choice === chosen;
+        const weight = on ? 'semibold' : 'regular';
 
         return (
           <View key={line.choice}>
@@ -572,12 +577,20 @@ export function FilterMenu({
               <View style={styles.menuTick}>
                 {on && <Glyph name="tick" size={18} ink={tokens.colorAccent} weight={2.6} />}
               </View>
-              <Words size={17} weight={on ? 'semibold' : 'regular'} style={styles.grow}>
-                {CHOICE[line.choice]}
-              </Words>
-              <Words size={17} ink={SECONDARY} figures>
-                {figure(line.count)}
-              </Words>
+              <View style={[styles.menuWords, stacked && styles.menuWraps]}>
+                {stacked ? (
+                  <FittedWords size={17} weight={weight}>
+                    {CHOICE[line.choice]}
+                  </FittedWords>
+                ) : (
+                  <Words size={17} weight={weight} style={styles.grow}>
+                    {CHOICE[line.choice]}
+                  </Words>
+                )}
+                <Words size={17} ink={SECONDARY} figures>
+                  {figure(line.count)}
+                </Words>
+              </View>
             </Pressable>
             {line.ruled && index < lines.length - 1 && <View style={styles.menuRule} />}
           </View>
@@ -1139,6 +1152,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   menuTick: { width: 18, alignItems: 'center' },
+  menuWords: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  menuWraps: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 0 },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
   countWraps: { flexWrap: 'wrap' },
