@@ -3299,6 +3299,36 @@ describe('Moving, turning and resizing on the Floor plan (sc-5028)', () => {
     );
   });
 
+  it.each([
+    ['Add table', 0, 'round table'],
+    ['Add table', 1, 'rectangular table'],
+    ['Add table', 2, 'head table'],
+    ['Add table', 3, 'cocktail table'],
+    ['Add row', null, 'row'],
+    ['Add seat', null, 'seat'],
+  ] as const)(
+    'names the grid only while Snap to grid is on: %s %s, a %s (sc-215443)',
+    async (button, shape, what) => {
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+      if (shape != null) fireEvent.click(screen.getAllByRole('menuitem')[shape]!);
+      const bar = document.querySelector('.is-placing');
+      const line = () => bar?.querySelector('p')?.textContent;
+      const withGrid = `Click the floor to place a ${what}. It snaps to the grid. Esc stops.`;
+      const snap = screen.getByRole('switch', { name: 'Snap to grid' });
+
+      expect(bar?.getAttribute('role')).toBe('status');
+      expect(line()).toBe(withGrid);
+      fireEvent.click(snap);
+      expect(line()).toBe(`Click the floor to place a ${what}. Esc stops.`);
+      fireEvent.click(snap);
+      expect(line()).toBe(withGrid);
+      expect(document.querySelector('.is-placing')).toBe(bar);
+    },
+  );
+
   it('keeps the placing bar in reading order: its words, Place at the centre, Stop placing', async () => {
     signedIn();
     await onSeating({

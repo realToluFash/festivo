@@ -7159,6 +7159,12 @@
       "head": "Touchez le plan pour placer une table d’honneur. Elle s’aligne sur la grille.",
       "cocktail": "Touchez le plan pour placer un mange-debout. Il s’aligne sur la grille."
     },
+    "placingTapFree": {
+      "round": "Touchez le plan pour placer une table ronde.",
+      "rectangular": "Touchez le plan pour placer une table rectangulaire.",
+      "head": "Touchez le plan pour placer une table d’honneur.",
+      "cocktail": "Touchez le plan pour placer un mange-debout."
+    },
     "retrying": "Échec de l’enregistrement. Nouvelle tentative…",
     "chairLine": "{{shape}} · {{section}}",
     "chairTitle": "{{name}} · Place {{n, number}}",

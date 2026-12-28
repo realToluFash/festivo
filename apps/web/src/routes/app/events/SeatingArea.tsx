@@ -3862,6 +3862,7 @@ function Plan({
         {placing != null && (
           <PlacingBars
             placing={placing}
+            snap={snap}
             another={another}
             onAnother={setAnother}
             onCentre={() => void placeAt([(size.w / 2 - ox) / s, (size.h / 2 - oy) / s])}
