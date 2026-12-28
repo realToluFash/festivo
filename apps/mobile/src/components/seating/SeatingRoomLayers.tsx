@@ -26,6 +26,7 @@ import {
 } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
+import { useScreenReaderOn } from '../screenReaderFocus.ts';
 import { type ShapeLook, hidden, placeShape } from './SeatingShapes.tsx';
 
 const WALL = 2.5;
@@ -86,6 +87,7 @@ export function RoomLayer({
   );
 }
 
+/** Laid out back by the corner, not moved back: Android cuts what TalkBack is told of a view to the box of each view around it. */
 export function OnCorner({
   live,
   from,
@@ -95,6 +97,10 @@ export function OnCorner({
   from: Point;
   children: ReactNode;
 }) {
+  // Android's explore by touch finds nothing inside `none`.
+  const pointerEvents = useScreenReaderOn() ? 'box-none' : 'none';
+  const nudge = toPixels(from);
+  const [x, y] = [from.x + nudge.x, from.y + nudge.y];
   const style = useAnimatedStyle(() => {
     const { ox, oy } = live.get();
 
@@ -102,11 +108,16 @@ export function OnCorner({
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+    <Animated.View
+      pointerEvents={pointerEvents}
+      style={[StyleSheet.absoluteFill, { left: -x, right: x, top: -y, bottom: y }, style]}
+      testID="seating.roomCorner"
+    >
       <View
+        pointerEvents={pointerEvents}
         style={[
           StyleSheet.absoluteFill,
-          { transform: [{ translateX: -from.x }, { translateY: -from.y }] },
+          { transform: [{ translateX: nudge.x }, { translateY: nudge.y }] },
         ]}
       >
         {children}
