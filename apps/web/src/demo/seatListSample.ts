@@ -1,22 +1,24 @@
+import i18next from 'i18next';
+
+import { doneWords, undoneWords } from '../routes/app/events/seatFromListWords.ts';
 import { EARLIER_AT, tidied } from './autoSeat.ts';
 import { featured } from './roomFeatures.ts';
 import { type Chair, type Item, type Party, type Plan, PRIYA, SEATING_AT, YOU } from './seating.ts';
 import {
-  type BoxWrong,
-  type Check,
-  type Choices,
+  type ListBoxWrong as BoxWrong,
+  type ListCheck as Check,
+  type ListChoices as Choices,
   type ListRead,
   type NameLine,
-  NO_CHOICES,
-  OUT,
-  boxWrong,
+  NO_LIST_CHOICES as NO_CHOICES,
+  LIST_OUT as OUT,
+  listBoxWrong as boxWrong,
   checkList,
   readList,
-} from './seatList.ts';
+} from '@soirely/domain';
 import {
   type PlanChange,
   type SeatMove,
-  type Stay,
   WEDDING_BEYOND,
   choicesKept,
   listUndone,
@@ -30,11 +32,13 @@ import {
   type ListState,
   isListState,
 } from './seatListStates.ts';
-import { type ListLang, listWords } from './seatListWords.ts';
+import type { ListLang } from './seatListWords.ts';
 import { sampleNotes } from './seatingNotes.ts';
 import { type Ui, freshUi, proposedUi } from './seatingSeed.ts';
 import type { DemoLink } from './settings.ts';
 import { SHARE_BY, shareOf } from './shareTables.ts';
+
+const ENGLISH = i18next.getFixedT('en');
 
 const FIRST = 'Ada Bola Chidi Dami Efe Femi Gozie Halima Ike Jide Kemi Lara Musa Nneka Ola Peju';
 const LAST =
@@ -245,65 +249,6 @@ export function worldIn(ui: Ui) {
   return worldOf(ui.plan, ui.tray, ui.beyond ?? WEDDING_BEYOND);
 }
 
-export function doneWords(check: Check): string {
-  const { many } = listWords('en');
-
-  return [
-    many('done', check.changed.length),
-    many('doneAt', check.usedTables.length),
-    ...(check.left.length === 0 ? [] : [many('doneLeft', check.left.length)]),
-  ].join(' ');
-}
-
-export function undoneWords(back: number, stays: readonly Stay[]): string {
-  const { many, listed } = listWords('en');
-  const groups = new Map<string, Stay[]>();
-
-  for (const stay of stays) {
-    const key = `${stay.at}|${stay.taken ?? ''}`;
-    groups.set(key, [...(groups.get(key) ?? []), stay]);
-  }
-
-  return [
-    many('undone', back),
-    ...[...groups.values()].flatMap((group) => {
-      const [first] = group;
-      if (first == null) return [];
-      const stay = many('stays', group.length, {
-        names: listed(group.map((one) => one.who)),
-        table: first.at,
-      });
-      const why =
-        first.taken == null
-          ? many('changedSeat', group.length)
-          : many('taken', group.length, { table: first.taken });
-
-      return [stay, why];
-    }),
-  ].join(' ');
-}
-
-export function changeWords(change: PlanChange): string {
-  const { words, say, many } = listWords('en');
-
-  switch (change.kind) {
-    case 'gone':
-      return say(words.changeGone, { table: change.table });
-    case 'renamed':
-      return say(words.changeRenamed, { table: change.table, to: change.to });
-    case 'filled':
-      return many('changeFilled', change.more, { table: change.table });
-    case 'notComing':
-      return say(words.changeNotComing, { name: change.who });
-    case 'removed':
-      return say(words.changeRemoved, { name: change.who });
-    case 'moved':
-      return say(words.changeMoved, { name: change.who, table: change.table });
-    case 'unseated':
-      return say(words.changeUnseated, { name: change.who });
-  }
-}
-
 /** Seating after Seat: the plan with everyone in place, and one Undo for the whole list. */
 export function savedUi(ui: Ui, check: Check): Ui {
   const { plan, tray, moves } = seatedFromList(ui.plan, ui.tray, check);
@@ -319,7 +264,7 @@ export function savedUi(ui: Ui, check: Check): Ui {
     picked: null,
     moving: null,
     pop: null,
-    bar: { kind: 'undo', words: doneWords(check), does: 'undo', list: true },
+    bar: { kind: 'undo', words: doneWords(ENGLISH, check), does: 'undo', list: true },
     undo: { plan: ui.plan, tray: ui.tray, auto: ui.auto, list: moves },
     focus: 'bar',
     save: 'saved',
@@ -339,7 +284,7 @@ export function undoneUi(now: Ui, undo: NonNullable<Ui['undo']>, moves: readonly
     ...tidied(plan, tray, undo.auto ?? now.auto),
     tray,
     undo: null,
-    bar: { kind: 'undo', words: undoneWords(back, stays), list: true },
+    bar: { kind: 'undo', words: undoneWords(ENGLISH, back, stays), list: true },
     hover: null,
     save: 'saving',
     spoken: '',

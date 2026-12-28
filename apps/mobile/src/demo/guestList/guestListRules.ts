@@ -67,7 +67,7 @@ export function standingOf(guest: Guest, companion?: Companion): Standing {
 }
 
 export function isHeldMatch(guest: Guest): boolean {
-  return guest.companions.length > 0 && standingOf(guest) === 'held';
+  return guest.companions.some((one) => standingOf(guest, one) === 'held');
 }
 
 export function byName(guests: readonly Guest[]): Guest[] {
@@ -144,6 +144,15 @@ export function found(guest: Guest, typed: string): Found | null {
     .map((one) => one.id);
 
   return own || companions.length > 0 ? { guest, own, companions } : null;
+}
+
+/** The companions a row draws under its guest, or alone where only they were found, each with their own standing. */
+export function companionStandings(row: Found): Standing[] {
+  const { guest, own, companions } = row;
+
+  return guest.companions
+    .filter((one) => own || companions.includes(one.id))
+    .map((one) => standingOf(guest, one));
 }
 
 export interface View {

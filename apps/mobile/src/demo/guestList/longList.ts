@@ -16,7 +16,7 @@ export const LONG_LIST = {
 
 const STATE_AT: Record<Stage, StageState> = { planning: 'planning', draft: 'setup', day: 'day' };
 
-export function longListAt(stage: Stage, member: Member): Seen {
+export function longListAt(stage: Stage, member: Member, offlineAsOf: string | null = null): Seen {
   const state = STATE_AT[stage];
   const told = TOLD[state];
 
@@ -24,6 +24,7 @@ export function longListAt(stage: Stage, member: Member): Seen {
     state,
     told: {
       ...told,
+      offlineAsOf,
       event: { ...told.event, ...LONG_LIST },
       reader: member === 'viewer' ? VIEWER : { ...told.reader, messages: member !== 'noMessages' },
     },

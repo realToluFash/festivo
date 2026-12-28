@@ -36,7 +36,14 @@ import {
 import { GuestRows } from './GuestListGrown.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
 import { Filter, type ListProps } from './GuestListPhone.tsx';
-import { type Capabilities, type Found, foldOpen, standingOf, stateOf } from './guestListRules.ts';
+import {
+  type Capabilities,
+  type Found,
+  companionStandings,
+  foldOpen,
+  standingOf,
+  stateOf,
+} from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
 import type { ListWords } from './guestListWords.ts';
 import { placeOf } from './grownRows.ts';
@@ -140,7 +147,6 @@ function TableRow({
     opensGuest,
   } = useListWords();
   const { guest } = row;
-  const held = standingOf(guest) === 'held';
   const shown = row.own
     ? open
       ? guest.companions
@@ -206,6 +212,7 @@ function TableRow({
       )}
       {shown.map((companion) => {
         const name = companionName(guest, companion);
+        const standing = standingOf(guest, companion);
 
         return (
           <Pressable
@@ -235,7 +242,7 @@ function TableRow({
                       {guestOf(guest.name)}
                     </Words>
                   )}
-                  {held && (
+                  {standing === 'held' && (
                     <Words size={13} line={1.35} ink={SECONDARY}>
                       {WORDS.heldLine}
                     </Words>
@@ -244,7 +251,7 @@ function TableRow({
               </View>
             </Cell>
             <Cell share={shares.status}>
-              <StatusWord standing={standingOf(guest, companion)} />
+              <StatusWord standing={standing} />
             </Cell>
             <Cell share={shares.group} />
             <Cell share={shares.needs}>
@@ -266,19 +273,18 @@ const TALL = { row: 53, opened: 40, held: 34 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  const { length } = guest.companions;
-  const standing = standingOf(guest);
-  const each = standing === 'held' ? TALL.held : 0;
+  const standings = companionStandings(row);
+  const held = standings.filter((one) => one === 'held').length * TALL.held;
   if (!row.own)
     return {
-      shape: `alone ${row.companions.length} ${standing}`,
-      guess: row.companions.length * (TALL.row + each),
+      shape: `alone ${standings.join(' ')}`,
+      guess: standings.length * TALL.row + held,
     };
   const chips = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
 
   return {
-    shape: `own ${chips}${open ? ` open ${length} ${standing}` : ''}`,
-    guess: TALL.row + (open ? length * (TALL.opened + each) : 0),
+    shape: `own ${chips}${open ? ` open ${standings.join(' ')}` : ''}`,
+    guess: TALL.row + (open ? standings.length * TALL.opened + held : 0),
   };
 }
 

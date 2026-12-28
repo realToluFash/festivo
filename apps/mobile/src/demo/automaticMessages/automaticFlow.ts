@@ -3,10 +3,12 @@ import {
   type Live,
   type Trouble,
   answer,
+  letGo,
   paidOf,
   press,
   settle,
   shownOn,
+  startLive,
   warningsOf,
 } from './automaticPaid.ts';
 import { type Load, arrived, asksFor } from './automaticPreview.ts';
@@ -78,7 +80,7 @@ export function startFlow(start: Start): Flow {
   const { setup, troubles, asking, screen, loading } = start;
 
   return {
-    live: { setup, saving: {}, troubles, asking },
+    live: { ...startLive(setup), troubles, asking },
     screen,
     loading,
     layer: opened(start),
@@ -105,7 +107,10 @@ function reads(flow: Flow, message: Message, channel: Channel | null, rules: boo
   };
 }
 
-export function reduce(flow: Flow, act: Act): Flow {
+const LEAVES: readonly Act['do'][] = ['messages', 'back', 'rules', 'preview', 'channels'];
+
+export function reduce(was: Flow, act: Act): Flow {
+  const flow = LEAVES.includes(act.do) ? withLive(was, letGo(was.live)) : was;
   const { live, layer } = flow;
   switch (act.do) {
     case 'open':

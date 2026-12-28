@@ -27,6 +27,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
   type Choice,
   type Companion,
@@ -299,9 +300,9 @@ export function CompanionLines({
 
   return (
     <View style={styles.companion}>
-      <Words size={15} weight={marked ? 'semibold' : 'regular'}>
+      <NameWords size={15} weight={marked ? 'semibold' : 'regular'}>
         {companionName(guest, companion)}
-      </Words>
+      </NameWords>
       {((says && apart) || (readsNeeds && companion.allergies.length > 0)) && (
         <View style={styles.chips}>
           {says && apart && <StatusWord standing={standing} />}
@@ -519,9 +520,7 @@ export function FilterPill({
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
-      <Words size={15} line={1.25} weight="semibold" figures style={styles.shrink}>
-        {grows ? words.replace(' · ', '\u00A0·\u00A0') : words}
-      </Words>
+      <FittedWords size={15}>{grows ? words.replace(' · ', '\u00A0·\u00A0') : words}</FittedWords>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
   );

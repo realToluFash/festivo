@@ -9,7 +9,7 @@ import { EventsShell } from '../events/Route.tsx';
 import { EVENTS_BEHIND } from '../guestList/GuestListFrame.tsx';
 import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
 import { openEvent } from '../overviewStages/overviewStagesVisit.ts';
-import { useEventWays } from '../overviewStages/useEventWays.ts';
+import { toGuests, useEventWays } from '../overviewStages/useEventWays.ts';
 import { PeopleSection } from './People.tsx';
 import { PeopleInEvent } from './PeopleFrame.tsx';
 
@@ -23,7 +23,7 @@ export function PeopleOfEvent({ id }: { id: string }) {
   const onArea = (area: AreaKey) => {
     const way = ways[AREA_WORDS[area]];
     if (area === 'people') return;
-    if (area === 'guests') router.dismissTo(wayTo(area, told) as Href);
+    if (area === 'guests') toGuests(told);
     else if (way != null) way();
     else router.push(wayTo(area, told) as Href);
   };

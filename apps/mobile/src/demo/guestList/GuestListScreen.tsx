@@ -141,7 +141,9 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const { fontScale } = useWindowDimensions();
   const [start] = useState(within.start);
   const [first] = useState(
-    () => seen ?? startVisit(longListAt(start.stage, start.member), within.guests ?? NOBODY),
+    () =>
+      seen ??
+      startVisit(longListAt(start.stage, start.member, start.offlineAsOf), within.guests ?? NOBODY),
   );
   const { id } = first.told.event;
   const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));

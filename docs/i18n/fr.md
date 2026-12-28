@@ -180,6 +180,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   de la liste. ». Le détail confirme « Personne n’a été placé. ». La limite à
   l’enregistrement inclut les accompagnants. La lecture de la liste a sa propre
   limite de noms collés.
+  Dans la vérification, on écarte des lignes et on place les invités. « Ne vient
+  pas » reprend le libellé de la réponse. Si l’enregistrement reste incertain,
+  le message conserve les choix et précise que réessayer ne crée pas de doublon.
 
 - **Déroulé sur tablette** (sc-211374). Les confirmations reprennent le titre
   complet entre guillemets, puis « a commencé » ou « a pris fin ». Ces verbes

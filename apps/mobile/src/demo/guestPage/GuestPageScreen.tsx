@@ -109,7 +109,7 @@ function PageState({ start }: { start: PageStart }) {
     if (first == null) throw new Error(`${start.guest} is not on the list`);
     const gone = start.read === 'gone' ? first : null;
     const list = listStartOf(start, startOf('top', layout));
-    const long = longListAt(list.stage, list.member);
+    const long = longListAt(list.stage, list.member, list.offlineAsOf);
     const seen = startVisit(
       long,
       listed.filter((guest) => guest !== gone),

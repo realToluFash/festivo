@@ -18,9 +18,12 @@ import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
+import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
+import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
+import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
 import { GuestListRoute } from './Route.tsx';
 import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
-import { longListAt } from './longList.ts';
+import { LONG_LIST, longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
   layout: 'phone' as Layout,
@@ -492,5 +495,53 @@ describe('Try again on what changed (sc-190518)', () => {
     answers();
 
     expect([look(seen().list).choice, seen().list.onChangedAgain]).toEqual(['coming', null]);
+  });
+});
+
+describe('a reminder prepared offline (sc-190522)', () => {
+  const sent = (asked: string) => {
+    const written = reduce(flowIn(visitNow(), LONG_LIST.id, asked), {
+      do: 'write',
+      part: { wire: 'Please reply' },
+    });
+    const pressed = (one: Act) => {
+      const { refused, messages, written: left } = reduce(written, one);
+
+      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+    };
+
+    return [
+      pressed({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }),
+      pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
+    ];
+  };
+  const REFUSED = { refused: true, states: [], words: 'Please reply' };
+  const NOT_SENT = [REFUSED, REFUSED];
+  const SENT = [
+    { refused: false, states: ['counting'], words: '' },
+    { refused: false, states: ['scheduled'], words: '' },
+  ];
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'is neither sent nor scheduled from the list’s own offline link until Try again is answered, %s',
+    (layout) => {
+      draw('offline', layout);
+      expect(sent(NOT_REPLIED)).toEqual(NOT_SENT);
+
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+      expect(seen().frame.offlineAsOf).toBeNull();
+      expect(sent(NOT_REPLIED)).toEqual(SENT);
+    },
+  );
+
+  it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
+    drawn.layout = 'phone';
+    const guest = () => visitNow().lists[LONG_LIST.id]?.[0]?.id ?? '';
+    act(() => root.render(<GuestPageScreen key="offline" state="offline" language="en" />));
+    expect(sent(guest())).toEqual(NOT_SENT);
+
+    act(() => root.render(<GuestPageScreen key="noReply" state="no-reply" language="en" />));
+    expect(sent(guest())).toEqual(SENT);
   });
 });

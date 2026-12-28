@@ -41,6 +41,7 @@ import {
   type Companion,
   type Found,
   type Standing,
+  companionStandings,
   foldOpen,
   standingOf,
   stateOf,
@@ -64,20 +65,19 @@ const TALL = { row: 76, value: 24, opened: 53, held: 22 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  const standing = standingOf(guest);
-  const held = standing === 'held' ? TALL.held : 0;
+  const standings = companionStandings(row);
+  const held = standings.filter((one) => one === 'held').length * TALL.held;
   const needs = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
   if (!row.own)
     return {
-      shape: `alone ${row.companions.length} ${standing}`,
-      guess: row.companions.length * (TALL.row + TALL.value + held),
+      shape: `alone ${standings.join(' ')}`,
+      guess: standings.length * (TALL.row + TALL.value) + held,
     };
   const values = Number(guest.group != null) + Number(needs > 0);
-  const { length } = guest.companions;
 
   return {
-    shape: `own ${guest.group != null} ${needs}${open ? ` open ${length} ${standing}` : ''}`,
-    guess: TALL.row + values * TALL.value + (open ? length * (TALL.opened + held) : 0),
+    shape: `own ${guest.group != null} ${needs}${open ? ` open ${standings.join(' ')}` : ''}`,
+    guess: TALL.row + values * TALL.value + (open ? standings.length * TALL.opened + held : 0),
   };
 }
 
