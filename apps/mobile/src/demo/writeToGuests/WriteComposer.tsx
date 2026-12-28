@@ -26,7 +26,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { Facts } from './WriteFacts.tsx';
-import { MessageField } from './WriteField.tsx';
+import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
 import { BarPill, ErrorLine, FieldHint, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
@@ -57,6 +57,7 @@ import { story } from './writeWords.ts';
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
 const UNDER_WORDS = 11;
+const LINES_IN_SIGHT = 2;
 /** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
 const FIELD_MOST = 2;
 
@@ -115,6 +116,9 @@ export function Composer({
   const who = barLine(t, written.to, flow.saved, writtenTo(flow).length);
   const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
   const [toGone, setToGone] = useState(false);
+  const fit = `${who.join()} ${size}`;
+  const [unfit, setUnfit] = useState<string | null>(null);
+  const naming = phone && keysUp && toGone && !previewing && unfit !== fit;
   const placed = (part: Partial<typeof place.current>) => {
     Object.assign(place.current, part);
     const { y, toRow, toLine } = place.current;
@@ -157,7 +161,7 @@ export function Composer({
         titleRef={titleRef}
         titleLines={2}
         under={
-          phone && keysUp && toGone && !previewing ? (
+          naming ? (
             <Facts
               facts={who}
               size={13}
@@ -196,6 +200,9 @@ export function Composer({
           handle={content}
           foot={12}
           onScrolled={(y) => placed({ y })}
+          onSized={(room) => {
+            if (naming && room < LINES_IN_SIGHT * lineOf(size)) setUnfit(fit);
+          }}
           testID="demo.write.composer.body"
         >
           {scheduled?.goesAt != null && (

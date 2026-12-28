@@ -7,13 +7,14 @@ import { Composer } from './WriteComposer.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import type { Act, Flow } from './writeFlow.ts';
 import { CHOSEN } from './writeSample.ts';
-import { type StateKey, STARTS } from './writeStates.ts';
+import { COMING, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   keysUp: false,
   scroll: (_y: number) => undefined as void,
+  sized: (_room: number) => undefined as void,
   shown: 0,
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
@@ -88,18 +89,23 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => false,
   useTextScale: () => 1,
 }));
-vi.mock('./WriteField.tsx', () => ({ MessageField: () => null }));
+vi.mock('./WriteField.tsx', () => ({
+  MessageField: () => null,
+  lineOf: (size: number) => size * 1.5,
+}));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: ({
     children,
     handle,
     onScrolled,
+    onSized,
   }: {
     children: ReactNode;
     handle: Ref<unknown>;
     onScrolled: (y: number) => void;
+    onSized: (room: number) => void;
   }) => {
-    device.scroll = onScrolled;
+    Object.assign(device, { scroll: onScrolled, sized: onSized });
     useImperativeHandle(handle, () => ({
       show: () => {
         device.shown += 1;
@@ -262,6 +268,21 @@ describe('who it goes to, under the title', () => {
     draw(flowOf('typing'));
 
     expect(find(WHO)).toBeNull();
+  });
+
+  it('stands aside where it would leave less than two lines of the message in sight', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    scrollTo(200);
+    act(() => device.sized(51));
+    expect(find(WHO)).not.toBeNull();
+    act(() => device.sized(50));
+    expect(find(WHO)).toBeNull();
+    act(() => device.sized(90));
+    expect(find(WHO)).toBeNull();
+    draw(flowOf('typing', { to: COMING }));
+
+    expect(find(WHO)).not.toBeNull();
   });
 
   it('is there in an edit too, and never on an iPad', () => {
