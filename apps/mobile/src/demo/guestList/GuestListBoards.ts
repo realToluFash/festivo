@@ -178,8 +178,20 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   ],
 ];
 
-export const GUEST_LIST_BOARDS: readonly GuestListBoard[] = BOARDS.map(([state, title, what]) => ({
-  title,
-  what,
-  href: stateHref(state),
-}));
+const TRANSLATED: readonly StateKey[] = ['noMatchBoth', 'guestSearched', 'remindOffline'];
+const LANGUAGES = [
+  ['es', 'Spanish'],
+  ['fr', 'French'],
+  ['pt', 'Portuguese'],
+] as const;
+
+export const GUEST_LIST_BOARDS: readonly GuestListBoard[] = [
+  ...BOARDS.map(([state, title, what]) => ({ title, what, href: stateHref(state) })),
+  ...LANGUAGES.flatMap(([words, language]) =>
+    BOARDS.filter(([state]) => TRANSLATED.includes(state)).map(([state, title, what]) => ({
+      title: `${title} · ${language}`,
+      what,
+      href: `${stateHref(state)}&words=${words}`,
+    })),
+  ),
+];
