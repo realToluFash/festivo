@@ -94,6 +94,19 @@ describe('/demo/service-room (sc-4026)', () => {
     ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
   });
 
+  it('writes List’s table roles out, which stacked rows would otherwise lose (sc-215199)', async () => {
+    await open('list');
+    const table = screen.getByRole('table');
+    const roles = (selector: string) => [
+      ...new Set([...table.querySelectorAll(selector)].map((e) => e.getAttribute('role'))),
+    ];
+    expect(table.getAttribute('role')).toBe('table');
+    expect(roles('thead, tbody')).toEqual(['rowgroup']);
+    expect(roles('tr')).toEqual(['row']);
+    expect(roles('th')).toEqual(['columnheader']);
+    expect(roles('td')).toEqual(['cell']);
+  });
+
   it('brings an opened table’s panel into view only where it stands under the room (sc-215199)', async () => {
     const seen: string[] = [];
     const before = Element.prototype.scrollIntoView;

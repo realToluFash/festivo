@@ -81,6 +81,7 @@ import {
 import './howItsGoing.css';
 import './serviceFire.css';
 import './serviceRoom.css';
+import { showPanel } from './showPanel.ts';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 const VIEW_WORDS: Record<View, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };
@@ -227,7 +228,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                   </div>
                 )}
                 <div className="sr-fit">
-                  <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
+                  <div className="sr-room sr-room-demo">
                     <div className="sr-floor">
                       {r.hasPlan && <Sections r={r} />}
                       {showing === 'plan' ? (
@@ -323,14 +324,6 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
       </section>
     </div>
   );
-}
-
-/** Where the panel stands under the room, brings its top edge into view; beside the room nothing scrolls (sc-215199). */
-function showPanel(title: HTMLElement): void {
-  const side = title.closest('.sr-side');
-  if (side != null && getComputedStyle(side).position === 'static') {
-    side.scrollIntoView({ block: 'start' });
-  }
 }
 
 function Loading() {

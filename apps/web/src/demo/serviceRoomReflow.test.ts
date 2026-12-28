@@ -6,7 +6,6 @@ const SHEET = stylesheet(import.meta.dirname, 'serviceRoom.css');
 const ONE_COLUMN = containerBlock('(width < 58.5rem)');
 const BLOCKS = containerBlock('(width < 40rem)');
 const TWO_BY_TWO = containerBlock('(33rem <= width < 40rem)');
-const ROOM = '.sr-room,\n.sr-room[data-panel]';
 
 function containerBlock(query: string): string {
   return mediaBlock(query, SHEET.replaceAll(`@container sr-room ${query} {`, `@media ${query} {`));
@@ -24,15 +23,13 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
 
   it('gives an open table’s panel the width Alerts has, so opening one never narrows List', () => {
     expect(SHEET).toContain(
-      `${ROOM} {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 340px;`,
+      `.sr-room {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 340px;`,
     );
     expect(SHEET).not.toContain('400px');
   });
 
   it('stands the second column under the room, no longer stuck to the window', () => {
-    expect(ONE_COLUMN).toMatch(
-      /\.sr-room,\s+\.sr-room\[data-panel\] \{\s+grid-template-columns: minmax\(0, 1fr\);/u,
-    );
+    expect(cssRule('.sr-room', ONE_COLUMN)).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(cssRule('.sr-side', ONE_COLUMN)).toContain('position: static;');
   });
 
@@ -45,6 +42,14 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     );
     expect(cssRule('.sr-label', SHEET)).toContain('display: none;');
     expect(cssRule('.sr-label', BLOCKS)).toContain('display: block;');
+  });
+
+  it('breaks a word wider than its block, and never one in the table', () => {
+    expect(cssRule('.sr-table td > span', SHEET)).toContain('overflow-wrap: inherit;');
+    expect(cssRule('.sr-table tbody td,\n  .sr-table tr[data-open] td', BLOCKS)).toContain(
+      'overflow-wrap: break-word;',
+    );
+    expect(cssRule('.sr-table tbody td > :is(span, .sr-cell)', BLOCKS)).toContain('min-width: 0;');
   });
 
   it('hides the headings that do not sort from sight only', () => {

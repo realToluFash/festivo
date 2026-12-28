@@ -3,8 +3,7 @@
   min-height: 800px;
 }
 
-.sr-room,
-.sr-room[data-panel] {
+.sr-room {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: var(--spaceLg);
@@ -477,8 +476,7 @@
 
 /* sc-215199: the room's own width decides. From 58.5rem List's six columns fit beside the second column in all four languages; under 40rem its rows are blocks. */
 @container sr-room (width < 58.5rem) {
-  .sr-room,
-  .sr-room[data-panel] {
+  .sr-room {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -557,6 +555,11 @@
     padding: 0;
     border: 0;
     background: none;
+    overflow-wrap: break-word;
+  }
+
+  .sr-table tbody td > :is(span, .sr-cell) {
+    min-width: 0;
   }
 
   .sr-table tbody td:first-child {
