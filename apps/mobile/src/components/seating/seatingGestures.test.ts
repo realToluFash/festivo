@@ -18,8 +18,9 @@ import type { ShapeLook } from './SeatingShapes.tsx';
 type Props = Record<string, unknown> & { children?: ReactNode };
 
 const pressed = new Map<string, (event: unknown) => void>();
-const drew = vi.hoisted(() => ({ items: [] as string[], words: 0 }));
-const host = ({ testID, onPress, children }: Props) => {
+const drew = vi.hoisted(() => ({ items: [] as string[], words: 0, laid: [] as unknown[] }));
+const host = ({ testID, onPress, style, children }: Props) => {
+  if (children != null) drew.laid.push(Object.assign({}, ...[style].flat(3)));
   if (typeof testID === 'string' && typeof onPress === 'function')
     pressed.set(testID, onPress as (event: unknown) => void);
 
@@ -509,6 +510,19 @@ it('gives the next item chosen layers of its own, never those about the last', a
 
   expect(aboutTheLast.length).toBeGreaterThan(0);
   expect(layersAt(1600).filter((one) => aboutTheLast.includes(one))).toEqual([]);
+});
+
+it('draws nothing inside a view of no size, which iOS cuts to the outline it had before', async () => {
+  drew.laid.length = 0;
+  await render({ chosen: 't1' });
+  const moving = [...page.querySelectorAll('div')].flatMap((one) => movedBy(one).slice(0, 1));
+  const small = { width: 1, height: 1, transformOrigin: 'top left' };
+
+  expect(drew.laid).toContainEqual(expect.objectContaining(small));
+  expect(moving).toContainEqual(expect.objectContaining(small));
+  expect([...drew.laid, ...moving]).not.toContainEqual(
+    expect.objectContaining({ width: 0, height: 0 }),
+  );
 });
 
 it('resizes the chosen table by its handle, on the grid, and saves it once', async () => {
