@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { TitleCap } from '../../components/Text.tsx';
-import { Title, useTitleCap } from '../../components/Title.tsx';
+import { MeasuredWords, Title, useTitleCap } from '../../components/Title.tsx';
 import { tabBarFoot } from '../../components/TodayCover.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -30,7 +30,7 @@ import {
   useStacked,
 } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { capUnderName } from './overviewStagesFit.ts';
+import { STATION_ROW, capUnderName } from './overviewStagesFit.ts';
 import {
   type Destination,
   type StageState,
@@ -57,6 +57,7 @@ import {
   stationRows,
   switchHeard,
 } from './overviewStagesWhosHere.ts';
+import { useStationFit } from './useStationFit.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
@@ -549,15 +550,18 @@ function NavPlace({
   );
 }
 
+function countWeight({ standing }: StationRow): 'semibold' | 'medium' {
+  return standing === 'unstaffed' || standing === 'part' ? 'semibold' : 'medium';
+}
+
 function CountWords({ row }: { row: StationRow }) {
   if (row.count == null) return null;
-  const pressing = row.standing === 'unstaffed' || row.standing === 'part';
 
   return (
     <Words
       size={14}
       line={1.2}
-      weight={pressing ? 'semibold' : 'medium'}
+      weight={countWeight(row)}
       ink={row.standing === 'unstaffed' ? NEED : row.standing === 'part' ? HEED : SECONDARY}
       figures
     >
@@ -593,6 +597,9 @@ function PhoneStation({
   onCover: (station: string) => void;
 }) {
   const opens = row.standing !== 'none';
+  const fit = useStationFit(row, opens);
+  const countUnder = stacked || fit.countUnder;
+  const coverUnder = stacked || fit.coverUnder;
   const names = [
     { words: WHOS_WORDS.here, names: row.here },
     { words: WHOS_WORDS.notHere, names: row.absent },
@@ -600,48 +607,68 @@ function PhoneStation({
 
   return (
     <View style={styles.phoneRow}>
-      <Pressable
-        onPress={onOpen}
-        disabled={!opens}
-        style={[styles.grow, row.cover && !stacked && styles.besideCover]}
-        accessible
-        accessibilityRole={opens ? 'button' : 'text'}
-        accessibilityState={opens ? { expanded: open } : {}}
-        accessibilityLabel={row.heard}
-        testID={`demo.whosHere.station.${row.station}`}
-      >
-        <View style={stacked ? styles.nameStacked : styles.nameLine}>
-          <View style={[styles.nameAndMark, stacked && styles.nameAlone]}>
-            <Words size={17} weight="semibold" style={styles.shrinks}>
-              {row.station}
-            </Words>
-            {opens && (
-              <View style={open && styles.turned}>
-                <Glyph name="down" size={14} ink={tokens.colorInkTertiary} weight={2.4} />
-              </View>
-            )}
+      <MeasuredWords words={fit.words} size={17} weight="semibold" onWidth={fit.onWidth} />
+      {row.count != null && (
+        <MeasuredWords
+          words={[row.count]}
+          size={14}
+          weight={countWeight(row)}
+          style={styles.figures}
+          onWidth={fit.onWidth}
+        />
+      )}
+      <View style={!coverUnder && styles.besideCover} onLayout={fit.onRow}>
+        <Pressable
+          onPress={onOpen}
+          disabled={!opens}
+          style={!coverUnder && styles.grow}
+          accessible
+          accessibilityRole={opens ? 'button' : 'text'}
+          accessibilityState={opens ? { expanded: open } : {}}
+          accessibilityLabel={row.heard}
+          testID={`demo.whosHere.station.${row.station}`}
+        >
+          <View style={countUnder ? styles.nameStacked : styles.nameLine}>
+            <View style={[styles.nameAndMark, countUnder && styles.nameAlone]}>
+              <Words size={17} weight="semibold" style={styles.shrinks}>
+                {row.station}
+              </Words>
+              {opens && (
+                <View style={open && styles.turned}>
+                  <Glyph
+                    name="down"
+                    size={STATION_ROW.chevron}
+                    ink={tokens.colorInkTertiary}
+                    weight={2.4}
+                  />
+                </View>
+              )}
+            </View>
+            <CountWords row={row} />
           </View>
-          <CountWords row={row} />
-        </View>
-        {row.line != null && (
-          <View style={!stacked && styles.under}>
-            <DottedParts parts={row.line.split(' · ')} size={15} />
+          {row.line != null && (
+            <View style={!stacked && styles.under}>
+              <DottedParts parts={row.line.split(' · ')} size={15} />
+            </View>
+          )}
+          {row.warn != null && <NoLead words={row.warn} size={15} />}
+        </Pressable>
+        {row.cover && (
+          <View
+            style={coverUnder ? styles.coverUnder : styles.coverBeside}
+            onLayout={fit.onCoverPill}
+          >
+            <CoverPill
+              station={row.station}
+              look="filled"
+              tight
+              offline={offline}
+              onCover={onCover}
+              testID={`demo.whosHere.cover.${row.station}`}
+            />
           </View>
         )}
-        {row.warn != null && <NoLead words={row.warn} size={15} />}
-      </Pressable>
-      {row.cover && (
-        <View style={stacked ? styles.coverUnder : styles.coverBeside}>
-          <CoverPill
-            station={row.station}
-            look="filled"
-            tight
-            offline={offline}
-            onCover={onCover}
-            testID={`demo.whosHere.cover.${row.station}`}
-          />
-        </View>
-      )}
+      </View>
       {row.cover && offline && <NeedsConnection />}
       {open && names.length > 0 && (
         <View style={styles.opened} testID={`demo.whosHere.opened.${row.station}`}>
@@ -998,7 +1025,7 @@ function Person({
           </Words>
         </View>
         <View
-          style={styles.personWords}
+          style={[styles.personWords, person.pills.length > 0 && styles.clearOfPills]}
           accessible
           accessibilityLabel={[
             person.heard,
@@ -1080,16 +1107,25 @@ function PadStation({
   return (
     <View style={styles.padStation}>
       <View style={styles.padStationLine}>
-        <Words
-          size={16}
-          weight="semibold"
-          style={styles.grow}
-          accessible
-          accessibilityLabel={row.heard}
-          testID={`demo.whosHere.station.${row.station}`}
-        >
-          {row.station}
-        </Words>
+        <View style={styles.grow}>
+          <View style={styles.padStationName}>
+            <Words
+              size={16}
+              weight="semibold"
+              accessible
+              accessibilityLabel={row.heard}
+              testID={`demo.whosHere.station.${row.station}`}
+            >
+              {row.station}
+            </Words>
+          </View>
+          <View style={styles.padStationUnder}>
+            {lines.map((line) => (
+              <DottedParts key={line} parts={line.split(' · ')} size={15} />
+            ))}
+            {row.warn != null && <NoLead words={row.warn} size={14} />}
+          </View>
+        </View>
         {row.cover && (
           <CoverPill
             station={row.station}
@@ -1099,12 +1135,6 @@ function PadStation({
             testID={`demo.whosHere.cover.${row.station}`}
           />
         )}
-      </View>
-      <View style={styles.padStationUnder}>
-        {lines.map((line) => (
-          <DottedParts key={line} parts={line.split(' · ')} size={15} />
-        ))}
-        {row.warn != null && <NoLead words={row.warn} size={14} />}
       </View>
       {row.cover && offline && <NeedsConnection />}
     </View>
@@ -1193,18 +1223,30 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   phoneRow: { paddingVertical: 12 },
-  besideCover: { paddingRight: 99 },
-  nameLine: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  figures: { fontVariant: ['tabular-nums'] },
+  besideCover: { flexDirection: 'row', alignItems: 'flex-start', gap: STATION_ROW.gap },
+  nameLine: {
+    minHeight: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: STATION_ROW.gap,
+  },
   nameStacked: { alignItems: 'flex-start', gap: 2 },
   nameAlone: { flex: 0, alignSelf: 'stretch' },
   title: { letterSpacing: -0.56 },
-  nameAndMark: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameAndMark: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: STATION_ROW.chevronGap,
+  },
   under: { marginTop: 2 },
   warn: { marginTop: 2, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  coverBeside: { position: 'absolute', right: 0, top: 13 },
+  coverBeside: { marginTop: 1 },
   turned: { transform: [{ rotate: '180deg' }] },
   opened: { marginTop: 8, gap: 4 },
-  coverUnder: { marginTop: 8, alignItems: 'flex-start' },
+  coverUnder: { marginTop: 8, alignSelf: 'flex-start' },
   fade: {
     position: 'absolute',
     left: 0,
@@ -1351,6 +1393,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   personWords: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  clearOfPills: { paddingVertical: 10 },
   personName: { width: 168 },
   clocked: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pills: { marginTop: -6, marginLeft: AVATAR + 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -1364,6 +1407,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   padStation: { paddingTop: 4, paddingBottom: 8 },
-  padStationLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  padStationLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  padStationName: { minHeight: 44, justifyContent: 'center' },
   padStationUnder: { marginTop: -8 },
 });

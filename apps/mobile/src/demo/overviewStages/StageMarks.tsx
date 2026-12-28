@@ -63,7 +63,7 @@ export function AtFirstLine({
   );
 }
 
-const DOT_ROOM = 0.86;
+const DOT_ROOM = 0.49;
 
 /** Facts on one line with a dot between them. Where a fact goes to the next line its dot is left out, so no dot ends a line or starts one. */
 export function DottedParts({
@@ -79,6 +79,9 @@ export function DottedParts({
 }) {
   const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
   const words = { size, line, ink, figures: true };
+  const [only, ...more] = parts;
+
+  if (only != null && more.length === 0) return <Words {...words}>{unitsKept(only)}</Words>;
 
   return (
     <View style={styles.clipped}>
