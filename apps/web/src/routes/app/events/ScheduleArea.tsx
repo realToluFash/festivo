@@ -67,6 +67,7 @@ import {
   formPlaces,
   headingLine,
   holderOf,
+  isNextDay,
   itemsOn,
   lastsCell,
   lastsHelp,
@@ -1273,7 +1274,7 @@ function PlaceTable({
                     <MoveCell one={one} move={move} />
                   </td>
                 )}
-                <td className="ro-starts">
+                <td className={isNextDay(one) ? 'ro-starts is-next-day' : 'ro-starts'}>
                   {startsCell(one, reader, t)}
                   {dropWords(one.id)}
                 </td>

@@ -152,6 +152,10 @@ export function dayAndTime(wall: string, reader: Reader, t: TFunction): string {
   });
 }
 
+export function isNextDay(one: Pick<ScheduleItem, 'startsAt' | 'day'>): boolean {
+  return startOf(one).slice(0, 10) !== one.day;
+}
+
 /** A start after midnight carries its weekday, since it sits on the tab of the day before. */
 export function startsCell(
   one: Pick<ScheduleItem, 'startsAt' | 'day'>,
@@ -159,7 +163,7 @@ export function startsCell(
   t: TFunction,
 ): string {
   const wall = startOf(one);
-  if (wall.slice(0, 10) === one.day) return timeOf(wall, reader);
+  if (!isNextDay(one)) return timeOf(wall, reader);
   const weekday = new Intl.DateTimeFormat(reader.locale, {
     timeZone: 'UTC',
     weekday: 'short',

@@ -1230,3 +1230,58 @@
     min-height: var(--sizeHit);
   }
 }
+
+/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033). */
+@media (width <= 40rem) {
+  .ro-pill {
+    white-space: normal;
+  }
+
+  .ro-pill svg {
+    flex: none;
+  }
+
+  .ro-fit {
+    --roStarts: 72px;
+    --roHandle: 0px;
+    --roWordCap: calc(100cqw - var(--roStarts) - var(--roHandle) - var(--spaceMd));
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStarts: 92px;
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandle: calc(var(--sizeHit) + var(--spaceXs) + var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+}
+
+/* Under 24rem a weekday stands above its time and the night's words under their mark, which leaves Item the room for its longest word. */
+@media (width <= 24rem) {
+  .ro-mark {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ro-table td.ro-starts {
+    white-space: normal;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStarts: 72px;
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roStarts: 56px;
+    --roHandle: 88px;
+  }
+
+  .ro-fit:has(.ro-mark) .ro-table .ro-starts {
+    width: 56px;
+    padding-right: var(--spaceSm);
+  }
+}
