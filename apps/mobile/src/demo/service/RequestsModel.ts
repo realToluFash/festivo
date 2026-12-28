@@ -635,6 +635,11 @@ export function refusalLine(
   }
 }
 
+/** I’ll do it on a request somebody closed before the press, by Done or by Decline (sc-215491). */
+export function notTakenLine(by: string | null, at = '20:23'): string {
+  return `Not taken. ${by ?? UNNAMED} closed this request at ${at}.`;
+}
+
 export function table21(): Table {
   return { ...table9(), name: 'Table 21', section: 'E', staffed: ['Yinka Hassan'] };
 }
@@ -650,6 +655,8 @@ export const REQUEST_STATES = [
   'closedFirst',
   'closedUnnamed',
   'closedFirstUnnamed',
+  'takeClosed',
+  'takeClosedUnnamed',
   'moment',
   'none',
   'offline',
@@ -703,6 +710,11 @@ export const REQUEST_STATE_WHAT: Record<RequestStateName, readonly [string, stri
   ],
   closedFirstUnnamed: [
     'Closed first · the closer’s name erased',
+    '409: Someone closed it, and when',
+  ],
+  takeClosed: ['I’ll do it · closed first by someone else', '409: who closed it and when'],
+  takeClosedUnnamed: [
+    'I’ll do it · closed first, the closer’s name erased',
     '409: Someone closed it, and when',
   ],
   moment: ['A moment', 'The floor lead’s, with Done and Decline'],
@@ -882,6 +894,10 @@ export function requestSeed(name: RequestStateName): Demo {
       };
     case 'closedFirstUnnamed':
       return done({ ...base, list: own(ME.name), pending: 'closedFirstUnnamed' }, 'chair');
+    case 'takeClosed':
+      return take({ ...base, pending: 'closedFirst' }, 'chair');
+    case 'takeClosedUnnamed':
+      return take({ ...base, pending: 'closedFirstUnnamed' }, 'chair');
     case 'moment':
       return { ...base, viewer: THE_LEAD };
     case 'none':
@@ -957,6 +973,17 @@ export function take(d: Demo, id: string): Demo {
   const notice = without(d.notice, id);
   if (d.pending === 'takeFailed')
     return { ...d, pending: null, notice: { ...notice, [id]: TAKE_FAILED }, say: TAKE_FAILED };
+  if (d.pending === 'closedFirst' || d.pending === 'closedFirstUnnamed') {
+    const by = d.pending === 'closedFirst' ? OTHER : null;
+    const line = notTakenLine(by);
+    return {
+      ...d,
+      pending: null,
+      list: close(d.list, id, { outcome: 'Done', by, at: '20:23' }),
+      notice: { ...notice, [id]: line },
+      say: line,
+    };
+  }
   const list = d.list.map((r) => (r.id === id ? { ...r, owner: d.viewer.name } : r));
   const r = list.find((q) => q.id === id);
   return { ...d, list, notice, say: `You’re on it. ${r?.words ?? ''}` };

@@ -726,6 +726,7 @@ describe('Planning, before the first invitation', () => {
         mark: 'mail',
         title: 'Send invitations',
         line: '156 on the list · on the web',
+        parts: ['156 on the list', 'on the web'],
         heard: 'Send invitations. 156 on the list · on the web.',
         to: null,
       },
@@ -1111,6 +1112,7 @@ describe('the figures, the dates to come and This event', () => {
     expect(figureLines(SAMPLES.day.figures, false).map((line) => line.length)).toEqual([3]);
     expect([figuresAreRows(1.35, true), figuresAreRows(1.29, true)]).toEqual([true, false]);
     expect(figuresAreRows(1.35, false)).toBe(false);
+    expect([figuresAreRows(1.786, false), figuresAreRows(3.571, false)]).toEqual([true, true]);
     expect([coverIsStacked(1.35), coverIsStacked(1.29)]).toEqual([true, false]);
     expect(largerTextGrowth(1)).toBe(1.35);
     expect(largerTextGrowth(2)).toBe(1);
@@ -1459,9 +1461,11 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(panel).toContain('{!stacked && preview}');
     expect(panel).toContain("<DottedParts parts={panel.line.split(' · ')}");
     expect(panel).toContain("<DottedParts parts={row.line.split(' · ')}");
+    expect(source('StageCards.tsx')).toContain("<DottedParts parts={line.split(' · ')}");
+    expect(source('StageCards.tsx')).toContain("On time${stacked ? '\\n' : ' · '}as of");
     expect(panel).toContain('minHeight: 56,');
     expect(panel).toContain('groupWord: { minHeight: 22,');
-    expect(source('StageDoors.tsx')).toContain('const under = useStacked() && !across;');
+    expect(source('StageDoors.tsx')).toContain('const across = wide && !under;');
   });
 
   it('keeps a time with its unit and its "at", and the time left on one line', () => {

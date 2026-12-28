@@ -28,6 +28,7 @@ use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
+use App\Domain\Messaging\MemberNotices\MemberEmailFailureReason;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -876,7 +877,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $this->giveBackHeldBefore($id, $heldBefore);
 
             if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
-                $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $unreachable->getPrevious() ?? $unreachable);
+                $this->failed($row, $unreachable->getPrevious() ?? $unreachable);
                 $this->release($collapsed);
 
                 return;
@@ -900,7 +901,7 @@ final class NotificationWorker implements StopsReleasedInterface
                 $this->usageMeter->handBack($heldBefore);
             }
 
-            $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $failure);
+            $this->failed($row, $failure);
             $this->release($collapsed);
 
             return;
@@ -1536,13 +1537,19 @@ final class NotificationWorker implements StopsReleasedInterface
         return $collapsible;
     }
 
-    private function failed(string $id, int $attempts, Throwable $failure): void
+    /** @param array<string, mixed> $row */
+    private function failed(array $row, Throwable $failure): void
     {
+        $id = Type\string()->coerce($row['id']);
+        $attempts = Type\int()->coerce($row['attempts']) + 1;
+
         if ($this->forgetIfCancelled($id)) {
             return;
         }
 
-        $reason = Str\format('%s: %s', $failure::class, $failure->getMessage());
+        $reason = NotificationAudienceKind::Member->value === $row['recipient_kind'] && NotificationChannel::Email->value === $row['channel']
+            ? MemberEmailFailureReason::of($failure)
+            : Str\format('%s: %s', $failure::class, $failure->getMessage());
 
         if ($attempts >= Backoff::ATTEMPTS) {
             $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $reason, attempted: true);
@@ -1594,7 +1601,10 @@ final class NotificationWorker implements StopsReleasedInterface
             <<<'SQL'
                 UPDATE notification_deliveries
                 SET status = :status,
-                    last_error = COALESCE(:reason, last_error),
+                    last_error = CASE
+                        WHEN recipient_kind = :member AND channel = :email AND COALESCE(:reason, last_error) NOT IN (:memberReasons) THEN :unspecified
+                        ELSE COALESCE(:reason, last_error)
+                    END,
                     not_sent_reason = COALESCE(:notSent, not_sent_reason),
                     attempts = attempts + :attempted,
                     provider_message_id = :provider,
@@ -1609,6 +1619,10 @@ final class NotificationWorker implements StopsReleasedInterface
             [
                 'status' => $status->value,
                 'reason' => $reason,
+                'member' => NotificationAudienceKind::Member->value,
+                'email' => NotificationChannel::Email->value,
+                'memberReasons' => MemberEmailFailureReason::all(),
+                'unspecified' => MemberEmailFailureReason::UNSPECIFIED,
                 'notSent' => $notSent?->value,
                 'attempted' => $attempted ? 1 : 0,
                 'provider' => $providerId,
@@ -1617,7 +1631,7 @@ final class NotificationWorker implements StopsReleasedInterface
                 'now' => $this->clock->now(),
                 'id' => $id,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'memberReasons' => ArrayParameterType::STRING],
         );
 
         if (false !== $finished) {

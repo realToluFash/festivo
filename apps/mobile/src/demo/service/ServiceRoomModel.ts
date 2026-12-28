@@ -360,6 +360,11 @@ export function refusalLine(r: Request, why: Refusal): string {
   }
 }
 
+/** I’ll do it on a request somebody closed before the press, by Done or by Decline (sc-215491). */
+export function notTakenLine(by: string): string {
+  return `Not taken. ${by} closed this request at ${CLOSED_FIRST_AT}.`;
+}
+
 export type AlertKind = 'request' | 'behind' | 'allergy';
 
 export interface Alert {
@@ -693,6 +698,7 @@ export const ROOM_STATES = [
   'refusedStage',
   'refusedDish',
   'closedFirst',
+  'takeClosed',
   'noManage',
   'alertBehind',
   'alertRequest',
@@ -731,6 +737,7 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   refusedStage: 'Change a plate refused: plate_stage_invalid',
   refusedDish: 'Change a plate refused: dish_not_for_guest',
   closedFirst: 'Closed first by somebody else',
+  takeClosed: 'I’ll do it on a request somebody else closed first',
   noManage: 'Without service.manage: no buttons, no Alerts',
   alertBehind: 'Go to table from Section B is Behind',
   alertRequest: 'Go to table from A request open 5 min',
@@ -876,6 +883,8 @@ export function roomSeed(name: RoomStateName): Room {
       return done({ ...t9, first: 'stew', pending: 'dish_not_for_guest' }, 'stew');
     case 'closedFirst':
       return done({ ...t9, first: 'blind', pending: 'closedFirst' }, 'blind');
+    case 'takeClosed':
+      return take({ ...t9, first: 'chair', pending: 'closedFirst' }, 'chair');
     case 'noManage':
       return { ...t9, manage: false, viewer: WAITER };
     case 'alertBehind':
@@ -970,6 +979,19 @@ function findRequest(r: Room, id: string): Request | undefined {
 export function take(r: Room, id: string): Room {
   if (r.strip === 'offline') return offline(r);
   const q = findRequest(r, id);
+  if (r.pending === 'closedFirst') {
+    const line = notTakenLine(OTHER);
+    return {
+      ...r,
+      pending: null,
+      tables: withRequest(r.tables, id, (x) => ({
+        ...x,
+        closed: { outcome: 'Done', by: OTHER, at: CLOSED_FIRST_AT },
+      })),
+      notice: { ...r.notice, [id]: line },
+      say: line,
+    };
+  }
   return {
     ...r,
     tables: withRequest(r.tables, id, (x) => ({ ...x, owner: r.viewer })),
