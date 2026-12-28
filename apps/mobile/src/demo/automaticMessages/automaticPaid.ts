@@ -208,6 +208,8 @@ export interface Live {
   saving: Readonly<Partial<Record<Switch, boolean>>>;
   troubles: Readonly<Partial<Record<Switch, Trouble>>>;
   asking: Message | null;
+  /** Its question is asked once every save is back: what it says stays on is what was saved. */
+  waiting: Message | null;
 }
 
 export const startLive = (setup: Setup): Live => ({
@@ -215,6 +217,7 @@ export const startLive = (setup: Setup): Live => ({
   saving: {},
   troubles: {},
   asking: null,
+  waiting: null,
 });
 
 export function shownOn({ setup, saving }: Live, key: Switch): boolean {
@@ -236,9 +239,16 @@ export function press(live: Live, key: Switch): Live {
   if (live.saving[key] != null || !canPress(live.setup, key)) return live;
   const on = !shownOn(live, key);
   if (!on && isMessage(key) && offQuestion(live.setup, key) != null)
-    return { ...live, asking: key };
+    return Object.keys(live.saving).length > 0
+      ? { ...live, waiting: key }
+      : { ...live, asking: key, waiting: null };
 
   return begin(live, key, on);
+}
+
+/** Something else was opened, or the page was left, before the question could be asked. */
+export function letGo(live: Live): Live {
+  return live.waiting == null ? live : { ...live, waiting: null };
 }
 
 export function answer(live: Live, turnOff: boolean): Live {
@@ -261,11 +271,16 @@ export function settle(live: Live, key: Switch): Live {
   const saving = { ...live.saving };
   delete saving[key];
   const trouble = troubleWith(live.setup, key);
-  if (trouble != null) return { ...live, saving, troubles: { ...live.troubles, [key]: trouble } };
+  const back: Live =
+    trouble != null
+      ? { ...live, saving, troubles: { ...live.troubles, [key]: trouble } }
+      : {
+          ...live,
+          saving,
+          setup: { ...live.setup, switches: { ...live.setup.switches, [key]: on } },
+        };
 
-  return {
-    ...live,
-    saving,
-    setup: { ...live.setup, switches: { ...live.setup.switches, [key]: on } },
-  };
+  return back.waiting == null || Object.keys(saving).length > 0
+    ? back
+    : press({ ...back, waiting: null }, back.waiting);
 }
