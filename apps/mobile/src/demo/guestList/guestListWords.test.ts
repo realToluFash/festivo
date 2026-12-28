@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { LANGUAGES } from '../addingGuests/addingGuestsWords.ts';
 import {
+  type Companion,
   type Guest,
   STARTS,
   asDraft,
@@ -185,17 +186,22 @@ describe('a row, aloud', () => {
     allergies: ['Tree nuts', 'Sesame'],
     needs: ['Halal'],
   };
+  const beside = (part: Partial<Companion>): [Guest, Companion] => {
+    const one = { ...with_, ...part };
+
+    return [{ ...full, companions: [one] }, one];
+  };
 
   it('names a companion with no name by their guest', () => {
-    expect(companionName(full, { ...with_, name: null })).toBe('Guest of Bayo Ade');
-    expect(companionName(full, { ...with_, name: 'Tola Ade' })).toBe('Tola Ade');
+    expect(companionName(...beside({ name: null }))).toBe('Guest of Bayo Ade');
+    expect(companionName(...beside({ name: 'Tola Ade' }))).toBe('Tola Ade');
   });
 
   it('says which value is the group and which are needs', () => {
     expect(guestSaid(full, true, true)).toBe(
       'Bayo Ade. Coming. Needs: Tree nuts, Sesame, Halal. Group: Work',
     );
-    expect(companionSaid(full, { ...with_, name: 'Tola Ade', allergies: ['Milk'] }, true)).toBe(
+    expect(companionSaid(...beside({ name: 'Tola Ade', allergies: ['Milk'] }), true)).toBe(
       'Tola Ade. Needs: Milk',
     );
   });
