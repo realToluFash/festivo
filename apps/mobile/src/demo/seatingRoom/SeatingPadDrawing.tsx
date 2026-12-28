@@ -683,7 +683,15 @@ function Chip({
 }
 
 const styles = StyleSheet.create({
-  origin: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
+  /** Never of no size: iOS then draws what is inside through the outline the view had when it was last something else. */
+  origin: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 1,
+    height: 1,
+    transformOrigin: 'top left',
+  },
   faded: { opacity: FADED },
   floor: {
     position: 'absolute',
