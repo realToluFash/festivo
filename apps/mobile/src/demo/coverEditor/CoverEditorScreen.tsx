@@ -59,6 +59,7 @@ import {
   saveAnswered,
   PART_BAR,
   saveFails,
+  showsStale,
   startOf,
   uploadAnswer,
   uploadAnswered,
@@ -173,16 +174,21 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   }, [saving]);
 
   const chooseRef = useRef<ViewInstance>(null);
+  const replaceRef = useRef<ViewInstance>(null);
   const adjustRef = useRef<ViewInstance>(null);
+  const [replacing, setReplacing] = useState(false);
   const cropFrom = flow.editor?.from;
-  useFocusBack(cropFrom === 'pick', chooseRef);
+  useFocusBack(cropFrom === 'pick', replacing && showsStale(flow) ? replaceRef : chooseRef);
   useFocusBack(cropFrom === 'adjust', adjustRef);
 
+  const choose = (replaces: boolean) => {
+    putKeysAway();
+    setReplacing(replaces);
+    change((now) => picked(now, hands, true));
+  };
   const actions: PartActions = {
-    onUpload: () => {
-      putKeysAway();
-      change((now) => picked(now, hands, true));
-    },
+    onUpload: () => choose(false),
+    onReplace: () => choose(true),
     onAdjust: () => {
       putKeysAway();
       change(adjusting);
@@ -333,6 +339,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
                 flow={flow}
                 actions={actions}
                 chooseRef={chooseRef}
+                replaceRef={replaceRef}
                 adjustRef={adjustRef}
                 sight={sight}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}

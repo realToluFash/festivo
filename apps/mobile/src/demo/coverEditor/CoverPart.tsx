@@ -32,6 +32,8 @@ import type { PartSight } from './PartScroll.tsx';
 
 export interface PartActions {
   onUpload: () => void;
+  /** Upload from the old-details notice's own button. */
+  onReplace: () => void;
   onAdjust: () => void;
   onRemove: () => void;
   onDescribe: (typed: string) => void;
@@ -149,10 +151,12 @@ export function CoverPartBody({
   sight,
   answer,
   chooseRef,
+  replaceRef,
   adjustRef,
 }: CropOpeners & {
   flow: Flow;
   actions: PartActions;
+  replaceRef: RefObject<ViewInstance | null>;
   sight: PartSight;
   /** The save the line at its top answers, once one was made here. */
   answer: number | undefined;
@@ -180,7 +184,8 @@ export function CoverPartBody({
           actions={[
             {
               label: W.replace,
-              onPress: actions.onUpload,
+              onPress: actions.onReplace,
+              ref: replaceRef,
               testID: 'demo.coverEditor.part.replace',
             },
             {

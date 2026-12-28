@@ -413,7 +413,10 @@ describe('the keyboard', () => {
     const screen = source('CoverEditorScreen.tsx');
 
     expect(screen).toMatch(
-      /onUpload: \(\) => \{\s*putKeysAway\(\);\s*change\(\(now\) => picked\(/u,
+      /const choose = [^{]*\{\s*putKeysAway\(\);\s*setReplacing\(replaces\);\s*change\(\(now\) => picked\(/u,
+    );
+    expect(screen).toMatch(
+      /onUpload: \(\) => choose\(false\),\s*onReplace: \(\) => choose\(true\),/u,
     );
     expect(screen).toMatch(/onAdjust: \(\) => \{\s*putKeysAway\(\);\s*change\(adjusting\);/u);
   });

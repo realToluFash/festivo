@@ -11,11 +11,23 @@ import {
   type Flow,
   type Framing,
   OPENS_MS,
+  UPLOAD_MS,
 } from './coverEditorRules.ts';
 
 interface FormProps extends CropOpeners {
   flow: Flow;
   actions: PartActions;
+}
+
+interface Pressed {
+  ref?: unknown;
+  onPress: () => void;
+  testID: string;
+}
+
+interface PartProps {
+  children: (body: null) => ReactNode;
+  over: { layer: ReactNode } | null;
 }
 
 interface Crop {
@@ -113,8 +125,25 @@ vi.mock('./CoverBehind.tsx', () => ({
     );
   },
 }));
-vi.mock('./CoverEditorKit.tsx', () => ({ LOOK: {}, PillButton: () => null }));
-vi.mock('./CoverPart.tsx', () => ({ CoverPartBody: () => null }));
+vi.mock('./CoverArt.tsx', () => ({ CoverFrame: () => null }));
+vi.mock('./CoverEditorKit.tsx', () => {
+  const PillButton = ({ ref, onPress, testID }: Pressed) => (
+    <button ref={ref as never} onClick={onPress} data-testid={testID} />
+  );
+
+  return {
+    LOOK: {},
+    PillButton,
+    Card: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    DescribeField: () => null,
+    Hair: () => null,
+    Helper: () => null,
+    Notice: ({ actions = [] }: { actions?: Pressed[] }) =>
+      actions.map((action) => <PillButton key={action.testID} {...action} />),
+    SwitchRow: () => null,
+    UnsavedMark: () => null,
+  };
+});
 vi.mock('./CropEditor.tsx', () => ({
   CropEditor: (props: Crop) => {
     drawn.crop = props;
@@ -123,8 +152,18 @@ vi.mock('./CropEditor.tsx', () => ({
   },
 }));
 vi.mock('./EditorBar.tsx', () => ({ EditorBar: () => null }));
-vi.mock('./PartScroll.tsx', () => ({ PartScroll: () => null, partSight: () => ({}) }));
-vi.mock('./PartWindow.tsx', () => ({ PartWindow: () => null }));
+vi.mock('./PartScroll.tsx', () => ({
+  PartScroll: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  partSight: () => ({}),
+}));
+vi.mock('./PartWindow.tsx', () => ({
+  PartWindow: ({ children, over }: PartProps) => (
+    <>
+      {children(null)}
+      {over?.layer}
+    </>
+  ),
+}));
 
 const CLOSER: Framing = { zoom: 2.4, x: 0, y: 0 };
 
@@ -221,6 +260,41 @@ describe.each(['phone', 'landscape', 'portrait'])(
       expect(back()).toBe(true);
       expect(on('crop')).toBe(true);
       expect(crop().editor).toMatchObject({ sending: null, framing: CLOSER, asking: false });
+    });
+  },
+);
+
+describe.each(['phone', 'landscape', 'portrait'])(
+  'focus after a saved event’s crop, %s (sc-190510)',
+  (layout) => {
+    const press = (part: 'replace' | 'change') => {
+      const button = host.querySelector<HTMLElement>(
+        `[data-testid="demo.coverEditor.part.${part}"]`,
+      );
+      if (button == null) throw new Error(`No ${part} button was drawn.`);
+      act(() => button.click());
+      act(() => void vi.advanceTimersByTime(OPENS_MS));
+      expect(on('crop')).toBe(true);
+    };
+    const cancel = () => act(() => crop().onCancel());
+
+    it('goes back to the button pressed, Replace or Change photo', () => {
+      draw('stale', layout);
+      press('replace');
+      cancel();
+      expect([on('crop'), drawn.focused]).toEqual([false, 'demo.coverEditor.part.replace']);
+      press('change');
+      cancel();
+      expect([on('crop'), drawn.focused]).toEqual([false, 'demo.coverEditor.part.change']);
+    });
+
+    it('goes to Change photo once Done has taken the notice and its Replace away', () => {
+      draw('stale', layout);
+      press('replace');
+      act(() => crop().onDone());
+      act(() => void vi.advanceTimersByTime(UPLOAD_MS));
+      expect(host.querySelector('[data-testid="demo.coverEditor.part.replace"]')).toBeNull();
+      expect([on('crop'), drawn.focused]).toEqual([false, 'demo.coverEditor.part.change']);
     });
   },
 );
