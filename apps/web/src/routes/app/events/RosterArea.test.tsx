@@ -1995,6 +1995,8 @@ describe('Texting each person their own link (sc-77904)', () => {
       (text) => text === PENDING_SUMMARY || text === SENT_SUMMARY,
     );
     expect(shown.map((line) => line.textContent)).toEqual(summary == null ? [] : [summary]);
+    expect(shown.every((line) => line.matches('.rs #rs-roster + .mn-sub'))).toBe(true);
+    expect(cssRule('.rs #rs-roster + .mn-sub', ROSTER_CSS)).toContain('max-width: 35rem;');
   });
 
   it('counts only eligible people alongside a first Briefing text waiting', async () => {
