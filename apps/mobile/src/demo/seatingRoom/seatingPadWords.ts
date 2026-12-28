@@ -1,4 +1,4 @@
-const ENGLISH = {
+export const PAD_ENGLISH = {
   seatsInRoom: 'Seats in the room',
   shapeAndSeats: 'Shape and seats',
   rotate: 'Rotate',
@@ -15,15 +15,7 @@ const ENGLISH = {
   backInTray_other: '{{count, number}} guests are back in Without a seat.',
   chooseHere: 'Choose a guest for this seat.',
   barAbove: 'Add your first table, row or seat from the bar above.',
-  smallMap: 'Where this part is in the room',
-} as const;
-
-/** The iPad's lines that nobody has translated yet: they stand in English in all four, as the list for the linguist says. */
-export const PAD_WAITING = ENGLISH;
-
-/** Settled in all four already: the website's menu and the API's own refusals. */
-export const PAD_ENGLISH = {
-  ...ENGLISH,
+  smallMap: 'Location of the current view in the room',
   makeSpace: 'Make a wheelchair space',
   shapeRound: 'Round',
   shapeRectangular: 'Rectangular',
@@ -47,7 +39,29 @@ export const PAD_ENGLISH = {
 } as const;
 
 const es = {
-  ...ENGLISH,
+  seatsInRoom: 'Asientos de la sala',
+  shapeAndSeats: 'Forma y asientos',
+  rotate: 'Girar',
+  seatGuests: 'Sentar invitados',
+  clearSeats: 'Liberar asientos',
+  goBack_one: '{{count, number}} invitado volverá a Sin asiento.',
+  goBack_other: '{{count, number}} invitados volverán a Sin asiento.',
+  goBack_many: '{{count, number}} de invitados volverán a Sin asiento.',
+  guestGoesBack: '{{name}} volverá a Sin asiento.',
+  copyEmpty: 'La nueva mesa no tendrá invitados asignados.',
+  tableDeleted_one:
+    'Se ha eliminado {{table}}. {{count, number}} invitado ha vuelto a Sin asiento.',
+  tableDeleted_other:
+    'Se ha eliminado {{table}}. {{count, number}} invitados han vuelto a Sin asiento.',
+  tableDeleted_many:
+    'Se ha eliminado {{table}}. {{count, number}} de invitados han vuelto a Sin asiento.',
+  deletedAlone: 'Se ha eliminado {{table}}.',
+  backInTray_one: '{{count, number}} invitado ha vuelto a Sin asiento.',
+  backInTray_other: '{{count, number}} invitados han vuelto a Sin asiento.',
+  backInTray_many: '{{count, number}} de invitados han vuelto a Sin asiento.',
+  chooseHere: 'Elija a quién sentar aquí.',
+  barAbove: 'Añada su primera mesa, fila o asiento desde la barra superior.',
+  smallMap: 'Ubicación de la vista actual en la sala',
   makeSpace: 'Dejar espacio para silla de ruedas',
   shapeRound: 'Redonda',
   shapeRectangular: 'Rectangular',
@@ -78,7 +92,29 @@ const es = {
 } as const;
 
 const fr = {
-  ...ENGLISH,
+  seatsInRoom: 'Places dans la salle',
+  shapeAndSeats: 'Forme et places',
+  rotate: 'Faire pivoter',
+  seatGuests: 'Placer des invités',
+  clearSeats: 'Libérer les places',
+  goBack_one: '{{count, number}} invité retournera dans Sans place.',
+  goBack_other: '{{count, number}} invités retourneront dans Sans place.',
+  goBack_many: '{{count, number}} d’invités retourneront dans Sans place.',
+  guestGoesBack: '{{name}} retournera dans Sans place.',
+  copyEmpty: 'Aucun invité ne sera placé à la nouvelle table.',
+  tableDeleted_one:
+    '{{table}} a été supprimée. {{count, number}} invité est de retour dans Sans place.',
+  tableDeleted_other:
+    '{{table}} a été supprimée. {{count, number}} invités sont de retour dans Sans place.',
+  tableDeleted_many:
+    '{{table}} a été supprimée. {{count, number}} d’invités sont de retour dans Sans place.',
+  deletedAlone: '{{table}} a été supprimée.',
+  backInTray_one: '{{count, number}} invité est de retour dans Sans place.',
+  backInTray_other: '{{count, number}} invités sont de retour dans Sans place.',
+  backInTray_many: '{{count, number}} d’invités sont de retour dans Sans place.',
+  chooseHere: 'Choisissez qui placer ici.',
+  barAbove: 'Ajoutez votre première table, rangée ou place depuis la barre du haut.',
+  smallMap: 'Emplacement de la vue actuelle dans la salle',
   makeSpace: 'Faire de la place pour un fauteuil roulant',
   shapeRound: 'Ronde',
   shapeRectangular: 'Rectangulaire',
@@ -109,7 +145,28 @@ const fr = {
 } as const;
 
 const pt = {
-  ...ENGLISH,
+  seatsInRoom: 'Lugares na sala',
+  shapeAndSeats: 'Forma e lugares',
+  rotate: 'Rodar',
+  seatGuests: 'Sentar convidados',
+  clearSeats: 'Libertar lugares',
+  goBack_one: '{{count, number}} convidado volta para Sem lugar.',
+  goBack_other: '{{count, number}} convidados voltam para Sem lugar.',
+  goBack_many: '{{count, number}} de convidados voltam para Sem lugar.',
+  guestGoesBack: '{{name}} volta para Sem lugar.',
+  copyEmpty: 'A nova mesa não terá convidados sentados.',
+  tableDeleted_one: '{{table}} foi eliminada. {{count, number}} convidado voltou para Sem lugar.',
+  tableDeleted_other:
+    '{{table}} foi eliminada. {{count, number}} convidados voltaram para Sem lugar.',
+  tableDeleted_many:
+    '{{table}} foi eliminada. {{count, number}} de convidados voltaram para Sem lugar.',
+  deletedAlone: '{{table}} foi eliminada.',
+  backInTray_one: '{{count, number}} convidado voltou para Sem lugar.',
+  backInTray_other: '{{count, number}} convidados voltaram para Sem lugar.',
+  backInTray_many: '{{count, number}} de convidados voltaram para Sem lugar.',
+  chooseHere: 'Escolha quem vai ocupar este lugar.',
+  barAbove: 'Adicione a primeira mesa, fila ou lugar na barra superior.',
+  smallMap: 'Localização da vista atual na sala',
   makeSpace: 'Deixar espaço para cadeira de rodas',
   shapeRound: 'Redonda',
   shapeRectangular: 'Retangular',
