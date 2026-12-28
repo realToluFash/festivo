@@ -44,8 +44,8 @@ describe('Share tables with guests in Seating (sc-209020)', () => {
     );
   });
 
-  it('ends the check of a read a write has made old, so Checking status… never stays (sc-209795)', () => {
-    expect(seating).toContain("if (live && !isCurrent()) stepShare({ type: 'readFailed' });");
+  it('ends the check of a read a write or a later read has made old, so Checking status… never stays (sc-209795)', () => {
+    expect(seating).toContain("if (read.end(isCurrent())) stepShare({ type: 'readFailed' });");
   });
 
   it('keeps Check status on offline, with Share and Stop off', () => {

@@ -8,7 +8,7 @@ const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.
 describe('Seating reads around a successful write (sc-191004)', () => {
   it('checks for an intervening write before displaying or keeping a refresh', () => {
     expect(seating).toMatch(
-      /const version = writeVersion\.current;\s+const heardBefore = heardPlans\.current;\s+const isCurrent = \(\) => live && version === writeVersion\.current;\s+watch\(\s*Promise\.all\(\[api\.seating\(event\.id\)/u,
+      /const version = writeVersion\.current;\s+const heardBefore = heardPlans\.current;\s+const isCurrent = \(\) => read\.live\(\) && version === writeVersion\.current;\s+watch\(\s*Promise\.all\(\[api\.seating\(event\.id\)/u,
     );
     expect(seating).toMatch(
       /\(\[seating, numbers\]\) => \{\s+if \(!isCurrent\(\)\) return;[^]+?keepPlan\(event\.id, \{ seating, numbers \}\);\s+setLoad/u,
