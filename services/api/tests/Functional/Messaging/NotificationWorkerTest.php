@@ -157,7 +157,7 @@ final class NotificationWorkerTest extends MessagingTestCase
 
         self::assertSame(5, self::sender()->calls);
         self::assertSame('failed', self::scalar('SELECT status FROM notification_deliveries'));
-        self::assertStringContainsString('550 the provider said no', Type\string()->coerce(self::scalar('SELECT last_error FROM notification_deliveries')));
+        self::assertSame('delivery failed', self::scalar('SELECT last_error FROM notification_deliveries'));
     }
 
     #[Test]
@@ -350,7 +350,7 @@ final class NotificationWorkerTest extends MessagingTestCase
 
         self::assertSame([], self::sender()->sent);
         self::assertSame('failed', self::scalar('SELECT status FROM notification_deliveries'));
-        self::assertSame(CoercionException::class, self::scalar('SELECT last_error FROM notification_deliveries'));
+        self::assertSame('delivery failed', self::scalar('SELECT last_error FROM notification_deliveries'));
     }
 
     #[Test]

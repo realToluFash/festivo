@@ -343,6 +343,13 @@ audience can name the member too. A delivery still waiting or being retried is k
 The morning summary finds where it left off from its own last delivery, so with none left it
 reaches back those 88 days and no further.
 
+**Why an email failed.** A provider's error text can name an address, so a member's email never
+keeps it (sc-217316). `last_error` holds one of `MemberEmailFailureReason::all()` or nothing: the
+worker's own words, `provider <code>` for a code listed there, or `delivery failed`. A new reason
+for a member's email is added to that list, or it is saved as `delivery failed`.
+`app:erase-member-failure-reasons` puts any older record right, every night and on a restore,
+and changes nothing else on it.
+
 ## What a text to an event's staff keeps
 
 A worker's number is on the delivery, never in a link text's audience, and it leaves the stored
