@@ -35,6 +35,7 @@ export interface Person {
   id: string;
   name: string;
   initials: string;
+  email: string | null;
   role: string | null;
   status: Status;
   gone: 'left' | 'removed' | null;
@@ -52,6 +53,17 @@ const DANIEL = 'daniel.kim@ire.events';
 export const TOM = 'tom.becker@gmail.com';
 export const KOFI = 'kofi@ire.events';
 
+/** One former person for each last line their history can end on, one whose remover's account is gone, and one with nothing recorded (sc-214973). */
+export const FORMER = {
+  left: DANIEL,
+  removed: 'grace.adeyemi@ire.events',
+  turnedDown: 'mehmet.kaya@gmail.com',
+  expired: 'nora.lindqvist@outlook.com',
+  byNobodyHere: 'samuel.osei@ire.events',
+  noRecord: 'elena-petrova',
+} as const;
+const ACCOUNT_GONE = 'account-gone';
+
 function person(
   id: string,
   name: string,
@@ -66,6 +78,7 @@ function person(
       .split(' ')
       .map((word) => word[0])
       .join(''),
+    email: id,
     role,
     status,
     gone: status === 'former' ? 'left' : null,
@@ -112,10 +125,43 @@ export function samplePeople(): Person[] {
       DANIEL,
       'Daniel Kim',
       'Member',
-      [{ what: `Left ${ORGANISATION}`, when: '2026-09-30' }],
+      [
+        { what: 'Joined with a company email address', when: '2025-09-08' },
+        { what: `Left ${ORGANISATION}`, when: '2026-09-30' },
+      ],
       'former',
     ),
+    ...formerPeople(),
   ].map((one, tone) => ({ ...one, tone }));
+}
+
+function formerPeople(): Omit<Person, 'tone'>[] {
+  const gone = (id: string, name: string, role: string | null, history: Step[]) => ({
+    ...person(id, name, role, history, 'former'),
+    gone: 'removed' as const,
+  });
+
+  return [
+    gone(FORMER.removed, 'Grace Adeyemi', 'Member', [
+      { what: 'Invited by', by: FOLAKE, when: '2026-01-14' },
+      { what: 'Accepted the invitation', when: '2026-01-16' },
+      { what: 'Suspended by', by: FOLAKE, when: '2026-10-19' },
+      { what: 'Removed by', by: JULIEN, when: '2026-10-22' },
+    ]),
+    gone(FORMER.turnedDown, 'Mehmet Kaya', null, [
+      { what: 'Asked to join', when: '2026-10-07' },
+      { what: 'Turned down by', by: JULIEN, when: '2026-10-09' },
+    ]),
+    gone(FORMER.expired, 'Nora Lindqvist', null, [
+      { what: 'Asked to join with a join code', when: '2026-09-14' },
+      { what: 'Removed, as nobody answered in 30 days', when: '2026-10-14' },
+    ]),
+    gone(FORMER.byNobodyHere, 'Samuel Osei', 'Member', [
+      { what: 'Joined with a join code', when: '2025-10-06' },
+      { what: 'Removed by', by: ACCOUNT_GONE, when: '2026-06-18' },
+    ]),
+    { ...gone(FORMER.noRecord, 'Elena Petrova', 'Member', []), email: null },
+  ];
 }
 
 const MORE = [
@@ -424,7 +470,7 @@ export function historyRows(
     what:
       step.by == null
         ? step.what
-        : `${step.what} ${step.by === viewer.id ? 'you' : nameOf(people, step.by)}`,
+        : `${step.what} ${step.by === viewer.id ? 'you' : nameOf(people, step.by) || en.membersScreen.someone}`,
     when: say.date(step.when),
   }));
 }
@@ -1031,8 +1077,20 @@ export function approved(
   }));
 }
 
-export function removed(people: readonly Person[], id: string): Person[] {
-  return changed(people, id, (one) => ({ ...one, status: 'former', gone: 'removed' }));
+export function removed(people: readonly Person[], id: string, by: string): Person[] {
+  return changed(people, id, (one) => ({
+    ...one,
+    status: 'former',
+    gone: 'removed',
+    history: [
+      ...one.history,
+      {
+        what: one.status === 'pendingApproval' ? 'Turned down by' : 'Removed by',
+        by,
+        when: TODAY,
+      },
+    ],
+  }));
 }
 
 export function withRole(people: readonly Person[], id: string, role: string): Person[] {
@@ -1222,6 +1280,12 @@ export const MEMBERS_STATES = [
   'turnedDown',
   'removed',
   'former',
+  'formerLeft',
+  'formerRemoved',
+  'formerTurnedDown',
+  'formerExpired',
+  'formerByNobodyHere',
+  'formerNoRecord',
   'priya',
   'alsoMember',
   'longName',
@@ -1529,6 +1593,18 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
     case 'handoverNowDone':
     case 'handoverReadOnly':
       return MARTA;
+    case 'formerLeft':
+      return FORMER.left;
+    case 'formerRemoved':
+      return FORMER.removed;
+    case 'formerTurnedDown':
+      return FORMER.turnedDown;
+    case 'formerExpired':
+      return FORMER.expired;
+    case 'formerByNobodyHere':
+      return FORMER.byNobodyHere;
+    case 'formerNoRecord':
+      return FORMER.noRecord;
     case 'self':
       return viewer.id;
     case 'folake':
@@ -1550,7 +1626,7 @@ function peopleOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Person[] {
         history: one.history.slice(0, 1),
       }));
     case 'nobodyLeft':
-      return people.filter((one) => one.id !== DANIEL);
+      return people.filter((one) => one.status !== 'former');
     case 'ninetyNine':
     case 'crowd':
     case 'largest':
@@ -1561,11 +1637,11 @@ function peopleOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Person[] {
     case 'approved':
       return approved(people, LUCIA, 'Member', viewer.id);
     case 'turnedDown':
-      return removed(people, LUCIA);
+      return removed(people, LUCIA, viewer.id);
     case 'removed':
     case 'former':
     case 'handoverDone':
-      return removed(people, PRIYA);
+      return removed(people, PRIYA, viewer.id);
     case 'handoverSearch':
     case 'handoverSearchNobody':
       return [...people, ...morePeople()];
@@ -1644,6 +1720,12 @@ const FILTERS: Partial<Record<MembersState, Filter>> = {
   revoked: 'invited',
   notDeliveredInvited: 'invited',
   former: 'former',
+  formerLeft: 'former',
+  formerRemoved: 'former',
+  formerTurnedDown: 'former',
+  formerExpired: 'former',
+  formerByNobodyHere: 'former',
+  formerNoRecord: 'former',
 };
 
 function invitationsOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Invitation[] {

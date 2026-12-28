@@ -62,17 +62,18 @@ function DoorLine({ door, event }: { door: Door; event: StageSample }) {
   );
 }
 
-/** The three ways into the rest of the event, the page's last card: stacked, or across in three equal parts on an iPad on its side. */
+/** The three ways into the rest of the event, the page's last card: stacked, or across in three equal parts on an iPad on its side, until the accessibility text sizes. */
 export function DoorsCard({
   event,
-  across,
+  across: wide,
   open,
 }: {
   event: StageSample;
   across: boolean;
   open: OpenDoor;
 }) {
-  const under = useStacked() && !across;
+  const under = useStacked();
+  const across = wide && !under;
 
   return (
     <PlainCard testID="demo.overviewStages.doors">

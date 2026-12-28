@@ -423,8 +423,8 @@ describe('two people on a roster with one name', () => {
     expect(screen).toContain('words: refusedWords(answer.refused, name.seen),');
   });
 
-  it('gives every line of who and a fact as its two parts, so the dot is never at a line’s end', () => {
-    for (const sample of Object.values(SAMPLES).filter((one) => one.stage === 'day'))
+  it('gives every line of two facts as its two parts, in every stage, so the dot is never at a line’s end', () => {
+    for (const sample of Object.values(SAMPLES))
       for (const row of sample.needs.rows) {
         if (row.parts != null) expect(row.parts.join(' · ')).toBe(row.line);
         else expect(row.line ?? '').not.toContain(' · ');

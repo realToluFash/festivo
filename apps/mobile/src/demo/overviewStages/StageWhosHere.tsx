@@ -30,7 +30,7 @@ import {
   useStacked,
 } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { capUnderName, unitsKept } from './overviewStagesFit.ts';
+import { capUnderName } from './overviewStagesFit.ts';
 import {
   type Destination,
   type StageState,
@@ -623,13 +623,10 @@ function PhoneStation({
           </View>
           <CountWords row={row} />
         </View>
-        {row.line != null && stacked && (
-          <DottedParts parts={row.line.split(' · ')} size={15} line={1.35} ink={SECONDARY} />
-        )}
-        {row.line != null && !stacked && (
-          <Words size={15} line={1.35} ink={SECONDARY} figures style={styles.under}>
-            {unitsKept(row.line)}
-          </Words>
+        {row.line != null && (
+          <View style={!stacked && styles.under}>
+            <DottedParts parts={row.line.split(' · ')} size={15} />
+          </View>
         )}
         {row.warn != null && <NoLead words={row.warn} size={15} />}
       </Pressable>
@@ -653,7 +650,7 @@ function PhoneStation({
               <Words size={14} line={1.45} weight="semibold">
                 {one.words}
               </Words>
-              {` · ${one.names.join(', ')}`}
+              {`${stacked ? '\n' : ' · '}${one.names.join(', ')}`}
             </Words>
           ))}
         </View>
@@ -1014,9 +1011,9 @@ function Person({
           <Words size={16} weight="semibold" style={styles.personName}>
             {person.name}
           </Words>
-          <Words size={15} line={1.35} ink={SECONDARY} figures style={styles.grow}>
-            {person.facts}
-          </Words>
+          <View style={styles.grow}>
+            <DottedParts parts={person.facts.split(' · ')} size={15} />
+          </View>
         </View>
         {person.clockedIn != null && (
           <View style={styles.clocked}>
@@ -1105,9 +1102,7 @@ function PadStation({
       </View>
       <View style={styles.padStationUnder}>
         {lines.map((line) => (
-          <Words key={line} size={15} line={1.35} ink={SECONDARY} figures>
-            {unitsKept(line)}
-          </Words>
+          <DottedParts key={line} parts={line.split(' · ')} size={15} />
         ))}
         {row.warn != null && <NoLead words={row.warn} size={14} />}
       </View>

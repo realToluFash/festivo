@@ -244,6 +244,18 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
     ],
   },
   {
+    name: 'Somebody who has gone',
+    states: [
+      members('formerLeft', 'Daniel left'),
+      members('formerRemoved', 'Grace, removed by Julien'),
+      members('formerRemoved', 'Grace, an admin looking: removed by you', VIEWERS.julien),
+      members('formerTurnedDown', 'Mehmet, turned down: No role yet'),
+      members('formerExpired', 'Nora, nobody answered in 30 days: No role yet'),
+      members('formerByNobodyHere', 'Samuel, removed by somebody no longer here'),
+      members('formerNoRecord', 'Elena, nothing recorded: no How they got here'),
+    ],
+  },
+  {
     name: 'Requests to get back in',
     states: [
       members('recovery', 'Kofi’s and Priya’s requests'),
