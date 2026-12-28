@@ -1,16 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkFor, heldNotices, writtenTo } from './writeFlow.ts';
+import { checkFor, heldNotices, unsaved, writtenTo } from './writeFlow.ts';
 import { totalsOf } from './writeRules.ts';
-import { BOARD_OF, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './writeStates.ts';
+import {
+  BOARD_OF,
+  DRAWN_AGAIN,
+  GOES_AT,
+  STARTS,
+  STATE_KEYS,
+  stateHref,
+  stateKeyOf,
+} from './writeStates.ts';
 
 const check = (state: keyof typeof BOARD_OF) => checkFor(STARTS[state]().flow);
 
 describe('the states', () => {
-  it('has one for each of the 44 boards', () => {
-    const boards = Object.values(BOARD_OF).filter((board) => board != null);
+  it('has one for each of the 62 boards', () => {
+    const boards = [...Object.values(BOARD_OF), ...Object.values(DRAWN_AGAIN)]
+      .filter((board) => board != null)
+      .sort();
 
-    expect(boards).toEqual(Array.from({ length: 44 }, (_, at) => String(at + 1).padStart(2, '0')));
+    expect(boards).toEqual(Array.from({ length: 62 }, (_, at) => String(at + 1).padStart(2, '0')));
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });
 
@@ -42,6 +52,33 @@ describe('the states', () => {
   it('holds 58 texts after a send with no credits', () => {
     for (const state of ['sent-waiting', 'waiting-in-list', 'waiting'] as const)
       expect(heldNotices(STARTS[state]().flow)).toHaveLength(58);
+  });
+
+  it('opens an edit as it is drawn: changed or not, and when it goes', () => {
+    const edits = (
+      [
+        'edit',
+        'edit-leaving',
+        'edit-not-saved',
+        'edit-offline',
+        'edit-moved',
+        'edit-moved-leaving',
+      ] as const
+    ).map((state) => {
+      const { flow } = STARTS[state]();
+
+      return [unsaved(flow), flow.scheduled?.goesAt, flow.messages[0]?.goesAt];
+    });
+    const moved = '2026-10-31T11:00:00Z';
+
+    expect(edits).toEqual([
+      [false, GOES_AT, GOES_AT],
+      [true, GOES_AT, GOES_AT],
+      [true, GOES_AT, GOES_AT],
+      [true, GOES_AT, GOES_AT],
+      [true, moved, moved],
+      [true, moved, moved],
+    ]);
   });
 
   it('has the walk-in event’s five guests and four to write to', () => {
