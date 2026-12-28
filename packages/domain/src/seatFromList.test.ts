@@ -106,6 +106,47 @@ describe('a pasted table list', () => {
     expect(settled.left.map((one) => one.name)).toEqual(['Ngozi Eze', 'Uncle Segun']);
   });
 
+  it.each([
+    ['commas', 'Table 4: Ada Obi 08031234567, Kemi Ade 08031234568', 'Table 4'],
+    ['semicolons', 'Table 4: Ada Obi 08031234567; Kemi Ade 08031234568', 'Table 4'],
+    ['+234', 'Table 4: Ada Obi +2348031234567, Kemi Ade +2348031234568', 'Table 4'],
+    ['brackets', 'Table 4: Ada Obi (08031234567), Kemi Ade (08031234568)', 'Table 4'],
+    ['a number between commas', 'Table 4: Ada Obi, 08031234567, Kemi Ade, 08031234568', 'Table 4'],
+    ['an unknown heading', 'Mesa 5: Ada Obi 08031234567, Kemi Ade 08031234568', 'Mesa 5'],
+    [
+      'a message header and a list marker',
+      '[12/03/2026, 10:20] Folake: 1. Table 4: Ada Obi 08031234567, Kemi Ade 08031234568',
+      'Table 4',
+    ],
+  ])('reads two people with phone numbers on one line: %s', (_, text, heading) => {
+    const nigeria = { ...example, country: 'NG' };
+
+    expect(
+      readList(text, nigeria).lines.map((line) => [
+        line.kind,
+        line.written,
+        line.kind === 'name' ? line.people : [],
+      ]),
+    ).toEqual([
+      ['head', heading, []],
+      ['name', 'Ada Obi', ['ada']],
+      ['name', 'Kemi Ade', ['kemi']],
+    ]);
+  });
+
+  it('reads a colon before nothing but a phone number as part of the name’s line', () => {
+    const text = 'Table 4\nUncle Segun: 08031234567\nAda Obi: 08031234568\nMesa 5:';
+
+    expect(
+      readList(text, { ...example, country: 'NG' }).lines.map((line) => [line.kind, line.written]),
+    ).toEqual([
+      ['head', 'Table 4'],
+      ['name', 'Uncle Segun'],
+      ['name', 'Ada Obi'],
+      ['head', 'Mesa 5'],
+    ]);
+  });
+
   it('takes the second of two columns for the tables when neither has more of them', () => {
     const read = readList('Uncle Segun\tMesa 5\nAuntie Bisi\tMesa 6', example);
 

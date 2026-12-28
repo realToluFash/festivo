@@ -401,6 +401,52 @@ describe('Seat from a list (sc-214481)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(SEATING));
   });
 
+  it('says which Together and Apart notes the list breaks, and not one it leaves as it was', async () => {
+    const guests = PARTY.map((one) =>
+      one.id === 'aisha' || one.id === 'tunde2'
+        ? { ...one, seat: { kind: 'table', id: 't5', seat: one.id === 'aisha' ? 1 : 2 } }
+        : one,
+    );
+    const note = (id: string, kind: string, guestId: string, otherGuestId: string) => ({
+      id,
+      kind,
+      guestId,
+      otherGuestId,
+    });
+    await open({
+      [`GET ${PLAN}`]: () => json({ seating: seating(guests) }),
+      [`GET ${PLAN}/notes`]: () =>
+        json(
+          notes(guests, {
+            notes: [
+              note('n1', 'apart', 'ada', 'kemi'),
+              note('n2', 'together', 'aisha', 'ada'),
+              note('n3', 'apart', 'aisha', 'tunde2'),
+            ],
+          }),
+        ),
+    });
+    await paste('Table 4\nAda Obi\nKemi Ade');
+    const words = en.seating;
+    const said = (text: string, values: Record<string, string>) =>
+      screen.queryByText(text.replace(/\{\{(\w+)\}\}/gu, (_, key: string) => values[key] ?? ''));
+
+    expect(
+      said(words.noteBrokenApart, { a: 'Ada Obi', b: 'Kemi Ade', table: 'Table 4' }),
+    ).toBeTruthy();
+    expect(
+      said(words.noteBrokenTogether, {
+        a: 'Aisha Bello',
+        b: 'Ada Obi',
+        tableA: 'Table 5',
+        tableB: 'Table 4',
+      }),
+    ).toBeTruthy();
+    expect(
+      said(words.noteBrokenApart, { a: 'Aisha Bello', b: 'Tunde Bello', table: 'Table 5' }),
+    ).toBeNull();
+  });
+
   it('says which access needs the list would break, only to someone who manages the guests', async () => {
     const needs = {
       [`GET ${PLAN}/notes`]: () =>

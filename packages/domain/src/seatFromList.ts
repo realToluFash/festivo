@@ -1,5 +1,5 @@
 import { nameKey } from './nameKey.ts';
-import { readPastedGuestRows } from './pastedGuestList.ts';
+import { readPastedGuestRows, withoutLineStart } from './pastedGuestList.ts';
 
 export type ListReply = 'coming' | 'notSure' | 'noReply' | 'held' | 'notComing';
 
@@ -203,18 +203,27 @@ export function readList(text: string, world: ListWorld): ListRead {
     const body = clean(raw);
 
     if (body === '') return;
-    const colon = body.indexOf(':');
-    const before = colon < 0 ? body : body.slice(0, colon);
+    const line = withoutLineStart(raw);
+    const colon = line.indexOf(':');
+    const heading = clean(line.slice(0, colon + 1)).replace(/:$/u, '');
+    const after = line.slice(colon + 1);
+    /** Split before cleaning: taking two numbers off a whole line takes the comma between them too. */
+    const parts = after.split(/[,;]/u);
+    const headsNames = after.trim() === '' || parts.some((part) => clean(part) !== '');
 
-    if (colon > 0 && (tablesOf(before).length > 0 || peopleOf(before).length === 0)) {
-      head(before, no);
-      body
-        .slice(colon + 1)
-        .split(/[,;]/u)
-        .forEach((one, index) => name(one, no, { part: index + 1 }));
+    if (
+      heading !== '' &&
+      headsNames &&
+      (tablesOf(heading).length > 0 || peopleOf(heading).length === 0)
+    ) {
+      head(heading, no);
+      parts.forEach((part, index) => name(part, no, { part: index + 1 }));
       return;
     }
-    if (tablesOf(body).length > 0 || (starts && peopleOf(before).length === 0)) {
+    if (
+      tablesOf(body).length > 0 ||
+      (starts && peopleOf(body.split(':', 1)[0] ?? '').length === 0)
+    ) {
       head(body, no);
       return;
     }
