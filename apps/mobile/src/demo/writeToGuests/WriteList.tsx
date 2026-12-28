@@ -629,7 +629,7 @@ export function StartCard({
         tracking={-0.02}
         accessible
         accessibilityRole="header"
-        style={styles.centredWords}
+        style={[styles.centredWords, low && styles.titleLow]}
       >
         {story(t, live ? 'firstMessage' : 'makeLive')}
       </Words>
@@ -761,6 +761,7 @@ const styles = StyleSheet.create({
   startLow: { marginTop: -6, paddingTop: 8 },
   picture: { marginBottom: 16 },
   pictureLow: { marginBottom: 8 },
+  titleLow: { marginHorizontal: -6 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },
