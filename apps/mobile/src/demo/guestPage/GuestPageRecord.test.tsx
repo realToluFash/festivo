@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Refusal } from '../requiredFields/RequiredParts.tsx';
 import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
-import { EMEKA, LISTED, detailsOf } from './guestPageSample.ts';
+import { EMEKA, LISTED, SOPHIE, detailsOf } from './guestPageSample.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({ brought: [] as string[], focused: [] as string[] }));
@@ -57,9 +57,14 @@ vi.mock('../requiredFields/RequiredParts.tsx', async () => {
   };
 });
 
-const listed = LISTED.find(({ name }) => name === EMEKA);
-if (listed == null) throw new Error(`${EMEKA} is not on the list.`);
-const guest = detailsOf(listed);
+const named = (wanted: string) => {
+  const listed = LISTED.find(({ name }) => name === wanted);
+  if (listed == null) throw new Error(`${wanted} is not on the list.`);
+
+  return detailsOf(listed);
+};
+const guest = named(EMEKA);
+const household = named(SOPHIE);
 const REPLY = 'guestList.chooseReply';
 const HOW = 'guestList.chooseHow';
 const AGREED = 'guestList.whatsAppChooseHow';
@@ -123,6 +128,37 @@ describe('Record a reply, saved with a question unanswered', () => {
       'demo.guestPage.record.how.phone',
     ]);
     expect(saved).not.toHaveBeenCalled();
+  });
+});
+
+describe('Record a reply, saved as Coming with nobody in the household ticked', () => {
+  const WHO = 'guestList.householdTickWho';
+  const HOLDER = 'demo.guestPage.record.holder';
+
+  beforeEach(() => {
+    draw(<RecordSheet {...sheet} guest={household} onClose={() => {}} onSave={saved} />);
+    press('demo.guestPage.record.coming');
+    press('demo.guestPage.record.how.phone');
+    for (const tick of host.querySelectorAll<HTMLElement>('[data-checked="true"]')) {
+      if (/record\.(holder|companion)/u.test(tick.dataset.testid ?? '')) act(() => tick.click());
+    }
+  });
+
+  it('says the error straight under the question, brings it and focuses the first tick', () => {
+    press('save');
+
+    expect(errors()).toEqual([WHO]);
+    expect(around(WHO)[0]).toBe('guestList.householdWhoComing');
+    expect(seen.brought).toEqual(['guestList.householdWhoComing']);
+    expect(seen.focused).toEqual([HOLDER]);
+    expect(saved).not.toHaveBeenCalled();
+  });
+
+  it('takes the error away once somebody is ticked', () => {
+    press('save');
+    press(HOLDER);
+
+    expect(errors()).toEqual([]);
   });
 });
 
