@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Act, type Flow, HELD, reduce, startFlow } from './automaticFlow.ts';
-import { shownOn } from './automaticPaid.ts';
+import { questionOf, shownOn } from './automaticPaid.ts';
 import { railOf, waitingOf } from './automaticRules.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -85,6 +85,71 @@ describe('a switch', () => {
     const { live } = at('view-only');
     for (const key of ['reminders', 'before', 'beforeTexts'] as const)
       expect(at('view-only', { do: 'press', key }).live).toEqual(live);
+  });
+});
+
+describe('a second switch, pressed while the first still saves', () => {
+  const BEFORE: Act = { do: 'press', key: 'before' };
+  const BEFORE_LANDS: Act = { do: 'settle', key: 'before' };
+  const both = (key: StateKey) => at(key, PRESS, TURN_OFF, BEFORE);
+
+  it('asks once the first is back, and names it as staying on only where it does', () => {
+    const pressed = both('timeline');
+    const saved = run(pressed, LANDS);
+    const failed = run(both('not-saved-again'), LANDS);
+
+    expect([pressed.live.asking, pressed.live.waiting]).toEqual([null, 'before']);
+    expect(shownOn(pressed.live, 'before')).toBe(true);
+    expect([saved.live.asking, saved.live.waiting]).toEqual(['before', null]);
+    expect(questionOf(saved.live)?.stays).toBeNull();
+    expect(failed.live.asking).toBe('before');
+    expect(questionOf(failed.live)?.stays).toBe('reminders');
+  });
+
+  it('does the same the other way round', () => {
+    const pressed = at('timeline', BEFORE, TURN_OFF, PRESS);
+    const saved = run(pressed, BEFORE_LANDS);
+
+    expect(pressed.live.asking).toBeNull();
+    expect(saved.live.asking).toBe('reminders');
+    expect(questionOf(saved.live)?.stays).toBeNull();
+  });
+
+  it('is one press however often it is made, and cancels nothing by itself', () => {
+    const saved = run(both('timeline'), BEFORE, BEFORE, LANDS);
+
+    expect(saved.live.asking).toBe('before');
+    expect(saved.live.saving).toEqual({});
+    expect(run(saved, { do: 'answer', off: false }).live.setup.switches).toMatchObject({
+      reminders: false,
+      before: true,
+    });
+  });
+
+  it('waits for a paid option that still saves', () => {
+    const pressed = at(
+      'timeline',
+      { do: 'channels', message: 'reminders' },
+      { do: 'press', key: 'remindersSms' },
+      { do: 'close' },
+      BEFORE,
+    );
+
+    expect(pressed.live.asking).toBeNull();
+    expect(run(pressed, { do: 'settle', key: 'remindersSms' }).live.asking).toBe('before');
+  });
+
+  it.each([
+    { do: 'messages' },
+    { do: 'back' },
+    { do: 'rules' },
+    { do: 'preview', message: 'before' },
+    { do: 'channels', message: 'before' },
+  ] as const)('is not asked over what was opened since ($do)', (then) => {
+    const saved = run(both('timeline'), then, LANDS);
+
+    expect([saved.live.asking, saved.live.waiting]).toEqual([null, null]);
+    expect(shownOn(saved.live, 'before')).toBe(true);
   });
 });
 

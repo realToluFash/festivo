@@ -76,7 +76,6 @@ describe('an iPad turned keeps what is open and typed on a guest’s page (sc-19
       'AgreeSheet',
       'MarkInvited',
       'TellSheet',
-      'MessageSheet',
       'StandInSheet',
       'ReplaceAsk',
     ];

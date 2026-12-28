@@ -1,18 +1,20 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
-  type Choices,
+  type ListChoices as Choices,
   type ListWorld,
-  NO_CHOICES,
-  OUT,
-  boxWrong,
+  NO_LIST_CHOICES as NO_CHOICES,
+  LIST_OUT as OUT,
+  listBoxWrong as boxWrong,
   checkList,
-  choicesMade,
+  listChoicesMade as choicesMade,
   readList,
-  settled,
-  undoTable,
-} from './seatList.ts';
-import { LISTS, doneWords, exampleUi, listStart, worldIn } from './seatListSample.ts';
+  listSettled as settled,
+  undoTableChoices as undoTable,
+} from '@soirely/domain';
+import { doneWords } from '../routes/app/events/seatFromListWords.ts';
+import { LISTS, exampleUi, listStart, worldIn } from './seatListSample.ts';
 
 const example = worldIn(exampleUi());
 const wedding = worldIn(listStart('box', null).ui);
@@ -52,7 +54,9 @@ describe('lines left out', () => {
     expect(done.open).toBe(0);
     expect(done.changed).toHaveLength(4);
     expect(done.left.map((one) => one.name)).toEqual(['Ngozi Eze', 'Uncle Segun']);
-    expect(doneWords(done)).toBe('Seated 4 guests at 2 tables. 2 lines left out.');
+    expect(doneWords(i18next.getFixedT('en'), done)).toBe(
+      'Seated 4 guests at 2 tables. 2 lines left out.',
+    );
   });
 
   it('counts the 3 people under “Mesa 5”, not the heading', () => {
@@ -60,7 +64,9 @@ describe('lines left out', () => {
 
     expect(done.left.map((one) => one.name)).toEqual(['Ngozi Eze', 'Kemi Ade', 'Uncle Segun']);
     expect(done.open).toBe(0);
-    expect(doneWords(done)).toBe('Seated 3 guests at 1 table. 3 lines left out.');
+    expect(doneWords(i18next.getFixedT('en'), done)).toBe(
+      'Seated 3 guests at 1 table. 3 lines left out.',
+    );
   });
 
   it('adds nothing for a heading with nobody under it', () => {

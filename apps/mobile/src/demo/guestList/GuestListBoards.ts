@@ -46,7 +46,7 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   [
     'noReply',
     'No reply, with its reminder',
-    'Prepare reminder (214) opens a stand-in for New message, which sends nothing (boards 7, 32 and 48)',
+    'Prepare reminder (214) opens a blank message to them in Write to guests; what is written is kept as a draft (boards 7, 32 and 48)',
   ],
   [
     'noReplyPlain',

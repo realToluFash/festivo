@@ -78,6 +78,7 @@ import { WholeCoverEdit } from './HostCardEdit.tsx';
 import {
   CLOSES_AT,
   datesAsk,
+  type NoReply,
   noReplyOf,
   replyByAskCount,
   previewsReplyBy,
@@ -129,6 +130,8 @@ export interface EditProps {
   onSaved: (event: SampleEvent, movedReplyBy?: string) => void;
   /** sc-3780: the Reply by part edits the date beside the event, not the event itself. */
   replyBy?: string | null;
+  /** Who has not replied, where the event's own list says it. */
+  noReply?: NoReply;
   now?: Date;
   onReplyBy?: (date: string | null) => void;
 }
@@ -257,7 +260,8 @@ function DatesEdit(edit: EditProps) {
   const replyByTo = replyByAfterStart(replyBy, from.date);
   const replyByLine =
     replyBy == null || replyByTo == null ? null : replyByMoves(replyBy, replyByTo, locale);
-  const closes = datesAsk(replyBy, replyByTo, edit.now ?? new Date(), zone, event.id);
+  const owed = edit.noReply ?? noReplyOf(event.id);
+  const closes = datesAsk(replyBy, replyByTo, edit.now ?? new Date(), zone, owed);
   const [asking, setAsking] = useState(start === 'datesReplyByAsk');
   const changed =
     zone !== event.timeZone ||
@@ -326,7 +330,7 @@ function DatesEdit(edit: EditProps) {
             closes === 'now'
               ? W.closeNowTitle
               : say.closeSoonerTitle(formatWallDay(replyByTo, locale)),
-          line: `${replyByAskCount(noReplyOf(event.id))} ${closes === 'now' ? W.closeNowLine : W.closeSoonerLine}`,
+          line: `${replyByAskCount(owed)} ${closes === 'now' ? W.closeNowLine : W.closeSoonerLine}`,
           keep: { label: W.keepEditing, testID: 'event.edit.dates.replyBy.keep' },
           confirm: {
             label: closes === 'now' ? W.closeNow : W.closeSooner,
@@ -402,6 +406,7 @@ const REPLY_BY_TYPED: Partial<Record<EventDemoState, string>> = {
 function ReplyByEdit(edit: EditProps) {
   const { event, start, locale } = edit;
   const saved = edit.replyBy ?? null;
+  const owed = edit.noReply ?? noReplyOf(event.id);
   const now = edit.now ?? new Date();
   const [value, setValue] = useState<string>(
     (start == null ? undefined : REPLY_BY_TYPED[start]) ?? saved ?? '',
@@ -409,7 +414,7 @@ function ReplyByEdit(edit: EditProps) {
   const [tried, setTried] = useState(start === 'replyByError');
   const [asking, setAsking] = useState(
     start === 'replyBySooner' || start === 'replyByNow'
-      ? replyByAsk(saved, value, todayIn(now, event.timeZone), noReplyOf(event.id))
+      ? replyByAsk(saved, value, todayIn(now, event.timeZone), owed)
       : null,
   );
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -430,7 +435,7 @@ function ReplyByEdit(edit: EditProps) {
       setAim((count) => count + 1);
       return;
     }
-    const ask = replyByAsk(saved, next, todayIn(now, event.timeZone), noReplyOf(event.id));
+    const ask = replyByAsk(saved, next, todayIn(now, event.timeZone), owed);
     if (ask == null) done();
     else setAsking(ask);
   };
@@ -463,7 +468,7 @@ function ReplyByEdit(edit: EditProps) {
       : {
           title:
             asking === 'now' ? W.closeNowTitle : say.closeSoonerTitle(formatWallDay(next, locale)),
-          line: `${replyByAskCount(noReplyOf(event.id))} ${asking === 'now' ? W.closeNowLine : W.closeSoonerLine}`,
+          line: `${replyByAskCount(owed)} ${asking === 'now' ? W.closeNowLine : W.closeSoonerLine}`,
           keep: { label: keep, testID: 'event.edit.replyBy.keep' },
           confirm: {
             label: asking === 'now' ? W.closeNow : W.closeSooner,

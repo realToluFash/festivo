@@ -20,6 +20,8 @@ export interface Stands {
   phase: Phase;
   replyBy: string | null;
   closedOn: string | null;
+  /** The event has no seating plan: the app then has no Seat card. */
+  unplanned?: true;
 }
 
 export type Replies = 'open' | 'closed' | 'reopened';
@@ -154,7 +156,7 @@ export function sectionsOf(
   const present: Record<Section, boolean> = {
     needs: manages,
     companions: guest.companions.length > 0,
-    seat: stands.phase !== 'draft' && guest.reply !== 'notComing',
+    seat: stands.phase !== 'draft' && stands.unplanned !== true && guest.reply !== 'notComing',
     conversation: manages && conversation,
     contact: manages,
     who: true,
@@ -177,7 +179,7 @@ export function columnsOf(sections: readonly Section[]): [Section[], Section[]] 
 export interface Seat {
   table: string;
   seat: number;
-  section: string;
+  section: string | null;
 }
 
 export interface Conversation {
@@ -187,7 +189,7 @@ export interface Conversation {
 
 export function seatHelp(
   guest: Pick<GuestDetails, 'fullName' | 'companions'>,
-  seat: Seat | null,
+  seat: { section: string } | null,
   shape: string,
 ): string[] {
   return [

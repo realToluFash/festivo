@@ -80,6 +80,20 @@ describe('the sample', () => {
     expect(countsOf(after).coming).toBe(countsOf(LISTED).coming + 1);
     expect(countsOf(after).noReply).toBe(countsOf(LISTED).noReply - 1);
   });
+
+  it('holds nobody of a household whose guest is not coming (sc-190518)', () => {
+    const told = recorded(
+      detailsOf(guest(SOPHIE)),
+      { answer: 'notComing', how: 'phone', companions: new Set(), holder: true },
+      'Folake Adeyemi',
+      '2026-10-24T09:41:00+01:00',
+    );
+    const before = countsOf(LISTED);
+    const after = countsOf(LISTED.map((one) => (one.name === SOPHIE ? listedAs(one, told) : one)));
+
+    expect([before.held, after.held]).toEqual([22, 22]);
+    expect(after.notComing).toBe(before.notComing + 1);
+  });
 });
 
 describe('the states', () => {

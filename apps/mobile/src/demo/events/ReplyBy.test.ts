@@ -167,11 +167,13 @@ describe('Dates closing replies sooner (pm, 8 Nov, #33553)', () => {
   const now = new Date('2026-11-03T09:41:00Z');
 
   it('asks with the part’s own rule while anyone hasn’t replied, and not with nobody left', () => {
-    expect(datesAsk('2026-11-04', '2026-11-03', now, LONDON, 'evt-wed-4')).toBe('sooner');
-    expect(datesAsk('2026-11-04', '2026-11-02', now, LONDON, 'evt-wed-4')).toBe('now');
-    expect(datesAsk('2026-11-04', null, now, LONDON, 'evt-wed-4')).toBeNull();
-    expect(datesAsk(null, null, now, LONDON, 'evt-draft-4')).toBeNull();
-    expect(datesAsk('2026-11-04', '2026-11-03', now, LONDON, 'evt-draft-4')).toBeNull();
+    expect(datesAsk('2026-11-04', '2026-11-03', now, LONDON, noReplyOf('evt-wed-4'))).toBe(
+      'sooner',
+    );
+    expect(datesAsk('2026-11-04', '2026-11-02', now, LONDON, noReplyOf('evt-wed-4'))).toBe('now');
+    expect(datesAsk('2026-11-04', null, now, LONDON, noReplyOf('evt-wed-4'))).toBeNull();
+    expect(datesAsk(null, null, now, LONDON, noReplyOf('evt-draft-4'))).toBeNull();
+    expect(datesAsk('2026-11-04', '2026-11-03', now, LONDON, noReplyOf('evt-draft-4'))).toBeNull();
   });
 
   it('asks in the web’s words, with Keep editing as the way back', () => {

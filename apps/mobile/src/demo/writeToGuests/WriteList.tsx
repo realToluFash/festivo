@@ -33,7 +33,7 @@ import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import { EVENT, MISSED_INVITATION } from './writeSample.ts';
+import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 import { AUTOMATIC } from './writeTimeline.ts';
@@ -120,7 +120,7 @@ export function MessagesList({
   /** The row whose page is open beside the list on an iPad. */
   selected: string | null;
   acts: ListActs;
-  /** A card of another demo's, in place of this one's still one. */
+  /** A card of another demo's, in place of this one's still one; null for an event it has no dates or counts of. */
   automatic?: ReactNode;
   /** The conversations of a later day, in place of this day's. */
   inbox?: ReactNode;
@@ -233,12 +233,14 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        {automatic ?? (
+        {automatic === undefined ? (
           <AutomaticCard
             live={live}
             open={!phone && selected === 'automatic'}
             onPress={acts.onAutomatic}
           />
+        ) : (
+          automatic
         )}
         {inbox}
         {flow.drafts.map((draft) => {
@@ -428,7 +430,7 @@ function MessageRow({
       ? new Intl.DateTimeFormat(locale, {
           day: 'numeric',
           month: 'short',
-          timeZone: EVENT.zone,
+          timeZone: speech.event.zone,
         }).format(new Date(message.goesAt ?? ''))
       : state === 'sent' && message.sentAt != null
         ? laterTime(speech, message.sentAt)

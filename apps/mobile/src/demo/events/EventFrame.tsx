@@ -191,12 +191,14 @@ export function EventFrame({
   besideBack,
   without,
   loading = false,
+  onDates = () => router.push(`/demo/all-dates?event=${event.id}` as Href),
   children,
 }: {
   event: Shown;
   now: Date;
   area: AreaKey;
   onArea: (area: AreaKey) => void;
+  onDates?: () => void;
   more: boolean;
   onMore: (open: boolean) => void;
   overlay?: ReactNode;
@@ -244,7 +246,7 @@ export function EventFrame({
   const areas = {
     shown: AREAS.filter((one) => one !== without),
     onArea,
-    onDates: () => router.push(`/demo/all-dates?event=${event.id}` as Href),
+    onDates,
   };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   const pin = usePinStore();

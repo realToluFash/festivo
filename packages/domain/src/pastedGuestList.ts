@@ -97,12 +97,22 @@ function numbersIn(run: string, country: string, written: boolean): NumberSpan[]
   return found;
 }
 
+/** A pasted line without its WhatsApp message header. */
+function withoutHeader(raw: string): string {
+  return raw.trimStart().replace(HEADER, '');
+}
+
+/** A pasted line without its message header and list marker, its contacts still on it. */
+export function withoutLineStart(raw: string): string {
+  return withoutHeader(raw).replace(MARKER, '');
+}
+
 function readLine(
   raw: string,
   country: string,
   written: boolean,
 ): PastedGuestLine & { marked: boolean } {
-  let rest = raw.trimStart().replace(HEADER, '');
+  let rest = withoutHeader(raw);
   const marked = MARKER.test(rest);
   rest = rest.replace(MARKER, '');
 

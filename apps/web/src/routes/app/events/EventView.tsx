@@ -51,6 +51,7 @@ import { SeatingArea } from './SeatingArea.tsx';
 import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
 import { RosterPaste } from './RosterPaste.tsx';
+import { SeatFromList } from './SeatFromList.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
 import { StartScheduleArea } from './StartScheduleArea.tsx';
@@ -90,6 +91,7 @@ type Page =
   | 'run'
   | 'scheduleStart'
   | 'staffPaste'
+  | 'seatingList'
   | 'staffJobs'
   | 'staffStations'
   | 'staffHours'
@@ -133,6 +135,11 @@ export function EventScheduleStart() {
 
 export function EventRoster() {
   return <ForEvent page="staff" />;
+}
+
+/** Seat from a list (sc-214481), for anyone with seating.manage. */
+export function EventSeatFromList() {
+  return <ForEvent page="seatingList" />;
 }
 
 /** Paste a list (sc-209812), for anyone with staff.manage. */
@@ -451,6 +458,15 @@ function EventOf({
   if (page === 'seating' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.seating) ? <SeatingArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'seatingList' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'seating.manage') ? (
+        <SeatFromList key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'menu' && load.kind === 'loaded')

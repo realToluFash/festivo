@@ -229,6 +229,26 @@ describe('the words of the guest’s page', () => {
     ]);
   });
 
+  it.each([
+    { kind: 'will', on: '2026-11-01' },
+    { kind: 'asked', on: '2026-10-23' },
+    { kind: 'wont' },
+  ] as const)(
+    'says a WhatsApp Not sure yet is theirs, before when they are asked again: $kind',
+    (askAgain) => {
+      const told: GuestDetails = {
+        ...guest(FOLASADE),
+        whatsAppReplySource: 'whatsAppButton',
+        askAgain,
+      };
+
+      expect(told.reply).toBe('maybe');
+      expect(read(replyRows(EN, told, LIVE, ZONE))).toEqual([
+        ['Guest replied', '12 Oct · from the WhatsApp button'],
+      ]);
+    },
+  );
+
   it('says why a confirmation email was not delivered, under its state', () => {
     const { told } = STARTS['email-not-delivered'];
     const row = replyRows(EN, told(guest(INES)), LIVE, ZONE)[1];

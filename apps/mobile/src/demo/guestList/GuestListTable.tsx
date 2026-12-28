@@ -40,6 +40,7 @@ import {
   type Capabilities,
   type Found,
   companionName,
+  companionStandings,
   foldOpen,
   standingOf,
   stateOf,
@@ -135,7 +136,6 @@ function TableRow({
   onFold: ListProps['onFold'];
 }) {
   const { guest } = row;
-  const held = standingOf(guest) === 'held';
   const shown = row.own
     ? open
       ? guest.companions
@@ -201,6 +201,7 @@ function TableRow({
       )}
       {shown.map((companion) => {
         const name = companionName(guest, companion);
+        const standing = standingOf(guest, companion);
 
         return (
           <Pressable
@@ -230,7 +231,7 @@ function TableRow({
                       {guestOf(guest.name)}
                     </Words>
                   )}
-                  {held && (
+                  {standing === 'held' && (
                     <Words size={13} line={1.35} ink={SECONDARY}>
                       {WORDS.heldLine}
                     </Words>
@@ -239,7 +240,7 @@ function TableRow({
               </View>
             </Cell>
             <Cell share={shares.status}>
-              <StatusWord standing={standingOf(guest)} />
+              <StatusWord standing={standing} />
             </Cell>
             <Cell share={shares.group} />
             <Cell share={shares.needs}>
@@ -262,19 +263,18 @@ const TALL = { row: 53, opened: 40, held: 34 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  const { length } = guest.companions;
-  const standing = standingOf(guest);
-  const each = standing === 'held' ? TALL.held : 0;
+  const standings = companionStandings(row);
+  const held = standings.filter((one) => one === 'held').length * TALL.held;
   if (!row.own)
     return {
-      shape: `alone ${row.companions.length} ${standing}`,
-      guess: row.companions.length * (TALL.row + each),
+      shape: `alone ${standings.join(' ')}`,
+      guess: standings.length * TALL.row + held,
     };
   const chips = caps.readsNeeds ? guest.allergies.length + guest.needs.length : 0;
 
   return {
-    shape: `own ${chips}${open ? ` open ${length} ${standing}` : ''}`,
-    guess: TALL.row + (open ? length * (TALL.opened + each) : 0),
+    shape: `own ${chips}${open ? ` open ${standings.join(' ')}` : ''}`,
+    guess: TALL.row + (open ? standings.length * TALL.opened + held : 0),
   };
 }
 
@@ -368,8 +368,10 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
     backTouched();
   };
   useEffect(() => {
-    const heard = y.addListener(() => {
+    const heard = y.addListener(({ value }) => {
       if (scrolled.scrolls.heard()) onTouched();
+      const at = heights.at(shaped, value + room.current);
+      props.onPlace(at == null ? null : (shaped[at]?.key ?? null));
     });
 
     return () => y.removeListener(heard);
