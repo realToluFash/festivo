@@ -32,11 +32,20 @@ function peopleHref(told: Told): string | null {
     : null;
 }
 
+/** Null where the demo of Seating has no plan of the event's: the notice says what would open. */
+export function planHref(told: Told): string | null {
+  const { event, seatingDemo, unseated, reader } = told;
+
+  return isTheWedding(event) && seatingDemo && unseated != null && reader.seating && !isOver(told)
+    ? `/demo/seating-room?event=${encodeURIComponent(event.id)}`
+    : null;
+}
+
 /** Where a press on an event's page goes. Its guests have a list of their own; a finished event's is not drawn. */
 export function wayTo(to: Destination, told: Told): string {
   const { id } = told.event;
-  const people = to === 'people' ? peopleHref(told) : null;
-  if (people != null) return people;
+  const own = to === 'people' ? peopleHref(told) : to === 'seating' ? planHref(told) : null;
+  if (own != null) return own;
   const filter = GUESTS[to];
 
   return filter === undefined || isOver(told)

@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,6 @@ import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { EventBar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
-import type { AreaKey } from '../events/EventsSample.ts';
 import { W } from '../events/EventsWords.ts';
 import {
   AtFirstLine,
@@ -27,6 +26,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { SeatingInEvent, useToArea } from './seatingInEvent.ts';
 import { lastSeen } from './seatingRoomWords.ts';
 
 const PAGE_ACTIONS = 'Page actions';
@@ -126,10 +126,8 @@ export function PageBar({
 function Framed({ offline, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
-  const word = useFrameWord();
-  const toArea = (next: AreaKey) => {
-    if (next !== 'seating') onElse(word(next));
-  };
+  const reader = useContext(SeatingInEvent)?.told.reader;
+  const toArea = useToArea(onElse);
 
   return (
     <View style={styles.page}>
@@ -149,7 +147,7 @@ function Framed({ offline, onElse, children }: FrameProps) {
         onClose={() => setMore(false)}
         area="seating"
         onArea={toArea}
-        without={undefined}
+        without={reader?.budget === false ? 'budget' : undefined}
       />
     </View>
   );

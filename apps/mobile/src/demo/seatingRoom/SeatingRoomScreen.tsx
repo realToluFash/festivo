@@ -26,6 +26,7 @@ import { rowOf } from './seatingRoomRows.ts';
 import { SeatsSheet } from './SeatingRoomSeats.tsx';
 import { SpeechProvider, useSpeech } from './SeatingRoomSpeech.tsx';
 import { StartSheet } from './SeatingRoomStart.tsx';
+import { SeatingOfEvent } from './SeatingOfEvent.tsx';
 import { type StateKey, looksOnly, phoneHas, stateKeyOf } from './seatingRoomStates.ts';
 import { type Language, sizesIn } from './seatingRoomWords.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
@@ -36,21 +37,25 @@ const ONLY_IPAD = 'Only an iPad has this one. Open it there.';
 
 export function SeatingRoomScreen({
   state,
+  event = null,
   language,
 }: {
   state: string | undefined;
+  event?: string | null;
   language: Language;
 }) {
   const { fontScale } = useWindowDimensions();
   const page = (
     <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
-      <Page state={state} />
+      <Page state={event == null ? state : undefined} />
     </TitleCap.Provider>
   );
 
   return (
     <SpeechProvider language={language}>
-      {looksOnly(stateKeyOf(state)) || padLooksOnly(state) ? (
+      {event != null ? (
+        <SeatingOfEvent id={event}>{page}</SeatingOfEvent>
+      ) : looksOnly(stateKeyOf(state)) || padLooksOnly(state) ? (
         <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
       ) : (
         <EventsShell>{page}</EventsShell>

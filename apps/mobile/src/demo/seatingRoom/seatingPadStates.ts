@@ -2,7 +2,7 @@ import type { RoomFeature, SeatingPlan } from '@soirely/api-client';
 
 import { type Pad, type Step, padActed, padOf } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
-import type { Act } from './seatingRoomFlow.ts';
+import type { Act, Floor } from './seatingRoomFlow.ts';
 import { PRESETS, type Rights, startedPlan, withPreset } from './seatingRoomRules.ts';
 import {
   EVERYONE_SEATED,
@@ -24,6 +24,7 @@ import {
   floorOf,
   leaves,
   putIn,
+  startIn,
   startOf,
   stateKeyOf,
 } from './seatingRoomStates.ts';
@@ -380,6 +381,12 @@ export function padKeyOf(value: string | undefined): PadKey | null {
 
 export function padBoardOf(state: PadKey): Board {
   return DRAWN[state][0];
+}
+
+export function padStartIn(floor: Floor): PadStart {
+  const start = startIn({ ...floor, tray: false });
+
+  return { start, pad: padOf(start.floor), carried: null, endOfList: false };
 }
 
 /** A state only the phone's boards have opens here as the same plan, so no link is a dead end. */
