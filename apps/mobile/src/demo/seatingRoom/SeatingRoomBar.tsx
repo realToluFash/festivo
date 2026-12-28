@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { glide } from '../../motion.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -11,10 +9,10 @@ import { useStepsAsideForKeys } from '../underKeys.ts';
 import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { tied } from './seatingRoomWords.ts';
+import { usePassing } from './usePassing.ts';
 
 /** What takes room from the list keeps to twice its size, or on a small phone it would leave no table in sight. */
 export const TWICE = 2;
-const TICK_MS = 250;
 const CLEAR_BY = 12;
 
 /** What a result covers, so the last row can be scrolled clear of it. Kept once it has gone, or the list would jump. */
@@ -112,69 +110,22 @@ export function StayingBar({ bottom, ...body }: BodyProps & { bottom: number }) 
   );
 }
 
-/** Over the tabs, or over a sheet's foot. What just happened goes after ten seconds, unless it is held or a screen reader is on. */
+/** Over the tabs, or over a sheet's foot. */
 export function PassingBar({
   bottom,
   onGone,
   ...body
 }: BodyProps & { bottom: number; onGone: () => void }) {
-  const reduced = useReducedMotion();
-  const [shown] = useState(() => new Animated.Value(0));
-  const [rise] = useState(() => new Animated.Value(tokens.motionRise));
-  const held = useRef(false);
-  const gone = useRef(onGone);
-
-  useEffect(() => {
-    gone.current = onGone;
-  }, [onGone]);
-  useEffect(() => {
-    if (reduced) rise.setValue(0);
-    const run = Animated.parallel([
-      glide(shown, 1, tokens.motionBase),
-      glide(rise, 0, tokens.motionBase),
-    ]);
-    run.start();
-
-    return () => run.stop();
-  }, [reduced, rise, shown]);
-  useEffect(() => {
-    let left = tokens.toastLifetime;
-    let answered = false;
-    void AccessibilityInfo.isScreenReaderEnabled()
-      .then((on) => {
-        if (on) held.current = true;
-      })
-      .finally(() => {
-        answered = true;
-      });
-    const timer = setInterval(() => {
-      if (!answered || held.current) return;
-      left -= TICK_MS;
-      if (left <= 0) gone.current();
-    }, TICK_MS);
-
-    return () => clearInterval(timer);
-  }, []);
+  const { style, touches } = usePassing(onGone);
 
   return (
-    <Animated.View
-      style={[styles.floats, { bottom, opacity: shown, transform: [{ translateY: rise }] }]}
-      onTouchStart={() => {
-        held.current = true;
-      }}
-      onTouchEnd={() => {
-        held.current = false;
-      }}
-      onTouchCancel={() => {
-        held.current = false;
-      }}
-    >
+    <Animated.View style={[styles.floats, { bottom }, style]} {...touches}>
       <Body {...body} />
     </Animated.View>
   );
 }
 
-const DETAIL_INK = 'rgba(255,255,255,0.86)';
+export const DETAIL_INK = 'rgba(255,255,255,0.86)';
 
 const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },

@@ -3299,6 +3299,14 @@
     "placingCocktail": "Click the floor to place a cocktail table. It snaps to the grid. Esc stops.",
     "placingRow": "Click the floor to place a row. It snaps to the grid. Esc stops.",
     "placingSeat": "Click the floor to place a seat. It snaps to the grid. Esc stops.",
+    "placingFree": {
+      "round": "Click the floor to place a round table. Esc stops.",
+      "rectangular": "Click the floor to place a rectangular table. Esc stops.",
+      "head": "Click the floor to place a head table. Esc stops.",
+      "cocktail": "Click the floor to place a cocktail table. Esc stops.",
+      "row": "Click the floor to place a row. Esc stops.",
+      "seat": "Click the floor to place a seat. Esc stops."
+    },
     "placeCentre": "Place at the centre",
     "stopPlacing": "Stop placing",
     "placeAnother": "Place another",

@@ -91,7 +91,7 @@ export function elsewhere(floor: Floor, change: (plan: SeatingPlan) => SeatingPl
   return server == null ? floor : { ...floor, server: { ...server, plan: change(server.plan) } };
 }
 
-function putIn(name: string, chair: readonly [table: string, seat: number]) {
+export function putIn(name: string, chair: readonly [table: string, seat: number]) {
   const placement: Placement = {
     guestId: guestId(name),
     placeId: chair[0],
@@ -115,7 +115,7 @@ export function without(name: string) {
   });
 }
 
-function leaves(name: string) {
+export function leaves(name: string) {
   return (plan: SeatingPlan): SeatingPlan => ({
     ...plan,
     guests: plan.guests.map((guest) =>
@@ -426,7 +426,11 @@ export function stateKeyOf(value: string | undefined): StateKey {
   return STATE_KEYS.find((key) => key === value) ?? 'no-plan';
 }
 
-export function stateHref(state: StateKey): string {
+export function phoneHas(value: string | undefined): boolean {
+  return STATE_KEYS.some((key) => key === value);
+}
+
+export function stateHref(state: string): string {
   return `/demo/seating-room?state=${state}`;
 }
 

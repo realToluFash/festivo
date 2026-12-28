@@ -24,11 +24,11 @@ const [AT_X, AT_Y] = [130, 72] as const;
 const WIDE = 166;
 
 /** The boards' round table from above: seven chairs taken, one waiting. */
-function TablePicture() {
+export function TablePicture({ wide = WIDE }: { wide?: number }) {
   return (
     <Svg
-      width={WIDE}
-      height={Math.round((WIDE * 140) / 260)}
+      width={wide}
+      height={Math.round((wide * 140) / 260)}
       viewBox="0 0 260 140"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

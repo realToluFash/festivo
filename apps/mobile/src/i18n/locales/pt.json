@@ -7159,6 +7159,12 @@
       "head": "Toque no plano para colocar uma mesa de honra. Ajusta-se à grelha.",
       "cocktail": "Toque no plano para colocar uma mesa de cocktail. Ajusta-se à grelha."
     },
+    "placingTapFree": {
+      "round": "Toque no plano para colocar uma mesa redonda.",
+      "rectangular": "Toque no plano para colocar uma mesa retangular.",
+      "head": "Toque no plano para colocar uma mesa de honra.",
+      "cocktail": "Toque no plano para colocar uma mesa de cocktail."
+    },
     "retrying": "Não foi guardado. A tentar novamente…",
     "chairLine": "{{shape}} · {{section}}",
     "chairTitle": "{{name}} · Lugar {{n, number}}",

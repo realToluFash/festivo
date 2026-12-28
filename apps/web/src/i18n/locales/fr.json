@@ -3408,6 +3408,14 @@
     "placingCocktail": "Cliquez sur le plan pour placer un mange-debout. Il s’aligne sur la grille. Appuyez sur Échap pour arrêter.",
     "placingRow": "Cliquez sur le plan pour placer une rangée de places. Elle s’aligne sur la grille. Appuyez sur Échap pour arrêter.",
     "placingSeat": "Cliquez sur le plan pour placer une place isolée. Elle s’aligne sur la grille. Appuyez sur Échap pour arrêter.",
+    "placingFree": {
+      "round": "Cliquez sur le plan pour placer une table ronde. Appuyez sur Échap pour arrêter.",
+      "rectangular": "Cliquez sur le plan pour placer une table rectangulaire. Appuyez sur Échap pour arrêter.",
+      "head": "Cliquez sur le plan pour placer une table d’honneur. Appuyez sur Échap pour arrêter.",
+      "cocktail": "Cliquez sur le plan pour placer un mange-debout. Appuyez sur Échap pour arrêter.",
+      "row": "Cliquez sur le plan pour placer une rangée de places. Appuyez sur Échap pour arrêter.",
+      "seat": "Cliquez sur le plan pour placer une place isolée. Appuyez sur Échap pour arrêter."
+    },
     "placeCentre": "Placer au centre",
     "stopPlacing": "Arrêter de placer",
     "placeAnother": "Continuer à placer",

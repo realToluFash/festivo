@@ -114,7 +114,7 @@ export interface BodyHandle {
 }
 
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
-function StayingBar({
+export function StayingBar({
   at: { top, room, content },
   blank,
   down,
@@ -443,6 +443,8 @@ const styles = StyleSheet.create({
   },
   dock: {
     position: 'absolute',
+    // As the centred panel is: iOS moves the contents of a panel that starts to clip, and a turn would take the keys off its field.
+    overflow: 'hidden',
     right: 0,
     top: 0,
     bottom: 0,

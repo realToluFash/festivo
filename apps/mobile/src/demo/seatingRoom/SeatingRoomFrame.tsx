@@ -53,11 +53,79 @@ export function SeatingRoomFrame(props: FrameProps) {
   );
 }
 
-function Framed({ offline, onElse, children }: FrameProps) {
+/** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
+export function PageBar({
+  goesBack = true,
+  onElse,
+}: {
+  goesBack?: boolean;
+  onElse: (what: string) => void;
+}) {
   const { t } = useSpeech();
+  const { worded, widthOf } = useAssistantWord();
+  const word = useFrameWord();
+
+  return (
+    <View style={styles.bar} onLayout={widthOf('bar')}>
+      <Pressable
+        onPress={() => router.dismissTo(EVENTS_HREF as Href)}
+        onLayout={widthOf('back')}
+        style={({ pressed }) => [styles.back, !goesBack && styles.gone, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={word('backToEvents')}
+        testID="demo.seatingRoom.back"
+      >
+        <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
+        <BarWords size={15} weight="semibold">
+          {word('events')}
+        </BarWords>
+      </Pressable>
+      <View style={styles.ends}>
+        <Pressable
+          key={worded ? 'word' : 'mark'}
+          onPress={() => onElse(t('assistant.title'))}
+          onLayout={worded ? widthOf('word') : undefined}
+          style={({ pressed }) => [
+            worded ? styles.assistant : styles.round,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('assistant.title')}
+          testID="demo.seatingRoom.assistant"
+        >
+          <Mark name="star" size={18} ink={tokens.colorInk} />
+          {worded && (
+            <BarWords size={14} weight="semibold">
+              {t('assistant.title')}
+            </BarWords>
+          )}
+        </Pressable>
+        <Pressable
+          onPress={() => onElse(PAGE_ACTIONS)}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={PAGE_ACTIONS}
+          testID="demo.seatingRoom.actions"
+        >
+          <Dots />
+        </Pressable>
+        <Pressable
+          onPress={() => onElse(t('notifications.heading'))}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('notifications.heading')}
+          testID="demo.seatingRoom.bell"
+        >
+          <Glyph name="bell" size={19} ink={tokens.colorInk} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function Framed({ offline, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
-  const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
   const toArea = (next: AreaKey) => {
     if (next !== 'seating') onElse(word(next));
@@ -66,60 +134,7 @@ function Framed({ offline, onElse, children }: FrameProps) {
   return (
     <View style={styles.page}>
       <View style={{ paddingTop: insets.top, paddingHorizontal: tokens.spaceXxl }}>
-        <View style={styles.bar} onLayout={widthOf('bar')}>
-          <Pressable
-            onPress={() => router.dismissTo(EVENTS_HREF as Href)}
-            onLayout={widthOf('back')}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={word('backToEvents')}
-            testID="demo.seatingRoom.back"
-          >
-            <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
-            <BarWords size={15} weight="semibold">
-              {word('events')}
-            </BarWords>
-          </Pressable>
-          <View style={styles.ends}>
-            <Pressable
-              key={worded ? 'word' : 'mark'}
-              onPress={() => onElse(t('assistant.title'))}
-              onLayout={worded ? widthOf('word') : undefined}
-              style={({ pressed }) => [
-                worded ? styles.assistant : styles.round,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t('assistant.title')}
-              testID="demo.seatingRoom.assistant"
-            >
-              <Mark name="star" size={18} ink={tokens.colorInk} />
-              {worded && (
-                <BarWords size={14} weight="semibold">
-                  {t('assistant.title')}
-                </BarWords>
-              )}
-            </Pressable>
-            <Pressable
-              onPress={() => onElse(PAGE_ACTIONS)}
-              style={({ pressed }) => [styles.round, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={PAGE_ACTIONS}
-              testID="demo.seatingRoom.actions"
-            >
-              <Dots />
-            </Pressable>
-            <Pressable
-              onPress={() => onElse(t('notifications.heading'))}
-              style={({ pressed }) => [styles.round, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('notifications.heading')}
-              testID="demo.seatingRoom.bell"
-            >
-              <Glyph name="bell" size={19} ink={tokens.colorInk} />
-            </Pressable>
-          </View>
-        </View>
+        <PageBar onElse={onElse} />
       </View>
       {offline && <OfflineBand />}
       <View style={styles.grow}>{children}</View>
@@ -185,6 +200,7 @@ function OfflineBand() {
 }
 
 const styles = StyleSheet.create({
+  gone: { display: 'none' },
   grow: { flex: 1, minHeight: 0 },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },

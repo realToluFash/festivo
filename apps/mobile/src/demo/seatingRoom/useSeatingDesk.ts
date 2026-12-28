@@ -4,8 +4,8 @@ import { type Act, type Floor, type Named, acted, answered } from './seatingRoom
 import { type StateKey, startOf } from './seatingRoomStates.ts';
 import { type Language, tableNamed } from './seatingRoomWords.ts';
 
-const ANSWERS_MS = 600;
-const LOADS_MS = 900;
+export const ANSWERS_MS = 600;
+export const LOADS_MS = 900;
 
 type Step = Act | { act: 'answered'; named: Named };
 

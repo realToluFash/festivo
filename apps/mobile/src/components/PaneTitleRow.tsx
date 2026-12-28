@@ -1,10 +1,11 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   type StyleProp,
   StyleSheet,
   type TextStyle,
   View,
+  type ViewInstance,
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
@@ -54,6 +55,14 @@ export function PaneTitleRow({
   const [assistantWidth, setAssistantWidth] = useState(0);
   const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
     set(Math.ceil(event.nativeEvent.layout.width));
+  const inPane = pane != null;
+  const besideBox = useRef<ViewInstance>(null);
+
+  // onLayout can come seconds after the frame it measured, and what is new beside the title would break it inside a word until then (sc-209795).
+  useLayoutEffect(() => {
+    const box = besideBox.current;
+    if (box != null) setBesideWidth(Math.ceil(box.getBoundingClientRect().width));
+  }, [beside, fontScale, inPane]);
 
   if (pane == null)
     return (
@@ -86,7 +95,7 @@ export function PaneTitleRow({
         onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
       />
       <View style={styles.measure} {...hidden}>
-        <View style={[rowStyle, styles.natural]} onLayout={widthOf(setBesideWidth)}>
+        <View ref={besideBox} style={[rowStyle, styles.natural]} onLayout={widthOf(setBesideWidth)}>
           {drawn}
         </View>
       </View>

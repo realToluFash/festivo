@@ -3408,6 +3408,14 @@
     "placingCocktail": "Clique no plano para colocar uma mesa de cocktail. Ajusta-se à grelha. Prima Esc para parar.",
     "placingRow": "Clique no plano para colocar uma fila de lugares. Ajusta-se à grelha. Prima Esc para parar.",
     "placingSeat": "Clique no plano para colocar um lugar individual. Ajusta-se à grelha. Prima Esc para parar.",
+    "placingFree": {
+      "round": "Clique no plano para colocar uma mesa redonda. Prima Esc para parar.",
+      "rectangular": "Clique no plano para colocar uma mesa retangular. Prima Esc para parar.",
+      "head": "Clique no plano para colocar uma mesa de honra. Prima Esc para parar.",
+      "cocktail": "Clique no plano para colocar uma mesa de cocktail. Prima Esc para parar.",
+      "row": "Clique no plano para colocar uma fila de lugares. Prima Esc para parar.",
+      "seat": "Clique no plano para colocar um lugar individual. Prima Esc para parar."
+    },
     "placeCentre": "Colocar no centro",
     "stopPlacing": "Parar de colocar",
     "placeAnother": "Continuar a colocar",

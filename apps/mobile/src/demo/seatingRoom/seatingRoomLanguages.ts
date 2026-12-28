@@ -1,3 +1,4 @@
+import { PAD_TRANSLATED } from './seatingPadWords.ts';
 import type { ENGLISH, Language } from './seatingRoomWords.ts';
 
 type Key = keyof typeof ENGLISH;
@@ -8,6 +9,7 @@ export type StoryWords = Record<Key, string> & Partial<Record<Plural<StoryKey>, 
 
 export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
   es: {
+    ...PAD_TRANSLATED.es,
     findGuest: 'Buscar un invitado',
     seatedGroup: 'Sentados · {{count, number}}',
     notSeatedGroup: 'Aún sin asiento · {{count, number}}',
@@ -72,6 +74,7 @@ export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
     unusableCount_other: '{{count, number}} inutilizables',
   },
   fr: {
+    ...PAD_TRANSLATED.fr,
     findGuest: 'Chercher un invité',
     seatedGroup: 'Placés · {{count, number}}',
     notSeatedGroup: 'En attente d’une place · {{count, number}}',
@@ -137,6 +140,7 @@ export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
     unusableCount_other: '{{count, number}} inutilisables',
   },
   pt: {
+    ...PAD_TRANSLATED.pt,
     findGuest: 'Procurar um convidado',
     seatedGroup: 'Sentados · {{count, number}}',
     notSeatedGroup: 'Ainda sem lugar · {{count, number}}',

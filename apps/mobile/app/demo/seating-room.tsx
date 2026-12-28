@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { SeatingRoomScreen } from '../../src/demo/seatingRoom/SeatingRoomScreen.tsx';
-import { stateKeyOf } from '../../src/demo/seatingRoom/seatingRoomStates.ts';
 import { languageOf } from '../../src/demo/seatingRoom/seatingRoomWords.ts';
 
 export default function DemoSeatingRoom() {
@@ -10,7 +9,7 @@ export default function DemoSeatingRoom() {
     words?: string;
     n?: string;
   }>();
-  const key = stateKeyOf(typeof state === 'string' ? state : undefined);
+  const key = typeof state === 'string' ? state : undefined;
   const language = languageOf(typeof words === 'string' ? words : undefined);
 
   return (

@@ -185,21 +185,25 @@ describe('the presets, as the story’s table has them', () => {
   const sizes = (system: 'metric' | 'us') =>
     PRESETS.map((preset) => presetSize(sizesIn(speechIn('en'), system), preset));
 
+  const whole = (size: string) =>
+    size
+      .split(' × ')
+      .map((side) => side.replaceAll(' ', '\u00a0'))
+      .join(' × ');
+
   it('in metres', () => {
-    expect(sizes('metric')).toEqual(['6 m × 8 m', '10 m × 15 m', '18 m × 24 m']);
+    expect(sizes('metric')).toEqual(['6 m × 8 m', '10 m × 15 m', '18 m × 24 m'].map(whole));
   });
 
-  it('in feet and inches', () => {
-    expect(sizes('us')).toEqual([
-      '19 ft 8 in × 26 ft 3 in',
-      '32 ft 10 in × 49 ft 3 in',
-      '59 ft 1 in × 78 ft 9 in',
-    ]);
+  it('in feet and inches, each side in one piece', () => {
+    expect(sizes('us')).toEqual(
+      ['19 ft 8 in × 26 ft 3 in', '32 ft 10 in × 49 ft 3 in', '59 ft 1 in × 78 ft 9 in'].map(whole),
+    );
   });
 
   it('in the organisation’s units and the reader’s language', () => {
     const spanish = sizesIn(speechIn('es'), 'us');
-    expect(presetSize(spanish, PRESETS[0])).toMatch(/19 .+ 8 .+ × 26 .+ 3 .+/u);
+    expect(presetSize(spanish, PRESETS[0])).toMatch(/^19\s\S+\s8\s\S+ × 26\s\S+\s3\s\S+$/u);
     expect(spanish.unit).toBeNull();
   });
 });

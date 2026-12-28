@@ -2,6 +2,7 @@ import type { SeatingPlan } from '@soirely/api-client';
 import { guestOf, seatingName } from '@soirely/domain';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival } from '../layerHooks.ts';
@@ -13,7 +14,7 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { chairPlace, placeCalled, story, tied } from './seatingRoomWords.ts';
 
 /** A question over everything. A press outside leaves it be: only its two buttons answer. */
-function Ask({
+export function Ask({
   title,
   line,
   go,
@@ -34,11 +35,12 @@ function Ask({
 }) {
   const { t } = useSpeech();
   const heading = useArrival(false);
+  const phone = useShellLayout() === 'phone';
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.scrim]}>
       <View
-        style={styles.dialog}
+        style={[styles.dialog, !phone && styles.dialogWide]}
         accessibilityViewIsModal
         onAccessibilityEscape={onKeep}
         testID={testID}
@@ -186,6 +188,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
+  dialogWide: { width: 360 },
   inside: { gap: 8, padding: 20, paddingBottom: 16 },
   actions: { gap: 8, paddingTop: 8 },
 });
