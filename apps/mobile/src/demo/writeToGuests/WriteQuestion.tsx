@@ -18,6 +18,7 @@ import { cancelQuestion, leaveQuestion } from './writeLines.ts';
 const SIDES = 40;
 const SIDES_LARGE = 16;
 const EDGE = 16;
+const MOST_LARGE = 360;
 
 /** Save, Discard or Keep editing, before a change to a scheduled message is left. */
 export function LeaveQuestion({
@@ -137,7 +138,9 @@ function Question({
         style={[
           styles.box,
           {
-            width: Math.min(most, width - 2 * (stacked ? SIDES_LARGE : SIDES)),
+            width: stacked
+              ? Math.min(MOST_LARGE, width - 2 * SIDES_LARGE)
+              : Math.min(most, width - 2 * SIDES),
             maxHeight: height - top - bottom - 2 * EDGE,
             transform: [{ translateY: rise }],
           },
