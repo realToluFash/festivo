@@ -17,6 +17,7 @@ import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { FieldHint } from '../FieldHint.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -27,7 +28,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { MessageField } from './WriteField.tsx';
 import { LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
-import { BarPill, ErrorLine, FieldHint, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import { BarPill, ErrorLine, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';

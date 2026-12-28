@@ -338,6 +338,7 @@ function ChairPill({
 }
 
 const ROW_ROOM = 6;
+const STACKED_ROOM = 12;
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
@@ -358,7 +359,7 @@ const styles = StyleSheet.create({
     flexWrap: 'nowrap',
     alignItems: 'stretch',
     rowGap: 8,
-    paddingVertical: 12,
+    paddingVertical: STACKED_ROOM,
   },
   /** It takes the row's own room above and below, so that the row presses from edge to edge. */
   words: {
@@ -370,7 +371,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  wordsStacked: { flex: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  wordsStacked: {
+    flex: 0,
+    marginVertical: -STACKED_ROOM,
+    paddingVertical: STACKED_ROOM,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
   number: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   acts: {
     flexDirection: 'row',

@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { TextField } from '../components/Field.tsx';
-import { Text } from '../components/Text.tsx';
+import { FieldHint } from './FieldHint.tsx';
 
 /** A field that draws its own hint. iOS hands a field on from an earlier page with the room its hint had there, and at another text size that room cuts it. The field keeps its hint, unseen, for a screen reader. */
 export function HintedField({
@@ -31,22 +31,7 @@ export function HintedField({
         accessibilityLabel={accessibilityLabel}
       />
       {value === '' && hint !== '' && (
-        <View
-          style={styles.hint}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Text
-            size={size}
-            allowFontScaling={false}
-            accessible={false}
-            numberOfLines={1}
-            style={[{ color: ink }, figures && styles.figures]}
-          >
-            {hint}
-          </Text>
-        </View>
+        <FieldHint size={size} ink={ink} words={hint} figures={figures} />
       )}
     </View>
   );
@@ -54,6 +39,4 @@ export function HintedField({
 
 const styles = StyleSheet.create({
   field: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  hint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
-  figures: { fontVariant: ['tabular-nums'] },
 });
