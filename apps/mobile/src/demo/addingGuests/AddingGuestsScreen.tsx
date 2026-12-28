@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -40,6 +41,7 @@ import { Review } from './AddingGuestsReview.tsx';
 import {
   type Batch,
   type From,
+  type Reply,
   batchOf,
   judged,
   leaving,
@@ -86,12 +88,21 @@ export function Adding({ start, form, before, language }: AddingProps) {
       <AddingPage
         start={start}
         form={form}
-        opens={(t, layout) => ({
-          ...openedAt(t, start, form, before),
-          list: { ...startOf(start.list, layout), ...start.listStart },
-          filter: null,
-          again: (now) => startOf('top', now),
-        })}
+        opens={(t, layout) => {
+          const list = { ...startOf(start.list, layout), ...start.listStart };
+
+          return {
+            ...openedAt(t, start, form, before),
+            list,
+            filter: null,
+            again: (now) => startOf('top', now),
+            afresh: () => {
+              openedAt(t, start, form, before);
+
+              return list;
+            },
+          };
+        }}
       />
     </SpeechProvider>
   );
@@ -109,6 +120,8 @@ export interface ListOpened {
   filter: Choice | null;
   /** How the list opens once somebody is added, the way the device is then held. */
   again: (layout: Layout) => Start;
+  /** Begins the visit again at this event, where another demo's has taken its place, and says how the list then opens. */
+  afresh: () => Start;
 }
 
 /** Any other demo's list, with the same ways to add to it. */
@@ -197,6 +210,13 @@ function AddingPage({
     },
     [id, first, layout],
   );
+  useFocusEffect(
+    useCallback(() => {
+      if (visitNow().events[id] != null) return;
+      const opensOn = first.afresh();
+      setList((was) => ({ id: was.id + 1, start: opensOn, filter: first.filter }));
+    }, [id, first]),
+  );
   const onBatch = useCallback(
     (batch: Batch) => {
       const now = visitNow();
@@ -212,7 +232,11 @@ function AddingPage({
     },
     [onAdded, t],
   );
-  const reviewing = useReview(start.review, listed, onBatch);
+  const unasked = useCallback(
+    (): Reply => (visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent'),
+    [id],
+  );
+  const reviewing = useReview(start.review, listed, unasked, onBatch);
   const { review, saving, all, summary } = reviewing;
 
   const go = (next: typeof at) => {
@@ -292,6 +316,7 @@ function AddingPage({
           start={writing}
           event={id}
           guests={guests}
+          unasked={unasked}
           refused={start.refused}
           covered={covered}
           away={at !== 'form'}

@@ -116,6 +116,7 @@ function Reviewing({ state }: { state: StateKey }) {
   const { review, onUse, openPicked, openPasted, close, ...rest } = useReview(
     STARTS[state].review,
     LISTED,
+    () => 'saved',
     () => undefined,
   );
   if (review == null) return null;

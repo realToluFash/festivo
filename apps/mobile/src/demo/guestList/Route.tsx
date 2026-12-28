@@ -7,6 +7,7 @@ import { GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
+  arrive,
   openEvent,
   startVisit,
   visitNow,
@@ -51,20 +52,26 @@ interface Opens {
   seen: Seen;
   list: Start;
   filter: Choice | null;
+  afresh: () => Start;
   language: Language;
 }
 
-/** The list, and how it opens again after an addition: as the event now stands, Make live included. */
-function AddedTo({ seen, ...rest }: Opens) {
-  const again = () => startFor((visitNow().events[seen.told.event.id] ?? seen).told);
+/** The list, and how it opens again after an addition: as the event now stands, Make live included, at the text size its link asked for. */
+function AddedTo({ seen, list, ...rest }: Opens) {
+  const again = () => ({
+    ...startFor((visitNow().events[seen.told.event.id] ?? seen).told),
+    largerText: list.largerText,
+  });
 
-  return <AddingTo seen={seen} {...rest} again={again} />;
+  return <AddingTo seen={seen} list={list} {...rest} again={again} />;
 }
 
-function EventsGuests({ seen, ...rest }: Omit<Opens, 'list'>) {
+function EventsGuests({ seen, ...rest }: Omit<Opens, 'list' | 'afresh'>) {
   const [list] = useState(() => startFor(seen.told));
 
-  return <AddedTo seen={seen} list={list} {...rest} />;
+  const afresh = () => startFor(arrive(seen.state, null).seen.told);
+
+  return <AddedTo seen={seen} list={list} afresh={afresh} {...rest} />;
 }
 
 const NOBODY: readonly Guest[] = [];
@@ -76,15 +83,22 @@ function guestsOf(start: Start): readonly Guest[] {
   return start.allInvited ? SORTED_ALL_INVITED : SORTED;
 }
 
+function begin(list: Start): Seen {
+  return startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list));
+}
+
 function LongList({ state, language }: { state: StateKey; language: Language }) {
   const { layout } = useShell();
   const [opened] = useState(() => {
     const list = startOf(state, layout);
 
-    return {
-      list,
-      seen: startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list)),
+    const afresh = () => {
+      begin(list);
+
+      return list;
     };
+
+    return { list, seen: begin(list), afresh };
   });
 
   return <AddedTo {...opened} filter={null} language={language} />;

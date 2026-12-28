@@ -9,14 +9,17 @@ import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
-import { LONG_LIST } from '../guestList/longList.ts';
+import { LONG_LIST, longListAt } from '../guestList/longList.ts';
 import { GuestListRoute } from '../guestList/Route.tsx';
+import { retried } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
   eventOf,
   guestsIn,
   keepVisit,
+  kept,
   listedIn,
+  startVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import { AddGuestScreen } from './AddGuestScreen.tsx';
@@ -55,7 +58,11 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     list,
     filter,
   }: Pick<Within, 'ways'> & { list: Start; filter: string | null }) => (
-    <div data-testid="list" data-list={`${list.stage} ${list.member} ${filter}`}>
+    <div
+      data-testid="list"
+      data-list={`${list.stage} ${list.member} ${filter}`}
+      data-large={list.largerText}
+    >
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
@@ -709,6 +716,77 @@ describe('the list an event’s own page opens (AD-01)', () => {
     expect(find(`${FORM}.name`)).toBeNull();
     expect(guestsIn(visitNow(), WEDDING)).toBe(before);
   });
+
+  const online = (event: string) => {
+    const told = visitNow().events[event]?.told;
+    if (told == null) throw new Error('The visit has not this event.');
+    act(() => keepVisit(kept(visitNow(), event, { told: retried(told) })));
+  };
+
+  it.each([
+    ['an event’s own list', 'top', WEDDING],
+    ['the long list’s offline link', 'offline', null],
+  ] as const)(
+    'adds nobody while %s is offline, keeps what was typed, and adds once Try again has read',
+    (_name, state, event) => {
+      const id = event ?? LONG_LIST.id;
+      keepVisit(begun('dayOffline'));
+      act(() =>
+        root.render(<GuestListRoute state={state} event={event} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), id);
+      add('Ama Rivers');
+      expect(find(`${FORM}.notSaved`)).not.toBeNull();
+      expect(valueOf(`${FORM}.name`)).toBe('Ama Rivers');
+      expect(guestsIn(visitNow(), id)).toBe(before);
+      expect(toast()).toBeUndefined();
+
+      online(id);
+      press(`${FORM}.add`);
+      wait(ONE_ANSWER_MS);
+      expect(named(id, 'Ama Rivers')).toBe(1);
+      expect(toast()).toBe('Ama Rivers added.');
+    },
+  );
+
+  it.each([
+    ['an event’s own list', 'top', WEDDING],
+    ['the long list', 'large', null],
+  ] as const)(
+    'has %s back in front of another demo’s visit, and adds to it',
+    (_name, state, event) => {
+      const id = event ?? LONG_LIST.id;
+      act(() =>
+        root.render(<GuestListRoute state={state} event={event} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), id)?.length ?? 0;
+      const opensOn = listOf();
+      act(() => {
+        if (event == null) keepVisit(begun('day'));
+        else startVisit(longListAt('planning', 'manager'), []);
+      });
+      expect(guestsIn(visitNow(), id)).toBeNull();
+
+      act(() => shell.toFront());
+      expect(guestsIn(visitNow(), id)).toHaveLength(before);
+      expect(listOf()).toBe(opensOn);
+      add('Ama Rivers');
+      expect(named(id, 'Ama Rivers')).toBe(1);
+      expect(guestsIn(visitNow(), id)).toHaveLength(before + 1);
+    },
+  );
+
+  it.each(['large', 'largeLater'] as const)(
+    'keeps the larger text of %s once added to',
+    (state) => {
+      act(() =>
+        root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />),
+      );
+      add('Ama Rivers');
+      expect(toast()).toBe('Ama Rivers added.');
+      expect(get('list').dataset.large).toBe('true');
+    },
+  );
 
   it.each([null, WEDDING])('has every way to add, with the event %s', (event) => {
     openList(event);
