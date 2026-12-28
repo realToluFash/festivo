@@ -30,7 +30,7 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Chevron, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
@@ -55,8 +55,6 @@ import {
   SearchField,
   StatusWord,
   Summary,
-  companionSaid,
-  guestSaid,
   hasFilledFold,
 } from './GuestListParts.tsx';
 import { ChangedFailed, GuestsTitle, type Pull } from './GuestListRead.tsx';
@@ -74,24 +72,14 @@ import {
   type Stage,
   type Totals,
   type View as Shown,
-  companionName,
   companionStandings,
   foldOpen,
   rowSaysReply,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import {
-  CHOICE,
-  STANDING,
-  WORDS,
-  aloneSaid,
-  figure,
-  guestOf,
-  pillWords,
-  shownWords,
-} from './guestListWords.ts';
-import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
+import { useListWords } from './GuestListSpeech.tsx';
+import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
@@ -150,6 +138,7 @@ export function Filter({
   counts,
   lines,
   align,
+  grows = false,
   startsOpen,
   asked,
   onChoice,
@@ -160,12 +149,14 @@ export function Filter({
   counts: Counts;
   lines: readonly MenuLine[];
   align: 'start' | 'end';
+  grows?: boolean;
   startsOpen: boolean;
   /** Counts the times something else asked for the menu: the totals and the bar open it too. */
   asked: number;
   onChoice: (choice: Choice) => void;
   testID: string;
 }) {
+  const { pillWords } = useListWords();
   const opener = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const open = useCallback(() => anchorUnder(opener, setAt), []);
@@ -192,6 +183,7 @@ export function Filter({
         open={at != null}
         onPress={open}
         opener={opener}
+        grows={grows}
         testID={testID}
       />
       <FilterMenu
@@ -321,23 +313,36 @@ export function SectionHeading({
   /** The width of the bar it is pinned in. */
   pinnedIn?: number | null;
 }) {
+  const { STANDING, figure } = useListWords();
+  const scale = useTextScale();
+  const grown = atAccessibilitySizes(scale) && pinnedIn == null;
+  const size = pinnedIn == null ? 22 : 20;
+  const side = useMarkSize(size);
+  const middle = Math.round((20 * 1.25 * scale - side) / 2);
+
   return (
-    <View style={styles.headingWords}>
-      <ReplyMark standing={state} size={pinnedIn == null ? 22 : 20} />
-      <View style={styles.headingCount}>
-        {pinnedIn == null ? (
-          <>
-            <FittedWords size={20} weight="bold" tracking={-0.01}>
-              {STANDING[state]}
-            </FittedWords>
-            <Words size={17} line={1.25} ink={SECONDARY} figures>
-              {` · ${figure(count)}`}
-            </Words>
-          </>
-        ) : (
-          <PinnedWords word={STANDING[state]} count={figure(count)} bar={pinnedIn} />
-        )}
+    <View style={[styles.headingWords, grown && styles.headingGrown]}>
+      <View style={grown && { marginTop: middle }}>
+        <ReplyMark standing={state} size={size} />
       </View>
+      {grown ? (
+        <CountedWords word={STANDING[state]} count={figure(count)} />
+      ) : (
+        <View style={styles.headingCount}>
+          {pinnedIn == null ? (
+            <>
+              <Words size={20} line={1.25} weight="bold" tracking={-0.01}>
+                {STANDING[state]}
+              </Words>
+              <Words size={17} line={1.25} ink={SECONDARY} figures>
+                {` · ${figure(count)}`}
+              </Words>
+            </>
+          ) : (
+            <PinnedWords word={STANDING[state]} count={figure(count)} bar={pinnedIn} />
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -355,6 +360,7 @@ function Alone({
   pressable: RefObject<ViewInstance | null> | undefined;
   onOpen: ListProps['onOpen'];
 }) {
+  const { companionName, aloneSaid, guestOf, WORDS, allergyWords } = useListWords();
   const name = companionName(guest, companion);
   const standing = standingOf(guest, companion);
 
@@ -373,7 +379,9 @@ function Alone({
         <View style={styles.chips}>
           <StatusWord standing={standing} />
           {readsNeeds &&
-            companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
+            allergyWords(companion.allergies).map((allergy) => (
+              <AllergyChip key={allergy} word={allergy} />
+            ))}
           <Words size={13} ink={SECONDARY}>
             {guestOf(guest.name)}
           </Words>
@@ -417,9 +425,10 @@ export function GuestRow({
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
+  const { guestSaid, companionSaid, allergyWords, opensGuest } = useListWords();
   const { guest } = row;
   const [foldWidth, setFoldWidth] = useState(0);
-  const allergies = caps.readsNeeds ? guest.allergies : [];
+  const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
@@ -500,7 +509,7 @@ export function GuestRow({
                         pressed && styles.pressed,
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`}
+                      accessibilityLabel={`${companionSaid(guest, companion, caps.readsNeeds)}.${opensGuest(guest)}`}
                       accessibilityState={{ selected: on }}
                       testID={`demo.guestList.companion.${companion.id}`}
                     >
@@ -634,6 +643,7 @@ function PinnedLine({
   onSearch: () => void;
   onTall: (tall: number) => void;
 }) {
+  const { STANDING, figure, shownWords, WORDS, CHOICE } = useListWords();
   const { view, counts, lines, caps, totals } = props;
   const [room, setRoom] = useState({ bar: 0, heading: 0, controls: 0 });
   const stacked = room.bar > 0 && room.heading + room.controls + 4 > room.bar - 32;
@@ -717,6 +727,7 @@ export function PhoneList({
   beside: boolean;
   foot: number;
 }) {
+  const { WORDS, pillWords, STANDING, figure } = useListWords();
   const { view, sections, counts, totals, caps, stage, pressed, inHand } = props;
   const list = useRef<FlatListInstance>(null);
   const field = useRef<TextInputInstance>(null);
@@ -1076,6 +1087,7 @@ const styles = StyleSheet.create({
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingGrown: { alignItems: 'flex-start' },
   headingCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', flexShrink: 1 },
   slice: {
     paddingHorizontal: tokens.spaceXl,

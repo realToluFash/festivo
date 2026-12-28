@@ -7,6 +7,7 @@ import {
   FRESH,
   checkFor,
   doneMessages,
+  goesBack,
   heldNotices,
   maySend,
   opensAtEnd,
@@ -423,6 +424,14 @@ describe('a change to a scheduled message', () => {
     expect(unsaved(run(typed({ title: 'Buses' }), { do: 'write', part: { title: TITLE } }))).toBe(
       false,
     );
+  });
+
+  it('is asked about before any page is gone back to: the two never meet', () => {
+    const asked: Flow = { ...planned, page: { kind: 'compose', asked: true }, written: FRESH };
+    const emptied = typed({ title: '', wire: '' }, asked);
+
+    expect([goesBack(asked), unsaved(asked)]).toEqual([true, false]);
+    expect([goesBack(emptied), unsaved(emptied)]).toEqual([false, true]);
   });
 
   it('is never unsaved in a new message, which is kept as a draft', () => {

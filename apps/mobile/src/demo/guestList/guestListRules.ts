@@ -243,10 +243,6 @@ export function allergicCompanions(guest: Guest): number {
   return guest.companions.filter((one) => one.allergies.length > 0).length;
 }
 
-export function companionName(guest: Guest, companion: Companion): string {
-  return companion.name ?? `Guest of ${guest.name}`;
-}
-
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/u);
   const first = words[0]?.match(/\p{L}/u)?.[0] ?? '';

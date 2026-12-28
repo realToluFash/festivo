@@ -8,7 +8,7 @@ import {
   useEffect,
 } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { eventHref } from '../overviewStages/overviewStagesRules.ts';
@@ -90,7 +90,10 @@ vi.mock('../../components/settingsShell.ts', () => ({
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));
-vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../../components/useSystemBack.ts', () => ({
+  useSystemBack: (on: boolean, systemBack: () => void) =>
+    seen(useContext(Here), { systemBack: on ? systemBack : () => undefined }),
+}));
 vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
 vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticLayers: () => null,
@@ -109,8 +112,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./WriteCheck.tsx', () => ({ CheckSheet: () => null }));
 vi.mock('./WriteComposer.tsx', () => ({
-  Composer: ({ act: go }: ComponentProps<typeof Composer>) => {
-    seen(useContext(Here), { go });
+  Composer: ({ act: go, onClose }: ComponentProps<typeof Composer>) => {
+    seen(useContext(Here), { go, onClose });
 
     return null;
   },
@@ -149,6 +152,8 @@ interface Drawn {
   flow: ComponentProps<typeof MessagesList>['flow'];
   onNew: () => void;
   go: ComponentProps<typeof Composer>['act'];
+  onClose: () => void;
+  systemBack: () => void;
 }
 const boxes: { front: Partial<Drawn>; behind: Partial<Drawn> } = { front: {}, behind: {} };
 const seen = (here: boolean, part: Partial<Drawn>) =>
@@ -233,6 +238,53 @@ it('Back leaves for the page the box was opened from', () => {
   act(() => box().frame.leave?.());
 
   expect(names()).toEqual(['guest-list', 'overview-stages']);
+});
+
+describe('Close on a reminder another page asked for (sc-190512, OV-42)', () => {
+  const FILTERED = `${LIST}&filter=noreply`;
+  const GUEST = `/demo/guest-page?event=${WEDDING}`;
+  const ONE = writeHref(WEDDING, guestsIn(begun('planning'), WEDDING)?.[0]?.id ?? '', 'en');
+
+  it.each([
+    ['Close', 'the list as it was filtered', FILTERED, REMINDER, () => box().onClose()],
+    [
+      'The system’s Back',
+      'the list as it was filtered',
+      FILTERED,
+      REMINDER,
+      () => box().systemBack(),
+    ],
+    ['Close', 'the guest’s own page', GUEST, ONE, () => box().onClose()],
+  ])('%s goes back to %s while nothing is written', (_by, _to, from, asked, leaves) => {
+    at(OVERVIEW, from, asked);
+    expect(box().flow.page.kind).toBe('compose');
+    const behind = stack.pages[1];
+    act(leaves);
+
+    expect(stack.pages.at(-1)).toBe(behind);
+    expect(kept()).toEqual([]);
+  });
+
+  it('shows what was written as a row in Messages', () => {
+    at(FILTERED, REMINDER);
+    write('Please reply');
+    act(() => box().onClose());
+
+    expect(names()).toEqual(['guest-list', 'write-to-guests']);
+    expect(box().flow.page.kind).toBe('list');
+    expect(kept()).toEqual(['Please reply']);
+  });
+
+  it('stays in Messages for the next blank message, which was begun there', () => {
+    at(FILTERED, REMINDER);
+    write('Please reply');
+    act(() => box().onClose());
+    act(() => box().onNew());
+    act(() => box().onClose());
+
+    expect(names()).toEqual(['guest-list', 'write-to-guests']);
+    expect(box().flow.page.kind).toBe('list');
+  });
 });
 
 it('is one box: Messages on People goes back to it, as it was left (sc-190522)', () => {

@@ -22,7 +22,9 @@ import {
   SORTED_DRAFT,
   named,
 } from './guestListSample.ts';
-import { notYetWords, totalsSaid } from './guestListWords.ts';
+import { listWords } from './guestListWords.ts';
+
+const { notYetWords, totalsSaid } = listWords('en');
 
 const counts = countsOf(SORTED);
 
@@ -55,6 +57,21 @@ describe('the sample event', () => {
       notComing: 66,
       notYetInvited: 60,
     });
+  });
+
+  it('counts one more person, and no more guests, for a second held companion', () => {
+    const more = GUESTS.map((guest) =>
+      guest.name === 'Dr Emeka Nwosu'
+        ? {
+            ...guest,
+            companions: [...guest.companions, { id: 'second', name: null, allergies: [] }],
+          }
+        : guest,
+    );
+
+    expect(totalsOf(more)).toEqual({ guests: 1000, people: 1187, notYetInvited: 60 });
+    expect(countsOf(more).held).toBe(22);
+    expect(viewOf(more, 'held', '').shown).toBe(22);
   });
 
   it('has 22 Held matches: 3 not sure yet, 16 no reply, 3 not coming', () => {

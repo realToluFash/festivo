@@ -18,7 +18,7 @@ import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
-import { WORDS, offlineWords } from './guestListWords.ts';
+import { useListWords } from './GuestListSpeech.tsx';
 
 const FOOT_FADE = 112;
 
@@ -73,6 +73,7 @@ export function GuestListFrame({
   dots,
   children,
 }: FrameProps) {
+  const { WORDS } = useListWords();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const { worded, widthOf } = useAssistantWord();
@@ -229,6 +230,7 @@ export function GuestListFrame({
 }
 
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
+  const { offlineWords, WORDS } = useListWords();
   const words = offlineWords(asOf);
 
   useReadOut(words);

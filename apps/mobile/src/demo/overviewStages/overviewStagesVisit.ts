@@ -15,6 +15,7 @@ import {
   TOLD,
   type Told,
   notGuestsOf,
+  owedOf,
 } from './overviewStagesSample.ts';
 
 export interface Seen {
@@ -215,18 +216,17 @@ export function roomAsLeft(seed: Room, tables: readonly RoomTable[] | null): Roo
   return tables == null ? seed : { ...seed, tables: [...tables] };
 }
 
+/** Events counts people, as the API does: a companion held behind a guest who owes an answer has not replied either (sc-23284). */
 export function listGuests(listed: readonly Seen[]): Record<string, Guests> {
   return Object.fromEntries(
     listed
       .filter(({ told }) => told.guests.invited > 0)
-      .map(({ told }) => [
-        told.event.id,
-        {
-          invited: told.guests.invited,
-          coming: told.guests.coming,
-          replied: told.guests.invited - told.guests.noReply,
-        },
-      ]),
+      .map(({ told }) => {
+        const { invited, coming } = told.guests;
+        const { guests, companions } = owedOf(told.guests);
+
+        return [told.event.id, { invited, coming, replied: invited - guests - companions }];
+      }),
   );
 }
 

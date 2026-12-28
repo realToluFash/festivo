@@ -69,6 +69,7 @@ import {
   type Act,
   type Flow,
   type Sheet,
+  goesBack,
   maySend,
   opensAtEnd,
   reduce,
@@ -228,12 +229,16 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const { scheduled } = flow;
   const shutBox = () =>
     go(scheduled == null ? { do: 'close' } : { do: 'openMessage', id: scheduled.id });
+  const close = () => {
+    if (about != null && goesBack(flow)) about.leave();
+    else shutBox();
+  };
   const back = () => {
     if (sheet === 'when' && scheduled == null) go({ do: 'sheet', sheet: 'check' });
     else if (sheet === 'check') go({ do: 'edit' });
     else if (sheet != null) go({ do: 'sheet', sheet: null });
     else if (flow.previewing) go({ do: 'preview', on: false });
-    else if (composing) ask(shutBox);
+    else if (composing) ask(close);
     else go({ do: 'list' });
   };
 
@@ -340,7 +345,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       bodyRef={body}
       caretRef={caretRef}
       titleRef={title}
-      onClose={() => ask(shutBox)}
+      onClose={() => ask(close)}
     />
   );
   const covered = sheet != null || (phone && composing) || automatic.covered;
@@ -455,7 +460,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           covered={sheet != null}
           onClose={() => {
             putKeysAway();
-            ask(shutBox);
+            ask(close);
           }}
           testID="demo.write.sheet"
         >

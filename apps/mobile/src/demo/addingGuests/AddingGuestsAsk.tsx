@@ -9,8 +9,9 @@ import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { WideButton } from './AddingGuestsParts.tsx';
 import type { Leaving } from './addingGuestsRules.ts';
@@ -18,7 +19,64 @@ import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { story } from './addingGuestsWords.ts';
 
-/** Discard the picked people, or leave a save nobody has confirmed. Keep reviewing leads, and is what Back does. */
+interface Way {
+  label: string;
+  onPress: () => void;
+  testID: string;
+}
+
+/** The app's question over what it is about: the way that keeps everything leads, and is what Back does. */
+export function Ask({
+  title,
+  line,
+  keep,
+  other,
+  width = 320,
+  testID,
+}: {
+  title: string;
+  line: string;
+  keep: Way;
+  other: Way;
+  width?: number;
+  testID: string;
+}) {
+  const heading = useArrival(false);
+
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+      <View
+        style={[styles.dialog, { width }]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={keep.onPress}
+        testID={testID}
+      >
+        <ScrollView bounces={false} contentContainerStyle={styles.inside}>
+          <Wording
+            ref={heading}
+            size={20}
+            line={1.25}
+            weight="bold"
+            accessible
+            heading
+            tracking={-0.01}
+          >
+            {title}
+          </Wording>
+          <Wording size={15} line={1.45} ink={tokens.colorInkSecondary} accessible>
+            {line}
+          </Wording>
+          <View style={styles.actions}>
+            <WideButton kind="main" {...keep} />
+            <WideButton kind="tint" {...other} />
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/** Discard the picked people, or leave a save nobody has confirmed. */
 export function LeaveAsk({
   leaving,
   source,
@@ -33,59 +91,35 @@ export function LeaveAsk({
   onLeave: () => void;
 }) {
   const { t } = useSpeech();
-  const heading = useArrival(false);
   const discards = leaving === 'discard';
   const from = source === 'pasted' ? 'pastedGuests' : 'fromContacts';
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
-      <View
-        style={styles.dialog}
-        accessibilityViewIsModal
-        onAccessibilityEscape={onKeep}
-        testID="demo.addingGuests.leave"
-      >
-        <ScrollView bounces={false} contentContainerStyle={styles.inside}>
-          <Words
-            ref={heading}
-            size={20}
-            line={1.25}
-            weight="bold"
-            accessible
-            accessibilityRole="header"
-          >
-            {discards ? t(`${from}.discardTitle`, { count }) : story(t, 'leaveTitle')}
-          </Words>
-          <Words size={15} line={1.45} ink={tokens.colorInkSecondary} accessible>
-            {discards ? t(`${from}.discardLine`) : story(t, 'leaveLine')}
-          </Words>
-          <View style={styles.actions}>
-            <WideButton
-              label={t('fromContacts.keepReviewing')}
-              kind="main"
-              onPress={onKeep}
-              testID="demo.addingGuests.leave.keep"
-            />
-            <WideButton
-              label={discards ? t('fromContacts.discard') : story(t, 'returnToGuests')}
-              kind="tint"
-              onPress={onLeave}
-              testID="demo.addingGuests.leave.leave"
-            />
-          </View>
-        </ScrollView>
-      </View>
-    </View>
+    <Ask
+      title={discards ? t(`${from}.discardTitle`, { count }) : story(t, 'leaveTitle')}
+      line={discards ? t(`${from}.discardLine`) : story(t, 'leaveLine')}
+      keep={{
+        label: t('fromContacts.keepReviewing'),
+        onPress: onKeep,
+        testID: 'demo.addingGuests.leave.keep',
+      }}
+      other={{
+        label: discards ? t('fromContacts.discard') : story(t, 'returnToGuests'),
+        onPress: onLeave,
+        testID: 'demo.addingGuests.leave.leave',
+      }}
+      testID="demo.addingGuests.leave"
+    />
   );
 }
 
-export function AddedToast({ count, onGone }: { count: number; onGone: () => void }) {
-  const { t } = useSpeech();
+export function AddedToast({ words, onGone }: { words: string; onGone: () => void }) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
-  const words = t('fromContacts.added', { count });
   const [shown] = useState(() => new Animated.Value(0));
   const mark = useMarkSize(18);
+  const stacked = useStacked();
+  const look = { size: 15, weight: 'semibold', ink: tokens.colorInkOnDark } as const;
   useReadOut(words);
 
   useEffect(() => {
@@ -117,16 +151,15 @@ export function AddedToast({ count, onGone }: { count: number; onGone: () => voi
       <View style={[styles.done, { width: mark, height: mark, borderRadius: mark / 2 }]}>
         <Glyph name="tick" size={Math.round(mark * 0.6)} ink={tokens.colorInkOnDark} weight={3.2} />
       </View>
-      <PillWords
-        size={15}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        accessible
-        accessibilityLabel={words}
-        style={styles.toastWords}
-      >
-        {words}
-      </PillWords>
+      {stacked ? (
+        <WholeLine {...look} style={styles.toastWhole}>
+          {words}
+        </WholeLine>
+      ) : (
+        <PillWords {...look} accessible accessibilityLabel={words} style={styles.toastWords}>
+          {words}
+        </PillWords>
+      )}
     </Animated.View>
   );
 }
@@ -139,7 +172,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimDialog,
   },
   dialog: {
-    width: 320,
     maxWidth: '100%',
     maxHeight: '90%',
     overflow: 'hidden',
@@ -164,5 +196,6 @@ const styles = StyleSheet.create({
   toastPhone: { left: 20, right: 20 },
   toastPad: { alignSelf: 'center', width: 420 },
   toastWords: { flexShrink: 1 },
+  toastWhole: { flex: 1, minWidth: 0 },
   done: { alignItems: 'center', justifyContent: 'center', backgroundColor: tokens.colorAccent },
 });

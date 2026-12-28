@@ -1,8 +1,8 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  type FlatListInstance,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +11,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { stacksOnTablet } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -31,25 +32,23 @@ import {
   SearchField,
   StatusWord,
   Summary,
-  companionSaid,
-  guestSaid,
 } from './GuestListParts.tsx';
+import { GuestRows } from './GuestListGrown.tsx';
 import { ChangedFailed, GuestsTitle } from './GuestListRead.tsx';
-import { Filter, type ListProps, useStartsAt } from './GuestListPhone.tsx';
+import { Filter, type ListProps } from './GuestListPhone.tsx';
 import {
   type Capabilities,
   type Found,
-  companionName,
   companionStandings,
   foldOpen,
   standingOf,
   stateOf,
 } from './guestListRules.ts';
-import { COLUMNS, WORDS, aloneSaid, guestOf, pillWords } from './guestListWords.ts';
-import { holdingOf, scrollsOf } from './holds.ts';
-import { useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, guessedAt, rowHeightsOf } from './rowHeights.ts';
-import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
+import { useListWords } from './GuestListSpeech.tsx';
+import type { ListWords } from './guestListWords.ts';
+import { placeOf } from './grownRows.ts';
+import type { Shape } from './rowHeights.ts';
+import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const SEARCH = 48;
@@ -61,7 +60,7 @@ const SIDE = tokens.space5xl;
 
 const BESIDE_PRESS = { pointerEvents: 'box-none' } as const;
 
-type Column = keyof typeof COLUMNS;
+type Column = keyof ListWords['COLUMNS'];
 
 /** Each column's share of the table: its side, upright, and for a member who reads no needs. */
 function sharesOf(
@@ -101,6 +100,7 @@ function Cell({
 }
 
 function Names({ shares }: { shares: Partial<Record<Column, number>> }) {
+  const { COLUMNS } = useListWords();
   return (
     <View style={styles.names}>
       {(Object.keys(COLUMNS) as Column[]).map((column) => (
@@ -135,6 +135,17 @@ function TableRow({
   onOpen: ListProps['onOpen'];
   onFold: ListProps['onFold'];
 }) {
+  const {
+    guestSaid,
+    companionName,
+    companionSaid,
+    aloneSaid,
+    guestOf,
+    WORDS,
+    allergyWords,
+    needWords,
+    opensGuest,
+  } = useListWords();
   const { guest } = row;
   const shown = row.own
     ? open
@@ -176,10 +187,10 @@ function TableRow({
           </Cell>
           <Cell share={shares.needs} overPress>
             <View style={styles.needs}>
-              {guest.allergies.map((allergy) => (
+              {allergyWords(guest.allergies).map((allergy) => (
                 <AllergyChip key={allergy} word={allergy} />
               ))}
-              {guest.needs.map((need) => (
+              {needWords(guest.needs).map((need) => (
                 <NeedTag key={need} word={need} />
               ))}
             </View>
@@ -216,7 +227,7 @@ function TableRow({
             accessibilityRole="button"
             accessibilityLabel={
               row.own
-                ? `${companionSaid(guest, companion, caps.readsNeeds)}. Opens ${guest.name}`
+                ? `${companionSaid(guest, companion, caps.readsNeeds)}.${opensGuest(guest)}`
                 : aloneSaid(guest, companion, caps.readsNeeds)
             }
             testID={`demo.guestList.${row.own ? 'companion' : 'alone'}.${companion.id}`}
@@ -245,7 +256,7 @@ function TableRow({
             <Cell share={shares.group} />
             <Cell share={shares.needs}>
               <View style={styles.needs}>
-                {companion.allergies.map((allergy) => (
+                {allergyWords(companion.allergies).map((allergy) => (
                   <AllergyChip key={allergy} word={allergy} />
                 ))}
               </View>
@@ -258,7 +269,6 @@ function TableRow({
   );
 }
 
-const LIST_TOP = tokens.spaceSm;
 const TALL = { row: 53, opened: 40, held: 34 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
@@ -278,111 +288,40 @@ function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
   };
 }
 
-/** The table on an iPad: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
+/** The list on an iPad: a table, and rows from iOS's first accessibility size or above 130% on Android. */
 export function GuestTable({ props, upright }: { props: ListProps; upright: boolean }) {
+  const large = stacksOnTablet(Platform.OS, useTextScale());
+  const [place] = useState(() => placeOf(props.startAt, props.startAtEnd));
+  const placed = {
+    ...props,
+    ...place.opens(props.view),
+    onPlace: (guest: string | null) => {
+      place.leaves(guest);
+      props.onPlace(guest);
+    },
+  };
+
+  return large && !props.empty ? (
+    <GuestRows props={placed} upright={upright} />
+  ) : (
+    <Table props={placed} upright={upright} />
+  );
+}
+
+/** The table: one run by name, with Find a guest, the filter and the column names staying as it scrolls. */
+function Table({ props, upright }: { props: ListProps; upright: boolean }) {
+  const { WORDS, pillWords } = useListWords();
   const { view, counts, totals, caps, stage, pressed } = props;
-  const list = useRef<FlatListInstance>(null);
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
-  const [y] = useState(() => new Animated.Value(0));
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
-  const scale = useTextScale();
+  const room = useRef(PINNED + NAMES);
+  const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
+    useTabletList(props, upright, shapeOf, room);
+  const { Cell: TurnedCell, back, onTouched, onSized } = placed;
   const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
-  const frame = useRef<ViewInstance>(null);
-  const target = useRef<ViewInstance | null>(null);
-  const room = useRef(PINNED + NAMES);
-  const tall = useRef(0);
-  const [returning] = useState(holdingOf);
-
-  const [scrolled] = useState(() => {
-    const offset = { current: 0 };
-    const scrolls = scrollsOf();
-
-    return {
-      offset,
-      scrolls,
-      /** A list mounted anew is already at its top, so it sends no scroll to say so. */
-      atTop: () => {
-        offset.current = 0;
-        y.setValue(0);
-      },
-      onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
-        useNativeDriver: false,
-        listener: ({ nativeEvent }: { nativeEvent: { contentOffset: { y: number } } }) => {
-          offset.current = nativeEvent.contentOffset.y;
-        },
-      }),
-    };
-  });
-  const placing = useMemo(
-    () => ({
-      frame,
-      target,
-      offset: scrolled.offset,
-      room,
-      tall,
-      scrolls: scrolled.scrolls,
-      returning,
-      foot: tokens.space6xl,
-    }),
-    [returning, scrolled],
-  );
-  const [opensAt] = useState(() => {
-    const index = props.startAtEnd ? view.rows.length - 1 : props.startAt;
-
-    return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
-  });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
-  const shaped = useMemo(
-    () =>
-      view.rows.map((row) => {
-        const { shape, guess } = shapeOf(row, foldOpen(row, view.choice, pressed), caps);
-
-        return { key: row.guest.id, shape, guess: guessedAt(guess, scale) };
-      }),
-    [view, pressed, caps, scale],
-  );
-  const [heights] = useState(() => rowHeightsOf(LIST_TOP));
-  const { Cell: TurnedCell, onTouched: turnTouched } = useTurnKeepsRow(
-    list,
-    placing,
-    y,
-    upright,
-    starts.letsGo,
-  );
-  const { row: back, onTouched: backTouched } = useReturnsToRow(
-    list,
-    placing,
-    props,
-    () => {
-      starts.onTouched();
-      turnTouched();
-    },
-    (guest) => view.rows.findIndex((row) => row.guest.id === guest),
-  );
-  const onTouched = () => {
-    starts.onTouched();
-    turnTouched();
-    backTouched();
-  };
-  useEffect(() => {
-    const heard = y.addListener(({ value }) => {
-      if (scrolled.scrolls.heard()) onTouched();
-      const at = heights.at(shaped, value + room.current);
-      props.onPlace(at == null ? null : (shaped[at]?.key ?? null));
-    });
-
-    return () => y.removeListener(heard);
-  });
-  const narrowedAt = useRef(props.resets);
-  useEffect(() => {
-    if (narrowedAt.current === props.resets) return;
-    narrowedAt.current = props.resets;
-    scrolled.atTop();
-    turnTouched();
-  }, [scrolled, props.resets, turnTouched]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
 
@@ -517,9 +456,7 @@ export function GuestTable({ props, upright }: { props: ListProps; upright: bool
         scrollEventThrottle={16}
         onScrollBeginDrag={onTouched}
         onScrollToTop={onTouched}
-        onContentSizeChange={(_wide: number, height: number) => {
-          tall.current = height;
-        }}
+        onContentSizeChange={onSized}
         CellRendererComponent={TurnedCell}
         initialScrollIndex={
           props.resets === 0 && opensAt.index != null && opensAt.index > 0

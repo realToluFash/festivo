@@ -34,7 +34,8 @@ import {
   usePullToClose,
   useRise,
 } from '../layerHooks.ts';
-import { PillWords, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -52,12 +53,20 @@ export type SheetSize = keyof typeof SHEET;
 export interface BodyHandle {
   toRow: (y: number, animated: boolean) => void;
   /** To the highest of `tops` that leaves all of `whole` in view, and again as the keys come and go, until the body is touched. */
-  land: (tops: readonly (ViewInstance | null)[], whole: ViewInstance | null) => void;
+  land: (
+    tops: readonly (ViewInstance | null)[],
+    whole: ViewInstance | null,
+    toFoot?: boolean,
+  ) => void;
   toStart: () => void;
   toEnd: () => void;
 }
 
-function useGutter(): { paddingHorizontal: number } {
+export function useFormFoot(): number {
+  return useShellLayout() === 'phone' ? tokens.space6xl : tokens.space5xl;
+}
+
+export function useGutter(): { paddingHorizontal: number } {
   return { paddingHorizontal: useShellLayout() === 'phone' ? GUTTER : SHEET_GUTTER };
 }
 
@@ -70,43 +79,26 @@ interface BarProps {
   ruled?: boolean;
   /** Inside a small sheet, whose sides are a phone's in every layout. */
   small?: boolean;
+  waits?: boolean;
   testID: string;
 }
 
-/** Both ends take the wider one's width, measured again when the text size changes, except where the title has a line of its own. */
-export function Bar(props: BarProps) {
-  return <BarAtSize key={useTextScale()} {...props} />;
-}
-
-function BarAtSize({
+export function Bar({
   title,
   titleRef,
   onCancel,
   end,
   ruled = false,
   small = false,
+  waits = false,
   testID,
 }: BarProps) {
   const gutter = useGutter();
   const inSheet = useShellLayout() !== 'phone' && !small;
   const { t } = useSpeech();
   const stacked = useStacked();
-  const [side, setSide] = useState(0);
-  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
-  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
-  const heading = title != null && (
-    <PillWords
-      ref={titleRef}
-      size={17}
-      weight="bold"
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={title}
-      style={[styles.title, stacked && styles.titleUnder]}
-    >
-      {title}
-    </PillWords>
-  );
+  const [cancelled, setCancelled] = useState(0);
+  const [ended, setEnded] = useState(0);
 
   return (
     <View
@@ -116,27 +108,51 @@ function BarAtSize({
         ruled && styles.barRuled,
       ]}
     >
-      <View style={styles.barRow}>
-        <View style={[styles.side, even]}>
-          <Pressable
-            onPress={onCancel}
-            onLayout={(event) => wider(event.nativeEvent.layout.width)}
-            style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('guestList.cancel')}
-            testID={`${testID}.cancel`}
-          >
-            <PillWords size={17} ink={tokens.colorAccent}>
-              {t('guestList.cancel')}
+      <View style={[styles.barRow, stacked && styles.barWraps]}>
+        <Pressable
+          onPress={onCancel}
+          disabled={waits}
+          onLayout={(event) => setCancelled(event.nativeEvent.layout.width)}
+          style={({ pressed }) => [
+            styles.cancel,
+            waits && styles.cancelWaits,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('guestList.cancel')}
+          accessibilityState={{ disabled: waits }}
+          testID={`${testID}.cancel`}
+        >
+          <PillWords size={17} ink={waits ? tokens.colorInkSecondary : tokens.colorAccent}>
+            {t('guestList.cancel')}
+          </PillWords>
+        </Pressable>
+        {title != null && !stacked && (
+          <View style={styles.between}>
+            <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
+            <PillWords
+              ref={titleRef}
+              size={17}
+              weight="bold"
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={title}
+              style={styles.title}
+            >
+              {title}
             </PillWords>
-          </Pressable>
-        </View>
-        {!stacked && heading}
-        <View style={[styles.side, styles.sideEnd, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+            <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
+          </View>
+        )}
+        <View style={styles.end} onLayout={(event) => setEnded(event.nativeEvent.layout.width)}>
+          {end}
         </View>
       </View>
-      {stacked && heading}
+      {title != null && stacked && (
+        <WholeLine ref={titleRef} size={17} weight="bold" heading>
+          {title}
+        </WholeLine>
+      )}
     </View>
   );
 }
@@ -162,12 +178,14 @@ async function landingOf(
   scroll: ScrollViewInstance | null,
   tops: readonly (ViewInstance | null)[],
   whole: ViewInstance | null,
+  toFoot: boolean,
+  homeIndicatorTop: number,
 ): Promise<number | null> {
   const content = scroll?.getInnerViewRef();
   const host = scroll?.getNativeScrollRef();
   if (content == null || host == null) return null;
   const room = await new Promise<number>((found) => {
-    host.measureInWindow((_x, _y, _width, height) => found(height));
+    host.measureInWindow((_x, y, _width, height) => found(Math.min(height, homeIndicatorTop - y)));
   });
   const end = await spanIn(content, whole);
   const spans = await Promise.all(tops.map((view) => spanIn(content, view)));
@@ -178,6 +196,7 @@ async function landingOf(
         spans.flatMap((span) => (span == null ? [] : [span.top])),
         end.foot,
         room - 2 * ABOVE_ROW,
+        toFoot,
       );
 }
 
@@ -199,10 +218,15 @@ export function LayerBody({
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const gutter = useGutter();
   const phone = useShellLayout() === 'phone';
-  const insets = useSafeAreaInsets();
-  const clear = fades && phone ? Math.max(foot, insets.bottom + tokens.spaceMd) : foot;
+  const gutter = useGutter();
+  const { bottom } = useSafeAreaInsets();
+  const { height: tall } = useWindowDimensions();
+  const homeTop = useRef(0);
+  useEffect(() => {
+    homeTop.current = tall - bottom;
+  }, [tall, bottom]);
+  const clear = fades && phone ? Math.max(foot, bottom + tokens.spaceMd) : foot;
   const going = useRef<{ go: () => void; settles: ReturnType<typeof setTimeout> } | null>(null);
   const stop = () => {
     if (going.current != null) clearTimeout(going.current.settles);
@@ -245,9 +269,9 @@ export function LayerBody({
         hold();
         scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated });
       },
-      land: (tops, whole) =>
+      land: (tops, whole, toFoot = false) =>
         goAndStay(() => {
-          void landingOf(scroll.current, tops, whole).then((y) => {
+          void landingOf(scroll.current, tops, whole, toFoot, homeTop.current).then((y) => {
             if (y != null)
               scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE_ROW), animated: false });
           });
@@ -266,6 +290,8 @@ export function LayerBody({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
+        // On an iPad with the keys up, iOS takes a press on Add or Done for its own way to the top.
+        scrollsToTop={phone}
         onContentSizeChange={(_width, height) => {
           sizes.current.content = height;
           seeMore();
@@ -316,7 +342,6 @@ export function Foot({
   );
 }
 
-/** How tall a layer is with the keys down. */
 export function useSheetRoom(size: SheetSize): number {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
@@ -331,6 +356,7 @@ export function Layer({
   away = false,
   arrives,
   onEscape,
+  ask = null,
   children,
   testID,
 }: {
@@ -341,6 +367,7 @@ export function Layer({
   /** Opened by a press, and not what the link opened. */
   arrives: boolean;
   onEscape: () => void;
+  ask?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -363,6 +390,7 @@ export function Layer({
       pointerEvents={away ? 'none' : 'auto'}
       {...hiddenBehind(covered || away)}
     >
+      <UnderKeys />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <View
           style={[
@@ -380,7 +408,7 @@ export function Layer({
             onAccessibilityEscape={onEscape}
             testID={testID}
           >
-            {children}
+            <Asked ask={ask}>{children}</Asked>
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
@@ -388,7 +416,80 @@ export function Layer({
   );
 }
 
+/** A phone's keys are glass, and Done stands clear of a number's: behind them is the sheet's own colour, not the page it covers. */
+function UnderKeys() {
+  const phone = useShellLayout() === 'phone';
+  const keysUp = useKeysUp();
+  if (!phone || !keysUp) return null;
+
+  return <View style={[styles.page, styles.underKeys]} pointerEvents="none" />;
+}
+
+function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <View style={styles.fill} {...hiddenBehind(ask != null)}>
+        {children}
+      </View>
+      {ask}
+    </>
+  );
+}
+
 const EDGE = 37;
+export const DOCKED_FROM = 49;
+
+export function DockedSheet({
+  onEscape,
+  ask = null,
+  children,
+  testID,
+}: {
+  onEscape: () => void;
+  ask?: ReactNode;
+  children: ReactNode;
+  testID: string;
+}) {
+  const layout = useShellLayout();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const keysUp = useKeysUp();
+  const rise = useRise(layout === 'phone' ? height / 2 : tokens.motionRise);
+  const { scrim, room, sheet } = {
+    phone: {
+      scrim: styles.scrimSheet,
+      room: null,
+      sheet: [styles.fill, styles.small, { marginTop: insets.top + DOCKED_FROM }],
+    },
+    landscape: {
+      scrim: styles.scrimBeside,
+      room: null,
+      sheet: [styles.fill, styles.panel, { paddingTop: insets.top }],
+    },
+    portrait: {
+      scrim: styles.scrimOver,
+      room: [styles.centred, { paddingTop: keysUp ? insets.top + tokens.spaceSm : 0 }],
+      sheet: [styles.sheet, styles.over],
+    },
+  }[layout];
+
+  return (
+    <View style={[StyleSheet.absoluteFill, scrim]} testID={testID}>
+      <UnderKeys />
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+        <View style={[styles.fill, room]}>
+          <Animated.View
+            style={[styles.page, sheet, { transform: [{ translateY: rise }] }]}
+            accessibilityViewIsModal
+            onAccessibilityEscape={onEscape}
+          >
+            <Asked ask={ask}>{children}</Asked>
+          </Animated.View>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
 
 export function SmallSheet({
   title,
@@ -452,7 +553,11 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexGrow: 0, flexShrink: 1 },
   page: { backgroundColor: LOOK.page },
+  underKeys: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%' },
   scrim: { backgroundColor: tokens.scrimDialog },
+  scrimSheet: { backgroundColor: tokens.scrimSheet },
+  scrimBeside: { backgroundColor: 'rgba(21,23,28,0.2)' },
+  scrimOver: { backgroundColor: 'rgba(21,23,28,0.3)' },
   away: { opacity: 0 },
   centred: { alignItems: 'center', justifyContent: 'center' },
   docked: { justifyContent: 'flex-end' },
@@ -465,6 +570,16 @@ const styles = StyleSheet.create({
   },
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   smallWide: { width: 440, maxHeight: '86%' },
+  over: { width: 520, height: 900 },
+  // Clipped like the sheet it turns into: where only one of the two is, iOS moves what is inside and the field being typed in loses the keys.
+  panel: {
+    alignSelf: 'flex-end',
+    width: 420,
+    overflow: 'hidden',
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    boxShadow: '-16px 0 48px rgba(13,13,18,0.22)',
+  },
   handle: {
     alignSelf: 'center',
     width: 36,
@@ -477,12 +592,13 @@ const styles = StyleSheet.create({
   barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
-  sideEven: { flexBasis: 0 },
-  sideEnd: { alignItems: 'flex-end' },
-  title: { flexShrink: 1, textAlign: 'center' },
-  titleUnder: { textAlign: 'left' },
-  cancel: { minHeight: 44, justifyContent: 'center' },
+  barWraps: { flexWrap: 'wrap', rowGap: 0 },
+  between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
+  evens: { flexShrink: 1 },
+  end: { flexShrink: 0, marginLeft: 'auto' },
+  title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
+  cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  cancelWaits: { opacity: 0.55 },
   pressed: { opacity: tokens.opacityPressed },
   body: { paddingTop: 8 },
   foot: {

@@ -149,13 +149,11 @@ function useReturns(
     was.current = top;
     if (before === top || !isScreen(top) || away) return undefined;
     const target = (): ScreenReaderTarget | null => {
-      if (top === 'messages') return ways.current.get('summary') ?? null;
-      if (isScreen(before)) return title.current;
+      const page = top === 'messages' ? (ways.current.get('summary') ?? null) : title.current;
+      if (isScreen(before)) return page;
       const message = before.split('.')[0];
 
-      return (
-        ways.current.get(before) ?? ways.current.get(`${message}.preview` as Way) ?? title.current
-      );
+      return ways.current.get(before) ?? ways.current.get(`${message}.preview` as Way) ?? page;
     };
     const wait = setTimeout(() => moveScreenReaderFocus(target()), SETTLED_MS);
 

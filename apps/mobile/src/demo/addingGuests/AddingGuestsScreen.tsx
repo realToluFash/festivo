@@ -4,11 +4,27 @@ import { useCallback, useMemo, useState } from 'react';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { GuestListPage } from '../guestList/GuestListScreen.tsx';
-import { type Guest, byName, startOf } from '../guestList/guestListRules.ts';
+import { type GuestDraft, type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
+import { type FormStart, startOf as blank } from '../addGuest/guestFormStates.ts';
+import { addedLine } from '../addGuest/guestFormWords.ts';
+import { type Guest, type ListPlace, startOf } from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
-import { WORDS } from '../guestList/guestListWords.ts';
+import { listWords } from '../guestList/guestListWords.ts';
+import { longListAt } from '../guestList/longList.ts';
+import { Guests } from '../guestPage/GuestPageScreen.tsx';
+import { SpeechProvider as GuestSpeech } from '../guestPage/GuestPageSpeech.tsx';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type Seen,
+  type Visit,
+  guestsIn,
+  keepPlace,
+  keepVisit,
+  relisted,
+  startVisit,
+  useVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
@@ -17,7 +33,6 @@ import { Review } from './AddingGuestsReview.tsx';
 import {
   type Batch,
   type From,
-  type Ledger,
   batchOf,
   judged,
   leaving,
@@ -34,19 +49,38 @@ import {
   SIX_FIXED,
   withFunmi,
 } from './addingGuestsSample.ts';
-import { STARTS, type StateKey } from './addingGuestsStates.ts';
-import type { Language } from './addingGuestsWords.ts';
+import { type AddingStart, STARTS, type StateKey } from './addingGuestsStates.ts';
+import type { Language, Say } from './addingGuestsWords.ts';
 import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
 import { useReview } from './useReview.ts';
 
+const NOBODY: readonly Guest[] = [];
+const FROM_THE_TOP: ListPlace = { choice: 'all', typed: '', pressed: new Map(), at: null };
+
 export function AddingGuestsScreen({ state, language }: { state: StateKey; language: Language }) {
+  const start = STARTS[state];
+  const before = start.list === 'empty' ? NOBODY : start.funmi ? withFunmi() : SORTED;
+
+  return <Adding start={start} form={blank('blank')} before={before} language={language} />;
+}
+
+interface AddingProps {
+  start: AddingStart;
+  /** What Add guest opens on, where the link opens on it. */
+  form: FormStart;
+  before: readonly Guest[];
+  language: Language;
+}
+
+/** The guest list with every way to add to it, whichever of them a link opens on. */
+export function Adding({ language, ...rest }: AddingProps) {
   const page = (
     <SpeechProvider language={language}>
-      <Adding state={state} />
+      <AddingPage {...rest} />
     </SpeechProvider>
   );
 
-  return STARTS[state].list === 'view' ? (
+  return rest.start.list === 'view' ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
@@ -54,60 +88,102 @@ export function AddingGuestsScreen({ state, language }: { state: StateKey; langu
 }
 
 /** The save the link to 22 opens after: the five of the fixed six who are not on the list. */
-function savedBefore(added: boolean): Ledger {
-  if (!added) return new Map();
+function savedBefore(): Batch {
   const listed = listedOf(SORTED);
 
-  return received(
-    new Map(),
-    batchOf(judged(readContacts(SIX_FIXED, listed, PLACES).rows, listed), 'before'),
-  );
+  return batchOf(judged(readContacts(SIX_FIXED, listed, PLACES).rows, listed), 'before');
 }
 
-function Adding({ state }: { state: StateKey }) {
+/** The list opens as it is, and any toast with it. */
+function openedAt(
+  t: Say,
+  start: AddingStart,
+  { draft, added }: FormStart,
+  before: readonly Guest[],
+): { seen: Seen; toast: string | null } {
+  const { stage, member } = startOf(start.list, 'phone');
+  const at = longListAt(stage, member);
+  if (start.added) {
+    const batch = savedBefore();
+
+    return {
+      seen: startVisit(at, received(before, batch)),
+      toast: t('fromContacts.added', { count: batch.rows.length }),
+    };
+  }
+  if (added == null) return { seen: startVisit(at, before), toast: null };
+  const sent = newSubmission(at.told.event.id, draft);
+
+  return {
+    seen: startVisit(at, before, (visit) => joined(t, visit, sent)),
+    toast: added === 'told' ? toldOf(t, draft) : null,
+  };
+}
+
+function toldOf(t: Say, { fullName, companions }: GuestDraft): string {
+  return addedLine(t, fullName.trim(), companions.items.length);
+}
+
+function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'language'>) {
   const { layout } = useShell();
-  const { language } = useSpeech();
-  const [start] = useState(() => STARTS[state]);
+  const { language, t } = useSpeech();
+  const { WORDS } = listWords(language);
+  const [start] = useState(startsAs);
+  const [first] = useState(() => openedAt(t, start, form, before));
+  const { id } = first.seen.told.event;
+  const visit = useVisit();
+  const guests = guestsIn(visit, id) ?? NOBODY;
   const [list, setList] = useState(() => ({
     id: 0,
     start: { ...startOf(start.list, layout), ...start.listStart },
   }));
-  const [ledger, setLedger] = useState<Ledger>(() => savedBefore(start.added));
   const [at, setAt] = useState(start.at);
-  const [writing, setWriting] = useState(start.at === 'form');
+  const [writing, setWriting] = useState(start.at === 'form' ? form : null);
   const [from, setFrom] = useState<From>('list');
   const [picking, setPicking] = useState(start.picking || start.review?.over === 'picker');
   const [asking, setAsking] = useState(start.review?.over === 'leave');
-  const [added, setAdded] = useState(() => ledger.get('before')?.length ?? null);
+  const [toast, setToast] = useState(first.toast);
   const [moved, setMoved] = useState(false);
-
-  const guests = useMemo<readonly Guest[]>(() => {
-    const before = start.list === 'empty' ? [] : start.funmi ? withFunmi() : SORTED;
-
-    return byName([...before, ...[...ledger.values()].flat()]);
-  }, [start, ledger]);
   const listed = useMemo(() => listedOf(guests), [guests]);
-  const onSaved = useCallback(
-    (batch: Batch) => {
-      setLedger((was) => received(was, batch));
-      setAdded(batch.rows.length);
+
+  /** Added to: the list opens again from its top, on everybody. */
+  const onAdded = useCallback(
+    (next: Visit, words: string) => {
+      keepVisit(next);
+      keepPlace(id, FROM_THE_TOP);
+      setToast(words);
       setAt('list');
       setList((was) => ({ id: was.id + 1, start: startOf('top', layout) }));
     },
-    [layout],
+    [id, layout],
   );
-  const reviewing = useReview(start.review, listed, onSaved);
+  const onBatch = useCallback(
+    (batch: Batch) => {
+      const now = visitNow();
+      const next = received(guestsIn(now, id) ?? NOBODY, batch);
+      onAdded(relisted(now, id, next), t('fromContacts.added', { count: batch.rows.length }));
+    },
+    [id, onAdded, t],
+  );
+  const onGuest = useCallback(
+    (sent: Sent) => {
+      onAdded(joined(t, visitNow(), sent), toldOf(t, sent.draft));
+      setWriting(null);
+    },
+    [onAdded, t],
+  );
+  const reviewing = useReview(start.review, listed, onBatch);
   const { review, saving, all, summary } = reviewing;
 
   const go = (next: typeof at) => {
     Keyboard.dismiss();
-    setAdded(null);
+    setToast(null);
     setMoved(true);
     setAt(next);
   };
   const pick = () => {
     Keyboard.dismiss();
-    setAdded(null);
+    setToast(null);
     setPicking(true);
   };
   const toReview = () => {
@@ -124,11 +200,11 @@ function Adding({ state }: { state: StateKey }) {
     toReview();
   };
   const write = () => {
-    setWriting(true);
+    setWriting((was) => was ?? blank('blank'));
     go('form');
   };
   const toList = () => {
-    setWriting(false);
+    setWriting(null);
     go('list');
   };
   const how = leaving(saving, all.length);
@@ -152,32 +228,36 @@ function Adding({ state }: { state: StateKey }) {
     else if (at === 'review') askToLeave();
     else toList();
   };
-  useSystemBack(at !== 'list' || picking, back);
+  useSystemBack(picking || (at !== 'list' && at !== 'form'), back);
 
   return (
     <View style={styles.fill}>
       <View style={styles.fill} {...hiddenBehind(at !== 'list' || picking)}>
-        <GuestListPage
-          key={list.id}
-          within={{
-            start: list.start,
-            language,
-            guests,
-            ways: {
+        <GuestSpeech language={language}>
+          <Guests
+            key={list.id}
+            seen={first.seen}
+            list={list.start}
+            filter={null}
+            ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
               [WORDS.paste]: paste,
-            },
-          }}
-        />
+            }}
+          />
+        </GuestSpeech>
       </View>
-      {writing && (
+      {writing != null && (
         <AddGuestForm
+          start={writing}
+          event={id}
+          guests={guests}
           refused={start.refused}
           covered={covered}
           away={at !== 'form'}
           arrives={moved}
-          onCancel={toList}
+          onAdded={onGuest}
+          onLeft={toList}
           onContacts={pick}
           onPaste={paste}
         />
@@ -235,7 +315,7 @@ function Adding({ state }: { state: StateKey }) {
         />
       )}
       {picking && <PickerStandIn onCancel={() => setPicking(false)} onDone={picked} />}
-      {added != null && at === 'list' && <AddedToast count={added} onGone={() => setAdded(null)} />}
+      {toast != null && at === 'list' && <AddedToast words={toast} onGone={() => setToast(null)} />}
     </View>
   );
 }
