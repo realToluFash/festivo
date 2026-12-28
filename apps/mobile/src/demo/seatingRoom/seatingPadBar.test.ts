@@ -104,11 +104,21 @@ const box = (left: number, top: number, width: number, height: number): Box => (
 describe('where a popover stands', () => {
   it('is right of its table, left of it by the right wall, and over it where neither fits', () => {
     const menu = { w: 300, h: 460 };
-    expect(besideTable(box(360, 176, 190, 31), menu, bounds)).toMatchObject({ left: 581, top: 84 });
-    expect(besideTable(box(700, 400, 60, 60), menu, bounds)).toMatchObject({ left: 369 });
-    expect(besideTable(box(300, 300, 300, 300), menu, bounds).left).toBe(630);
-    expect(besideTable(box(320, 300, 300, 300), menu, bounds).left).toBe(630);
-    expect(besideTable(box(200, 300, 560, 300), menu, bounds).left).toBe(630);
+    expect(besideTable(box(360, 176, 190, 31), menu, bounds, false)).toMatchObject({
+      left: 581,
+      top: 84,
+    });
+    expect(besideTable(box(700, 400, 60, 60), menu, bounds, false)).toMatchObject({ left: 369 });
+    expect(besideTable(box(300, 300, 300, 300), menu, bounds, false).left).toBe(630);
+    expect(besideTable(box(320, 300, 300, 300), menu, bounds, false).left).toBe(630);
+    expect(besideTable(box(200, 300, 560, 300), menu, bounds, false).left).toBe(630);
+  });
+
+  it('is level with its table where the iPad stands upright', () => {
+    const tall = boundsOf({ w: 834, h: 1040 }, 0, 0);
+    const menu = { w: 300, h: 460 };
+    expect(besideTable(box(325, 311, 184, 30), menu, tall, true)).toMatchObject({ top: 271 });
+    expect(besideTable(box(276, 650, 60, 60), menu, tall, true)).toMatchObject({ top: 568 });
   });
 
   it('is on the outer side of a chair, or the other where that is past the edge', () => {
@@ -131,7 +141,7 @@ describe('where a popover stands', () => {
 
   it('keeps clear of the guests and of the keyboard', () => {
     const tight = boundsOf(BOX, PANEL + 12, 300);
-    const at = besideTable(box(280, 380, 60, 60), { w: 300, h: 460 }, tight);
+    const at = besideTable(box(280, 380, 60, 60), { w: 300, h: 460 }, tight, false);
     expect(at.left + 300).toBeLessThanOrEqual(BOX.w - PANEL - 24);
     expect(at).toMatchObject({ top: 84, most: 358 });
   });

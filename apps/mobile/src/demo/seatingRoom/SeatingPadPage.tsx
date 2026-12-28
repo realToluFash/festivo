@@ -470,7 +470,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           waits={moving}
           place={(popover) =>
             seen === 'room'
-              ? besideTable(itemBox(row.item, view), popover, bounds)
+              ? besideTable(itemBox(row.item, view), popover, bounds, upright)
               : target == null
                 ? null
                 : seen === 'tables'

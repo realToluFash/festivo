@@ -24,6 +24,7 @@ export interface Beside {
 export const EDGE = 12;
 export const UNDER_BAR = 84;
 const OFF_TABLE = 31;
+const ABOVE_TABLE = 40;
 const OFF_CHAIR = 18;
 const ABOVE_CHAIR = 58;
 const UNDER_CHAIR = 12;
@@ -73,10 +74,12 @@ function toSide(
   return sides[stands(first) || !stands(other) ? first : other];
 }
 
-export function besideTable(target: Box, size: Size, bounds: Bounds): Beside {
+/** Level with its table where the iPad stands upright, with room below, and round its middle on its side. */
+export function besideTable(target: Box, size: Size, bounds: Bounds, upright: boolean): Beside {
   const left = toSide(target, size, OFF_TABLE, 'right', bounds);
+  const top = upright ? target.top - ABOVE_TABLE : target.top + (target.height - size.h) / 2;
 
-  return settled(left, target.top + target.height / 2 - size.h / 2, size, bounds);
+  return settled(left, top, size, bounds);
 }
 
 /** Away from the chair’s own table first, so the table stays in sight. */
