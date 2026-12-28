@@ -351,10 +351,12 @@ export function SheetBar({
   const [side, setSide] = useState(0);
   const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const close = under != null && !stacked;
   const words = (
     <PillWords
       ref={titleRef}
       size={17}
+      line={close ? 1.2 : 1.3}
       weight="bold"
       accessible
       accessibilityRole="header"
@@ -369,7 +371,7 @@ export function SheetBar({
     under === undefined ? (
       words
     ) : (
-      <View style={[styles.shrink, !stacked && styles.barTitles]}>
+      <View style={[styles.shrink, !stacked && styles.barTitles, close && styles.barClose]}>
         {words}
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {under}
@@ -491,6 +493,7 @@ const styles = StyleSheet.create({
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },
+  barClose: { marginVertical: -1.5 },
   /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
   barTitleCut: { paddingHorizontal: 6 },
   barUnder: { paddingBottom: 12 },
