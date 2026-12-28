@@ -15,6 +15,7 @@ import type { Act, Flow, Layer } from './automaticFlow.ts';
 import { estimateWords, nameOf, switchSaid, troubleWords } from './automaticLines.ts';
 import {
   type Estimate,
+  type Trouble,
   canPress,
   estimateOf,
   notesEstimates,
@@ -39,7 +40,7 @@ export function ChannelsSheet({
   act: (one: Act) => void;
 }) {
   const { t } = useWords();
-  const { message, paid, warned } = layer;
+  const { message, paid, warned, kept } = layer;
   const { setup } = flow.live;
 
   return (
@@ -76,7 +77,7 @@ export function ChannelsSheet({
           {paid.map((key, at) => (
             <View key={key}>
               {at > 0 && <Hairline />}
-              <PaidRow paid={key} flow={flow} act={act} />
+              <PaidRow paid={key} kept={kept[key]} flow={flow} act={act} />
             </View>
           ))}
         </Card>
@@ -86,7 +87,17 @@ export function ChannelsSheet({
 }
 
 /** The whole row is the switch: it grows upwards over a line that comes in, and stays under the finger that pressed it. */
-function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) => void }) {
+function PaidRow({
+  paid,
+  kept,
+  flow,
+  act,
+}: {
+  paid: Paid;
+  kept: Trouble | undefined;
+  flow: Flow;
+  act: (one: Act) => void;
+}) {
   const { t } = useWords();
   const stacked = useStacked();
   const warn = useMarkSize(16);
@@ -94,6 +105,7 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
   const { setup } = live;
   const on = shownOn(live, paid);
   const trouble = live.troubles[paid];
+  const line = trouble ?? kept;
   const estimate = estimateOf(setup, paid);
   const figure = estimateWords(t, estimate);
   const manages = setup.may.manage;
@@ -107,13 +119,16 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
   const under = (
     <>
       <EstimateLine estimate={estimate} words={figure} />
-      {trouble != null && (
-        <View style={styles.trouble} testID={`demo.automatic.channels.${paid}.trouble`}>
+      {line != null && (
+        <View
+          style={[styles.trouble, trouble == null && styles.room]}
+          testID={`demo.automatic.channels.${paid}.${trouble == null ? 'room' : 'trouble'}`}
+        >
           <AtFirstLine on words={14} line={1.4} mark={warn}>
             <KitMark name="warn" size={warn} ink={HEED} weight={2.3} />
           </AtFirstLine>
           <Words size={14} line={1.4} weight="semibold" style={styles.grow}>
-            {troubleWords(t, trouble)}
+            {troubleWords(t, line)}
           </Words>
         </View>
       )}
@@ -202,4 +217,5 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'stretch' },
   estimate: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   trouble: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingTop: 2 },
+  room: { opacity: 0 },
 });

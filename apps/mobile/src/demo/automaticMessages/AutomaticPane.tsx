@@ -3,7 +3,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
+import { FOOT_FADE, useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
 import { ChannelsSheet } from './AutomaticChannels.tsx';
 import { AutomaticNotice } from './AutomaticNotice.tsx';
 import { OffDialog } from './AutomaticOff.tsx';
@@ -47,6 +47,7 @@ export function AutomaticPane({
         size={phone ? TITLE.phone : TITLE.beside}
         inset={{
           foot,
+          fade: phone ? FOOT_FADE : foot,
           ...(layout === 'phone' ? { top: 4, side: gutter, clear: 8 } : PANE[layout]),
         }}
       />

@@ -63,8 +63,8 @@ export function Timeline({
   covered: boolean;
   onLaidOut: () => void;
   size: number;
-  /** `clear` is what a card shown whole leaves between it and the foot. */
-  inset: { top: number; side: number; foot: number; clear: number };
+  /** `clear` is what a card shown whole leaves between it and the foot, and `fade` how far up the page fades out. */
+  inset: { top: number; side: number; foot: number; clear: number; fade: number };
 }) {
   const speech = useWords();
   const { t } = speech;
@@ -96,9 +96,11 @@ export function Timeline({
     show: (line, card, glides) =>
       inWindow((top, floor) =>
         line.measureInWindow((_x, y, _wide, height) => {
-          if (y + height <= floor) return;
+          const over = y + height + LINE_KEPT - (floor + inset.foot - inset.fade);
+          if (glides ? over <= 0 : y + height <= floor) return;
           card.measureInWindow((_left, cardY, _across, cardHeight) => {
-            const down = Math.min(cardY + cardHeight + inset.clear - floor, y - top - LINE_KEPT);
+            const least = glides ? over : cardY + cardHeight + inset.clear - floor;
+            const down = Math.min(least, y - top - LINE_KEPT);
             if (!glides) by(down);
             else void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
           });

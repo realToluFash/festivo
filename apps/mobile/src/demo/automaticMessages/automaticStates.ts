@@ -101,7 +101,7 @@ export type Sheet =
       read?: 'loading' | 'failed';
       rules?: true;
     }
-  | { kind: 'channels'; message: Message }
+  | { kind: 'channels'; message: Message; kept?: Readonly<Partial<Record<Paid, Trouble>>> }
   | { kind: 'rules' };
 
 export interface Start {
@@ -333,7 +333,11 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'paid-not-saved-on-messages': () => at({}, { ...TURNING_OFF, screen: 'messages' }),
   'three-not-saved': () => at({}, ALL_LOST),
   'three-not-saved-channels': () => at({}, { ...ALL_LOST, ...channels('reminders') }),
-  'one-tried-again': () => at(SMS_OFF, { ...TWO_LOST, ...channels('reminders') }),
+  'one-tried-again': () =>
+    at(SMS_OFF, {
+      ...TWO_LOST,
+      sheet: { ...channels('reminders').sheet, kept: { remindersSms: 'notSaved' } },
+    }),
   'two-still-not-saved': () => at(SMS_OFF, TWO_LOST),
   'paid-saves-slowly': () => at({}, { loses: PAID, saveMs: 6000 }),
   'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),

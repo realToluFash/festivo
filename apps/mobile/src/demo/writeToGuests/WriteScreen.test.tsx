@@ -113,7 +113,12 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   VIEWER_LOOKING: {},
   shownSample: () => ({}),
 }));
-vi.mock('./WriteFrame.tsx', () => ({ WriteFrame: Drawn, useFoot: () => 90, useGutter: () => 20 }));
+vi.mock('./WriteFrame.tsx', () => ({
+  FOOT_FADE: 90,
+  WriteFrame: Drawn,
+  useFoot: () => 90,
+  useGutter: () => 20,
+}));
 vi.mock('./WriteCheck.tsx', () => ({
   CheckSheet: ({ act: go }: { act: (one: Act) => void }) => (
     <button

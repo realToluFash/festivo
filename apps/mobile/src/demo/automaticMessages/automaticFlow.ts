@@ -27,6 +27,8 @@ export type Layer =
       paid: readonly Paid[];
       /** It opened under this message's notice, which the page has already said. */
       warned: boolean;
+      /** What a row said until it saved. The row keeps that line's room, so the switch under it stays under the finger. */
+      kept: Readonly<Partial<Record<Paid, Trouble>>>;
     };
 
 /** How a save came back, for the screen reader and the focus. */
@@ -66,7 +68,7 @@ export const HELD = 'held';
 function opened({ setup, sheet }: Start): Layer | null {
   if (sheet == null || sheet.kind === 'rules') return sheet;
   const { message } = sheet;
-  if (sheet.kind === 'channels') return channelsOf(setup, message);
+  if (sheet.kind === 'channels') return channelsOf(setup, message, sheet.kept);
 
   return {
     kind: 'preview',
@@ -77,11 +79,12 @@ function opened({ setup, sheet }: Start): Layer | null {
   };
 }
 
-const channelsOf = (setup: Live['setup'], message: Message): Layer => ({
+const channelsOf = (setup: Live['setup'], message: Message, kept = {}): Layer => ({
   kind: 'channels',
   message,
   paid: paidOf(setup, message),
   warned: warningsOf(setup).some((one) => one.message === message),
+  kept,
 });
 
 export function startFlow(start: Start): Flow {
@@ -127,9 +130,19 @@ function reads(flow: Flow, message: Message, channel: Channel | null, rules: boo
 
 const LEAVES: readonly Act['do'][] = ['messages', 'back', 'rules', 'preview', 'channels'];
 
+function withRoomKept(flow: Flow, had: Live['troubles']): Flow {
+  const { layer, live } = flow;
+  if (layer?.kind !== 'channels') return flow;
+  const gone = layer.paid.filter((paid) => had[paid] != null && live.troubles[paid] == null);
+  if (gone.length === 0) return flow;
+  const kept = Object.fromEntries(gone.map((paid) => [paid, had[paid]]));
+
+  return { ...flow, layer: { ...layer, kept: { ...layer.kept, ...kept } } };
+}
+
 /** A notice does not come back from under what is opened over it. */
 export function reduce(was: Flow, act: Act): Flow {
-  const flow = step(was, act);
+  const flow = withRoomKept(step(was, act), was.live.troubles);
   const shown = noticeOf(was);
 
   return shown != null && covers(flow) ? told(flow, (paid) => paid === shown) : flow;

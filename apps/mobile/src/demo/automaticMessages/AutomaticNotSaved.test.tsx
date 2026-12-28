@@ -158,6 +158,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useTextScale: () => 1,
 }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
+  FOOT_FADE: 112,
   useFoot: () => 110,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList }: ComponentProps<typeof WriteFrame>) => (
@@ -211,7 +212,7 @@ const STILL_ON = 'Not saved. Also by SMS and WhatsApp is still on. Try again in 
 const AWAY = 'Before you come: Also by SMS and WhatsApp is still on.';
 const SAVED_MS = 900;
 const HELD_MS = 2500;
-/** On a phone the timeline is seen from 115 to 742, over the tabs. */
+/** On a phone the timeline is seen from 115 to 742, over the tabs, and fades out from 740. */
 const IN_SIGHT: Record<string, Place> = {
   [CHANNELS.before]: { y: 690, height: 44 },
   [LINE.beforeTexts]: { y: 736, height: 36 },
@@ -285,6 +286,33 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     expect(lines()).toEqual([null, before[1], before[2]]);
   });
 
+  it('keeps the room of a line that went, so the next switch stays under the finger (board 58)', async () => {
+    const [sms, whatsApp] = [option('remindersSms'), option('remindersWhatsApp')];
+    const rows = () =>
+      [sms, whatsApp].map((row) => [words(`${row}.trouble`), words(`${row}.room`)]);
+    const line = 'Not saved. Try again.';
+    open('three-not-saved-channels');
+    expect(rows()).toEqual([
+      [line, null],
+      [line, null],
+    ]);
+    press(sms);
+    await wait(SAVED_MS);
+    const saved = rows();
+    expect(saved).toEqual([
+      [null, line],
+      [line, null],
+    ]);
+    open('one-tried-again');
+    expect(rows()).toEqual(saved);
+
+    press('close', CHANNELS.reminders);
+    expect(rows()).toEqual([
+      [null, null],
+      [line, null],
+    ]);
+  });
+
   it('says the API’s reason in the option’s own row alone', () => {
     open('channels-not-allowed');
 
@@ -315,12 +343,12 @@ describe('a save that fails with its card on screen (board 53)', () => {
     device.scrolls = [];
     await wait(HELD_MS);
 
-    expect(device.scrolls).toEqual([{ y: 560 + 270 + 8 - 742, animated: true }]);
+    expect(device.scrolls).toEqual([{ y: 736 + 36 + 8 - 740, animated: true }]);
     expect([device.said, device.focus, find('notice')]).toEqual([[STILL_ON], [], null]);
   });
 
   it('goes at once where motion is reduced, and no further than the line’s first words', async () => {
-    device.places = { ...IN_SIGHT, [CARDS.before]: { y: 560, height: 1200 } };
+    device.places = { ...IN_SIGHT, [LINE.beforeTexts]: { y: 736, height: 700 } };
     device.still = true;
     open('paid-not-saved-in-sight');
     device.scrolls = [];
@@ -330,7 +358,7 @@ describe('a save that fails with its card on screen (board 53)', () => {
   });
 
   it('moves nothing where the whole line is in sight already', async () => {
-    device.places = { ...IN_SIGHT, [LINE.beforeTexts]: { y: 706, height: 36 } };
+    device.places = { ...IN_SIGHT, [LINE.beforeTexts]: { y: 696, height: 36 } };
     open('paid-not-saved-in-sight');
     device.scrolls = [];
     await wait(HELD_MS);
