@@ -50,7 +50,7 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
   ],
   'chair-picked': ['A chair chosen, not the last one', 'Then a guest'],
   'chair-seated': ['After that guest is seated', 'The chair is ringed'],
-  'held-chair': ['A chair held for a companion', 'Who they came with'],
+  'held-chair': ['A chair held for a companion', 'It says the chair is held, and names nobody'],
   unusable: ['An unusable chair', 'It takes nobody until it is usable again'],
   apart: ['A party seated, not side by side', 'The line says so, and the chairs are ringed'],
   undone: ['The swap undone', 'Both are back in their own chairs'],

@@ -3734,7 +3734,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: '190493 · App presentation uplift · Seating (sc-190524) and the room size presets (sc-190528) · tablet landscape',
+    page: '190493 · App presentation uplift · Seating (sc-190524) and the room size presets (sc-190528) · tablet portrait and landscape',
     boards: SEATING_PAD_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
