@@ -37,6 +37,7 @@ const WORDS_AT = 48;
 /** The check may reach a little higher than the box under it, as its boards do, where that leaves the clock clear. */
 const HIGHER = -21;
 const CLOCK = 40;
+const FOOT = 17;
 
 /** What sending does, before it is done: who gets what, what it uses, and what will wait. */
 export function CheckSheet({
@@ -64,9 +65,12 @@ export function CheckSheet({
   const later = useRef<ViewInstance>(null);
   const changes = useRef<ViewInstance>(null);
   const [more, setMore] = useState(false);
+  const [scrolls, setScrolls] = useState(false);
   const phone = layout === 'phone';
   const upright = layout === 'portrait';
   const stacked = useStacked();
+  const least = Math.max(bottom, FOOT);
+  const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
@@ -96,10 +100,11 @@ export function CheckSheet({
       <LayerBody
         handle={body}
         hugs
-        foot={phone ? bottom + 17 : upright ? 28 : 24}
+        foot={foot}
         shows
         startsAtEnd={startsAtEnd}
         onMore={setMore}
+        onSized={(room, content) => setScrolls(room > 0 && content - foot + least > room)}
         testID="demo.write.check.body"
       >
         <View style={[styles.side, { paddingTop: phone ? 10.5 : upright ? 19.5 : 24 }]}>

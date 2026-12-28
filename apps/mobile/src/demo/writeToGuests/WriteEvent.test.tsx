@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
-import { type ReactNode, act } from 'react';
+import { type ComponentProps, type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CheckSheet } from './WriteCheck.tsx';
+import type { LayerBody } from './WriteLayer.tsx';
 import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
 import type { Act, Flow } from './writeFlow.ts';
 import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 
-const device = vi.hoisted(() => ({ layout: 'phone' as 'phone' | 'landscape' | 'portrait' }));
+const device = vi.hoisted(() => ({
+  layout: 'phone' as 'phone' | 'landscape' | 'portrait',
+  foot: 0,
+  sized: (_room: number, _content: number) => {},
+}));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
     children?: ReactNode;
@@ -36,7 +41,7 @@ vi.mock('react-native', () => ({
   View: Drawn,
 }));
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 34 }),
 }));
 vi.mock('../../components/MomentPick.tsx', () => ({
   PickerLayer: () => null,
@@ -65,7 +70,11 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => false,
 }));
 vi.mock('./WriteLayer.tsx', () => ({
-  LayerBody: Drawn,
+  LayerBody: ({ children, foot, onSized }: ComponentProps<typeof LayerBody>) => {
+    Object.assign(device, { foot, sized: onSized });
+
+    return <div>{children}</div>;
+  },
   Over: ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
     <>
       {head}
@@ -135,6 +144,22 @@ describe('the event a sheet or a question is about', () => {
     expect(draw(layer, state, 'portrait')).toContain(`${NAMED}${next}`);
     expect(draw(layer, state, 'landscape')).not.toContain(NAMED);
   });
+});
+
+it('ends a check that scrolls just clear of the phone’s own foot', () => {
+  draw('check', 'check-long-name', 'phone');
+  const ends = [device.foot];
+  for (const [room, content] of [
+    [700, 700],
+    [780, 860],
+    [780, 843],
+    [775, 775],
+  ] as const) {
+    act(() => device.sized(room, content));
+    ends.push(device.foot);
+  }
+
+  expect(ends).toEqual([51, 51, 34, 34, 51]);
 });
 
 describe('when it goes', () => {
