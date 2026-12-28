@@ -121,3 +121,23 @@ export function underRow(target: Box, left: number, size: Size, bounds: Bounds):
     bounds,
   );
 }
+
+/** In the middle of the page, until the zoom bar reaches that far. */
+export function chipPush({
+  across,
+  wide,
+  beside,
+}: {
+  across: number;
+  wide: number;
+  beside: number;
+}): number {
+  return wide > 0 ? Math.max(0, Math.ceil(beside - (across - wide) / 2)) : 0;
+}
+
+const STEP_DOWN = 0.05;
+
+/** How far the bar's words may grow next, once it was seen too wide at `most`. */
+export function nextMost(most: number, wide: number, room: number): number {
+  return wide > room ? Math.max(1, most - STEP_DOWN) : most;
+}

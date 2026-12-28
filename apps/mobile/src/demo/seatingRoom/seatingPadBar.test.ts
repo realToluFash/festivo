@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { padActed } from './seatingPad.ts';
 import { padBarOf } from './seatingPadBar.ts';
 import {
-  type Box,
   besideCard,
   besideChair,
   besideTable,
   boundsOf,
+  type Box,
+  chipPush,
+  nextMost,
   underChair,
   underRow,
 } from './seatingPadBeside.ts';
@@ -151,5 +153,20 @@ describe('where a popover stands', () => {
     const at = besideTable(box(360, 176, 190, 31), { w: 420, h: 260 }, typing, false);
     expect(at.top).toBeLessThan(84);
     expect(at.most).toBeGreaterThanOrEqual(260);
+  });
+});
+
+describe('the bars where the words are longer or larger (sc-190524)', () => {
+  it('keeps the room’s name in the middle until the zoom bar reaches it', () => {
+    expect(chipPush({ across: 834, wide: 222, beside: 290 })).toBe(0);
+    expect(chipPush({ across: 834, wide: 250, beside: 336 })).toBe(44);
+    expect(chipPush({ across: 834, wide: 0, beside: 336 })).toBe(0);
+  });
+
+  it('lets the bar’s words step down to the usual size and no further', () => {
+    expect(nextMost(1.2, 700, 760)).toBe(1.2);
+    expect(nextMost(1.2, 800, 760)).toBeCloseTo(1.15);
+    expect(nextMost(1.02, 800, 760)).toBe(1);
+    expect(nextMost(1, 800, 760)).toBe(1);
   });
 });

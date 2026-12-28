@@ -1,6 +1,7 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { type ReactNode, type Ref, useState } from 'react';
+import { createContext, type ReactNode, type Ref, useContext, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -16,12 +17,13 @@ import { type RoomView, SMALL_MAP_FROM, type Size, percentOf } from '../../kit/s
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
-import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LANDMARK, hidden } from './SeatingPadDrawing.tsx';
 import type { Mode, Pad, Step, View as Seen } from './seatingPad.ts';
+import { chipPush, nextMost } from './seatingPadBeside.ts';
 import { STATE_WORD } from './seatingPadSaid.ts';
-import { usePadGrown } from './SeatingPadWords.tsx';
+import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { filtersOn } from './seatingRoomFilter.ts';
 import { INK2, shared } from './SeatingRoomParts.tsx';
 import { countsOf } from './seatingRoomRules.ts';
@@ -31,6 +33,7 @@ import { type Sizes, story } from './seatingRoomWords.ts';
 
 /** Over the room these words stop growing before the bar covers it. */
 export const BAR_MOST = 1.2;
+const BarMost = createContext(BAR_MOST);
 
 export function BarText({
   children,
@@ -43,6 +46,8 @@ export function BarText({
   size?: number;
   weight?: 'regular' | 'semibold' | 'bold';
 }) {
+  const most = useContext(BarMost);
+
   return (
     <Words
       size={size}
@@ -51,7 +56,7 @@ export function BarText({
       ink={ink}
       figures
       numberOfLines={1}
-      maxFontSizeMultiplier={BAR_MOST}
+      maxFontSizeMultiplier={most}
     >
       {children}
     </Words>
@@ -190,10 +195,11 @@ const VIEW_GAP = 7;
 /** The chosen word of a pair is the bolder one, so the bar is a point or two wider in one than in the other. The icons stay through that. */
 const BOLDER = 3;
 
-/** One bar, in the same place in all three views. Somebody who may only look has the views, Filter and Print. The views give up their icons, never their words, where it would run into the count. */
+/** One bar, in the same place in all three views. Somebody who may only look has the views, Filter and Print. The views give up their icons, never their words, where it would run into the count, and then the words stop growing sooner. */
 export function ToolBar({
   pad,
   room,
+  upright,
   prints,
   act,
   onPrint,
@@ -203,6 +209,7 @@ export function ToolBar({
   pad: Pad;
   /** How far it may reach before it runs into the count. */
   room: number;
+  upright: boolean;
   prints: boolean;
   act: (step: Step) => void;
   onPrint: () => void;
@@ -222,72 +229,80 @@ export function ToolBar({
     ['seat', t('seating.seatGuest')],
   ];
   const icons = views.length * (VIEW_ICON + VIEW_GAP);
-  const [bare, setBare] = useState(0);
+  const scale = Math.min(useTextScale(), BAR_MOST);
+  const [fits, setFits] = useState<Readonly<Record<string, number>>>({});
+  const way = `${upright}.${prints}`;
+  const most = Math.min(fits[way] ?? BAR_MOST, scale);
+  const [{ bare, at }, setSeen] = useState({ bare: 0, at: 0 });
   const drawn = bare + icons <= room + BOLDER;
+  const next = at === most ? nextMost(most, bare, room + BOLDER) : most;
+  if (next !== most) setFits({ ...fits, [way]: next });
   const filters = filtersOn(shows);
   const filter = t('eventMessages.who.filter');
 
   return (
-    <Float
-      style={styles.bar}
-      onWide={(wide) => setBare(drawn ? wide - icons : wide)}
-      testID="demo.seatingPad.tools"
-    >
-      <Segments
-        items={drawn ? views : views.map(([key, words]) => [key, words] as const)}
-        chosen={view}
-        onChoose={(to) => act({ pad: 'view', view: to })}
-        testID="demo.seatingPad.view"
-      />
-      <Upright />
-      {manages && (
-        <>
-          <Segments
-            items={modes}
-            chosen={mode}
-            onChoose={(to) => act({ pad: 'mode', mode: to })}
-            testID="demo.seatingPad.mode"
-          />
-          <Upright />
-          <Pressable
-            ref={addRef}
-            onPress={() => act({ pad: 'toggle', what: 'add' })}
-            disabled={!floor.online}
-            style={({ pressed }) => [
-              styles.add,
-              jewelled('violet', 12),
-              !floor.online && styles.off,
-              pressed && shared.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={t('account.add')}
-            accessibilityState={{ expanded: open?.kind === 'add', disabled: !floor.online }}
-            testID="demo.seatingPad.add"
-          >
-            <Glyph name="plus" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-            <BarText ink={tokens.colorInkOnDark}>{t('account.add')}</BarText>
-          </Pressable>
-        </>
-      )}
-      <Ghost
-        ref={filterRef}
-        words={filter}
-        said={filters > 0 ? `${filter}, ${filters}` : filter}
-        glyph="filter"
-        on={open?.kind === 'filter' || filters > 0}
-        count={filters}
-        onPress={() => act({ pad: 'toggle', what: 'filter' })}
-        testID="demo.seatingPad.filter"
-      />
-      {prints && (
-        <Ghost
-          words={t('seatingPrint.print')}
-          icon="print"
-          onPress={onPrint}
-          testID="demo.seatingPad.print"
+    <BarMost.Provider value={most}>
+      <Float
+        style={styles.bar}
+        onWide={(wide) => setSeen({ bare: drawn ? wide - icons : wide, at: most })}
+        testID="demo.seatingPad.tools"
+      >
+        <Segments
+          items={drawn ? views : views.map(([key, words]) => [key, words] as const)}
+          chosen={view}
+          onChoose={(to) => act({ pad: 'view', view: to })}
+          testID="demo.seatingPad.view"
         />
-      )}
-    </Float>
+        <Upright />
+        {manages && (
+          <>
+            <Segments
+              items={modes}
+              chosen={mode}
+              onChoose={(to) => act({ pad: 'mode', mode: to })}
+              testID="demo.seatingPad.mode"
+            />
+            <Upright />
+            <Pressable
+              ref={addRef}
+              onPress={() => act({ pad: 'toggle', what: 'add' })}
+              disabled={!floor.online}
+              style={({ pressed }) => [
+                styles.add,
+                jewelled('violet', 12),
+                !floor.online && styles.off,
+                pressed && shared.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t('account.add')}
+              accessibilityState={{ expanded: open?.kind === 'add', disabled: !floor.online }}
+              testID="demo.seatingPad.add"
+            >
+              <Glyph name="plus" size={18} ink={tokens.colorInkOnDark} weight={2.4} />
+              <BarText ink={tokens.colorInkOnDark}>{t('account.add')}</BarText>
+            </Pressable>
+          </>
+        )}
+        <Ghost
+          ref={filterRef}
+          words={filter}
+          said={filters > 0 ? `${filter}, ${filters}` : filter}
+          glyph="filter"
+          on={open?.kind === 'filter' || filters > 0}
+          count={filters}
+          onPress={() => act({ pad: 'toggle', what: 'filter' })}
+          testID="demo.seatingPad.filter"
+        />
+        {prints && (
+          <Ghost
+            words={t('seatingPrint.print')}
+            icon="print"
+            onPress={onPrint}
+            testID="demo.seatingPad.print"
+          />
+        )}
+      </Float>
+    </BarMost.Provider>
   );
 }
 
@@ -447,6 +462,8 @@ export function RoomChip({
   plan,
   sizes,
   opens,
+  beside,
+  across,
   bottom,
   onPress,
   ref,
@@ -454,6 +471,8 @@ export function RoomChip({
   plan: SeatingPlan;
   sizes: Sizes;
   opens: boolean;
+  beside: number;
+  across: number;
   bottom: number;
   onPress: () => void;
   ref: Ref<ViewInstance>;
@@ -472,6 +491,9 @@ export function RoomChip({
     </>
   );
   const said = [name, size].filter((part) => part != null).join(', ');
+  const [wide, setWide] = useState(0);
+  const left = chipPush({ across, wide, beside });
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => setWide(nativeEvent.layout.width);
 
   return (
     <View style={[styles.chipRow, { bottom }]} pointerEvents="box-none">
@@ -479,7 +501,8 @@ export function RoomChip({
         <Pressable
           ref={ref}
           onPress={onPress}
-          style={({ pressed }) => [styles.chip, pressed && shared.pressed]}
+          onLayout={onLayout}
+          style={({ pressed }) => [styles.chip, { left }, pressed && shared.pressed]}
           accessibilityRole="button"
           accessibilityLabel={`${t('seating.roomSettings')}, ${said}`}
           testID="demo.seatingPad.roomSettings"
@@ -487,7 +510,12 @@ export function RoomChip({
           {words}
         </Pressable>
       ) : (
-        <View style={styles.chip} accessible accessibilityLabel={said}>
+        <View
+          onLayout={onLayout}
+          style={[styles.chip, { left }]}
+          accessible
+          accessibilityLabel={said}
+        >
           {words}
         </View>
       )}
@@ -553,9 +581,9 @@ export function KeyRows({ plan }: { plan: SeatingPlan }) {
         accessibilityRole="header"
         accessibilityLabel={said(story(t, 'seatsInRoom'), chairs)}
       >
-        <Words size={14} weight="bold" style={shared.grow}>
+        <PadWords size={14} weight="bold" style={shared.grow}>
           {story(t, 'seatsInRoom')}
-        </Words>
+        </PadWords>
         <Words size={14} weight="bold" figures>
           {t('seating.trayCount', { n: chairs })}
         </Words>
@@ -570,9 +598,9 @@ export function KeyRows({ plan }: { plan: SeatingPlan }) {
           <AtFirstLine on={grown} words={14} line={1.2} mark={20}>
             <ChairMark state={state} side={20} />
           </AtFirstLine>
-          <Words size={14} line={1.2} style={shared.grow}>
+          <PadWords size={14} line={1.2} style={shared.grow}>
             {t(STATE_WORD[state])}
-          </Words>
+          </PadWords>
           <Words size={14} line={1.2} weight="semibold" figures>
             {t('seating.trayCount', { n: counts[state] })}
           </Words>

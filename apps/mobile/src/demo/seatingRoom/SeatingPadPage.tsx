@@ -254,13 +254,13 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const [zoomWide, setZoomWide] = useState(0);
   const saving = busy(pad);
   const keys = useKeysAtFoot();
-  const grown = usePadGrown();
+  const lifted = usePadGrown() && !upright && keys > 0;
   /** Between the bar and the keyboard is no room for a form this large, so it stands over the bar. */
   const bounds = boundsOf(
     size,
     panel,
-    keys,
-    grown && !upright && keys > 0 ? PANEL_EDGE : undefined,
+    lifted ? keys - 2 * PANEL_EDGE : keys,
+    lifted ? PANEL_EDGE : undefined,
   );
   /** The guests' own search is the only field open: every other one is in a popover or a form over them. */
   const typing = guests && open == null && settings == null ? keys : 0;
@@ -379,6 +379,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
       <ToolBar
         pad={pad}
         room={size.w - 2 * EDGE - (raised ? panel + BETWEEN : upright ? 0 : countWide + BETWEEN)}
+        upright={upright}
         prints={!raised}
         act={act}
         onPrint={() => onElse(t('seatingPrint.print'))}
@@ -411,6 +412,8 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
               plan={plan}
               sizes={sizes}
               opens={may.manageSeating}
+              beside={EDGE + zoomWide + BESIDE_ZOOM.gap}
+              across={size.w}
               bottom={FOOT}
               onPress={() =>
                 act({
