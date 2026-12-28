@@ -1,6 +1,7 @@
 import type {
   MeasurementSystem,
   SeatingChair,
+  SeatingGuest,
   SeatingMove,
   SeatingPlan,
   TableShape,
@@ -63,6 +64,7 @@ export type Said =
   | { kind: 'inUse'; guestId: string }
   | { kind: 'seatedElsewhere'; guestId: string }
   | { kind: 'seatGone' }
+  | { kind: 'guestGone'; guest: SeatingGuest }
   | { kind: 'undone' }
   | { kind: 'undoRefused' }
   | { kind: 'notSaved' }
@@ -183,7 +185,18 @@ function seatsOpen(placeId: string, shown: SeatingChair | null = null): Sheet {
   return { kind: 'seats', placeId, shown, chosen: null };
 }
 
+function samePlacement(a: Placement, b: Placement): boolean {
+  return (
+    a.guestId === b.guestId && a.placeId === b.placeId && a.chair === b.chair && a.alone === b.alone
+  );
+}
+
+/** Pressing again what was not saved sends that same save, or the server would make it twice. */
 function seating(floor: Floor, placement: Placement): Floor {
+  if (!changes(floor)) return floor;
+  const { failed } = floor;
+  if (failed?.save.kind === 'seat' && samePlacement(failed.save.placement, placement))
+    return retries(floor);
   const from = guestOf(floor.plan ?? NOBODY, placement.guestId)?.seat ?? null;
 
   return sends(
@@ -215,6 +228,17 @@ function startIn(floor: Floor, locale: string): Floor {
   return sends(floor, { kind: 'start', room }, same ? failed : null);
 }
 
+function adds(floor: Floor, sheet: Extract<Sheet, { kind: 'add' }>, shape: TableShape): Floor {
+  if (!changes(floor)) return floor;
+  if (sheet.failed?.save.kind === 'table' && sheet.failed.save.shape === shape)
+    return retries(floor);
+
+  return sends(
+    { ...floor, sheet: { ...sheet, failed: null, noFit: false } },
+    { kind: 'table', shape },
+  );
+}
+
 function onSheet(floor: Floor, act: Act): Floor | null {
   const { sheet } = floor;
   if (sheet?.kind === 'start' && act.act === 'draft') {
@@ -231,11 +255,7 @@ function onSheet(floor: Floor, act: Act): Floor | null {
 
     return { ...floor, sheet: { ...sheet, draft, checked: { width: false, length: false } } };
   }
-  if (sheet?.kind === 'add' && act.act === 'add')
-    return sends(
-      { ...floor, sheet: { ...sheet, failed: null, noFit: false } },
-      { kind: 'table', shape: act.shape },
-    );
+  if (sheet?.kind === 'add' && act.act === 'add') return adds(floor, sheet, act.shape);
   if (sheet?.kind !== 'seats') return null;
   if (act.act === 'chooseChair')
     return { ...floor, sheet: { ...sheet, chosen: sheet.chosen === act.seat ? null : act.seat } };
@@ -276,7 +296,10 @@ function picks(floor: Floor, guestId: string | null): Floor {
 
   return chair == null
     ? picked
-    : seating(picked, { guestId, placeId: chair.id, chair: chair.seat, alone: false });
+    : seating(
+        { ...picked, failed: floor.failed },
+        { guestId, placeId: chair.id, chair: chair.seat, alone: false },
+      );
 }
 
 function shows(floor: Floor, guestId: string): Floor {
@@ -416,7 +439,9 @@ export function acted(floor: Floor, act: Act): Floor {
 export function refreshed(floor: Floor): Floor {
   const plan = floor.server?.plan ?? null;
   if (plan == null) return floor;
-  const now = { ...floor, plan };
+  const now = { ...floor, plan, said: stillTrueOf(plan, floor.said) };
+  const gone = goneSince(floor.plan, plan, waitedOn(floor));
+  if (gone != null) return withoutGuest(now, gone);
   if (floor.failed?.save.kind === 'seat') {
     const { placement, from } = floor.failed.save;
     const kept = floor.server?.kept[floor.failed.key];
@@ -435,10 +460,56 @@ export function refreshed(floor: Floor): Floor {
   if (floor.picked == null) return now;
   const was = guestOf(floor.plan ?? NOBODY, floor.picked)?.seat ?? null;
   const guest = guestOf(plan, floor.picked);
-  if (guest == null || (was != null && guest.seat == null)) return { ...now, ...CLEAR };
-  if (samePlace(guest.seat, was)) return now;
+  if (guest?.seat == null || samePlace(guest.seat, was)) return now;
 
   return { ...now, ...CLEAR, said: { kind: 'seatedElsewhere', guestId: guest.id } };
+}
+
+/** A result about a guest the plan no longer has would be read out with no name. */
+function stillTrueOf(plan: SeatingPlan, said: Said | null): Said | null {
+  return said == null || namedIn(said).every((id) => guestOf(plan, id) != null) ? said : null;
+}
+
+function namedIn(said: Said): string[] {
+  if ('moves' in said) return said.moves.map(({ guestId }) => guestId);
+
+  return 'guestId' in said ? [said.guestId] : [];
+}
+
+function waitedOn({ failed, picked, swap }: Floor): string[] {
+  const ids = [picked, swap?.first].filter((id) => id != null);
+
+  return failed == null ? ids : [...guestsIn(failed.save), ...ids];
+}
+
+function guestsIn(save: Save): string[] {
+  switch (save.kind) {
+    case 'seat':
+      return [save.placement.guestId];
+    case 'swap':
+      return [save.second, save.first];
+    case 'unseat':
+      return [save.guestId];
+    default:
+      return [];
+  }
+}
+
+/** Taken from the plan before the refresh: the new one no longer has their name. */
+function goneSince(
+  before: SeatingPlan | null,
+  now: SeatingPlan,
+  ids: readonly string[],
+): SeatingGuest | null {
+  const gone = ids.find((id) => guestOf(now, id) == null);
+
+  return gone == null ? null : guestOf(before ?? NOBODY, gone);
+}
+
+function withoutGuest(floor: Floor, guest: SeatingGuest): Floor {
+  const picked = floor.picked === guest.id ? null : floor.picked;
+
+  return { ...floor, ...CLEAR, picked, swap: null, marks: [], said: { kind: 'guestGone', guest } };
 }
 
 function raced(floor: Floor, guestId: string): Floor {
@@ -536,7 +607,10 @@ export function answered(floor: Floor, named: Named): Floor {
   const { server, answer, first } = served(floor.server, sending, floor.guests, named);
   if (mishap === 'lost') return unsaved({ ...back, server }, sending);
 
-  return landed({ ...back, server, plan: server.plan }, sending, answer, first);
+  const now = { ...back, server, plan: server.plan };
+  const gone = goneSince(floor.plan, server.plan, guestsIn(sending.save));
+
+  return gone == null ? landed(now, sending, answer, first) : withoutGuest(now, gone);
 }
 
 function unsaved(floor: Floor, sent: Sent): Floor {

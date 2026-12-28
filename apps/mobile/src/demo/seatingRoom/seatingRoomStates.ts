@@ -107,6 +107,14 @@ export function putIn(name: string, chair: readonly [table: string, seat: number
   };
 }
 
+/** A colleague takes them off the guest list. */
+export function without(name: string) {
+  return (plan: SeatingPlan): SeatingPlan => ({
+    ...plan,
+    guests: plan.guests.filter((guest) => guest.id !== guestId(name)),
+  });
+}
+
 export function leaves(name: string) {
   return (plan: SeatingPlan): SeatingPlan => ({
     ...plan,
@@ -386,6 +394,15 @@ const DRAWN = {
   'chair-failed': [
     null,
     () => played({ ...played(wedding(), seats(3), seatAGuest(9)), mishap: 'lost' }, pick(AMAKA)),
+    'tabs',
+  ],
+  'guest-gone': [
+    null,
+    () =>
+      played(elsewhere(played(withTray(), pick(AMAKA), OFF), without(AMAKA)), {
+        act: 'online',
+        online: true,
+      }),
     'tabs',
   ],
   'row-and-seat': [null, () => found(floorOf(WITH_ROW_AND_SEAT), 'Nnamdi')],

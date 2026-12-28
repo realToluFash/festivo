@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { barOf } from './seatingRoomBar.ts';
 import { type Act, type Floor, acted, answered } from './seatingRoomFlow.ts';
 import { PRESETS, countsOf, deskOf, startedPlan, unseatGuest } from './seatingRoomRules.ts';
 import {
@@ -13,8 +14,9 @@ import {
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
-import { elsewhere, floorOf, played, startOf } from './seatingRoomStates.ts';
+import { elsewhere, floorOf, played, startOf, without } from './seatingRoomStates.ts';
 import { seat, seatOf } from './seatingRoomTesting.ts';
+import { speechIn } from './seatingRoomWords.ts';
 
 const named = (n: number) => `Table ${n}`;
 const sent = (floor: Floor, ...acts: readonly Act[]) => acts.reduce(acted, floor);
@@ -56,6 +58,52 @@ describe('a save whose answer was lost', () => {
     expect(planOf(again).tables).toHaveLength(4);
     expect(again.sheet).toBeNull();
     expect(again.said).toMatchObject({ kind: 'added' });
+  });
+
+  const adds = (shape: 'round' | 'rectangular'): Act => ({ act: 'add', shape });
+  const shapesOf = (floor: Floor) => planOf(floor).tables.map(({ shape }) => shape);
+
+  it('adds one table when the same shape is pressed instead of Try again', () => {
+    const lost = startOf('table-failed', 'en').floor;
+    const again = played(lost, adds('round'));
+    expect(shapesOf(again)).toEqual(['round', 'round', 'round', 'round']);
+    expect(again).toMatchObject({ sheet: null, said: { kind: 'added' } });
+  });
+
+  it('adds a different shape as a table of its own, beside the one that had gone through', () => {
+    const lost = startOf('table-failed', 'en').floor;
+    const other = played(lost, adds('rectangular'));
+    expect(shapesOf(other)).toEqual(['round', 'round', 'round', 'round', 'rectangular']);
+  });
+
+  it('keeps the failed save when the shape is pressed without a connection', () => {
+    const lost = played(startOf('table-failed', 'en').floor, { act: 'online', online: false });
+    const back = played(lost, adds('round'), { act: 'online', online: true }, adds('round'));
+    expect(planOf(back).tables).toHaveLength(4);
+  });
+
+  describe('for Seat here', () => {
+    const here = (n: number): Act => ({ act: 'seatHere', placeId: table(n) });
+    const lost = played({ ...startOf('picked', 'en').floor, mishap: 'lost' }, here(3));
+
+    it('leaves the guest in the same chair when it is pressed again, and Undo without one', () => {
+      expect(lost).toMatchObject({ picked: amaka, failed: { save: { kind: 'seat' } } });
+      expect(seatOf(planOf(lost), 'Amaka Eze')).toBeNull();
+      const again = played(lost, here(3));
+      expect(seatOf(planOf(again), 'Amaka Eze')).toBe(`${table(3)} 9`);
+      expect(seatOf(planOf(played(again, { act: 'undo' })), 'Amaka Eze')).toBeNull();
+    });
+
+    it('seats them at a different table when that one is pressed', () => {
+      const other = played(lost, here(7));
+      expect(seatOf(planOf(other), 'Amaka Eze')).toBe(`${table(7)} 1`);
+    });
+  });
+
+  it('seats once when the guest is picked again for the chair that was chosen first', () => {
+    const again = played(startOf('chair-failed', 'en').floor, { act: 'pick', guestId: amaka });
+    expect(seatOf(planOf(again), 'Amaka Eze')).toBe(`${table(3)} 9`);
+    expect(again.said).toMatchObject({ kind: 'seated' });
   });
 
   it('seats once in the chair that was chosen, and one Undo takes it back', () => {
@@ -249,6 +297,94 @@ describe('what a colleague did meanwhile', () => {
     const seated = elsewhere(picked, (plan) => seat(plan, 'Amaka Eze', table(7)));
     const now = acted(seated, { act: 'online', online: true });
     expect(now).toMatchObject({ picked: null, said: { kind: 'seatedElsewhere' } });
+  });
+});
+
+it('keeps a guest picked by Move to… when a colleague takes them out of their seat', () => {
+  const moving = played(
+    floorOf(WEDDING),
+    { act: 'seats', placeId: table(3) },
+    { act: 'move', guestId: marta },
+    { act: 'online', online: false },
+  );
+  const unseated = elsewhere(moving, (plan) => unseatGuest(plan, marta).plan);
+  const online = played(unseated, { act: 'online', online: true });
+  expect(seatOf(planOf(online), 'Marta Silva')).toBeNull();
+  expect(online).toMatchObject({ picked: marta, said: null });
+  const seated = played(online, { act: 'seatHere', placeId: table(7) });
+  expect(seatOf(planOf(seated), 'Marta Silva')).toBe(`${table(7)} 1`);
+});
+
+describe('a guest a colleague took off the guest list', () => {
+  const goes = (floor: Floor, name = 'Amaka Eze') => elsewhere(floor, without(name));
+  const reconnects = (floor: Floor) =>
+    played(floor, { act: 'online', online: false }, { act: 'online', online: true });
+  const words = (floor: Floor) => barOf(speechIn('en'), floor)?.words;
+  const GONE = 'Amaka Eze is no longer on the guest list.';
+  const NOTHING_HELD = { picked: null, chair: null, failed: null, short: null, swap: null };
+  const picked = startOf('picked', 'en').floor;
+  const failed = startOf('seat-failed', 'en').floor;
+  const lost = startOf('chair-failed', 'en').floor;
+  const here: Act = { act: 'seatHere', placeId: table(3) };
+
+  it.each<[string, Floor]>([
+    ['a pick, on reconnect', reconnects(goes(picked))],
+    ['a seat not saved, on reconnect', reconnects(goes(failed))],
+    ['a seat whose answer was lost, on reconnect', reconnects(goes(lost))],
+    ['Try again', played(goes(failed), RETRY)],
+    ['Try again after a lost answer', played(goes(lost), RETRY)],
+    ['Seat here', played(goes(picked), here)],
+  ])('is named and let go: %s', (_, floor) => {
+    expect(words(floor)).toBe(GONE);
+    expect(floor).toMatchObject(NOTHING_HELD);
+  });
+
+  it('is named when Unseat finds them gone', () => {
+    const seats = played(floorOf(WEDDING), { act: 'seats', placeId: table(3) });
+    const unseated = played(goes(seats, 'Marta Silva'), { act: 'unseat', guestId: marta });
+    expect(words(unseated)).toBe('Marta Silva is no longer on the guest list.');
+  });
+
+  it.each<[string, (floor: Floor) => Floor]>([
+    ['on reconnect', reconnects],
+    ['on Swap', (floor) => played(floor, { act: 'swap' })],
+  ])('drops the swap and keeps the other one picked, %s', (_, then) => {
+    const asked = played(
+      picked,
+      { act: 'seats', placeId: table(3) },
+      { act: 'askSwap', otherId: marta },
+    );
+    const now = then(goes(asked, 'Marta Silva'));
+    expect(words(now)).toBe('Marta Silva is no longer on the guest list.');
+    expect(now).toMatchObject({ swap: null, picked: amaka });
+  });
+
+  const seated = played(picked, here);
+  const swapped = played(
+    picked,
+    { act: 'seats', placeId: table(3) },
+    { act: 'askSwap', otherId: marta },
+    { act: 'swap' },
+  );
+  const unseated = played(seated, { act: 'unseat', guestId: amaka });
+  const showsAnother: Act = { act: 'showSeat', guestId: adebayo };
+
+  it.each<[string, string, Floor]>([
+    ['a seat', 'seated', seated],
+    ['a swap', 'swapped', swapped],
+    ['Unseat', 'unseated', unseated],
+  ])('takes the result of %s off the bar, with its Undo', (_, kind, floor) => {
+    expect(floor.said).toMatchObject({ kind });
+    expect(barOf(speechIn('en'), reconnects(goes(floor)))).toBeNull();
+    expect(barOf(speechIn('en'), played(goes(floor), showsAnother))).toBeNull();
+  });
+
+  it('leaves a result about somebody else on the bar', () => {
+    expect(reconnects(goes(seated, 'Marta Silva')).said).toBe(seated.said);
+  });
+
+  it('is not said of a guest who is still on it', () => {
+    expect(reconnects(goes(picked, 'Marta Silva'))).toMatchObject({ picked: amaka, said: null });
   });
 });
 

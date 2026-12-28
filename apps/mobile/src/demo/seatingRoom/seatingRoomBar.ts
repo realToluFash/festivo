@@ -82,7 +82,7 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
     case 'unseated':
       return t('seating.unseatedOne', { name: nameOf(speech, plan, said.guestId) });
     case 'added':
-      return t('seating.addedNearest', { name: placeCalled(speech.t, plan, said.tableId) });
+      return story(t, 'tableAdded', { name: placeCalled(speech.t, plan, said.tableId) });
     case 'startedFirst':
       return story(t, 'startedFirst');
     case 'race': {
@@ -104,6 +104,8 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
       });
     case 'seatGone':
       return story(t, 'seatGone');
+    case 'guestGone':
+      return story(t, 'guestGone', { name: seatingName(t, said.guest) });
     case 'undone':
       return t('seating.undone');
     case 'undoRefused':
