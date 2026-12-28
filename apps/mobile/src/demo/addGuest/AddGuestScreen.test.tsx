@@ -522,15 +522,24 @@ describe('the fields', () => {
 });
 
 describe('a refused press', () => {
-  it('goes to the card of the first field it marks, on a phone and not on an iPad', () => {
+  it.each(['phone', 'portrait'] as const)(
+    'goes to the card of the first field it marks in one column (%s)',
+    (layout) => {
+      shell.layout = layout;
+      draw('wrong');
+      press(`${FORM}.add`);
+
+      expect(page.landed).toHaveLength(2);
+      expect(page.landed[1]).toEqual([expect.stringMatching(/^ContactEmail address/u), true]);
+    },
+  );
+
+  it('moves neither column on an iPad on its side', () => {
+    shell.layout = 'landscape';
     draw('wrong');
     press(`${FORM}.add`);
-    expect(page.landed).toHaveLength(2);
-    expect(page.landed[1]).toEqual([expect.stringMatching(/^ContactEmail address/u), true]);
 
-    shell.layout = 'portrait';
-    draw('allergyRefused');
-    expect(page.landed).toHaveLength(2);
+    expect(page.landed).toEqual([]);
   });
 
   it('goes to the field itself at the accessibility sizes, where its reason leaves no room for more', () => {

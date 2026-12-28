@@ -118,20 +118,20 @@ function EndVerb({ label, busyLabel, onPress, testID }: Verb) {
   );
 }
 
-/** A refused press shows the card of the first field it marks from its top, where the field and its reason still fit over the keys. */
+/** A refused press shows the card of the first field it marks from its top, where the field and its reason still fit over the keys. An iPad on its side has two columns to move, so the field alone comes into view there. */
 function useLanding(marked: Marked | undefined, body: RefObject<BodyHandle | null>) {
   const stacked = useStacked();
-  const phone = useShellLayout() === 'phone';
+  const oneColumn = useShellLayout() !== 'landscape';
   const { refusedAt, refs, blocks, cards } = marked ?? {};
 
   useEffect(() => {
-    if (refusedAt == null || (!phone && !stacked)) return;
+    if (refusedAt == null || (!oneColumn && !stacked)) return;
     const { first } = refusedAt;
     const block = blocks?.[first].current ?? null;
     const card = cards?.[cardOf(first)].current ?? null;
     if (stacked) body.current?.land([card, block, refs?.[first].current ?? null], block);
     else body.current?.land([card], block, true);
-  }, [stacked, phone, refusedAt, refs, blocks, cards, body]);
+  }, [stacked, oneColumn, refusedAt, refs, blocks, cards, body]);
 }
 
 const styles = StyleSheet.create({
