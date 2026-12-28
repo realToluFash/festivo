@@ -54,6 +54,7 @@
 55 * * * * php /app/bin/console app:assistant-spend:check --no-interaction
 40 * * * * php /app/bin/console app:guest-imports:expire --no-interaction
 45 * * * * php /app/bin/console app:staff-batches:expire --no-interaction
+50 * * * * php /app/bin/console app:seating-lists:expire --no-interaction
 5 * * * * php /app/bin/console app:billing:contracts --no-interaction
 */5 * * * * php /app/bin/console app:billing:settle-refunds --no-interaction
 * * * * * php /app/bin/console app:billing:trials --no-interaction

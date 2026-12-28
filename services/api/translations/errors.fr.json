@@ -168,6 +168,7 @@
     "seating_note_same": "Ces deux invités ont déjà cette note.",
     "seating_note_replaces": "Ces deux invités ont déjà une note. Remplacez-la pour la changer.",
     "seating_proposal_changed": "Cette table a changé depuis la proposition. Relancez le placement par groupes.",
+    "seating_list_changed": "Le plan a changé depuis la vérification de la liste.",
     "seating_no_proposal": "Rien n’est proposé ici. Relancez le placement par groupes.",
     "schedule_item_limit": "Ce programme compte {max} éléments, le maximum pour un événement. Supprimez-en un pour en ajouter un autre.",
     "schedule_has_items": "Ce programme contient déjà des éléments. Rien n’a été ajouté depuis l’événement d’origine.",
