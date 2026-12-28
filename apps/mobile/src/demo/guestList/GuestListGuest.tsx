@@ -38,7 +38,6 @@ export function GuestStandIn({
   onElse: (what: string) => void;
 }) {
   const allergies = caps.readsNeeds ? guest.allergies : [];
-  const held = standingOf(guest) === 'held';
 
   return (
     <ScrollView
@@ -122,7 +121,8 @@ export function GuestStandIn({
           {guest.companions.map((companion, at) => {
             const on = marked === companion.id;
             const name = companionName(guest, companion);
-            const standing = standingOf(guest);
+            const standing = standingOf(guest, companion);
+            const held = standing === 'held';
             const allergic = caps.readsNeeds && companion.allergies.length > 0;
 
             return (

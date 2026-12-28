@@ -75,6 +75,7 @@ import {
   type Totals,
   type View as Shown,
   companionName,
+  companionStandings,
   foldOpen,
   rowSaysReply,
   standingOf,
@@ -565,21 +566,21 @@ const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone:
 
 function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  const { length } = guest.companions;
+  const standings = companionStandings(row);
   if (!row.own)
     return {
-      shape: `alone ${row.companions.length} ${standingOf(guest)}`,
-      guess: row.companions.length * TALL.alone,
+      shape: `alone ${standings.join(' ')}`,
+      guess: standings.length * TALL.alone,
     };
   const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
   const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
 
   return {
-    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${length} ${standingOf(guest)}` : ''}`,
+    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${standings.join(' ')}` : ''}`,
     guess:
       (chips ? TALL.chips : TALL.plain) +
       (fold ? TALL.fold : 0) +
-      (open ? length * TALL.opened : 0),
+      (open ? standings.length * TALL.opened : 0),
   };
 }
 

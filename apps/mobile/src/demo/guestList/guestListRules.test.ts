@@ -12,6 +12,7 @@ import {
   capabilitiesOf,
   choiceOf,
   companionName,
+  companionStandings,
   countsOf,
   foldOpen,
   found,
@@ -132,6 +133,20 @@ describe('a guest’s state', () => {
     expect(isHeldMatch(guest('A', 'maybe', [companion('1')]))).toBe(true);
     expect(isHeldMatch(guest('A', 'coming', [companion('1')]))).toBe(false);
     expect(isHeldMatch(guest('A', 'noReply', [companion('1')], { invited: false }))).toBe(false);
+  });
+
+  it('counts a guest under Held by their companions’ own standing', () => {
+    const away = { ...companion('1'), away: true } as const;
+    const alone = guest('A', 'notComing', [away]);
+    const mixed = guest('B', 'notComing', [away, companion('2')]);
+
+    expect(countsOf([alone, mixed])).toMatchObject({ held: 1, notComing: 2 });
+    expect(viewOf([alone, mixed], 'held', '').rows.map((row) => row.guest.name)).toEqual(['B']);
+    expect(companionStandings({ guest: mixed, own: true, companions: [] })).toEqual([
+      'notComing',
+      'held',
+    ]);
+    expect(companionStandings({ guest: mixed, own: false, companions: ['2'] })).toEqual(['held']);
   });
 });
 
