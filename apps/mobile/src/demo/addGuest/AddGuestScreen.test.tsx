@@ -63,7 +63,7 @@ vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
         page.landed.push([...(tops as unknown as (HTMLElement | null)[]).map(nameOf), toFoot]);
       },
       toStart: () => undefined,
-      toEnd: () => undefined,
+      toEnd: () => page.landed.push(['end']),
     }));
 
     return <div data-testid={testID}>{children}</div>;
@@ -567,6 +567,15 @@ describe('at the accessibility sizes', () => {
     press(`${SHEET}.done`);
 
     expect(find(SHEET)).toBeNull();
+  });
+
+  it('keeps the words of a save on its way in view at the column’s end', () => {
+    Object.assign(page, { column: true });
+    draw('filled');
+    press(`${FORM}.add`);
+
+    expect(get(`${FORM}.add`).textContent).toBe('Adding…');
+    expect(page.landed).toEqual([['end']]);
   });
 
   it('has no Add in the column while a save has no answer', () => {

@@ -69,6 +69,11 @@ export function FormPage({
     docked,
   );
   useLanding(marked, body);
+  const saving = column && verb?.busyLabel != null;
+  useEffect(() => {
+    // The busy words can take a line more than the label they stand for, at the page's very end.
+    if (saving) body.current?.toEnd();
+  }, [saving, body]);
 
   return (
     <>
