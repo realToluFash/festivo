@@ -1,6 +1,6 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import { seatingName } from '@soirely/domain';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { FlatList, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { ChairMark, ShapeTile } from '../../components/seating/SeatingMarks.tsx';
@@ -62,6 +62,9 @@ export function SeatingPadList({
   const { manageSeating } = floor.may;
   const list = useRef<FlatList<Item>>(null);
   const keepsEnd = useRef(startsAtEnd);
+  const toEnd = useCallback(() => {
+    if (keepsEnd.current) list.current?.scrollToEnd({ animated: false });
+  }, []);
   const items = useMemo(
     () => itemsOf(plan, placesShown(plan, shows), openRows),
     [plan, shows, openRows],
@@ -69,12 +72,16 @@ export function SeatingPadList({
   const held = useMemo(() => heldChairs(plan), [plan]);
   const cells = useMemo(() => shares.map((share): ViewStyle => ({ width: `${share}%` })), [shares]);
 
+  useEffect(() => {
+    const wait = setTimeout(toEnd, LAID_OUT_MS);
+
+    return () => clearTimeout(wait);
+  }, [toEnd]);
+
   return (
     <FlatList
       ref={list}
-      onContentSizeChange={() => {
-        if (keepsEnd.current) list.current?.scrollToEnd({ animated: false });
-      }}
+      onContentSizeChange={toEnd}
       onScrollBeginDrag={() => {
         keepsEnd.current = false;
       }}
@@ -83,9 +90,10 @@ export function SeatingPadList({
         item.kind === 'place' ? item.row.id : `${item.row.id}.${item.chair.seat}`
       }
       style={styles.fill}
-      contentContainerStyle={{ paddingTop: top, paddingHorizontal: sides, paddingBottom: under }}
+      contentContainerStyle={{ paddingTop: top, paddingHorizontal: sides }}
       initialNumToRender={ROWS_FIRST}
       ListHeaderComponent={<Headings cells={cells} />}
+      ListFooterComponent={<View style={{ height: under }} />}
       ListEmptyComponent={<NothingShown pad={pad} />}
       renderItem={({ item, index }) => {
         const last = index === items.length - 1;
@@ -260,24 +268,32 @@ const SeatLine = memo(function SeatLine({
         </Words>
       </View>
       <View style={cells[1]} {...hidden} />
-      <View style={[styles.cell, styles.sectionCell, cells[2]]}>
+      <View
+        style={[
+          styles.cell,
+          styles.sectionCell,
+          styles.word,
+          name == null ? shared.grow : cells[2],
+        ]}
+      >
         <ChairMark state={state} side={mark} />
         <Words size={15} line={1.35} style={shared.grow}>
           {word}
         </Words>
       </View>
-      <View style={[styles.cell, cells[3]]}>
-        {name != null && (
+      {name != null && (
+        <View style={[styles.cell, cells[3]]}>
           <Words size={15} line={1.35}>
             {name}
           </Words>
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 });
 
 const ROWS_FIRST = 24;
+const LAID_OUT_MS = 120;
 const ARROW = 44;
 
 const styles = StyleSheet.create({
@@ -324,4 +340,5 @@ const styles = StyleSheet.create({
   seat: { minHeight: 44, borderBottomColor: tokens.colorInset, backgroundColor: tokens.colorInset },
   seatEnds: { borderBottomColor: LOOK.hair },
   seatName: { paddingLeft: 76 },
+  word: { paddingRight: 0 },
 });
