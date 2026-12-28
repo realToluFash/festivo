@@ -74,10 +74,11 @@ export function ItemPopover(props: ItemProps) {
       wide={usePopoverWide(WIDE)}
       place={place}
       waits={waits}
+      page={open.page}
       onShut={() => act({ pad: 'shut' })}
       testID="demo.seatingPad.item"
     >
-      <Page key={open.page} {...props} name={name} />
+      <Page {...props} name={name} />
     </Popover>
   );
 }

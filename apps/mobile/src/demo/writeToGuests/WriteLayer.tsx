@@ -106,7 +106,7 @@ export interface BodyHandle {
 }
 
 /** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
-function StayingBar({
+export function StayingBar({
   at: { top, room, content },
   blank,
   down,

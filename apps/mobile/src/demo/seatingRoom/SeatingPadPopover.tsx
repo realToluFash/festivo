@@ -1,5 +1,13 @@
 import { type ReactNode, type Ref, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { ChairMark, SECTION_INK } from '../../components/seating/SeatingMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
@@ -7,6 +15,7 @@ import type { Size } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { StayingBar } from '../writeToGuests/WriteLayer.tsx';
 import type { SectionColour } from '@soirely/api-client';
 import type { Beside } from './seatingPadBeside.ts';
 import type { ChairHere } from './seatingPadSaid.ts';
@@ -21,11 +30,40 @@ export function usePopoverWide(wide: number): number {
   return Math.round(wide * Math.min(WIDER_BY, Math.max(1, useTextScale())));
 }
 
+function PopBody({ onTall, children }: { onTall: (tall: number) => void; children: ReactNode }) {
+  const [room, setRoom] = useState(0);
+  const [content, setContent] = useState(0);
+  const [down] = useState(() => new Animated.Value(0));
+  const android = Platform.OS === 'android';
+
+  return (
+    <>
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={android}
+        persistentScrollbar
+        scrollEventThrottle={16}
+        onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
+        onScroll={({ nativeEvent }) => down.setValue(nativeEvent.contentOffset.y)}
+        onContentSizeChange={(_wide, high) => {
+          setContent(Math.ceil(high));
+          onTall(Math.ceil(high));
+        }}
+      >
+        {children}
+      </ScrollView>
+      {!android && <StayingBar at={{ top: 0, room, content }} blank={1} down={down} />}
+    </>
+  );
+}
+
 /** Measured first, so it stands clear of the bar and the edges however tall its words make it. */
 export function Popover({
   wide,
   place,
   waits = false,
+  page,
   onShut,
   children,
   testID,
@@ -35,6 +73,8 @@ export function Popover({
   place: (size: Size) => Beside | null;
   /** What it stands beside is moving under a finger. */
   waits?: boolean;
+  /** Another page in the same popover starts at its top. */
+  page?: string;
   onShut: () => void;
   children: ReactNode;
   testID: string;
@@ -55,13 +95,9 @@ export function Popover({
       onAccessibilityEscape={onShut}
       testID={testID}
     >
-      <ScrollView
-        bounces={false}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={(_wide, high) => setTall(Math.ceil(high) + 2 * BORDER)}
-      >
+      <PopBody key={page} onTall={(high) => setTall(high + 2 * BORDER)}>
         {children}
-      </ScrollView>
+      </PopBody>
     </View>
   );
 }
