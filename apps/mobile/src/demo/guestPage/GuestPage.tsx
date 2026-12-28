@@ -143,6 +143,7 @@ export function GuestPage({
     <View style={styles.grow}>
       {open.pane && (
         <PaneBar
+          alone={open.alone}
           name={read && passed ? guest.fullName : null}
           side={open.side}
           opener={refs.dots}

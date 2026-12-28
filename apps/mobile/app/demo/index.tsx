@@ -3759,7 +3759,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ),
   },
   {
-    page: 'Add guest, presented anew, with companions as compact rows (sc-190516) · phone, tablet portrait and landscape',
+    page: '190493 · App presentation uplift · Add guest (sc-190516) · phone, tablet portrait and landscape',
     boards: ADD_GUEST_BOARDS.map(({ title, what, href }) => ({
       title,
       what,

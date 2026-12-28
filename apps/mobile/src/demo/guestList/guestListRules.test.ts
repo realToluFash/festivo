@@ -11,7 +11,6 @@ import {
   byName,
   capabilitiesOf,
   choiceOf,
-  companionName,
   companionStandings,
   countsOf,
   foldOpen,
@@ -315,11 +314,6 @@ describe('a fold', () => {
 
     expect(allergicCompanions(one)).toBe(1);
     expect(allergicCompanions(bayo)).toBe(0);
-  });
-
-  it('names a companion with no name by their guest', () => {
-    expect(companionName(bayo, companion('b2'))).toBe('Guest of Bayo Ade');
-    expect(companionName(bayo, companion('b1', 'Tola Ade'))).toBe('Tola Ade');
   });
 });
 

@@ -44,7 +44,7 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
     const flow = flowIn(visit, id, NOT_REPLIED);
     const owed = listOf(visit, id).filter((guest) => guest.reply === 'noReply' && guest.invited);
 
-    expect(flow.page).toEqual({ kind: 'compose' });
+    expect(flow.page).toEqual({ kind: 'compose', asked: true });
     expect([flow.written.title, flow.written.wire]).toEqual(['', '']);
     expect(
       audienceOf(flow.people, flow.written.to, flow.saved)

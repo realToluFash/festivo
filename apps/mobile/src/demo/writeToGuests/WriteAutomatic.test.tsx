@@ -464,4 +464,18 @@ describe('the screen reader', () => {
 
     expect(heard()).toEqual([]);
   });
+
+  it.each([
+    'demo.automatic.rules',
+    'demo.automatic.reminders.preview',
+    'demo.automatic.reminders.channels',
+    REMINDERS,
+  ])('goes back to %s on an iPad whose card was never pressed', (way) => {
+    open('messages', { layout: 'landscape' });
+    press(way);
+    expect(heard()).toEqual([]);
+    goBack();
+
+    expect(heard()).toEqual([way]);
+  });
 });

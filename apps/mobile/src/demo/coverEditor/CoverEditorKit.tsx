@@ -22,7 +22,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
-import { WholeLine } from '../WholeLine.tsx';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -224,6 +224,7 @@ export function Notice({
   kind,
   words,
   title,
+  further,
   actions,
   wordsRef,
   answer,
@@ -234,11 +235,17 @@ export function Notice({
   kind: NoticeKind;
   words: string;
   title?: string;
+  /** A second paragraph, about the second way out. */
+  further?: string | undefined;
+  /** The first leads in white; one that is `second` stands back from it. */
   actions?: readonly {
     label: string;
+    /** Heard in place of the label, where the label needs the words above it. */
+    says?: string;
     onPress: () => void;
     ref?: RefObject<ViewInstance | null>;
     testID: string;
+    second?: boolean;
   }[];
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
@@ -251,8 +258,16 @@ export function Notice({
 }) {
   const { jewel, glyph } = NOTICE[kind];
   const Line = whole ? WholeLine : Words;
+  const fills = useStacked() && whole;
+  const labelled = (second = false) => {
+    const ink = second ? tokens.colorInkOnDark : deep;
+
+    return { size: 14, line: 1.2, weight: 'semibold', ink } as const;
+  };
   const [deep] = JEWELS[jewel];
-  const said = title == null ? words : `${title}. ${words}`;
+  const said = [title == null ? words : `${title}. ${words}`, further]
+    .filter((part) => part != null)
+    .join(' ');
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
   const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
@@ -283,6 +298,18 @@ export function Notice({
         >
           {words}
         </Line>
+        {further != null && (
+          <Line
+            size={NOTICE_TEXT}
+            line={NOTICE_LINE}
+            weight="medium"
+            ink={tokens.colorInkOnDark}
+            accessible
+            style={styles.further}
+          >
+            {further}
+          </Line>
+        )}
         {actions != null && (
           <View style={styles.noticeActions}>
             {actions.map((action) => (
@@ -290,14 +317,23 @@ export function Notice({
                 key={action.label}
                 ref={action.ref}
                 onPress={action.onPress}
-                style={({ pressed }) => [styles.noticeAction, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.noticeAction,
+                  fills && styles.noticeFills,
+                  action.second && styles.noticeSecond,
+                  pressed && styles.pressed,
+                ]}
                 accessibilityRole="button"
-                accessibilityLabel={action.label}
+                accessibilityLabel={action.says ?? action.label}
                 testID={action.testID}
               >
-                <Words size={14} line={1.2} weight="semibold" ink={deep}>
-                  {action.label}
-                </Words>
+                {fills ? (
+                  <WholeLine centred accessible={false} {...labelled(action.second)}>
+                    {action.label}
+                  </WholeLine>
+                ) : (
+                  <Words {...labelled(action.second)}>{action.label}</Words>
+                )}
               </Pressable>
             ))}
           </View>
@@ -374,11 +410,15 @@ export function Hair() {
   return <View style={styles.hair} />;
 }
 
-export function Helper({ children }: { children: string }) {
+export const HELPER_SIZE = 13;
+
+export function Helper({ whole = false, children }: { whole?: boolean; children: string }) {
+  const Line = whole ? Wording : Words;
+
   return (
-    <Words size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+    <Line size={HELPER_SIZE} line={1.4} ink={tokens.colorInkSecondary} accessible>
       {children}
-    </Words>
+    </Line>
   );
 }
 
@@ -567,6 +607,9 @@ const styles = {
       borderRadius: 22,
       backgroundColor: tokens.colorCard,
     },
+    noticeFills: { width: '100%' },
+    noticeSecond: { backgroundColor: 'rgba(13,13,18,0.24)' },
+    further: { marginTop: 8 },
     busyLine: {
       minHeight: 36,
       maxWidth: '100%',
