@@ -15,16 +15,11 @@ import kotlin.math.roundToInt
 
 private const val HOLD_LIMIT_MILLIS = 1500L
 
-class PageSides : Record {
-  @Field
-  val landscape: Boolean = false
-
-  @Field
-  val left: Double = 0.0
-
-  @Field
-  val right: Double = 0.0
-}
+class PageSides(
+  @Field val landscape: Boolean = false,
+  @Field val left: Double = 0.0,
+  @Field val right: Double = 0.0,
+) : Record
 
 class TurnHoldView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   var page: PageSides? = null
