@@ -5,7 +5,14 @@ import { type Pad, type PadSave, near, padOf } from './seatingPad.ts';
 import { EVERYWHERE, placesShown, sectionChoices } from './seatingRoomFilter.ts';
 import { type Floor, type Sent, answered } from './seatingRoomFlow.ts';
 import { type Change, type Names, arrangedPlan } from './seatingRoomLayout.ts';
-import { type Answer, type Refusal, received, seatGuest } from './seatingRoomRules.ts';
+import {
+  type Answer,
+  type Refusal,
+  placeAt,
+  received,
+  seatGuest,
+  usableChairs,
+} from './seatingRoomRules.ts';
 import { rowOf } from './seatingRoomRows.ts';
 import { WHOLE } from './seatingRoomSight.ts';
 
@@ -126,6 +133,33 @@ function landed(
   }
 }
 
+function intendedSeatGone({ plan, failed, short, chair }: Floor): boolean {
+  const placement = failed?.save.kind === 'seat' ? failed.save.placement : short?.placement;
+  const intended = placement ?? (chair == null ? null : { placeId: chair.id, chair: chair.seat });
+  if (plan == null || intended == null) return false;
+  const place = placeAt(plan, intended.placeId);
+
+  return place == null || (intended.chair != null && !usableChairs(place).includes(intended.chair));
+}
+
+/** The guest stays picked: only the seat they were meant for has gone. */
+function withoutGoneSeat(pad: Pad): Pad {
+  if (!intendedSeatGone(pad.floor)) return pad;
+
+  return {
+    ...pad,
+    chairFirst: false,
+    floor: {
+      ...pad.floor,
+      chair: null,
+      short: null,
+      failed: null,
+      marks: [],
+      said: { kind: 'seatGone' },
+    },
+  };
+}
+
 /** **Filter** marks the section that is chosen, so it cannot stay on one it no longer offers. */
 function stillOffered(pad: Pad): Pad {
   const { shows, floor } = pad;
@@ -189,7 +223,9 @@ function layoutAnswered(
   if (mishap === 'lost') return unsaved({ ...back, floor: { ...back.floor, server: desk } });
   const next = { ...back, floor: { ...back.floor, server: desk, plan: desk.plan } };
 
-  return answer.kind === 'done' ? landed(next, save, answer, floor) : refused(next, save, answer);
+  return answer.kind === 'done'
+    ? withoutGoneSeat(landed(next, save, answer, floor))
+    : refused(next, save, answer);
 }
 
 export function padAnswered(pad: Pad, names: Names): Pad {

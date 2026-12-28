@@ -10,6 +10,7 @@ import {
   ringedChairs,
 } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
+import { padBarOf } from './seatingPadBar.ts';
 import { nothingSaid } from './seatingPadSaid.ts';
 import { padPlayed, padStartOf } from './seatingPadStates.ts';
 import { EVERYWHERE, NO_SECTION, placesShown } from './seatingRoomFilter.ts';
@@ -136,6 +137,50 @@ describe('the ring on the intended chair', () => {
     const looking = padPlayed(room(), TRAY, pick(AMAKA), chairTap(5, 8));
     expect(ringedChairs(looking)).toEqual([at(5, 8)]);
     expect(ringedChairs(padPlayed(looking, FLOOR))).toEqual([]);
+  });
+});
+
+describe('an intended seat that a layout save takes away', () => {
+  const remove: Step = { pad: 'save', change: { kind: 'delete', id: table(3) } };
+  const unusable: Step = { pad: 'mark', chair: at(3, 9) };
+  const fewer: Step = {
+    pad: 'save',
+    change: { kind: 'table', id: table(3), changes: { seats: 8 } },
+  };
+  const chosen = () => padStartOf('chair-picked', 'en').pad;
+  const failed = () => padStartOf('seat-failed', 'en').pad;
+  const short = () => padStartOf('party-short', 'en').pad;
+  const wordsOf = (pad: Pad) => padBarOf(speechIn('en'), pad, { room: 910, scale: 1 })?.words;
+  const GONE = 'That seat is no longer available. Choose another seat.';
+
+  it.each<[string, () => Pad, Step, string | null]>([
+    ['the chosen chair’s table is deleted', chosen, remove, null],
+    ['the chosen chair is marked unusable', chosen, unusable, null],
+    ['the chosen chair’s table gets fewer seats', chosen, fewer, null],
+    ['the table of a seat not saved is deleted', failed, remove, AMAKA],
+    ['the seat not saved is marked unusable', failed, unusable, AMAKA],
+    ['the table that was short is deleted', short, remove, PARTY],
+  ])('is let go and said to be gone when %s', (_, from, step, picked) => {
+    const pad = padPlayed(from(), step);
+    expect(pad.floor).toMatchObject({ chair: null, failed: null, short: null, picked });
+    expect(ringedChairs(pad)).toEqual([]);
+    expect(wordsOf(pad)).toBe(GONE);
+  });
+
+  it('seats the guest who is still picked in the next chair that is tapped', () => {
+    const pad = padPlayed(failed(), remove, { pad: 'tapChair', chair: at(5, 9) });
+    expect(seatOf(pad, AMAKA)).toEqual(at(5, 9));
+  });
+
+  it('leaves the pick alone while its chair still stands', () => {
+    const others: Step[] = [
+      { pad: 'save', change: { kind: 'delete', id: table(5) } },
+      { pad: 'mark', chair: at(3, 10) },
+    ];
+    for (const other of others) {
+      expect(padPlayed(chosen(), other).floor.chair).toEqual(at(3, 9));
+      expect(padPlayed(failed(), other).floor.failed).not.toBeNull();
+    }
   });
 });
 
