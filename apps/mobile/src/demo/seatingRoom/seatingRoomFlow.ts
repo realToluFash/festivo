@@ -436,7 +436,7 @@ export function acted(floor: Floor, act: Act): Floor {
 export function refreshed(floor: Floor): Floor {
   const plan = floor.server?.plan ?? null;
   if (plan == null) return floor;
-  const now = { ...floor, plan };
+  const now = { ...floor, plan, said: stillTrueOf(plan, floor.said) };
   const gone = goneSince(floor.plan, plan, waitedOn(floor));
   if (gone != null) return withoutGuest(now, gone);
   if (floor.failed?.save.kind === 'seat') {
@@ -460,6 +460,17 @@ export function refreshed(floor: Floor): Floor {
   if (guest?.seat == null || samePlace(guest.seat, was)) return now;
 
   return { ...now, ...CLEAR, said: { kind: 'seatedElsewhere', guestId: guest.id } };
+}
+
+/** A result about a guest the plan no longer has would be read out with no name. */
+function stillTrueOf(plan: SeatingPlan, said: Said | null): Said | null {
+  return said == null || namedIn(said).every((id) => guestOf(plan, id) != null) ? said : null;
+}
+
+function namedIn(said: Said): string[] {
+  if ('moves' in said) return said.moves.map(({ guestId }) => guestId);
+
+  return 'guestId' in said ? [said.guestId] : [];
 }
 
 function waitedOn({ failed, picked, swap }: Floor): string[] {

@@ -359,6 +359,30 @@ describe('a guest a colleague took off the guest list', () => {
     expect(now).toMatchObject({ swap: null, picked: amaka });
   });
 
+  const seated = played(picked, here);
+  const swapped = played(
+    picked,
+    { act: 'seats', placeId: table(3) },
+    { act: 'askSwap', otherId: marta },
+    { act: 'swap' },
+  );
+  const unseated = played(seated, { act: 'unseat', guestId: amaka });
+  const showsAnother: Act = { act: 'showSeat', guestId: adebayo };
+
+  it.each<[string, string, Floor]>([
+    ['a seat', 'seated', seated],
+    ['a swap', 'swapped', swapped],
+    ['Unseat', 'unseated', unseated],
+  ])('takes the result of %s off the bar, with its Undo', (_, kind, floor) => {
+    expect(floor.said).toMatchObject({ kind });
+    expect(barOf(speechIn('en'), reconnects(goes(floor)))).toBeNull();
+    expect(barOf(speechIn('en'), played(goes(floor), showsAnother))).toBeNull();
+  });
+
+  it('leaves a result about somebody else on the bar', () => {
+    expect(reconnects(goes(seated, 'Marta Silva')).said).toBe(seated.said);
+  });
+
   it('is not said of a guest who is still on it', () => {
     expect(reconnects(goes(picked, 'Marta Silva'))).toMatchObject({ picked: amaka, said: null });
   });
