@@ -10,7 +10,7 @@ const SAVE_MS = 900;
 /** One live schedule: a save and a read each come back a little later, and to whatever is open by then. */
 export function useAutomatic(
   start: Start,
-  beforeLanding: (key: Switch, land: () => void) => void,
+  beforeLanding: (key: Switch, land: (seen: boolean) => void) => void,
 ): { flow: Flow; act: (one: Act) => void } {
   const [flow, act] = useReducer(reduce, start, startFlow);
   const waits = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -23,6 +23,7 @@ export function useAutomatic(
     waits.current.add(wait);
   }, []);
   const { saving, setup } = flow.live;
+  const saveMs = start.saveMs ?? SAVE_MS;
   const read = flow.layer?.kind === 'preview' ? flow.layer.read : null;
   const asked = read?.status === 'loading' && read.key !== HELD ? read.key : null;
 
@@ -39,12 +40,12 @@ export function useAutomatic(
     for (const key of Object.keys(saving) as Switch[]) {
       if (out.current.has(key)) continue;
       out.current.add(key);
-      later(SAVE_MS, () => {
+      later(saveMs, () => {
         out.current.delete(key);
-        beforeLanding(key, () => act({ do: 'settle', key }));
+        beforeLanding(key, (seen) => act({ do: 'settle', key, seen }));
       });
     }
-  }, [saving, beforeLanding, later]);
+  }, [saving, saveMs, beforeLanding, later]);
 
   return { flow, act };
 }

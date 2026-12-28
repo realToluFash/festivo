@@ -45,7 +45,9 @@ export function Rail({
   const { t } = speech;
   const entries = railOf(flow.live.setup);
   const card = (message: Message) => (
-    <AutomaticCard message={message} flow={flow} act={act} hold={hold} onElse={onElse} />
+    <View ref={hold(`${message}.card`)} collapsable={false}>
+      <AutomaticCard message={message} flow={flow} act={act} hold={hold} onElse={onElse} />
+    </View>
   );
 
   return (

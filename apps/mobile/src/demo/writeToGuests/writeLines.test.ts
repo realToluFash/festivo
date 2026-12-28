@@ -10,6 +10,7 @@ import {
   creditWords,
   deliveryLine,
   draftLine,
+  eventLine,
   explanation,
   goesLines,
   guestCount,
@@ -322,6 +323,16 @@ describe('a message', () => {
     });
     expect(goesLines(en, at, ['email', 'sms']).then).toBe(
       'Who gets it and the credits are worked out again when it goes. Until then, the credits are an estimate.',
+    );
+  });
+
+  it('names the event and its first day, on its own clock, with the day in one piece', () => {
+    const day = (language: Language) => eventLine(speechIn(language)).split(' · ')[1];
+
+    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding · Thu${NB}5${NB}Nov`);
+    expect(LANGUAGES.map(day).every((one) => one != null && !one.includes(' '))).toBe(true);
+    expect(eventLine({ ...en, event: { ...en.event, zone: 'Pacific/Auckland' } })).toContain(
+      `Fri${NB}6${NB}Nov`,
     );
   });
 
