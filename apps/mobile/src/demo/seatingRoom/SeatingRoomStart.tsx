@@ -12,6 +12,7 @@ import { TextField } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { putKeysAway, putKeysDownThen } from '../../components/keyboardWatch.ts';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import {
   type Anchor,
   AnchoredMenu,
@@ -41,6 +42,7 @@ const FIELD_SIDES = 26;
 /** For the line under feet and inches, or the presets open over the fields they fill. */
 const FEET_TALLER = 36;
 const PILLS_TALLER = 26;
+const UPRIGHT_FOOT = 36;
 /** Side by side, the two labels and their marks still have room at this size of text. */
 const BESIDE_UP_TO = 1.2;
 const HINTED = { width: 2400, length: 1800 } as const;
@@ -94,6 +96,7 @@ export function StartSheet({
     length: useRef<TextInputInstance>(null),
   };
   const { typing } = start;
+  const upright = useShellLayout() === 'portrait';
   const typingField = typing == null ? null : fields[typing];
 
   useEffect(() => {
@@ -117,6 +120,7 @@ export function StartSheet({
       height={
         BOARD_HEIGHT + (sizes.system === 'us' ? FEET_TALLER : 0) + (pillsUnder ? PILLS_TALLER : 0)
       }
+      room={upright ? UPRIGHT_FOOT : 0}
       onClose={() => act({ act: 'close' })}
       end={
         <VerbPill

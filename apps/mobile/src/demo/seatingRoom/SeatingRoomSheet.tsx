@@ -61,6 +61,7 @@ export function Sheet({
   const window = useWholeWindow();
   const keys = useKeysUp();
   const stacked = useStacked();
+  const upright = useShellLayout() === 'portrait';
   const titleRef = useArrival(covered);
   const whole = height == null || keys || stacked;
   const drop = whole ? 0 : Math.max(0, window.height - insets.top - SHEET_TOP - height);
@@ -87,7 +88,7 @@ export function Sheet({
       testID={testID}
     >
       <LayerBody
-        hugs={height == null}
+        hugs={height == null || upright}
         {...(handle != null && { handle })}
         foot={
           bar?.floats === false ? tokens.space5xl : Math.max(insets.bottom, tokens.space5xl) + room
