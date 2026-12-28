@@ -100,11 +100,19 @@ export function RoomToCome({ right }: { right: number }) {
 }
 
 /** A room with nothing to sit at. It takes no press, so the room under it still moves and zooms. */
-export function EmptyRoom({ adds, right }: { adds: boolean; right: number }) {
+export function EmptyRoom({
+  adds,
+  right,
+  bottom,
+}: {
+  adds: boolean;
+  right: number;
+  bottom: number;
+}) {
   const { t } = useSpeech();
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, { bottom }]} pointerEvents="none">
       <Midway at={0.54} right={right}>
         <Card wide={400} testID="demo.seatingPad.empty">
           <Words

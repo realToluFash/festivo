@@ -377,6 +377,7 @@ export function ZoomBar({
   onStep,
   onFit,
   onKey,
+  onWide,
   bottom,
   keyRef,
 }: {
@@ -385,6 +386,7 @@ export function ZoomBar({
   onStep: (up: boolean) => void;
   onFit: () => void;
   onKey: () => void;
+  onWide: (wide: number) => void;
   bottom: number;
   keyRef: Ref<ViewInstance>;
 }) {
@@ -392,7 +394,7 @@ export function ZoomBar({
   const percent = percentOf(view.s);
 
   return (
-    <Float small style={{ left: SIDE, bottom }} testID="demo.seatingPad.zoom">
+    <Float small style={{ left: SIDE, bottom }} onWide={onWide} testID="demo.seatingPad.zoom">
       <RoundTool
         icon="minus"
         label={t('seating.zoomOut')}

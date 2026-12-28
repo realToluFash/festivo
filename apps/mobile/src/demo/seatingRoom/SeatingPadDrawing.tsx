@@ -127,7 +127,7 @@ export function inkOf(plan: SeatingPlan, item: FloorItem): string {
 
 const NAME = 13;
 const COUNT = 12;
-const TWO_LINES = 28;
+const TWO_LINES = 26;
 const ROOM_FOR_WORDS = 0.9;
 const INITIALS_FROM = 16;
 

@@ -301,6 +301,7 @@ export function SwitchLine({
   size = 14,
   on,
   off = false,
+  aside = false,
   onChange,
   testID,
 }: {
@@ -308,6 +309,7 @@ export function SwitchLine({
   size?: number;
   on: boolean;
   off?: boolean;
+  aside?: boolean;
   onChange: (on: boolean) => void;
   testID: string;
 }) {
@@ -315,13 +317,17 @@ export function SwitchLine({
     <Pressable
       onPress={() => onChange(!on)}
       disabled={off}
-      style={({ pressed }) => [styles.switchLine, (pressed || off) && styles.pressed]}
+      style={({ pressed }) => [
+        styles.switchLine,
+        aside && styles.switchAside,
+        (pressed || off) && styles.pressed,
+      ]}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
-      <Words size={size} line={1.35} style={styles.grow}>
+      <Words size={size} line={1.35} style={aside ? styles.shrink : styles.grow}>
         {label}
       </Words>
       <View
@@ -599,6 +605,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
+  switchAside: { minHeight: 44, flexShrink: 1, gap: 10, paddingVertical: 0, paddingHorizontal: 0 },
   search: {
     minHeight: 44,
     flexDirection: 'row',

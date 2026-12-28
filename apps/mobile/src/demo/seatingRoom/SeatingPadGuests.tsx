@@ -1,50 +1,41 @@
-import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
-import { type WaitingParty, partyTitle, pickedParty, seatingName } from '@soirely/domain';
-import { type Ref, memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { SeatingPlan } from '@soirely/api-client';
+import { pickedParty } from '@soirely/domain';
+import { useCallback, useMemo, useState } from 'react';
 import {
+  Animated,
   FlatList,
   Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
   View,
-  type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
+import { Glyph } from '../../components/Glyph.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { Avatar } from '../guestList/GuestListParts.tsx';
-import { useArrival } from '../layerHooks.ts';
-import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
-import { useKeysAtFoot } from '../writeToGuests/WriteLayer.tsx';
+import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { useArrival, usePullToClose, useRise } from '../layerHooks.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
+import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
 import { hidden } from './SeatingPadDrawing.tsx';
+import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
 import { type Item, trayItems } from './seatingRoomItems.ts';
-import {
-  INK2,
-  MARKED,
-  Rule,
-  SearchField,
-  SwitchLine,
-  TickDisc,
-  shared,
-} from './SeatingRoomParts.tsx';
+import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
 import { resultWords } from './SeatingRoomPhone.tsx';
-import { type AccessCue, accessCues, countsOf, trayOf } from './seatingRoomRules.ts';
+import { accessCues, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
+import { TRAY } from './seatingRoomSight.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { GroupChip, Needs } from './SeatingRoomTray.tsx';
-import { chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWords.ts';
-import { type GuestDrag, useGrip, useHeldRow } from './useGuestDrag.ts';
+import { GroupChip } from './SeatingRoomTray.tsx';
+import { story, tied } from './seatingRoomWords.ts';
+import type { GuestDrag } from './useGuestDrag.ts';
+import { usePlaceKept } from './usePlaceKept.ts';
 
 const NO_CUES: readonly never[] = [];
-const NAMES_AT = 64;
 
 interface GuestsProps {
   pad: Pad;
@@ -53,17 +44,22 @@ interface GuestsProps {
   drag: GuestDrag;
   /** On its way over the room, so not in the list as well. */
   carriedId: string | null;
+  upright: boolean;
+  /** What the keyboard takes of the panel's foot while a name is typed in it. */
+  keys: number;
   opensAtEnd: boolean;
   style: StyleProp<ViewStyle>;
 }
 
-/** Everyone without a seat, beside the room they go into. */
+/** Everyone without a seat: beside the room they go into, or under it with the iPad upright. */
 export function SeatingPadGuests({
   pad,
   plan,
   act,
   drag,
   carriedId,
+  upright,
+  keys,
   opensAtEnd,
   style,
 }: GuestsProps) {
@@ -71,10 +67,9 @@ export function SeatingPadGuests({
   const { floor } = pad;
   const { filter, may, online, needs, picked } = floor;
   const heading = useArrival(false);
-  const list = useRef<FlatList<Item>>(null);
-  const keys = useKeysAtFoot(EDGE);
-  /** The keyboard leaves room for few results, so the switch over them scrolls away with them. */
-  const typing = keys > 0;
+  const rise = useRise(upright ? TRAY : 0);
+  const close = useCallback(() => act({ act: 'tray', open: false }), [act]);
+  const pulled = usePullToClose(rise, upright, close);
   const tray = useMemo(() => trayOf(plan, filter, GROUP_ORDER), [plan, filter]);
   const items = useMemo(() => trayItems(plan, floor, tray), [plan, floor, tray]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
@@ -83,6 +78,13 @@ export function SeatingPadGuests({
     [party, needs, may],
   );
   const finding = filter.search.trim() !== '';
+  const paged = upright && !finding;
+  const rows = useMemo<readonly (Item | Block)[]>(
+    () => (paged ? inColumns(items, carriedId) : items),
+    [paged, items, carriedId],
+  );
+  const { list, ...kept } = usePlaceKept(rows, picked, upright, opensAtEnd);
+  const [page, setPage] = useState(0);
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
@@ -102,15 +104,40 @@ export function SeatingPadGuests({
     [act],
   );
 
-  useEffect(() => {
-    if (!opensAtEnd) return undefined;
-    const wait = setTimeout(() => list.current?.scrollToEnd({ animated: false }), LAID_OUT_MS);
+  const guestRow = ({ party: { lead }, party: one }: PartyItem, ruled: boolean) => (
+    <GuestRow
+      key={lead.id}
+      party={one}
+      picked={lead.id === picked}
+      cues={lead.id === picked ? cues : NO_CUES}
+      ruled={ruled}
+      still={still}
+      away={lead.id === carriedId}
+      drag={drag}
+      onPick={onPick}
+    />
+  );
 
-    return () => clearTimeout(wait);
-  }, [opensAtEnd]);
-
-  const render = ({ item, index }: { item: Item; index: number }) => {
+  const render = ({ item, index }: { item: Item | Block; index: number }) => {
     switch (item.kind) {
+      case 'block': {
+        const follows = rows[index - 1]?.kind === 'block';
+
+        return (
+          <View
+            style={styles.block}
+            onLayout={({ nativeEvent }) => {
+              if (index === 0) setPage(nativeEvent.layout.height + RULE);
+            }}
+          >
+            {item.columns.map((column, side) => (
+              <View key={side === 0 ? 'first' : 'second'} style={styles.column}>
+                {column.map((one, down) => guestRow(one, follows || down > 0))}
+              </View>
+            ))}
+          </View>
+        );
+      }
       case 'result':
         return (
           <ResultHeading
@@ -121,24 +148,17 @@ export function SeatingPadGuests({
           />
         );
       case 'found':
-        return <FoundRow plan={plan} guest={item.guest} ends={item.ends} onShow={onShow} />;
-      case 'party': {
-        const { lead } = item.party;
-        const mine = lead.id === picked;
-
         return (
-          <GuestRow
-            party={item.party}
-            picked={mine}
-            cues={mine ? cues : NO_CUES}
-            ruled={index > 0 && items[index - 1]?.kind === 'party'}
-            still={still}
-            away={lead.id === carriedId}
-            drag={drag}
-            onPick={onPick}
+          <FoundRow
+            plan={plan}
+            guest={item.guest}
+            ends={item.ends}
+            wide={upright}
+            onShow={onShow}
           />
         );
-      }
+      case 'party':
+        return guestRow(item, index > 0 && rows[index - 1]?.kind === 'party');
       case 'nobody':
         return (
           <Words size={15} line={1.45} ink={INK2} accessible style={styles.nobody}>
@@ -152,114 +172,141 @@ export function SeatingPadGuests({
     }
   };
 
+  const chips = !finding && tray.groups.length > 0;
+  const unsure = (
+    <SwitchLine
+      label={t('seating.showUnsure')}
+      on={filter.unsure}
+      aside={upright}
+      onChange={(on) => act({ act: 'filter', filter: { unsure: on } })}
+      testID="demo.seatingPad.unsure"
+    />
+  );
+  const more = filter.unsure && (
+    <Words
+      size={13}
+      line={1.3}
+      ink={INK2}
+      figures
+      accessible
+      style={upright ? styles.moreAside : styles.more}
+    >
+      {t('seating.moreUnsure', { count: tray.undecided })}
+    </Words>
+  );
   const undecided = (
     <>
-      <SwitchLine
-        label={t('seating.showUnsure')}
-        on={filter.unsure}
-        onChange={(unsure) => act({ act: 'filter', filter: { unsure } })}
-        testID="demo.seatingPad.unsure"
-      />
-      {filter.unsure && (
-        <Words size={13} line={1.3} ink={INK2} figures accessible style={styles.more}>
-          {t('seating.moreUnsure', { count: tray.undecided })}
-        </Words>
-      )}
+      {unsure}
+      {more}
       <Rule />
     </>
   );
+  const typing = keys > 0;
+  const pages = paged && rows[0]?.kind === 'block' && cues.length === 0;
 
   return (
-    <View
-      style={[styles.panel, style]}
+    <Animated.View
+      style={[styles.panel, style, { transform: [{ translateY: rise }] }]}
       accessibilityLabel={title}
-      onAccessibilityEscape={() => act({ act: 'tray', open: false })}
+      onAccessibilityEscape={close}
       testID="demo.seatingPad.guests"
     >
-      <View style={styles.head}>
-        <Words
-          ref={heading}
-          size={20}
-          line={1.25}
-          weight="bold"
-          tracking={-0.01}
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={finding ? title : `${title}, ${total}`}
-          style={shared.grow}
-        >
-          {title}
-          {!finding && (
-            <Words size={17} ink={INK2} figures>
-              {tied(` · ${total}`)}
-            </Words>
-          )}
-        </Words>
-        <Pressable
-          onPress={() => act({ act: 'tray', open: false })}
-          style={({ pressed }) => [styles.close, pressed && shared.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('seating.close')}
-          testID="demo.seatingPad.guests.close"
-        >
-          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-        </Pressable>
-      </View>
-      <View style={styles.search}>
-        <SearchField
-          value={filter.search}
-          onChange={(search) => act({ act: 'filter', filter: { search } })}
-          onFocus={() => undefined}
-        />
-      </View>
-      {!finding && tray.groups.length > 0 && (
-        <View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.chips}
+      <View collapsable={false} {...pulled}>
+        {upright && <View style={styles.grab} {...hidden} />}
+        <View style={styles.head}>
+          <Words
+            ref={heading}
+            size={20}
+            line={1.25}
+            weight="bold"
+            tracking={-0.01}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={finding ? title : `${title}, ${total}`}
+            style={shared.grow}
           >
-            <GroupChip
-              words={t('seating.groupCount', { group: t('seating.listAll'), n: tray.listed })}
-              on={tray.chosen.length === 0}
-              onPress={() => act({ act: 'filter', filter: { groups: [] } })}
-              testID="demo.seatingPad.group.all"
-            />
-            {tray.groups.map(({ group, people }, index) => {
-              const key = group ?? '';
-              const on = tray.chosen.includes(key);
-
-              return (
-                <GroupChip
-                  key={key}
-                  words={t('seating.groupCount', {
-                    group: group ?? t('seating.noGroup'),
-                    n: people,
-                  })}
-                  on={on}
-                  onPress={() =>
-                    act({
-                      act: 'filter',
-                      filter: {
-                        groups: on
-                          ? tray.chosen.filter((one) => one !== key)
-                          : [...tray.chosen, key],
-                      },
-                    })
-                  }
-                  testID={`demo.seatingPad.group.${index}`}
-                />
-              );
-            })}
-          </ScrollView>
+            {title}
+            {!finding && (
+              <Words size={17} ink={INK2} figures>
+                {tied(` · ${total}`)}
+              </Words>
+            )}
+          </Words>
+          {upright && <View style={styles.aside}>{unsure}</View>}
+          <Pressable
+            onPress={close}
+            style={({ pressed }) => [styles.close, pressed && shared.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('seating.close')}
+            testID="demo.seatingPad.guests.close"
+          >
+            <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
+          </Pressable>
         </View>
-      )}
-      {!typing && undecided}
+      </View>
+      <View collapsable={false} style={upright && styles.tools}>
+        <View
+          collapsable={false}
+          style={upright ? { width: chips ? SEARCH_BESIDE : SEARCH_ALONE } : styles.search}
+        >
+          <SearchField
+            value={filter.search}
+            onChange={(search) => act({ act: 'filter', filter: { search } })}
+            onFocus={() => undefined}
+          />
+        </View>
+        {chips && (
+          <View style={upright && shared.grow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={upright ? styles.chipsBeside : styles.chips}
+            >
+              <GroupChip
+                words={t('seating.groupCount', { group: t('seating.listAll'), n: tray.listed })}
+                on={tray.chosen.length === 0}
+                onPress={() => act({ act: 'filter', filter: { groups: [] } })}
+                testID="demo.seatingPad.group.all"
+              />
+              {tray.groups.map(({ group, people }, index) => {
+                const key = group ?? '';
+                const on = tray.chosen.includes(key);
+
+                return (
+                  <GroupChip
+                    key={key}
+                    words={t('seating.groupCount', {
+                      group: group ?? t('seating.noGroup'),
+                      n: people,
+                    })}
+                    on={on}
+                    onPress={() =>
+                      act({
+                        act: 'filter',
+                        filter: {
+                          groups: on
+                            ? tray.chosen.filter((one) => one !== key)
+                            : [...tray.chosen, key],
+                        },
+                      })
+                    }
+                    testID={`demo.seatingPad.group.${index}`}
+                  />
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+        {upright && !chips && more}
+      </View>
+      {upright ? <Rule /> : !typing && undecided}
       <FlatList
         ref={list}
-        data={items}
-        {...(typing && { ListHeaderComponent: undecided })}
+        {...kept}
+        data={rows}
+        {...(!upright && typing && { ListHeaderComponent: undecided })}
+        {...(pages && page > 0 && { snapToInterval: page })}
         keyExtractor={(item) => `${item.kind}.${item.key}`}
         renderItem={render}
         initialNumToRender={ROWS_FIRST}
@@ -269,240 +316,15 @@ export function SeatingPadGuests({
         contentContainerStyle={{ paddingBottom: FOOT + keys }}
         testID="demo.seatingPad.guests.list"
       />
-    </View>
-  );
-}
-
-function ResultHeading({ words, alone }: { words: string; alone: boolean }) {
-  return (
-    <>
-      <Words
-        size={13}
-        line={1.2}
-        weight="semibold"
-        ink={INK2}
-        figures
-        accessible
-        accessibilityRole="header"
-        style={[styles.result, alone && styles.resultAlone]}
-      >
-        {tied(words)}
-      </Words>
-      {alone && <Rule />}
-    </>
-  );
-}
-
-function Everyone({ plan }: { plan: SeatingPlan }) {
-  const { t } = useSpeech();
-  const counts = countsOf(plan);
-  const line = [
-    story(t, 'seatsTaken', { count: counts.taken }),
-    story(t, 'seatsHeld', { count: counts.held }),
-    t('seating.summaryFree', { count: counts.free }),
-  ].join(' · ');
-  const side = useMarkSize(56);
-  const mark = useMarkSize(26);
-
-  return (
-    <View style={styles.everyone} testID="demo.seatingPad.everyone">
-      <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
-        <Glyph name="tick" size={mark} ink={tokens.colorAccent} weight={2.6} />
-      </View>
-      <Words size={17} weight="semibold" accessible style={shared.centred}>
-        {t('seating.everyoneSeated')}
-      </Words>
-      <Words size={14} line={1.4} ink={INK2} figures accessible style={shared.centred}>
-        {tied(line)}
-      </Words>
-    </View>
-  );
-}
-
-interface GuestRowProps {
-  party: WaitingParty;
-  picked: boolean;
-  cues: readonly AccessCue[];
-  /** A line over it, from the name on, where another guest stands above. */
-  ruled: boolean;
-  still: boolean;
-  away: boolean;
-  drag: GuestDrag;
-  onPick: (guestId: string | null) => void;
-}
-
-const GuestRow = memo(function GuestRow({
-  party,
-  picked,
-  cues,
-  ruled,
-  still,
-  away,
-  drag,
-  onPick,
-}: GuestRowProps) {
-  const { t } = useSpeech();
-  const { lead } = party;
-  const title = partyTitle(t, party);
-  const reply =
-    lead.reply === 'coming'
-      ? null
-      : t(lead.reply === 'maybe' ? 'seating.notSureYet' : 'seating.noReply');
-  const line = [lead.groupName ?? t('seating.noGroup'), reply]
-    .filter((part) => part != null)
-    .join(' · ');
-  const held = useHeldRow(drag, lead.id, !still);
-  const gripped = useGrip(drag, lead.id, !still);
-
-  return (
-    // Kept a view of its own: made one while a finger carries the guest, it takes the row from under that finger.
-    <View collapsable={false} style={away && styles.away}>
-      {ruled && <Rule inset={NAMES_AT} />}
-      <View style={picked && MARKED}>
-        <GestureDetector gesture={held}>
-          <View collapsable={false} style={styles.line}>
-            <Pressable
-              onPress={() => onPick(picked ? null : lead.id)}
-              disabled={still}
-              style={({ pressed }) => [styles.person, pressed && shared.pressed]}
-              accessibilityRole={still ? undefined : 'button'}
-              accessibilityLabel={`${title}, ${line}`}
-              accessibilityState={still ? {} : { selected: picked }}
-              testID={`demo.seatingPad.guest.${lead.id}`}
-            >
-              <Avatar name={seatingName(t, lead)} />
-              <View style={styles.names}>
-                <Words size={17} line={1.3}>
-                  {tied(title)}
-                </Words>
-                <Words size={13} line={1.3} ink={INK2}>
-                  {tied(line)}
-                </Words>
-              </View>
-              {picked && <TickDisc />}
-              {!picked && !still && <View style={styles.gripRoom} />}
-            </Pressable>
-            {!picked && !still && (
-              <GestureDetector gesture={gripped}>
-                <View style={styles.grip} collapsable={false} {...hidden}>
-                  {[0, 1, 2].map((line) => (
-                    <View key={line} style={styles.gripLine} />
-                  ))}
-                </View>
-              </GestureDetector>
-            )}
-          </View>
-        </GestureDetector>
-        {cues.length > 0 && <Needs cues={cues} />}
-      </View>
-    </View>
-  );
-});
-
-const FoundRow = memo(function FoundRow({
-  plan,
-  guest,
-  ends,
-  onShow,
-  ref,
-}: {
-  plan: SeatingPlan;
-  guest: SeatingGuest;
-  ends: boolean;
-  onShow: (guestId: string) => void;
-  ref?: Ref<ViewInstance>;
-}) {
-  const { t } = useSpeech();
-  const { seat } = guest;
-  const name = seatingName(t, guest);
-  if (seat == null) return null;
-
-  return (
-    <>
-      <View style={styles.found}>
-        <View
-          style={styles.foundWho}
-          accessible
-          accessibilityLabel={foundSaid(t, plan, name, seat)}
-        >
-          <Avatar name={name} />
-          <View style={styles.names}>
-            <Words size={17} line={1.3}>
-              {name}
-            </Words>
-            <Words size={13} line={1.3} ink={INK2} figures>
-              {`${chairPlace(t, plan, seat)} · ${sectionOf(t, plan, seat.id)}`}
-            </Words>
-          </View>
-        </View>
-        <Pressable
-          ref={ref}
-          onPress={() => onShow(guest.id)}
-          style={({ pressed }) => [styles.show, pressed && shared.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
-          testID={`demo.seatingPad.show.${guest.id}`}
-        >
-          <KitMark name="pin" size={18} ink={tokens.colorAccent} weight={2.2} />
-          <PillWords size={14} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-            {story(t, 'showSeat')}
-          </PillWords>
-        </Pressable>
-      </View>
-      <Rule inset={ends ? 0 : NAMES_AT} />
-    </>
-  );
-});
-
-const CHIP_TALL = 48;
-const [CHIP_RIGHT, CHIP_UP] = [14, 56];
-
-/** Over the finger that carries it, clear of the chair under that finger. */
-export function CarriedGuest({
-  plan,
-  guestId,
-  drag,
-  across,
-}: {
-  plan: SeatingPlan;
-  guestId: string;
-  drag: GuestDrag;
-  across: number;
-}) {
-  const { t } = useSpeech();
-  const { at } = drag;
-  const wide = useSharedValue(0);
-  const party = pickedParty(plan, guestId);
-  const moves = useAnimatedStyle(() => {
-    const { x, y } = at.get();
-    const left = Math.max(0, Math.min(x + CHIP_RIGHT, across - wide.get() - EDGE));
-
-    return {
-      transform: [{ translateX: left }, { translateY: y - CHIP_UP }, { rotate: '-3deg' }],
-    };
-  });
-  if (party == null) return null;
-
-  return (
-    <Animated.View
-      style={[styles.carried, moves]}
-      onLayout={({ nativeEvent }) => wide.set(nativeEvent.layout.width)}
-      pointerEvents="none"
-      {...hidden}
-      testID="demo.seatingPad.carried"
-    >
-      <Avatar name={seatingName(t, party.lead)} />
-      <Words size={15} line={1.25} weight="semibold" maxFontSizeMultiplier={1.4}>
-        {partyTitle(t, party)}
-      </Words>
     </Animated.View>
   );
 }
 
-const EDGE = 12;
 const FOOT = 12;
+const RULE = 1;
 const ROWS_FIRST = 14;
-const LAID_OUT_MS = 120;
+const SEARCH_BESIDE = 260;
+const SEARCH_ALONE = 320;
 
 const styles = StyleSheet.create({
   panel: {
@@ -513,6 +335,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
+  grab: {
+    alignSelf: 'center',
+    width: 36,
+    height: 5,
+    marginTop: 9,
+    borderRadius: 3,
+    backgroundColor: tokens.colorControlBorder,
+  },
   head: {
     minHeight: 56,
     flexDirection: 'row',
@@ -521,75 +351,21 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 8,
   },
+  aside: { flexShrink: 1, marginRight: 8 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  tools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 16,
+    paddingBottom: 8,
+  },
   search: { paddingHorizontal: 16, paddingBottom: 8 },
   chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  chipsBeside: { gap: 8, paddingRight: 16 },
   more: { paddingHorizontal: 16, paddingBottom: 12 },
-  result: { paddingTop: 12, paddingBottom: 2, paddingHorizontal: 16 },
-  resultAlone: { paddingBottom: 12 },
+  moreAside: { flexShrink: 1, marginLeft: 8, paddingRight: 16 },
+  block: { flexDirection: 'row' },
+  column: { flex: 1, minWidth: 0 },
   nobody: { paddingVertical: 28, paddingHorizontal: 24, textAlign: 'center' },
-  everyone: { alignItems: 'center', gap: 8, paddingVertical: 20, paddingHorizontal: 24 },
-  disc: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  away: { height: 0, overflow: 'hidden', opacity: 0 },
-  line: { flexDirection: 'row' },
-  person: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-  },
-  names: { flex: 1, minWidth: 0, gap: 1 },
-  gripRoom: { width: 20 },
-  grip: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  gripLine: { width: 16, height: 2, borderRadius: 1, backgroundColor: tokens.colorInkTertiary },
-  found: { gap: 10, paddingTop: 10, paddingBottom: 14, paddingHorizontal: 16 },
-  foundWho: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  show: {
-    minHeight: 44,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginLeft: 48,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: LOOK.hair,
-    borderRadius: 22,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  carried: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    height: CHIP_TALL,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingLeft: 6,
-    paddingRight: 16,
-    borderWidth: 1.5,
-    borderColor: tokens.colorAccent,
-    borderRadius: 24,
-    backgroundColor: tokens.colorCard,
-    boxShadow: LOOK.layer,
-  },
 });

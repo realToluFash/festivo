@@ -130,7 +130,6 @@ const styles = StyleSheet.create({
   topAlone: { paddingRight: 16 },
   foot: {
     maxWidth: FOOT_WIDE,
-    alignSelf: 'flex-start',
     paddingVertical: 8,
     paddingLeft: 18,
     paddingRight: 10,

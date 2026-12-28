@@ -1,0 +1,335 @@
+import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
+import { type WaitingParty, partyTitle, pickedParty, seatingName } from '@soirely/domain';
+import { memo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+
+import { Glyph } from '../../components/Glyph.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { Avatar } from '../guestList/GuestListParts.tsx';
+import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { hidden } from './SeatingPadDrawing.tsx';
+import { INK2, MARKED, Rule, TickDisc, shared } from './SeatingRoomParts.tsx';
+import { type AccessCue, countsOf } from './seatingRoomRules.ts';
+import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { Needs } from './SeatingRoomTray.tsx';
+import { chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWords.ts';
+import { type GuestDrag, useGrip, useHeldRow } from './useGuestDrag.ts';
+
+const NAMES_AT = 64;
+const EDGE = 12;
+
+export function ResultHeading({ words, alone }: { words: string; alone: boolean }) {
+  return (
+    <>
+      <Words
+        size={13}
+        line={1.2}
+        weight="semibold"
+        ink={INK2}
+        figures
+        accessible
+        accessibilityRole="header"
+        style={[styles.result, alone && styles.resultAlone]}
+      >
+        {tied(words)}
+      </Words>
+      {alone && <Rule />}
+    </>
+  );
+}
+
+export function Everyone({ plan }: { plan: SeatingPlan }) {
+  const { t } = useSpeech();
+  const counts = countsOf(plan);
+  const line = [
+    story(t, 'seatsTaken', { count: counts.taken }),
+    story(t, 'seatsHeld', { count: counts.held }),
+    t('seating.summaryFree', { count: counts.free }),
+  ].join(' · ');
+  const side = useMarkSize(56);
+  const mark = useMarkSize(26);
+
+  return (
+    <View style={styles.everyone} testID="demo.seatingPad.everyone">
+      <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
+        <Glyph name="tick" size={mark} ink={tokens.colorAccent} weight={2.6} />
+      </View>
+      <Words size={17} weight="semibold" accessible style={shared.centred}>
+        {t('seating.everyoneSeated')}
+      </Words>
+      <Words size={14} line={1.4} ink={INK2} figures accessible style={shared.centred}>
+        {tied(line)}
+      </Words>
+    </View>
+  );
+}
+
+interface GuestRowProps {
+  party: WaitingParty;
+  picked: boolean;
+  cues: readonly AccessCue[];
+  /** A line over it, from the name on, where another guest stands above. */
+  ruled: boolean;
+  still: boolean;
+  away: boolean;
+  drag: GuestDrag;
+  onPick: (guestId: string | null) => void;
+}
+
+export const GuestRow = memo(function GuestRow({
+  party,
+  picked,
+  cues,
+  ruled,
+  still,
+  away,
+  drag,
+  onPick,
+}: GuestRowProps) {
+  const { t } = useSpeech();
+  const { lead } = party;
+  const title = partyTitle(t, party);
+  const reply =
+    lead.reply === 'coming'
+      ? null
+      : t(lead.reply === 'maybe' ? 'seating.notSureYet' : 'seating.noReply');
+  const line = [lead.groupName ?? t('seating.noGroup'), reply]
+    .filter((part) => part != null)
+    .join(' · ');
+  const held = useHeldRow(drag, lead.id, !still);
+  const gripped = useGrip(drag, lead.id, !still);
+
+  return (
+    // Kept a view of its own: made one while a finger carries the guest, it takes the row from under that finger.
+    <View collapsable={false} style={away && styles.away}>
+      {ruled && <Rule inset={NAMES_AT} />}
+      <View style={picked && MARKED}>
+        <GestureDetector gesture={held}>
+          <View collapsable={false} style={styles.line}>
+            <Pressable
+              onPress={() => onPick(picked ? null : lead.id)}
+              disabled={still}
+              style={({ pressed }) => [styles.person, pressed && shared.pressed]}
+              accessibilityRole={still ? undefined : 'button'}
+              accessibilityLabel={`${title}, ${line}`}
+              accessibilityState={still ? {} : { selected: picked }}
+              testID={`demo.seatingPad.guest.${lead.id}`}
+            >
+              <Avatar name={seatingName(t, lead)} />
+              <View style={styles.names}>
+                <Words size={17} line={1.3}>
+                  {tied(title)}
+                </Words>
+                <Words size={13} line={1.3} ink={INK2}>
+                  {tied(line)}
+                </Words>
+              </View>
+              {picked && <TickDisc />}
+              {!picked && !still && <View style={styles.gripRoom} />}
+            </Pressable>
+            {!picked && !still && (
+              <GestureDetector gesture={gripped}>
+                <View style={styles.grip} collapsable={false} {...hidden}>
+                  {[0, 1, 2].map((line) => (
+                    <View key={line} style={styles.gripLine} />
+                  ))}
+                </View>
+              </GestureDetector>
+            )}
+          </View>
+        </GestureDetector>
+        {cues.length > 0 && <Needs cues={cues} />}
+      </View>
+    </View>
+  );
+});
+
+export const FoundRow = memo(function FoundRow({
+  plan,
+  guest,
+  ends,
+  wide,
+  onShow,
+}: {
+  plan: SeatingPlan;
+  guest: SeatingGuest;
+  ends: boolean;
+  /** Room for the seat and its section on lines of their own, with the way to them at the end. */
+  wide: boolean;
+  onShow: (guestId: string) => void;
+}) {
+  const { t } = useSpeech();
+  const { seat } = guest;
+  const name = seatingName(t, guest);
+  if (seat == null) return null;
+  const place = chairPlace(t, plan, seat);
+  const section = sectionOf(t, plan, seat.id);
+
+  return (
+    <>
+      <View style={[styles.found, wide && styles.foundWide]}>
+        <View
+          style={[styles.foundWho, wide && styles.foundWhoWide]}
+          accessible
+          accessibilityLabel={foundSaid(t, plan, name, seat)}
+        >
+          <Avatar name={name} />
+          <View style={styles.names}>
+            <Words size={17} line={1.3}>
+              {name}
+            </Words>
+            <Words size={13} line={1.3} ink={INK2} figures>
+              {wide ? place : `${place} · ${section}`}
+            </Words>
+            {wide && (
+              <Words size={13} line={1.3} ink={INK2}>
+                {section}
+              </Words>
+            )}
+          </View>
+        </View>
+        <Pressable
+          onPress={() => onShow(guest.id)}
+          style={({ pressed }) => [styles.show, wide && styles.showWide, pressed && shared.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
+          testID={`demo.seatingPad.show.${guest.id}`}
+        >
+          <KitMark name="pin" size={18} ink={tokens.colorAccent} weight={2.2} />
+          <PillWords size={14} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+            {story(t, 'showSeat')}
+          </PillWords>
+        </Pressable>
+      </View>
+      <Rule inset={ends ? 0 : NAMES_AT} />
+    </>
+  );
+});
+
+const CHIP_TALL = 48;
+const [CHIP_RIGHT, CHIP_UP] = [14, 56];
+
+/** Over the finger that carries it, clear of the chair under that finger. */
+export function CarriedGuest({
+  plan,
+  guestId,
+  drag,
+  across,
+}: {
+  plan: SeatingPlan;
+  guestId: string;
+  drag: GuestDrag;
+  across: number;
+}) {
+  const { t } = useSpeech();
+  const { at } = drag;
+  const wide = useSharedValue(0);
+  const party = pickedParty(plan, guestId);
+  const moves = useAnimatedStyle(() => {
+    const { x, y } = at.get();
+    const left = Math.max(0, Math.min(x + CHIP_RIGHT, across - wide.get() - EDGE));
+
+    return {
+      transform: [{ translateX: left }, { translateY: y - CHIP_UP }, { rotate: '-3deg' }],
+    };
+  });
+  if (party == null) return null;
+
+  return (
+    <Animated.View
+      style={[styles.carried, moves]}
+      onLayout={({ nativeEvent }) => wide.set(nativeEvent.layout.width)}
+      pointerEvents="none"
+      {...hidden}
+      testID="demo.seatingPad.carried"
+    >
+      <Avatar name={seatingName(t, party.lead)} />
+      <Words size={15} line={1.25} weight="semibold" maxFontSizeMultiplier={1.4}>
+        {partyTitle(t, party)}
+      </Words>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  result: { paddingTop: 12, paddingBottom: 2, paddingHorizontal: 16 },
+  resultAlone: { paddingBottom: 12 },
+  everyone: { alignItems: 'center', gap: 8, paddingVertical: 20, paddingHorizontal: 24 },
+  disc: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  away: { height: 0, overflow: 'hidden', opacity: 0 },
+  line: { flexDirection: 'row' },
+  person: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+  },
+  names: { flex: 1, minWidth: 0, gap: 1 },
+  gripRoom: { width: 20 },
+  grip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  gripLine: { width: 16, height: 2, borderRadius: 1, backgroundColor: tokens.colorInkTertiary },
+  found: { gap: 10, paddingTop: 10, paddingBottom: 14, paddingHorizontal: 16 },
+  foundWide: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingRight: 12,
+  },
+  foundWho: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  foundWhoWide: { flex: 1, minWidth: 0 },
+  show: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 48,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: LOOK.hair,
+    borderRadius: 22,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  showWide: { alignSelf: 'center', marginLeft: 0 },
+  carried: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    height: CHIP_TALL,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 16,
+    borderWidth: 1.5,
+    borderColor: tokens.colorAccent,
+    borderRadius: 24,
+    backgroundColor: tokens.colorCard,
+    boxShadow: LOOK.layer,
+  },
+});

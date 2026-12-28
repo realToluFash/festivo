@@ -36,7 +36,8 @@ import {
 } from './SeatingPadEmpty.tsx';
 import { chairAt, itemBox } from './seatingPadFrame.ts';
 import { SeatingPadFrame } from './SeatingPadFrame.tsx';
-import { CarriedGuest, SeatingPadGuests } from './SeatingPadGuests.tsx';
+import { CarriedGuest } from './SeatingPadGuestRows.tsx';
+import { SeatingPadGuests } from './SeatingPadGuests.tsx';
 import { ItemPopover } from './SeatingPadItem.tsx';
 import { SeatingPadList, type Shares } from './SeatingPadList.tsx';
 import { AddMenu, FilterMenu, KeyCard } from './SeatingPadMenus.tsx';
@@ -83,6 +84,10 @@ const LIST_POPOVER = 296;
 const OVER_ZOOM = 80;
 const [UNDER_LIST, OVER_BAR] = [40, 104];
 const OVER_TRAY = 12;
+/** Upright, a line over the room ends before the count beside it. */
+const BESIDE_COUNT = 208;
+const LINE_ENDS = 8;
+const BESIDE_ZOOM = { gap: 12, widest: 470 } as const;
 /** At the whole room, the last chair of a table under the bar's middle would be behind it. */
 const ASIDE = 56;
 
@@ -244,10 +249,13 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const counts = useMemo(() => countsOf(plan), [plan]);
   const [moving, setMoving] = useState(false);
   const [countWide, setCountWide] = useState(0);
+  const [zoomWide, setZoomWide] = useState(0);
   const saving = busy(pad);
   const keys = useKeysAtFoot();
   const bounds = boundsOf(size, panel, keys);
-  const raised = guests && !upright && keys > 0;
+  /** The guests' own search is the only field open: every other one is in a popover or a form over them. */
+  const typing = guests && open == null && settings == null ? keys : 0;
+  const raised = !upright && typing > 0;
   const openers = useOpeners();
   const { add, filter, key, count, settings: roomChip } = openers;
   const { boxes, hold } = useBoxes();
@@ -263,7 +271,8 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const whole = sight.kind === 'fit';
 
   const overPanel = ({ x, y }: Point) =>
-    guests && (upright ? y > size.h - TRAY : x > size.w - panel && (raised || y > UNDER_BAR));
+    guests &&
+    (upright ? y > size.h - TRAY - typing : x > size.w - panel && (raised || y > UNDER_BAR));
   const { drag, carried, measure } = useGuestDrag({
     starts: start.carried,
     hitAt: (x, y) => (overPanel({ x, y }) ? null : hitAt(plan, items, view, { x, y })),
@@ -273,10 +282,8 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   useStartsOver(start, plan, view, drag.at);
   useFocusBack(pad, openers, boxes);
 
-  const bar = useMemo(
-    () => padBarOf(speech, pad, { room: area.across - 2 * PANEL_EDGE, scale }),
-    [speech, pad, area.across, scale],
-  );
+  const room = upright ? size.w - EDGE - BESIDE_COUNT - LINE_ENDS : area.across - 2 * PANEL_EDGE;
+  const bar = useMemo(() => padBarOf(speech, pad, { room, scale }), [speech, pad, room, scale]);
   const aside =
     !upright && !guests && (said?.kind === 'undone' || said?.kind === 'undoRefused') ? ASIDE : 0;
   const onPress = (press: PadPress) => {
@@ -345,7 +352,9 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           act={act}
         />
       )}
-      {empty && placing == null && <EmptyRoom adds={may.manageSeating} right={panel} />}
+      {empty && placing == null && (
+        <EmptyRoom adds={may.manageSeating} right={panel} bottom={upright && guests ? TRAY : 0} />
+      )}
       {seen !== 'room' && (
         <View style={[styles.fade, underBars(looks.top - 4)]} pointerEvents="none" />
       )}
@@ -383,6 +392,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
             onStep={(up) => act({ pad: 'sight', sight: stepped(view, up, area) })}
             onFit={() => act({ pad: 'sight', sight: WHOLE })}
             onKey={() => act({ pad: 'toggle', what: 'key' })}
+            onWide={setZoomWide}
             bottom={zoomAt}
             keyRef={key}
           />
@@ -421,8 +431,14 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           act={act}
           drag={drag}
           carriedId={carried?.guestId ?? null}
+          upright={upright}
+          keys={upright ? typing : Math.max(0, typing - PANEL_EDGE)}
           opensAtEnd={start.start.opensAt === 'end'}
-          style={upright ? styles.tray : [styles.panel, raised && styles.raised]}
+          style={
+            upright
+              ? [styles.tray, { height: TRAY + typing }]
+              : [styles.panel, raised && styles.raised]
+          }
         />
       )}
       {bar != null && (
@@ -434,14 +450,29 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           style={
             bar.at === 'top'
               ? upright
-                ? { left: 16, right: 208, top: 84, alignItems: 'flex-start' }
+                ? { left: EDGE, right: BESIDE_COUNT, top: 84, alignItems: 'flex-start' }
                 : {
                     left: 2 * aside,
                     right: panel === 0 ? 0 : panel + PANEL_EDGE,
                     top: panel === 0 ? 92 : 90,
                     alignItems: 'center',
                   }
-              : { left: 16, right: 16 + panel, bottom: seen === 'room' ? overZoom : FOOT }
+              : overTray > 0
+                ? {
+                    left: Math.max(
+                      EDGE + zoomWide + BESIDE_ZOOM.gap,
+                      size.w - EDGE - BESIDE_ZOOM.widest,
+                    ),
+                    right: EDGE,
+                    bottom: overTray + typing,
+                    alignItems: 'flex-end',
+                  }
+                : {
+                    left: EDGE,
+                    right: EDGE + panel,
+                    bottom: seen === 'room' ? overZoom : FOOT,
+                    alignItems: 'flex-start',
+                  }
           }
           onPress={onPress}
           onGone={() => act({ act: 'heard' })}
@@ -574,7 +605,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: TRAY,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
