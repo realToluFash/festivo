@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
 
 import { useFrameWord } from '../events/EventFrame.tsx';
 import type { AreaKey } from '../events/EventsSample.ts';
-import type { Told } from '../overviewStages/overviewStagesSample.ts';
+import { TOLD, type Told } from '../overviewStages/overviewStagesSample.ts';
 import type { Floor } from './seatingRoomFlow.ts';
 import type { Desk } from './seatingRoomRules.ts';
 
@@ -15,6 +15,11 @@ export interface InEvent {
 
 /** Null for a state of the boards, whose plan belongs to no event. */
 export const SeatingInEvent = createContext<InEvent | null>(null);
+
+/** What the Overview tells of the plan's event: the wedding's, for a state of the boards. */
+export function useTold(): Told {
+  return useContext(SeatingInEvent)?.told ?? TOLD.planning;
+}
 
 export function useToArea(onElse: (what: string) => void): (next: AreaKey) => void {
   const ways = useContext(SeatingInEvent)?.ways;

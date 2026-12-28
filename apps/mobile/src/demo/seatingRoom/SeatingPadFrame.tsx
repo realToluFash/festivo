@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useContext, useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,13 +9,14 @@ import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { PageBar } from './SeatingRoomFrame.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { SeatingInEvent, useToArea } from './seatingInEvent.ts';
+import { useToArea, useTold } from './seatingInEvent.ts';
 
 interface FrameProps {
   onElse: (what: string) => void;
@@ -37,7 +38,8 @@ function Framed({ onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const across = useShellLayout() === 'landscape';
   const word = useFrameWord();
-  const told = useContext(SeatingInEvent)?.told ?? TOLD.planning;
+  const told = useTold();
+  const { language } = useSpeech();
   const event = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told]);
   const toArea = useToArea(onElse);
@@ -69,6 +71,12 @@ function Framed({ onElse, children }: FrameProps) {
       <View style={styles.page}>
         <View style={[styles.top, across && styles.topAcross]}>
           <PageBar goesBack={!across} onElse={onElse} />
+          <EventNamed
+            event={told.event}
+            language={language}
+            style={[styles.named, across && styles.gone]}
+            testID="demo.seatingPad.event"
+          />
         </View>
         <View style={across && styles.gone}>
           <AreaStrip
@@ -90,5 +98,6 @@ const styles = StyleSheet.create({
   status: { backgroundColor: BOARD.colorPage },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   top: { paddingHorizontal: tokens.space5xl },
+  named: { paddingBottom: tokens.spaceXs },
   topAcross: { paddingTop: tokens.spaceSm },
 });

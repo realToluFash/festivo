@@ -29,6 +29,7 @@ import { StartSheet } from './SeatingRoomStart.tsx';
 import { SeatingOfEvent } from './SeatingOfEvent.tsx';
 import { type StateKey, looksOnly, phoneHas, stateKeyOf } from './seatingRoomStates.ts';
 import { type Language, sizesIn } from './seatingRoomWords.ts';
+import { useEventHeld } from './useEventHeld.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
 
 const TITLE = 28;
@@ -99,6 +100,7 @@ function PhonePage({ state }: { state: StateKey }) {
   const overSheet = covered && (said != null || failed != null);
   const stays = bar?.stays === true;
   const overPage = !overSheet && (stays || !covered);
+  const { held, onRoom, onTall } = useEventHeld(overPage && stays);
   const footed = Math.max(insets.bottom, tokens.spaceXl);
   const barAt = (bottom: number) => {
     if (bar == null) return null;
@@ -129,7 +131,12 @@ function PhonePage({ state }: { state: StateKey }) {
   return (
     <View style={styles.fill}>
       <View style={styles.fill} {...hiddenBehind(covered || short != null)}>
-        <SeatingRoomFrame offline={!floor.online && floor.reading === 'ready'} onElse={onElse}>
+        <SeatingRoomFrame
+          offline={!floor.online && floor.reading === 'ready'}
+          named={held}
+          onNamed={onTall}
+          onElse={onElse}
+        >
           <SeatingRoomPhone
             start={start}
             floor={floor}
@@ -137,6 +144,9 @@ function PhonePage({ state }: { state: StateKey }) {
             sizes={sizes}
             stays={overPage && stays}
             passes={overPage && bar != null && !stays ? barTall : null}
+            named={held}
+            onNamed={onTall}
+            onRoom={onRoom}
             titleRef={titleRef}
             onOpened={onOpened}
             onElse={onElse}

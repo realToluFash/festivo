@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useContext, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -23,10 +23,11 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { SeatingInEvent, useToArea } from './seatingInEvent.ts';
+import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
 import { lastSeen } from './seatingRoomWords.ts';
 
 const PAGE_ACTIONS = 'Page actions';
@@ -38,6 +39,9 @@ export function useOverTabs(): number {
 
 interface FrameProps {
   offline: boolean;
+  /** The event stands under the bar, over a list that has gone past its title. */
+  named: boolean;
+  onNamed: (event: LayoutChangeEvent) => void;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -123,11 +127,13 @@ export function PageBar({
   );
 }
 
-function Framed({ offline, onElse, children }: FrameProps) {
+function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const reader = useContext(SeatingInEvent)?.told.reader;
   const toArea = useToArea(onElse);
+  const { event } = useTold();
+  const { language } = useSpeech();
 
   return (
     <View style={styles.page}>
@@ -135,6 +141,15 @@ function Framed({ offline, onElse, children }: FrameProps) {
         <PageBar onElse={onElse} />
       </View>
       {offline && <OfflineBand />}
+      {named && (
+        <EventNamed
+          event={event}
+          language={language}
+          style={styles.named}
+          onLayout={onNamed}
+          testID="demo.seatingRoom.event"
+        />
+      )}
       <View style={styles.grow}>{children}</View>
       <EventBar
         bottom={tabBarFoot(insets.bottom)}
@@ -199,6 +214,7 @@ function OfflineBand() {
 
 const styles = StyleSheet.create({
   gone: { display: 'none' },
+  named: { paddingHorizontal: tokens.spaceXxl },
   grow: { flex: 1, minHeight: 0 },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
