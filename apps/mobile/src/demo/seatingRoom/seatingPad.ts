@@ -187,7 +187,6 @@ function intendedChair({ plan, sending, failed, short, chair }: Floor): SeatingC
     : { kind: item.kind, id: placement.placeId, seat: placement.chair };
 }
 
-/** The intended chair keeps its ring whatever else is looked at. */
 export function ringedChairs({ floor }: Pad): readonly SeatingChair[] {
   const chair = intendedChair(floor);
   if (chair == null) return floor.marks;
@@ -326,7 +325,6 @@ function tapChair(pad: Pad, chair: SeatingChair): Pad {
   };
 }
 
-/** Let go over a table, a guest takes its first free chairs; over a chair they can press, that one. Over anything else they stay picked. */
 function drop(pad: Pad, guestId: string, on: Hit): Pad {
   if (!canChange(pad)) return pad;
   const from = pad.floor.chair == null ? pad : onFloor(pad, { act: 'cancel' });
