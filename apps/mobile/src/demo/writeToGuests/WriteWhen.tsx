@@ -1,5 +1,5 @@
 import { resolvedInstant } from '@soirely/domain';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,10 +7,10 @@ import { type Picking, PickerLayer, pick, rememberOpener } from '../../component
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { LayerBody, Over } from './WriteLayer.tsx';
+import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { ErrorLine, HelpLine, SheetBar, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import type { Act, Flow } from './writeFlow.ts';
@@ -37,7 +37,10 @@ export function WhenSheet({
   const title = useArrival(false);
   const [when, setWhen] = useState(() => wallIn(opensAt, event.zone));
   const [wrong, setWrong] = useState(false);
+  /** The time a press asked for: a refusal names it, whatever is picked after. */
+  const [asked, setAsked] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
+  const body = useRef<BodyHandle>(null);
   const dateBox = useRef<ViewInstance>(null);
   const timeBox = useRef<ViewInstance>(null);
   const instant = resolvedInstant(when.date, when.time, event.zone);
@@ -52,6 +55,7 @@ export function WhenSheet({
       setWrong(true);
       return;
     }
+    setAsked(at);
     act({ do: 'schedule', goesAt: at });
   };
   const choose = (mode: 'date' | 'time') => {
@@ -74,6 +78,13 @@ export function WhenSheet({
     time: at == null ? '' : laterTime(speech, at),
   };
 
+  useEffect(() => {
+    if (!flow.refused) return undefined;
+    const wait = setTimeout(() => body.current?.toEnd(), 80);
+
+    return () => clearTimeout(wait);
+  }, [flow.refused]);
+
   return (
     <>
       <Over
@@ -93,7 +104,7 @@ export function WhenSheet({
         }
         testID="demo.write.when"
       >
-        <LayerBody hugs foot={phone ? bottom + 24 : 24} testID="demo.write.when.body">
+        <LayerBody handle={body} hugs foot={phone ? bottom + 24 : 24} testID="demo.write.when.body">
           <View style={styles.side}>
             <View style={styles.segments} accessibilityRole="radiogroup">
               {(['segNow', 'segLater'] as const).map((segment) => {
@@ -167,6 +178,18 @@ export function WhenSheet({
               onPress={schedule}
               testID="demo.write.when.schedule"
             />
+            {flow.refused && asked != null && (
+              <View style={styles.refused}>
+                <Notice
+                  kind="fail"
+                  words={t('eventMessages.scheduleOffline', {
+                    date: laterDate(speech, asked),
+                    time: laterTime(speech, asked),
+                  })}
+                  testID="demo.write.when.refused"
+                />
+              </View>
+            )}
           </View>
         </LayerBody>
       </Over>
@@ -254,5 +277,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   boxWrong: { borderColor: tokens.colorBroken },
+  refused: { marginTop: 12 },
   rules: { gap: 12, marginTop: 11, marginBottom: 16, paddingHorizontal: 4 },
 });

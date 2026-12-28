@@ -91,7 +91,7 @@ export function Heading({
           <Tile glyph={glyph} colour={BOARD.colorGuests} />
         </View>
         <TitleCap.Provider value={cap}>
-          <PillWords
+          <FittedWords
             size={17}
             weight="bold"
             tracking={-0.01}
@@ -100,7 +100,7 @@ export function Heading({
             style={styles.shrink}
           >
             {title}
-          </PillWords>
+          </FittedWords>
         </TitleCap.Provider>
       </View>
       {end}

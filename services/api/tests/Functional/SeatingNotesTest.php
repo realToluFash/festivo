@@ -114,11 +114,13 @@ final class SeatingNotesTest extends ApiTestCase
         $bola = $this->guest('Bola Ade', [], 'notComing');
 
         $body = $this->as($this->owner, 'GET', $this->plan() . '/notes');
-        $guests = Type\vec(Type\shape(['id' => Type\string(), 'fullName' => Type\string()]))->coerce($body['guests']);
+        $guests = Type\vec(Type\shape(['id' => Type\string(), 'fullName' => Type\string()], true))->coerce($body['guests']);
 
         self::assertEqualsCanonicalizing(['Ada Obi', 'Tunde Obi', 'Bola Ade'], Vec\map($guests, static fn (array $guest): string => $guest['fullName']));
         self::assertContains($ada, Vec\map($guests, static fn (array $guest): string => $guest['id']));
         self::assertContains($bola, Vec\map($guests, static fn (array $guest): string => $guest['id']));
+        $leads = Type\vec(Type\shape(['fullName' => Type\string(), 'leadId' => Type\nullable(Type\string())], true))->coerce($body['guests']);
+        self::assertEqualsCanonicalizing([['Ada Obi', null], ['Tunde Obi', $ada], ['Bola Ade', null]], Vec\map($leads, static fn (array $guest): array => [$guest['fullName'], $guest['leadId']]));
     }
 
     #[Test]

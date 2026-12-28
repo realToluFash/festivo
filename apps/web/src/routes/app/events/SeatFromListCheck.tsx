@@ -1,38 +1,46 @@
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 
-import { Glyph } from '../components/Glyph.tsx';
+import { Glyph } from '../../../components/Glyph.tsx';
 import {
-  BEFORE,
-  type Check,
-  type Choices,
+  LIST_BEFORE as BEFORE,
+  type ListCheck as Check,
+  type ListChoices as Choices,
   type HeaderIssue,
   type HeadingIssue,
-  type Issue,
-  type LeftOut,
+  type ListIssue as Issue,
+  type ListLeftOut as LeftOut,
   type ListPerson,
   type ListWorld,
   type NameIssue,
-  OUT,
+  LIST_OUT as OUT,
   type OverIssue,
   type TwiceIssue,
   askHeaderAgain,
-  offTable,
-  peopleOff,
+  takenOffTable as offTable,
+  peopleOffTable as peopleOff,
   peopleUnder,
-  plain,
-  putBack,
-  undoTable,
-  without,
-} from './seatList.ts';
-import { brokenByList, seatedFromList } from './seatListPlan.ts';
-import type { ListWords } from './seatListWords.ts';
-import type { Ui } from './seatingSeed.ts';
-import { Select } from './Stations.tsx';
+  listNameKey as plain,
+  putBackAt as putBack,
+  undoTableChoices as undoTable,
+  withoutKeys as without,
+} from '@soirely/domain';
+import { type TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+
+import { listed, listedApart } from './seatFromListWords.ts';
+import { StationSelect } from './StationSelect.tsx';
+
+/** What Good to know and the foot say beside the check: the notes and needs the save would break, in Seating's words, whose Auto-seat proposal is open, and whether guests see their tables. */
+export interface ListNotes {
+  broken: readonly string[];
+  proposalBy: string | null;
+  shared: boolean;
+}
 
 export type SettleChoice = (next: Choices, focus: string | null, words?: string) => void;
 
 interface Checking {
-  L: ListWords;
+  t: TFunction;
   world: ListWorld;
   header: string | null;
   check: Check;
@@ -44,40 +52,36 @@ const MOST_HITS = 6;
 const NONE_CHOSEN = '';
 
 const placeName = ({ world }: Checking, id: string): string => world.places[id] ?? '';
-const quoted = (words: string): string => `“${words}”`;
+const quoted = ({ t }: Checking, words: string): string => t('seatFromList.quoted', { words });
+const about = ({ t }: Checking, act: string, what: string): string =>
+  t('seatFromList.about', { act, what });
 const personOf = ({ check }: Checking, pid: string): string => check.people.get(pid)?.name ?? '';
 
 const givenTo = ({ check }: Checking, pid: string): string | null => check.given.get(pid) ?? null;
 
 function aboutPerson(on: Checking, person: ListPerson): string {
-  const { L, world } = on;
-  const W = L.words;
+  const { t, world } = on;
   const companions = world.people.filter((one) => one.host === person.id);
   const [first] = companions;
   const party =
     person.host != null
-      ? L.say(W.companionOf, { name: personOf(on, person.host) })
+      ? t('seatFromList.companionOf', { name: personOf(on, person.host) })
       : first == null
-        ? W.alone
+        ? t('seatFromList.alone')
         : companions.length === 1
-          ? L.say(W.withOne, { name: first.name })
-          : L.many('withMore', companions.length - 1, { name: first.name });
-  const reply = {
-    coming: W.coming,
-    notSure: W.notSure,
-    noReply: W.noReply,
-    notComing: W.notComing,
-    held: W.heldReply,
-  }[person.reply];
+          ? t('seatFromList.withOne', { name: first.name })
+          : t('seatFromList.withMore', { count: companions.length - 1, name: first.name });
+  const reply = t(`guestList.reply.${person.reply === 'notSure' ? 'maybe' : person.reply}`);
   const seat =
-    person.seat == null ? W.noSeat : L.say(W.atNow, { table: placeName(on, person.seat) });
+    person.seat == null
+      ? t('seatFromList.noSeat')
+      : t('seatFromList.atNow', { table: placeName(on, person.seat) });
 
   return [party, reply, seat].join(' · ');
 }
 
 /** A table's chairs as they will be after the save, counting `mine` as not yet placed. */
-function seatsOf({ L, check }: Checking, id: string, mine?: (pid: string) => boolean): string {
-  const W = L.words;
+function seatsOf({ t, check }: Checking, id: string, mine?: (pid: string) => boolean): string {
   const table = check.tables.get(id);
   const room = check.room.get(id);
 
@@ -88,19 +92,19 @@ function seatsOf({ L, check }: Checking, id: string, mine?: (pid: string) => boo
       : [...check.places].filter(([pid, place]) => place.to === id && mine(pid)).length;
 
   return [
-    L.say(W.tableSeats, {
-      chairs: table.chairs,
+    t('seatFromList.chairs', {
+      count: table.chairs,
       free: Math.max(0, room.cap - room.need + back),
     }),
-    ...(room.held > 0 ? [L.say(W.held, { n: room.held })] : []),
-    ...(table.unusable > 0 ? [L.say(W.unusable, { n: table.unusable })] : []),
+    ...(room.held > 0 ? [t('seatFromList.held', { count: room.held })] : []),
+    ...(table.unusable > 0 ? [t('seatFromList.unusable', { count: table.unusable })] : []),
   ].join(' · ');
 }
 
 function tableOptions(on: Checking, mine?: (pid: string) => boolean) {
   return on.world.tables.map((table) => ({
     value: table.id,
-    label: on.L.say(on.L.words.tableOption, {
+    label: on.t('seatFromList.tableOption', {
       table: table.name,
       seats: seatsOf(on, table.id, mine),
     }),
@@ -108,25 +112,29 @@ function tableOptions(on: Checking, mine?: (pid: string) => boolean) {
 }
 
 export function CheckList({
-  ui,
-  typed,
+  notes,
+  typed = null,
   changes,
+  refused = null,
   failed,
   busy,
   onBack,
   onSeat,
-  ...on
-}: Checking & {
-  ui: Ui;
-  typed: { line: string; words: string } | null;
-  changes: readonly string[];
+  ...given
+}: Omit<Checking, 't'> & {
+  notes: ListNotes;
+  typed?: { line: string; words: string } | null;
+  /** What a refused save named; null when none was refused. */
+  changes: readonly string[] | null;
+  refused?: { title: string; line: string } | null;
   failed: boolean;
   busy: boolean;
   onBack: () => void;
   onSeat: () => void;
 }) {
-  const { L, check } = on;
-  const W = L.words;
+  const { t } = useTranslation();
+  const on: Checking = { ...given, t };
+  const { check } = on;
   const nextAt = useRef(-1);
   const n = check.changed.length;
   const blocked = check.open > 0;
@@ -142,12 +150,14 @@ export function CheckList({
     <section className="gi-step-body">
       <header className="gi-head">
         <h1 id="sl-title" className="gs-title" tabIndex={-1}>
-          {blocked ? L.many('look', check.open) : W.checkTitle}
+          {blocked ? t('seatFromList.look', { count: check.open }) : t('seatFromList.checkTitle')}
         </h1>
-        <p className="desk-line">{blocked ? W.lookSub : W.checkSub}</p>
+        <p className="desk-line">
+          {blocked ? t('seatFromList.lookSub') : t('seatFromList.checkSub')}
+        </p>
       </header>
-      {changes.length > 0 && (
-        <Refused title={W.changedT} line={W.changedP}>
+      {changes != null && (
+        <Refused title={t('seatFromList.changedTitle')} line={t('seatFromList.changedLine')}>
           <ul className="rp-what">
             {changes.map((change) => (
               <li key={change}>{change}</li>
@@ -159,7 +169,7 @@ export function CheckList({
         {check.issues.length > 0 && (
           <section className="sl-sec" aria-labelledby="sl-look">
             <h2 id="sl-look">
-              {W.secLook} <Count n={check.open} />
+              {t('seatFromList.secLook')} <Count n={check.open} />
             </h2>
             <ol className="gi-rows">
               {check.issues.map((issue) => (
@@ -170,34 +180,37 @@ export function CheckList({
             </ol>
           </section>
         )}
-        <GoodToKnow on={on} ui={ui} />
+        <GoodToKnow on={on} notes={notes} />
         <Tables on={on} />
         <Left on={on} />
       </div>
       <div className="rp-dock">
-        {ui.share.shared != null && (
+        {notes.shared && (
           <p className="sl-tell">
             <Glyph name="users" size={17} weight={2.2} />
-            {W.shared}
+            {t('seatFromList.shared')}
           </p>
         )}
-        {failed && <Refused title={W.failedT} line={W.failedP} />}
+        {refused != null && <Refused title={refused.title} line={refused.line} />}
+        {failed && (
+          <Refused title={t('seatFromList.failedTitle')} line={t('seatFromList.failedLine')} />
+        )}
         <div className="sl-foot">
           <div className="sl-waits">
             {blocked && (
               <>
                 <p id="sl-waits" className="sl-tell is-warn">
                   <Glyph name="warn" size={16} weight={2.2} />
-                  {L.many('left', check.open)}
+                  {t('seatFromList.left', { count: check.open })}
                 </p>
                 <button type="button" className="desk-text" onClick={goToNext}>
-                  {W.next}
+                  {t('seatFromList.next')}
                 </button>
               </>
             )}
             {!blocked && n === 0 && (
               <p id="sl-waits" className="sl-tell">
-                {W.nobody}
+                {t('seatFromList.nobody')}
               </p>
             )}
           </div>
@@ -208,7 +221,7 @@ export function CheckList({
               disabled={busy}
               onClick={onBack}
             >
-              {W.back}
+              {t('seatFromList.back')}
             </button>
             <button
               id="sl-seat"
@@ -220,12 +233,12 @@ export function CheckList({
               onClick={onSeat}
             >
               {busy
-                ? L.many('seatingNow', n)
+                ? t('seatFromList.seating', { count: n })
                 : failed
-                  ? W.again
+                  ? t('seatFromList.again')
                   : n === 0
-                    ? W.seatNobody
-                    : L.many('seat', n)}
+                    ? t('seatFromList.seatNobody')
+                    : t('seatFromList.seat', { count: n })}
             </button>
           </div>
         </div>
@@ -245,7 +258,7 @@ function Refused({ title, line, children }: { title: string; line: string; child
       <div className="rp-told">
         <p className="gi-refused-title">{title}</p>
         {children}
-        <p>{line}</p>
+        {line !== '' && <p>{line}</p>}
       </div>
     </div>
   );
@@ -266,13 +279,13 @@ function Frame({
   under?: string | undefined;
   children: ReactNode;
 }) {
-  const W = on.L.words;
+  const { t } = on;
   const where =
     issue.no === 0
       ? null
       : under == null
-        ? on.L.say(W.line, { n: issue.no })
-        : on.L.say(W.lineUnder, { n: issue.no, table: under });
+        ? t('seatFromList.line', { n: issue.no })
+        : t('seatFromList.lineUnder', { n: issue.no, table: under });
 
   return (
     <>
@@ -283,7 +296,7 @@ function Frame({
         {where != null && <span className="sl-where">{where}</span>}
         <span className={issue.open ? 'sl-tag is-open' : 'sl-tag'}>
           <Glyph name={issue.open ? 'warn' : 'tick'} size={15} weight={2.2} />
-          {issue.open ? W.open : W.settled}
+          {issue.open ? t('seatFromList.open') : t('seatFromList.settled')}
         </span>
       </div>
       <p className="sl-why">{why}</p>
@@ -305,7 +318,7 @@ function Settled({
   words: string;
   onUndo: () => void;
 }) {
-  const { undo } = on.L.words;
+  const undo = on.t('seatFromList.undo');
 
   return (
     <div className="gi-done">
@@ -315,7 +328,7 @@ function Settled({
         id={`sl-${issue.id}-undo`}
         type="button"
         className="desk-text"
-        aria-label={`${undo}: ${title}`}
+        aria-label={about(on, undo, title)}
         onClick={onUndo}
       >
         {undo}
@@ -325,22 +338,21 @@ function Settled({
 }
 
 function Fix({
-  id,
+  on,
   words,
-  about,
+  what,
   onPress,
 }: {
-  id?: string;
+  on: Checking;
   words: string;
-  about: string;
+  what: string;
   onPress: () => void;
 }) {
   return (
     <button
-      id={id}
       type="button"
       className="gs-pill is-secondary gi-pill"
-      aria-label={`${words}: ${about}`}
+      aria-label={about(on, words, what)}
       onClick={onPress}
     >
       {words}
@@ -408,34 +420,43 @@ function Card({
 }
 
 function HeaderCard({ on, issue }: { on: Checking; issue: HeaderIssue }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
-  const title = quoted(on.header ?? '');
+  const { t, check, choices, onSettle } = on;
+  const title = quoted(on, on.header ?? '');
 
   return (
-    <Frame on={on} issue={issue} title={title} why={W.headerT}>
+    <Frame on={on} issue={issue} title={title} why={t('seatFromList.headerTitle')}>
       {choices.header != null ? (
         <Settled
           on={on}
           issue={issue}
           title={title}
-          words={choices.header === OUT ? W.outHeader : W.headerPerson}
+          words={
+            choices.header === OUT ? t('seatFromList.outHeader') : t('seatFromList.headerPerson')
+          }
           onUndo={() => onSettle(askHeaderAgain(choices, issue.line, check), 'sl-header')}
         />
       ) : (
         <>
-          <p className="sl-help">{W.headerP}</p>
+          <p className="sl-help">{t('seatFromList.headerLine')}</p>
           <div className="gi-fixes">
             <Fix
-              words={W.headerOut}
-              about={title}
-              onPress={() => onSettle({ ...choices, header: OUT }, 'sl-header-undo', W.outHeader)}
+              on={on}
+              words={t('seatFromList.headerOut')}
+              what={title}
+              onPress={() =>
+                onSettle({ ...choices, header: OUT }, 'sl-header-undo', t('seatFromList.outHeader'))
+              }
             />
             <Fix
-              words={W.headerPerson}
-              about={title}
+              on={on}
+              words={t('seatFromList.headerPerson')}
+              what={title}
               onPress={() =>
-                onSettle({ ...choices, header: 'person' }, 'sl-header-undo', `${W.headerPerson}.`)
+                onSettle(
+                  { ...choices, header: 'person' },
+                  'sl-header-undo',
+                  t('seatFromList.headerPersonSaid'),
+                )
               }
             />
           </div>
@@ -446,10 +467,9 @@ function HeaderCard({ on, issue }: { on: Checking; issue: HeaderIssue }) {
 }
 
 function NameCard({ on, issue, typed }: { on: Checking; issue: NameIssue; typed: string | null }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
+  const { t, check, choices, onSettle } = on;
   const { line, key, pid } = issue.name;
-  const title = quoted(line.written);
+  const title = quoted(on, line.written);
   const under = check.heads.get(key);
   const pick = (person: string, focus: string | null, words?: string) =>
     onSettle({ ...choices, person: { ...choices.person, [line.id]: person } }, focus, words);
@@ -461,29 +481,37 @@ function NameCard({ on, issue, typed }: { on: Checking; issue: NameIssue; typed:
       on={on}
       issue={issue}
       title={title}
-      why={issue.kind === 'nobody' ? W.nobodyT : L.say(W.sharedT, { count: line.people.length })}
-      under={under == null || key === BEFORE ? undefined : quoted(under.written)}
+      why={
+        issue.kind === 'nobody'
+          ? t('seatFromList.nobodyTitle')
+          : t('seatFromList.sharedTitle', { count: line.people.length })
+      }
+      under={under == null || key === BEFORE ? undefined : under.written}
     >
       {choices.person[line.id] === OUT ? (
         <Settled
           on={on}
           issue={issue}
           title={title}
-          words={W.outLine}
+          words={t('seatFromList.outLine')}
           onUndo={() => drop(`sl-${issue.id}`)}
         />
       ) : (
         <>
           {issue.kind === 'nobody' ? (
             <>
-              <p className="sl-help">{W.nobodyP}</p>
+              <p className="sl-help">{t('seatFromList.nobodyLine')}</p>
               <WhoIsIt
                 on={on}
                 id={`sl-${issue.id}-who`}
                 pid={pid}
                 typed={typed}
                 onPick={(person) =>
-                  pick(person.id, null, `${person.name}. ${aboutPerson(on, person)}.`)
+                  pick(
+                    person.id,
+                    null,
+                    t('seatFromList.picked', { name: person.name, about: aboutPerson(on, person) }),
+                  )
                 }
                 onDrop={() => drop(null)}
               />
@@ -491,7 +519,7 @@ function NameCard({ on, issue, typed }: { on: Checking; issue: NameIssue; typed:
           ) : (
             <Radios
               name={`sl-${issue.id}`}
-              legend={W.sharedP}
+              legend={t('seatFromList.sharedLine')}
               options={line.people.flatMap((id) => {
                 const person = check.people.get(id);
                 return person == null
@@ -504,14 +532,16 @@ function NameCard({ on, issue, typed }: { on: Checking; issue: NameIssue; typed:
           )}
           <div className="gi-fixes">
             <Fix
-              words={W.leaveOne}
-              about={line.written}
-              onPress={() => pick(OUT, `sl-${issue.id}-undo`, W.outLine)}
+              on={on}
+              words={t('seatFromList.leaveOne')}
+              what={line.written}
+              onPress={() => pick(OUT, `sl-${issue.id}-undo`, t('seatFromList.outLine'))}
             />
             {issue.kind === 'nobody' && (
               <Fix
-                words={W.isHead}
-                about={line.written}
+                on={on}
+                words={t('seatFromList.isHeading')}
+                what={line.written}
                 onPress={() =>
                   onSettle(
                     {
@@ -546,8 +576,7 @@ function WhoIsIt({
   onPick: (person: ListPerson) => void;
   onDrop: () => void;
 }) {
-  const { L, world, check } = on;
-  const W = L.words;
+  const { t, world, check } = on;
   const [search, setSearch] = useState(typed);
   const [at, setAt] = useState(0);
   const got = pid == null ? null : (check.people.get(pid) ?? null);
@@ -585,7 +614,7 @@ function WhoIsIt({
   return (
     <div className="desk-field sl-field">
       <label htmlFor={id} className="desk-label">
-        {W.who}
+        {t('seatFromList.who')}
       </label>
       <div className="desk-box">
         <input
@@ -608,7 +637,13 @@ function WhoIsIt({
           onKeyDown={key}
         />
       </div>
-      <ul id={`${id}-list`} className="sl-hits" role="listbox" aria-label={W.who} hidden={!open}>
+      <ul
+        id={`${id}-list`}
+        className="sl-hits"
+        role="listbox"
+        aria-label={t('seatFromList.who')}
+        hidden={!open}
+      >
         {hits.map((person, index) => (
           <li
             key={person.id}
@@ -628,7 +663,7 @@ function WhoIsIt({
         ))}
         {hits.length === 0 && (
           <li className="sl-hit" role="option" aria-selected="false" aria-disabled="true">
-            {W.noMatch}
+            {t('seatFromList.noMatch')}
           </li>
         )}
       </ul>
@@ -638,27 +673,26 @@ function WhoIsIt({
         </p>
       )}
       <p id={`${id}-hint`} className="desk-help">
-        {W.whoHint}
+        {t('seatFromList.whoHint')}
       </p>
     </div>
   );
 }
 
 function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
-  const { L, choices, onSettle } = on;
-  const W = L.words;
+  const { t, choices, onSettle } = on;
   const name = personOf(on, issue.pid);
   const pick = (to: string, focus: string | null, words?: string) =>
     onSettle({ ...choices, twice: { ...choices.twice, [issue.pid]: to } }, focus, words);
 
   return (
-    <Frame on={on} issue={issue} title={name} why={W.twiceT}>
+    <Frame on={on} issue={issue} title={name} why={t('seatFromList.twiceTitle')}>
       {choices.twice[issue.pid] === OUT ? (
         <Settled
           on={on}
           issue={issue}
           title={name}
-          words={W.outLine}
+          words={t('seatFromList.outLine')}
           onUndo={() =>
             onSettle({ ...choices, twice: without(choices.twice, [issue.pid]) }, `sl-${issue.id}`)
           }
@@ -667,7 +701,7 @@ function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
         <>
           <Radios
             name={`sl-${issue.id}`}
-            legend={L.say(W.twiceP, { name })}
+            legend={t('seatFromList.twiceLine', { name })}
             options={issue.tables.map((id) => ({
               value: id,
               words: placeName(on, id),
@@ -678,9 +712,10 @@ function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
           />
           <div className="gi-fixes">
             <Fix
-              words={W.leaveOne}
-              about={name}
-              onPress={() => pick(OUT, `sl-${issue.id}-undo`, W.outLine)}
+              on={on}
+              words={t('seatFromList.leaveOne')}
+              what={name}
+              onPress={() => pick(OUT, `sl-${issue.id}-undo`, t('seatFromList.outLine'))}
             />
           </div>
         </>
@@ -690,8 +725,7 @@ function TwiceCard({ on, issue }: { on: Checking; issue: TwiceIssue }) {
 }
 
 function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
+  const { t, check, choices, onSettle } = on;
   const { table } = issue;
   const room = check.room.get(table);
   const name = placeName(on, table);
@@ -700,21 +734,30 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
 
   if (!issue.open)
     return (
-      <Frame on={on} issue={issue} title={name} why={W.overOk}>
+      <Frame on={on} issue={issue} title={name} why={t('seatFromList.overSettled')}>
         <Settled
           on={on}
           issue={issue}
           title={name}
-          words={L.many('overFixed', peopleOff(check, choices, table).length)}
+          words={t('seatFromList.overFixed', { count: peopleOff(check, choices, table).length })}
           onUndo={() => onSettle(undoTable(choices, table), `sl-${issue.id}`)}
         />
       </Frame>
     );
 
   return (
-    <Frame on={on} issue={issue} title={name} why={L.many('overT', issue.over)}>
+    <Frame
+      on={on}
+      issue={issue}
+      title={name}
+      why={t('seatFromList.overTitle', { count: issue.over })}
+    >
       <p className="sl-help">
-        {L.say(W.overP, { cap: room?.cap ?? 0, stay: room?.stay ?? 0, add: added.length })}
+        {t('seatFromList.overLine', {
+          cap: t('seatFromList.overCap', { count: room?.cap ?? 0 }),
+          stay: t('seatFromList.overStay', { count: room?.stay ?? 0 }),
+          count: added.length,
+        })}
       </p>
       <ul className="sl-over">
         {rows.map((pid) => {
@@ -725,18 +768,18 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
           return (
             <li key={pid}>
               <div className="sl-who">
-                <b>{more > 0 ? `${who} + ${more}` : who}</b>
+                <b>{more > 0 ? t('seatFromList.withParty', { name: who, n: more }) : who}</b>
                 <span>
                   {person?.seat != null
-                    ? L.say(W.moves, { table: placeName(on, person.seat) })
+                    ? t('seatFromList.moves', { table: placeName(on, person.seat) })
                     : person == null
                       ? ''
                       : aboutPerson(on, person)}
                 </span>
               </div>
-              <Select
+              <StationSelect
                 id={`sl-over-${pid}`}
-                label={L.say(W.tableOf, { name: who })}
+                label={t('seatFromList.tableOf', { name: who })}
                 value={table}
                 shown={name}
                 options={tableOptions(on)}
@@ -756,7 +799,7 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
               <button
                 type="button"
                 className="desk-text"
-                aria-label={`${W.leaveOne}: ${who}`}
+                aria-label={about(on, t('seatFromList.leaveOne'), who)}
                 onClick={() =>
                   onSettle(
                     {
@@ -771,7 +814,7 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
                   )
                 }
               >
-                {W.leaveOne}
+                {t('seatFromList.leaveOne')}
               </button>
             </li>
           );
@@ -782,14 +825,13 @@ function OverCard({ on, issue }: { on: Checking; issue: OverIssue }) {
 }
 
 function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
+  const { t, check, choices, onSettle } = on;
   const { head, kind } = issue;
   const people = peopleUnder(head);
   const n = people.length;
-  const title = kind === 'before' ? W.beforeName : quoted(head.written);
+  const title = kind === 'before' ? t('seatFromList.beforeName') : quoted(on, head.written);
   const gone = people.filter((one) => one.pid == null || !check.listed.has(one.pid)).length;
-  const out = gone === 0 ? W.outLine : L.many('outGroup', gone);
+  const out = gone === 0 ? t('seatFromList.outLine') : t('seatFromList.outGroup', { count: gone });
   const mine = (pid: string): boolean =>
     head.names.some(
       (one) => one.pid != null && (one.pid === pid || check.places.get(pid)?.follows === one.pid),
@@ -807,20 +849,26 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
       on={on}
       issue={issue}
       title={title}
-      why={kind === 'before' ? L.many('beforeT', n) : kind === 'same' ? W.sameT : W.headT}
+      why={
+        kind === 'before'
+          ? t('seatFromList.beforeTitle', { count: n })
+          : kind === 'same'
+            ? t('seatFromList.sameTitle')
+            : t('seatFromList.headingTitle')
+      }
     >
       {n > 0 && (
         <p className="sl-names">
-          {people
-            .map(({ pid, line }) => {
+          {listedApart(
+            people.map(({ pid, line }) => {
               const person = pid == null ? null : check.people.get(pid);
               return person == null
                 ? line.written
                 : person.reply === 'notComing'
-                  ? `${person.name} (${W.notComing.toLowerCase()})`
+                  ? t('seatFromList.nameNotComing', { name: person.name })
                   : person.name;
-            })
-            .join(', ')}
+            }),
+          )}
         </p>
       )}
       {chosen === OUT ? (
@@ -834,11 +882,11 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
       ) : (
         <>
           {n === 0 ? (
-            <p className="sl-help">{W.headNobody}</p>
+            <p className="sl-help">{t('seatFromList.headingNobody')}</p>
           ) : kind === 'same' ? (
             <Radios
               name={`sl-${issue.id}`}
-              legend={L.many('sameP', n)}
+              legend={t('seatFromList.sameLine', { count: n })}
               options={head.tables.map((id) => ({
                 value: id,
                 words: placeName(on, id),
@@ -849,16 +897,22 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
             />
           ) : (
             <>
-              <p className="sl-help">{kind === 'before' ? W.beforeP : L.many('headP', n)}</p>
+              <p className="sl-help">
+                {kind === 'before'
+                  ? t('seatFromList.beforeLine')
+                  : t('seatFromList.headingLine', { count: n })}
+              </p>
               <div className="desk-field sl-field">
                 <label htmlFor={`sl-${issue.id}-table`} className="desk-label">
-                  {L.many('tableFor', n)}
+                  {t('seatFromList.tableFor', { count: n })}
                 </label>
-                <Select
+                <StationSelect
                   id={`sl-${issue.id}-table`}
                   value={known}
-                  shown={options.find((one) => one.value === known)?.label ?? W.choose}
-                  options={[{ value: NONE_CHOSEN, label: W.choose }, ...options]}
+                  shown={
+                    options.find((one) => one.value === known)?.label ?? t('seatFromList.choose')
+                  }
+                  options={[{ value: NONE_CHOSEN, label: t('seatFromList.choose') }, ...options]}
                   onChange={(to) => (to === NONE_CHOSEN ? drop(null) : pick(to, null))}
                 />
               </div>
@@ -866,14 +920,18 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
           )}
           <div className="gi-fixes">
             <Fix
-              words={n === 0 ? W.leaveOne : L.many('leaveAll', n)}
-              about={title}
+              on={on}
+              words={
+                n === 0 ? t('seatFromList.leaveOne') : t('seatFromList.leaveAll', { count: n })
+              }
+              what={title}
               onPress={() => pick(OUT, `sl-${issue.id}-undo`, out)}
             />
             {head.from != null && (
               <Fix
-                words={W.undo}
-                about={W.isHead}
+                on={on}
+                words={t('seatFromList.undo')}
+                what={t('seatFromList.isHeading')}
                 onPress={() =>
                   onSettle(
                     {
@@ -893,34 +951,32 @@ function HeadingCard({ on, issue }: { on: Checking; issue: HeadingIssue }) {
   );
 }
 
-function GoodToKnow({ on, ui }: { on: Checking; ui: Ui }) {
-  const { L, check } = on;
-  const W = L.words;
-  const after = seatedFromList(ui.plan, ui.tray, check).plan;
+function GoodToKnow({ on, notes }: { on: Checking; notes: ListNotes }) {
+  const { t, check } = on;
   const said = [
     ...check.splits.map((split) => ({
       icon: 'users' as const,
-      words: L.say(W.split, {
-        spots: split.spots
-          .map((spot) =>
-            L.say(W.splitAt, { names: L.listed(spot.names), table: placeName(on, spot.at) }),
-          )
-          .join(', '),
+      words: t('seatFromList.split', {
+        spots: listedApart(
+          split.spots.map((spot) =>
+            t('seatFromList.splitAt', { names: listed(spot.names), table: placeName(on, spot.at) }),
+          ),
+        ),
       }),
     })),
-    ...brokenByList(after, check, ui.notes.list, ui.needs).map((words) => ({
+    ...notes.broken.map((words) => ({
       icon: 'warn' as const,
       words,
     })),
-    ...(ui.auto.by == null
+    ...(notes.proposalBy == null
       ? []
-      : [{ icon: 'info' as const, words: L.say(W.proposal, { name: ui.auto.by }) }]),
+      : [{ icon: 'info' as const, words: t('seatFromList.proposal', { name: notes.proposalBy }) }]),
   ];
 
   if (said.length === 0) return null;
   return (
     <section className="sl-sec" aria-labelledby="sl-know">
-      <h2 id="sl-know">{W.secKnow}</h2>
+      <h2 id="sl-know">{t('seatFromList.secKnow')}</h2>
       <ul className="sl-notes">
         {said.map((one) => (
           <li key={one.words} className={one.icon === 'warn' ? 'is-warn' : undefined}>
@@ -934,8 +990,7 @@ function GoodToKnow({ on, ui }: { on: Checking; ui: Ui }) {
 }
 
 function Tables({ on }: { on: Checking }) {
-  const { L, world, check } = on;
-  const W = L.words;
+  const { t, world, check } = on;
   const used = world.tables.filter((table) =>
     [...check.places.values()].some((place) => place.to === table.id),
   );
@@ -944,7 +999,7 @@ function Tables({ on }: { on: Checking }) {
   return (
     <section className="sl-sec" aria-labelledby="sl-tables">
       <h2 id="sl-tables">
-        {W.secTables} <Count n={used.length} />
+        {t('seatFromList.secTables')} <Count n={used.length} />
       </h2>
       {used.map((table) => {
         const here = [...check.places].filter(([, place]) => place.to === table.id);
@@ -966,10 +1021,15 @@ function Tables({ on }: { on: Checking }) {
               {need > cap ? (
                 <span className="sl-tag is-open">
                   <Glyph name="warn" size={15} weight={2.2} />
-                  {L.say(W.overAfter, { n: need, cap })}
+                  {t('seatFromList.overAfter', {
+                    people: t('guestSeating.people', { count: need }),
+                    count: cap,
+                  })}
                 </span>
               ) : (
-                <span className="sl-where is-end">{L.say(W.after, { n: need, cap })}</span>
+                <span className="sl-where is-end">
+                  {t('seatFromList.after', { n: need, count: cap })}
+                </span>
               )}
             </div>
             <ul>
@@ -977,7 +1037,7 @@ function Tables({ on }: { on: Checking }) {
                 <SeatedRow key={pid} on={on} pid={pid} />
               ))}
             </ul>
-            {others > 0 && <p className="sl-help">{L.many('stay', others)}</p>}
+            {others > 0 && <p className="sl-help">{t('seatFromList.stay', { count: others })}</p>}
           </section>
         );
       })}
@@ -986,8 +1046,7 @@ function Tables({ on }: { on: Checking }) {
 }
 
 function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
+  const { t, check, choices, onSettle } = on;
   const person = check.people.get(pid);
   const place = check.places.get(pid);
 
@@ -996,14 +1055,14 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
   const moves = !same && person.seat != null;
   const icon = same ? 'tick' : moves ? 'arrow' : place.follows != null ? 'users' : 'plus';
   const line = same
-    ? W.already
+    ? t('seatFromList.already')
     : person.seat != null
-      ? L.say(W.moves, { table: placeName(on, person.seat) })
+      ? t('seatFromList.moves', { table: placeName(on, person.seat) })
       : place.follows != null
-        ? L.say(person.reply === 'held' ? W.followsHeld : W.follows, {
+        ? t(person.reply === 'held' ? 'seatFromList.followsHeld' : 'seatFromList.follows', {
             name: personOf(on, place.follows),
           })
-        : W.isNew;
+        : t('seatFromList.isNew');
 
   return (
     <li>
@@ -1019,7 +1078,7 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
           id={`sl-move-${pid}`}
           type="button"
           className="desk-text"
-          aria-label={`${W.leaveOne}: ${person.name}`}
+          aria-label={about(on, t('seatFromList.leaveOne'), person.name)}
           onClick={() =>
             onSettle(
               {
@@ -1027,11 +1086,11 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
                 out: { ...choices.out, [pid]: { from: [], given: givenTo(on, pid) } },
               },
               `sl-left-out-${pid}`,
-              W.outLine,
+              t('seatFromList.outLine'),
             )
           }
         >
-          {W.leaveOne}
+          {t('seatFromList.leaveOne')}
         </button>
       )}
     </li>
@@ -1039,14 +1098,13 @@ function SeatedRow({ on, pid }: { on: Checking; pid: string }) {
 }
 
 function Left({ on }: { on: Checking }) {
-  const { L, check } = on;
-  const W = L.words;
+  const { t, check } = on;
 
   if (check.left.length === 0) return null;
   return (
     <section className="sl-sec" aria-labelledby="sl-left">
       <h2 id="sl-left">
-        {W.secLeft} <Count n={check.left.length} />
+        {t('seatFromList.secLeft')} <Count n={check.left.length} />
       </h2>
       <div className="sl-table">
         <ul>
@@ -1060,21 +1118,22 @@ function Left({ on }: { on: Checking }) {
 }
 
 function LeftRow({ on, one }: { on: Checking; one: LeftOut }) {
-  const { L, check, choices, onSettle } = on;
-  const W = L.words;
+  const { t, check, choices, onSettle } = on;
   const { pid } = one;
   const why = {
-    notComing: W.whyNotComing,
-    line: W.whyLine,
-    twice: W.whyTwice,
-    header: W.whyHeader,
+    notComing: t('seatFromList.whyNotComing'),
+    line: t('seatFromList.whyLine'),
+    twice: t('seatFromList.whyTwice'),
+    header: t('seatFromList.whyHeader'),
     person:
-      one.stays == null ? W.whyPerson : L.say(W.whyStays, { table: placeName(on, one.stays) }),
+      one.stays == null
+        ? t('seatFromList.whyPerson')
+        : t('seatFromList.whyStays', { table: placeName(on, one.stays) }),
     group:
       one.head === BEFORE
-        ? W.whyGroupBefore
-        : L.say(W.whyGroup, {
-            table: quoted(check.heads.get(one.head ?? '')?.written ?? ''),
+        ? t('seatFromList.whyGroupBefore')
+        : t('seatFromList.whyGroup', {
+            table: check.heads.get(one.head ?? '')?.written ?? '',
           }),
   }[one.why];
 
@@ -1109,10 +1168,10 @@ function LeftRow({ on, one }: { on: Checking; one: LeftOut }) {
           id={`sl-left-${one.key}`}
           type="button"
           className="desk-text"
-          aria-label={`${W.undo}: ${one.name}`}
+          aria-label={about(on, t('seatFromList.undo'), one.name)}
           onClick={bringBack}
         >
-          {W.undo}
+          {t('seatFromList.undo')}
         </button>
       )}
     </li>

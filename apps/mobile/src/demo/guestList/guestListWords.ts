@@ -21,6 +21,13 @@ const STORY = {
     reminderSaid_one: 'Prepare reminder for {{count, number}} guest',
     reminderSaid_other: 'Prepare reminder for {{count, number}} guests',
     draftLine: 'Making this event live does not automatically send invitations.',
+    emptyTitle: 'Who’s coming?',
+    emptyLine: 'Add the people you’d love to see there. This step does not send any invitations.',
+    paste: 'Paste',
+    emptyCaption: 'Replies will appear here as they come in.',
+    status: 'Status',
+    opens: 'Opens guest details for {{name}}.',
+    bar: 'Replies from invited guests. Coming: {{coming, number}}. Not sure yet: {{maybe, number}}. No reply: {{noReply, number}}. Not coming: {{notComing, number}}. Total invited: {{invited, number}}. Opens the filter.',
   },
   es: {
     guests_one: '{{count, number}} invitado',
@@ -39,6 +46,14 @@ const STORY = {
     reminderSaid_other: 'Preparar recordatorio para {{count, number}} invitados',
     reminderSaid_many: 'Preparar recordatorio para {{count, number}} de invitados',
     draftLine: 'Al publicar el evento, no se envían invitaciones automáticamente.',
+    emptyTitle: '¿Quién viene?',
+    emptyLine:
+      'Añada a las personas que quiere ver en el evento. En este paso no se envían invitaciones.',
+    paste: 'Pegar',
+    emptyCaption: 'Aquí verá las respuestas a medida que lleguen.',
+    status: 'Estado',
+    opens: 'Abre la ficha de {{name}}.',
+    bar: 'Respuestas de los invitados. Viene: {{coming, number}}. Por confirmar: {{maybe, number}}. Sin respuesta: {{noReply, number}}. No viene: {{notComing, number}}. Total con invitación: {{invited, number}}. Abre el filtro.',
   },
   fr: {
     guests_one: '{{count, number}} invité',
@@ -57,6 +72,14 @@ const STORY = {
     reminderSaid_other: 'Préparer un rappel pour {{count, number}} invités',
     reminderSaid_many: 'Préparer un rappel pour {{count, number}} d’invités',
     draftLine: 'La publication de l’événement ne déclenche aucun envoi automatique d’invitations.',
+    emptyTitle: 'Qui vient ?',
+    emptyLine:
+      'Ajoutez les personnes que vous souhaitez convier. Aucune invitation n’est envoyée à cette étape.',
+    paste: 'Coller',
+    emptyCaption: 'Les réponses s’afficheront ici au fur et à mesure.',
+    status: 'Statut',
+    opens: 'Ouvre la fiche de {{name}}.',
+    bar: 'Réponses des invités. Vient : {{coming, number}}. À confirmer : {{maybe, number}}. Sans réponse : {{noReply, number}}. Ne vient pas : {{notComing, number}}. Total avec invitation : {{invited, number}}. Ouvre le filtre.',
   },
   pt: {
     guests_one: '{{count, number}} convidado',
@@ -75,21 +98,19 @@ const STORY = {
     reminderSaid_other: 'Preparar lembrete para {{count, number}} convidados',
     reminderSaid_many: 'Preparar lembrete para {{count, number}} de convidados',
     draftLine: 'Ao publicar o evento, não são enviados convites automaticamente.',
+    emptyTitle: 'Quem vem?',
+    emptyLine: 'Adicione quem gostaria de ver no evento. Neste passo não são enviados convites.',
+    paste: 'Colar',
+    emptyCaption: 'As respostas aparecem aqui à medida que chegam.',
+    status: 'Estado',
+    opens: 'Abre a ficha de {{name}}.',
+    bar: 'Respostas dos convidados. Vem: {{coming, number}}. Por confirmar: {{maybe, number}}. Sem resposta: {{noReply, number}}. Não vem: {{notComing, number}}. Total com convite: {{invited, number}}. Abre o filtro.',
   },
 } as const;
 
 export const STORY_WORDS = STORY;
 
 type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
-
-/** The boards' words that no catalogue has yet: the empty list's, and what the reply bar says. They stay English until the linguist gives them. */
-const ENGLISH = {
-  emptyTitle: 'Who’s coming?',
-  emptyLine: 'Add the people you’d love to see. Nobody is invited until you say so.',
-  paste: 'Paste',
-  emptyCaption: 'Your list will show replies as they come in.',
-  opensFilter: 'Opens the filter',
-} as const;
 
 function wordsIn(language: Language) {
   const { t, i18n } = speechIn(language);
@@ -100,6 +121,7 @@ function wordsIn(language: Language) {
 
   const WORDS = {
     title: t('eventNav.guests'),
+    backToGuests: t('guestList.backToGuests'),
     find: t('guestList.find'),
     clearSearch: t('search.clear'),
     add: t('guestList.addGuest'),
@@ -119,12 +141,12 @@ function wordsIn(language: Language) {
     loadFailed: t('guestList.loadFailed'),
     loadFailedLine: t('guestList.loadFailedLine'),
     changedFailed: t('guestList.changed.failed'),
-    emptyTitle: ENGLISH.emptyTitle,
-    emptyLine: ENGLISH.emptyLine,
+    emptyTitle: own('emptyTitle'),
+    emptyLine: own('emptyLine'),
     fromContacts: t('fromContacts.button'),
-    paste: ENGLISH.paste,
+    paste: own('paste'),
     emptyNote: t('fromContacts.line').split('. ').slice(1).join('. '),
-    emptyCaption: ENGLISH.emptyCaption,
+    emptyCaption: own('emptyCaption'),
     close: t('eventLive.close'),
     actions: story(t, 'actions'),
     needs: t('guestNeeds.needs'),
@@ -134,7 +156,7 @@ function wordsIn(language: Language) {
 
   const COLUMNS = {
     name: t('nameCard.title'),
-    status: language === 'en' ? 'Status' : t('service.room.column.state'),
+    status: own('status'),
     group: t('guestGroups.group'),
     needs: WORDS.needs,
     companions: WORDS.companions,
@@ -174,7 +196,7 @@ function wordsIn(language: Language) {
     `${own('guests', { count: totals.guests })}, ${own('people', { count: totals.people })}`;
 
   const guestOf = (host: string) => t('guestList.guestOf', { host });
-  const opensGuest = (guest: Guest) => (language === 'en' ? ` Opens ${guest.name}` : '');
+  const opensGuest = (guest: Guest) => ` ${own('opens', { name: guest.name })}`;
   const companionName = (guest: Guest, companion: Companion) =>
     companionShown(
       t,
@@ -200,7 +222,6 @@ function wordsIn(language: Language) {
     totalsWords,
     guestOf,
     companionName,
-    /** Said only in English: the linguist has not given the others a word for it. */
     opensGuest,
     offlineWords: (time: string): string => t('offline.asOf', { time }),
 
@@ -215,12 +236,8 @@ function wordsIn(language: Language) {
         ? `${totalsWords(totals)}.`
         : `${totalsWords(totals)}. ${own('notYetSaid', { count: totals.notYetInvited })}.`,
 
-    barSaid: (counts: Counts): string =>
-      language === 'en'
-        ? `Replies: ${figure(counts.coming)} coming, ${figure(counts.maybe)} not sure yet, ${figure(counts.noReply)} no reply, ${figure(counts.notComing)} not coming, of ${figure(counts.invited)} invited. ${ENGLISH.opensFilter}`
-        : (['coming', 'maybe', 'noReply', 'notComing', 'invited'] as const)
-            .map((one) => `${CHOICE[one]}: ${figure(counts[one])}`)
-            .join(', '),
+    barSaid: ({ coming, maybe, noReply, notComing, invited }: Counts): string =>
+      own('bar', { coming, maybe, noReply, notComing, invited }),
 
     pillWords: (choice: Choice, counts: Counts): string =>
       `${CHOICE[choice]} · ${figure(counts[choice])}`,

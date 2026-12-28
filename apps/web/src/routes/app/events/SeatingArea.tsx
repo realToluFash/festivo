@@ -60,6 +60,7 @@ import {
   bringsNewGuests,
   keepAccessRequests,
   withoutAccessRequests,
+  placeNames,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -76,7 +77,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { FromLayoutPanel, LayoutPreview, LayoutsPanel } from './SeatingLayouts.tsx';
@@ -197,6 +198,9 @@ import {
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
 import { type AutoSeatActs, AutoSeatBlock } from './AutoSeat.tsx';
+import { SeatFromListEntry } from './SeatFromListParts.tsx';
+import { type SavedList, forgetSavedList, listClosed, savedListOf } from './seatFromListArrival.ts';
+import { staysOf, undoneWords } from './seatFromListWords.ts';
 import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
 import { featureName, notASeatWords } from './roomFeatures.ts';
@@ -945,7 +949,30 @@ function Plan({
   const [kindMenu, setKindMenu] = useState(false);
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
-  const [bar, setBar] = useState<StepBar | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [savedList] = useState(() => (readOnly ? null : savedListOf(event.id)));
+  const [fromList] = useState(() => savedList != null || listClosed(location.state));
+  const undoSaved = useRef<(list: SavedList) => unknown>(() => undefined);
+  const [bar, setBar] = useState<StepBar | null>(() =>
+    savedList == null
+      ? null
+      : {
+          tone: 'undo',
+          words: savedList.words,
+          long: true,
+          undo: () => undoSaved.current(savedList),
+        },
+  );
+  useEffect(() => {
+    if (!fromList) return;
+    forgetSavedList();
+    focusWhenFree(() =>
+      document.querySelector<HTMLElement>(
+        savedList == null ? '[data-focus="list-entry"]' : '.st-bar [data-said="bar"]',
+      ),
+    );
+  }, [fromList, savedList]);
   const shownHist = histShown.of === (given.plan?.id ?? null) ? histShown.h : NO_HISTORY;
   const canUndo =
     !locked &&
@@ -980,7 +1007,7 @@ function Plan({
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
-    asked == null || readOnly ? 'arrange' : 'seat',
+    (asked == null && !fromList) || readOnly ? 'arrange' : 'seat',
   );
   const [pickedGuest, setPickedGuest] = useState<string | null>(asked);
   const [pointedAt, setPointedAt] = useState<string | null>(null);
@@ -1910,9 +1937,9 @@ function Plan({
     setHeard('');
   };
   /** The message stays and says Undone; it takes focus only from the Undo that has gone, never from where the person has since put it (sc-109521). */
-  const undone = (words = t('seating.undone')) => {
+  const undone = (words = t('seating.undone'), long = false) => {
     barTakesFocus.current = false;
-    setBar({ tone: 'undo', words });
+    setBar({ tone: 'undo', words, long });
     setHeard('');
     handOver(() =>
       focusLost() || onSaveWords()
@@ -2396,6 +2423,30 @@ function Plan({
             : t('seating.notSaved'),
         ),
     );
+  /** One Undo for a whole pasted list (sc-214481): kept with its message when no answer comes back. */
+  const undoList = (list: SavedList) =>
+    api.undoAssignTable(event.id, list.moves).then(
+      (answer) => {
+        const after = answer.seating.plan;
+        const stays = staysOf(
+          list.world,
+          list.moves,
+          answer,
+          after,
+          after == null ? {} : placeNames(t, after),
+        );
+
+        onSeating(answer.seating);
+        undone(undoneWords(t, answer.moves.length, stays), true);
+      },
+      () => {
+        setBar({ tone: 'amber', words: t('seating.notSaved'), undo: () => undoList(list) });
+        setHeard('');
+      },
+    );
+  useEffect(() => {
+    undoSaved.current = undoList;
+  });
   const tableNames = (ids: readonly string[]) =>
     ids.map((id) => plan?.tables.find((one) => one.id === id)?.name ?? '');
   const autoSeatActs: AutoSeatActs = {
@@ -4154,7 +4205,15 @@ function Plan({
         trayOf(true)
       ) : (
         <>
-          <AutoSeatBlock plan={plan} acts={autoSeatActs} />
+          <AutoSeatBlock plan={plan} acts={autoSeatActs}>
+            {plan.tables.length > 0 && (
+              <SeatFromListEntry
+                onOpen={() =>
+                  void navigate(`/app/events/${encodeURIComponent(event.id)}/seating/list`)
+                }
+              />
+            )}
+          </AutoSeatBlock>
           {trayOf(true, true)}
         </>
       );

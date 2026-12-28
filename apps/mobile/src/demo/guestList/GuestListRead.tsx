@@ -6,12 +6,14 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { CappedWholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { titleSize } from '../../layout/textSize.ts';
+import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NameWords } from './WholeNames.tsx';
 
 const ROWS = [58, 46, 64, 50, 54] as const;
 
@@ -38,18 +40,32 @@ export function GuestsTitle({
 
   return (
     <View style={phone ? undefined : styles.titleRow}>
-      <Words
-        ref={titleRef}
-        size={phone ? size : titleSize(size, scale) / scale}
-        line={1.2}
-        weight="bold"
-        tracking={-0.02}
-        accessible
-        accessibilityRole="header"
-        style={phone ? undefined : styles.shrink}
-      >
-        {WORDS.title}
-      </Words>
+      {phone && atAccessibilitySizes(scale) ? (
+        <CappedWholeWords
+          ref={titleRef}
+          size={size}
+          line={1.2}
+          weight="bold"
+          accessible
+          accessibilityRole="header"
+          style={{ color: tokens.colorInk, letterSpacing: size * -0.02 }}
+        >
+          {WORDS.title}
+        </CappedWholeWords>
+      ) : (
+        <Words
+          ref={titleRef}
+          size={phone ? size : titleSize(size, scale) / scale}
+          line={1.2}
+          weight="bold"
+          tracking={-0.02}
+          accessible
+          accessibilityRole="header"
+          style={phone ? undefined : styles.shrink}
+        >
+          {WORDS.title}
+        </Words>
+      )}
       {refreshing && (
         <View style={phone && styles.refreshingLine}>
           <Refreshing testID="demo.guestList.refreshing" words={WORDS.refreshing} wraps />
@@ -145,9 +161,11 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
   return (
     <View style={styles.failed} accessibilityRole="alert">
-      <Words size={18} weight="bold" accessible accessibilityRole="header">
-        {WORDS.loadFailed}
-      </Words>
+      <View accessible accessibilityRole="header" accessibilityLabel={WORDS.loadFailed}>
+        <NameWords size={18} weight="bold">
+          {WORDS.loadFailed}
+        </NameWords>
+      </View>
       <Words size={15} weight="medium" accessible ink={tokens.colorInkSecondary}>
         {WORDS.loadFailedLine}
       </Words>

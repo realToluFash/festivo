@@ -18,9 +18,12 @@ import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
+import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
+import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
+import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
 import { GuestListRoute } from './Route.tsx';
 import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
-import { longListAt } from './longList.ts';
+import { LONG_LIST, longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
   layout: 'phone' as Layout,
@@ -30,6 +33,8 @@ const drawn = vi.hoisted(() => ({
   href: null as string | null,
   page: null as ComponentProps<typeof GuestPage> | null,
   record: null as ComponentProps<typeof RecordSheet> | null,
+  fontScale: 1,
+  beside: 0,
 }));
 
 vi.mock('react-native', () => ({
@@ -37,7 +42,7 @@ vi.mock('react-native', () => ({
   Keyboard: { dismiss: () => undefined },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
 vi.mock('expo-router', () => ({
   router: { push: (href: string) => (drawn.href = href) },
@@ -121,8 +126,9 @@ vi.mock('./GuestListFrame.tsx', () => ({
 vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('./GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('./GuestListPhone.tsx', () => ({
-  PhoneList: ({ props }: { props: ListProps }) => {
+  PhoneList: ({ props, beside }: { props: ListProps; beside: boolean }) => {
     drawn.list = props;
+    if (beside) drawn.beside += 1;
     drawn.saw?.(props);
 
     return null;
@@ -336,6 +342,32 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
   beforeEach(() => {
     drawn.page = null;
     drawn.record = null;
+    drawn.fontScale = 1;
+  });
+
+  it('has the whole page on an iPad on its side from the second accessibility size, a companion’s row too, and stays open as the text size crosses it', () => {
+    keepVisit(begun('planning'));
+    const sized = (fontScale: number) => {
+      drawn.fontScale = fontScale;
+      drawn.beside = 0;
+      draw('top', 'landscape');
+
+      return [drawn.page?.open.alone, drawn.beside > 0];
+    };
+    expect(sized(2.14)).toEqual([undefined, false]);
+    const row = seen().list.view.rows.find(({ guest }) => guest.companions.length > 0);
+    const companion = row?.guest.companions[0];
+    if (row == null || companion == null) throw new Error('nobody on the list brings a companion');
+    act(() => seen().list.onOpen(row.guest, companion));
+
+    expect([page().open.companion, page().open.pane]).toEqual([companion.id, true]);
+    expect(sized(2.14)).toEqual([true, false]);
+    expect(sized(1.79)).toEqual([false, true]);
+    expect(sized(2.35)).toEqual([true, false]);
+    expect(page().open.guest.id).toBe(row.guest.id);
+
+    act(() => page().open.onClose());
+    expect(seen().list.returned).toEqual({ guest: row.guest.id });
   });
 
   it.each(['phone', 'portrait', 'landscape'] as const)(
@@ -492,5 +524,53 @@ describe('Try again on what changed (sc-190518)', () => {
     answers();
 
     expect([look(seen().list).choice, seen().list.onChangedAgain]).toEqual(['coming', null]);
+  });
+});
+
+describe('a reminder prepared offline (sc-190522)', () => {
+  const sent = (asked: string) => {
+    const written = reduce(flowIn(visitNow(), LONG_LIST.id, asked), {
+      do: 'write',
+      part: { wire: 'Please reply' },
+    });
+    const pressed = (one: Act) => {
+      const { refused, messages, written: left } = reduce(written, one);
+
+      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+    };
+
+    return [
+      pressed({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }),
+      pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
+    ];
+  };
+  const REFUSED = { refused: true, states: [], words: 'Please reply' };
+  const NOT_SENT = [REFUSED, REFUSED];
+  const SENT = [
+    { refused: false, states: ['counting'], words: '' },
+    { refused: false, states: ['scheduled'], words: '' },
+  ];
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'is neither sent nor scheduled from the list’s own offline link until Try again is answered, %s',
+    (layout) => {
+      draw('offline', layout);
+      expect(sent(NOT_REPLIED)).toEqual(NOT_SENT);
+
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+      expect(seen().frame.offlineAsOf).toBeNull();
+      expect(sent(NOT_REPLIED)).toEqual(SENT);
+    },
+  );
+
+  it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
+    drawn.layout = 'phone';
+    const guest = () => visitNow().lists[LONG_LIST.id]?.[0]?.id ?? '';
+    act(() => root.render(<GuestPageScreen key="offline" state="offline" language="en" />));
+    expect(sent(guest())).toEqual(NOT_SENT);
+
+    act(() => root.render(<GuestPageScreen key="noReply" state="no-reply" language="en" />));
+    expect(sent(guest())).toEqual(SENT);
   });
 });

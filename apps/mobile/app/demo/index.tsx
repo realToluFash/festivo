@@ -81,6 +81,7 @@ import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBo
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
+import { SEATING_ROOM_BOARDS } from '../../src/demo/seatingRoom/SeatingRoomBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -3718,6 +3719,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone, tablet portrait and landscape',
     boards: AUTOMATIC_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Seating (sc-190527) and the room size presets (sc-190528) · phone',
+    boards: SEATING_ROOM_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

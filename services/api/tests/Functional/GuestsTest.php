@@ -23,10 +23,12 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lcobucci\JWT\Encoding\JoseEncoder;
+use Lcobucci\JWT\Signer\InvalidKeyProvided;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Monolog\Handler\TestHandler;
+use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -490,6 +492,44 @@ final class GuestsTest extends ApiTestCase
 
         self::assertSame('Bisi', $guest['fullName'] ?? null);
         self::assertSame(1, $this->people());
+    }
+
+    #[Test]
+    public function aGuestAddedWhileNoUpdateCanBeSignedIsKeptAnsweredAsUsualAndLoggedOnceAnUpdate(): void
+    {
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+        $usual = $this->add(['fullName' => 'Kemi']);
+        $updates = Iter\count($hub->published);
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $hub->breaksWith = InvalidKeyProvided::tooShort(256, 72);
+
+        $guest = $this->add(['fullName' => 'Bisi']);
+
+        self::assertSame(Vec\keys($usual), Vec\keys($guest));
+        $listed = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($this->as($this->owner, 'GET', $this->guests())['guests'] ?? []);
+        self::assertCount(1, Vec\filter($listed, static fn (array $one): bool => $one['id'] === $guest['id']));
+        $errors = Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => Level::Error === $record->level);
+        self::assertCount($updates, $errors);
+
+        foreach ($errors as $error) {
+            self::assertSame(['topic', 'exception'], Vec\keys($error->context));
+            self::assertSame(InvalidKeyProvided::class, $error->context['exception']);
+        }
+    }
+
+    #[Test]
+    public function anAddRefusedWhileNoUpdateCanBeSignedIsRefusedAsUsualAndAddsNobody(): void
+    {
+        $viewer = $this->member('ada@ire.events', SeededRole::Member, EventRole::CanView);
+        $refused = fn (): array => Dict\filter_keys($this->as($viewer, 'POST', $this->guests(), ['fullName' => 'Bisi']), static fn (string $key): bool => 'correlationId' !== $key);
+        $usual = $refused();
+        self::service(RecordingHub::class)->breaksWith = InvalidKeyProvided::tooShort(256, 72);
+
+        self::assertSame($usual, $refused());
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(0, $this->people());
     }
 
     #[Test]

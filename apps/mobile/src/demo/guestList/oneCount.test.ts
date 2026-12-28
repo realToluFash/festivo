@@ -135,7 +135,7 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
       '14 not yet invited',
     ]);
     expect(barSaid(countsOf(guests))).toBe(
-      'Replies: 96 coming, 10 not sure yet, 21 no reply, 9 not coming, of 136 invited. Opens the filter',
+      'Replies from invited guests. Coming: 96. Not sure yet: 10. No reply: 21. Not coming: 9. Total invited: 136. Opens the filter.',
     );
     expect(guests.filter(isHeldMatch)).toHaveLength(6);
   });

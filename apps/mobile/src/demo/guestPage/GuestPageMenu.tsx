@@ -9,6 +9,7 @@ import {
   useAnchorFollowsTurn,
 } from '../../components/SummaryOverlays.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { ToGuests } from '../guestList/GuestListParts.tsx';
 import { BarWords, Dots, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { ActionMark, CARD_SIDE, useRoom } from './GuestPageParts.tsx';
@@ -45,6 +46,7 @@ export function BarDots({
 }
 
 export function PaneBar({
+  alone,
   name,
   side,
   opener,
@@ -52,6 +54,7 @@ export function PaneBar({
   onClose,
   onActions,
 }: {
+  alone: boolean;
   name: string | null;
   side: number;
   opener: RefObject<ViewInstance | null>;
@@ -64,6 +67,7 @@ export function PaneBar({
 
   return (
     <View style={[styles.pane, { paddingHorizontal: side }]}>
+      {alone && <ToGuests onPress={onClose} />}
       <View style={styles.grow}>
         {name != null && (
           <BarWords
@@ -78,17 +82,19 @@ export function PaneBar({
           </BarWords>
         )}
       </View>
-      <Pressable
-        onPress={onClose}
-        style={({ pressed }) => [styles.pill, styles.open, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={close}
-        testID="demo.guestPage.close"
-      >
-        <BarWords size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
-          {close}
-        </BarWords>
-      </Pressable>
+      {!alone && (
+        <Pressable
+          onPress={onClose}
+          style={({ pressed }) => [styles.pill, styles.open, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={close}
+          testID="demo.guestPage.close"
+        >
+          <BarWords size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+            {close}
+          </BarWords>
+        </Pressable>
+      )}
       {onActions != null && (
         <Pressable
           ref={opener}
