@@ -1,9 +1,17 @@
 import { formatWallClock, formatWallDay } from '@soirely/domain';
 
 import { TEXT_CLOSES, TEXT_OPENS } from './automaticPreview.ts';
-import type { Estimate, Next, Reach, Trouble, Warning } from './automaticPaid.ts';
+import {
+  type Estimate,
+  type Next,
+  type Reach,
+  type Trouble,
+  type Warning,
+  messageOf,
+} from './automaticPaid.ts';
 import {
   type Message,
+  type Paid,
   SEND_AT,
   type SavedAsk,
   type Setup,
@@ -128,10 +136,24 @@ export function rulesWords(t: Say, message: Message): string {
 }
 
 export const previewSaid = (t: Say, message: Message): string =>
-  `${story(t, 'previewHeading')}, ${nameOf(t, message)}`;
+  story(t, 'previewSaid', { message: nameOf(t, message) });
 
 export const channelsSaid = (t: Say, message: Message, waiting: number): string =>
-  `${story(t, 'channels')}, ${nameOf(t, message)}, ${waitingWords(t, waiting)}`;
+  story(t, 'channelsSaid', {
+    message: nameOf(t, message),
+    waiting: waitingWords(t, waiting),
+  });
+
+/** Under its message's Channels: which paid option did not save, and what it is still set to. */
+export const unsavedWords = (t: Say, paid: Paid, on: boolean): string =>
+  story(t, on ? 'stillOn' : 'stillOff', { option: nameOf(t, paid) });
+
+/** The same, away from its card. */
+export const noticeWords = (t: Say, paid: Paid, on: boolean): string =>
+  story(t, on ? 'noticeOn' : 'noticeOff', {
+    message: nameOf(t, messageOf(paid)),
+    option: nameOf(t, paid),
+  });
 
 export const switchSaid = (t: Say, key: Switch, trouble?: Trouble): string =>
   trouble == null ? nameOf(t, key) : `${nameOf(t, key)}, ${troubleWords(t, trouble)}`;

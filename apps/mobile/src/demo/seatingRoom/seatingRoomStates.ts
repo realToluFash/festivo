@@ -79,6 +79,11 @@ export function floorOf(plan: SeatingPlan | null, more: Partial<Floor> = {}): Fl
   };
 }
 
+/** A page that opens on this floor from its top, with nothing open over it. */
+export function startIn(floor: Floor): Start {
+  return { floor, opensAt: 'top', presetsOpen: false, typing: null, returnsAfterMs: null };
+}
+
 /** Each press with the server's answer to it, so a state is one a member can reach. */
 export function played(floor: Floor, ...acts: readonly Act[]): Floor {
   return acts.reduce((now, act) => answered(acted(now, act), tableNamed('en')), floor);

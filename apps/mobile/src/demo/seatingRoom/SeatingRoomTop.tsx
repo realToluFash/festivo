@@ -1,51 +1,63 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import type { Ref } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words } from '../overviewStages/StageMarks.tsx';
-import { INK2, InfoLine, Pill, shared } from './SeatingRoomParts.tsx';
+import { INK2, InfoLine, shared } from './SeatingRoomParts.tsx';
 import { type PlanCounts, seatsNeeded } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
+import { useTold } from './seatingInEvent.ts';
 import { story, tied } from './seatingRoomWords.ts';
+
+const TITLE_ID = 'demo.seatingRoom.titled';
+const EVENT_ID = 'demo.seatingRoom.named';
 
 export function Title({
   titleRef,
-  onPrint,
+  named = true,
+  onNamed,
 }: {
   titleRef: Ref<TextHandle>;
-  onPrint?: (() => void) | undefined;
+  /** Not while the frame has the event under the bar. */
+  named?: boolean;
+  onNamed?: (event: LayoutChangeEvent) => void;
 }) {
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
+  const { event } = useTold();
 
   return (
-    <View style={styles.title}>
-      <PillWords
-        ref={titleRef}
-        size={28}
-        line={1.15}
-        weight="bold"
-        tracking={-0.02}
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={t('eventNav.seating')}
-        style={shared.shrink}
-      >
-        {t('eventNav.seating')}
-      </PillWords>
-      {onPrint != null && (
-        <Pill
-          kind="tint"
-          size={15}
-          glyph="print"
-          label={t('seatingPrint.print')}
-          onPress={onPrint}
-          testID="demo.seatingRoom.print"
-        />
+    <View experimental_accessibilityOrder={named ? [TITLE_ID, EVENT_ID] : undefined}>
+      {named && (
+        <View nativeID={EVENT_ID}>
+          <EventNamed
+            event={event}
+            language={language}
+            onLayout={onNamed}
+            testID="demo.seatingRoom.event"
+          />
+        </View>
       )}
+      <View style={styles.title}>
+        <PillWords
+          ref={titleRef}
+          nativeID={TITLE_ID}
+          size={28}
+          line={1.15}
+          weight="bold"
+          tracking={-0.02}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={t('eventNav.seating')}
+          style={shared.shrink}
+        >
+          {t('eventNav.seating')}
+        </PillWords>
+      </View>
     </View>
   );
 }

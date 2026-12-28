@@ -34,7 +34,7 @@ import { restoreSession } from '../../session.ts';
 import { storedServiceTaps } from '../app/events/serviceTaps.ts';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 
-export type RequestTaken = 'taken' | 'notTaken' | 'offline' | 'failed';
+export type RequestTaken = 'taken' | 'notTaken' | 'takeClosed' | 'offline' | 'failed';
 
 export type RequestClosing =
   'closed' | 'notClosed' | 'stage' | 'flag' | 'refused' | 'blank' | 'offline' | 'failed';
@@ -207,7 +207,7 @@ export function useFloor(eventId: string) {
         if (error instanceof ApiError && error.status === 409) {
           readAgain();
 
-          return 'notTaken';
+          return error.code === 'request_already_closed' ? 'takeClosed' : 'notTaken';
         }
 
         return 'failed';

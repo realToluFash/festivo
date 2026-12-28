@@ -22,15 +22,18 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { OnMark } from '../writeToGuests/WriteList.tsx';
-import type { Message, State } from './automaticRules.ts';
+import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
 
-/** What a layer opens from, so that the focus and the place go back to it. */
+/** What a layer opens from, so that the focus and the place go back to it, and where a line comes that has to be seen. */
 export type Way =
-  'summary' | 'rules' | `${Message}.switch` | `${Message}.preview` | `${Message}.channels`;
+  | 'summary'
+  | 'rules'
+  | `${Message}.${'card' | 'switch' | 'preview' | 'channels'}`
+  | `${Paid}.unsaved`;
 export type Hold = (way: Way) => Ref<ViewInstance>;
 
 /** A switch as wide as its row's target. The picture takes no press of its own, or it would turn before its question is answered. */
@@ -117,21 +120,27 @@ export function FactLine({
   strong = false,
   heard = true,
   children,
+  ref,
+  testID,
 }: {
   glyph: 'warn' | 'clock' | 'tick' | 'info';
   strong?: boolean;
   /** Not where the switch beside it says the same words. */
   heard?: boolean;
   children: string;
+  ref?: Ref<ViewInstance>;
+  testID?: string;
 }) {
   const mark = useMarkSize(14);
   const ink = glyph === 'warn' ? HEED : strong ? tokens.colorInk : INK2;
 
   return (
     <View
+      ref={ref}
       style={styles.fact}
       accessibilityElementsHidden={!heard}
       importantForAccessibility={heard ? 'auto' : 'no-hide-descendants'}
+      testID={testID}
     >
       <AtFirstLine on words={13} line={1.4} mark={mark}>
         {glyph === 'clock' ? (

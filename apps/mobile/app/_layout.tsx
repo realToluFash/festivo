@@ -11,6 +11,7 @@ import { showPushInForeground } from '../src/appPush.ts';
 import { HostedDeletion } from '../src/components/DeleteAccount.tsx';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
+import { TurnHold } from '../src/components/TurnHold.tsx';
 import { opensOver } from '../src/steps/signInOver.ts';
 import { useStepsInSheet } from '../src/steps/StepScreen.tsx';
 import { Text } from '../src/components/Text.tsx';
@@ -98,6 +99,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider style={styles.root}>
       <StatusBar style="dark" />
+      <TurnHold />
       {/* No header: every screen is built on `Screen`, which owns its own
           insets. A native header plus a safe-area wrapper double-pads the top,
           and the result is a gap nobody can find the source of. */}

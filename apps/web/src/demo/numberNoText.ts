@@ -85,10 +85,6 @@ export const CODE_CASE_NAMES: Record<CodeCaseName, string> = {
   codeCanada: 'A Canadian number, texted as usual',
 };
 
-export function isCodeCase(state: string): state is CodeCaseName {
-  return CODE_CASES.some((name) => name === state);
-}
-
 /** What the code screen opens on: the state's own number, or the route the given number has. */
 export function codeCase(state: string, given: string): CodeCase {
   const nigeria = routed(NIGERIA_PHONE);
