@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },
-  barClose: { marginVertical: -1.5 },
+  barClose: { marginVertical: 4 },
   /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
   barTitleCut: { paddingHorizontal: 6 },
   barUnder: { paddingBottom: 12 },
