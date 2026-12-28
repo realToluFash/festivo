@@ -26,6 +26,7 @@ enum ErrorCode: string
     case PlateStageInvalid = 'plate_stage_invalid';
     case RequestNotTaken = 'request_not_taken';
     case RequestNotClosed = 'request_not_closed';
+    case RequestAlreadyClosed = 'request_already_closed';
     case DishNotForGuest = 'dish_not_for_guest';
     case ItemRunOut = 'item_run_out';
     case ItemNotRunOut = 'item_not_run_out';
@@ -325,7 +326,7 @@ enum ErrorCode: string
             self::GuestErased, self::CoveredRecordsChanged => 409,
             self::LevelNotAllowedForCode, self::StationNotWorked => 422,
             self::GuestNotHousehold => 422,
-            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
+            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::RequestAlreadyClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNotEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,
         };
