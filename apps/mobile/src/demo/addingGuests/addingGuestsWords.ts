@@ -54,6 +54,7 @@ const STORY = {
     placeCount_other: '{{count, number}} places for companions',
     next: 'Next',
     nextSaid: 'Next row to fix',
+    skip: 'Skip to end of list',
     unconfirmed: 'Soirely could not confirm the save.',
     retry: 'Tap ‘{{addLabel}}’ again to retry the same save. Nobody will be added twice.',
     noRetry: 'You can return to Guests without sending another save request.',
@@ -96,6 +97,7 @@ const STORY = {
     placeCount_other: '{{count, number}} plazas para acompañantes',
     next: 'Siguiente',
     nextSaid: 'Siguiente fila por corregir',
+    skip: 'Ir al final de la lista',
     unconfirmed: 'Soirely no ha podido confirmar si se ha guardado la lista.',
     retry:
       'Vuelva a pulsar «{{addLabel}}» para repetir el mismo envío. No se añadirá a nadie dos veces.',
@@ -139,6 +141,7 @@ const STORY = {
     placeCount_other: '{{count, number}} places pour les accompagnants',
     next: 'Suivante',
     nextSaid: 'Ligne suivante à corriger',
+    skip: 'Aller en fin de liste',
     unconfirmed: 'Soirely n’a pas pu confirmer l’ajout.',
     retry:
       'Appuyez à nouveau sur «\u00a0{{addLabel}}\u00a0» pour relancer le même ajout. Personne ne sera ajouté deux fois.',
@@ -182,6 +185,7 @@ const STORY = {
     placeCount_other: '{{count, number}} lugares para acompanhantes',
     next: 'Seguinte',
     nextSaid: 'Próxima linha a corrigir',
+    skip: 'Ir para o fim da lista',
     unconfirmed: 'A Soirely não conseguiu confirmar se a lista foi guardada.',
     retry:
       'Volte a tocar em «{{addLabel}}» para repetir o mesmo envio. Ninguém será adicionado duas vezes.',
@@ -363,5 +367,22 @@ export function problemLines(
       ? t('fromContacts.unreadable', { country: countryName(country || ORG_COUNTRY) })
       : null,
     email: problems.email ? t('forms.emailShape') : null,
+  };
+}
+
+export interface RowPlace {
+  /** What follows a field's own label, kept on one line. */
+  shown: string;
+  /** The field's name for a screen reader, which starts with the words shown. */
+  said: (label: string) => string;
+}
+
+/** In one column a row's name can be out of view when one of its fields takes focus, so each field says whose it is. */
+export function placeOf(t: Say, name: string, index: number, count: number): RowPlace {
+  const place = t('fromContacts.ofPicked', { index, count });
+
+  return {
+    shown: `\u00a0· ${place.replaceAll(' ', '\u00a0')}`,
+    said: (label) => [label, place, name.trim()].filter((part) => part !== '').join(', '),
   };
 }
