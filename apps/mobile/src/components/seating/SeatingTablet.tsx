@@ -78,6 +78,7 @@ import { BareShapeTile, SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingCaptionSizer } from './SeatingCaptionSizer.tsx';
 import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
+import { SeatingMessageBar } from './SeatingMessageBar.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
@@ -509,6 +510,7 @@ export function SeatingTablet({
     arrange.placing != null ? (
       <PlacingBar
         shape={arrange.placing.shape}
+        snap={arrange.snapOn}
         onCentre={arrange.placeCentre}
         onStop={arrange.stopPlacing}
       />
@@ -1431,18 +1433,20 @@ function RoundTool({
 
 function PlacingBar({
   shape,
+  snap,
   onCentre,
   onStop,
 }: {
   shape: TableShape;
+  snap: boolean;
   onCentre: () => void;
   onStop: () => void;
 }) {
   const { t } = useTranslation();
-  const words = t(`seating.placingTap.${shape}`);
+  const words = t(snap ? `seating.placingTap.${shape}` : `seating.placingTapFree.${shape}`);
 
   return (
-    <View style={[styles.bar, styles.barTint]} testID="seating.placing">
+    <SeatingMessageBar look={[styles.bar, styles.barTint]} testID="seating.placing">
       <View
         style={styles.barMark}
         accessibilityElementsHidden
@@ -1474,7 +1478,7 @@ function PlacingBar({
           testID="seating.stopPlacing"
         />
       </View>
-    </View>
+    </SeatingMessageBar>
   );
 }
 

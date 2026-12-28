@@ -66,7 +66,39 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
 
   it('drops every saved message once a lookup finds access lost', () => {
     expect(page).toMatch(
-      /found\.state === 'forbidden'\) \{\s*keepRefused\(accountId, event\.id\);\s*setDraft\(null\);\s*setWaitingNews\(\[\]\);\s*setOpen\(null\);\s*setList\(\{ kind: 'forbidden' \}\);/u,
+      /found\.state === 'forbidden'\) \{\s*tellRefused\(accountId, event\.id\);\s*return;/u,
+    );
+    const refused = between('useEffect(() => failing.stop', 'const keysUp =');
+    expect(refused).toContain('watchRefused(accountId, event.id, () => {');
+    for (const change of [
+      "failing.answered('list');",
+      'setDraft(null);',
+      'setWaitingNews([]);',
+      'setOpen(null);',
+      "setList({ kind: 'forbidden' });",
+    ])
+      expect(refused).toContain(change);
+  });
+
+  it('takes no answer from a list read that a refusal overtook (sc-217042)', () => {
+    const reading = between(
+      "failing.answered('list');\n      return undefined;",
+      'const replyBy =',
+    );
+
+    expect(reading).toMatch(
+      /const unwatch = watchRefused\(accountId, event\.id, \(\) => \{\s*current = false;\s*\}\);\s*gate\(/u,
+    );
+    expect(reading.match(/if \(!current\) return;/gu)).toHaveLength(2);
+    expect(reading).toMatch(/current = false;\s*unwatch\(\);/u);
+  });
+
+  it('brings the kept attempts back after a refusal, for when access returns (sc-217042)', () => {
+    expect(between('void keptAttempts(accountId, event.id)', 'const [sendNow,')).toContain(
+      '[accountId, event.id, manages, refusals]',
+    );
+    expect(between('useEffect(() => failing.stop', 'const keysUp =')).toContain(
+      'setRefusals((was) => was + 1);',
     );
   });
 

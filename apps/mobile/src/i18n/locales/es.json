@@ -7159,6 +7159,12 @@
       "head": "Toque el plano para colocar una mesa presidencial. Se ajusta a la cuadrícula.",
       "cocktail": "Toque el plano para colocar una mesa de cóctel. Se ajusta a la cuadrícula."
     },
+    "placingTapFree": {
+      "round": "Toque el plano para colocar una mesa redonda.",
+      "rectangular": "Toque el plano para colocar una mesa rectangular.",
+      "head": "Toque el plano para colocar una mesa presidencial.",
+      "cocktail": "Toque el plano para colocar una mesa de cóctel."
+    },
     "retrying": "No se ha guardado. Intentándolo de nuevo…",
     "chairLine": "{{shape}} · {{section}}",
     "chairTitle": "{{name}} · Asiento {{n, number}}",
