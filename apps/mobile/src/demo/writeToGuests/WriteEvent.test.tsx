@@ -14,6 +14,7 @@ import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   foot: 0,
+  stacked: false,
   sized: (_room: number, _content: number) => {},
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
@@ -64,16 +65,16 @@ vi.mock('../layerHooks.ts', () => ({
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: Drawn,
-  Hairline: () => null,
+  Hairline: () => <hr />,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
+  useStacked: () => device.stacked,
 }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: ({ children, foot, onSized }: ComponentProps<typeof LayerBody>) => {
     Object.assign(device, { foot, sized: onSized });
 
-    return <div>{children}</div>;
+    return <div data-testid="body">{children}</div>;
   },
   Over: ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
     <>
@@ -122,6 +123,7 @@ const press = (testID: string) =>
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   done = [];
+  device.stacked = false;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -160,6 +162,35 @@ it('ends a check that scrolls just clear of the phone’s own foot', () => {
   }
 
   expect(ends).toEqual([51, 51, 34, 34, 51]);
+});
+
+describe('a check taller than its sheet (boards 59 to 63)', () => {
+  const CANNOT = 'cannot be undone.';
+  const parts = () => {
+    const body = host.querySelector('[data-testid="body"]')?.textContent ?? '';
+
+    return {
+      over: host.textContent.slice(0, -body.length).includes(CANNOT),
+      inside: body.includes(CANNOT),
+      line: host.querySelector('[data-testid="body"]')?.previousElementSibling?.tagName === 'HR',
+    };
+  };
+
+  it('holds its heading over what scrolls, with a line under it only then', () => {
+    draw('check', 'check-long-name', 'phone');
+    expect(parts()).toEqual({ over: true, inside: false, line: false });
+    act(() => device.sized(700, 900));
+
+    expect(parts()).toEqual({ over: true, inside: false, line: true });
+  });
+
+  it('lets the heading scroll too at the accessibility sizes, where it would fill the sheet', () => {
+    device.stacked = true;
+    draw('check', 'check-long-name', 'phone');
+    act(() => device.sized(700, 1900));
+
+    expect(parts()).toEqual({ over: false, inside: true, line: false });
+  });
 });
 
 describe('when it goes', () => {

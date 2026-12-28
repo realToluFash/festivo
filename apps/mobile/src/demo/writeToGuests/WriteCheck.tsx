@@ -39,7 +39,7 @@ const HIGHER = -21;
 const CLOCK = 40;
 const FOOT = 17;
 
-/** What sending does, before it is done: who gets what, what it uses, and what will wait. */
+/** What sending does, before it is done: who gets what, what it uses, and what will wait. Its heading stays where the rest scrolls, until words of the accessibility sizes would fill the sheet with it. */
 export function CheckSheet({
   flow,
   act,
@@ -59,7 +59,7 @@ export function CheckSheet({
   const { t } = speech;
   const { layout, tell } = useShell();
   const { top, bottom } = useSafeAreaInsets();
-  const heading = useArrival(covered);
+  const arrival = useArrival(covered);
   const body = useRef<BodyHandle>(null);
   const send = useRef<ViewInstance>(null);
   const later = useRef<ViewInstance>(null);
@@ -70,6 +70,7 @@ export function CheckSheet({
   const upright = layout === 'portrait';
   const stacked = useStacked();
   const least = Math.max(bottom, FOOT);
+  const edge = phone ? 10.5 : upright ? 19.5 : 24;
   const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
   const { written, scheduled } = flow;
   const { channels } = written;
@@ -81,6 +82,34 @@ export function CheckSheet({
   const at = scheduled?.goesAt ?? null;
   const close = () => act({ do: 'edit' });
   const change = t(at == null ? 'eventMessages.changeIt' : 'eventMessages.keepScheduled');
+
+  const heading = (
+    <>
+      <EventLine style={styles.event} />
+      <Words
+        size={13}
+        line={1.35}
+        weight="semibold"
+        ink={INK2}
+        accessible
+        accessibilityLabel={context.said}
+      >
+        {context.shown}
+      </Words>
+      <Words
+        ref={arrival}
+        size={20}
+        line={1.25}
+        weight="bold"
+        tracking={-0.02}
+        accessible
+        accessibilityRole="header"
+        style={styles.heading}
+      >
+        {story(t, 'cannotUndo', { count: check.people })}
+      </Words>
+    </>
+  );
 
   useEffect(() => {
     if (!flow.refused) return undefined;
@@ -95,6 +124,16 @@ export function CheckSheet({
       drop={top > CLOCK ? HIGHER : 0}
       covered={covered}
       onClose={close}
+      head={
+        !stacked && (
+          <>
+            <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
+              {heading}
+            </View>
+            {scrolls && <Hairline />}
+          </>
+        )
+      }
       testID="demo.write.check"
     >
       <LayerBody
@@ -107,36 +146,18 @@ export function CheckSheet({
         onSized={(room, content) => setScrolls(room > 0 && content - foot + least > room)}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, { paddingTop: phone ? 10.5 : upright ? 19.5 : 24 }]}>
-          <EventLine style={styles.event} />
-          <Words
-            size={13}
-            line={1.35}
-            weight="semibold"
-            ink={INK2}
-            accessible
-            accessibilityLabel={context.said}
-          >
-            {context.shown}
-          </Words>
-          <Words
-            ref={heading}
-            size={20}
-            line={1.25}
-            weight="bold"
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-            style={styles.heading}
-          >
-            {story(t, 'cannotUndo', { count: check.people })}
-          </Words>
+        <View style={[styles.side, stacked && { paddingTop: edge }]}>
+          {stacked && heading}
           <Words
             size={15}
             line={1.45}
             ink={INK2}
             accessible
-            style={[styles.explains, paid && styles.explainsPaid]}
+            style={[
+              styles.explains,
+              paid && styles.explainsPaid,
+              scrolls && !stacked && styles.explainsUnder,
+            ]}
           >
             {at == null
               ? explanation(speech, channels, check)
@@ -318,8 +339,10 @@ const styles = StyleSheet.create({
   side: { paddingHorizontal: 20 },
   event: { marginBottom: 3 },
   heading: { marginTop: 3 },
+  held: { paddingBottom: 10 },
   explains: { marginTop: 11.5 },
   explainsPaid: { marginTop: 8 },
+  explainsUnder: { marginTop: 12 },
   card: { marginTop: 12, paddingRight: 16 },
   cardPaid: { marginTop: 8 },
   row: {
