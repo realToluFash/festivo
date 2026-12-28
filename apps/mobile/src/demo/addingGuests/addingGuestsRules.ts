@@ -259,13 +259,24 @@ export function landsAt(tops: readonly number[], foot: number, room: number): nu
   return tops.find((top) => foot - top <= room) ?? tops.at(-1) ?? null;
 }
 
-/** What a row ends with in one column. The last row left to fix keeps its way to the end once it is fixed, for as long as it is open. */
 export type RowEnd = 'next' | 'skip' | null;
 
-export function rowEnd({ row, fix }: Judged, left: number, last: string | null): RowEnd {
-  if (fix) return left > 1 ? 'next' : 'skip';
+export interface Fixing {
+  /** How many rows still need a fix. */
+  left: number;
+  /** Every row that has needed one, fixed since or not. */
+  needed: ReadonlySet<string>;
+  /** The last row left to fix. */
+  last: string | null;
+}
 
-  return left === 0 && row.open && row.key === last ? 'skip' : null;
+/** What a row ends with in one column. A row keeps its way on once it is fixed, for as long as it is open. */
+export function rowEnd({ row, fix }: Judged, { left, needed, last }: Fixing): RowEnd {
+  if (fix) return left > 1 ? 'next' : 'skip';
+  if (!row.open || !needed.has(row.key)) return null;
+  if (left > 0) return 'next';
+
+  return row.key === last ? 'skip' : null;
 }
 
 export function offeredAt(row: Pick<Row, 'numbers' | 'number' | 'country' | 'numberAt'>) {
