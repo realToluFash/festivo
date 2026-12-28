@@ -105,6 +105,19 @@ export function BesideFirstLine({
   );
 }
 
+const VERB_MOST = 31;
+
+/** In a narrow bar its verb stops growing sooner, so Enregistrer fits beside the way back and the title. */
+export function BesideVerb({ children }: { children: ReactNode }) {
+  const cap = useContext(TitleCap);
+
+  return (
+    <TitleCap.Provider value={cap == null ? cap : Math.min(cap, VERB_MOST)}>
+      {children}
+    </TitleCap.Provider>
+  );
+}
+
 const DOT = ' · ';
 const DOT_ROOM = 0.86;
 

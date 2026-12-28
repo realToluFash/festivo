@@ -23,7 +23,7 @@ import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
 import { hidden } from './SeatingPadDrawing.tsx';
 import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
-import { usePadGrown } from './SeatingPadWords.tsx';
+import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, trayItems } from './seatingRoomItems.ts';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
 import { resultWords } from './SeatingRoomPhone.tsx';
@@ -192,6 +192,13 @@ export function SeatingPadGuests({
   const unsure = (
     <SwitchLine
       label={t('seating.showUnsure')}
+      words={
+        grown ? (
+          <PadWords size={14} line={1.35} style={shared.grow}>
+            {t('seating.showUnsure')}
+          </PadWords>
+        ) : undefined
+      }
       on={filter.unsure}
       aside={wide}
       onChange={(on) => act({ act: 'filter', filter: { unsure: on } })}
@@ -201,9 +208,9 @@ export function SeatingPadGuests({
   const more = filter.unsure && (
     // The room is a view's: words beside a list in a column give up their own lines to it.
     <View style={wide ? styles.moreAside : styles.more}>
-      <Words size={13} line={1.3} ink={INK2} figures accessible>
+      <PadWords size={13} line={1.3} ink={INK2} figures accessible>
         {t('seating.moreUnsure', { count: tray.undecided })}
-      </Words>
+      </PadWords>
     </View>
   );
   const undecided = (

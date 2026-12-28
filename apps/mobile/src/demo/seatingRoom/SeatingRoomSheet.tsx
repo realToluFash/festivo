@@ -15,6 +15,7 @@ import {
   useWholeWindow,
 } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar } from '../writeToGuests/WriteParts.tsx';
+import { BesideVerb } from './SeatingPadWords.tsx';
 
 const ACROSS = { landscape: 420, portrait: 520 } as const;
 
@@ -36,6 +37,7 @@ export function Sheet({
   covered = false,
   bar = null,
   room = 0,
+  page,
   handle,
   onClose,
   children,
@@ -52,6 +54,8 @@ export function Sheet({
   bar?: { shows: ReactNode; floats: boolean } | null;
   /** What a floating bar covers at the foot. */
   room?: number;
+  /** Another page in the same sheet starts at its top. */
+  page?: string;
   handle?: RefObject<BodyHandle | null>;
   onClose: () => void;
   children: ReactNode;
@@ -61,7 +65,8 @@ export function Sheet({
   const window = useWholeWindow();
   const keys = useKeysUp();
   const stacked = useStacked();
-  const upright = useShellLayout() === 'portrait';
+  const layout = useShellLayout();
+  const upright = layout === 'portrait';
   const titleRef = useArrival(covered);
   const whole = height == null || keys || stacked;
   const drop = whole ? 0 : Math.max(0, window.height - insets.top - SHEET_TOP - height);
@@ -80,7 +85,7 @@ export function Sheet({
             titleRef={titleRef}
             back={back}
             onBack={onClose}
-            end={end}
+            end={layout === 'landscape' ? <BesideVerb>{end}</BesideVerb> : end}
             stacked={stacked}
             gutter={tokens.spaceXxl}
             testID={testID}
@@ -90,6 +95,7 @@ export function Sheet({
       testID={testID}
     >
       <LayerBody
+        key={page}
         hugs={height == null || upright}
         {...(handle != null && { handle })}
         foot={

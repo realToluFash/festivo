@@ -18,7 +18,7 @@ import {
 } from './seatingPad.ts';
 import { PickRow, Swatch } from './SeatingPadPopover.tsx';
 import { problemWords, roomProblem } from './seatingPadProblem.ts';
-import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
+import { BesideFirstLine, PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { Ask } from './SeatingRoomAsk.tsx';
 import type { Side } from './seatingRoomFlow.ts';
 import {
@@ -80,6 +80,7 @@ export function SettingsSheet(props: SheetProps) {
       title={title}
       back={t(section == null ? 'seating.cancel' : 'seating.back')}
       covered={ask != null}
+      page={section == null ? 'room' : 'section'}
       onClose={() =>
         act(section == null ? { pad: 'settings', draft: null } : { pad: 'section', form: null })
       }
@@ -226,16 +227,15 @@ function Sections({
           accessibilityLabel={t('seating.addASection')}
           testID="demo.seatingPad.settings.addSection"
         >
-          <KitMark name="plus" size={plus} ink={tokens.colorAccent} weight={2.4} />
-          <Words
+          <MarkedLine
+            mark={<KitMark name="plus" size={plus} ink={tokens.colorAccent} weight={2.4} />}
+            gap={10}
             size={17}
             line={1.3}
-            weight="semibold"
             ink={tokens.colorAccent}
-            style={shared.shrink}
           >
             {t('seating.addASection')}
-          </Words>
+          </MarkedLine>
         </Pressable>
       </View>
     </View>
@@ -341,11 +341,49 @@ function InkAction({
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      <KitMark name={glyph} size={mark} ink={tokens.colorInk} weight={2.4} />
-      <Words size={15} line={1.25} weight="semibold" style={shared.shrink}>
+      <MarkedLine
+        mark={<KitMark name={glyph} size={mark} ink={tokens.colorInk} weight={2.4} />}
+        gap={8}
+        size={15}
+        line={1.25}
+        ink={tokens.colorInk}
+      >
         {label}
-      </Words>
+      </MarkedLine>
     </Pressable>
+  );
+}
+
+function MarkedLine({
+  mark,
+  gap,
+  size,
+  line,
+  ink,
+  children,
+}: {
+  mark: ReactNode;
+  gap: number;
+  size: number;
+  line: number;
+  ink: string;
+  children: string;
+}) {
+  const grown = usePadGrown();
+
+  return (
+    <View style={[styles.marked, { gap }, grown && styles.sectionGrown]}>
+      {grown ? (
+        <BesideFirstLine size={size} line={line}>
+          {mark}
+        </BesideFirstLine>
+      ) : (
+        mark
+      )}
+      <Words size={size} line={line} weight="semibold" ink={ink} style={shared.shrink}>
+        {children}
+      </Words>
+    </View>
   );
 }
 
@@ -403,7 +441,7 @@ export function DeleteAsk({
 
   return (
     <Ask
-      title={t('seating.deleteNamed', { name })}
+      title={t('seating.deleteNamed', { name: tied(name) })}
       line={here === 0 ? t('seating.nobodySeated') : t('seating.seatedHereGoBack', { count: here })}
       go={t('seating.deleteNamedGo', { name })}
       {...asked}
@@ -423,7 +461,8 @@ const styles = StyleSheet.create({
   },
   sectionGrown: { alignItems: 'flex-start' },
   sectionWords: { flex: 1, minWidth: 0, gap: 1 },
-  add: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  add: { minHeight: 52, flexDirection: 'row', alignItems: 'center' },
+  marked: { flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   colours: { overflow: 'hidden', paddingVertical: 10 },
   coloursHead: { paddingVertical: 4, paddingHorizontal: 16 },
   ink: {
@@ -432,7 +471,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     paddingHorizontal: 4,
   },
 });

@@ -302,10 +302,12 @@ export function SwitchLine({
   on,
   off = false,
   aside = false,
+  words,
   onChange,
   testID,
 }: {
   label: string;
+  words?: ReactNode;
   size?: number;
   on: boolean;
   off?: boolean;
@@ -327,9 +329,11 @@ export function SwitchLine({
       accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
-      <Words size={size} line={1.35} style={aside ? styles.shrink : styles.grow}>
-        {label}
-      </Words>
+      {words ?? (
+        <Words size={size} line={1.35} style={aside ? styles.shrink : styles.grow}>
+          {label}
+        </Words>
+      )}
       <View
         pointerEvents="none"
         accessibilityElementsHidden

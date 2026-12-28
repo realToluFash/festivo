@@ -24,7 +24,7 @@ import {
   Swatch,
   usePopoverWide,
 } from './SeatingPadPopover.tsx';
-import { PadFacts } from './SeatingPadWords.tsx';
+import { BesideVerb, PadFacts } from './SeatingPadWords.tsx';
 import { problemWords } from './seatingPadProblem.ts';
 import { ROTATIONS, shapeDraftOf, shapeRead } from './seatingPadShape.ts';
 import { chairsIn } from './seatingRoomChairs.ts';
@@ -271,14 +271,16 @@ function FormHead({
         {title}
       </PadFacts>
       {onSave != null && (
-        <VerbPill
-          label={t('guestList.save')}
-          said={`${t('guestList.save')}, ${title}`}
-          off={!pad.floor.online}
-          busy={busy(pad)}
-          onPress={onSave}
-          testID="demo.seatingPad.item.save"
-        />
+        <BesideVerb>
+          <VerbPill
+            label={t('guestList.save')}
+            said={`${t('guestList.save')}, ${title}`}
+            off={!pad.floor.online}
+            busy={busy(pad)}
+            onPress={onSave}
+            testID="demo.seatingPad.item.save"
+          />
+        </BesideVerb>
       )}
     </View>
   );

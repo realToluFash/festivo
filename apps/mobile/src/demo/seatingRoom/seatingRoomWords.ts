@@ -302,5 +302,7 @@ export function sizesIn({ t, language }: Speech, system: MeasurementSystem): Siz
 }
 
 export function presetSize({ shown }: Sizes, { widthCm, lengthCm }: Preset): string {
-  return `${shown(widthCm)} × ${shown(lengthCm)}`;
+  const [wide, long] = [widthCm, lengthCm].map((cm) => shown(cm).replaceAll(' ', '\u00a0'));
+
+  return `${wide} × ${long}`;
 }
