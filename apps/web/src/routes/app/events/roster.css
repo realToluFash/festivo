@@ -203,7 +203,7 @@
   min-width: 0;
 }
 
-.rs .sn-card-names .mn-sub {
+.rs #rs-roster + .mn-sub {
   max-width: 35rem;
 }
 

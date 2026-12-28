@@ -9,6 +9,7 @@ import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const STATIONS_CSS = stylesheet(import.meta.dirname, 'stations.css');
+const ROSTER_CSS = stylesheet(import.meta.dirname, 'roster.css');
 
 const tablesOf = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `t${n + 1}`, name: `T${n + 1}` }));
@@ -249,6 +250,20 @@ describe('Stations on the Staff page (sc-3910)', () => {
     const desk = STATIONS_CSS.replace(narrow, '');
     expect(cssRule('.sn .sn-card.sn-floor', desk)).not.toContain('flex-wrap');
     expect(cssRule('.sn .sn-floor > .sn-card-names', desk)).toBe('');
+  });
+
+  it("leaves the floor lead line its card's full width, without the Roster line's cap", async () => {
+    signedIn();
+    await onStations({});
+
+    const line = screen
+      .getByRole('region', { name: 'Floor lead' })
+      .querySelector('.sn-card-names > .mn-sub');
+    const capped = [...ROSTER_CSS.matchAll(/([^{}]+)\{[^{}]*max-width: 35rem;/gu)].map((rule) =>
+      rule[1]!.trim(),
+    );
+    expect(capped).not.toEqual([]);
+    expect(capped.filter((selector) => line!.matches(selector))).toEqual([]);
   });
 
   it.each([
