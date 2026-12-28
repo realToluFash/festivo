@@ -301,6 +301,11 @@ un-stops every address on the list and nothing holds the addresses to hash again
 `APP_SECRET` leaves the list as it was. Locally, POST
 Postmark's JSON with the stack's credentials to stand in for the provider.
 
+A refusal at the send itself needs no report. Symfony's Postmark API transport only dispatches
+an event for an inactive recipient (error 406) and returns as if it had sent, so
+`PostmarkRefusalListener` throws it, as the SMTP transport does (sc-217356): a guest's message
+is Not sent with `provider_blocked` at once, and any other email retries.
+
 ## How long an account email is kept
 
 The stored copy of an account or security email is its scheduled row, which holds the words and,
@@ -342,6 +347,13 @@ the 90-day limit. The scheduled row goes once none of its deliveries is left, be
 audience can name the member too. A delivery still waiting or being retried is kept, and still goes.
 The morning summary finds where it left off from its own last delivery, so with none left it
 reaches back those 88 days and no further.
+
+**Why an email failed.** A provider's error text can name an address, so a member's email never
+keeps it (sc-217316). `last_error` holds one of `MemberEmailFailureReason::all()` or nothing: the
+worker's own words, `provider <code>` for a code listed there, or `delivery failed`. A new reason
+for a member's email is added to that list, or it is saved as `delivery failed`.
+`app:erase-member-failure-reasons` puts any older record right, every night and on a restore,
+and changes nothing else on it.
 
 ## What a text to an event's staff keeps
 

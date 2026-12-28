@@ -312,6 +312,62 @@ describe('Service room', () => {
     );
   });
 
+  it.each(['Plan', 'List'])(
+    'brings the panel opened from %s into view only where it stands under the room (sc-215199)',
+    (view) => {
+      const seen: string[] = [];
+      const before = Element.prototype.scrollIntoView;
+      const side = document.createElement('style');
+      document.head.append(side);
+      Element.prototype.scrollIntoView = function (this: Element) {
+        seen.push(this.className);
+      };
+      try {
+        render(<ServiceRoomView eventId="e1" phase="on" />);
+        fireEvent.click(screen.getByRole('button', { name: view }));
+
+        side.textContent = '.sr-side { position: sticky; }';
+        fireEvent.click(screen.getByRole('button', { name: /^Table 10/u }));
+        expect(seen).toEqual([]);
+        expect(document.activeElement?.id).toBe('sr-panel-title');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Table 10/u }));
+
+        side.textContent = '.sr-side { position: static; }';
+        fireEvent.click(screen.getByRole('button', { name: 'Go to table' }));
+        expect(seen).toEqual(['rk-card sr-side sr-panel']);
+        expect(document.activeElement?.id).toBe('sr-panel-title');
+      } finally {
+        Element.prototype.scrollIntoView = before;
+        side.remove();
+      }
+    },
+  );
+
+  it('keeps List one table to a screen reader, each drawn column name hidden from it (sc-215199)', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    const table = screen.getByRole('table');
+    const roles = (selector: string) => [
+      ...new Set([...table.querySelectorAll(selector)].map((one) => one.getAttribute('role'))),
+    ];
+    expect(table.getAttribute('role')).toBe('table');
+    expect(roles('thead, tbody')).toEqual(['rowgroup']);
+    expect(roles('tr')).toEqual(['row']);
+    expect(roles('th')).toEqual(['columnheader']);
+    expect(roles('td')).toEqual(['cell']);
+
+    const row = within(table).getAllByRole('row')[1] as HTMLElement;
+    expect(
+      [...row.querySelectorAll('.sr-label')].map((one) => [
+        one.textContent,
+        one.getAttribute('aria-hidden'),
+      ]),
+    ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
+  });
+
   it('opens on List with no plan to draw', () => {
     floor.read = { ...floorRead(), courses: [] };
     render(<ServiceRoomView eventId="e1" phase="on" />);

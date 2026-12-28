@@ -45,6 +45,33 @@ export function assistantKeepsWord({
   return back + word + 2 * round + 3 * gap <= bar;
 }
 
+export const STATION_ROW = { gap: 10, chevronGap: 6, chevron: 14 } as const;
+
+/** How a phone's station row is laid out so its name breaks only between words: the count and Cover beside the name while its longest word fits there, then the count under the name, then Cover under both. */
+export function stationFit({
+  row,
+  word,
+  opens,
+  count,
+  cover,
+}: {
+  row: number;
+  word: number;
+  opens: boolean;
+  count: number;
+  cover: number;
+}): { countUnder: boolean; coverUnder: boolean } {
+  const { gap, chevronGap, chevron } = STATION_ROW;
+  const name = Math.ceil(word) + (opens ? chevronGap + chevron : 0);
+  const besideCover = row - (cover > 0 ? cover + gap : 0);
+  const besideBoth = besideCover - (count > 0 ? count + gap : 0);
+
+  return {
+    countUnder: name > besideBoth || count > besideCover,
+    coverUnder: cover > 0 && Math.max(name, count) > besideCover,
+  };
+}
+
 export const PAGE_TOP = tokens.spaceSm;
 export const COVER_TOP = tokens.spaceXl;
 export const COVER_NAME = { size: 24, line: 1.15 } as const;

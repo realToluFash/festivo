@@ -518,8 +518,9 @@
 }
 
 @media (width <= 720px) {
+  /* The shell already pads the page 16 px at the sides, as the Staff demos have it (sc-216601). */
   .rs.desk-page {
-    padding: var(--spaceXl) var(--spaceLg) var(--space3xl);
+    padding: var(--spaceXl) 0 var(--space3xl);
   }
 
   .rs .ev-crumb ol,

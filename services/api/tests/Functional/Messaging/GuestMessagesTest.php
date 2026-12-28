@@ -49,6 +49,7 @@ use App\Http\ClosedAttempts;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
+use App\Tests\Double\Messaging\PostmarkApiMailer;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
@@ -74,6 +75,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -2391,6 +2393,36 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertNull($this->deliveries($first)[0]['code']);
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($second));
         self::assertNull(self::service(Connection::class)->fetchOne('SELECT email_bouncing_at FROM guests'));
+    }
+
+    #[Test]
+    public function anAddressPostmarksApiCallsInactiveIsNotSentAfterOneAttemptAndTriedOnTheNextSend(): void
+    {
+        $this->add('Emeka Nwosu', 'gone@inactive.test');
+        $this->work();
+        $sender = self::service(RecordingEmailSender::class);
+        $sender->through = new EmailSender(
+            new PostmarkApiMailer(self::serviceById('event_dispatcher', EventDispatcherInterface::class), [PostmarkApiMailer::inactive(), PostmarkApiMailer::accepted()]),
+            'notices@soirely.test',
+            self::service(MemberEmailHtml::class),
+        );
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
+        $before = $sender->calls;
+        $this->work();
+        $this->work();
+
+        self::assertSame(1, $sender->calls - $before);
+        self::assertSame([['Emeka Nwosu', 'not_sent', 'provider_blocked']], $this->states($first));
+        self::assertSame(0, $this->shown($first)['reached']);
+        self::assertNull($this->deliveries($first)[0]['code']);
+        self::assertStringNotContainsString('Refused', Json\encode($this->shown($first)));
+        self::assertNull(self::service(Connection::class)->fetchOne('SELECT email_bouncing_at FROM guests'));
+        self::assertSame(0, self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM email_suppressions'));
+
+        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'sent', null]], $this->states($second));
     }
 
     #[Test]
