@@ -4237,6 +4237,7 @@
         "asOf": "{{line}} · as of {{time}}",
         "take": "I’ll do it",
         "notTaken": "Not taken. {{name}} took this request at {{time}}.",
+        "notTakenClosed": "Not taken. {{name}} closed this request at {{time}}.",
         "offlineAdd": "Needs a connection to add a request. Nothing is kept to send later.",
         "offlineForm": "No connection. Adding a request needs one.",
         "offlineTake": "Needs a connection to take, finish or decline a request. Nothing is kept to send later.",

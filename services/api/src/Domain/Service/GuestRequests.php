@@ -151,7 +151,7 @@ final readonly class GuestRequests
         return $this->plateOptions->of($table, $grants, $viewer);
     }
 
-    /** The first to take it has it: a request already taken, and a moment, are refused with a 409 and change nothing. */
+    /** The first to take it has it: a request already taken or closed, and a moment, are refused with a 409 and change nothing. */
     public function take(Event $event, string $id, Grants $grants, User $by): GuestRequest
     {
         $grants->requireServiceAt(ServicePlace::Floor);
@@ -165,7 +165,11 @@ final readonly class GuestRequests
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_moment');
             }
 
-            if ($request->isTaken() || $request->isClosed()) {
+            if ($request->isClosed()) {
+                throw new ApiException(ErrorCode::RequestAlreadyClosed, 'service.request_closed');
+            }
+
+            if ($request->isTaken()) {
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_taken');
             }
 

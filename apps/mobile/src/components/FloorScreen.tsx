@@ -62,7 +62,7 @@ import {
   headerWords,
   heldItem,
   onItWords,
-  withoutNotClosed,
+  withoutClosedFirst,
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
@@ -286,7 +286,7 @@ export function FloorScreen({
 
   function showTable(key: string | null): void {
     setOpen(key);
-    setRequestLines((was) => withoutNotClosed(was));
+    setRequestLines((was) => withoutClosedFirst(was));
   }
 
   useSystemBack(!wide && open != null, () => showTable(null));
