@@ -1022,6 +1022,7 @@ describe('the sentence about what guests lose, in sight', () => {
     };
 
     expect(warningRest(phone, { offset: 0, room: 443, most: 2000, leads: true })).toBe(497);
+    expect(warningRest(phone, { offset: 0, room: 520, most: 2000, leads: true })).toBe(431);
   });
 
   it('never goes past either end', () => {

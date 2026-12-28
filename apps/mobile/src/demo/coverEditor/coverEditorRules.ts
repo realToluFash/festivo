@@ -661,7 +661,7 @@ export function warningRest(
     leads?: boolean;
   },
 ): number | null {
-  const highest = at.mark.top - WARNING_GAP;
+  const highest = at.mark.top - (leads ? LEAD_GAP : WARNING_GAP);
   const least = at.lines.foot - room;
   const held = (to: number) => {
     const rest = Math.round(Math.min(Math.max(to, 0), Math.max(most, 0)));
