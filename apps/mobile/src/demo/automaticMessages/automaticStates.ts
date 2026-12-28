@@ -1,5 +1,5 @@
 import type { Channel } from '../writeToGuests/writeRules.ts';
-import type { Trouble } from './automaticPaid.ts';
+import type { Live, Trouble } from './automaticPaid.ts';
 import type { Guest, Message, Paid, Setup, Switch, Went } from './automaticRules.ts';
 import {
   BASE,
@@ -59,11 +59,34 @@ export const BOARD_OF = {
   'preview-rules': '46',
   'channels-not-saved': '47',
   'switch-not-saved': '48',
+  'paid-not-saved': '49',
+  'paid-not-saved-channels': '50',
+  'paid-not-saved-in-sight': '53',
+  'paid-not-saved-scrolled-away': '54',
+  'paid-not-saved-on-messages': '55',
+  'three-not-saved': '56',
+  'three-not-saved-channels': '57',
+  'one-tried-again': '58',
+  'two-still-not-saved': '59',
+  'text-alone-texts-on': '62',
+  'text-alone-texts-off': '63',
+  'whatsapp-tried-first': '64',
+  'retry-on-its-way': '65',
+  'retry-not-saved': null,
+  'paid-saves-slowly': null,
   'not-saved-again': null,
   'channels-not-allowed': null,
   'switch-event-state': null,
   'preview-in-french': null,
 } as const;
+
+/** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
+export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> = {
+  'turning-off': '51',
+  draft: '52',
+  'turning-off-before': '60',
+  'turning-off-requested': '61',
+};
 
 export type StateKey = keyof typeof BOARD_OF;
 
@@ -83,7 +106,7 @@ export type Sheet =
       read?: 'loading' | 'failed';
       rules?: true;
     }
-  | { kind: 'channels'; message: Message }
+  | { kind: 'channels'; message: Message; kept?: Readonly<Partial<Record<Paid, Trouble>>> }
   | { kind: 'rules' };
 
 export interface Start {
@@ -93,6 +116,12 @@ export interface Start {
   sheet: Sheet | null;
   asking: Message | null;
   troubles: Readonly<Partial<Record<Switch, Trouble>>>;
+  /** Pressed just before, and still on its way. */
+  saving?: Live['saving'];
+  loses?: Live['loses'];
+  saveMs?: number;
+  /** Where Channels was closed from: a phone's timeline at its end, or no further than Before you come's own row. */
+  place?: 'end' | 'row';
 }
 
 type With = Omit<Partial<Setup>, 'switches' | 'guests'> & {
@@ -181,6 +210,30 @@ const EVENT_MORNING: With = {
   ],
 };
 
+const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
+const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
+/** Long enough to see where the page stands before the save fails. */
+const TURNING_OFF: Partial<Start> = {
+  saving: { beforeTexts: false },
+  loses: ['beforeTexts'],
+  saveMs: 2500,
+};
+const ALL_LOST: Partial<Start> = {
+  troubles: { remindersSms: 'notSaved', remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
+};
+const TWO_LOST: Partial<Start> = {
+  troubles: { remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
+};
+const RETRYING: Partial<Start> = {
+  ...ALL_LOST,
+  ...channels('reminders'),
+  saving: { remindersSms: false },
+  saveMs: 6000,
+};
+/** One guest whom only a text can reach. */
+const TEXT_ALONE: With = { changes: { 'abena-owusu': { email: null } } };
+const SMS_OFF: With = { switches: { remindersSms: false } };
+
 const REQUESTED: With = { changes: { 'tariq-aziz': { askAgain: FOLLOW_UP_DAY } } };
 const FEW_CREDITS: With = { now: SEEN.tue27Oct };
 const BY_WHATSAPP = { remindersWhatsApp: true };
@@ -255,7 +308,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       { changes: { 'abena-owusu': { whatsApp: true } } },
       preview('before', { channel: 'whatsapp' }),
     ),
-  'before-text-alone': () => at({ changes: { 'abena-owusu': { email: null } } }, preview('before')),
+  'before-text-alone': () => at(TEXT_ALONE, preview('before')),
   'channels-loading': () =>
     at(reads('loading', 'remindersSms', 'remindersWhatsApp'), channels('reminders')),
   'channels-unavailable': () =>
@@ -286,6 +339,36 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'channels-not-saved': () =>
     at({}, { ...channels('reminders'), troubles: { remindersWhatsApp: 'notSaved' } }),
   'switch-not-saved': () => at({}, { troubles: { reminders: 'notSaved' } }),
+  'paid-not-saved': () => at({}, BEFORE_LOST),
+  'paid-not-saved-channels': () => at({}, { ...BEFORE_LOST, ...channels('before') }),
+  'paid-not-saved-in-sight': () => at({}, { ...TURNING_OFF, place: 'row' }),
+  'paid-not-saved-scrolled-away': () => at({}, TURNING_OFF),
+  'paid-not-saved-on-messages': () => at({}, { ...TURNING_OFF, screen: 'messages' }),
+  'three-not-saved': () => at({}, ALL_LOST),
+  'three-not-saved-channels': () => at({}, { ...ALL_LOST, ...channels('reminders') }),
+  'one-tried-again': () =>
+    at(SMS_OFF, {
+      ...TWO_LOST,
+      sheet: { ...channels('reminders').sheet, kept: { remindersSms: 'notSaved' } },
+    }),
+  'text-alone-texts-on': () => at(TEXT_ALONE, { ...channels('before'), place: 'end' }),
+  'text-alone-texts-off': () =>
+    at(
+      { ...TEXT_ALONE, switches: { beforeTexts: false } },
+      { ...channels('before'), place: 'end' },
+    ),
+  'whatsapp-tried-first': () =>
+    at(
+      { switches: { remindersWhatsApp: true } },
+      {
+        troubles: { remindersSms: 'notSaved', beforeTexts: 'notSaved' },
+        sheet: { ...channels('reminders').sheet, kept: { remindersWhatsApp: 'notSaved' } },
+      },
+    ),
+  'retry-on-its-way': () => at({}, RETRYING),
+  'retry-not-saved': () => at({}, { ...RETRYING, loses: ['remindersSms'] }),
+  'two-still-not-saved': () => at(SMS_OFF, TWO_LOST),
+  'paid-saves-slowly': () => at({}, { loses: PAID, saveMs: 6000 }),
   'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),
   'channels-not-allowed': () =>
     at(
