@@ -88,7 +88,10 @@ export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
       ? { kind: 'preset', preset: NOT_REPLIED }
       : { kind: 'chosen', ids: [asked] };
 
-  return reduce(reduce(flow, { do: 'new' }), { do: 'write', part: { to } });
+  return {
+    ...reduce(reduce(flow, { do: 'new' }), { do: 'write', part: { to } }),
+    page: { kind: 'compose', asked: true },
+  };
 }
 
 export interface Box {

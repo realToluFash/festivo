@@ -53,7 +53,11 @@ export interface Message {
   cameFrom: { written: Written; draft: string | null; scheduled: Message | null };
 }
 
-export type Page = { kind: 'list' | 'compose' | 'waiting' } | { kind: 'message'; id: string };
+export type Page =
+  | { kind: 'list' | 'waiting' }
+  /** `asked`: opened by another page, for one message, and not yet closed. */
+  | { kind: 'compose'; asked?: true }
+  | { kind: 'message'; id: string };
 export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when';
 export type Problem = 'title' | 'message' | 'nobody' | 'choose';
 
@@ -119,6 +123,11 @@ export function nextSavedId(flow: Flow): string {
 
 export function hasWords(written: Written): boolean {
   return !isBlank(written.title) || !isBlank(written.wire);
+}
+
+/** Close on a message another page asked for goes back there while nothing is written, as nothing would be left in the box to show. */
+export function goesBack({ page, written }: Flow): boolean {
+  return page.kind === 'compose' && page.asked === true && !hasWords(written);
 }
 
 export function maySend(written: Written): boolean {

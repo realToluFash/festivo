@@ -60,7 +60,7 @@ import { Timeline } from './WriteTimeline.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
-import { type Act, type Flow, type Sheet, opensAtEnd, reduce } from './writeFlow.ts';
+import { type Act, type Flow, type Sheet, goesBack, opensAtEnd, reduce } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import type { EventFacts } from './writeSample.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
@@ -184,12 +184,17 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       );
     act(one);
   };
+  const close = () => {
+    if (about != null && goesBack(flow)) about.leave();
+    else go({ do: 'close' });
+  };
   const back = () => {
     if (sheet === 'when') go({ do: 'sheet', sheet: 'check' });
     else if (sheet === 'check') go({ do: 'edit' });
     else if (sheet != null) go({ do: 'sheet', sheet: null });
     else if (flow.previewing) go({ do: 'preview', on: false });
-    else go({ do: composing ? 'close' : 'list' });
+    else if (composing) close();
+    else go({ do: 'list' });
   };
 
   useSystemBack(area === 'messages' && page.kind !== 'list', back);
@@ -274,7 +279,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       bodyRef={body}
       caretRef={caretRef}
       titleRef={title}
-      onClose={() => go({ do: 'close' })}
+      onClose={close}
     />
   );
   const covered = sheet != null || (phone && composing);
@@ -366,7 +371,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           covered={sheet != null}
           onClose={() => {
             putKeysAway();
-            go({ do: 'close' });
+            close();
           }}
           testID="demo.write.sheet"
         >
