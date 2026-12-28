@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
@@ -106,6 +107,8 @@ function PaidRow({
   const on = shownOn(live, paid);
   const trouble = live.troubles[paid];
   const line = trouble ?? kept;
+  const saving = live.saving[paid] != null;
+  const early = useRef(false);
   const estimate = estimateOf(setup, paid);
   const figure = estimateWords(t, estimate);
   const manages = setup.may.manage;
@@ -152,12 +155,19 @@ function PaidRow({
 
   return (
     <Pressable
-      onPress={() => act({ do: 'press', key: paid })}
+      // A finger that came down while it saved, and is let go after, does not turn it back.
+      onPressIn={() => {
+        early.current = saving;
+      }}
+      onPress={() => {
+        if (!early.current) act({ do: 'press', key: paid });
+        early.current = false;
+      }}
       disabled={off}
       style={[styles.row, stacked && styles.rowStacked]}
       accessibilityRole="switch"
       accessibilityLabel={said}
-      accessibilityState={{ checked: on, disabled: off, busy: live.saving[paid] != null }}
+      accessibilityState={{ checked: on, disabled: off, busy: saving }}
       testID={`demo.automatic.channels.${paid}`}
     >
       <View style={[styles.words, stacked ? styles.wide : styles.grow]}>

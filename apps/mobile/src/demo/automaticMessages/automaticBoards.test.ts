@@ -10,7 +10,7 @@ describe('the demo index', () => {
     );
 
     expect(new Set(AUTOMATIC_BOARDS.map(({ href }) => href)).size).toBe(STATE_KEYS.length);
-    expect(drawn).toHaveLength(55);
+    expect(drawn).toHaveLength(59);
     expect(drawn.filter(({ what }) => what.includes('boards'))).toHaveLength(4);
     expect(AUTOMATIC_BOARDS.filter(({ what }) => what.endsWith('(not drawn)'))).toHaveLength(
       STATE_KEYS.length - drawn.length,

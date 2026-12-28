@@ -73,6 +73,22 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Each switch as it is saved, and the next press goes through',
   ],
   'one-tried-again': ['One of the three tried again', 'Saved, and its line alone has gone'],
+  'text-alone-texts-on': [
+    'A guest only a text reaches, texts on',
+    'Before you come goes to 63, that guest with them',
+  ],
+  'text-alone-texts-off': [
+    'The same guest, texts off',
+    'It goes to 62, wherever the figure is said',
+  ],
+  'whatsapp-tried-first': [
+    'Three that did not save, WhatsApp tried first',
+    'Its line has gone, and SMS would use fewer credits',
+  ],
+  'retry-on-its-way': [
+    'A retry on its way',
+    'For six seconds; the lines stay until it saves, and pressing does nothing',
+  ],
   'two-still-not-saved': ['Two of the three still to try', 'Channels closed'],
   'paid-saves-slowly': [
     'Paid changes that save slowly',

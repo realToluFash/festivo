@@ -68,6 +68,10 @@ export const BOARD_OF = {
   'three-not-saved-channels': '57',
   'one-tried-again': '58',
   'two-still-not-saved': '59',
+  'text-alone-texts-on': '62',
+  'text-alone-texts-off': '63',
+  'whatsapp-tried-first': '64',
+  'retry-on-its-way': '65',
   'paid-saves-slowly': null,
   'not-saved-again': null,
   'channels-not-allowed': null,
@@ -219,6 +223,8 @@ const ALL_LOST: Partial<Start> = {
 const TWO_LOST: Partial<Start> = {
   troubles: { remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
 };
+/** One guest whom only a text can reach. */
+const TEXT_ALONE: With = { changes: { 'abena-owusu': { email: null } } };
 const SMS_OFF: With = { switches: { remindersSms: false } };
 
 const REQUESTED: With = { changes: { 'tariq-aziz': { askAgain: FOLLOW_UP_DAY } } };
@@ -295,7 +301,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       { changes: { 'abena-owusu': { whatsApp: true } } },
       preview('before', { channel: 'whatsapp' }),
     ),
-  'before-text-alone': () => at({ changes: { 'abena-owusu': { email: null } } }, preview('before')),
+  'before-text-alone': () => at(TEXT_ALONE, preview('before')),
   'channels-loading': () =>
     at(reads('loading', 'remindersSms', 'remindersWhatsApp'), channels('reminders')),
   'channels-unavailable': () =>
@@ -338,6 +344,25 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       ...TWO_LOST,
       sheet: { ...channels('reminders').sheet, kept: { remindersSms: 'notSaved' } },
     }),
+  'text-alone-texts-on': () => at(TEXT_ALONE, { ...channels('before'), place: 'end' }),
+  'text-alone-texts-off': () =>
+    at(
+      { ...TEXT_ALONE, switches: { beforeTexts: false } },
+      { ...channels('before'), place: 'end' },
+    ),
+  'whatsapp-tried-first': () =>
+    at(
+      { switches: { remindersWhatsApp: true } },
+      {
+        troubles: { remindersSms: 'notSaved', beforeTexts: 'notSaved' },
+        sheet: { ...channels('reminders').sheet, kept: { remindersWhatsApp: 'notSaved' } },
+      },
+    ),
+  'retry-on-its-way': () =>
+    at(
+      {},
+      { ...ALL_LOST, ...channels('reminders'), saving: { remindersSms: false }, saveMs: 6000 },
+    ),
   'two-still-not-saved': () => at(SMS_OFF, TWO_LOST),
   'paid-saves-slowly': () => at({}, { loses: PAID, saveMs: 6000 }),
   'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),

@@ -313,12 +313,14 @@ describe('a switch', () => {
     expect(lines(settle(trying, 'remindersSms'))).toEqual([['remindersWhatsApp'], ['beforeTexts']]);
   });
 
-  it('takes the line of an option set back while it is tried again, and saves nothing', () => {
+  it('takes no press while it is tried again, and the next one after', () => {
     const failed: Live = { ...startLive(BASE), troubles: { beforeTexts: 'notSaved' } };
-    const back = press(press(failed, 'beforeTexts'), 'beforeTexts');
+    const trying = press(failed, 'beforeTexts');
+    expect(press(trying, 'beforeTexts')).toBe(trying);
+    const saved = settle(trying, 'beforeTexts');
+    expect([saved.troubles, saved.setup.switches.beforeTexts]).toEqual([{}, false]);
 
-    expect(back).toEqual(startLive(BASE));
-    expect(settle(back, 'beforeTexts')).toBe(back);
+    expect(press(saved, 'beforeTexts').saving).toEqual({ beforeTexts: true });
   });
 
   it('is lost once where its state says so, and goes through at the next press', () => {

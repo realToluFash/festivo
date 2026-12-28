@@ -36,6 +36,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     ref?: Ref<unknown>;
     testID?: string;
     onPress?: () => void;
+    onPressIn?: () => void;
     label?: string;
     accessibilityLabel?: string;
     accessibilityState?: { checked?: boolean };
@@ -58,10 +59,11 @@ const { Drawn, Pressed } = vi.hoisted(() => {
       {children}
     </div>
   );
-  const Pressed = ({ children, ref, testID, onPress, label, ...rest }: DrawnProps) => (
+  const Pressed = ({ children, ref, testID, onPress, onPressIn, label, ...rest }: DrawnProps) => (
     <button
       ref={placed(ref)}
       data-testid={testID}
+      onMouseDown={onPressIn}
       onClick={onPress}
       aria-label={rest.accessibilityLabel}
       aria-checked={rest.accessibilityState?.checked}
@@ -305,6 +307,12 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     ]);
     open('one-tried-again');
     expect(rows()).toEqual(saved);
+    open('whatsapp-tried-first');
+    expect(rows()).toEqual([
+      [line, null],
+      [null, line],
+    ]);
+    open('one-tried-again');
 
     press('close', CHANNELS.reminders);
     expect(rows()).toEqual([
@@ -324,15 +332,22 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     );
   });
 
-  it('takes the line of an option set back while it is tried again', async () => {
+  it('takes no press that starts before the retry has saved, and the next one after', async () => {
+    const sms = option('beforeTexts');
+    const fingerDown = () =>
+      act(() => find(sms)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    const now = () => [words(LINE.beforeTexts), find(sms)?.ariaChecked];
     open('paid-not-saved-channels');
-    press(option('beforeTexts'), option('beforeTexts'));
+    press(sms, sms);
+    expect(now()).toEqual([STILL_ON, 'false']);
+    fingerDown();
     await wait(SAVED_MS);
+    press(sms);
+    expect(now()).toEqual([null, 'false']);
+    fingerDown();
+    press(sms);
 
-    expect([words(LINE.beforeTexts), find(option('beforeTexts'))?.ariaChecked]).toEqual([
-      null,
-      'true',
-    ]);
+    expect(now()).toEqual([null, 'true']);
   });
 });
 

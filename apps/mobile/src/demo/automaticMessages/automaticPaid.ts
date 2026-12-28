@@ -248,22 +248,12 @@ function begin(live: Live, key: Switch, on: boolean): Live {
   };
 }
 
-/** Pressed again while it is tried again, an option is where it was saved, and nothing is left to say of it. */
-function setBack(live: Live, key: Switch): Live {
-  return {
-    ...live,
-    saving: without(live.saving, key),
-    troubles: without(live.troubles, key),
-  };
-}
-
 export function questionOf(live: Live): OffQuestion | null {
   return live.asking == null ? null : offQuestion(live.setup, live.asking);
 }
 
 export function press(live: Live, key: Switch): Live {
-  if (live.saving[key] != null) return live.troubles[key] == null ? live : setBack(live, key);
-  if (!canPress(live.setup, key)) return live;
+  if (live.saving[key] != null || !canPress(live.setup, key)) return live;
   const on = !shownOn(live, key);
   if (!on && isMessage(key) && offQuestion(live.setup, key) != null)
     return Object.keys(live.saving).length > 0

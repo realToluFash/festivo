@@ -139,7 +139,7 @@ export function useAutomaticPage(
     if (placed.current) return;
     placed.current = true;
     const row = ways.current.get('before.channels');
-    const line = ways.current.get('beforeTexts.unsaved');
+    const line = ways.current.get('beforeTexts.unsaved') ?? row;
     if (start.place === 'row' && row != null) scroller.current?.show(row, row, false);
     else if (rests) showUnsaved('beforeTexts', false);
     else if (start.place === 'end' && line != null) scroller.current?.toEnd(line);

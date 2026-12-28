@@ -201,11 +201,12 @@ describe('the brief notice', () => {
     expect(noticeOf(opened)).toBeNull();
   });
 
-  it('is not said of an option that has been set back since', () => {
-    const PRESS_AGAIN: Act = { do: 'press', key: 'beforeTexts' };
-    const failed = away({ do: 'rules' }, ...fails('beforeTexts'));
+  it('is not said of an option that has saved since', () => {
+    const tried = fails('beforeTexts');
+    const failed = at('paid-saves-slowly', { do: 'rules' }, ...tried);
 
-    expect(noticeOf(run(failed, PRESS_AGAIN, PRESS_AGAIN, { do: 'close' }))).toBeNull();
+    expect(noticeOf(run(failed, { do: 'close' }))).toBe('beforeTexts');
+    expect(noticeOf(run(failed, ...tried, { do: 'close' }))).toBeNull();
   });
 });
 
