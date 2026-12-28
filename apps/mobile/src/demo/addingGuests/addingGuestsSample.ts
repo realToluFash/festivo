@@ -127,6 +127,8 @@ export const PASTED_FIVE = [
 
 export const PASTED_SIX = `${PASTED_FIVE}\n6. Sade Okonkwo +44 141 496 0745`;
 
+export const PASTED_ONE = '1. Dr Kofi Asante +233 24 412 8890';
+
 export const FUNMI = 'Funmi Ogunlesi';
 
 /** One guest renamed, so that Funmi Ogunlesi is on the list herself as well as with Adebayo; every count stays as it is. */

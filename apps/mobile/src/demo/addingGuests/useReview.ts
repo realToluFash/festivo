@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import {
   type Batch,
+  type Gone,
   type Listed,
   type Reading,
   type Reply,
@@ -13,9 +14,11 @@ import {
   answered,
   batchOf,
   changed,
+  goneFrom,
   judged,
   locked,
   numberChosen,
+  putBack,
   readContacts,
   readPasted,
   removed,
@@ -34,6 +37,8 @@ export interface InReview {
   id: number;
   source: Source;
   reading: Reading;
+  /** Until it is put back, another row is removed or a save is sent. */
+  gone: Gone | null;
   startAt: number | null;
   tried: boolean;
   numbersOf: string | null;
@@ -49,6 +54,18 @@ function read(start: ReviewStart, listed: Listed): Reading {
   return {
     ...reading,
     rows: reading.rows.map((row, at) => ({ ...row, ...start.rows[at] })),
+  };
+}
+
+/** As the link opens it: the row it removes has gone, and can be put back. */
+function openedOn(start: ReviewStart, listed: Listed): Pick<InReview, 'reading' | 'gone'> {
+  const reading = read(start, listed);
+  const { key } = (start.removes == null ? null : reading.rows[start.removes]) ?? {};
+  if (key == null) return { reading, gone: null };
+
+  return {
+    reading: { ...reading, rows: removed(reading.rows, key, listed) },
+    gone: goneFrom(reading.rows, key, listed),
   };
 }
 
@@ -71,12 +88,13 @@ export function useReview(
   const phone = useShellLayout() === 'phone';
   const [review, setReview] = useState<InReview | null>(() => {
     if (start == null) return null;
-    const reading = read(start, listed);
+    const { reading, gone } = openedOn(start, listed);
 
     return {
       id: 0,
       source: start.source,
       reading,
+      gone,
       startAt: phone ? start.phoneAt : start.padAt,
       tried: start.tried,
       numbersOf: start.over === 'number' ? (reading.rows[KOFI_AT]?.key ?? null) : null,
@@ -123,16 +141,26 @@ export function useReview(
       id: batches.current,
       source: from.source,
       reading: read(from, listed),
+      gone: null,
       startAt: null,
       tried: false,
       numbersOf: null,
       ticked: null,
     });
   };
-  const change = (next: (rows: readonly Row[]) => Row[]) => {
+  const change = (
+    next: (rows: readonly Row[], was: InReview) => Row[],
+    gone: (was: InReview) => Gone | null = (was) => was.gone,
+  ) => {
     if (locked(saving)) return;
     setReview((was) =>
-      was == null ? was : { ...was, reading: { ...was.reading, rows: next(was.reading.rows) } },
+      was == null
+        ? was
+        : {
+            ...was,
+            gone: gone(was),
+            reading: { ...was.reading, rows: next(was.reading.rows, was) },
+          },
     );
   };
   const alter = (next: Partial<InReview>) =>
@@ -148,7 +176,16 @@ export function useReview(
     close: () => setReview(null),
     onRow: (key: string, next: Partial<Omit<Row, 'key'>>) =>
       change((was) => changed(was, key, next, listed)),
-    onRemove: (key: string) => change((was) => removed(was, key, listed)),
+    onRemove: (key: string) =>
+      change(
+        (rows) => removed(rows, key, listed),
+        ({ reading }) => goneFrom(reading.rows, key, listed),
+      ),
+    onUndo: () =>
+      change(
+        (rows, { gone }) => (gone == null ? [...rows] : putBack(rows, gone, listed)),
+        () => null,
+      ),
     onTried: () => alter({ tried: true }),
     onNumbers: (key: string | null) => {
       if (key == null || !locked(saving)) alter({ numbersOf: key, ticked: null });
@@ -159,6 +196,7 @@ export function useReview(
     },
     onAdd: () => {
       batches.current += 1;
+      alter({ gone: null });
       setSaving(sent(saving, () => batchOf(all, `save.${batches.current}`)));
     },
   };

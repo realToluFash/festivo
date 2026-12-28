@@ -11,6 +11,7 @@ import {
   ONLY_FUNMI,
   ONLY_KWAME,
   PASTED_FIVE,
+  PASTED_ONE,
   PASTED_SIX,
   SAME_NAME,
   SIX,
@@ -59,6 +60,12 @@ export const STATE_KEYS = [
   'still-running',
   'one-to-fix',
   'pasted-to-fix',
+  'undo',
+  'undo-last',
+  'undo-row',
+  'undo-same-name',
+  'undo-pasted',
+  'undo-pasted-last',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -79,6 +86,8 @@ export interface ReviewStart {
   text: string;
   /** Changes made to a row by its place, before the review is first seen. */
   rows: Readonly<Record<number, Partial<Omit<Row, 'key'>>>>;
+  /** The place of a row removed as the review opens, with the way to have it back. */
+  removes: number | null;
   /** The row the review opens at on a phone, counted from one. */
   phoneAt: number | null;
   padAt: number | null;
@@ -118,6 +127,7 @@ const REVIEW: ReviewStart = {
   people: SIX,
   text: '',
   rows: {},
+  removes: null,
   phoneAt: null,
   padAt: null,
   tried: false,
@@ -214,4 +224,10 @@ export const STARTS: Record<StateKey, AddingStart> = {
     phoneAt: 3,
     padAt: 3,
   }),
+  undo: reviewing({ ...REVIEW, removes: KOFI }),
+  'undo-last': reviewing({ ...REVIEW, people: ONLY_KWAME, removes: 0 }),
+  'undo-row': reviewing({ ...REVIEW, removes: NAMELESS, phoneAt: 5, padAt: 5 }),
+  'undo-same-name': reviewing({ ...REVIEW, people: SAME_NAME, removes: 1 }),
+  'undo-pasted': reviewing({ ...PASTED, text: PASTED_SIX, removes: KOFI }),
+  'undo-pasted-last': reviewing({ ...PASTED, text: PASTED_ONE, removes: 0 }),
 };

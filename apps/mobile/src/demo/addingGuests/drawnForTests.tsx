@@ -226,7 +226,15 @@ export const FIELD = {
   },
 };
 
-export const READ_OUT = { useReadOut: nothing, useSendingWords: nothing };
+export const READ_OUT = {
+  moveThenSay: (_words: string, move: () => void) => {
+    setTimeout(move);
+
+    return nothing;
+  },
+  useReadOut: nothing,
+  useSendingWords: nothing,
+};
 
 export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
 

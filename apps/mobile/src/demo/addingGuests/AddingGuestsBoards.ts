@@ -96,6 +96,21 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A pasted list with three rows to fix',
     'At the largest text sizes a fixed row keeps Next while it is open and others wait (no board)',
   ],
+  undo: [
+    'A row removed',
+    'One line where Dr Kofi Asante stood; Undo puts him back as he was (boards 53 to 55 and 72 to 74)',
+  ],
+  'undo-last': [
+    'The last row removed',
+    'The line over the empty review; Undo brings the review back (boards 56 and 93)',
+  ],
+  'undo-row': ['A row with no name removed', 'Its place says which (beside board 56)'],
+  'undo-same-name': [
+    'One of two rows with a name removed',
+    'Its name and its place say which (beside board 56)',
+  ],
+  'undo-pasted': ['A row of a pasted list removed', 'The same line (beside board 56)'],
+  'undo-pasted-last': ['The last row of a pasted list removed', 'The same line (no board)'],
 };
 
 export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({

@@ -1,5 +1,6 @@
 import { MOST_PICKED } from '@soirely/domain';
 import {
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -19,8 +20,8 @@ import {
 } from 'react-native';
 
 import { focusChecked } from '../../components/Field.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { ReadOut, moveThenSay } from '../../components/ReadOut.tsx';
+import { moveFocusBack, moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -31,8 +32,10 @@ import { useArrival } from '../layerHooks.ts';
 import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
+import { RemovedStrip } from './AddingGuestsRemoved.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
 import {
+  type Gone,
   type Judged,
   type Row,
   type Saving,
@@ -46,7 +49,16 @@ import {
   visit,
 } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
-import { addLabel, introOf, peopleLine, story, summaryLine, titleOf } from './addingGuestsWords.ts';
+import {
+  addLabel,
+  introOf,
+  nobodyLeft,
+  peopleLine,
+  removedWords,
+  story,
+  summaryLine,
+  titleOf,
+} from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const FOOT_CLEAR = 36;
@@ -60,11 +72,13 @@ export interface ReviewProps {
   saving: Saving;
   /** Add was pressed with rows to fix: the count stays in the foot until none are left. */
   tried: boolean;
+  gone: Gone | null;
   startAt: number | null;
   covered: boolean;
   arrives: boolean;
   onRow: RowActions['onRow'];
   onRemove: (key: string) => void;
+  onUndo: () => void;
   onNumbers: (key: string) => void;
   onTried: () => void;
   onAdd: () => void;
@@ -75,7 +89,7 @@ export interface ReviewProps {
 
 export function Review(props: ReviewProps) {
   const { t } = useSpeech();
-  const { source, all, summary, saving, covered, startAt } = props;
+  const { source, all, summary, saving, gone, covered, startAt } = props;
   const title = useArrival(covered);
   const body = useRef<BodyHandle>(null);
   const reduced = useReducedMotion();
@@ -100,6 +114,9 @@ export function Review(props: ReviewProps) {
       />
     </Foot>,
   );
+  const undo = useRef<ViewInstance>(null);
+  const hush = useRef(() => {});
+  useEffect(() => () => hush.current(), []);
   const count = useRef<TextHandle>(null);
   const button = useRef<ViewInstance>(null);
   const left = all.filter((one) => one.fix).map((one) => one.row.key);
@@ -196,16 +213,19 @@ export function Review(props: ReviewProps) {
       onSkip: skip,
       onRemove: (key) => {
         settling.current = false;
-        const rows = latest.current.all;
-        const at = rows.findIndex((one) => one.row.key === key);
-        const beside = rows[at + 1] ?? rows[at - 1];
-        latest.current.onRemove(key);
-        requestAnimationFrame(() =>
-          moveScreenReaderFocus(
-            beside == null
-              ? title.current
-              : (handles.current.get(beside.row.key)?.heading.current ?? null),
+        const rows = latest.current.all.map((one) => one.row);
+        const { line } = removedWords(
+          t,
+          removeSaid(
+            rows,
+            rows.findIndex((row) => row.key === key),
           ),
+        );
+        latest.current.onRemove(key);
+        hush.current();
+        hush.current = moveThenSay(
+          rows.length > 1 ? line : `${line} ${nobodyLeft(t, latest.current.source)}`,
+          () => moveFocusBack(undo.current),
         );
       },
       register: (key, handle) => {
@@ -217,8 +237,16 @@ export function Review(props: ReviewProps) {
         if (key === opensAt) settle();
       },
     }),
-    [opensAt, settle, title, goTo, skip],
+    [opensAt, settle, goTo, skip, t],
   );
+  const putBack = (key: string) => {
+    settling.current = false;
+    hush.current();
+    props.onUndo();
+    requestAnimationFrame(() =>
+      moveFocusBack(handles.current.get(key)?.heading.current ?? title.current),
+    );
+  };
 
   const shared = useMemo(() => sharedNames(all.map((one) => one.row)), [all]);
   const rows = useMemo(() => all.map((one) => one.row), [all]);
@@ -237,6 +265,17 @@ export function Review(props: ReviewProps) {
       onNext={next}
       onAdd={add}
       onLeave={props.onLeave}
+    />
+  );
+
+  const strip = gone != null && (
+    <RemovedStrip
+      words={removedWords(t, gone.said).line}
+      undoSaid={removedWords(t, gone.said).undo}
+      undoRef={undo}
+      onUndo={() => putBack(gone.row.key)}
+      inRows
+      testID="demo.addingGuests.review"
     />
   );
 
@@ -277,7 +316,10 @@ export function Review(props: ReviewProps) {
           </Words>
         )}
         {empty ? (
-          <NobodyLeft source={source} onPickAgain={props.onPickAgain} />
+          <>
+            {strip}
+            <NobodyLeft source={source} under={gone != null} onPickAgain={props.onPickAgain} />
+          </>
         ) : (
           <>
             <Opening
@@ -308,18 +350,21 @@ export function Review(props: ReviewProps) {
               }}
             >
               {all.map((one, at) => (
-                <ReviewRow
-                  key={one.row.key}
-                  one={one}
-                  count={all.length}
-                  source={source}
-                  removal={removeSaid(rows, at, shared)}
-                  frozen={frozen}
-                  column={column === true}
-                  end={column ? rowEnd(one, { left: left.length, needed, last: lastLeft }) : null}
-                  actions={actions}
-                />
+                <Fragment key={one.row.key}>
+                  {at === gone?.at && strip}
+                  <ReviewRow
+                    one={one}
+                    count={all.length}
+                    source={source}
+                    removal={removeSaid(rows, at, shared)}
+                    frozen={frozen}
+                    column={column === true}
+                    end={column ? rowEnd(one, { left: left.length, needed, last: lastLeft }) : null}
+                    actions={actions}
+                  />
+                </Fragment>
               ))}
+              {gone != null && gone.at >= all.length && strip}
             </View>
             {column && !frozen && <View style={styles.columnEnd}>{foot}</View>}
           </>
@@ -411,8 +456,8 @@ function Opening({
         <View style={styles.afterIntro}>
           <Notice
             kind="heed"
-            title={t('fromContacts.only250')}
-            words={story(t, 'showing', { shown: MOST_PICKED, picked, left: over })}
+            title={story(t, 'atATime', { limit: MOST_PICKED })}
+            words={`${story(t, 'showing', { shown: MOST_PICKED, picked, count: over })} ${story(t, 'whileOpen')}`}
             testID="demo.addingGuests.review.over"
           />
         </View>
@@ -460,17 +505,27 @@ function SummaryCard({ words, onPress }: { words: string; onPress: () => void })
   );
 }
 
-function NobodyLeft({ source, onPickAgain }: { source: Source; onPickAgain: () => void }) {
+function NobodyLeft({
+  source,
+  under,
+  onPickAgain,
+}: {
+  source: Source;
+  /** Under the line on the last row removed, which is read out with these words. */
+  under: boolean;
+  onPickAgain: () => void;
+}) {
   const { t } = useSpeech();
-  const words = t(source === 'pasted' ? 'pastedGuests.allRemoved' : 'fromContacts.allRemoved');
+  const words = nobodyLeft(t, source);
+  const line = (
+    <Words size={17} weight="semibold" accessible testID="demo.addingGuests.review.nobodyLeft">
+      {words}
+    </Words>
+  );
 
   return (
-    <View style={styles.nobody}>
-      <ReadOut words={words}>
-        <Words size={17} weight="semibold" accessible testID="demo.addingGuests.review.nobodyLeft">
-          {words}
-        </Words>
-      </ReadOut>
+    <View style={[styles.nobody, under && styles.nobodyUnder]}>
+      {under ? line : <ReadOut words={words}>{line}</ReadOut>}
       {source === 'contacts' && (
         <WideButton
           label={t('fromContacts.pickAgain')}
@@ -660,6 +715,7 @@ const styles = StyleSheet.create({
   countUnder: { paddingTop: 10, paddingBottom: 4 },
   jump: { marginBottom: 8, paddingHorizontal: 12 },
   nobody: { gap: 10, paddingTop: 8, paddingHorizontal: 4 },
+  nobodyUnder: { gap: 12, paddingTop: 16 },
   people: { paddingHorizontal: 4, paddingBottom: 10 },
   fixRow: {
     flexDirection: 'row',

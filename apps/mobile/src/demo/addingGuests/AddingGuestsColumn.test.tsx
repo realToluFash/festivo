@@ -23,6 +23,7 @@ const seen = vi.hoisted(() => ({
   column: true as boolean | null,
   went: [] as string[],
   read: [] as (HTMLElement | null)[],
+  said: [] as string[],
 }));
 
 const { Drawn, Typed } = vi.hoisted(() => ({
@@ -63,8 +64,18 @@ vi.mock('../../components/Field.tsx', () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', () => ({ ReadOut: Drawn, useReadOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  ReadOut: Drawn,
+  moveThenSay: (words: string, move: () => void) => {
+    seen.said.push(words);
+    setTimeout(move);
+
+    return () => undefined;
+  },
+  useReadOut: () => undefined,
+}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveFocusBack: (view: HTMLElement | null) => seen.read.push(view),
   moveScreenReaderFocus: (view: HTMLElement | null) => seen.read.push(view),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
@@ -85,6 +96,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => true,
   useTextScale: () => 3,
 }));
+vi.mock('../overviewStages/overviewStagesTokens.ts', () => ({ BOARD: {} }));
 vi.mock('./AddingGuestsLayer.tsx', () => ({
   Bar: ({ title }: { title: string | null }) => <div data-testid="bar">{title}</div>,
   Foot: ({ children }: { children: ReactNode }) => <div data-testid="foot">{children}</div>,
@@ -128,6 +140,7 @@ function Reviewing({ state }: { state: StateKey }) {
       picked={review.reading.picked}
       lastKept={review.reading.lastKept}
       tried={review.tried}
+      gone={review.gone}
       startAt={null}
       covered={false}
       arrives={false}
@@ -144,7 +157,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { column: true, went: [], read: [] });
+  Object.assign(seen, { column: true, went: [], read: [], said: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -315,4 +328,78 @@ describe('the review as one column (AG-01)', () => {
 
     expect(seen.went).toEqual(['start']);
   });
+});
+
+describe('a removed row, and Undo (AG-08)', () => {
+  const GONE = `${REVIEW}.removed`;
+  const UNDO = `${REVIEW}.undo`;
+  const heard = () => seen.read.at(-1)?.getAttribute('aria-label');
+
+  it.each([true, false])('stands where the row stood, is said once and rests on Undo', (column) => {
+    seen.column = column;
+    draw('review');
+    press(row(1, 'open'));
+    press(row(3, 'remove'));
+
+    expect(get(GONE).textContent).toBe('Hannah Weber removed.Undo');
+    expect(isBefore(row(2, 'open'), GONE)).toBe(true);
+    expect(isBefore(GONE, 'demo.addingGuests.row.3')).toBe(true);
+    expect(seen.said).toEqual(['Hannah Weber removed.']);
+    expect(heard()).toBe('Undo removing Hannah Weber');
+    expect(get('body').textContent).toMatch(/^From contacts5 people|^5 people/u);
+  });
+
+  it('puts the row back as it was, and moves to it', () => {
+    draw('review');
+    type(row(3, 'number'), '151 496 0151');
+    press(row(3, 'more'));
+    press(row(3, 'remove'));
+    press(UNDO);
+
+    expect(find(GONE)).toBeNull();
+    expect((get(row(3, 'number')) as HTMLInputElement).value).toBe('151 496 0151');
+    expect(get('body').textContent).toMatch(/8 people: 5 guests and 3 places/u);
+    expect(heard()).toMatch(/^Hannah Weber, 3 of 6/u);
+  });
+
+  it('gives way to the next removal, and stays through a press on Add that finds a row to fix', () => {
+    draw('review');
+    press(row(3, 'remove'));
+    press(`${REVIEW}.add`);
+    expect(get(GONE).textContent).toMatch(/^Hannah Weber/u);
+    press(row(5, 'remove'));
+
+    expect(host.querySelectorAll(`[data-testid="${GONE}"]`)).toHaveLength(1);
+    expect(get(GONE).textContent).toMatch(/^Row 5 removed/u);
+    expect(isBefore('demo.addingGuests.row.4', GONE)).toBe(true);
+    expect(heard()).toBe('Undo removing row 5');
+  });
+
+  it('goes as a save is sent, and is not back after a refusal', () => {
+    draw('failed');
+    press(row(4, 'remove'));
+    expect(find(GONE)).not.toBeNull();
+    press(`${REVIEW}.add`);
+
+    expect(find(GONE)).toBeNull();
+  });
+
+  it.each([
+    ['undo-last', 'Kwame Mensah removed. Everyone you picked has been removed. Nobody was added.'],
+    ['undo-pasted-last', 'Dr Kofi Asante removed. Every row has been removed. Nobody was added.'],
+  ] as const)(
+    'brings the review back from nobody left, and says both together: %s',
+    (state, said) => {
+      draw(state);
+      expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
+      press(UNDO);
+      expect(find(`${REVIEW}.nobodyLeft`)).toBeNull();
+      expect(heard()).toMatch(/, 1 of 1/u);
+      if (find(row(1, 'remove')) == null) press(row(1, 'open'));
+      press(row(1, 'remove'));
+
+      expect(seen.said).toEqual([said]);
+      expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
+    },
+  );
 });

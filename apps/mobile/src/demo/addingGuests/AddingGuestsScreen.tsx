@@ -348,11 +348,13 @@ function AddingPage({
           lastKept={review.reading.lastKept}
           saving={saving}
           tried={review.tried}
+          gone={review.gone}
           startAt={review.startAt}
           covered={covered}
           arrives={moved}
           onRow={reviewing.onRow}
           onRemove={reviewing.onRemove}
+          onUndo={reviewing.onUndo}
           onNumbers={reviewing.onNumbers}
           onTried={reviewing.onTried}
           onAdd={reviewing.onAdd}

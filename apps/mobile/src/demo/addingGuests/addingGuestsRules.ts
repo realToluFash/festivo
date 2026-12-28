@@ -147,6 +147,31 @@ export function removed(rows: readonly Row[], key: string, listed: Listed): Row[
   );
 }
 
+/** The last row removed, with what puts it back where it was. */
+export interface Gone {
+  row: Row;
+  at: number;
+  matched: boolean;
+  said: RemoveSaid;
+}
+
+export function goneFrom(rows: readonly Row[], key: string, listed: Listed): Gone | null {
+  const at = rows.findIndex((row) => row.key === key);
+  const row = rows[at];
+
+  return row == null
+    ? null
+    : { row, at, matched: matchesOf(rows, listed)[at] != null, said: removeSaid(rows, at) };
+}
+
+/** Its own Include anyway comes back with it, unless its name has only now been found on the list or in the pick. */
+export function putBack(rows: readonly Row[], { row, at, matched }: Gone, listed: Listed): Row[] {
+  const after = [...rows.slice(0, at), row, ...rows.slice(at)];
+  const kept = matched && matchesOf(after, listed)[at] != null;
+
+  return settled(rows, after, listed).map((one) => (kept && one.key === row.key ? row : one));
+}
+
 export interface Reading {
   rows: Row[];
   picked: number;

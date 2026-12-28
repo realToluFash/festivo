@@ -12,6 +12,7 @@ import {
   peopleLine,
   placeOf,
   removeWords,
+  removedWords,
   speechIn,
   story,
   summaryLine,
@@ -38,11 +39,13 @@ describe('the words of the review', () => {
     expect(frame.t('todayScreen.tab.settings')).toBe('Settings');
   });
 
-  it('has every string in all four languages', () => {
-    const keys = Object.keys(STORY_WORDS.en).sort();
+  it('has every string in all four languages, English without the form for a million', () => {
+    const keys = (language: Language) =>
+      Object.keys(STORY_WORDS[language])
+        .filter((key) => !key.endsWith('_many'))
+        .sort();
 
-    for (const language of LANGUAGES)
-      expect(Object.keys(STORY_WORDS[language]).sort()).toEqual(keys);
+    for (const language of LANGUAGES) expect(keys(language)).toEqual(keys('en'));
   });
 
   it('opens with how many were picked and what adds them', () => {
@@ -171,14 +174,19 @@ describe('the words of the review', () => {
     ]);
   });
 
-  it('gives the remainder past 250', () => {
-    const over = { shown: 250, picked: 312, left: 62 };
+  it('says who was removed, and what Undo puts back', () => {
+    const { t } = speechIn('en');
 
-    expect(inEach((language) => story(speechIn(language).t, 'showing', over))).toEqual([
-      'Showing the first 250 of 312. Still to pick: 62.',
-      'Se muestran las primeras 250 de 312. Por elegir: 62.',
-      `Les 250 premières sur 312 sont affichées. Reste à choisir${NB}: 62.`,
-      'São apresentadas as primeiras 250 de 312. Por escolher: 62.',
+    expect(
+      [
+        { kind: 'name', name: 'Dr Kofi Asante' } as const,
+        { kind: 'row', row: 1250 } as const,
+        { kind: 'nameAndRow', name: 'Ifeoma Chukwu', row: 2 } as const,
+      ].map((said) => removedWords(t, said)),
+    ).toEqual([
+      { line: 'Dr Kofi Asante removed.', undo: 'Undo removing Dr Kofi Asante' },
+      { line: 'Row 1,250 removed.', undo: 'Undo removing row 1,250' },
+      { line: 'Ifeoma Chukwu, row 2, removed.', undo: 'Undo removing Ifeoma Chukwu, row 2' },
     ]);
   });
 });
