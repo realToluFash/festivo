@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -17,13 +17,23 @@ export function SaveRefused({
 }) {
   const { t } = useTranslation();
   const line = useRef<HTMLParagraphElement>(null);
+  const [focused, setFocused] = useState(false);
   const handOver = useHandOver();
   useLayoutEffect(() => {
     if (takesFocus) handOver(() => line.current, { committed: true });
   }, [handOver, takesFocus]);
 
+  // A screen reader reads an alert that takes focus for the focus and again for the live region; without the role, Orca reads only the first line of a wrapped notice (sc-216905).
   return (
-    <p ref={line} id={SAVE_REFUSED} className="mn-failed" role="alert" tabIndex={-1}>
+    <p
+      ref={line}
+      id={SAVE_REFUSED}
+      className="mn-failed"
+      role="alert"
+      aria-live={focused ? 'off' : undefined}
+      tabIndex={-1}
+      onFocus={() => setFocused(true)}
+    >
       <Glyph name="alert" size={17} weight={2.2} />
       {words ?? t('staffErased.notSaved')}
     </p>

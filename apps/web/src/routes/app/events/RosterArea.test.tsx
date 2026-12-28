@@ -2689,6 +2689,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
     const notice = await within(panel(way)).findByRole('alert');
     expect(notice.textContent).toBe(NOTICE);
     expect(document.activeElement).toBe(notice);
+    expect(notice.getAttribute('aria-live')).toBe('off');
     expect(panel(way).querySelectorAll('input, select')).toHaveLength(0);
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
@@ -2744,11 +2745,12 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
   });
 
   it.each([
-    ['Funmi Bakare', NOTICE],
-    ['', ERASED],
-  ])('leaves the focus on a Staff tab the update keeps (%s)', async (typed, shown) => {
+    ['Add a person', 'Funmi Bakare', NOTICE],
+    ['Edit', 'Funmi Bakare', NOTICE],
+    ['Add a person', '', ERASED],
+  ])('leaves the focus on a Staff tab the update keeps (%s, %s)', async (way, typed, shown) => {
     const roster = await opened();
-    await openForm('Add a person');
+    await openForm(way);
     type(typed);
     const tab = screen.getByRole('link', { name: 'Jobs and shifts' });
     tab.focus();
@@ -2757,6 +2759,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
     expect(await screen.findByText(shown)).toBeDefined();
     await new Promise((done) => window.setTimeout(done, 150));
     expect(document.activeElement).toBe(tab);
+    expect(screen.queryByRole('alert')?.hasAttribute('aria-live') ?? false).toBe(false);
   });
 
   it('keeps a refusal already showing until Close', async () => {
