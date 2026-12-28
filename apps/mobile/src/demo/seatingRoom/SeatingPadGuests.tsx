@@ -85,6 +85,7 @@ export function SeatingPadGuests({
   );
   const { list, ...kept } = usePlaceKept(rows, picked, upright, opensAtEnd);
   const [page, setPage] = useState(0);
+  const [tall, setTall] = useState(0);
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
@@ -125,7 +126,7 @@ export function SeatingPadGuests({
 
         return (
           <View
-            style={styles.block}
+            style={[styles.block, index > 0 && { minHeight: page }]}
             onLayout={({ nativeEvent }) => {
               if (index === 0) setPage(nativeEvent.layout.height + RULE);
             }}
@@ -202,7 +203,9 @@ export function SeatingPadGuests({
     </>
   );
   const typing = keys > 0;
-  const pages = paged && rows[0]?.kind === 'block' && cues.length === 0;
+  const pages = paged && page > 0 && rows[0]?.kind === 'block' && cues.length === 0;
+  /** The last page stands at the top like any other. */
+  const under = pages ? tall - page + RULE : 0;
 
   return (
     <Animated.View
@@ -306,14 +309,15 @@ export function SeatingPadGuests({
         {...kept}
         data={rows}
         {...(!upright && typing && { ListHeaderComponent: undecided })}
-        {...(pages && page > 0 && { snapToInterval: page })}
+        {...(pages && { snapToInterval: page })}
         keyExtractor={(item) => `${item.kind}.${item.key}`}
         renderItem={render}
         initialNumToRender={ROWS_FIRST}
         windowSize={9}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingBottom: FOOT + keys }}
+        onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
+        contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
         testID="demo.seatingPad.guests.list"
       />
     </Animated.View>
