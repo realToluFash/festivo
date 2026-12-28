@@ -6,6 +6,7 @@ import {
   type Written,
   FRESH,
   checkFor,
+  doneMessages,
   heldNotices,
   maySend,
   opensAtEnd,
@@ -266,6 +267,10 @@ describe('the notices that wait for credits', () => {
     );
 
     expect(queue(both)).toEqual(['Went first: Kwame Mensah', 'Written first: Kwame Mensah']);
+    expect(doneMessages(both).map((each) => each.written.title)).toEqual([
+      'Written first',
+      'Went first',
+    ]);
   });
 
   it('bring the way to them into sight, as Cancel is for its ten seconds', () => {

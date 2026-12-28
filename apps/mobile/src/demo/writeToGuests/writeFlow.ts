@@ -150,6 +150,12 @@ export function heldNotices(flow: Flow): readonly (Notice & { message: Message }
     .flatMap((message) => message.waits.map((notice) => ({ ...notice, message })));
 }
 
+export function doneMessages(flow: Flow): readonly Message[] {
+  return flow.messages
+    .filter((one) => one.state === 'sent')
+    .sort((one, other) => other.turn - one.turn);
+}
+
 /** What there is to do is at a message's foot: Cancel, for its ten seconds, or the way to the notices that wait. */
 export function opensAtEnd({ state, waits }: Message): boolean {
   return state === 'counting' || waits.length > 0;
