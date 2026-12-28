@@ -19,9 +19,12 @@ export function pinnedGrowth(textScale: number, most: number): number {
   return stacks(textScale) ? 1 : most;
 }
 
-/** A number stays on the line of its unit, so 1 h 12 min parts only between the two, and a time on the line of its "at". */
+/** A number stays on the line of its unit, so 1 h 12 min parts only between the two, a time on the line of its "at", and a dot on the line of what it follows. */
 export function unitsKept(words: string): string {
-  return words.replace(/(\d) (h|min)\b/g, '$1\u00a0$2').replace(/\bat (\d)/g, 'at\u00a0$1');
+  return words
+    .replace(/(\d) (h|min)\b/g, '$1\u00a0$2')
+    .replace(/\bat (\d)/g, 'at\u00a0$1')
+    .replace(/ · /g, '\u00a0· ');
 }
 
 export function onOneLine(words: string): string {

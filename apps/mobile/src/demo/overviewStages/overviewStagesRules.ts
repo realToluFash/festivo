@@ -2,6 +2,7 @@ import { wallDay, wallDayNumber } from '@soirely/domain';
 
 import { daysFrom } from '../../kit/today.ts';
 import { type UndoRefusal, W } from '../whosHere/WhosHereModel.ts';
+import { stacks } from './overviewStagesFit.ts';
 
 export const STAGE_STATES = [
   'setup',
@@ -900,7 +901,7 @@ export function largerTextGrowth(fontScale: number): number {
 }
 
 export function figuresAreRows(textScale: number, phone: boolean): boolean {
-  return phone && textScale >= FIGURES_BECOME_ROWS;
+  return stacks(textScale) || (phone && textScale >= FIGURES_BECOME_ROWS);
 }
 
 /** Whether an iPad on its side lays the cover out as it does upright, the name over the rest, so that larger words have the cover's width. */

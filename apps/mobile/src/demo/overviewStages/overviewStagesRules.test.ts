@@ -1111,6 +1111,7 @@ describe('the figures, the dates to come and This event', () => {
     expect(figureLines(SAMPLES.day.figures, false).map((line) => line.length)).toEqual([3]);
     expect([figuresAreRows(1.35, true), figuresAreRows(1.29, true)]).toEqual([true, false]);
     expect(figuresAreRows(1.35, false)).toBe(false);
+    expect([figuresAreRows(1.786, false), figuresAreRows(3.571, false)]).toEqual([true, true]);
     expect([coverIsStacked(1.35), coverIsStacked(1.29)]).toEqual([true, false]);
     expect(largerTextGrowth(1)).toBe(1.35);
     expect(largerTextGrowth(2)).toBe(1);
@@ -1461,7 +1462,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(panel).toContain("<DottedParts parts={row.line.split(' · ')}");
     expect(panel).toContain('minHeight: 56,');
     expect(panel).toContain('groupWord: { minHeight: 22,');
-    expect(source('StageDoors.tsx')).toContain('const under = useStacked() && !across;');
+    expect(source('StageDoors.tsx')).toContain('const across = wide && !under;');
   });
 
   it('keeps a time with its unit and its "at", and the time left on one line', () => {
@@ -1474,6 +1475,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(unitsKept('Bisi Okon was moved to Bar at 18:12')).toBe(
       `Bisi Okon was moved to Bar at${nb}18:12`,
     );
+    expect(unitsKept('Due Tue 3 Nov · on the web')).toBe(`Due Tue 3 Nov${nb}· on the web`);
     expect(unitsKept('Of 118 coming')).toBe('Of 118 coming');
     expect(unitsKept('Ngozi Eze and Tariq Hassan')).toBe('Ngozi Eze and Tariq Hassan');
     expect(onOneLine('48 min left')).toBe(`48${nb}min${nb}left`);
