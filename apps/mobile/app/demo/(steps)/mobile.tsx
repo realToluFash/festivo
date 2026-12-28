@@ -6,7 +6,7 @@ import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx'
 import { focusPicker } from '../../../src/components/CountryPicker.tsx';
 import { AnswerInView } from '../../../src/components/Screen.tsx';
 import { COUNTRIES } from '../../../src/demo/countries.ts';
-import { DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
+import { closeFlow, DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
 import {
@@ -75,7 +75,13 @@ function MobileNumber({ params }: { params: Given }) {
 
   return (
     <DemoScreen
-      nav={<NavBar step={short ? [2, 2] : [4, 4]} right={{ label: 'Skip', onPress: skip }} />}
+      nav={
+        <NavBar
+          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
+          step={short ? [2, 2] : [4, 4]}
+          right={{ label: 'Skip', onPress: skip }}
+        />
+      }
       foot={<PrimaryButton label="Send code" onPress={send} testID="demo.sendCode" />}
     >
       <Heading
