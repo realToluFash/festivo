@@ -11,6 +11,7 @@ import {
   keepVisit,
   listGuests,
   listedIn,
+  triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import type { GuestPage } from '../guestPage/GuestPage.tsx';
@@ -601,6 +602,24 @@ describe('a reminder prepared offline (sc-190522)', () => {
       expect(sent(NOT_REPLIED)).toEqual(SENT);
     },
   );
+
+  it('is read again in the message, and the list behind it is then up to date too', () => {
+    draw('remindOffline', 'phone');
+    const reminder = () => seen().list.reminder;
+    expect([seen().frame.offlineAsOf, reminder()]).toEqual(['09:36', 214]);
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+
+    expect([seen().frame.offlineAsOf, reminder()]).toEqual([null, 213]);
+  });
+
+  it('stays offline after a try that fails, and takes the next', () => {
+    draw('remindFails', 'phone');
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+    expect(seen().frame.offlineAsOf).toBe('09:36');
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+
+    expect(seen().frame.offlineAsOf).toBeNull();
+  });
 
   it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
     drawn.layout = 'phone';

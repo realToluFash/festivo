@@ -138,7 +138,7 @@ let host: HTMLElement;
 let root: Root;
 let done: Act[];
 
-function Box({ flow }: { flow: Flow }) {
+function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
   const none = useRef(null);
   const caret = useRef({ at: 0, next: null });
 
@@ -146,6 +146,7 @@ function Box({ flow }: { flow: Flow }) {
     <Composer
       flow={flow}
       act={(one) => done.push(one)}
+      asOf={asOf}
       typing={false}
       chipRef={none}
       toRef={none}
@@ -163,11 +164,11 @@ function Box({ flow }: { flow: Flow }) {
 
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
 const said = (testID: string) => find(testID)?.getAttribute('aria-label');
-const draw = (flow: Flow, language: Language = 'en') =>
+const draw = (flow: Flow, language: Language = 'en', asOf: string | null = null) =>
   act(() =>
     root.render(
       <SpeechProvider language={language}>
-        <Box flow={flow} />
+        <Box flow={flow} asOf={asOf} />
       </SpeechProvider>,
     ),
   );
@@ -248,6 +249,55 @@ describe('the box of a scheduled message', () => {
     draw({ ...flowOf('written'), refused: true });
 
     expect(find(NOTICE)).toBeNull();
+  });
+});
+
+describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
+  const COUNT = 'demo.write.count';
+  const HELP = 'demo.write.recounts';
+
+  it.each([
+    [
+      'en',
+      '64 guests·as of 09:36',
+      'To: Coming, 64 guests. Count as of 09:36.',
+      'The count updates when you reconnect.',
+    ],
+    [
+      'es',
+      '64 invitados·actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+      'El recuento se actualiza al recuperar la conexión.',
+    ],
+    [
+      'fr',
+      '64 invités·mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+      'Le décompte s’actualise au retour de la connexion.',
+    ],
+    [
+      'pt',
+      '64 convidados·atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+      'A contagem é atualizada quando a ligação é restabelecida.',
+    ],
+  ] as const)(
+    'has the time of its count and says it will change, %s',
+    (language, count, to, help) => {
+      draw(flowOf('written'), language, '09:36');
+
+      expect(find(COUNT)?.textContent).toBe(count);
+      expect(said('demo.write.to')).toBe(to);
+      expect(find(HELP)?.textContent).toBe(help);
+    },
+  );
+
+  it('is the count alone on a connection, and for guests chosen one by one', () => {
+    draw(flowOf('written'));
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['64 guests', null]);
+    draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['3 guests', null]);
   });
 });
 

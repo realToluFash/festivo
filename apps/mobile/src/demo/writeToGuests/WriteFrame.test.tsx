@@ -47,6 +47,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'tabletPortrait' }) }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));
@@ -173,6 +174,17 @@ it('hands the way a drawn area of the event is opened to the question too', () =
   asked[0]?.();
 
   expect(app.went).toEqual(['Seating']);
+});
+
+it('has the app’s band over the list and the message while offline, and no longer', () => {
+  const band = () => host.textContent.includes('Offline · as of 09:36');
+  draw({ offlineAsOf: '09:36', onRetry: go('Try again') });
+  expect(band()).toBe(true);
+  press('demo.guestList.offline.retry');
+  expect(app.went).toEqual(['Try again']);
+  draw({ offlineAsOf: null });
+
+  expect(band()).toBe(false);
 });
 
 it('stops iOS’s swipe back for the same question', () => {

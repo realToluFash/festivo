@@ -32,12 +32,12 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { VIEWER_LOOKING, retried } from '../overviewStages/overviewStagesSample.ts';
+import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
+  backOnline,
   guestsIn,
   keepVisit,
-  kept,
   startVisit,
   useVisit,
   visitNow,
@@ -184,9 +184,7 @@ export function Guests({
   const onOffline = useCallback(
     (is: boolean) => {
       setOffline(is);
-      const left = visitNow().events[event]?.told;
-      if (!is && left?.offlineAsOf != null)
-        keepVisit(kept(visitNow(), event, { told: retried(left) }));
+      if (!is) keepVisit(backOnline(visitNow(), event));
     },
     [event],
   );

@@ -87,6 +87,21 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   ['day', 'On the day', 'Open check-in stands first (boards 11, 38 and 54)'],
   ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39 and 55)'],
   [
+    'remindOffline',
+    'A reminder prepared offline',
+    'Prepare reminder opens New message, whose To has the time of its count. On an iPad Try again counts again: 213, as one guest has replied by then (boards 91, 92 and 93)',
+  ],
+  [
+    'remindReturns',
+    'The connection comes back',
+    'Prepare reminder, then wait five seconds: the count becomes 213 by itself, the time and the line under To go, and what is written stays (no board)',
+  ],
+  [
+    'remindFails',
+    'The guests are not read again',
+    'Prepare reminder, then Try again on an iPad: the first try fails and the count keeps its time; the next one reads them (no board)',
+  ],
+  [
     'loading',
     'Loading',
     'The title stays, with shapes where the list will be; pull down to have it answer (as the app does, no board)',

@@ -59,7 +59,10 @@ function LongList({ state }: { state: StateKey }) {
 
     return {
       list,
-      seen: startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list)),
+      seen: startVisit(
+        longListAt(list.stage, list.member, list.offlineAsOf, list.returns),
+        guestsOf(list),
+      ),
     };
   });
 

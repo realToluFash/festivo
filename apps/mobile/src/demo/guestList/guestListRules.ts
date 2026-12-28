@@ -2,6 +2,7 @@ import { compareGuestNames, nameKey } from '@soirely/domain';
 
 import { stageOf } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
+import type { Return } from '../overviewStages/overviewStagesVisit.ts';
 
 export type Reply = 'coming' | 'maybe' | 'noReply' | 'notComing';
 export type GuestState = Reply | 'notYetInvited';
@@ -327,6 +328,9 @@ export const STATE_KEYS = [
   'draft',
   'day',
   'offline',
+  'remindOffline',
+  'remindReturns',
+  'remindFails',
   'loading',
   'refreshing',
   'readFailed',
@@ -368,6 +372,7 @@ export interface Start {
   /** How many reads of what changed fail, the one already made included. */
   changedFails: number;
   offlineAsOf: string | null;
+  returns?: Return;
   menuOpen: boolean;
   at: string | null;
   atEnd: boolean;
@@ -397,6 +402,12 @@ const START: Start = {
   largerText: false,
 };
 
+function remindedOffline(alone: boolean, fails: number): Start {
+  const returns = { alone, fails, replied: 'Habib Rahman' };
+
+  return { ...START, choice: 'noReply', offlineAsOf: '09:36', returns };
+}
+
 export const STARTS: Record<StateKey, Start> = {
   top: START,
   scrolled: { ...START, at: 'Ifeanyi Obi', opened: ['Inês Duarte', 'Jamal Idris'] },
@@ -421,6 +432,9 @@ export const STARTS: Record<StateKey, Start> = {
   draft: { ...START, stage: 'draft' },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
+  remindOffline: remindedOffline(false, 0),
+  remindReturns: remindedOffline(true, 0),
+  remindFails: remindedOffline(false, 1),
   loading: { ...START, read: 'loading' },
   refreshing: { ...START, refreshing: true },
   readFailed: { ...START, read: 'failed' },

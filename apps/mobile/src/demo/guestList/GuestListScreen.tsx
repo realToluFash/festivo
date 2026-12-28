@@ -148,7 +148,10 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [first] = useState(
     () =>
       seen ??
-      startVisit(longListAt(start.stage, start.member, start.offlineAsOf), within.guests ?? NOBODY),
+      startVisit(
+        longListAt(start.stage, start.member, start.offlineAsOf, start.returns),
+        within.guests ?? NOBODY,
+      ),
   );
   const { id } = first.told.event;
   const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
@@ -162,7 +165,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [stage, setStage] = useState(start.stage);
   const [choice, setChoice] = useState(left?.choice ?? start.choice);
   const [typed, setTyped] = useState(left?.typed ?? start.typed);
-  const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
+  const [asOf, setAsOf] = useState(start.offlineAsOf);
+  const offlineAsOf = told.offlineAsOf == null ? null : asOf;
   const [resets, setResets] = useState(0);
   const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(
     () =>
@@ -189,7 +193,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     answer.current = setTimeout(() => {
       setRead('read');
       setRefreshing(false);
-      setOfflineAsOf(null);
+      setAsOf(null);
       then?.();
     }, ANSWERS_MS);
   }, []);
