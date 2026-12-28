@@ -1,5 +1,13 @@
 import { type RefObject, useImperativeHandle, useRef, useState } from 'react';
-import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
@@ -20,7 +28,15 @@ import { story } from './automaticWords.ts';
 export interface Scroller {
   /** Moves what is under the finger back to where it was, as far as the page goes. */
   by: (down: number) => void;
+  /** Whether a row standing there is on screen, its middle between the bar and the tabs. */
+  sees: (row: { y: number; height: number }, then: (seen: boolean) => void) => void;
+  /** Goes on only where not all of `line` is over the tabs, and then until its card ends over them, never past the line's first words. */
+  show: (line: ViewInstance, card: ViewInstance, glides: boolean) => void;
+  /** To the page's end, or as near it as keeps a line's first words in sight. */
+  toEnd: (line: ViewInstance) => void;
 }
+
+const LINE_KEPT = 8;
 
 /** Automatic messages: when they go, the way to the delivery rules, and the timeline of what is still to go. */
 export function Timeline({
@@ -31,6 +47,7 @@ export function Timeline({
   titleRef,
   scroller,
   covered,
+  onLaidOut,
   size,
   inset,
 }: {
@@ -41,23 +58,51 @@ export function Timeline({
   titleRef: RefObject<TextHandle | null>;
   scroller: RefObject<Scroller | null>;
   covered: boolean;
+  onLaidOut: () => void;
   size: number;
-  inset: { top: number; side: number; foot: number };
+  /** `clear` is what a card shown whole leaves between it and the foot. */
+  inset: { top: number; side: number; foot: number; clear: number };
 }) {
   const speech = useWords();
   const { t } = speech;
   const stacked = useStacked();
   const turning = useMarkSize(18);
   const scroll = useRef<ScrollViewInstance>(null);
+  const tall = useRef(0);
   const body = useLayerScroll(scroll, {});
   const { setup } = flow.live;
 
+  const by = (down: number, animated = false) => {
+    if (Math.abs(down) < 1) return;
+    scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated });
+  };
+  const inWindow = (then: (top: number, floor: number) => void) =>
+    (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_x, top, _wide, room) =>
+      then(top, top + room - inset.foot),
+    );
+
   useImperativeHandle(scroller, () => ({
-    by: (down) => {
-      if (Math.abs(down) < 1) return;
-      const y = Math.max(0, body.offset.current + down);
-      scroll.current?.scrollTo({ y, animated: false });
-    },
+    by,
+    sees: ({ y, height }, then) =>
+      inWindow((top, floor) => then(y + height / 2 > top && y + height / 2 < floor)),
+    show: (line, card, glides) =>
+      inWindow((top, floor) =>
+        line.measureInWindow((_x, y, _wide, height) => {
+          if (y + height <= floor) return;
+          card.measureInWindow((_left, cardY, _across, cardHeight) => {
+            const down = Math.min(cardY + cardHeight + inset.clear - floor, y - top - LINE_KEPT);
+            if (!glides) by(down);
+            else void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
+          });
+        }),
+      ),
+    toEnd: (line) =>
+      inWindow((top, floor) =>
+        line.measureInWindow((_x, y) => {
+          const room = floor + inset.foot - top;
+          by(Math.min(tall.current - room - body.offset.current, y - top - LINE_KEPT));
+        }),
+      ),
   }));
 
   return (
@@ -71,7 +116,11 @@ export function Timeline({
       }}
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
-      onContentSizeChange={body.laidOut}
+      onContentSizeChange={(_, height) => {
+        tall.current = height;
+        body.laidOut();
+        onLaidOut();
+      }}
       onLayout={() => {
         body.laidOut();
         body.resized();

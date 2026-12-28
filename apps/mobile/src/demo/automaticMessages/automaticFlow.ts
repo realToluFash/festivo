@@ -3,7 +3,9 @@ import {
   type Live,
   type Trouble,
   answer,
+  isMessage,
   letGo,
+  messageOf,
   paidOf,
   press,
   settle,
@@ -32,6 +34,8 @@ export interface Landed {
   key: Switch;
   on: boolean;
   trouble: Trouble | null;
+  /** Of a paid option: the planner was where its line comes. */
+  seen?: boolean;
 }
 
 export interface Flow {
@@ -40,13 +44,16 @@ export interface Flow {
   loading: boolean;
   layer: Layer | null;
   landed: Landed | null;
+  /** The options that did not save where the planner could not see it, the first still to be told of first. */
+  untold: readonly Paid[];
   /** Never goes back, so that an answer to an earlier read is not taken for this one's. */
   reads: number;
 }
 
 export type Act =
-  | { do: 'open' | 'messages' | 'rules' | 'close' | 'fold' | 'again' | 'back' }
-  | { do: 'press' | 'settle'; key: Switch }
+  | { do: 'open' | 'messages' | 'rules' | 'close' | 'fold' | 'again' | 'back' | 'told' }
+  | { do: 'press'; key: Switch }
+  | { do: 'settle'; key: Switch; seen?: boolean }
   | { do: 'answer'; off: boolean }
   | { do: 'preview' | 'channels'; message: Message }
   | { do: 'tab'; channel: Channel }
@@ -78,17 +85,27 @@ const channelsOf = (setup: Live['setup'], message: Message): Layer => ({
 });
 
 export function startFlow(start: Start): Flow {
-  const { setup, troubles, asking, screen, loading } = start;
+  const { setup, troubles, asking, screen, loading, saving = {}, loses = [] } = start;
 
   return {
-    live: { ...startLive(setup), troubles, asking },
+    live: { ...startLive(setup), troubles, asking, saving, loses },
     screen,
     loading,
     layer: opened(start),
     landed: null,
+    untold: [],
     reads: 0,
   };
 }
+
+export const covers = ({ layer, live }: Flow): boolean => layer != null || live.asking != null;
+
+/** The option the brief notice names now: it waits under a sheet or a question, and is not said once it is no longer so. */
+export const noticeOf = (flow: Flow): Paid | null =>
+  covers(flow) ? null : (flow.untold.find((paid) => flow.live.troubles[paid] != null) ?? null);
+
+const told = (flow: Flow, had: (paid: Paid) => boolean): Flow =>
+  flow.untold.some(had) ? { ...flow, untold: flow.untold.filter((paid) => !had(paid)) } : flow;
 
 const withLive = (flow: Flow, live: Live): Flow => (live === flow.live ? flow : { ...flow, live });
 
@@ -110,7 +127,15 @@ function reads(flow: Flow, message: Message, channel: Channel | null, rules: boo
 
 const LEAVES: readonly Act['do'][] = ['messages', 'back', 'rules', 'preview', 'channels'];
 
+/** A notice does not come back from under what is opened over it. */
 export function reduce(was: Flow, act: Act): Flow {
+  const flow = step(was, act);
+  const shown = noticeOf(was);
+
+  return shown != null && covers(flow) ? told(flow, (paid) => paid === shown) : flow;
+}
+
+function step(was: Flow, act: Act): Flow {
   const flow = LEAVES.includes(act.do) ? withLive(was, letGo(was.live)) : was;
   const { live, layer } = flow;
   switch (act.do) {
@@ -129,9 +154,14 @@ export function reduce(was: Flow, act: Act): Flow {
     case 'answer':
       return withLive(flow, answer(live, act.off));
     case 'settle':
-      return land(flow, act.key);
+      return land(flow, act.key, act.seen === true);
+    case 'told':
+      return told(flow, (paid) => paid === noticeOf(flow));
     case 'channels':
-      return { ...flow, layer: channelsOf(live.setup, act.message) };
+      return {
+        ...told(flow, (paid) => messageOf(paid) === act.message),
+        layer: channelsOf(live.setup, act.message),
+      };
     case 'preview':
       return reads(flow, act.message, null, false);
     case 'again':
@@ -164,13 +194,19 @@ function stepBack(flow: Flow): Flow {
   return flow.layer == null ? { ...flow, screen: 'messages' } : { ...flow, layer: null };
 }
 
-function land(flow: Flow, key: Switch): Flow {
+/** Its own Channels says it in the row that was pressed. */
+export const isInChannels = ({ layer }: Flow, paid: Paid): boolean =>
+  layer?.kind === 'channels' && layer.message === messageOf(paid);
+
+function land(flow: Flow, key: Switch, seen: boolean): Flow {
   const live = settle(flow.live, key);
   if (live === flow.live) return flow;
+  const trouble = live.troubles[key] ?? null;
+  const landed = { key, on: shownOn(live, key), trouble };
+  if (isMessage(key)) return { ...flow, live, landed };
+  const rest = told({ ...flow, live, landed: { ...landed, seen } }, (paid) => paid === key);
 
-  return {
-    ...flow,
-    live,
-    landed: { key, on: shownOn(live, key), trouble: live.troubles[key] ?? null },
-  };
+  return trouble == null || seen || isInChannels(flow, key)
+    ? rest
+    : { ...rest, untold: [...rest.untold, key] };
 }

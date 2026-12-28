@@ -17,6 +17,7 @@ import {
   shownOn,
   startLive,
   summaryOf,
+  unsavedOf,
   warningsOf,
 } from './automaticPaid.ts';
 import {
@@ -272,7 +273,10 @@ describe('a switch', () => {
     expect(failed.setup).toBe(live.setup);
     expect(shownOn(failed, 'remindersWhatsApp')).toBe(false);
     const trying = press(failed, 'remindersWhatsApp');
-    expect([trying.troubles, trying.saving]).toEqual([{}, { remindersWhatsApp: true }]);
+    expect([trying.troubles, trying.saving]).toEqual([
+      { remindersWhatsApp: 'notSaved' },
+      { remindersWhatsApp: true },
+    ]);
     expect(settle(trying, 'remindersWhatsApp').troubles).toEqual({
       remindersWhatsApp: 'notSaved',
     });
@@ -290,6 +294,40 @@ describe('a switch', () => {
     const again = settle(press(off(both, true), 'remindersWhatsApp'), 'remindersWhatsApp');
     expect(again.troubles).toEqual({ remindersSms: 'notSaved' });
     expect(again.setup.switches).toEqual({ ...BASE.switches, remindersWhatsApp: true });
+  });
+
+  it('has a line for each of the three, and only the one that saves loses its own', () => {
+    const lost = settle(
+      settle(
+        settle(PAID.reduce(press, startLive({ ...BASE, connected: false })), 'remindersSms'),
+        'remindersWhatsApp',
+      ),
+      'beforeTexts',
+    );
+    const lines = (live: Live) => [unsavedOf(live, 'reminders'), unsavedOf(live, 'before')];
+    expect(lines(lost)).toEqual([['remindersSms', 'remindersWhatsApp'], ['beforeTexts']]);
+    expect(lost.setup.switches).toEqual(BASE.switches);
+    const trying = press(off(lost, true), 'remindersSms');
+    expect(lines(trying)).toEqual(lines(lost));
+
+    expect(lines(settle(trying, 'remindersSms'))).toEqual([['remindersWhatsApp'], ['beforeTexts']]);
+  });
+
+  it('takes the line of an option set back while it is tried again, and saves nothing', () => {
+    const failed: Live = { ...startLive(BASE), troubles: { beforeTexts: 'notSaved' } };
+    const back = press(press(failed, 'beforeTexts'), 'beforeTexts');
+
+    expect(back).toEqual(startLive(BASE));
+    expect(settle(back, 'beforeTexts')).toBe(back);
+  });
+
+  it('is lost once where its state says so, and goes through at the next press', () => {
+    const live: Live = { ...startLive(BASE), loses: ['beforeTexts'] };
+    const lost = settle(press(live, 'beforeTexts'), 'beforeTexts');
+    expect([lost.troubles, lost.setup]).toEqual([{ beforeTexts: 'notSaved' }, BASE]);
+    const saved = settle(press(lost, 'beforeTexts'), 'beforeTexts');
+
+    expect([saved.troubles, saved.setup.switches.beforeTexts]).toEqual([{}, false]);
   });
 
   it('says why the API refused, each time it is refused', () => {

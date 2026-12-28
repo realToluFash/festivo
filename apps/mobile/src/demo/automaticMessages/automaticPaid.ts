@@ -75,7 +75,7 @@ export function notesEstimates(setup: Setup, message: Message): boolean {
   );
 }
 
-const isMessage = (key: Switch): key is Message => key === 'reminders' || key === 'before';
+export const isMessage = (key: Switch): key is Message => key === 'reminders' || key === 'before';
 
 export function canPress(setup: Setup, key: Switch): boolean {
   if (!setup.live || !setup.may.manage) return false;
@@ -210,6 +210,8 @@ export interface Live {
   asking: Message | null;
   /** Its question is asked once every save is back: what it says stays on is what was saved. */
   waiting: Message | null;
+  /** The next save of each of these is lost on its way, and the one after it is not. */
+  loses: readonly Switch[];
 }
 
 export const startLive = (setup: Setup): Live => ({
@@ -218,17 +220,41 @@ export const startLive = (setup: Setup): Live => ({
   troubles: {},
   asking: null,
   waiting: null,
+  loses: [],
 });
+
+/** The paid options whose last change did not save, on the card that has the way to try each again. */
+export const unsavedOf = ({ setup, troubles }: Live, message: Message): Paid[] =>
+  paidOf(setup, message).filter((paid) => troubles[paid] != null);
 
 export function shownOn({ setup, saving }: Live, key: Switch): boolean {
   return saving[key] ?? (isMessage(key) ? isOn(setup, key) : setup.switches[key]);
 }
 
-function begin(live: Live, key: Switch, on: boolean): Live {
-  const troubles = { ...live.troubles };
-  delete troubles[key];
+function without<Held>(from: Readonly<Partial<Record<Switch, Held>>>, key: Switch) {
+  const left = { ...from };
+  delete left[key];
 
-  return { ...live, asking: null, saving: { ...live.saving, [key]: on }, troubles };
+  return left;
+}
+
+/** A paid option's line stays until its save is back: its card says what is saved, and that has not changed yet. */
+function begin(live: Live, key: Switch, on: boolean): Live {
+  return {
+    ...live,
+    asking: null,
+    saving: { ...live.saving, [key]: on },
+    troubles: isMessage(key) ? without(live.troubles, key) : live.troubles,
+  };
+}
+
+/** Pressed again while it is tried again, an option is where it was saved, and nothing is left to say of it. */
+function setBack(live: Live, key: Switch): Live {
+  return {
+    ...live,
+    saving: without(live.saving, key),
+    troubles: without(live.troubles, key),
+  };
 }
 
 export function questionOf(live: Live): OffQuestion | null {
@@ -236,7 +262,8 @@ export function questionOf(live: Live): OffQuestion | null {
 }
 
 export function press(live: Live, key: Switch): Live {
-  if (live.saving[key] != null || !canPress(live.setup, key)) return live;
+  if (live.saving[key] != null) return live.troubles[key] == null ? live : setBack(live, key);
+  if (!canPress(live.setup, key)) return live;
   const on = !shownOn(live, key);
   if (!on && isMessage(key) && offQuestion(live.setup, key) != null)
     return Object.keys(live.saving).length > 0
@@ -268,15 +295,17 @@ function troubleWith({ connected, live, may, refuses }: Setup, key: Switch): Tro
 export function settle(live: Live, key: Switch): Live {
   const on = live.saving[key];
   if (on == null) return live;
-  const saving = { ...live.saving };
-  delete saving[key];
-  const trouble = troubleWith(live.setup, key);
+  const saving = without(live.saving, key);
+  const loses = live.loses.filter((one) => one !== key);
+  const trouble = live.loses.includes(key) ? 'notSaved' : troubleWith(live.setup, key);
   const back: Live =
     trouble != null
-      ? { ...live, saving, troubles: { ...live.troubles, [key]: trouble } }
+      ? { ...live, saving, loses, troubles: { ...live.troubles, [key]: trouble } }
       : {
           ...live,
           saving,
+          loses,
+          troubles: without(live.troubles, key),
           setup: { ...live.setup, switches: { ...live.setup.switches, [key]: on } },
         };
 

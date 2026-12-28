@@ -5,14 +5,16 @@ import { cardOf, estimateOf, summaryOf, warningsOf } from './automaticPaid.ts';
 import { previewOf } from './automaticPreview.ts';
 import { MESSAGES, aheadOf, cancelledBy, offQuestion, railOf } from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
-import { BOARD_OF, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './automaticStates.ts';
+import { BOARD_OF, REDRAWN, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './automaticStates.ts';
 
 describe('the states', () => {
-  it('has one for each of the 46 boards, and none for the two retired', () => {
-    const numbers = Array.from({ length: 48 }, (_, at) => String(at + 1).padStart(2, '0'));
+  it('has one for each of the 59 boards, and none for the two retired', () => {
+    const numbers = Array.from({ length: 61 }, (_, at) => String(at + 1).padStart(2, '0'));
+    const again = Object.values(REDRAWN);
 
+    expect(again).toEqual(['51', '52', '60', '61']);
     expect(Object.values(BOARD_OF).filter((board) => board != null)).toEqual(
-      numbers.filter((one) => !['04', '05'].includes(one)),
+      numbers.filter((one) => !['04', '05', ...again].includes(one)),
     );
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });

@@ -5,6 +5,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
 import { ChannelsSheet } from './AutomaticChannels.tsx';
+import { AutomaticNotice } from './AutomaticNotice.tsx';
 import { OffDialog } from './AutomaticOff.tsx';
 import { PreviewSheet } from './AutomaticPreview.tsx';
 import { DeliveryRules } from './AutomaticRules.tsx';
@@ -13,7 +14,10 @@ import type { AutomaticPage } from './useAutomaticPage.ts';
 
 const TITLE = { phone: 28, beside: 26 };
 /** Where the timeline stands beside the list, each way up. */
-const PANE = { landscape: { top: 10, side: 38 }, portrait: { top: 20, side: 24 } };
+const PANE = {
+  landscape: { top: 10, side: 38, clear: 28 },
+  portrait: { top: 20, side: 24, clear: 28 },
+};
 
 /** The timeline where it stands: over the list on a phone, beside it on an iPad. */
 export function AutomaticPane({
@@ -23,7 +27,7 @@ export function AutomaticPane({
   automatic: AutomaticPage;
   onElse: (what: string) => void;
 }) {
-  const { flow, act, hold, title, scroller, covered } = automatic;
+  const { flow, act, hold, title, scroller, covered, onLaidOut } = automatic;
   const layout = useShellLayout();
   const phone = layout === 'phone';
   const foot = useFoot();
@@ -39,8 +43,12 @@ export function AutomaticPane({
         titleRef={title}
         scroller={scroller}
         covered={covered}
+        onLaidOut={onLaidOut}
         size={phone ? TITLE.phone : TITLE.beside}
-        inset={{ foot, ...(layout === 'phone' ? { top: 4, side: gutter } : PANE[layout]) }}
+        inset={{
+          foot,
+          ...(layout === 'phone' ? { top: 4, side: gutter, clear: 8 } : PANE[layout]),
+        }}
       />
       {!phone && <FootFade height={foot} />}
     </>
@@ -55,7 +63,7 @@ export function AutomaticLayers({
   automatic: AutomaticPage;
   root: RefObject<ViewInstance | null>;
 }) {
-  const { flow, act, question, rulesLink } = automatic;
+  const { flow, act, question, rulesLink, notice } = automatic;
   const { layer } = flow;
 
   return (
@@ -64,6 +72,13 @@ export function AutomaticLayers({
       {layer?.kind === 'preview' && <PreviewSheet layer={layer} flow={flow} act={act} />}
       {layer?.kind === 'channels' && <ChannelsSheet layer={layer} flow={flow} act={act} />}
       {question != null && <OffDialog question={question} act={act} />}
+      {notice != null && (
+        <AutomaticNotice
+          key={notice.paid}
+          words={notice.words}
+          onClose={() => act({ do: 'told' })}
+        />
+      )}
     </>
   );
 }
