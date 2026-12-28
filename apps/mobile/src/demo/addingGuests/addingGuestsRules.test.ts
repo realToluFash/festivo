@@ -547,17 +547,22 @@ describe('the review at the largest text sizes (AG-01)', () => {
     expect(inOneColumn({ room: 647, bar: 90, foot: 318 })).toBe(true);
   });
 
-  it('ends a row to fix with Next, and the last with the way to the end for as long as it is open', () => {
+  it('ends a row to fix with Next, and the last with the way to the end, each kept once it is fixed for as long as it is open', () => {
     const all = judged(rowsOf(SIX), LISTED);
     const hannah = all[2] as (typeof all)[number];
     const fixed = { ...hannah, fix: false };
     const shut = { ...fixed, row: { ...fixed.row, open: false } };
 
-    expect([rowEnd(hannah, 3, null), rowEnd(hannah, 1, null)]).toEqual(['next', 'skip']);
-    expect(rowEnd(fixed, 0, hannah.row.key)).toBe('skip');
-    expect(rowEnd(fixed, 0, null)).toBeNull();
-    expect(rowEnd(fixed, 1, hannah.row.key)).toBeNull();
-    expect(rowEnd(shut, 0, hannah.row.key)).toBeNull();
+    const key = hannah.row.key;
+    const needed = new Set([key]);
+    const end = (one: typeof hannah, left: number, last: string | null = null) =>
+      rowEnd(one, { left, needed, last });
+
+    expect([end(hannah, 3), end(hannah, 1, key)]).toEqual(['next', 'skip']);
+    expect([end(fixed, 2), end(fixed, 1), end(fixed, 0, key)]).toEqual(['next', 'next', 'skip']);
+    expect(end(fixed, 0)).toBeNull();
+    expect([end(shut, 1), end(shut, 0, key)]).toEqual([null, null]);
+    expect(rowEnd(fixed, { left: 2, needed: new Set(), last: null })).toBeNull();
   });
 
   it('lands on the row where all of the reason fits under it, and else as near the field as it takes', () => {

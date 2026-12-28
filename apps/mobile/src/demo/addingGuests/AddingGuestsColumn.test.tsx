@@ -247,6 +247,28 @@ describe('the review as one column (AG-01)', () => {
     expect(heads).toEqual(['6', '5']);
   });
 
+  it.each([
+    ['review', 'email', '', 'name', 'Grace Thompson'],
+    ['pasted-to-fix', 'number', '161 496 0233', 'number', '141 496 0745'],
+  ] as const)(
+    'keeps a fixed row’s way on while others wait: %s',
+    (state, fifth, fifthTyped, sixth, sixthTyped) => {
+      draw(state);
+      expect(ends()).toEqual(['3 next', '5 next', '6 next']);
+      type(row(3, 'number'), '151 496 0151');
+      expect(ends()).toEqual(['3 next', '5 next', '6 next']);
+      press(row(3, 'next'));
+      expect(seen.read.at(-1)?.getAttribute('aria-label')).toMatch(/5 of 6/u);
+      type(row(5, fifth), fifthTyped);
+      expect(ends()).toEqual(['3 next', '5 next', '6 skip']);
+      press(row(5, 'next'));
+      expect(seen.read.at(-1)?.getAttribute('aria-label')).toMatch(/6 of 6/u);
+      type(row(6, sixth), sixthTyped);
+
+      expect(ends()).toEqual(['6 skip']);
+    },
+  );
+
   it('ends the last row to fix with the way to the end, and keeps it once it is fixed', () => {
     draw('one-to-fix');
     expect(ends()).toEqual(['3 skip']);

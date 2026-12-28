@@ -105,6 +105,8 @@ export function Review(props: ReviewProps) {
   const left = all.filter((one) => one.fix).map((one) => one.row.key);
   const [lastLeft, setLastLeft] = useState<string | null>(null);
   if (left.length === 1 && left[0] !== lastLeft) setLastLeft(left[0] ?? null);
+  const [needed, setNeeded] = useState<ReadonlySet<string>>(() => new Set(left));
+  if (left.some((key) => !needed.has(key))) setNeeded(new Set([...needed, ...left]));
   const answered =
     saving.at === 'unconfirmed' || (saving.at === 'review' && saving.trouble != null);
   const [told, setTold] = useState({ answered, times: 0 });
@@ -314,7 +316,7 @@ export function Review(props: ReviewProps) {
                   removal={removeSaid(rows, at, shared)}
                   frozen={frozen}
                   column={column === true}
-                  end={column ? rowEnd(one, left.length, lastLeft) : null}
+                  end={column ? rowEnd(one, { left: left.length, needed, last: lastLeft }) : null}
                   actions={actions}
                 />
               ))}

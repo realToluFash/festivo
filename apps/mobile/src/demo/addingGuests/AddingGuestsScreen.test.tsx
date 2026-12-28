@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusedField } from '../../components/focusedField.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
+import { LayerBody } from './AddingGuestsLayer.tsx';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
 import type { Judged } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
@@ -84,6 +85,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
+  shell.bottom = 0;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -257,5 +259,26 @@ describe('the private note above the keys', () => {
 
     expect(field?.contains(get(NOTE))).toBe(true);
     expect(field?.textContent).toBe(speechIn('en').t('guestNeeds.noteHint'));
+  });
+});
+
+describe('the end of a body with no foot under it', () => {
+  it.each([
+    ['a phone with no bar of its own', 'phone', 0, true, 24],
+    ['a phone with a home indicator', 'phone', 34, true, 44],
+    ['a phone with three buttons', 'phone', 48, true, 58],
+    ['a sheet, clear of the edge', 'landscape', 34, true, 24],
+    ['a body with a foot, which clears the bar itself', 'phone', 34, false, 24],
+  ] as const)('is clear of the phone’s own bar: %s', (_name, layout, bottom, fades, clear) => {
+    Object.assign(shell, { layout, bottom });
+    act(() =>
+      root.render(
+        <LayerBody foot={24} fades={fades} testID="body">
+          {null}
+        </LayerBody>,
+      ),
+    );
+
+    expect(get('body').dataset.foot).toBe(String(clear));
   });
 });

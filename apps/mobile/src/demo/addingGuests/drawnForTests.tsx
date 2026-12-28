@@ -13,6 +13,8 @@ import type { Layout } from '../guestList/guestListRules.ts';
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
+  /** The room a phone's own bar takes at the foot. */
+  bottom: 0,
   stacked: false,
   systemBack: [] as (() => boolean)[],
 };
@@ -21,6 +23,7 @@ interface DrawnProps {
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
   style?: unknown;
+  contentContainerStyle?: unknown;
   pointerEvents?: string;
   disabled?: boolean;
   accessibilityElementsHidden?: boolean;
@@ -67,6 +70,7 @@ export function Drawn({
       data-testid={props.testID}
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
+      data-foot={flat(props.contentContainerStyle).paddingBottom}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-checked={accessibilityState?.checked}
@@ -176,7 +180,9 @@ export const REACT_NATIVE = {
   useWindowDimensions: () => ({ width: 375, height: 812, fontScale: 1 }),
 };
 
-export const SAFE_AREA = { useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) };
+export const SAFE_AREA = {
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: shell.bottom, left: 0 }),
+};
 
 export const ROUTER = {
   useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]),
