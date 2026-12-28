@@ -369,7 +369,7 @@ export function Summary({
       testID="demo.guestList.summary"
     >
       <View style={styles.totals}>
-        <Words size={size} weight="semibold" figures testID="demo.guestList.totals">
+        <Words size={size} weight="semibold" testID="demo.guestList.totals">
           {totalsWords(totals)}
           {notYet != null && !onOwnLine && (
             <Words size={size} ink={SECONDARY}>
