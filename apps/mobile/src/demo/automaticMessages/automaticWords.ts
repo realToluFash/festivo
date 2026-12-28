@@ -64,6 +64,12 @@ const STORY = {
     nextOn: 'Next on {{date}}',
     notAllowed: 'Your role does not include the permission this needs.',
     eventState: 'The event’s state does not allow this.',
+    stillOn: 'Not saved. {{option}} is still on. Try again in Channels.',
+    stillOff: 'Not saved. {{option}} is still off. Try again in Channels.',
+    noticeOn: '{{message}}: {{option}} is still on.',
+    noticeOff: '{{message}}: {{option}} is still off.',
+    previewSaid: 'Preview, {{message}}',
+    channelsSaid: 'Channels, {{message}}, {{waiting}}',
   },
   es: {
     remindersLine: 'Recordatorios de plazos',
@@ -119,6 +125,14 @@ const STORY = {
     nextOn: 'Próximo envío: {{date}}',
     notAllowed: 'Su función no incluye el permiso que esto necesita.',
     eventState: 'El estado del evento no lo permite.',
+    stillOn:
+      'No se ha guardado. La opción «{{option}}» sigue activada. Vuelva a intentarlo en Canales.',
+    stillOff:
+      'No se ha guardado. La opción «{{option}}» sigue desactivada. Vuelva a intentarlo en Canales.',
+    noticeOn: '{{message}}: la opción «{{option}}» sigue activada.',
+    noticeOff: '{{message}}: la opción «{{option}}» sigue desactivada.',
+    previewSaid: 'Vista previa, {{message}}',
+    channelsSaid: 'Canales, {{message}}, {{waiting}}',
   },
   fr: {
     remindersLine: 'Rappels avant les échéances',
@@ -174,6 +188,14 @@ const STORY = {
     nextOn: 'Prochain envoi le {{date}}',
     notAllowed: 'Votre rôle n’inclut pas l’autorisation nécessaire.',
     eventState: 'L’état de l’événement ne le permet pas.',
+    stillOn:
+      'Non enregistré. L’option «\u00a0{{option}}\u00a0» reste activée. Réessayez dans Canaux.',
+    stillOff:
+      'Non enregistré. L’option «\u00a0{{option}}\u00a0» reste désactivée. Réessayez dans Canaux.',
+    noticeOn: '{{message}}\u00a0: l’option «\u00a0{{option}}\u00a0» reste activée.',
+    noticeOff: '{{message}}\u00a0: l’option «\u00a0{{option}}\u00a0» reste désactivée.',
+    previewSaid: 'Aperçu, {{message}}',
+    channelsSaid: 'Canaux, {{message}}, {{waiting}}',
   },
   pt: {
     remindersLine: 'Lembretes de prazos',
@@ -229,6 +251,13 @@ const STORY = {
     nextOn: 'Próximo envio: {{date}}',
     notAllowed: 'A sua função não inclui a permissão necessária para isto.',
     eventState: 'O estado do evento não o permite.',
+    stillOn: 'Não foi guardado. A opção «{{option}}» continua ativada. Tente novamente em Canais.',
+    stillOff:
+      'Não foi guardado. A opção «{{option}}» continua desativada. Tente novamente em Canais.',
+    noticeOn: '{{message}}: a opção «{{option}}» continua ativada.',
+    noticeOff: '{{message}}: a opção «{{option}}» continua desativada.',
+    previewSaid: 'Pré-visualização, {{message}}',
+    channelsSaid: 'Canais, {{message}}, {{waiting}}',
   },
 } as const;
 

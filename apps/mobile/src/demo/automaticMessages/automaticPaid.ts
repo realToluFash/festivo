@@ -36,7 +36,7 @@ export function paidOf(setup: Setup, message: Message): Paid[] {
   ];
 }
 
-const messageOf = (paid: Paid): Message => (paid === 'beforeTexts' ? 'before' : 'reminders');
+export const messageOf = (paid: Paid): Message => (paid === 'beforeTexts' ? 'before' : 'reminders');
 const isPaidBy = (paid: Paid, channel: Channel): boolean =>
   paid === 'beforeTexts'
     ? channel !== 'email'
