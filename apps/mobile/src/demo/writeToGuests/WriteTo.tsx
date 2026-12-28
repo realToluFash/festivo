@@ -201,25 +201,27 @@ export function ToPicker({
       onClose={choosing && phone ? () => setChoosing(false) : close}
       head={
         choosing ? (
-          <SheetBar
-            title={t('eventMessages.chooseGuests')}
-            titleRef={title}
-            back={t('frame.back')}
-            onBack={() => {
-              setWrong(false);
-              setChoosing(false);
-            }}
-            end={
-              <BarPill
-                label={t('eventMessages.done')}
-                onPress={doneChoosing}
-                testID={`${testID}.done`}
-              />
-            }
-            stacked={stacked}
-            gutter={phone ? 20 : 14}
-            testID={testID}
-          />
+          <View style={stacked && !phone && styles.clearTop}>
+            <SheetBar
+              title={t('eventMessages.chooseGuests')}
+              titleRef={title}
+              back={t('frame.back')}
+              onBack={() => {
+                setWrong(false);
+                setChoosing(false);
+              }}
+              end={
+                <BarPill
+                  label={t('eventMessages.done')}
+                  onPress={doneChoosing}
+                  testID={`${testID}.done`}
+                />
+              }
+              stacked={stacked}
+              gutter={phone ? 20 : 14}
+              testID={testID}
+            />
+          </View>
         ) : (
           phone && (
             <SheetBar
@@ -834,6 +836,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   clipped: { overflow: 'hidden' },
+  clearTop: { paddingTop: 6 },
   cards: { gap: 13 },
   cardsPhone: { paddingHorizontal: 20, paddingTop: 10 },
   cardsPad: { padding: 12, paddingBottom: 0 },
