@@ -65,7 +65,7 @@ describe('the top line', () => {
   it('is read aloud in the settled form, with the bar', () => {
     expect(totalsSaid(totals)).toBe('1,000 guests, 1,186 people. 60 guests not yet invited.');
     expect(barSaid(counts)).toBe(
-      'Replies: 612 coming, 48 not sure yet, 214 no reply, 66 not coming, of 940 invited. Opens the filter',
+      'Replies from invited guests. Coming: 612. Not sure yet: 48. No reply: 214. Not coming: 66. Total invited: 940. Opens the filter.',
     );
   });
 
@@ -123,16 +123,16 @@ describe('a fold’s words', () => {
 
   it('says a companion found alone, and whose guest they are', () => {
     expect(aloneSaidOf('Dr Emeka Nwosu', 'Adanna Nwosu', true)).toBe(
-      'Adanna Nwosu. Held. Guest of Dr Emeka Nwosu. Comes only if their host accepts. Opens Dr Emeka Nwosu',
+      'Adanna Nwosu. Held. Guest of Dr Emeka Nwosu. Comes only if their host accepts. Opens guest details for Dr Emeka Nwosu.',
     );
   });
 
   it('says the allergies of a companion found alone, to a member who reads needs', () => {
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', true)).toBe(
-      'Layla Idris. Coming. Milk. Guest of Jamal Idris. Opens Jamal Idris',
+      'Layla Idris. Coming. Milk. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', false)).toBe(
-      'Layla Idris. Coming. Guest of Jamal Idris. Opens Jamal Idris',
+      'Layla Idris. Coming. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
   });
 });
@@ -235,6 +235,37 @@ describe('the list in the other languages (sc-202234)', () => {
   ] as const)('says the reminder in %s for %d', (language, count, said) => {
     expect(listWords(language).reminderSaid(count)).toBe(said);
   });
+
+  it.each([
+    [
+      'es',
+      'Estado',
+      ' Abre la ficha de Dr Emeka Nwosu.',
+      'Respuestas de los invitados. Viene: 2. Por confirmar: 1. Sin respuesta: 0. No viene: 1.000.000. Total con invitación: 1.000.003. Abre el filtro.',
+    ],
+    [
+      'fr',
+      'Statut',
+      ' Ouvre la fiche de Dr Emeka Nwosu.',
+      'Réponses des invités. Vient\u00a0: 2. À confirmer\u00a0: 1. Sans réponse\u00a0: 0. Ne vient pas\u00a0: 1\u202f000\u202f000. Total avec invitation\u00a0: 1\u202f000\u202f003. Ouvre le filtre.',
+    ],
+    [
+      'pt',
+      'Estado',
+      ' Abre a ficha de Dr Emeka Nwosu.',
+      'Respostas dos convidados. Vem: 2. Por confirmar: 1. Sem resposta: 0. Não vem: 1\u00a0000\u00a0000. Total com convite: 1\u00a0000\u00a0003. Abre o filtro.',
+    ],
+  ] as const)(
+    'says the bar, the status and what a row opens in %s',
+    (language, status, opens, bar) => {
+      const words = listWords(language);
+      const some = { coming: 2, maybe: 1, noReply: 0, notComing: 1_000_000, invited: 1_000_003 };
+
+      expect(words.COLUMNS.status).toBe(status);
+      expect(words.opensGuest(guest('Dr Emeka Nwosu'))).toBe(opens);
+      expect(words.barSaid({ ...counts, ...some })).toBe(bar);
+    },
+  );
 
   it('names what a guest needs in the reader’s language', () => {
     const { allergyWords, needWords } = listWords('pt');
