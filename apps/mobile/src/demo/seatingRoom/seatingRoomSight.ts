@@ -159,6 +159,8 @@ export interface ChairSpot {
 }
 
 const LEAST = 6.5;
+export const INITIALS_FROM = 0.65;
+export const HOLDS_INITIALS = 16;
 const OFF_TABLE = 4;
 const OFF_TABLE_MOST = 10;
 const OFF_TABLE_CM = 16;
@@ -174,7 +176,9 @@ function offEdge(s: number, r: number, own: number): number {
 }
 
 function radiusAt(s: number, pitch: number): number {
-  return Math.max(Math.min(LEAST, pitch / 2 - 0.5), CHAIR_RADIUS_CM * s);
+  const least = s >= INITIALS_FROM ? HOLDS_INITIALS : LEAST;
+
+  return Math.max(Math.min(least, pitch / 2 - 0.5), CHAIR_RADIUS_CM * s);
 }
 
 const CHAIR_FROM_EDGE = 28;
@@ -182,8 +186,7 @@ const PLACE_FROM_EDGE = 24;
 
 /** An item's chairs in px about its middle, turned as it is: where the domain has them, and wide and clear enough of the table to be told apart from far off. */
 export function chairSpots(item: FloorItem, s: number): { r: number; spots: ChairSpot[] } {
-  if (item.kind === 'seat')
-    return { r: Math.max(LEAST, CHAIR_RADIUS_CM * s), spots: [{ seat: 1, x: 0, y: 0 }] };
+  if (item.kind === 'seat') return { r: radiusAt(s, Infinity), spots: [{ seat: 1, x: 0, y: 0 }] };
   const turned = (spots: readonly ChairSpot[]) =>
     spots.map(({ seat, x, y }) => {
       const [tx, ty] = turn([x, y], item.one.rotation);

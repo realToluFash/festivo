@@ -48,7 +48,7 @@ import { chairSaid, placeSaid } from './seatingPadSaid.ts';
 import { chairsIn, initialsIn } from './seatingRoomChairs.ts';
 import type { Spot } from './seatingRoomFloor.ts';
 import { chairsOf, rowsOf } from './seatingRoomRows.ts';
-import { type Hit, chairSpots, chairsPress, middleAt } from './seatingRoomSight.ts';
+import { type Hit, INITIALS_FROM, chairSpots, chairsPress, middleAt } from './seatingRoomSight.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 
 /** As it was left by the hand while its save is on its way, so it does not jump back and forth. */
@@ -417,12 +417,10 @@ function looksOf(
     chairs: chairsIn(plan, item).map(({ state }) =>
       state === 'empty' && offers.has(id) ? 'target' : state,
     ),
-    initials: chairsPress(s) || s >= INITIALS_FROM ? initialsIn(plan, item) : null,
+    initials: s >= INITIALS_FROM ? initialsIn(plan, item) : null,
     faded: !lit.has(id),
   }));
 }
-
-const INITIALS_FROM = 0.72;
 
 function ChairTargets({
   plan,

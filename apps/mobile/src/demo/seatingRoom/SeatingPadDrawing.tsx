@@ -22,7 +22,7 @@ import {
   wideOf,
 } from './seatingPadFrame.ts';
 import { featureBox } from './seatingRoomFloor.ts';
-import { chairSpots, chairsDrawn } from './seatingRoomSight.ts';
+import { HOLDS_INITIALS, chairSpots, chairsDrawn } from './seatingRoomSight.ts';
 import { type Language, landmarkName } from './seatingRoomWords.ts';
 
 const BOLD = 'InstrumentSans-Bold';
@@ -129,7 +129,6 @@ const NAME = 13;
 const COUNT = 12;
 const TWO_LINES = 26;
 const ROOM_FOR_WORDS = 0.9;
-const INITIALS_FROM = 16;
 
 /** Drawn again only when something about this item changes, so a room that only moved leaves it alone. */
 export const ItemPicture = memo(
@@ -201,7 +200,7 @@ function TableTop({
 export const ItemWords = memo(
   function ItemWords({ place, item, name, count, s, look, scale }: WordsProps) {
     const { r, spots } = chairSpots(item, s);
-    const initials = r >= INITIALS_FROM ? look.initials : null;
+    const initials = r >= HOLDS_INITIALS ? look.initials : null;
 
     return (
       <View style={look.faded && styles.faded}>

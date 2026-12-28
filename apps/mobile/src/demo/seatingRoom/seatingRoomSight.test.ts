@@ -93,7 +93,7 @@ describe('what is looked at', () => {
 describe('the chairs', () => {
   it('stay apart from each other and off the table, however far off', () => {
     for (const item of [...floorItems(WEDDING), ...floorItems(crowd(1000)).slice(0, 5)])
-      for (const s of [0.25, 0.34, 0.75, 1, 2]) {
+      for (const s of [0.25, 0.34, 0.65, 0.75, 1, 2]) {
         const { r, spots } = chairSpots(item, s);
         const near = spots.map((one, index) =>
           Math.min(
@@ -107,6 +107,12 @@ describe('the chairs', () => {
         if (item.kind === 'table' && item.one.shape === 'round')
           expect(Math.hypot(spots[0]!.x, spots[0]!.y) - r - 90 * s).toBeGreaterThanOrEqual(4);
       }
+  });
+
+  it('are wide enough for initials from 130%, where the boards show them', () => {
+    const wide = (percent: number) => chairSpots(placeAt(WEDDING, table(3))!, percent / 200).r;
+
+    expect([62, 135, 200].map((percent) => Math.round(wide(percent)))).toEqual([7, 16, 22]);
   });
 
   it('keep their number as a table turns', () => {
