@@ -9867,7 +9867,7 @@
         "asOf": "{{line}} · actualizado: {{time}}",
         "take": "Me encargo yo",
         "notTaken": "No ha podido tomarla: {{name}} la tomó antes ({{time}}).",
-        "notTakenClosed": "Not taken. {{name}} closed this request at {{time}}.",
+        "notTakenClosed": "No ha podido tomarla. {{name}} la cerró antes ({{time}}).",
         "takeFailed": "No se ha podido tomar la petición. Inténtelo de nuevo.",
         "done": "Terminada",
         "decline": "Rechazar",
