@@ -81,6 +81,8 @@ export function useGuestDrag({
 
 const GRIP_FROM = 4;
 const HOLD_MS = 250;
+/** Past the 10 points at which a hold gives way to a scroll. Left alone, a finger moved by exactly 10 lifts the guest at once. */
+const NEVER_BY_DISTANCE = 20;
 
 interface Finger {
   absoluteX: number;
@@ -137,6 +139,7 @@ export function useHeldRow(drag: GuestDrag, guestId: string, enabled: boolean): 
     enabled,
     maxPointers: 1,
     activateAfterLongPress: HOLD_MS,
+    minDistance: NEVER_BY_DISTANCE,
     onActivate: (event) => {
       'worklet';
       follow(drag, event);
