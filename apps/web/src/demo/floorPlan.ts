@@ -1,5 +1,6 @@
 import { demoWords } from './demoWords.ts';
-import { type Feature, nameOf } from './roomFeatures.ts';
+import { type Feature, insideRoom, nameOf } from './roomFeatures.ts';
+import { nameKey } from './seatingLayouts.ts';
 import {
   type Item,
   type Plan,
@@ -150,7 +151,7 @@ export interface FloorProposal {
 export type FloorStep =
   | { at: 'idle' }
   | { at: 'chosen'; file: PlanFile }
-  | { at: 'uploading'; file: PlanFile; percent: number }
+  | { at: 'uploading'; file: PlanFile; percent: number; still?: boolean | undefined }
   | { at: 'failed'; file: PlanFile }
   | { at: 'refused'; why: Refusal }
   | { at: 'outOfCredits'; file: PlanFile }
@@ -159,6 +160,9 @@ export type FloorStep =
 
 export interface Floor {
   manage: boolean;
+  /** billing.manage: Add credits, where anyone else has Ask an owner. */
+  canBuy: boolean;
+  asked: boolean;
   credits: number;
   step: FloorStep;
   proposal: FloorProposal | null;
@@ -317,15 +321,15 @@ export function summary(rows: readonly FloorRow[]): string {
 export const isOpen = (row: FloorRow) => row.at === 'pending' || row.at === 'refused';
 
 function whyNot(plan: Plan, thing: Thing): string | null {
-  if (thing.what !== 'table' || plan.room == null) return null;
+  if (plan.room == null) return null;
+  if (thing.what === 'feature') return insideRoom(thing.feature, plan.room) ? null : FP.outsideNow;
   const box = bounds(thing.item);
 
   if (box.x0 < 0 || box.y0 < 0 || box.x1 > plan.room.w || box.y1 > plan.room.l)
     return FP.outsideNow;
-  const key = (name: string) => name.trim().toLocaleLowerCase('en');
+  const taken = plan.items.find((item) => nameKey(item.name) === nameKey(thing.item.name));
 
-  if (plan.items.some((item) => key(item.name) === key(thing.item.name)))
-    return psay(FP.nameTaken, { name: thing.item.name });
+  if (taken != null) return psay(FP.nameTaken, { name: taken.name });
   const over = plan.items.find((item) => overlap(item, thing.item));
 
   return over == null ? null : psay(FP.overlapsNow, { name: over.name });
@@ -344,7 +348,7 @@ function withRows(ui: Ui, change: (row: FloorRow) => FloorRow): Ui {
 /** Accept one item or every open one: each is checked against the room as it is now, and one that no longer fits is refused alone. */
 export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
   let plan = ui.plan;
-  const added: Thing[] = [];
+  const added: FloorRow[] = [];
   const next = withRows(ui, (row) => {
     if (!isOpen(row) || (ids != null && !ids.includes(row.id))) return row;
     const why = whyNot(plan, row.thing);
@@ -354,16 +358,16 @@ export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
       row.thing.what === 'table'
         ? { ...plan, items: [...plan.items, row.thing.item] }
         : { ...plan, features: [...(plan.features ?? []), row.thing.feature] };
-    added.push(row.thing);
+    added.push(row);
     return { ...row, at: 'added', why: undefined };
   });
 
   if (added.length === 0) return next;
-  const tables = added.filter((thing) => thing.what === 'table').length;
+  const tables = added.filter((row) => row.thing.what === 'table').length;
   const features = added.length - tables;
   const what =
     added.length === 1
-      ? thingName(added[0]!)
+      ? thingName(added[0]!.thing)
       : [tables > 0 ? plural(tables, 'table') : '', features > 0 ? plural(features, 'feature') : '']
           .filter(Boolean)
           .join(' and ');
@@ -371,8 +375,55 @@ export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
   return {
     ...next,
     plan,
-    undo: { plan: ui.plan, tray: ui.tray, floor: ui.floor },
+    undo: { plan: ui.plan, tray: ui.tray, floor: added.map((row) => row.id) },
     bar: { kind: 'undo', words: psay(FP.addedWhat, { what }), does: 'undo' },
+  };
+}
+
+export function undoOffered(ui: Ui): boolean {
+  return ui.undo?.floor != null && ui.bar?.does === 'undo' && ui.bar.room !== true;
+}
+
+/** One floor-plan proposal at a time: Undo proposes its items again, so it holds the action back too. */
+export function canPropose(ui: Ui): boolean {
+  return !(ui.floor?.proposal?.rows ?? []).some(isOpen) && !undoOffered(ui);
+}
+
+export function undoneThings(ui: Ui): Ui {
+  const ids = ui.undo?.floor ?? [];
+  const next = withRows(ui, (row) => (ids.includes(row.id) ? { ...row, at: 'pending' } : row));
+
+  return {
+    ...next,
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.filter((item) => !ids.includes(item.id)),
+      features: (ui.plan.features ?? []).filter((one) => !ids.includes(one.id)),
+    },
+    undo: null,
+    bar: null,
+  };
+}
+
+export const UNDO_MS = 10_000;
+
+export function undoGone(ui: Ui): Ui {
+  return undoOffered(ui) ? { ...ui, undo: null, bar: null } : ui;
+}
+
+/** The server's answer to the file sent: the sample's proposal, charged as it arrives. */
+export function arrived(ui: Ui, file: PlanFile): Ui {
+  const floor = ui.floor;
+
+  if (floor == null) return ui;
+  return {
+    ...ui,
+    floor: {
+      ...floor,
+      step: { at: 'proposed' },
+      credits: floor.credits - PRICE,
+      proposal: { file, rows: sampleRows(), leftOut: SAMPLE_LEFT_OUT, charged: PRICE },
+    },
   };
 }
 

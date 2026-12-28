@@ -130,6 +130,7 @@ import { startOf } from './assistantPanel.ts';
 import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
 import { seatStateOf, tableProposedWords } from './seatAssist.ts';
 import { FloorAside, ProposedLayer } from './FloorPlan.tsx';
+import { undoneThings } from './floorPlan.ts';
 import { floorSeedOf, floorStateOf } from './floorPlanSeed.ts';
 import { ASKER, seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
@@ -2825,6 +2826,16 @@ function slotUndo(ui: Ui, set: SeatingApi['set']): void {
     set((now) => (now.undo?.list == null ? now : undoneUi(now, now.undo, now.undo.list)));
     return;
   }
+  if (ui.undo?.floor != null) {
+    set((now) => ({
+      ...undoneThings(now),
+      bar: { kind: 'undo', words: SW.undone },
+      hover: null,
+      save: 'saving',
+      spoken: '',
+    }));
+    return;
+  }
   const back = ui.undo?.chosen ?? [];
   const kept = ui.undo != null && back.length === 0;
 
@@ -2837,7 +2848,6 @@ function slotUndo(ui: Ui, set: SeatingApi['set']): void {
           tray: now.undo.tray,
           auto: now.undo.auto ?? now.auto,
           assist: now.undo.assist === undefined ? now.assist : now.undo.assist,
-          floor: now.undo.floor === undefined ? now.floor : now.undo.floor,
           chosen: now.undo.chosen ?? now.chosen,
           undo: null,
           bar: kept ? { kind: 'undo', words: SW.undone } : null,

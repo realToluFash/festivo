@@ -12,13 +12,16 @@ import {
   discardThings,
   hallPlan,
   sampleRows,
+  undoGone,
 } from './floorPlan.ts';
 import { type Ui, freshUi } from './seatingSeed.ts';
 
 export const FLOOR_STATES = {
   floorAsk: 'The floor-plan action with its cost line',
   floorExactly: 'Exactly 40 credits: offered',
-  floorShort: 'Too few credits: not offered',
+  floorShort: 'Too few credits: not offered, with Add credits (billing.manage)',
+  floorShortAsk: 'Too few credits, with Ask an owner',
+  floorShortAsked: 'Too few credits, the owner sent the link',
   floorNoSize: 'A room with no size yet',
   floorExplainsOnly: 'Explains only, without Manage seating',
   floorChosen: 'A file chosen',
@@ -35,7 +38,8 @@ export const FLOOR_STATES = {
   floorLeftOut: 'Left out, with each reason',
   floorAccepted: 'One feature and one table accepted, with Undo',
   floorDiscarded: 'One discarded',
-  floorAcceptAll: 'Then Accept all',
+  floorAcceptAll: 'Then Accept all: no action while Undo is offered',
+  floorAgain: 'Every item decided and Undo gone: the action is back',
   floorRefused: 'One refused alone: it overlaps a new table',
   floorNameTaken: 'One refused alone: its name was taken since',
   floorPlay: 'In play: a colleague’s Table 12 is already in the way of Table 7',
@@ -58,7 +62,15 @@ function hallUi(floor: Partial<Floor>): Ui {
     people: [],
     camera: { s: 0.25, cx: 1200, cy: 255 },
     tab: 'arrange',
-    floor: { manage: true, credits: CREDITS, step: { at: 'idle' }, proposal: null, ...floor },
+    floor: {
+      manage: true,
+      canBuy: true,
+      asked: false,
+      credits: CREDITS,
+      step: { at: 'idle' },
+      proposal: null,
+      ...floor,
+    },
   };
 }
 
@@ -88,6 +100,10 @@ export function floorSeedOf(state: FloorState): Ui {
       return at({ at: 'idle' }, { credits: PRICE });
     case 'floorShort':
       return at({ at: 'idle' }, { credits: PRICE - 1 });
+    case 'floorShortAsk':
+      return at({ at: 'idle' }, { credits: PRICE - 1, canBuy: false });
+    case 'floorShortAsked':
+      return at({ at: 'idle' }, { credits: PRICE - 1, canBuy: false, asked: true });
     case 'floorNoSize':
       return { ...at({ at: 'idle' }), plan: { room: null, items: [], sections: [] }, camera: null };
     case 'floorExplainsOnly':
@@ -95,7 +111,7 @@ export function floorSeedOf(state: FloorState): Ui {
     case 'floorChosen':
       return at({ at: 'chosen', file: GOOD });
     case 'floorUploading':
-      return at({ at: 'uploading', file: GOOD, percent: 0.62 });
+      return at({ at: 'uploading', file: GOOD, percent: 0.62, still: true });
     case 'floorFailed':
       return at({ at: 'failed', file: GOOD });
     case 'floorQuestionFailed':
@@ -122,6 +138,8 @@ export function floorSeedOf(state: FloorState): Ui {
       return scrolled(discardThings(proposedUi(), 'p5'), 'p3');
     case 'floorAcceptAll':
       return scrolled(acceptThings(discardThings(proposedUi(), 'p5'), null), 'p3');
+    case 'floorAgain':
+      return scrolled(undoGone(acceptThings(discardThings(proposedUi(), 'p5'), null)), 'p3');
     case 'floorRefused':
       return scrolled(
         acceptThings(colleagueAdds(proposedUi(), 'Table 12', 1680, 270), ['p4']),

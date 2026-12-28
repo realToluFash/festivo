@@ -16,18 +16,21 @@ import {
   LEFT_OUT_FR,
   PRICE,
   REFUSED,
+  UNDO_MS,
   acceptThings,
+  arrived,
   broughtBack,
+  canPropose,
   chargedWords,
   costWords,
   discardThings,
   isOpen,
   psay,
-  sampleRows,
-  SAMPLE_LEFT_OUT,
   summary,
   thingLine,
   thingName,
+  undoGone,
+  undoOffered,
 } from './floorPlan.ts';
 import { nameOf } from './roomFeatures.ts';
 import { ChairMark } from './SeatingRoom.tsx';
@@ -204,21 +207,59 @@ function Trouble({ title, line }: { title: string; line: string }) {
   );
 }
 
+function CreditsWay({ floor, tell }: { floor: Floor; tell: Tell }) {
+  const { set } = useSeating();
+
+  if (floor.canBuy)
+    return (
+      <div className="fp-acts">
+        <button
+          type="button"
+          className="ap-pill is-secondary"
+          onClick={() => tell('Plan and billing has its own design.')}
+        >
+          {AW.addCredits}
+        </button>
+      </div>
+    );
+  if (floor.asked)
+    return (
+      <p className="ap-sent" role="status">
+        <Glyph name="tick" size={18} weight={2.4} />
+        <span>{AW.ownerSent(1)}</span>
+      </p>
+    );
+  return (
+    <div className="fp-acts">
+      <button
+        type="button"
+        className="ap-pill is-secondary"
+        onClick={() =>
+          set((now) => (now.floor == null ? now : { ...now, floor: { ...now.floor, asked: true } }))
+        }
+      >
+        {AW.askOwner}
+      </button>
+    </div>
+  );
+}
+
+function Short({ floor, tell }: { floor: Floor; tell: Tell }) {
+  return (
+    <>
+      <p className="fp-cost">{costWords(floor.credits)}</p>
+      <Trouble title={FP.short} line={psay(FP.shortLine, { n: PRICE, m: floor.credits })} />
+      <CreditsWay floor={floor} tell={tell} />
+    </>
+  );
+}
+
 function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => void; tell: Tell }) {
   const id = useId();
   const { step, credits } = floor;
   const cost = <p className="fp-cost">{costWords(credits)}</p>;
   const reset = () => go({ at: 'idle' });
-  const add = (
-    <button
-      type="button"
-      className="ap-pill is-secondary"
-      onClick={() => tell('Plan and billing has its own design.')}
-    >
-      {AW.addCredits}
-    </button>
-  );
-  const send = (file: PlanFile) => go({ at: 'uploading', file, percent: 0.62 });
+  const send = (file: PlanFile) => go({ at: 'uploading', file, percent: 0 });
 
   return (
     <section className="sa-card fp-card" aria-labelledby={id}>
@@ -234,7 +275,14 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
                 {cost}
                 <p className="fp-small">{FP.whenCharged}</p>
               </div>
-              <div className="fp-drop">
+              <div
+                className="fp-drop"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  go({ at: 'chosen', file: GOOD });
+                }}
+              >
                 <div className="fp-pick">
                   <button
                     type="button"
@@ -249,11 +297,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
               </div>
             </>
           ) : (
-            <>
-              {cost}
-              <Trouble title={FP.short} line={psay(FP.shortLine, { n: PRICE, m: credits })} />
-              <div className="fp-acts">{add}</div>
-            </>
+            <Short floor={floor} tell={tell} />
           )}
         </>
       )}
@@ -330,7 +374,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
           <FileRow file={step.file} onRemove={reset} />
           <Trouble title={FP.out} line={psay(FP.outLine, { n: PRICE, m: credits })} />
           {cost}
-          <div className="fp-acts">{add}</div>
+          <CreditsWay floor={floor} tell={tell} />
         </>
       )}
     </section>
@@ -520,6 +564,8 @@ export function FloorAside({
   const titleId = useId();
   const [typed, setTyped] = useState(ui.floor?.question ?? '');
   const body = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [seededUndo] = useState(ui.undo);
   const floor = ui.floor;
   const open = shared?.open ?? false;
   const step = floor?.step;
@@ -536,37 +582,58 @@ export function FloorAside({
     set((now) => (now.floor == null ? now : { ...now, floor: { ...now.floor, step: next } }));
 
   useEffect(() => {
-    if (step?.at !== 'uploading' || step.percent < 1) return;
-    const done = setTimeout(
+    if (step?.at !== 'uploading' || step.still === true) return;
+    const next = setTimeout(
       () =>
         set((now) =>
           now.floor == null
             ? now
-            : {
-                ...now,
-                floor: {
-                  ...now.floor,
-                  step: { at: 'proposed' },
-                  credits: now.floor.credits - PRICE,
-                  proposal: {
-                    file: step.file,
-                    rows: sampleRows(),
-                    leftOut: SAMPLE_LEFT_OUT,
-                    charged: PRICE,
+            : step.percent >= 1
+              ? arrived(now, step.file)
+              : {
+                  ...now,
+                  floor: {
+                    ...now.floor,
+                    step: { ...step, percent: Math.min(1, step.percent + 0.25) },
                   },
                 },
-              },
         ),
-      1500,
+      400,
     );
 
-    return () => clearTimeout(done);
+    return () => clearTimeout(next);
   }, [step, set]);
+
+  const offered = undoOffered(ui);
+
+  // A frame opened with Undo already on it keeps it, so it can be compared; one pressed here runs out.
+  useEffect(() => {
+    if (!offered || ui.undo === seededUndo) return;
+    const gone = setTimeout(
+      () => set((now) => (now.undo === ui.undo ? undoGone(now) : now)),
+      UNDO_MS,
+    );
+
+    return () => clearTimeout(gone);
+  }, [offered, ui.undo, seededUndo, set]);
 
   if (shared == null || !open || floor == null || step == null) return null;
   const sized = ui.plan.room != null;
   const answered = step.at === 'proposed' || step.at === 'nothingSeen';
   const file = floor.proposal?.file ?? (step.at === 'nothingSeen' ? step.file : GOOD);
+
+  const free = canPropose(ui);
+
+  const askAgain = () =>
+    set((now) =>
+      now.floor == null
+        ? now
+        : { ...now, floor: { ...now.floor, proposal: null, step: { at: 'idle' } } },
+    );
+  const restart = () => {
+    askAgain();
+    requestAnimationFrame(() => input.current?.focus());
+  };
 
   const close = () => {
     flushSync(() => shared.setOpen(false));
@@ -586,17 +653,7 @@ export function FloorAside({
           <p className="ap-knows">{AW.knows(eventName, 'Seating')}</p>
         </div>
         {answered && (
-          <button
-            type="button"
-            className="ap-text"
-            onClick={() =>
-              set((now) =>
-                now.floor == null
-                  ? now
-                  : { ...now, floor: { ...now.floor, proposal: null, step: { at: 'idle' } } },
-              )
-            }
-          >
+          <button type="button" className="ap-text" onClick={restart}>
             {AW.startAgain}
           </button>
         )}
@@ -616,7 +673,9 @@ export function FloorAside({
             <span>{FP.sizeFirst}</span>
           </p>
         )}
-        {floor.manage && sized && !answered && <AskCard floor={floor} go={go} tell={tell} />}
+        {floor.manage && sized && !answered && free && (
+          <AskCard floor={floor} go={go} tell={tell} />
+        )}
         {answered && (
           <ol className="ap-talk" aria-label={AW.assistant}>
             <li className="ap-turn">
@@ -646,10 +705,15 @@ export function FloorAside({
         )}
       </div>
       <footer className="ap-foot">
-        {step.at === 'nothingSeen' && (
+        {answered && free && floor.credits < PRICE && (
+          <div className="fp-short">
+            <Short floor={floor} tell={tell} />
+          </div>
+        )}
+        {answered && free && floor.credits >= PRICE && (
           <div className="sa-chips">
             <div className="sa-chip-row">
-              <button type="button" className="sa-chip" onClick={() => go({ at: 'idle' })}>
+              <button type="button" className="sa-chip" onClick={askAgain}>
                 <Sparkle size={14} />
                 {FP.title}
               </button>
@@ -668,6 +732,7 @@ export function FloorAside({
         )}
         <form className="ap-form" onSubmit={(event) => event.preventDefault()}>
           <textarea
+            ref={input}
             className="ap-input"
             aria-label={AW.input}
             placeholder={AW.input}

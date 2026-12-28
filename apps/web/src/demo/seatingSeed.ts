@@ -321,7 +321,8 @@ export interface Ui {
     assist?: SeatAssist | null | undefined;
     /** sc-214481: everyone one list seated, so Undo puts back whoever it can. */
     list?: readonly SeatMove[] | undefined;
-    floor?: Floor | null | undefined;
+    /** sc-3996: the rows one Accept added, so Undo removes those alone and proposes them again. */
+    floor?: readonly string[] | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;

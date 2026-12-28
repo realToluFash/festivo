@@ -180,6 +180,13 @@
   pointer-events: none;
 }
 
+.fp-short {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.fp-short p,
 .fp-card p {
   margin: 0;
 }
