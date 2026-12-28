@@ -56,7 +56,10 @@ function OutsideMark({ name }: { name: string }) {
 
   return (
     <View
-      style={[styles.outside, { minHeight: room(32), paddingHorizontal: room(11) }]}
+      style={[
+        styles.outside,
+        { minHeight: room(32), paddingLeft: room(10), paddingRight: room(12) },
+      ]}
       accessible
       accessibilityLabel={said}
       testID="demo.guestPage.outside"
