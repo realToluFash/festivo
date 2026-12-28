@@ -62,11 +62,13 @@ export function FittedWords({
   size,
   weight = 'semibold',
   tracking = 0,
+  ink = tokens.colorInk,
   children,
 }: {
   size: number;
   weight?: 'semibold' | 'bold';
   tracking?: number;
+  ink?: string;
   children: string;
 }) {
   const { fontScale } = useWindowDimensions();
@@ -74,7 +76,15 @@ export function FittedWords({
 
   if (!atAccessibilitySizes(fontScale))
     return (
-      <Words size={size} line={1.25} weight={weight} tracking={tracking} figures style={style}>
+      <Words
+        size={size}
+        line={1.25}
+        weight={weight}
+        tracking={tracking}
+        ink={ink}
+        figures
+        style={style}
+      >
         {children}
       </Words>
     );
@@ -86,10 +96,7 @@ export function FittedWords({
       line={1.25}
       breakAfterHyphens
       accessible={false}
-      style={[
-        { color: tokens.colorInk, fontVariant: ['tabular-nums'], letterSpacing: size * tracking },
-        style,
-      ]}
+      style={[{ color: ink, fontVariant: ['tabular-nums'], letterSpacing: size * tracking }, style]}
     >
       {children}
     </CappedWholeWords>

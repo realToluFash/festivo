@@ -13,6 +13,7 @@ import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NameWords } from './WholeNames.tsx';
 
 const ROWS = [58, 46, 64, 50, 54] as const;
 
@@ -160,9 +161,11 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 
   return (
     <View style={styles.failed} accessibilityRole="alert">
-      <Words size={18} weight="bold" accessible accessibilityRole="header">
-        {WORDS.loadFailed}
-      </Words>
+      <View accessible accessibilityRole="header" accessibilityLabel={WORDS.loadFailed}>
+        <NameWords size={18} weight="bold">
+          {WORDS.loadFailed}
+        </NameWords>
+      </View>
       <Words size={15} weight="medium" accessible ink={tokens.colorInkSecondary}>
         {WORDS.loadFailedLine}
       </Words>

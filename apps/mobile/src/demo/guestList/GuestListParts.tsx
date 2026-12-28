@@ -211,15 +211,9 @@ export function AllergyChip({ word, large = false }: { word: string; large?: boo
   return (
     <View style={[styles.chip, styles.chipAllergy, large && styles.chipLarge]}>
       <Mark name="failed" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
-      <Words
-        size={large ? 14 : 12}
-        line={1.25}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        style={styles.shrink}
-      >
+      <FittedWords size={large ? 14 : 12} ink={tokens.colorInkOnDark}>
         {word}
-      </Words>
+      </FittedWords>
     </View>
   );
 }
@@ -227,9 +221,9 @@ export function AllergyChip({ word, large = false }: { word: string; large?: boo
 export function NeedTag({ word }: { word: string }) {
   return (
     <View style={styles.need}>
-      <Words size={12} line={1.25} weight="semibold" ink={SECONDARY}>
+      <FittedWords size={12} ink={SECONDARY}>
         {word}
-      </Words>
+      </FittedWords>
     </View>
   );
 }
@@ -499,7 +493,7 @@ export function FilterPill({
   open: boolean;
   onPress: () => void;
   opener: RefObject<ViewInstance | null>;
-  /** Its words take a second line before they leave the screen, with the count beside the last of them. */
+  /** Its words take a second line before they leave the screen. */
   grows?: boolean;
   testID: string;
 }) {
@@ -521,7 +515,7 @@ export function FilterPill({
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
-      <FittedWords size={15}>{grows ? words.replace(' · ', '\u00A0·\u00A0') : words}</FittedWords>
+      <FittedWords size={15}>{words.replace(' · ', '\u00A0·\u00A0')}</FittedWords>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
   );
@@ -662,16 +656,9 @@ export function FilledButton({
       testID={testID}
     >
       {glyph != null && <Glyph name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.4} />}
-      <Words
-        size={16}
-        line={1.25}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        figures
-        style={styles.shrink}
-      >
+      <FittedWords size={16} ink={tokens.colorInkOnDark}>
         {label}
-      </Words>
+      </FittedWords>
     </Pressable>
   );
 }
@@ -857,6 +844,11 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
   );
 }
 
+/** The widths the empty list's words are drawn in. They grow with the text, so that a line holds as many words. */
+const EMPTY_TITLE = 320;
+const EMPTY_MEASURE = 300;
+const EMPTY_ACTIONS = 360;
+
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
@@ -870,6 +862,10 @@ export function EmptyCard({
   const { WORDS } = useListWords();
   const mark = useMarkSize(18);
   const small = useMarkSize(14);
+  const scale = Math.max(1, useTextScale());
+  const measure = { maxWidth: EMPTY_MEASURE * scale };
+  const stacked = useStacked() || (!wide && scale > 1);
+  const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
@@ -880,16 +876,26 @@ export function EmptyCard({
           line={1.25}
           weight="bold"
           tracking={-0.01}
-          style={[styles.centred, styles.emptyTitle]}
+          style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
           accessibilityRole="header"
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words size={15} line={1.45} ink={SECONDARY} style={[styles.centred, styles.emptyLine]}>
+        <Words
+          size={15}
+          line={1.45}
+          ink={SECONDARY}
+          style={[styles.centred, styles.emptyLine, measure]}
+        >
           {WORDS.emptyLine}
         </Words>
         {adds && (
-          <View style={[styles.emptyActions, wide && styles.emptyActionsWide]}>
+          <View
+            style={[
+              styles.emptyActions,
+              wide && [styles.emptyActionsWide, { width: EMPTY_ACTIONS * scale }],
+            ]}
+          >
             <FilledButton
               label={WORDS.add}
               glyph="plus"
@@ -898,10 +904,10 @@ export function EmptyCard({
               onPress={() => onWay('add')}
               testID="demo.guestList.empty.add"
             />
-            <View style={styles.ways}>
+            <View style={[styles.ways, stacked && styles.waysStacked]}>
               <Pressable
                 onPress={() => onWay('contacts')}
-                style={({ pressed }) => [styles.way, styles.wayTint, pressed && styles.pressed]}
+                style={({ pressed }) => [way, styles.wayTint, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel={WORDS.fromContacts}
                 testID="demo.guestList.empty.contacts"
@@ -909,19 +915,13 @@ export function EmptyCard({
                 <View style={styles.wayChip}>
                   <Glyph name="users" size={mark} ink={tokens.colorAccent} weight={2.2} />
                 </View>
-                <Words
-                  size={15}
-                  line={1.25}
-                  weight="semibold"
-                  ink={tokens.colorAccent}
-                  style={styles.grow}
-                >
+                <FittedWords size={15} ink={tokens.colorAccent}>
                   {WORDS.fromContacts}
-                </Words>
+                </FittedWords>
               </Pressable>
               <Pressable
                 onPress={() => onWay('paste')}
-                style={({ pressed }) => [styles.way, styles.wayPaste, pressed && styles.pressed]}
+                style={({ pressed }) => [way, styles.wayPaste, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel={WORDS.paste}
                 testID="demo.guestList.empty.paste"
@@ -932,7 +932,7 @@ export function EmptyCard({
                 </Words>
               </Pressable>
             </View>
-            <View style={styles.emptyNote}>
+            <View style={[styles.emptyNote, measure]}>
               <View style={styles.emptyNoteMark}>
                 <Glyph name="lock" size={small} ink={SECONDARY} weight={2.2} />
               </View>
@@ -1188,14 +1188,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
-  emptyTitle: { marginTop: 12, maxWidth: 320 },
-  emptyLine: { marginTop: 6, maxWidth: 300 },
+  emptyTitle: { marginTop: 12 },
+  emptyLine: { marginTop: 6 },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
-  emptyActionsWide: { alignSelf: 'center', width: 360, maxWidth: '100%' },
+  emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },
+  waysStacked: { flexDirection: 'column' },
+  wayBeside: { flex: 1, minWidth: 0 },
+  wayStacked: { justifyContent: 'center' },
   way: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1219,7 +1220,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 6,
     marginTop: 14,
-    maxWidth: 300,
   },
   emptyNoteMark: { marginTop: 2 },
   emptyCaption: { marginTop: 20, paddingHorizontal: 4 },
