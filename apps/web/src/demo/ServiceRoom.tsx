@@ -81,6 +81,7 @@ import {
 import './howItsGoing.css';
 import './serviceFire.css';
 import './serviceRoom.css';
+import { showPanel } from './showPanel.ts';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 const VIEW_WORDS: Record<View, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };
@@ -121,7 +122,9 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
 
   useEffect(() => {
     if (focusTo.current === '') return;
-    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    const to = document.querySelector<HTMLElement>(focusTo.current);
+    to?.focus();
+    if (to?.id === 'sr-panel-title') showPanel(to);
     focusTo.current = '';
   });
 
@@ -224,44 +227,46 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                     <span>{r.refused}</span>
                   </div>
                 )}
-                <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
-                  <div className="sr-floor">
-                    {r.hasPlan && <Sections r={r} />}
-                    {showing === 'plan' ? (
-                      r.hasPlan ? (
-                        <Plan r={r} act={act} />
+                <div className="sr-fit">
+                  <div className="sr-room sr-room-demo">
+                    <div className="sr-floor">
+                      {r.hasPlan && <Sections r={r} />}
+                      {showing === 'plan' ? (
+                        r.hasPlan ? (
+                          <Plan r={r} act={act} />
+                        ) : (
+                          <section className="hig-card sr-no-plan" aria-labelledby="sr-no-plan">
+                            <h2 id="sr-no-plan" className="hig-card-title">
+                              No floor plan for this venue
+                            </h2>
+                            <button
+                              className="button"
+                              type="button"
+                              onClick={() => act({ ...r, view: 'list' })}
+                            >
+                              Show the list
+                            </button>
+                          </section>
+                        )
+                      ) : r.hasPlan ? (
+                        <List r={r} act={act} />
                       ) : (
                         <section className="hig-card sr-no-plan" aria-labelledby="sr-no-plan">
                           <h2 id="sr-no-plan" className="hig-card-title">
                             No floor plan for this venue
                           </h2>
-                          <button
-                            className="button"
-                            type="button"
-                            onClick={() => act({ ...r, view: 'list' })}
-                          >
-                            Show the list
-                          </button>
+                          <p className="hig-meta">
+                            Tables show here once they’re added to the event’s seating plan.
+                          </p>
                         </section>
-                      )
-                    ) : r.hasPlan ? (
-                      <List r={r} act={act} />
+                      )}
+                    </div>
+                    {open != null ? (
+                      <Panel r={r} t={open} act={act} offline={offline} />
                     ) : (
-                      <section className="hig-card sr-no-plan" aria-labelledby="sr-no-plan">
-                        <h2 id="sr-no-plan" className="hig-card-title">
-                          No floor plan for this venue
-                        </h2>
-                        <p className="hig-meta">
-                          Tables show here once they’re added to the event’s seating plan.
-                        </p>
-                      </section>
+                      r.manage && <Alerts r={r} act={act} />
                     )}
                   </div>
-                  {open != null ? (
-                    <Panel r={r} t={open} act={act} offline={offline} />
-                  ) : (
-                    r.manage && <Alerts r={r} act={act} />
-                  )}
                 </div>
               </>
             )}
@@ -323,12 +328,14 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
 
 function Loading() {
   return (
-    <div className="sr-room" aria-busy="true" aria-label="Loading the room">
-      <div className="sr-floor">
-        <div className="sr-skeleton sr-skeleton-row" />
-        <div className="sr-skeleton sr-skeleton-plan" />
+    <div className="sr-fit">
+      <div className="sr-room" aria-busy="true" aria-label="Loading the room">
+        <div className="sr-floor">
+          <div className="sr-skeleton sr-skeleton-row" />
+          <div className="sr-skeleton sr-skeleton-plan" />
+        </div>
+        <div className="sr-skeleton sr-skeleton-side" />
       </div>
-      <div className="sr-skeleton sr-skeleton-side" />
     </div>
   );
 }
@@ -484,9 +491,19 @@ function Key({ tables }: { tables: readonly RoomTable[] }) {
   );
 }
 
+/** A column's name beside its value in List's blocks; a screen reader has it from the table. */
+function Label({ word }: { word: string }) {
+  return (
+    <span className="sr-label" aria-hidden="true">
+      {word}
+    </span>
+  );
+}
+
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the values would lose their headings (WCAG 2.2 §1.3.1). */
 export function List({ r, act }: { r: Room; act: (next: Room, focus?: string) => void }) {
   const head = (key: SortKey, word: string) => (
-    <th scope="col" aria-sort={ariaSort(r.sort, key)}>
+    <th scope="col" role="columnheader" aria-sort={ariaSort(r.sort, key)}>
       <button
         type="button"
         className="sr-sort"
@@ -508,23 +525,29 @@ export function List({ r, act }: { r: Room; act: (next: Room, focus?: string) =>
       <h2 id="sr-list-heading" className="visually-hidden">
         List
       </h2>
-      <table className="sr-table">
-        <thead>
-          <tr>
+      <table className="sr-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             {head('table', 'Table')}
             {head('section', 'Section')}
-            <th scope="col">Covers</th>
-            <th scope="col">State</th>
+            <th scope="col" role="columnheader">
+              Covers
+            </th>
+            <th scope="col" role="columnheader">
+              State
+            </th>
             {head('wait', 'Wait')}
-            <th scope="col">On it</th>
+            <th scope="col" role="columnheader">
+              On it
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {sorted(r.tables, r.sort).map((t) => {
             const sec = SECTIONS.find((s) => s.id === t.section);
             return (
-              <tr key={t.n} data-open={r.open === t.n || undefined}>
-                <td>
+              <tr key={t.n} role="row" data-open={r.open === t.n || undefined}>
+                <td role="cell">
                   <button
                     type="button"
                     className="sr-row-button"
@@ -535,16 +558,29 @@ export function List({ r, act }: { r: Room; act: (next: Room, focus?: string) =>
                     Table {t.n}
                   </button>
                 </td>
-                <td>{sectionName(t.section)}</td>
-                <td className="sr-number">{t.covers}</td>
-                <td>
+                <td role="cell">
+                  <Label word="Section" />
+                  <span>{sectionName(t.section)}</span>
+                </td>
+                <td className="sr-number" role="cell">
+                  <Label word="Covers" />
+                  <span>{t.covers}</span>
+                </td>
+                <td role="cell">
+                  <Label word="State" />
                   <div className="sr-cell">
                     <StateLine t={t} />
                     <Extras t={t} />
                   </div>
                 </td>
-                <td className="sr-number">{waitWord(t)}</td>
-                <td>{sec == null ? '' : onItLine(sec)}</td>
+                <td className="sr-number" role="cell">
+                  <Label word="Wait" />
+                  <span>{waitWord(t)}</span>
+                </td>
+                <td role="cell">
+                  <Label word="On it" />
+                  <span>{sec == null ? '' : onItLine(sec)}</span>
+                </td>
               </tr>
             );
           })}
@@ -553,6 +589,8 @@ export function List({ r, act }: { r: Room; act: (next: Room, focus?: string) =>
     </section>
   );
 }
+
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
 
 function Alerts({ r, act }: { r: Room; act: (next: Room, focus?: string) => void }) {
   const alerts = r.started ? alertsOf(r.tables) : [];
