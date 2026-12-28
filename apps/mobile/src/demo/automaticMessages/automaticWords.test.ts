@@ -8,6 +8,7 @@ import {
   estimateWords,
   landedSaid,
   nextWords,
+  noticeWords,
   previewSaid,
   questionTitle,
   reachWords,
@@ -19,6 +20,7 @@ import {
   switchSaid,
   timingWords,
   troubleWords,
+  unsavedWords,
   waitingWords,
   warningWords,
   whenItGoes,
@@ -151,6 +153,36 @@ describe('the host’s words', () => {
     expect(story(speechIn('fr').t, 'offReminders')).toBe(`Désactiver les rappels de réponse${NB}?`);
   });
 
+  it('says which paid option did not save, and what it is still set to, in the settled words', () => {
+    expect(inEach(({ t }) => unsavedWords(t, 'beforeTexts', true))).toEqual([
+      'Not saved. Also by SMS and WhatsApp is still on. Try again in Channels.',
+      'No se ha guardado. La opción «Por SMS y WhatsApp» sigue activada. Vuelva a intentarlo en Canales.',
+      `Non enregistré. L’option «${NB}Par SMS et WhatsApp${NB}» reste activée. Réessayez dans Canaux.`,
+      'Não foi guardado. A opção «Por SMS e WhatsApp» continua ativada. Tente novamente em Canais.',
+    ]);
+    expect(inEach(({ t }) => unsavedWords(t, 'remindersWhatsApp', false))).toEqual([
+      'Not saved. Also by WhatsApp is still off. Try again in Channels.',
+      'No se ha guardado. La opción «También por WhatsApp» sigue desactivada. Vuelva a intentarlo en Canales.',
+      `Non enregistré. L’option «${NB}Aussi par WhatsApp${NB}» reste désactivée. Réessayez dans Canaux.`,
+      'Não foi guardado. A opção «Também por WhatsApp» continua desativada. Tente novamente em Canais.',
+    ]);
+  });
+
+  it('names the message as well where its card is out of sight', () => {
+    expect(inEach(({ t }) => noticeWords(t, 'beforeTexts', true))).toEqual([
+      'Before you come: Also by SMS and WhatsApp is still on.',
+      'Antes de ir: la opción «Por SMS y WhatsApp» sigue activada.',
+      `Avant de venir${NB}: l’option «${NB}Par SMS et WhatsApp${NB}» reste activée.`,
+      'Antes de ir: a opção «Por SMS e WhatsApp» continua ativada.',
+    ]);
+    expect(inEach(({ t }) => noticeWords(t, 'remindersSms', false))).toEqual([
+      'Reminders to answer: Also by SMS is still off.',
+      'Recordatorios de respuesta: la opción «También por SMS» sigue desactivada.',
+      `Rappels de réponse${NB}: l’option «${NB}Aussi par SMS${NB}» reste désactivée.`,
+      'Lembretes de resposta: a opção «Também por SMS» continua desativada.',
+    ]);
+  });
+
   it.each(LANGUAGES)('refuses in the API’s own words in %s', (language) => {
     const file = `../../../../../services/api/translations/errors.${language}.json`;
     const api = JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8')) as Record<
@@ -183,6 +215,21 @@ describe('what a screen reader hears', () => {
     expect(inEach(({ t: say }) => previewSaid(say, 'before').split(', ')[0] ?? '')).toEqual(
       inEach(({ t: say }) => story(say, 'previewHeading')),
     );
+  });
+
+  it('starts with the words that are seen, and names its message, in each language', () => {
+    expect(inEach(({ t: say }) => previewSaid(say, 'before'))).toEqual([
+      'Preview, Before you come',
+      'Vista previa, Antes de ir',
+      'Aperçu, Avant de venir',
+      'Pré-visualização, Antes de ir',
+    ]);
+    expect(inEach(({ t: say }) => channelsSaid(say, 'reminders', 0))).toEqual([
+      'Channels, Reminders to answer, No sends waiting',
+      'Canales, Recordatorios de respuesta, No hay envíos pendientes',
+      'Canaux, Rappels de réponse, Aucun envoi en attente',
+      'Canais, Lembretes de resposta, Não há envios pendentes',
+    ]);
   });
 
   it('says what a save came to, and how the switch stands where it failed', () => {

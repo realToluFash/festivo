@@ -480,6 +480,10 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
     expect(pressSettles('take', 'notTaken')).toBe('taken');
   });
 
+  it('waits for a take refused by a close to leave the list (sc-215491)', () => {
+    expect(pressSettles('take', 'takeClosed')).toBe('leaves');
+  });
+
   it('waits on a take or close that ran out of wait, as it may still land', () => {
     expect(pressSettles('take', 'failed')).toBe('taken');
     expect(pressSettles('done', 'failed')).toBe('leaves');

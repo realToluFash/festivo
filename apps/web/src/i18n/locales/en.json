@@ -9283,6 +9283,7 @@
         "asOf": "{{line}} · as of {{time}}",
         "take": "I’ll do it",
         "notTaken": "Not taken. {{name}} took this request at {{time}}.",
+        "notTakenClosed": "Not taken. {{name}} closed this request at {{time}}.",
         "takeFailed": "The request was not taken. Try again.",
         "done": "Done",
         "decline": "Decline",

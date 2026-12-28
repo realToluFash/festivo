@@ -48,6 +48,7 @@ import {
   routeWords,
   seatWhyWords,
   shownOpenOn,
+  closedFirstByOther,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -511,7 +512,7 @@ export function RequestsPart({
   );
 }
 
-/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), a Done or Decline somebody else beat says so above the request it closed. */
+/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), an I’ll do it, Done or Decline somebody else beat says so above the request it closed. */
 export function ClosedRequests({
   read,
   table,
@@ -527,7 +528,7 @@ export function ClosedRequests({
   const noticeRefs = useRef(new Map<string, ViewInstance | null>());
   const heard = useRef(new Set<string>());
   const beaten = closed
-    .filter((one) => lines?.[one.id] === 'notClosed')
+    .filter((one) => closedFirstByOther(one, lines?.[one.id]))
     .map((one) => one.id)
     .join(' ');
   useEffect(() => {
@@ -550,7 +551,7 @@ export function ClosedRequests({
               style={[styles.closedEntry, at > 0 && styles.sep]}
               testID={`floor.request.closed.${request.id}`}
             >
-              {lines?.[request.id] === 'notClosed' && (
+              {closedFirstByOther(request, lines?.[request.id]) && (
                 <View
                   ref={(node) => {
                     noticeRefs.current.set(request.id, node);
@@ -562,7 +563,7 @@ export function ClosedRequests({
                 >
                   <Glyph name="warn" ink={tokens.colorAttentionText} />
                   <Text size={16} weight="semibold" style={styles.grow}>
-                    {refusalWords(t, request, 'notClosed', locale)}
+                    {refusalWords(t, request, lines?.[request.id], locale)}
                   </Text>
                 </View>
               )}
