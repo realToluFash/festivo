@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   faceHeight: 20,
   styles: {} as Record<string, Record<string, unknown>>,
   cards: [] as unknown[],
+  checks: [] as unknown[],
 }));
 
 const CHAR = 8;
@@ -63,6 +64,7 @@ vi.mock('react-native', () => {
     ) {
       const style = flat(props.style({ pressed: false }));
       if (props.testID != null) native.styles[props.testID] = style;
+      if (props.testID === 'seating.share.check') native.checks.push(style.width);
       useLaid(props, typeof style.width === 'number' ? style.width : 150, 44);
       return (
         <button
@@ -115,7 +117,14 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(native, { card: 700, fontScale: 1, faceHeight: 20, styles: {}, cards: [] });
+  Object.assign(native, {
+    card: 700,
+    fontScale: 1,
+    faceHeight: 20,
+    styles: {},
+    cards: [],
+    checks: [],
+  });
   root = createRoot(document.body.appendChild(document.createElement('div')));
 });
 
@@ -204,6 +213,14 @@ it.each<[string, number, number, unknown]>([
     expect(new Set(native.cards)).toEqual(new Set([flow]));
   },
 );
+
+it('draws Check status at its held width from the first draw when the answer is lost', () => {
+  draw('known', 'upright');
+  const { width } = draw('unsure', 'upright');
+
+  expect(width).toBeGreaterThan('seating.share.checking'.length * CHAR);
+  expect(new Set(native.checks)).toEqual(new Set([width]));
+});
 
 it('opens unconfirmed in the confirmed arrangement until its widths are in', () => {
   native.fontScale = 3;

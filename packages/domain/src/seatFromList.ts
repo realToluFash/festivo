@@ -1,8 +1,7 @@
-import { readPastedGuestRows } from '@soirely/domain';
+import { nameKey } from './nameKey.ts';
+import { readPastedGuestRows, withoutLineStart } from './pastedGuestList.ts';
 
-import type { Reply } from './seating.ts';
-
-export type ListReply = Reply | 'held' | 'notComing';
+export type ListReply = 'coming' | 'notSure' | 'noReply' | 'held' | 'notComing';
 
 export interface ListTable {
   id: string;
@@ -26,7 +25,10 @@ export interface ListPerson {
 export interface ListWorld {
   tables: readonly ListTable[];
   people: readonly ListPerson[];
+  /** Every table, row and single seat by id, as its name reads. */
   places: Readonly<Record<string, string>>;
+  /** The country a phone number on a line is read in. */
+  country: string;
 }
 
 export interface HeadLine {
@@ -56,27 +58,17 @@ export interface ListRead {
   header: string | null;
 }
 
-export type BoxWrong =
+export type ListBoxWrong =
   { why: 'nothing' } | { why: 'tooMany'; count: number } | { why: 'columns'; count: number };
 
-export const MOST_PEOPLE = 1000;
+export const LIST_MOST_PEOPLE = 1000;
 const MOST_COLUMNS = 2;
-const COUNTRY = 'GB';
-export const OUT = 'out';
-export const BEFORE = 'before';
+export const LIST_OUT = 'out';
+export const LIST_BEFORE = 'before';
 
-export function plain(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/’/gu, "'")
-    .replace(/\s+/gu, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-function clean(text: string): string {
-  return readPastedGuestRows(text, COUNTRY)[0]?.name ?? '';
+/** Two names on a list are the same when this is: case, accents and the kind of apostrophe apart. */
+export function listNameKey(text: string): string {
+  return nameKey(text.replace(/’/gu, "'"));
 }
 
 type Find = (text: string) => readonly string[];
@@ -85,20 +77,16 @@ function finder(all: readonly { id: string; name: string }[]): Find {
   const byName = new Map<string, string[]>();
 
   for (const { id, name } of all) {
-    const key = plain(name);
+    const key = listNameKey(name);
     byName.set(key, [...(byName.get(key) ?? []), id]);
   }
-  return (text) => byName.get(plain(text)) ?? [];
+  return (text) => byName.get(listNameKey(text)) ?? [];
 }
 
-const headKey = (written: string): string => `c:${plain(written)}`;
+const headKey = (written: string): string => `c:${listNameKey(written)}`;
 
 /** Which of two columns is the tables: exact table names less exact guest names, the higher; the second on a tie. */
-export function tableColumn(
-  rows: readonly (readonly string[])[],
-  tablesOf: Find,
-  peopleOf: Find,
-): 0 | 1 {
+function tableColumn(rows: readonly (readonly string[])[], tablesOf: Find, peopleOf: Find): 0 | 1 {
   const score = (column: 0 | 1): number => {
     const matching = (find: Find) =>
       rows.filter((row) => (row[column] ?? '') !== '' && find(row[column] ?? '').length > 0).length;
@@ -109,7 +97,14 @@ export function tableColumn(
   return score(0) > score(1) ? 0 : 1;
 }
 
+interface NameAt {
+  part?: number;
+  under?: string | null;
+  header?: boolean;
+}
+
 export function readList(text: string, world: ListWorld): ListRead {
+  const clean = (words: string): string => readPastedGuestRows(words, world.country)[0]?.name ?? '';
   const tablesOf = finder(world.tables);
   const peopleOf = finder(world.people.filter((person) => !person.unnamed));
   const written = text.split(/\r\n|[\n\r\u2028\u2029]/u);
@@ -123,13 +118,18 @@ export function readList(text: string, world: ListWorld): ListRead {
       no,
       header,
     });
-  const name = (words: string, no: number, under: string | null = null, header = false) => {
+  /** The id holds a choice across a reread, so it comes from the line's place in the text and never from how many were read before it. */
+  const name = (
+    words: string,
+    no: number,
+    { part = 0, under = null, header = false }: NameAt = {},
+  ) => {
     const cleaned = clean(words);
 
     if (cleaned !== '')
       lines.push({
         kind: 'name',
-        id: `l${lines.length}`,
+        id: part === 0 ? `l${no}` : `l${no}-${part}`,
         written: cleaned,
         people: peopleOf(cleaned),
         no,
@@ -171,14 +171,14 @@ export function readList(text: string, world: ListWorld): ListRead {
         where !== '' &&
         peopleOf(clean(who)).length === 0 &&
         tablesOf(where).length === 0 &&
-        !rows.some((other) => other !== row && plain(whereOf(other)) === plain(where));
+        !rows.some((other) => other !== row && listNameKey(whereOf(other)) === listNameKey(where));
 
       if (first) header = row.cells.join(' · ');
       if (where !== '' && !seen.has(headKey(where))) {
         seen.add(headKey(where));
         head(where, row.no, first);
       }
-      name(who, row.no, where === '' ? null : headKey(where), first);
+      name(who, row.no, { under: where === '' ? null : headKey(where), header: first });
     });
     return result({ mode: 'columns', header });
   }
@@ -203,15 +203,27 @@ export function readList(text: string, world: ListWorld): ListRead {
     const body = clean(raw);
 
     if (body === '') return;
-    const colon = body.indexOf(':');
-    const before = colon < 0 ? body : body.slice(0, colon);
+    const line = withoutLineStart(raw);
+    const colon = line.indexOf(':');
+    const heading = clean(line.slice(0, colon + 1)).replace(/:$/u, '');
+    const after = line.slice(colon + 1);
+    /** Split before cleaning: taking two numbers off a whole line takes the comma between them too. */
+    const parts = after.split(/[,;]/u);
+    const headsNames = after.trim() === '' || parts.some((part) => clean(part) !== '');
 
-    if (colon > 0 && (tablesOf(before).length > 0 || peopleOf(before).length === 0)) {
-      head(before, no);
-      for (const one of body.slice(colon + 1).split(/[,;]/u)) name(one, no);
+    if (
+      heading !== '' &&
+      headsNames &&
+      (tablesOf(heading).length > 0 || peopleOf(heading).length === 0)
+    ) {
+      head(heading, no);
+      parts.forEach((part, index) => name(part, no, { part: index + 1 }));
       return;
     }
-    if (tablesOf(body).length > 0 || (starts && peopleOf(before).length === 0)) {
+    if (
+      tablesOf(body).length > 0 ||
+      (starts && peopleOf(body.split(':', 1)[0] ?? '').length === 0)
+    ) {
       head(body, no);
       return;
     }
@@ -220,10 +232,10 @@ export function readList(text: string, world: ListWorld): ListRead {
   return result({});
 }
 
-export function boxWrong(read: ListRead): BoxWrong | null {
+export function listBoxWrong(read: ListRead): ListBoxWrong | null {
   if (read.columns > MOST_COLUMNS) return { why: 'columns', count: read.columns };
   if (!read.lines.some((line) => line.kind === 'name')) return { why: 'nothing' };
-  return read.people > MOST_PEOPLE ? { why: 'tooMany', count: read.people } : null;
+  return read.people > LIST_MOST_PEOPLE ? { why: 'tooMany', count: read.people } : null;
 }
 
 interface Off {
@@ -232,7 +244,7 @@ interface Off {
   given: string | null;
 }
 
-export interface Choices {
+export interface ListChoices {
   person: Readonly<Record<string, string>>;
   head: Readonly<Record<string, string>>;
   twice: Readonly<Record<string, string>>;
@@ -242,7 +254,7 @@ export interface Choices {
   header: 'out' | 'person' | null;
 }
 
-export const NO_CHOICES: Choices = {
+export const NO_LIST_CHOICES: ListChoices = {
   person: {},
   head: {},
   twice: {},
@@ -252,7 +264,7 @@ export const NO_CHOICES: Choices = {
   header: null,
 };
 
-export function choicesMade(choices: Choices): number {
+export function listChoicesMade(choices: ListChoices): number {
   const { header, ...rest } = choices;
 
   return (
@@ -261,22 +273,22 @@ export function choicesMade(choices: Choices): number {
   );
 }
 
-export function without<T>(part: Readonly<Record<string, T>>, keys: readonly string[]) {
+export function withoutKeys<T>(part: Readonly<Record<string, T>>, keys: readonly string[]) {
   return Object.fromEntries(Object.entries(part).filter(([key]) => !keys.includes(key)));
 }
 
-export interface Named {
+export interface ListNamed {
   line: NameLine;
   key: string;
   pid: string | null;
 }
 
-export interface Heading {
+export interface ListHeading {
   key: string;
   written: string;
   tables: readonly string[];
   no: number;
-  names: Named[];
+  names: ListNamed[];
   from: string | null;
 }
 
@@ -286,14 +298,14 @@ interface Base {
   open: boolean;
 }
 
-export type HeadingIssue = Base & { kind: 'heading' | 'same' | 'before'; head: Heading };
-export type NameIssue = Base & { kind: 'nobody' | 'shared'; name: Named };
+export type HeadingIssue = Base & { kind: 'heading' | 'same' | 'before'; head: ListHeading };
+export type NameIssue = Base & { kind: 'nobody' | 'shared'; name: ListNamed };
 export type TwiceIssue = Base & { kind: 'twice'; pid: string; tables: readonly string[] };
 export type OverIssue = Base & { kind: 'over'; table: string; over: number };
 export type HeaderIssue = Base & { kind: 'header'; line: NameLine };
-export type Issue = HeaderIssue | HeadingIssue | NameIssue | TwiceIssue | OverIssue;
+export type ListIssue = HeaderIssue | HeadingIssue | NameIssue | TwiceIssue | OverIssue;
 
-export interface LeftOut {
+export interface ListLeftOut {
   key: string;
   name: string;
   why: 'group' | 'line' | 'notComing' | 'twice' | 'person' | 'header';
@@ -303,7 +315,7 @@ export interface LeftOut {
   stays: string | null;
 }
 
-export interface Place {
+export interface ListPlace {
   to: string;
   follows: string | null;
 }
@@ -315,32 +327,34 @@ export interface RoomAt {
   held: number;
 }
 
-export interface Split {
+export interface ListSplit {
   id: string;
   spots: readonly { at: string; names: readonly string[] }[];
 }
 
-export interface Check {
+export interface ListCheck {
   people: ReadonlyMap<string, ListPerson>;
   tables: ReadonlyMap<string, ListTable>;
-  heads: ReadonlyMap<string, Heading>;
-  places: ReadonlyMap<string, Place>;
+  heads: ReadonlyMap<string, ListHeading>;
+  places: ReadonlyMap<string, ListPlace>;
   changed: readonly string[];
   room: ReadonlyMap<string, RoomAt>;
-  issues: readonly Issue[];
+  issues: readonly ListIssue[];
   open: number;
-  left: readonly LeftOut[];
-  splits: readonly Split[];
+  left: readonly ListLeftOut[];
+  splits: readonly ListSplit[];
   listed: ReadonlySet<string>;
+  /** People written only under headings that have no table yet. */
+  unplaced: ReadonlySet<string>;
   /** The table the list gives each person, before any move off a full one; null while two are written. Someone who only follows their guest has `with` before it. */
   given: ReadonlyMap<string, string | null>;
   usedTables: readonly string[];
 }
 
 const samePerson = (pid: string | null, written: string): string =>
-  pid == null ? `n:${plain(written)}` : `p:${pid}`;
+  pid == null ? `n:${listNameKey(written)}` : `p:${pid}`;
 
-export function peopleUnder(head: Heading): readonly Named[] {
+export function peopleUnder(head: ListHeading): readonly ListNamed[] {
   const once = new Map(
     [...head.names].reverse().map((one) => [samePerson(one.pid, one.line.written), one] as const),
   );
@@ -349,11 +363,11 @@ export function peopleUnder(head: Heading): readonly Named[] {
 }
 
 /** Lines left out count people, not lines: a left-out heading adds only those under it, each once, and nobody the list seats elsewhere. */
-export function countedOnce(
-  left: readonly LeftOut[],
+function countedOnce(
+  left: readonly ListLeftOut[],
   listed: ReadonlySet<string>,
-): readonly LeftOut[] {
-  const once = new Map<string, LeftOut>();
+): readonly ListLeftOut[] {
+  const once = new Map<string, ListLeftOut>();
 
   for (const one of left) {
     if (one.why === 'group' && one.pid != null && listed.has(one.pid)) continue;
@@ -366,17 +380,20 @@ export function countedOnce(
   return [...once.values()];
 }
 
-export function checkList(read: ListRead, choices: Choices, world: ListWorld): Check {
+export function checkList(read: ListRead, choices: ListChoices, world: ListWorld): ListCheck {
   const people = new Map(world.people.map((person) => [person.id, person]));
   const tables = new Map(world.tables.map((table) => [table.id, table]));
-  const heads = new Map<string, Heading>();
-  const names: Named[] = [];
-  const order: ({ head: Heading } | { name: Named } | { header: NameLine })[] = [];
-  const headAt = (key: string, make: () => Omit<Heading, 'key' | 'names'>): Heading => {
+  const companionsOf = new Map<string, ListPerson[]>();
+  for (const one of world.people)
+    if (one.host != null) companionsOf.set(one.host, [...(companionsOf.get(one.host) ?? []), one]);
+  const heads = new Map<string, ListHeading>();
+  const names: ListNamed[] = [];
+  const order: ({ head: ListHeading } | { name: ListNamed } | { header: NameLine })[] = [];
+  const headAt = (key: string, make: () => Omit<ListHeading, 'key' | 'names'>): ListHeading => {
     const was = heads.get(key);
 
     if (was != null) return was;
-    const made: Heading = { ...make(), key, names: [] };
+    const made: ListHeading = { ...make(), key, names: [] };
     heads.set(key, made);
     order.push({ head: made });
     return made;
@@ -398,10 +415,10 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       }));
       continue;
     }
-    const key: string = (read.mode === 'list' ? current : line.head) ?? BEFORE;
+    const key: string = (read.mode === 'list' ? current : line.head) ?? LIST_BEFORE;
     const picked = choices.person[line.id];
     const only = line.people.length === 1 ? (line.people[0] ?? null) : null;
-    const name: Named = {
+    const name: ListNamed = {
       line,
       key,
       pid: picked != null && people.has(picked) ? picked : only,
@@ -415,7 +432,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   const chosenFor = (key: string): string | null => {
     const chosen = choices.head[key];
 
-    return chosen != null && (chosen === OUT || tables.has(chosen)) ? chosen : null;
+    return chosen != null && (chosen === LIST_OUT || tables.has(chosen)) ? chosen : null;
   };
   const goes = (key: string): string | null => {
     const own = heads.get(key)?.tables ?? [];
@@ -423,20 +440,21 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     return own.length === 1 ? (own[0] ?? null) : chosenFor(key);
   };
   const nameOf = (pid: string): string => people.get(pid)?.name ?? '';
-  const left: LeftOut[] = [];
-  const leave = (one: Pick<LeftOut, 'key' | 'name' | 'why'> & Partial<LeftOut>) =>
+  const left: ListLeftOut[] = [];
+  const leave = (one: Pick<ListLeftOut, 'key' | 'name' | 'why'> & Partial<ListLeftOut>) =>
     left.push({ pid: null, head: null, lines: [], stays: null, ...one });
   const at = new Map<string, string[]>();
   const named = new Set<string>();
+  const waiting = new Set<string>();
 
   for (const { line, key, pid } of names) {
     const to = goes(key);
 
     if (pid != null) named.add(pid);
-    if (to === OUT) {
+    if (to === LIST_OUT) {
       const name = pid == null ? line.written : nameOf(pid);
       leave({ key: line.id, pid, name, why: 'group', head: key });
-    } else if (choices.person[line.id] === OUT) {
+    } else if (choices.person[line.id] === LIST_OUT) {
       leave({ key: line.id, name: line.written, why: 'line', lines: [line.id] });
     } else if (pid == null) {
       continue;
@@ -445,14 +463,14 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     } else if (to != null) {
       const was = at.get(pid) ?? [];
       if (!was.includes(to)) at.set(pid, [...was, to]);
-    }
+    } else waiting.add(pid);
   }
 
-  const places = new Map<string, Place>();
+  const places = new Map<string, ListPlace>();
   const pickedOf = (pid: string): string | null => {
     const picked = choices.twice[pid];
 
-    return picked != null && (picked === OUT || at.get(pid)?.includes(picked) === true)
+    return picked != null && (picked === LIST_OUT || at.get(pid)?.includes(picked) === true)
       ? picked
       : null;
   };
@@ -472,7 +490,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     const name = nameOf(pid);
     const move = choices.move[pid]?.to;
 
-    if (one === OUT) leave({ key: `two-${pid}`, pid, name, why: 'twice' });
+    if (one === LIST_OUT) leave({ key: `two-${pid}`, pid, name, why: 'twice' });
     else if (choices.out[pid] != null)
       leave({ key: `out-${pid}`, pid, name, why: 'person', stays: people.get(pid)?.seat ?? null });
     else if (move != null && tables.has(move)) places.set(pid, { to: move, follows: null });
@@ -480,13 +498,8 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
   }
   for (const [pid, place] of [...places]) {
     if (people.get(pid)?.host != null) continue;
-    for (const companion of world.people)
-      if (
-        companion.host === pid &&
-        companion.seat == null &&
-        !named.has(companion.id) &&
-        companion.reply !== 'notComing'
-      ) {
+    for (const companion of companionsOf.get(pid) ?? [])
+      if (companion.seat == null && !named.has(companion.id) && companion.reply !== 'notComing') {
         const { id, name } = companion;
         const move = choices.move[id]?.to;
 
@@ -498,7 +511,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
 
   const listed = new Set(at.keys());
   const leftOnce = [
-    ...(read.header != null && choices.header === OUT
+    ...(read.header != null && choices.header === LIST_OUT
       ? [
           {
             key: 'header',
@@ -523,9 +536,11 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     people.get(pid)?.seat === place.to ? [] : [pid],
   );
   const moved = new Set(changed);
+  const thereAfter = new Map<string, ListPerson[]>(world.tables.map((table) => [table.id, []]));
+  for (const person of world.people) thereAfter.get(after.get(person.id) ?? '')?.push(person);
   const room = new Map(
     world.tables.map((table): [string, RoomAt] => {
-      const there = world.people.filter((person) => after.get(person.id) === table.id);
+      const there = thereAfter.get(table.id) ?? [];
 
       return [
         table.id,
@@ -539,7 +554,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     }),
   );
 
-  const issues: Issue[] = [];
+  const issues: ListIssue[] = [];
   const asked = new Set<string>();
 
   for (const one of order) {
@@ -556,7 +571,7 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       const { head } = one;
       if (head.tables.length === 1) continue;
       issues.push({
-        kind: head.key === BEFORE ? 'before' : head.tables.length > 1 ? 'same' : 'heading',
+        kind: head.key === LIST_BEFORE ? 'before' : head.tables.length > 1 ? 'same' : 'heading',
         id: `h${head.no}`,
         no: head.no,
         open: chosenFor(head.key) == null,
@@ -564,13 +579,13 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
       });
     } else {
       const { line, pid, key } = one.name;
-      if (goes(key) === OUT) continue;
+      if (goes(key) === LIST_OUT) continue;
       if (line.people.length !== 1)
         issues.push({
           kind: line.people.length === 0 ? 'nobody' : 'shared',
           id: line.id,
           no: line.no,
-          open: pid == null && choices.person[line.id] !== OUT,
+          open: pid == null && choices.person[line.id] !== LIST_OUT,
           name: one.name,
         });
       const both = pid == null ? [] : (at.get(pid) ?? []);
@@ -608,8 +623,8 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
 
   const splits = world.people
     .filter((person) => person.host == null)
-    .flatMap((lead): Split[] => {
-      const party = world.people.filter((one) => one.id === lead.id || one.host === lead.id);
+    .flatMap((lead): ListSplit[] => {
+      const party = [lead, ...(companionsOf.get(lead.id) ?? [])];
       const spots = new Map<string, string[]>();
 
       for (const one of party) {
@@ -633,12 +648,13 @@ export function checkList(read: ListRead, choices: Choices, world: ListWorld): C
     left: leftOnce,
     splits,
     listed,
+    unplaced: new Set([...waiting].filter((pid) => !at.has(pid))),
     given: new Map([...given, ...follows]),
     usedTables: [...new Set(changed.map((pid) => places.get(pid)?.to ?? ''))],
   };
 }
 
-const chosenOff = (choices: Choices, table: string): string[] => [
+const chosenOff = (choices: ListChoices, table: string): string[] => [
   ...new Set([
     ...Object.keys(choices.out).filter((pid) => choices.out[pid]?.from.includes(table)),
     ...Object.keys(choices.move).filter((pid) => {
@@ -648,7 +664,7 @@ const chosenOff = (choices: Choices, table: string): string[] => [
   ]),
 ];
 
-export function peopleOff(check: Check, choices: Choices, table: string): string[] {
+export function peopleOffTable(check: ListCheck, choices: ListChoices, table: string): string[] {
   const off = new Set(chosenOff(choices, table));
 
   for (const { id, host, reply } of check.people.values())
@@ -663,29 +679,37 @@ export function peopleOff(check: Check, choices: Choices, table: string): string
   return [...off];
 }
 
-export function offTable(choices: Choices, pid: string, table: string): readonly string[] {
+export function takenOffTable(choices: ListChoices, pid: string, table: string): readonly string[] {
   const from = choices.move[pid]?.from ?? [];
   const at = from.indexOf(table);
   return [...(at < 0 ? from : from.slice(0, at)), table];
 }
 
 /** Puts these people back at a table they were taken off: the one the list gives them, or a later one they were moved to. */
-export function putBack(choices: Choices, pids: readonly string[], table: string): Choices {
-  const move = { ...without(choices.move, pids) };
+export function putBackAt(
+  choices: ListChoices,
+  pids: readonly string[],
+  table: string,
+): ListChoices {
+  const move = { ...withoutKeys(choices.move, pids) };
 
   for (const pid of pids) {
     const off = [choices.out[pid], choices.move[pid]].find((one) => one?.from.includes(table));
     const before = off?.from.slice(0, off.from.indexOf(table)) ?? [];
     if (off != null && before.length > 0) move[pid] = { from: before, given: off.given, to: table };
   }
-  return { ...choices, out: without(choices.out, pids), move };
+  return { ...choices, out: withoutKeys(choices.out, pids), move };
 }
 
-export function undoTable(choices: Choices, table: string): Choices {
-  return putBack(choices, chosenOff(choices, table), table);
+export function undoTableChoices(choices: ListChoices, table: string): ListChoices {
+  return putBackAt(choices, chosenOff(choices, table), table);
 }
 
-export function askHeaderAgain(choices: Choices, line: NameLine, check: Check): Choices {
+export function askHeaderAgain(
+  choices: ListChoices,
+  line: NameLine,
+  check: ListCheck,
+): ListChoices {
   const keys = [...check.heads.values()]
     .filter((head) => head.key === line.head || head.from === line.id)
     .map((head) => head.key);
@@ -693,14 +717,19 @@ export function askHeaderAgain(choices: Choices, line: NameLine, check: Check): 
   return {
     ...choices,
     header: null,
-    head: without(choices.head, keys),
-    person: without(choices.person, [line.id]),
-    asHead: without(choices.asHead, [line.id]),
+    head: withoutKeys(choices.head, keys),
+    person: withoutKeys(choices.person, [line.id]),
+    asHead: withoutKeys(choices.asHead, [line.id]),
   };
 }
 
-export function settled(read: ListRead, world: ListWorld, was: Choices, next: Choices): Choices {
-  const askedIn = (choices: Choices) =>
+export function listSettled(
+  read: ListRead,
+  world: ListWorld,
+  was: ListChoices,
+  next: ListChoices,
+): ListChoices {
+  const askedIn = (choices: ListChoices) =>
     new Map(
       checkList(read, choices, world).issues.flatMap((issue) =>
         issue.kind === 'twice' ? [[issue.pid, issue.tables.join()] as const] : [],
@@ -711,11 +740,12 @@ export function settled(read: ListRead, world: ListWorld, was: Choices, next: Ch
   const twice = Object.fromEntries(
     Object.entries(next.twice).filter(([pid]) => now.has(pid) && now.get(pid) === before.get(pid)),
   );
-  const { people, listed, given } = checkList(read, { ...next, twice }, world);
+  const { people, listed, given, unplaced } = checkList(read, { ...next, twice }, world);
   const stands = ([pid, one]: [string, Off]): boolean => {
     const asked = listed.has(pid) ? pid : (people.get(pid)?.host ?? pid);
     const to = given.get(pid);
 
+    if (unplaced.has(asked)) return true;
     if (to === undefined || (now.has(asked) && twice[asked] !== was.twice[asked])) return false;
     return to === null || to === one.given;
   };
