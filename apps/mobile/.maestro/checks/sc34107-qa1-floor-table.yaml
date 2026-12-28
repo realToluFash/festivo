@@ -1,0 +1,16 @@
+# sc-34107 (qa): Floor on ${EVENT_ID}, ${TABLE_NAME}'s view, its trays screenshotted. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: '${TABLE_NAME}.*', timeout: 40000 }
+- tapOn: '${TABLE_NAME}.*'
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: floor-phone-table-product
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: floor-phone-table2-product

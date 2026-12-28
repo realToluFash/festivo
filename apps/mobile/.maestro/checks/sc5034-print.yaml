@@ -1,0 +1,18 @@
+# sc-5034 qa6: Seating online on ${ORIENT}, Print's sheet on A4, then ${DOC} as ${KIND} into the share sheet. Vars: METRO_URL, EV, ORIENT, DOC, KIND.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: plan-online
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: print-sheet
+- scrollUntilVisible:
+    { element: { id: 'seating\.print\.${DOC}\.${KIND}' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'seating\.print\.${DOC}\.${KIND}' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.paper\.usual' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: share-sheet

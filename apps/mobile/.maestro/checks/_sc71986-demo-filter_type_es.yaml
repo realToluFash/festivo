@@ -1,0 +1,9 @@
+# sc-71986: the demo's Type menu with the twelve, in state es, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filter_type_es
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Mesas.*'
+    timeout: 30000
+- takeScreenshot: demo

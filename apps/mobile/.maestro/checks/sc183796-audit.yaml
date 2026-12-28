@@ -1,0 +1,14 @@
+# sc-183796: the Audit log's Changed SMS delivery for reminders to answer entry, in the account's language. Switch Reminders to answer's SMS on a live event just before. Needs ${METRO_URL}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil: { visible: { text: '{{t:auditLog.title}}' }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { text: '{{t:auditLog.title}}' }
+- takeScreenshot: audit-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { id: 'audit.entry.*' }
+- takeScreenshot: audit

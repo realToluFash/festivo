@@ -1,0 +1,16 @@
+# sc-66956: Settings › Notifications, the Event day row's note shown whole. ${P} prefixes the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- scrollUntilVisible:
+    element: '(?s)(?!.*21:00).*(Event day|Día del evento|Jour de l’événement|Dia do evento).*'
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn: '(?s)(?!.*21:00).*(Event day|Día del evento|Jour de l’événement|Dia do evento).*'
+- scrollUntilVisible:
+    element: '.*24 (hours|horas|heures) (before|antes|avant).*'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.*24 (hours|horas|heures) (before|antes|avant).*'
+    timeout: 10000
+- takeScreenshot: ${P}-note

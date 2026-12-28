@@ -1,0 +1,20 @@
+# sc-124230: Events, each guest tile pressed in turn where it leaves no event; the none title and line take the list's place under Clear, in the account's language. Needs ${METRO_URL} and an organisation whose Live events have nobody invited, or whose guests have all replied.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 20000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: { id: 'events.guests.replied' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.none' }, timeout: 5000 }
+- assertVisible: '{{t:eventsScreen.tileNoneRepliedTitle}}|{{t:eventsScreen.tileNoneInvitedTitle}}'
+- takeScreenshot: replied-none
+- tapOn: { id: 'events.guests.clear' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 5000 }
+- tapOn: { id: 'events.guests.invited' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.clear' }, timeout: 5000 }
+- takeScreenshot: invited-chosen
+- tapOn: { id: 'events.guests.clear' }

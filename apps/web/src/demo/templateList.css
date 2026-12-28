@@ -1,0 +1,44 @@
+/* sc-2016: Templates (BudgetTemplates.dc.html), one status region under the heading, Rename and Delete at a row's end. */
+.tl-told {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--colorInk);
+  font: 600 15px/1.45 var(--fontFamily);
+}
+
+.tl-told svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorInkSecondary);
+}
+
+.tl-lead-line svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tl-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  margin-left: auto;
+  padding-inline: var(--spaceSm);
+}
+
+.tl-act {
+  align-self: center;
+}
+
+@media (width <= 40rem) {
+  .tl-row {
+    flex-wrap: wrap;
+  }
+
+  .tl-acts {
+    flex-basis: 100%;
+    margin-left: 0;
+    padding-left: 36px;
+  }
+}

@@ -1,0 +1,10 @@
+# sc-57731: on the release build's open code step, presses Paste code once more; shot as again.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- tapOn:
+    id: 'pasteCode'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: again

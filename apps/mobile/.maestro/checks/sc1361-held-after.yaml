@@ -1,0 +1,25 @@
+# sc-1361 (in ${ORIENT}): Next of ${EV} with a tray at the table and one guest held: All served, then the held guests after the tray, top then further down, for the side-by-side with ?state=heldAfter.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.allServed'
+    timeout: 40000
+- tapOn:
+    id: 'next.allServed'
+- extendedWaitUntil:
+    visible:
+      id: 'next.afterTray'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: heldAfter-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: heldAfter-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: heldAfter-3

@@ -1,0 +1,59 @@
+# sc-158854: Create an organisation from the switcher. Cuba shows the not-sold line at once; Continue stays on step 2 with it and focus on Search countries; Kenya clears it and Continue reaches Ready to create it?. Needs ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'QA Walk App'
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'cub'
+- tapOn:
+    id: 'createWalk.country.CU'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.primary'
+    timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-search-product
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- waitForAnimationToEnd
+- assertVisible: '{{t:createOrganisation.whereTitle}}'
+- assertNotVisible: '{{t:createOrganisation.readyTitle}}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.primary'
+    timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-continue-product
+- assertVisible:
+    id: 'createWalk.search.clear'
+- tapOn:
+    id: 'createWalk.search.clear'
+- inputText: 'Kenya'
+- tapOn:
+    id: 'createWalk.country.KE'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.primary'
+    timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-ke-picked
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.readyTitle}}'
+    timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-ke-ready

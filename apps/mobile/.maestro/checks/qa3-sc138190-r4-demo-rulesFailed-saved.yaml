@@ -1,0 +1,17 @@
+# sc-138190 (qa3): the demo's briefing=rulesFailed on a phone after Save changes is pressed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=rulesFailed
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.save'
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules\.save'
+- extendedWaitUntil:
+    visible: '{{t:briefing.notSaved}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: briefing-phone-rulesFailed-demo

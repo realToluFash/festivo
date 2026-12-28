@@ -1,0 +1,38 @@
+# sc-160678: the API stops before the first word; the cut-off shows; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!slow-primary'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.working
+    timeout: 8000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff
+    timeout: 30000
+- takeScreenshot: cutearly
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- assertVisible:
+    id: assistant.cutOff
+- takeScreenshot: cutearly-input

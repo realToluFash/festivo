@@ -1,0 +1,7 @@
+# sc-153610: the night Move sheet on its side: the outside-times refusal, then the places and changes for ITEM, then back upright. Pass the same env as sc153610-night-move and sc153610-night-outside.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: sc153610-night-outside.yaml
+- runFlow: sc153610-night-move.yaml
+- setOrientation: PORTRAIT

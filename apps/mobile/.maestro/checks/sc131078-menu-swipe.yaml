@@ -1,0 +1,35 @@
+# sc-131078: the Filter menu at the device's font size, the page scrolled so the Filter button is whole, then two swipes up inside the menu to reach Hosted by. Needs ${HOST}, an event hosted by them.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    {
+      element: { id: 'events.filter' },
+      direction: DOWN,
+      visibilityPercentage: 100,
+      centerElement: true,
+    }
+- tapOn: { id: 'events.filter' }
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 10000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 5000 }
+- takeScreenshot: open
+- swipe: { from: { id: 'events.filter.menu' }, direction: UP, duration: 600 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 5000 }
+- takeScreenshot: swipe1
+- swipe: { from: { id: 'events.filter.menu' }, direction: UP, duration: 600 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 5000 }
+- takeScreenshot: swipe2
+- tapOn: { id: 'events.filter.hosts' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.host.${HOST}' }, timeout: 5000 }
+- takeScreenshot: drilled
+- swipe: { from: { id: 'events.filter.menu' }, direction: UP, duration: 600 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.host.${HOST}' }, timeout: 5000 }
+- takeScreenshot: drilled-foot

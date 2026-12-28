@@ -1,0 +1,27 @@
+# sc-198028 (qa2 copy of qa4-sc198028-scroll, no centring so the last row can end the scroll): phone Staff at ROUTE (an event's ?area=staff, or the demo's), shot at the top, scrolled to the row with text END, and back at the top. P prefixes the shots, K is product or demo. The fixed controls (Back, Assistant, bell) must stay on screen throughout.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${ROUTE}
+- extendedWaitUntil: { visible: { id: 'frame.back' }, timeout: 30000 }
+- extendedWaitUntil: { visible: '{{t:eventNav.staff}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'assistant.button' }
+- assertVisible: { id: 'frame.bell' }
+- takeScreenshot: ${P}-top-${K}
+- scrollUntilVisible: { element: { text: '${END}' }, direction: DOWN, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { text: '${END}' }
+- assertVisible: { id: 'frame.back' }
+- assertVisible: { id: 'assistant.button' }
+- assertVisible: { id: 'frame.bell' }
+- assertNotVisible: '{{t:eventNav.staff}}'
+- takeScreenshot: ${P}-scrolled-${K}
+- scrollUntilVisible:
+    { element: '{{t:eventNav.staff}}', direction: UP, timeout: 120000, visibilityPercentage: 100 }
+- swipe: { start: '50%, 40%', end: '50%, 85%', duration: 500 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.staff}}'
+- assertVisible: { id: 'frame.back' }
+- assertVisible: { id: 'assistant.button' }
+- takeScreenshot: ${P}-back-${K}
