@@ -6,7 +6,6 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,10 +29,11 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useFoot } from './WriteFrame.tsx';
+import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
+import { type Flow, type Message, doneMessages, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { EVENT, MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
@@ -152,7 +152,7 @@ export function MessagesList({
   const waiting = heldNotices(flow);
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
-  const sent = flow.messages.filter((one) => one.state === 'sent');
+  const sent = doneMessages(flow);
   const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
@@ -708,7 +708,7 @@ export function StartCard({
   const { t } = useSpeech();
   const phone = useShellLayout() === 'phone';
   const stacked = useStacked();
-  const { height } = useWindowDimensions();
+  const { height } = useWholeWindow();
   const { top, bottom } = useSafeAreaInsets();
   const low = phone && height - top - bottom < ALL_IN_SIGHT;
 
