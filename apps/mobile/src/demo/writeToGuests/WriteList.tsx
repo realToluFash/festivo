@@ -39,8 +39,6 @@ import { invitationReach, totalsOf } from './writeRules.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
-/** In English alone until the linguist has worded it (sc-202234). */
-const NOTHING_YET = 'Something to tell your guests?';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
@@ -632,7 +630,7 @@ export function StartCard({
         accessibilityRole="header"
         style={styles.centredWords}
       >
-        {live ? NOTHING_YET : story(t, 'makeLive')}
+        {story(t, live ? 'firstMessage' : 'makeLive')}
       </Words>
       {live && (
         <Words
