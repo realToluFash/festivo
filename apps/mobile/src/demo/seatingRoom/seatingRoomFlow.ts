@@ -323,7 +323,6 @@ function retries(floor: Floor): Floor {
 
 const TAKES_BACK: readonly Act['act'][] = ['cancel', 'keep', 'notJust'];
 
-/** One press, or one thing that happened to the plan. What it saves is only asked for here: `answered` has the server's side. */
 export function acted(floor: Floor, act: Act): Floor {
   if (floor.sending != null && TAKES_BACK.includes(act.act)) return floor;
   const inSheet = onSheet(floor, act);
@@ -435,7 +434,6 @@ export function acted(floor: Floor, act: Act): Floor {
   }
 }
 
-/** The server's plan comes in. A pick or a chair that is not there to take any more is let go, and says why. */
 export function refreshed(floor: Floor): Floor {
   const plan = floor.server?.plan ?? null;
   if (plan == null) return floor;
