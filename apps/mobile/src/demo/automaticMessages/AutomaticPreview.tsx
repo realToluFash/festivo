@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
@@ -47,6 +47,7 @@ export function PreviewSheet({
   const { t } = useWords();
   const { setup } = flow.live;
   const { message, read, rules } = layer;
+  const [opensAtRules] = useState(rules && flow.reads === 0);
   const body = useRef<BodyHandle>(null);
   const text = useRef<ViewInstance>(null);
   const previewed = previewOf(setup, message);
@@ -72,7 +73,7 @@ export function PreviewSheet({
     <AutomaticSheet
       title={nameOf(t, message)}
       tall
-      startsAtEnd={rules && flow.reads === 0}
+      startsAtEnd={opensAtRules}
       body={body}
       onClose={() => act({ do: 'close' })}
       testID="demo.automatic.preview"
