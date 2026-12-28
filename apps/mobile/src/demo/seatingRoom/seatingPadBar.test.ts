@@ -13,7 +13,8 @@ import {
   underChair,
   underRow,
 } from './seatingPadBeside.ts';
-import { type PadKey, padStartOf } from './seatingPadStates.ts';
+import { type PadKey, padPlayed, padStartOf } from './seatingPadStates.ts';
+import { ROW } from './seatingRoomSample.ts';
 import { type Hit, PANEL } from './seatingRoomSight.ts';
 import { speechIn } from './seatingRoomWords.ts';
 
@@ -85,6 +86,13 @@ describe('the bar', () => {
       words: 'Table 3 deleted. 8 guests are back in Without a seat.',
       presses: [],
     });
+    const rowGone = padPlayed(padStartOf('row-and-seat', 'en').pad, {
+      pad: 'save',
+      change: { kind: 'delete', id: ROW },
+    });
+    expect(padBarOf(speechIn('en'), rowGone, { room: BESIDE, scale: 1 })?.words).toBe(
+      'Row A deleted. 3 guests are back in Without a seat.',
+    );
     expect(barIn('seat-failed')).toMatchObject({
       words: 'This change was not saved.',
       detail: 'Amaka Eze · Table 3, seat 9',

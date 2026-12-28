@@ -5,7 +5,8 @@ import { type Pad, type PadSave, near, padOf } from './seatingPad.ts';
 import { EVERYWHERE, placesShown, sectionChoices } from './seatingRoomFilter.ts';
 import { type Floor, type Sent, answered } from './seatingRoomFlow.ts';
 import { type Change, type Names, arrangedPlan } from './seatingRoomLayout.ts';
-import { type Answer, type Refusal, placeAt, received, seatGuest } from './seatingRoomRules.ts';
+import { type Answer, type Refusal, received, seatGuest } from './seatingRoomRules.ts';
+import { rowOf } from './seatingRoomRows.ts';
 import { WHOLE } from './seatingRoomSight.ts';
 
 /** A table that is short is asked about where it was pressed, chair or no chair: the phone says it in the table's own row. */
@@ -38,16 +39,6 @@ function floorAnswered(pad: Pad, names: Names): Pad {
   }
 
   return next;
-}
-
-function seatedAt(plan: SeatingPlan | null, id: string): number {
-  return plan?.guests.filter((guest) => guest.seat?.id === id).length ?? 0;
-}
-
-function nameAt(plan: SeatingPlan | null, id: string): string {
-  const item = plan == null ? null : placeAt(plan, id);
-
-  return item == null ? '' : item.kind === 'row' ? item.one.label : item.one.name;
 }
 
 /** Where no space was free it stands over something, so it is not said to have found one. */
@@ -107,7 +98,9 @@ function landed(
         chosen: null,
         floor: { ...floor, marks: [], said: { kind: 'cleared', moves: answer.moves } },
       };
-    case 'delete':
+    case 'delete': {
+      const gone = was.plan == null ? null : rowOf(was.plan, save.id);
+
       return {
         ...pad,
         ask: null,
@@ -116,13 +109,10 @@ function landed(
         floor: {
           ...floor,
           marks: [],
-          said: {
-            kind: 'deleted',
-            name: nameAt(was.plan, save.id),
-            guests: seatedAt(was.plan, save.id),
-          },
+          said: gone == null ? null : { kind: 'deleted', place: gone, guests: gone.taken },
         },
       };
+    }
     case 'room':
       return { ...pad, sight: WHOLE, snap: pad.settings?.snap ?? pad.snap, settings: null };
     case 'addSection':

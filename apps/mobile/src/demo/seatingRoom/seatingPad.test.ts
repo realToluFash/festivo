@@ -323,7 +323,11 @@ describe('arranging', () => {
 
   it('says how many go back when a table is deleted or its seats are cleared', () => {
     const deleted = padStartOf('deleted', 'en').pad;
-    expect(deleted.floor.said).toEqual({ kind: 'deleted', name: 'Table 3', guests: 8 });
+    expect(deleted.floor.said).toMatchObject({
+      kind: 'deleted',
+      place: { id: table(3) },
+      guests: 8,
+    });
     expect(deleted).toMatchObject({ ask: null, chosen: null });
     const cleared = padPlayed(room(), tap(table(5)), {
       pad: 'save',
