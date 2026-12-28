@@ -84,6 +84,7 @@ const LIST_POPOVER = 296;
 const OVER_ZOOM = 80;
 const [UNDER_LIST, OVER_BAR] = [40, 104];
 const OVER_TRAY = 12;
+const TRAY_CORNER = 28;
 /** Upright, a line over the room ends before the count beside it. */
 const BESIDE_COUNT = 208;
 const LINE_ENDS = 8;
@@ -436,7 +437,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           opensAtEnd={start.start.opensAt === 'end'}
           style={
             upright
-              ? [styles.tray, { height: TRAY + typing }]
+              ? [styles.tray, { height: TRAY + TRAY_CORNER + typing }]
               : [styles.panel, raised && styles.raised]
           }
         />
@@ -601,11 +602,12 @@ const styles = StyleSheet.create({
   },
   /** Over the count that opened it, so that names found are seen over the keyboard. */
   raised: { top: PANEL_EDGE },
+  // Its lower corners are under the page. Rounding two of the four has iOS mask the panel, and a table drawn in the same view later keeps that mask.
   tray: {
     left: 0,
     right: 0,
-    bottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    bottom: -TRAY_CORNER,
+    paddingBottom: TRAY_CORNER,
+    borderRadius: TRAY_CORNER,
   },
 });

@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 18,
     backgroundColor: '#FAFAFC',
   },
-  last: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18, overflow: 'hidden' },
+  last: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 },
   cell: { minWidth: 0, justifyContent: 'center', paddingHorizontal: 12 },
   cellFirst: { paddingLeft: 16 },
   place: { minHeight: 56 },
