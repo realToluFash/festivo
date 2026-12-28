@@ -14,6 +14,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
@@ -64,6 +65,7 @@ export function OffDialog({ question, act }: { question: OffQuestion; act: (one:
       >
         <LayerBody hugs foot={16} onMore={setMore} testID="demo.automatic.off.body">
           <View style={styles.inside}>
+            <EventLine />
             <Words
               ref={title}
               size={20}
