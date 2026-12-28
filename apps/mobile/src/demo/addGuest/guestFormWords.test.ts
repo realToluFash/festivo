@@ -42,6 +42,12 @@ describe('the words of the form', () => {
       'Réessayer',
       'Voltar a guardar',
     ]);
+    expect(inEach((say) => formSays(say, 'retrySaid'))).toEqual([
+      'Retry save',
+      'Volver a guardar',
+      'Réessayer l’enregistrement',
+      'Voltar a guardar',
+    ]);
   });
 
   it('counts what is missing in each language’s plurals, a million too', () => {

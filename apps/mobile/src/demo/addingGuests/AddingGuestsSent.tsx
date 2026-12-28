@@ -46,6 +46,7 @@ export function Standing({ save, form }: { save: Unanswered; form: GuestForm }) 
           ? [
               {
                 label: formSays(t, 'retrySave'),
+                says: formSays(t, 'retrySaid'),
                 onPress: form.retry,
                 second: true,
                 testID: 'demo.addingGuests.form.retry',

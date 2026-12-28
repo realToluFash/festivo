@@ -37,11 +37,12 @@ export const KELECHI: GuestDraft = {
 export const TWO_ALLERGIES: GuestDraft = {
   ...KELECHI,
   needs: { ...KELECHI.needs, access: [], otherAccess: '' },
+  companions: companions(),
 };
 
 /** Those two and an Other allergy with no words yet: Needs says 2 noted. */
 export const OTHER_ALLERGY: GuestDraft = {
-  ...KELECHI,
+  ...TWO_ALLERGIES,
   needs: { ...TWO_ALLERGIES.needs, allergies: ['peanuts', 'tree_nuts', 'other'] },
 };
 
@@ -58,6 +59,7 @@ export const THREE_UNNAMED: GuestDraft = {
 
 export const TEN: GuestDraft = {
   ...KELECHI,
+  needs: { ...KELECHI.needs, note: '' },
   companions: companions(
     OBINNA,
     { name: 'Adaeze Eze' },
@@ -70,6 +72,12 @@ export const TEN: GuestDraft = {
     {},
     {},
   ),
+};
+
+export const NO_NAME: GuestDraft = {
+  ...EMPTY_DRAFT,
+  email: KELECHI.email,
+  number: KELECHI.number,
 };
 
 export const WRONG: GuestDraft = {

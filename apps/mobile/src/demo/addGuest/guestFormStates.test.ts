@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Reply } from '../addingGuests/addingGuestsRules.ts';
 import { speechIn } from '../addingGuests/addingGuestsWords.ts';
 import {
+  EMPTY_DRAFT,
   FORM_ORDER,
   type Save,
   checkedAgain,
@@ -71,6 +72,14 @@ describe('the states', () => {
       else if (!['blank', 'otherTicked', 'otherBlank'].includes(key))
         expect(wrong, key).toEqual([]);
     }
+  });
+
+  it('keeps the address and the number typed when the name is what is missing', () => {
+    expect(startOf('noName').draft).toEqual({
+      ...EMPTY_DRAFT,
+      email: 'kelechi.nwosu@example.com',
+      number: '7700 900456',
+    });
   });
 
   it('says 2 noted while an Other is blank', () => {
