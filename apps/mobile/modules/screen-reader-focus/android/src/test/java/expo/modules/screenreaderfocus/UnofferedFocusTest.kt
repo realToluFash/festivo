@@ -1,6 +1,7 @@
 package expo.modules.screenreaderfocus
 
 import android.app.Activity
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -94,6 +95,25 @@ class UnofferedFocusTest {
     assertSame(row, root.findFocus())
     assertNotNull(shadeOn(row))
     assertNull(shadeOn(scroll))
+  }
+
+  @Test
+  fun `Android 7 has no shade to turn off, so the page is left alone`() {
+    draw(unoffered())
+
+    onSdk(Build.VERSION_CODES.N_MR1) { focusPage() }
+
+    assertTrue(scroll.defaultFocusHighlightEnabled)
+  }
+
+  private fun onSdk(sdk: Int, act: () -> Unit) {
+    val actual = Build.VERSION.SDK_INT
+    ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+    try {
+      act()
+    } finally {
+      ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", actual)
+    }
   }
 
   private fun focusPage() {
