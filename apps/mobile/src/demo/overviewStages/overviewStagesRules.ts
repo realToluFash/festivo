@@ -304,7 +304,7 @@ export interface NeedRow {
   mark: RowMark;
   title: string;
   line: string | null;
-  /** Who, then the fact about them, where the line is those two: they part at the dot when they no longer share a line. */
+  /** The line's two facts, where it is two: they part at the dot when they no longer share a line. */
   parts?: readonly [string, string];
   warn?: string;
   heard: string;
@@ -396,9 +396,12 @@ export function repliesShown(
   return REPLIES.map((one) => ({ ...one, count: guests[one.key] }));
 }
 
+const ON_THE_WEB = 'on the web';
+
 function inviteRow(guests: Listed): NeedRow {
   const title = 'Send invitations';
-  const line = `${listWords(guests)} · on the web`;
+  const list = listWords(guests);
+  const line = `${list} · ${ON_THE_WEB}`;
 
   return {
     key: 'invite',
@@ -406,6 +409,7 @@ function inviteRow(guests: Listed): NeedRow {
     mark: 'mail',
     title,
     line,
+    parts: [list, ON_THE_WEB],
     heard: `${title}. ${line}.`,
     to: null,
   };
@@ -428,7 +432,8 @@ export function planningNeeds(input: {
     ...(waiting == null || waiting === 0 ? [] : [messagesRow(waiting)]),
     ...(warning == null ? [] : [warning]),
     ...tasks.map((task) => {
-      const line = `Due ${dayWords(task.due)} · on the web`;
+      const due = `Due ${dayWords(task.due)}`;
+      const line = `${due} · ${ON_THE_WEB}`;
 
       return {
         key: task.key,
@@ -436,6 +441,7 @@ export function planningNeeds(input: {
         mark: 'flag' as const,
         title: task.title,
         line,
+        parts: [due, ON_THE_WEB] as const,
         heard: `${task.title}. ${line}.`,
         to: null,
       };

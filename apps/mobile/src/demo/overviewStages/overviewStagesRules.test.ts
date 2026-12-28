@@ -726,6 +726,7 @@ describe('Planning, before the first invitation', () => {
         mark: 'mail',
         title: 'Send invitations',
         line: '156 on the list · on the web',
+        parts: ['156 on the list', 'on the web'],
         heard: 'Send invitations. 156 on the list · on the web.',
         to: null,
       },
@@ -1460,6 +1461,8 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(panel).toContain('{!stacked && preview}');
     expect(panel).toContain("<DottedParts parts={panel.line.split(' · ')}");
     expect(panel).toContain("<DottedParts parts={row.line.split(' · ')}");
+    expect(source('StageCards.tsx')).toContain("<DottedParts parts={line.split(' · ')}");
+    expect(source('StageCards.tsx')).toContain("On time${stacked ? '\\n' : ' · '}as of");
     expect(panel).toContain('minHeight: 56,');
     expect(panel).toContain('groupWord: { minHeight: 22,');
     expect(source('StageDoors.tsx')).toContain('const across = wide && !under;');
@@ -1475,7 +1478,6 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(unitsKept('Bisi Okon was moved to Bar at 18:12')).toBe(
       `Bisi Okon was moved to Bar at${nb}18:12`,
     );
-    expect(unitsKept('Due Tue 3 Nov · on the web')).toBe(`Due Tue 3 Nov${nb}· on the web`);
     expect(unitsKept('Of 118 coming')).toBe('Of 118 coming');
     expect(unitsKept('Ngozi Eze and Tariq Hassan')).toBe('Ngozi Eze and Tariq Hassan');
     expect(onOneLine('48 min left')).toBe(`48${nb}min${nb}left`);

@@ -704,11 +704,7 @@ function OpenRow({
             </Words>
           )}
         </View>
-        {line != null && (
-          <Words size={13} line={1.4} ink={SECONDARY}>
-            {line}
-          </Words>
-        )}
+        {line != null && <DottedParts parts={line.split(' · ')} size={13} line={1.4} />}
       </View>
       <Chevron />
     </Pressable>
@@ -756,7 +752,7 @@ export function RunCard({
             </View>
           ) : (
             <Words size={13} weight="medium" ink={SECONDARY} figures accessible>
-              {`On time · as of ${offlineAsOf}`}
+              {`On time${stacked ? '\n' : ' · '}as of ${offlineAsOf}`}
             </Words>
           )
         }
