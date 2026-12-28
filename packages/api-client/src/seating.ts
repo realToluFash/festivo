@@ -667,9 +667,47 @@ export interface TableAssigned extends SeatingMoved {
   filledUp: boolean;
 }
 
-/** Assign table's Undo: `stayed` are the guests whose old chair was taken or removed since. */
+/** Assign table's Undo, and Seat from a list's: `stayed` are the guests whose old chair was taken or removed since, `changed` those whose own seat changed since. */
 export interface AssignUndone extends SeatingMoved {
   stayed: string[];
+  changed: string[];
+}
+
+/** A table of a pasted list as its check showed it (sc-214481): the name it had, and the place each person sat `at`, null for no seat. */
+export interface ListedTable {
+  tableId: string;
+  name: string;
+  people: { guestId: string; at: string | null }[];
+}
+
+/** What a 409 `seating_list_changed` names; `over` is how many people too many the table now has. */
+export type SeatListChange =
+  | { kind: 'gone'; tableId: string }
+  | { kind: 'renamed'; tableId: string; to: string }
+  | { kind: 'filled'; tableId: string; over: number }
+  | { kind: 'removed' | 'notComing' | 'unseated'; guestId: string }
+  | { kind: 'moved'; guestId: string; to: string };
+
+function asSeatListChange(raw: unknown): SeatListChange | null {
+  if (!isRecord(raw)) return null;
+  const { kind, tableId, guestId, to, over } = raw;
+
+  if (typeof tableId === 'string') {
+    if (kind === 'gone') return { kind, tableId };
+    if (kind === 'renamed' && typeof to === 'string') return { kind, tableId, to };
+    if (kind === 'filled' && isCount(over)) return { kind, tableId, over };
+  }
+  if (typeof guestId === 'string') {
+    if (kind === 'removed' || kind === 'notComing' || kind === 'unseated') return { kind, guestId };
+    if (kind === 'moved' && typeof to === 'string') return { kind, guestId, to };
+  }
+  return null;
+}
+
+/** The changes a refused list names, from the refusal's problem. */
+export function seatListChangesOf(problem: unknown): SeatListChange[] {
+  if (!isRecord(problem) || !Array.isArray(problem.changes)) return [];
+  return problem.changes.map(asSeatListChange).filter((one) => one != null);
 }
 
 function asLeftOut(raw: unknown): LeftOut[] | null {
@@ -694,7 +732,10 @@ export function asTableAssigned(raw: unknown): TableAssigned | null {
 export function asAssignUndone(raw: unknown): AssignUndone | null {
   const moved = asSeatingMoved(raw);
   if (moved == null || !isRecord(raw) || !Array.isArray(raw.stayed)) return null;
-  return { ...moved, stayed: raw.stayed.filter((id): id is string => typeof id === 'string') };
+  const ids = (list: unknown) =>
+    Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+
+  return { ...moved, stayed: ids(raw.stayed), changed: ids(raw.changed) };
 }
 
 const LEFT_OVER_REASONS: readonly LeftOverReason[] = ['together', 'apart', 'exit', 'wheelchair'];

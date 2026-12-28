@@ -24,6 +24,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { WriteFrame, useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
 import { type ListActs, MessagesList } from '../writeToGuests/WriteList.tsx';
 import { STARTS as MESSAGES_STARTS } from '../writeToGuests/writeStates.ts';
@@ -46,6 +47,8 @@ import type { Language } from './automaticWords.ts';
 import { useAutomatic } from './useAutomatic.ts';
 
 const TITLE = 28;
+/** Where the timeline stands beside the list, each way up. */
+const PANE = { landscape: { top: 10, side: 38 }, portrait: { top: 20, side: 24 } };
 
 export function AutomaticScreen({ state, language }: { state: StateKey; language: Language }) {
   const { fontScale } = useWindowDimensions();
@@ -159,7 +162,11 @@ function Page({ start }: { start: ReturnType<(typeof STARTS)[StateKey]> }) {
         >
           <View style={styles.columns}>
             <View
-              style={[phone ? styles.fill : { width: listWidth }, inList && styles.behind]}
+              style={[
+                phone ? styles.fill : { width: listWidth },
+                layout === 'portrait' && styles.listUpright,
+                inList && styles.behind,
+              ]}
               pointerEvents={inList ? 'none' : 'auto'}
               {...hiddenBehind(inList)}
             >
@@ -185,6 +192,7 @@ function Page({ start }: { start: ReturnType<(typeof STARTS)[StateKey]> }) {
                 titleRef={listTitle}
                 newRef={write}
               />
+              {!phone && <FootFade height={foot} />}
             </View>
             {(!phone || inList) && (
               <View style={[styles.fill, !phone && styles.pane]}>
@@ -197,8 +205,12 @@ function Page({ start }: { start: ReturnType<(typeof STARTS)[StateKey]> }) {
                   scroller={scroller}
                   covered={covered}
                   size={phone ? TITLE : 26}
-                  inset={phone ? { top: 4, side: gutter, foot } : { top: 20, side: 24, foot }}
+                  inset={{
+                    foot,
+                    ...(layout === 'phone' ? { top: 4, side: gutter } : PANE[layout]),
+                  }}
                 />
+                {!phone && <FootFade height={foot} />}
               </View>
             )}
           </View>
@@ -210,6 +222,11 @@ function Page({ start }: { start: ReturnType<(typeof STARTS)[StateKey]> }) {
       {question != null && <OffDialog question={question} act={act} />}
     </View>
   );
+}
+
+/** Over the room a column keeps under its last row, so it covers nothing once that row is in sight. */
+function FootFade({ height }: { height: number }) {
+  return <View style={[styles.fade, { height }]} pointerEvents="none" />;
 }
 
 const PAID_WAY = {
@@ -262,6 +279,8 @@ function useReturns(
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   columns: { flex: 1, flexDirection: 'row' },
+  listUpright: { paddingTop: 14 },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundImage: BOARD.footFade },
   behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },
   pane: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
 });

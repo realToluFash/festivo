@@ -26,6 +26,7 @@ use App\Enum\AuditType;
 use App\Enum\CatalogueLimit;
 use App\Enum\GuestSource;
 use App\Enum\Plan;
+use App\Enum\SeatSource;
 use App\Enum\SeededRole;
 use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
@@ -198,9 +199,11 @@ final readonly class AuditEntryView
         $target = self::GUEST === $entry->getSubjectType() ? $context['guests'][$entry->getSubjectId()->toRfc4122()] ?? null : $entry->getTarget();
 
         $action = $entry->getAction();
-        $what = GuestImporter::IMPORTED === $action && GuestSource::Pasted->value === ($entry->getChanges()['source'][1] ?? null)
-            ? 'audit.what.guests.imported.pasted'
-            : 'audit.what.' . $action;
+        $what = 'audit.what.' . match ([$action, $entry->getChanges()['source'][1] ?? null]) {
+            [GuestImporter::IMPORTED, GuestSource::Pasted->value] => 'guests.imported.pasted',
+            ['seating.guest_moved', SeatSource::PastedList->value] => 'seating.guest_moved.list',
+            default => $action,
+        };
 
         return [
             'who' => match ($entry->getActorType()) {

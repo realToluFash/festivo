@@ -167,9 +167,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toContain(
       'sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}',
     );
-    expect(followUpPage).toContain(
-      'contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}',
-    );
+    expect(followUpPage).toContain('onePage ? styles.wholePage : styles.pageHeld,');
     expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
     expect(followUpPage).toContain('top: checkAt, content, height');
     expect(followUpPage).toContain("holdAfter(hold.current, { kind: 'drag', kept: true })");
@@ -215,6 +213,23 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toContain('shrinks={footShrinks}');
     expect(opened).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
+    );
+  });
+
+  it('leaves the follow-up box its shadow: room under it on a phone, the pane’s own on a tablet (sc-203546)', () => {
+    expect(opened).toMatch(
+      /phone && !keysUp && foot != null[^]*?\? insets\.bottom \+ tokens\.spaceXs/u,
+    );
+    expect(opened).toContain('footRoom={footRoom}');
+    expect(opened).toContain('paneSide={phone ? null : paneSide}');
+    expect(followUpPage).toContain(
+      'footRoom > 0 && { paddingTop: tokens.spaceXs, paddingBottom: footRoom }',
+    );
+    expect(followUpPage).toContain(
+      'paneSide != null && { marginHorizontal: -paneSide, marginBottom: -PANE_FOOT }',
+    );
+    expect(followUpPage).toContain(
+      'paneSide != null && { paddingHorizontal: paneSide, paddingBottom: PANE_FOOT }',
     );
   });
 

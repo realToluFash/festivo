@@ -1646,8 +1646,8 @@ describe('Schedule links (sc-212706, sc-3896)', () => {
     expect(await screen.findByRole('heading', { name: 'Event schedule' })).toBeDefined();
     expect(screen.getByText('This is what the crew sees, in your language.')).toBeDefined();
     expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
-      '19:0030 minDoneDrinksHall · MC',
-      '19:0030 minNowBrunchHall · MC',
+      '19:00\u00a030 min\u00a0Done\u00a0Drinks\u00a0Hall · MC',
+      '19:00\u00a030 min\u00a0Now\u00a0Brunch\u00a0Hall · MC',
     ]);
     expect(scrolled.mock.contexts).toEqual([
       screen.getByRole('heading', { name: 'Saturday, November 16' }),
