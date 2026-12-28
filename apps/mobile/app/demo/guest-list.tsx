@@ -5,11 +5,12 @@ import { GuestListRoute } from '../../src/demo/guestList/Route.tsx';
 import { choiceOf, stateKeyOf } from '../../src/demo/guestList/guestListRules.ts';
 
 export default function DemoGuestList() {
-  const { state, event, filter, words } = useLocalSearchParams<{
+  const { state, event, filter, words, n } = useLocalSearchParams<{
     state?: string;
     event?: string;
     filter?: string;
     words?: string;
+    n?: string;
   }>();
   const key = stateKeyOf(typeof state === 'string' ? state : undefined);
   const id = typeof event === 'string' ? event : null;
@@ -19,7 +20,7 @@ export default function DemoGuestList() {
 
   return (
     <GuestListRoute
-      key={`${key}.${id ?? ''}.${choice ?? ''}.${language}`}
+      key={`${key}.${id ?? ''}.${choice ?? ''}.${language}.${n ?? ''}`}
       state={key}
       event={id}
       filter={choice}

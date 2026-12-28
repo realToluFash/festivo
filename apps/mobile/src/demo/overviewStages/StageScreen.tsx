@@ -24,7 +24,6 @@ import {
   ThanksCard,
   WentCard,
 } from './StageCards.tsx';
-import { messagesWay } from '../writeToGuests/writeForEvent.ts';
 import { StageCover } from './StageCover.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { useEventForms } from './StageForms.tsx';
@@ -52,6 +51,7 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
+import { useToMessages } from './useEventWays.ts';
 import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
@@ -110,6 +110,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     onBarGone: () => setBarHeight(null),
   });
   const { openForm, forms } = useEventForms(told, setTold);
+  const toMessages = useToMessages(told);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
@@ -156,7 +157,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         covered={loaded}
         onRetry={onRetry}
         open={open}
-        onMessages={() => router.push(messagesWay(visitNow(), told, 'en') as Href)}
+        onMessages={toMessages}
         barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
         fromTop={fromTop}
         bar={

@@ -11,11 +11,23 @@ import { OverviewStagesScreen } from './StageScreen.tsx';
 import { hrefOf } from './overviewStagesRules.ts';
 import { type Seen, arrive, eventOf, keepLetters, visitNow } from './overviewStagesVisit.ts';
 
-const drawn = vi.hoisted(() => ({ frame: null as unknown, href: null as string | null }));
+const drawn = vi.hoisted(() => ({
+  frame: null as unknown,
+  href: null as string | null,
+  routes: [] as { name: string; params?: object }[],
+  dismissed: 0,
+}));
 
 vi.mock('expo-router', () => ({
-  router: { push: (href: string) => (drawn.href = href) },
+  router: {
+    push: (href: string) => (drawn.href = href),
+    dismiss: (pages: number) => (drawn.dismissed += pages),
+  },
+  useFocusEffect: () => undefined,
+  useNavigation: () => ({ getState: () => ({ routes: drawn.routes }) }),
 }));
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   useWindowDimensions: () => ({ fontScale: 1 }),
@@ -53,7 +65,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(drawn, { frame: null, href: null });
+  Object.assign(drawn, { frame: null, href: null, routes: [], dismissed: 0 });
   root = createRoot(document.createElement('div'));
 });
 
@@ -79,4 +91,18 @@ it('opens the event’s own message box from the bar once something was written 
 
   act(() => frame().open('messages'));
   expect(drawn.href).toBe(hrefOf('messages', null));
+});
+
+it('goes back to the event’s message box where one is open behind it, and not to another event’s', () => {
+  const box = (event: string) => ({ name: 'write-to-guests', params: { event } });
+  arrive('planning', null);
+  drawn.routes = [box(eventOf('dayLarge')), { name: 'overview-stages' }];
+  act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
+  act(() => frame().onMessages());
+  expect([drawn.dismissed, drawn.href]).toEqual([0, hrefOf('messages', null)]);
+
+  Object.assign(drawn, { href: null });
+  drawn.routes = [box(eventOf('planning')), { name: 'people' }, { name: 'overview-stages' }];
+  act(() => frame().onMessages());
+  expect([drawn.dismissed, drawn.href]).toEqual([2, null]);
 });

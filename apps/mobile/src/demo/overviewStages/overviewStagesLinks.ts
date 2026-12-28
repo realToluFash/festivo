@@ -44,6 +44,13 @@ export function wayTo(to: Destination, told: Told): string {
     : guestsHref(id, filter);
 }
 
+/** The event's list, from another of its areas. Named afresh each time, so that a list already open behind stands where it was left with no guest's page over it. */
+export function listHref(told: Told, asked: number): string {
+  const way = wayTo('guests', told);
+
+  return isOver(told) ? way : `${way}&n=${asked}`;
+}
+
 /** Where a row on Events goes: its reply links to the event's guests, the rest of it to its Overview. */
 export function rowHref({ told, listOnly }: Seen, filter: Choice | null, guests: boolean): string {
   if (guests) return isOver(told) ? wayTo('guests', told) : guestsHref(told.event.id, filter);
@@ -63,9 +70,22 @@ function overviewAt({ name, params }: Route): string | null {
   return event ?? eventOf(stageStateOf(state));
 }
 
+function boxAt({ name, params }: Route): string | null {
+  return name === 'write-to-guests' ? ((params as { event?: string })?.event ?? null) : null;
+}
+
+function backTo(places: readonly (string | null)[], id: string): number | null {
+  const at = places.lastIndexOf(id);
+
+  return at < 0 ? null : places.length - 1 - at;
+}
+
 /** How many pages back the event's Overview is, or null where it is not among those behind this one. */
 export function pagesBack(routes: readonly Route[], id: string): number | null {
-  const at = routes.map(overviewAt).lastIndexOf(id);
+  return backTo(routes.map(overviewAt), id);
+}
 
-  return at < 0 ? null : routes.length - 1 - at;
+/** The same for the event's message box. */
+export function boxBack(routes: readonly Route[], id: string): number | null {
+  return backTo(routes.map(boxAt), id);
 }
