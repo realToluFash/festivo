@@ -7471,7 +7471,7 @@ export class ApiClient {
     return body.words;
   }
 
-  /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment. */
+  /** Take a request nobody has taken; 409 `request_not_taken` when somebody has, and for a moment, and 409 `request_already_closed` once it is closed (sc-215491). */
   async takeServiceRequest(
     eventId: string,
     requestId: string,

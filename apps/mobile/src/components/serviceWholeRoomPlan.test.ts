@@ -338,10 +338,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
 
   it('puts a request somebody closed first under Closed at this table, with why, and keeps why over a close and reopen', () => {
     expect(source).toMatch(/<ClosedRequests read=\{read\} table=\{table\} lines=\{lines\} \/>/u);
-    expect(source).not.toMatch(/withoutNotClosed/u);
+    expect(source).not.toMatch(/withoutClosedFirst/u);
     expect(requests).toMatch(/shownOpenOn\(read, table\.key, lines, room != null\)/u);
     expect(requests).toMatch(
-      /lines\?\.\[request\.id\] === 'notClosed' && \([\s\S]*?refusalWords\(t, request, 'notClosed', locale\)/u,
+      /closedFirstByOther\(request, lines\?\.\[request\.id\]\) && \([\s\S]*?refusalWords\(t, request, lines\?\.\[request\.id\], locale\)/u,
     );
   });
 
