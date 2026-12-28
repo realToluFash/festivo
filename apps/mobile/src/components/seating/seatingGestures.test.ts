@@ -516,9 +516,10 @@ it('draws nothing inside a view of no size, which iOS cuts to the outline it had
   drew.laid.length = 0;
   await render({ chosen: 't1' });
   const moving = [...page.querySelectorAll('div')].flatMap((one) => movedBy(one).slice(0, 1));
+  const small = { width: 1, height: 1, transformOrigin: 'top left' };
 
-  expect(drew.laid).toContainEqual(expect.objectContaining({ width: 1, height: 1 }));
-  expect(moving).toContainEqual(expect.objectContaining({ width: 1, height: 1 }));
+  expect(drew.laid).toContainEqual(expect.objectContaining(small));
+  expect(moving).toContainEqual(expect.objectContaining(small));
   expect([...drew.laid, ...moving]).not.toContainEqual(
     expect.objectContaining({ width: 0, height: 0 }),
   );
