@@ -208,7 +208,11 @@ function Framed({
       </View>
       {offlineAsOf != null && (
         <ListSpeech language={language}>
-          <OfflineBand asOf={offlineAsOf} side={side} onRetry={onRetry} />
+          <OfflineBand
+            asOf={offlineAsOf}
+            side={layout === 'portrait' ? tokens.space3xl : side}
+            onRetry={onRetry}
+          />
         </ListSpeech>
       )}
       <View style={styles.grow}>{children}</View>
