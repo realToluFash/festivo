@@ -3408,6 +3408,14 @@
     "placingCocktail": "Haga clic en el plano para colocar una mesa de cóctel. Se ajusta a la cuadrícula. Pulse Esc para terminar.",
     "placingRow": "Haga clic en el plano para colocar una fila de asientos. Se ajusta a la cuadrícula. Pulse Esc para terminar.",
     "placingSeat": "Haga clic en el plano para colocar un asiento suelto. Se ajusta a la cuadrícula. Pulse Esc para terminar.",
+    "placingFree": {
+      "round": "Haga clic en el plano para colocar una mesa redonda. Pulse Esc para terminar.",
+      "rectangular": "Haga clic en el plano para colocar una mesa rectangular. Pulse Esc para terminar.",
+      "head": "Haga clic en el plano para colocar una mesa presidencial. Pulse Esc para terminar.",
+      "cocktail": "Haga clic en el plano para colocar una mesa de cóctel. Pulse Esc para terminar.",
+      "row": "Haga clic en el plano para colocar una fila de asientos. Pulse Esc para terminar.",
+      "seat": "Haga clic en el plano para colocar un asiento suelto. Pulse Esc para terminar."
+    },
     "placeCentre": "Colocar en el centro",
     "stopPlacing": "Dejar de colocar",
     "placeAnother": "Seguir colocando",

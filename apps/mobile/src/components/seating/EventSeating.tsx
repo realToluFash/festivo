@@ -77,6 +77,7 @@ import {
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
+import { planReads } from '../../kit/planReads.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
 import type { ShareStep } from '../../kit/tableSharing.ts';
@@ -107,6 +108,7 @@ import { BodyTitle } from '../Title.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
 import { GlyphTile, SeatIcon, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { SeatingMessageBar } from './SeatingMessageBar.tsx';
 import { PrintButton, SeatingPrintSheet } from './SeatingPrintSheet.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
@@ -202,6 +204,7 @@ export function EventSeating({
   const writeVersion = useRef(0);
   const heardPlans = useRef(0);
   const [attempt, setAttempt] = useState(0);
+  const [reads] = useState(planReads);
   const [start] = useState(() => seatingOpening(opens, manages));
   const [{ picked, panel }, setPick] = useState<SeatingPick>({
     picked: start.picked,
@@ -252,13 +255,16 @@ export function EventSeating({
         ...unreached,
         retry: () => {
           setOnlyChecking(false);
+          stepShare({ type: 'check' });
           unreached.retry();
         },
       },
-    [unreached],
+    [unreached, stepShare],
   );
   const pull = usePullToRefresh(refreshing, () => {
     setOnlyChecking(false);
+    // Only a person's own check takes Check status: reads the screen starts by itself follow every answer elsewhere, and would hold it (sc-209795).
+    stepShare({ type: 'check' });
     (stale?.retry ?? freshen)();
   });
   useHandOffline(onOffline, { stale, refreshing: refreshing && !onlyChecking });
@@ -286,52 +292,50 @@ export function EventSeating({
     if (opens != null) onOpened();
   }, [opens, onOpened]);
 
+  useEffect(() => reads.show(), [reads]);
+
   useEffect(() => {
-    let live = true;
+    const read = reads.begin();
     const version = writeVersion.current;
     const heardBefore = heardPlans.current;
-    const isCurrent = () => live && version === writeVersion.current;
+    const isCurrent = () => read.live() && version === writeVersion.current;
 
-    watch(
-      Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
-    ).then(
-      ([seating, numbers]) => {
-        if (!isCurrent()) return;
-        if (heardPlans.current !== heardBefore) {
-          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
-          // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
-          setAttempt((n) => n + 1);
-          return;
-        }
-        keepPlan(event.id, { seating, numbers });
-        setLoad({ kind: 'loaded', seating, numbers });
-        stepShare(sharingRead(seating));
-      },
-      (error: unknown) => {
-        if (!isCurrent()) return;
-        const kept = afterFailedRead(error, event.id);
+    watch(Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]))
+      .then(
+        ([seating, numbers]) => {
+          if (!isCurrent()) return;
+          if (heardPlans.current !== heardBefore) {
+            setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
+            // Not `reload`: this second read finishes the same check, so Refreshing… stays as it was.
+            setAttempt((n) => n + 1);
+            return;
+          }
+          keepPlan(event.id, { seating, numbers });
+          setLoad({ kind: 'loaded', seating, numbers });
+          stepShare(sharingRead(seating));
+        },
+        (error: unknown) => {
+          if (!isCurrent()) return;
+          const kept = afterFailedRead(error, event.id);
 
-        if (kept != null) keep(kept.at);
-        setLoad((was) =>
-          was.kind === 'loaded'
-            ? was
-            : kept != null
-              ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
-              : { kind: 'failed' },
-        );
-        stepShare({ type: 'readFailed' });
-      },
-    );
+          if (kept != null) keep(kept.at);
+          setLoad((was) =>
+            was.kind === 'loaded'
+              ? was
+              : kept != null
+                ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
+                : { kind: 'failed' },
+          );
+          stepShare({ type: 'readFailed' });
+        },
+      )
+      .then(() => {
+        // A pull can join a read that a write or a later read has made old: its check ends unanswered, or Checking status… would never end.
+        if (read.end(isCurrent())) stepShare({ type: 'readFailed' });
+      });
 
-    return () => {
-      live = false;
-    };
-  }, [event.id, attempt, watch, keep, stepShare]);
-
-  // Any read of the plan checks an answer that was lost: a pull, a return to the app, or Check status.
-  useEffect(() => {
-    if (refreshing) stepShare({ type: 'check' });
-  }, [refreshing, stepShare]);
+    return read.replace;
+  }, [event.id, attempt, reads, watch, keep, stepShare]);
 
   // The question goes with the plan it was about, so a new plan never opens it again. One being sent waits for its answer.
   const planGone = load.kind === 'loaded' && load.seating.plan == null;
@@ -1192,9 +1196,9 @@ export function EventSeating({
             list={tabletList}
             bar={
               bar == null ? null : (
-                <View style={[styles.barBox, ...barTone]} testID="seating.bar">
+                <SeatingMessageBar look={[styles.barBox, ...barTone]} testID="seating.bar">
                   {barInside}
-                </View>
+                </SeatingMessageBar>
               )
             }
             summary={
@@ -1260,12 +1264,12 @@ export function EventSeating({
         </Screen>
         <OverTabs>
           {bar != null && (
-            <View
-              style={[
-                styles.bar,
-                ...barTone,
+            <SeatingMessageBar
+              place={[
+                styles.barPlace,
                 { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceSm },
               ]}
+              look={[styles.barBox, ...barTone]}
               onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
               testID="seating.bar"
             >
@@ -1282,7 +1286,7 @@ export function EventSeating({
                   {barRequests}
                 </>
               )}
-            </View>
+            </SeatingMessageBar>
           )}
           {!barInPage && (
             <SeatBar
@@ -1416,20 +1420,7 @@ const styles = StyleSheet.create({
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
   barSpace: { height: BAR_SPACE },
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
-  bar: {
-    position: 'absolute',
-    left: tokens.spaceXl,
-    right: tokens.spaceXl,
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXl,
-    paddingVertical: tokens.spaceSm,
-    borderRadius: tokens.spaceXl,
-    backgroundColor: tokens.colorCard,
-  },
+  barPlace: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl },
   barBox: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',

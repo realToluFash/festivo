@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { foldBrings, namesStandAbove, placeOf } from './grownRows.ts';
+import { foldBrings, menuWidth, namesStandAbove, placeOf } from './grownRows.ts';
 import { viewOf } from './guestListRules.ts';
 import { GUESTS } from './guestListSample.ts';
 
@@ -59,5 +59,18 @@ describe('the table and the rows, one given up for the other (sc-190518)', () =>
     place.leaves(null);
 
     expect(place.opens(view)).toEqual({ startAt: null, startAtEnd: false });
+  });
+});
+
+describe('the menu of filters (sc-190518)', () => {
+  it('keeps its width below the accessibility sizes', () => {
+    expect(menuWidth(1, 375)).toBe(288);
+    expect(menuWidth(1.35, 834)).toBe(288);
+  });
+
+  it('takes twice that on an iPad at the largest text, and a phone from edge to edge', () => {
+    expect(menuWidth(3.571, 1194)).toBe(576);
+    expect(menuWidth(3.571, 834)).toBe(576);
+    expect(menuWidth(3.571, 375)).toBe(351);
   });
 });

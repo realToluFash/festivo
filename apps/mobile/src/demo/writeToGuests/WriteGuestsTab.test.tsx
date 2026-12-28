@@ -89,7 +89,10 @@ vi.mock('../../components/SummaryOverlays.tsx', () => ({
   useAnchorFollowsTurn: () => undefined,
 }));
 vi.mock('../../components/SummaryRows.tsx', () => ({ TextAction: () => null }));
-vi.mock('../../components/Text.tsx', () => ({ Text: Drawn }));
+vi.mock('../../components/Text.tsx', async () => ({
+  Text: Drawn,
+  TitleCap: (await import('react')).createContext(null),
+}));
 vi.mock('../../components/Title.tsx', () => ({ CappedWholeWords: Drawn }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
 vi.mock('../../components/keyboardWatch.ts', () => ({

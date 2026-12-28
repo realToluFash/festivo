@@ -179,7 +179,7 @@ export function TrayHead({
   );
 }
 
-function GroupChip({
+export function GroupChip({
   words,
   on,
   onPress,
@@ -341,7 +341,7 @@ export const PartyRow = memo(function PartyRow({
   );
 });
 
-function Needs({ cues }: { cues: readonly AccessCue[] }) {
+export function Needs({ cues }: { cues: readonly AccessCue[] }) {
   const { t } = useSpeech();
   const mark = useMarkSize(14);
 

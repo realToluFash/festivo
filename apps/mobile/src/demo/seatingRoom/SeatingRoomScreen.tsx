@@ -13,6 +13,8 @@ import { EventsShell } from '../events/Route.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
+import { SeatingPadPage } from './SeatingPadPage.tsx';
+import { padKeyOf, padLooksOnly } from './seatingPadStates.ts';
 import { AddSheet } from './SeatingRoomAdd.tsx';
 import { ShortAsk, SwapAsk } from './SeatingRoomAsk.tsx';
 import { type BarPress, barOf } from './seatingRoomBar.ts';
@@ -20,19 +22,25 @@ import { PassingBar, StayingBar } from './SeatingRoomBar.tsx';
 import { SeatingRoomFrame, useOverTabs } from './SeatingRoomFrame.tsx';
 import { heldChairs } from './seatingRoomItems.ts';
 import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
+import { rowOf } from './seatingRoomRows.ts';
 import { SeatsSheet } from './SeatingRoomSeats.tsx';
 import { SpeechProvider, useSpeech } from './SeatingRoomSpeech.tsx';
 import { StartSheet } from './SeatingRoomStart.tsx';
-import { type StateKey, looksOnly } from './seatingRoomStates.ts';
+import { type StateKey, looksOnly, phoneHas, stateKeyOf } from './seatingRoomStates.ts';
 import { type Language, sizesIn } from './seatingRoomWords.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
-import { rowOf } from './seatingRoomRows.ts';
 
 const TITLE = 28;
 const ONE_LINE = 48;
-const NOT_BUILT = 'The iPad is not part of this demo yet. Open it on a phone.';
+const ONLY_IPAD = 'Only an iPad has this one. Open it there.';
 
-export function SeatingRoomScreen({ state, language }: { state: StateKey; language: Language }) {
+export function SeatingRoomScreen({
+  state,
+  language,
+}: {
+  state: string | undefined;
+  language: Language;
+}) {
   const { fontScale } = useWindowDimensions();
   const page = (
     <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
@@ -42,7 +50,7 @@ export function SeatingRoomScreen({ state, language }: { state: StateKey; langua
 
   return (
     <SpeechProvider language={language}>
-      {looksOnly(state) ? (
+      {looksOnly(stateKeyOf(state)) || padLooksOnly(state) ? (
         <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
       ) : (
         <EventsShell>{page}</EventsShell>
@@ -51,13 +59,14 @@ export function SeatingRoomScreen({ state, language }: { state: StateKey; langua
   );
 }
 
-function Page({ state }: { state: StateKey }) {
-  if (useShell().layout === 'phone') return <PhonePage state={state} />;
+function Page({ state }: { state: string | undefined }) {
+  if (useShell().layout !== 'phone') return <SeatingPadPage state={state} />;
+  if (padKeyOf(state) == null || phoneHas(state)) return <PhonePage state={stateKeyOf(state)} />;
 
   return (
-    <View style={styles.notBuilt}>
-      <Words size={17} accessible testID="demo.seatingRoom.notBuilt">
-        {NOT_BUILT}
+    <View style={styles.onlyIPad}>
+      <Words size={17} accessible testID="demo.seatingRoom.onlyIPad">
+        {ONLY_IPAD}
       </Words>
     </View>
   );
@@ -195,7 +204,7 @@ function useReturn(
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  notBuilt: {
+  onlyIPad: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',

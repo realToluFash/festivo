@@ -66,7 +66,7 @@ export function FittedWords({
   children,
 }: {
   size: number;
-  weight?: 'semibold' | 'bold';
+  weight?: 'regular' | 'semibold' | 'bold';
   tracking?: number;
   ink?: string;
   children: string;

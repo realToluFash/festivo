@@ -35,7 +35,7 @@ export function heldChairs(plan: SeatingPlan): Map<string, number> {
   return held;
 }
 
-function trayItems(plan: SeatingPlan, { filter }: Floor, tray: Tray): Item[] {
+export function trayItems(plan: SeatingPlan, { filter }: Floor, tray: Tray): Item[] {
   const found = findGuests(plan, filter.search, filter.unsure);
   const parties = (list: readonly WaitingParty[]): Item[] =>
     list.map((party, index) => ({

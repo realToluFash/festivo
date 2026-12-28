@@ -1,0 +1,43 @@
+import { useEffect, useMemo, useReducer, useState } from 'react';
+
+import { type Pad, type Step, busy, padActed } from './seatingPad.ts';
+import { padAnswered } from './seatingPadAnswers.ts';
+import { padStartOf } from './seatingPadStates.ts';
+import type { Names } from './seatingRoomLayout.ts';
+import { type Speech, namesIn } from './seatingRoomWords.ts';
+import { ANSWERS_MS, LOADS_MS } from './useSeatingDesk.ts';
+
+function stepped(pad: Pad, step: Step | { answer: Names }): Pad {
+  return 'answer' in step ? padAnswered(pad, step.answer) : padActed(pad, step);
+}
+
+/** One live plan for the whole visit, whichever way up the iPad is held. */
+export function useSeatingPad(state: string | undefined, speech: Speech) {
+  const [start] = useState(() => padStartOf(state, speech.language));
+  const [pad, step] = useReducer(stepped, start.pad);
+  const names = useMemo(() => namesIn(speech), [speech]);
+  const waits = busy(pad);
+  const loads = pad.floor.reading === 'loading' && state !== 'loading';
+  const { returnsAfterMs } = start.start;
+
+  useEffect(() => {
+    if (!waits) return undefined;
+    const wait = setTimeout(() => step({ answer: names }), ANSWERS_MS);
+
+    return () => clearTimeout(wait);
+  }, [waits, names]);
+  useEffect(() => {
+    if (!loads) return undefined;
+    const wait = setTimeout(() => step({ act: 'loaded' }), LOADS_MS);
+
+    return () => clearTimeout(wait);
+  }, [loads]);
+  useEffect(() => {
+    if (returnsAfterMs == null) return undefined;
+    const wait = setTimeout(() => step({ act: 'online', online: true }), returnsAfterMs);
+
+    return () => clearTimeout(wait);
+  }, [returnsAfterMs]);
+
+  return { start, pad, act: step as (step: Step) => void };
+}

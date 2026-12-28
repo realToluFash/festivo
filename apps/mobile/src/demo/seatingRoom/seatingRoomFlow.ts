@@ -8,7 +8,7 @@ import type {
 } from '@soirely/api-client';
 import { type TrayFilter, guestOf } from '@soirely/domain';
 
-import { type ListTab, openingTab } from '../../kit/seatingList.ts';
+import { type ListRow, type ListTab, openingTab } from '../../kit/seatingList.ts';
 import { toggledUnusable } from '../../kit/seatingActs.ts';
 import {
   type Answer,
@@ -67,7 +67,10 @@ export type Said =
   | { kind: 'guestGone'; guest: SeatingGuest }
   | { kind: 'undone' }
   | { kind: 'undoRefused' }
-  | { kind: 'notSaved' };
+  | { kind: 'notSaved' }
+  | { kind: 'cleared'; moves: readonly SeatingMove[] }
+  | { kind: 'deleted'; place: ListRow; guests: number }
+  | { kind: 'outside'; placeId: string };
 
 export type Side = 'width' | 'length';
 

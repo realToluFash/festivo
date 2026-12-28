@@ -118,7 +118,10 @@ function FootFade() {
   return <View style={styles.footFade} pointerEvents="none" />;
 }
 
-function resultWords(t: ReturnType<typeof useSpeech>['t'], items: readonly Item[]): string | null {
+export function resultWords(
+  t: ReturnType<typeof useSpeech>['t'],
+  items: readonly Item[],
+): string | null {
   const said = items.flatMap((item) =>
     item.kind === 'result'
       ? [story(t, item.side === 'seated' ? 'seatedGroup' : 'notSeatedGroup', { count: item.count })]

@@ -1,6 +1,7 @@
 import type { SeatingPlan } from '@soirely/api-client';
 
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
+import { chairPlaces } from '../../kit/seatingRoom.ts';
 
 const WORKED_OUT = new WeakMap<SeatingPlan, readonly ListRow[]>();
 
@@ -16,4 +17,9 @@ export function rowsOf(plan: SeatingPlan): readonly ListRow[] {
 
 export function rowOf(plan: SeatingPlan, id: string): ListRow | null {
   return rowsOf(plan).find((row) => row.id === id) ?? null;
+}
+
+/** What a place is said to seat counts its unusable chairs too, which are then named after it. */
+export function chairsOf({ item }: ListRow): number {
+  return chairPlaces(item).length;
 }
