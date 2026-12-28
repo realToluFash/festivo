@@ -46,6 +46,10 @@ type Opener = RefObject<ScreenReaderTarget | null>;
 /** A question is brought into sight on its own, with no summary over it. */
 const NOTHING: Refusal['keep'] = { current: null };
 
+function refusedAt(shown: RefObject<ViewInstance | null>, first: Opener): Refusal {
+  return { shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) };
+}
+
 function focusSoon(ref: Opener) {
   setTimeout(() => moveScreenReaderFocus(ref.current), SETTLED_MS);
 }
@@ -94,8 +98,7 @@ export function RecordSheet({
   const save = () => {
     setTried(true);
     if (answer == null || how == null) {
-      const [shown, first] = answer == null ? [answers, firstAnswer] : [hows, firstHow];
-      setRefusal({ shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) });
+      setRefusal(answer == null ? refusedAt(answers, firstAnswer) : refusedAt(hows, firstHow));
     } else if (household && nobodyTicked(answer, coming)) setNobody(true);
     else if (repliedThemselves(guest)) {
       setAsking(true);
@@ -179,6 +182,7 @@ export function RecordSheet({
       </Text>
       <View ref={answers} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />
+        {noAnswer && <AlertLine text={t('guestList.chooseReply')} />}
         {GUEST_ANSWERS.map((one, at) => (
           <Pressable
             key={one}
@@ -214,7 +218,6 @@ export function RecordSheet({
             <RadioMark on={answer === one} />
           </Pressable>
         ))}
-        {noAnswer && <AlertLine text={t('guestList.chooseReply')} />}
       </View>
       <HowChips
         legend={t('guestList.howTold')}
@@ -300,6 +303,8 @@ export function AgreeSheet({
   const { t } = useSpeech();
   const [how, setHow] = useState<WhatsAppConsentHow | null>(null);
   const [tried, setTried] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const hows = useRef<ViewInstance>(null);
   const first = useRef<ViewInstance>(null);
 
   return (
@@ -311,7 +316,7 @@ export function AgreeSheet({
         on: !sending,
         onPress: () => {
           setTried(true);
-          if (how == null) focusSoon(first);
+          if (how == null) setRefusal(refusedAt(hows, first));
           else onSave(how);
         },
         testID: 'demo.guestPage.agree.save',
@@ -323,6 +328,7 @@ export function AgreeSheet({
       gap={18}
       testID="demo.guestPage.agree"
     >
+      <BringRefused refusal={refusal} />
       {refused && <AlertLine text={t('guestList.notSaved')} />}
       <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
         {t('guestList.whatsAppFor', {
@@ -337,6 +343,7 @@ export function AgreeSheet({
         )}
         value={how}
         wrong={tried && how == null ? t('guestList.whatsAppChooseHow') : null}
+        whole={hows}
         first={first}
         onChoose={setHow}
         testID="demo.guestPage.agree.how"
@@ -359,7 +366,7 @@ function HowChips<How extends string>({
   choices: readonly (readonly [How, string])[];
   value: How | null;
   wrong: string | null;
-  whole?: Ref<ViewInstance>;
+  whole: Ref<ViewInstance>;
   first: Ref<ViewInstance>;
   onChoose: (how: How) => void;
   testID: string;
@@ -367,6 +374,7 @@ function HowChips<How extends string>({
   return (
     <View ref={whole} style={styles.tight} accessibilityRole="radiogroup">
       <Legend text={legend} />
+      {wrong != null && <AlertLine text={wrong} />}
       <View style={styles.chips}>
         {choices.map(([one, word], at) => {
           const on = value === one;
@@ -402,7 +410,6 @@ function HowChips<How extends string>({
           );
         })}
       </View>
-      {wrong != null && <AlertLine text={wrong} />}
     </View>
   );
 }
