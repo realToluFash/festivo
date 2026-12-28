@@ -421,7 +421,7 @@ export function SearchField({
       style={[
         styles.search,
         focused && styles.searchFocused,
-        fits != null && { flexBasis: fits, minHeight: 17 * scale * 1.3 + 12 },
+        fits != null && { minWidth: fits, minHeight: 17 * scale * 1.3 + 12 },
       ]}
       accessibilityRole="search"
       testID="demo.guestList.search"

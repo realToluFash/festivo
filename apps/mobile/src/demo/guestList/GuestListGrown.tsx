@@ -57,8 +57,8 @@ const AVATAR = 36;
 const ROW_SIDE = 16;
 const INDENT = AVATAR + 12;
 const FIND = 17;
-/** What the search has around its words: its glass, its gap and its sides. */
-const FIND_ROOM = 58;
+/** What the search has around its words: its glass, its cross, their gaps and its sides. */
+const FIND_ROOM = 92;
 const TALL = { row: 76, value: 24, opened: 53, held: 22 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
@@ -436,7 +436,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           value={view.typed}
           onChange={props.onTyped}
           field={field}
-          fits={wide.find + FIND_ROOM}
+          fits={Math.min(wide.find + FIND_ROOM, wide.page - 2 * SIDE)}
         />
         <View
           style={styles.shares}
