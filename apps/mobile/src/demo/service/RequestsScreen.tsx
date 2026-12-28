@@ -102,7 +102,9 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   function press(r: GuestRequest, a: Action): void {
     if (a === 'take') {
       const next = take(d, r.id);
-      apply(next, { id: r.id, to: next.notice[r.id] == null ? 'done' : 'notice' });
+      const closed = next.list.find((q) => q.id === r.id)?.closed != null;
+      const to = next.notice[r.id] == null ? 'done' : 'notice';
+      apply(next, closed ? { id: 'heading' } : { id: r.id, to });
     } else if (a === 'done') {
       const next = done(d, r.id);
       apply(next, next.list.find((q) => q.id === r.id)?.closed ? { id: 'heading' } : null);
@@ -601,7 +603,7 @@ function AlertsView({ d, onGo }: { d: Demo; onGo: () => void }) {
 }
 
 const PENDING: readonly { word: string; pending: Refusal | null }[] = [
-  { word: 'Done goes through', pending: null },
+  { word: 'I’ll do it and Done go through', pending: null },
   { word: 'Someone closed it first', pending: 'closedFirst' },
   { word: 'Closed first, the closer’s name erased', pending: 'closedFirstUnnamed' },
   { word: 'The order went Dishing', pending: 'stage' },

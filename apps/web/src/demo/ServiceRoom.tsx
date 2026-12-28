@@ -100,7 +100,7 @@ const ALERT_GLYPH: Record<AlertKind, readonly string[]> = {
 type Pending = Room['pending'];
 
 const PENDING_WORDS: readonly { p: Pending; word: string }[] = [
-  { p: null, word: 'Done goes through' },
+  { p: null, word: 'I’ll do it and Done go through' },
   { p: 'closedFirst', word: 'Someone closed it first' },
   { p: 'closedFirstUnnamed', word: 'Closed first, the closer’s name erased' },
   { p: 'plate_stage_invalid', word: 'The plate went Dishing (plate_stage_invalid)' },
@@ -819,9 +819,8 @@ function RequestCard({
   const notice = r.notice[q.id];
   const declining = r.declining === q.id;
   const press = (a: Action) => {
-    if (a === 'take') act(take(r, q.id));
-    else if (a === 'done') {
-      const next = done(r, q.id);
+    if (a === 'take' || a === 'done') {
+      const next = a === 'take' ? take(r, q.id) : done(r, q.id);
       act(next, next.notice[q.id] != null ? `#sr-notice-${q.id}` : '');
     } else act(openDecline(r, q.id), `#sr-reason-${q.id}`);
   };

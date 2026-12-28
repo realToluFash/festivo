@@ -161,6 +161,19 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(document.activeElement?.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('focuses the notice of an I’ll do it refused by a close, under Closed at this table (sc-215491)', async () => {
+    await open('reqNobody');
+    fireEvent.click(button('Someone closed it first') as HTMLElement);
+    fireEvent.click(within(panel()).getByRole('button', { name: 'I’ll do it' }));
+    const line = 'Not taken. Grace Udo closed this request at 20:23.';
+    expect(document.activeElement?.textContent).toBe(line);
+    const part = within(panel())
+      .getByRole('heading', { name: 'Closed at this table' })
+      .closest('section') as HTMLElement;
+    expect(within(part).getByText(line)).toBeTruthy();
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
   it('moves a request closed first to Closed, with the notice focused', async () => {
     await open('reqOther');
     fireEvent.click(button('Someone closed it first') as HTMLElement);

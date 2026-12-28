@@ -177,6 +177,14 @@ describe('requests in the panel (sc-4026)', () => {
     expect(r.notice.blind).toBe('Not closed. Grace Okon closed this request at 20:23.');
   });
 
+  it('refuses I’ll do it on a request closed first, keeping that close and taking nothing (sc-215491)', () => {
+    const r = roomSeed('takeClosed');
+    const chair = tableOf(r, 9)?.requests.find((q) => q.id === 'chair');
+    expect(chair?.closed).toEqual({ outcome: 'Done', by: 'Grace Okon', at: '20:23' });
+    expect(chair?.owner).toBeNull();
+    expect(r.notice.chair).toBe('Not taken. Grace Okon closed this request at 20:23.');
+  });
+
   it('sends nothing on a blank decline', () => {
     const r = decline(openDecline(roomSeed('reqNobody'), 'chair'));
     expect(r.reasonWrong).toBe(true);

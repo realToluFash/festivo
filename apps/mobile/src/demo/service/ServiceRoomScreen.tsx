@@ -120,7 +120,7 @@ const WARN = [
 ];
 
 const PENDING: readonly { p: Room['pending']; word: string }[] = [
-  { p: null, word: 'Done goes through' },
+  { p: null, word: 'I’ll do it and Done go through' },
   { p: 'closedFirst', word: 'Someone closed it first' },
   { p: 'plate_stage_invalid', word: 'The plate went Dishing' },
   { p: 'dish_not_for_guest', word: 'A flag rules the dish out' },
@@ -904,9 +904,8 @@ function Panel({
   const offline = r.strip === 'offline';
 
   function press(q: Request, a: Action): void {
-    if (a === 'take') apply(take(r, q.id));
-    else if (a === 'done') {
-      const next = done(r, q.id);
+    if (a === 'take' || a === 'done') {
+      const next = a === 'take' ? take(r, q.id) : done(r, q.id);
       apply(next, next.notice[q.id] != null ? `notice.${q.id}` : null);
     } else apply(openDecline(r, q.id), `reason.${q.id}`);
   }
