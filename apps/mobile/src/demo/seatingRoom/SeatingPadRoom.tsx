@@ -149,6 +149,8 @@ export function SeatingPadRoom({
     [plan, rows, offers, lit, view.s],
   );
 
+  const said = useMemo(() => rows.map((row) => placeSaid(t, plan, row)), [t, plan, rows]);
+
   const pullTo = (x: number, y: number) => {
     const pull = pulled.current;
     if (pull == null) return;
@@ -316,7 +318,6 @@ export function SeatingPadRoom({
                 const place = places[index];
                 if (place == null) return null;
                 const { width, height } = itemTarget(row.item, view);
-                const said = placeSaid(t, plan, row);
 
                 return (
                   <TapBox
@@ -337,7 +338,7 @@ export function SeatingPadRoom({
                       style={StyleSheet.absoluteFill}
                       accessibilityRole="button"
                       accessibilityLabel={
-                        picked == null ? said : `${t('seating.seatHere')}, ${said}`
+                        picked == null ? said[index] : `${t('seating.seatHere')}, ${said[index]}`
                       }
                       accessibilityState={{ selected: chosen === row.id }}
                       testID={`demo.seatingPad.place.${row.id}`}

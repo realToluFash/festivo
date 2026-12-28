@@ -312,7 +312,7 @@ export function SeatingPadGuests({
         {...(pages && { snapToInterval: page })}
         keyExtractor={(item) => `${item.kind}.${item.key}`}
         renderItem={render}
-        initialNumToRender={ROWS_FIRST}
+        initialNumToRender={paged ? BLOCKS_FIRST : ROWS_FIRST}
         windowSize={9}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -327,6 +327,7 @@ export function SeatingPadGuests({
 const FOOT = 12;
 const RULE = 1;
 const ROWS_FIRST = 14;
+const BLOCKS_FIRST = 2;
 const SEARCH_BESIDE = 260;
 const SEARCH_ALONE = 320;
 
