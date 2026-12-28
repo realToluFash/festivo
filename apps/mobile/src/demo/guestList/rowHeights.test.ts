@@ -49,6 +49,16 @@ describe('the heights the guest list is laid out by', () => {
     expect(heights.layout(ROWS, 4).length).toBe(55);
   });
 
+  it('says which row a line falls on, and none while the line is on the header', () => {
+    const heights = rowHeightsOf(8);
+    heights.headed(192);
+    heights.measured(ROWS[1]!, 55, 390, 1);
+    const at = (line: number) => heights.at(ROWS, line);
+
+    expect([0, 198, 199, 200, 258].map(at)).toEqual([null, null, 0, 0, 0]);
+    expect([260, 314, 315, 9000].map(at)).toEqual([1, 2, 2, 4]);
+  });
+
   it('forgets what it measured when the list changes its width', () => {
     const heights = rowHeightsOf(0);
     heights.measured(ROWS[1]!, 55, 390, 1);

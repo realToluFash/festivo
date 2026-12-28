@@ -1,5 +1,3 @@
-import { formattingLocale } from '@soirely/domain';
-import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
@@ -9,12 +7,9 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EditScreen } from '../events/EventEdits.tsx';
 import type { EditPart } from '../events/EventsModel.ts';
-import type { SampleEvent } from '../events/EventsSample.ts';
 import { reachOf } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
-import { replyBySaved } from '../events/ReplyBy.ts';
 import { EventsShell } from '../events/Route.tsx';
 import {
   ComingUpCard,
@@ -31,6 +26,7 @@ import {
 } from './StageCards.tsx';
 import { StageCover } from './StageCover.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
+import { useEventForms } from './StageForms.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
@@ -41,7 +37,6 @@ import {
   type StageState,
   WORDS,
   doorHref,
-  hrefOf,
   largerTextGrowth,
 } from './overviewStagesRules.ts';
 import {
@@ -56,6 +51,8 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
+import { useToMessages } from './useEventWays.ts';
+import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
 import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
@@ -99,7 +96,6 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const formOpener = useRef<ViewInstance | null>(null);
   const askOpener = useRef<ViewInstance | null>(null);
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const [barHeight, setBarHeight] = useState<number | null>(null);
@@ -113,11 +109,11 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     start: fresh ? (COVERING[state] ?? null) : null,
     onBarGone: () => setBarHeight(null),
   });
-  const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
+  const { openForm, forms } = useEventForms(told, setTold);
+  const toMessages = useToMessages(told);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
-  const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const reach = reachOf(null, told.event);
   const live = useMakeLive(fresh ? (ASKED[state] ?? null) : null, reach, (host) => {
     setTold((draft) =>
@@ -129,33 +125,16 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const phone = layout === 'phone';
   const loaded = told.load === 'loaded';
 
-  const openForm = (part: EditPart) =>
-    setForm((last) => ({ part, round: (last?.round ?? 0) + 1, open: true }));
-  const closeForm = () => setForm((last) => (last == null ? null : { ...last, open: false }));
   const open: Open = (to, from = null) => {
     const part = FORMS.find((one) => one === to);
-    if (part != null) {
-      formOpener.current = from;
-      openForm(part);
-    } else if (to === 'makeLive') {
+    if (part != null) openForm(part, from);
+    else if (to === 'makeLive') {
       askOpener.current = from;
       live.open(told.event.hosts.length === 0);
     } else {
       const view = whosHereView(to, phone, told);
-      router.push(
-        (view == null ? hrefOf(to, told.serviceDemo, id) : whosHereHref(id, view)) as Href,
-      );
+      router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
     }
-  };
-  const saved = (next: SampleEvent, moved?: string) => {
-    setTold((last) => ({ ...last, event: next, replyBy: moved ?? last.replyBy }));
-    closeForm();
-    tell(moved == null ? WORDS.saved : replyBySaved(moved, next.timeZone, locale, now));
-  };
-  const savedReplyBy = (date: string | null) => {
-    setTold((last) => ({ ...last, replyBy: date }));
-    closeForm();
-    tell(replyBySaved(date, told.event.timeZone, locale, now));
   };
   const onRetry = () => {
     setTold(retried);
@@ -178,6 +157,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         covered={loaded}
         onRetry={onRetry}
         open={open}
+        onMessages={toMessages}
         barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
         fromTop={fromTop}
         bar={
@@ -211,22 +191,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
           />
         )}
       </StageFrame>
-      {form != null && (
-        <EditScreen
-          key={`${form.part}:${form.round}`}
-          part={form.part}
-          open={form.open}
-          event={told.event}
-          start={null}
-          locale={locale}
-          opener={formOpener}
-          onClose={closeForm}
-          onSaved={saved}
-          replyBy={told.replyBy}
-          now={now}
-          onReplyBy={savedReplyBy}
-        />
-      )}
+      {forms}
       <MakeLiveAsk
         live={live.s}
         reach={reach}
@@ -242,10 +207,10 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         onSend={live.send}
         onChangeDates={() => {
           // The question gives way to the form, so only the form hands focus back, to what opened the question.
-          formOpener.current = askOpener.current;
+          const from = askOpener.current;
           askOpener.current = null;
           live.keep();
-          openForm('dates');
+          openForm('dates', from);
         }}
       />
       {covering.panel}

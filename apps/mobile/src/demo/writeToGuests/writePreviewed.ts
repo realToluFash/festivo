@@ -2,7 +2,7 @@ import { type MessageToken, hostsLine, messageSegments } from '@soirely/domain';
 
 import { laterDate } from './writeLines.ts';
 import type { Person } from './writeRules.ts';
-import { EVENT } from './writeSample.ts';
+import { EVENT, type EventFacts } from './writeSample.ts';
 import { speechIn } from './writeWords.ts';
 
 export interface Run {
@@ -15,13 +15,17 @@ export function greetingOf(person: Person): string {
 }
 
 /** The message as one guest reads it: a paragraph a line, every token filled in their language. */
-export function paragraphsFor(person: Person, wire: string): readonly (readonly Run[])[] {
-  const theirs = speechIn(person.language);
+export function paragraphsFor(
+  person: Person,
+  wire: string,
+  event: EventFacts = EVENT,
+): readonly (readonly Run[])[] {
+  const theirs = speechIn(person.language, event);
   const filled: Readonly<Record<MessageToken, string>> = {
     greeting: greetingOf(person),
-    event: EVENT.name,
-    date: `${laterDate(theirs, EVENT.startsAt)} – ${laterDate(theirs, EVENT.endsAt)}`,
-    hosts: hostsLine(EVENT.hosts, theirs.locale),
+    event: event.name,
+    date: `${laterDate(theirs, event.startsAt)} – ${laterDate(theirs, event.endsAt)}`,
+    hosts: hostsLine(event.hosts, theirs.locale),
   };
   const paragraphs: Run[][] = [[]];
   for (const segment of messageSegments(wire)) {

@@ -16,14 +16,19 @@ function cityOf(timeZone: string): string {
   return zoneCityOf(timeZone) ?? timeZone;
 }
 
-export function noReplyOf(eventId: string): { guests: number; companions: number } {
+export interface NoReply {
+  guests: number;
+  companions: number;
+}
+
+export function noReplyOf(eventId: string): NoReply {
   return eventId === WEDDING
     ? { guests: COUNTS.noreply, companions: COUNTS.heldBehindNoReply }
     : { guests: 0, companions: 0 };
 }
 
 /** The Ask counts with Guests' card's own sentence (l10n, #33419), never a copy of it. */
-export function replyByAskCount(noReply: { guests: number; companions: number }): string {
+export function replyByAskCount(noReply: NoReply): string {
   const { guests, companions } = noReply;
 
   return guestsSay.havent(guests + companions, guests, companions);
@@ -47,11 +52,9 @@ export function datesAsk(
   moved: string | null,
   now: Date,
   timeZone: string,
-  eventId: string,
+  noReply: NoReply,
 ): ReplyByAsk | null {
-  return moved == null
-    ? null
-    : replyByAsk(replyBy, moved, todayIn(now, timeZone), noReplyOf(eventId));
+  return moved == null ? null : replyByAsk(replyBy, moved, todayIn(now, timeZone), noReply);
 }
 
 /** After Dates saves: Tell guests is the answer when it opens, with the moved Reply by in it; else the toast (ux, 8 Nov). */
@@ -98,7 +101,7 @@ export function replyByAsk(
   saved: string | null,
   next: string | null,
   today: string,
-  noReply: { guests: number; companions: number },
+  noReply: NoReply,
 ): ReplyByAsk | null {
   if (next == null || noReply.guests + noReply.companions === 0) return null;
   if (next < today) return 'now';

@@ -18,6 +18,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -27,6 +28,7 @@ import {
   useAnchorFollowsTurn,
 } from '../../components/SummaryOverlays.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Chevron, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -73,6 +75,7 @@ import {
   type Totals,
   type View as Shown,
   companionName,
+  companionStandings,
   foldOpen,
   rowSaysReply,
   standingOf,
@@ -88,6 +91,7 @@ import {
   pillWords,
   shownWords,
 } from './guestListWords.ts';
+import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
@@ -136,6 +140,8 @@ export interface ListProps {
   onReminder: (opener: RefObject<ViewInstance | null>) => void;
   onMakeLive: (opener: RefObject<ViewInstance | null>) => void;
   onElse: (what: string) => void;
+  /** Told who stands at the list's top as it scrolls, or null while its own head is there. */
+  onPlace: (guest: string | null) => void;
 }
 
 export function Filter({
@@ -308,22 +314,29 @@ export function useStartsAt(
 export function SectionHeading({
   state,
   count,
-  pinned,
+  pinnedIn = null,
 }: {
   state: GuestState;
   count: number;
-  pinned: boolean;
+  /** The width of the bar it is pinned in. */
+  pinnedIn?: number | null;
 }) {
   return (
     <View style={styles.headingWords}>
-      <ReplyMark standing={state} size={pinned ? 20 : 22} />
+      <ReplyMark standing={state} size={pinnedIn == null ? 22 : 20} />
       <View style={styles.headingCount}>
-        <Words size={pinned ? 18 : 20} line={1.25} weight="bold" tracking={-0.01}>
-          {STANDING[state]}
-        </Words>
-        <Words size={pinned ? 16 : 17} line={1.25} ink={SECONDARY} figures>
-          {` · ${figure(count)}`}
-        </Words>
+        {pinnedIn == null ? (
+          <>
+            <FittedWords size={20} weight="bold" tracking={-0.01}>
+              {STANDING[state]}
+            </FittedWords>
+            <Words size={17} line={1.25} ink={SECONDARY} figures>
+              {` · ${figure(count)}`}
+            </Words>
+          </>
+        ) : (
+          <PinnedWords word={STANDING[state]} count={figure(count)} bar={pinnedIn} />
+        )}
       </View>
     </View>
   );
@@ -343,7 +356,7 @@ function Alone({
   onOpen: ListProps['onOpen'];
 }) {
   const name = companionName(guest, companion);
-  const standing = standingOf(guest);
+  const standing = standingOf(guest, companion);
 
   return (
     <Pressable
@@ -356,7 +369,7 @@ function Alone({
     >
       <Avatar name={name} />
       <View style={styles.aloneWords}>
-        <Words size={17}>{name}</Words>
+        <NameWords size={17}>{name}</NameWords>
         <View style={styles.chips}>
           <StatusWord standing={standing} />
           {readsNeeds &&
@@ -441,11 +454,10 @@ export function GuestRow({
               <Avatar name={guest.name} />
             </View>
             <View style={styles.rowWords} pointerEvents="box-none">
-              <View
-                {...OVER_PRESS}
-                style={folds && !filled ? { paddingRight: foldWidth + 8 } : undefined}
-              >
-                <Words size={17}>{guest.name}</Words>
+              <View {...OVER_PRESS}>
+                <NameWords size={17} beside={folds && !filled ? foldWidth + 8 : 0}>
+                  {guest.name}
+                </NameWords>
               </View>
               {rich && (
                 <View {...OVER_PRESS} style={styles.chips}>
@@ -554,21 +566,21 @@ const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone:
 
 function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
   const { guest } = row;
-  const { length } = guest.companions;
+  const standings = companionStandings(row);
   if (!row.own)
     return {
-      shape: `alone ${row.companions.length} ${standingOf(guest)}`,
-      guess: row.companions.length * TALL.alone,
+      shape: `alone ${standings.join(' ')}`,
+      guess: standings.length * TALL.alone,
     };
   const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
   const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
 
   return {
-    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${length} ${standingOf(guest)}` : ''}`,
+    shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${standings.join(' ')}` : ''}`,
     guess:
       (chips ? TALL.chips : TALL.plain) +
       (fold ? TALL.fold : 0) +
-      (open ? length * TALL.opened : 0),
+      (open ? standings.length * TALL.opened : 0),
   };
 }
 
@@ -658,7 +670,7 @@ function PinnedLine({
         testID="demo.guestList.pinned.heading"
       >
         {heading != null ? (
-          <SectionHeading state={heading.state} count={heading.count} pinned />
+          <SectionHeading state={heading.state} count={heading.count} pinnedIn={room.bar} />
         ) : (
           <Words size={16} line={1.25} weight="semibold" figures>
             {shownWords(view.shown, totals.guests)}
@@ -717,6 +729,7 @@ export function PhoneList({
   const [asked, setAsked] = useState(0);
   const says = beside || rowSaysReply(view);
   const scale = useTextScale();
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
   const inHandGuest = inHand?.guest ?? null;
   const items = useMemo(
     () =>
@@ -872,7 +885,7 @@ export function PhoneList({
           />
         )}
       </View>
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, large && styles.filterWraps]}>
         <Filter
           words={pillWords(view.choice, counts)}
           choice={view.choice}
@@ -885,7 +898,12 @@ export function PhoneList({
           testID="demo.guestList.filter"
         />
         {view.narrowed && (
-          <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
+          <CountLine
+            shown={view.shown}
+            guests={totals.guests}
+            wraps={large}
+            onClear={props.onClear}
+          />
         )}
       </View>
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
@@ -955,7 +973,6 @@ export function PhoneList({
                   <SectionHeading
                     state={sections?.[item.section]?.state ?? 'coming'}
                     count={sections?.[item.section]?.count ?? 0}
-                    pinned={false}
                   />
                 </View>
               ) : (
@@ -990,6 +1007,11 @@ export function PhoneList({
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();
+            if (!beside) {
+              const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
+              const stands = at == null ? [] : items.slice(at, at + 2);
+              props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
+            }
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
             settle();
           }}
@@ -1050,6 +1072,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     marginTop: tokens.spaceSm,
   },
+  filterWraps: { flexWrap: 'wrap', justifyContent: 'flex-start' },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -1129,7 +1152,12 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXs,
   },
   pinnedHeading: { flexShrink: 0 },
-  pinnedHeadingStacked: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  pinnedHeadingStacked: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    minHeight: 32,
+    justifyContent: 'center',
+  },
   pinnedControls: {
     flexDirection: 'row',
     alignItems: 'center',

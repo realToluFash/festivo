@@ -3,7 +3,8 @@ import { compareGuestNames } from '@soirely/domain';
 import {
   type Companion,
   type Guest,
-  type Reply,
+  type GuestState,
+  STATES,
   asDraft,
   byName,
   withAllInvited,
@@ -18,12 +19,8 @@ export const GROUPS = {
 
 const { bride: BS, groom: GS, work: WK, school: OS } = GROUPS;
 
-export const EVENT = { id: 'wedding', name: 'Adaeze & Tunde’s wedding' } as const;
-
-interface Named {
+export interface Named {
   name: string;
-  reply?: Reply;
-  invited?: boolean;
   group?: string;
   allergies?: readonly string[];
   needs?: readonly string[];
@@ -148,6 +145,15 @@ const NOT_YET: readonly Named[] = [
   { name: 'Zainab Yusuf', group: BS },
 ];
 
+/** The boards' guests, by the reply they are drawn with. */
+export const DRAWN: Readonly<Record<GuestState, readonly Named[]>> = {
+  coming: COMING,
+  maybe: MAYBE,
+  noReply: NO_REPLY,
+  notComing: NOT_COMING,
+  notYetInvited: NOT_YET,
+};
+
 const EARLY = [
   'Ekow',
   'Elena',
@@ -242,7 +248,11 @@ const SURNAMES = [
 const WITH_THEM = ['Ada', 'Bola', 'Chris', 'Dami', 'Eli', 'Fola', 'Kofi', 'Lina', 'Mina', 'Nia'];
 const ALLERGENS = ['Peanuts', 'Shellfish', 'Milk', 'Tree nuts', 'Eggs', 'Sesame', 'Fish', 'Soy'];
 const NEEDS = ['Vegetarian', 'Halal', 'Vegan', 'Step-free access', 'Gluten-free', 'Kosher'];
-const FILLER_GROUPS = [BS, GS, WK, null, OS, BS, GS, null, WK];
+export const FILLER_GROUPS = [BS, GS, WK, null, OS, BS, GS, null, WK];
+
+const fullNames = (firsts: readonly string[]) =>
+  firsts.flatMap((first) => SURNAMES.map((last) => `${first} ${last}`));
+export const NAMES: readonly string[] = fullNames([...EARLY, ...LATE]);
 
 /** How many guests of each reply the event has, the named ones included. */
 export const ASKED = {
@@ -268,6 +278,13 @@ function spread(names: readonly string[], count: number): string[] {
   );
 }
 
+export function needsAt(nth: number): Pick<Guest, 'allergies' | 'needs'> {
+  return {
+    allergies: nth % 19 === 4 ? [ALLERGENS[nth % ALLERGENS.length] ?? ''] : [],
+    needs: nth % 13 === 6 ? [NEEDS[nth % NEEDS.length] ?? ''] : [],
+  };
+}
+
 function companionsOf(guest: Named, id: string): Companion[] {
   return (guest.companions ?? []).map((one, at) => ({
     id: `${id}.${at + 1}`,
@@ -276,34 +293,29 @@ function companionsOf(guest: Named, id: string): Companion[] {
   }));
 }
 
+export function asGuest(one: Named, id: string, state: GuestState): Guest {
+  return {
+    id,
+    name: one.name,
+    reply: state === 'notYetInvited' ? 'noReply' : state,
+    invited: state !== 'notYetInvited',
+    group: one.group ?? null,
+    allergies: one.allergies ?? [],
+    needs: one.needs ?? [],
+    companions: companionsOf(one, id),
+    changed: one.changed ?? false,
+  };
+}
+
 function build(): Guest[] {
   const guests: Guest[] = [];
-  const add = (one: Named, reply: Reply, invited: boolean) => {
-    const id = `g${guests.length + 1}`;
-    guests.push({
-      id,
-      name: one.name,
-      reply,
-      invited,
-      group: one.group ?? null,
-      allergies: one.allergies ?? [],
-      needs: one.needs ?? [],
-      companions: companionsOf(one, id),
-      changed: one.changed ?? false,
-    });
-  };
-  const named: readonly (readonly [readonly Named[], Reply, boolean])[] = [
-    [COMING, 'coming', true],
-    [MAYBE, 'maybe', true],
-    [NO_REPLY, 'noReply', true],
-    [NOT_COMING, 'notComing', true],
-    [NOT_YET, 'noReply', false],
-  ];
-  for (const [list, reply, invited] of named) for (const one of list) add(one, reply, invited);
+  const add = (one: Named, state: GuestState) =>
+    guests.push(asGuest(one, `g${guests.length + 1}`, state));
+  for (const state of STATES) for (const one of DRAWN[state]) add(one, state);
 
   const taken = new Set(guests.map((guest) => guest.name));
-  let early = EARLY.flatMap((first) => SURNAMES.map((last) => `${first} ${last}`));
-  let late = LATE.flatMap((first) => SURNAMES.map((last) => `${first} ${last}`));
+  let early = fullNames(EARLY);
+  let late = fullNames(LATE);
   const take = (names: readonly string[], count: number): string[] => {
     const picked = spread(names, count);
     for (const name of picked) taken.add(name);
@@ -342,8 +354,7 @@ function build(): Guest[] {
       ...(FILLER_GROUPS[nth % FILLER_GROUPS.length] == null
         ? {}
         : { group: FILLER_GROUPS[nth % FILLER_GROUPS.length] ?? '' }),
-      allergies: nth % 19 === 4 ? [ALLERGENS[nth % ALLERGENS.length] ?? ''] : [],
-      needs: nth % 13 === 6 ? [NEEDS[nth % NEEDS.length] ?? ''] : [],
+      ...needsAt(nth),
       companions: Array.from({ length: brings }, (_unused, at) =>
         (nth + at) % 3 === 0
           ? null
@@ -358,18 +369,18 @@ function build(): Guest[] {
   };
 
   coming.forEach((name, at) =>
-    add(filler(name, at % 4 === 1 ? (at % 28 === 5 ? 2 : 1) : 0), 'coming', true),
+    add(filler(name, at % 4 === 1 ? (at % 28 === 5 ? 2 : 1) : 0), 'coming'),
   );
-  for (const name of maybe) add(filler(name, 0), 'maybe', true);
-  for (const name of noReply) add(filler(name, 0), 'noReply', true);
-  for (const name of notComing) add(filler(name, 0), 'notComing', true);
-  notYet.forEach((name, at) => add(filler(name, at % 10 === 3 ? 1 : 0), 'noReply', false));
+  for (const name of maybe) add(filler(name, 0), 'maybe');
+  for (const name of noReply) add(filler(name, 0), 'noReply');
+  for (const name of notComing) add(filler(name, 0), 'notComing');
+  notYet.forEach((name, at) => add(filler(name, at % 10 === 3 ? 1 : 0), 'notYetInvited'));
   if (withThem !== 0) throw new Error(`${withThem} companions were left without a guest`);
 
   return guests;
 }
 
-/** The planning event: 1,000 guests who are 1,186 people. */
+/** The event of the long list: 1,000 guests who are 1,186 people. */
 export const GUESTS: readonly Guest[] = build();
 
 export const SORTED: readonly Guest[] = byName(GUESTS);

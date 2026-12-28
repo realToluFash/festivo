@@ -326,13 +326,13 @@ describe('a message', () => {
   });
 
   it('gives the notice in the guest’s language', () => {
-    expect(noticeWords('en', 'Abena', 'Ire Events')).toEqual({
+    expect(noticeWords(speechIn('en'), 'Abena', 'Ire Events')).toEqual({
       subject: 'Adaeze & Tunde’s wedding: a message from Adaeze and Tunde',
       dear: 'Dear Abena,',
       body: 'Adaeze and Tunde sent you a message about Adaeze & Tunde’s wedding. It is on your page.',
       button: 'Read it on your page',
     });
-    expect(noticeWords('pt', 'João', 'Ire Events').dear).toBe('Olá, João,');
+    expect(noticeWords(speechIn('pt'), 'João', 'Ire Events').dear).toBe('Olá, João,');
   });
 });
 

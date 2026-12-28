@@ -27,6 +27,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
   type Choice,
   type Companion,
@@ -304,16 +305,18 @@ export function CompanionLines({
   /** A table says the standing in its own column. */
   says: boolean;
 }) {
-  const held = standingOf(guest) === 'held';
+  const standing = standingOf(guest, companion);
+  const held = standing === 'held';
+  const apart = standing !== stateOf(guest);
 
   return (
     <View style={styles.companion}>
-      <Words size={15} weight={marked ? 'semibold' : 'regular'}>
+      <NameWords size={15} weight={marked ? 'semibold' : 'regular'}>
         {companionName(guest, companion)}
-      </Words>
-      {((says && held) || (readsNeeds && companion.allergies.length > 0)) && (
+      </NameWords>
+      {((says && apart) || (readsNeeds && companion.allergies.length > 0)) && (
         <View style={styles.chips}>
-          {says && held && <StatusWord standing="held" />}
+          {says && apart && <StatusWord standing={standing} />}
           {readsNeeds &&
             companion.allergies.map((allergy) => <AllergyChip key={allergy} word={allergy} />)}
         </View>
@@ -328,11 +331,12 @@ export function CompanionLines({
 }
 
 export function companionSaid(guest: Guest, companion: Companion, readsNeeds: boolean): string {
-  const held = standingOf(guest) === 'held';
+  const standing = standingOf(guest, companion);
+  const held = standing === 'held';
 
   return [
     companionName(guest, companion),
-    held ? STANDING.held : null,
+    standing === stateOf(guest) ? null : STANDING[standing],
     readsNeeds && companion.allergies.length > 0 ? companion.allergies.join(', ') : null,
     held ? WORDS.heldLine : null,
   ]
@@ -533,9 +537,7 @@ export function FilterPill({
       accessibilityState={{ expanded: open }}
       testID={testID}
     >
-      <Words size={15} line={1.25} weight="semibold" figures style={styles.shrink}>
-        {words}
-      </Words>
+      <FittedWords size={15}>{words}</FittedWords>
       <Glyph name="down" size={chevron} ink={tokens.colorInk} weight={2.2} />
     </Pressable>
   );
@@ -609,14 +611,16 @@ export function FilterMenu({
 export function CountLine({
   shown,
   guests,
+  wraps = false,
   onClear,
 }: {
   shown: number;
   guests: number;
+  wraps?: boolean;
   onClear: () => void;
 }) {
   return (
-    <View style={styles.countLine}>
+    <View style={[styles.countLine, wraps && styles.countWraps]}>
       <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
         {shownWords(shown, guests)}
       </Words>
@@ -1111,6 +1115,7 @@ const styles = StyleSheet.create({
   menuTick: { width: 18, alignItems: 'center' },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  countWraps: { flexWrap: 'wrap' },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {
     flexDirection: 'row',

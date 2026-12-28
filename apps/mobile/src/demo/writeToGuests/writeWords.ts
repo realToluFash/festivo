@@ -5,6 +5,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { EVENT, type EventFacts } from './writeSample.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -250,14 +251,19 @@ export interface Speech {
   locale: string;
   i18n: i18n;
   t: Say;
+  event: EventFacts;
 }
 
 const made = new Map<Language, Speech>();
 
 /** An instance of its own, so that the demo can be read in a language the device is not in. */
-export function speechIn(language: Language): Speech {
-  const known = made.get(language);
-  if (known != null) return known;
+export function speechIn(language: Language, event: EventFacts = EVENT): Speech {
+  const speech = made.get(language) ?? begun(language);
+
+  return event === speech.event ? speech : { ...speech, event };
+}
+
+function begun(language: Language): Speech {
   const i18n = createInstance();
   void i18n.init({
     lng: language,
@@ -277,6 +283,7 @@ export function speechIn(language: Language): Speech {
     locale: LOCALES[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
+    event: EVENT,
   };
   made.set(language, speech);
 

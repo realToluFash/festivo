@@ -379,6 +379,22 @@ export function guestsLine(guests: Listed): { line: string; replies: boolean } {
     : { line: `${guests.invited} invited`, replies: true };
 }
 
+const REPLIES = [
+  { key: 'coming', word: 'Coming' },
+  { key: 'maybe', word: 'Not sure yet' },
+  { key: 'noReply', word: 'No reply' },
+  { key: 'held', word: 'Held' },
+  { key: 'notComing', word: 'Not coming' },
+] as const;
+
+export type ReplyKey = (typeof REPLIES)[number]['key'];
+
+export function repliesShown(
+  guests: Readonly<Record<ReplyKey, number>>,
+): readonly { key: ReplyKey; word: string; count: number }[] {
+  return REPLIES.map((one) => ({ ...one, count: guests[one.key] }));
+}
+
 function inviteRow(guests: Listed): NeedRow {
   const title = 'Send invitations';
   const line = `${listWords(guests)} · on the web`;
@@ -944,6 +960,7 @@ export function settingsLine(reader: Reader): string {
 }
 
 export const DESTINATIONS = {
+  overview: { title: 'Overview', opens: 'Overview' },
   coming: { title: 'Guests', opens: 'Guests, filtered to Coming' },
   noReply: { title: 'Guests', opens: 'Guests, filtered to No reply' },
   guests: { title: 'Guests', opens: 'Guests' },
@@ -991,7 +1008,7 @@ export function destinationOf(name: string | undefined): Destination | null {
   return name != null && Object.hasOwn(DESTINATIONS, name) ? (name as Destination) : null;
 }
 
-/** No other demo shows these events with these numbers, so a row opens the page that says what the product opens. The one exception is Service during dinner, which has this wedding's own state in the Service demo. */
+/** The page that says what the product opens, where no other demo shows these events with these numbers. Service during dinner has this wedding's own state in the Service demo. */
 export function hrefOf(to: Destination, service: string | null, event?: string): string {
   if (to !== 'floor' || service == null) return `/demo/overview-stages-to?what=${to}`;
   const kept = event == null ? '' : `&event=${encodeURIComponent(event)}`;

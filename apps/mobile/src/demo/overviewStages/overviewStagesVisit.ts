@@ -1,15 +1,29 @@
+import type { GuestDetails } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 
 import type { Guests } from '../events/GuestCounts.ts';
+import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
+import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
+import type { shut } from '../writeToGuests/writeFlow.ts';
 import type { Reader, StageState } from './overviewStagesRules.ts';
-import { BARS, type BarStart, LISTED, OPENS_ALL, TOLD, type Told } from './overviewStagesSample.ts';
+import {
+  BARS,
+  type BarStart,
+  LISTED,
+  OPENS_ALL,
+  TOLD,
+  type Told,
+  notGuestsOf,
+} from './overviewStagesSample.ts';
 
 export interface Seen {
   state: StageState;
   told: Told;
   bar: BarStart | null;
   allOpen: boolean;
+  /** Guests is its only area drawn: counted in guests, not people, and with no Overview to open. */
+  listOnly?: true;
 }
 
 /** An event's two switches: Guests can write is the event's own, and Mute this event is kept for each reader who set it. */
@@ -18,15 +32,31 @@ export interface Switches {
   muted: readonly string[];
 }
 
+type Letters = ReturnType<typeof shut>;
+
 /** What was done while the demo is open, by event. It stands at one minute, the one the state that began it is seen at. */
 export interface Visit {
   now: string | null;
   events: Readonly<Record<string, Seen>>;
   switches: Readonly<Record<string, Switches>>;
   service: Readonly<Record<string, readonly RoomTable[]>>;
+  /** Only the lists somebody has changed: any other is made from its event's counts. */
+  lists: Readonly<Record<string, readonly Guest[]>>;
+  pages: Readonly<Record<string, Readonly<Record<string, GuestDetails>>>>;
+  places: Readonly<Record<string, ListPlace>>;
+  letters: Readonly<Record<string, Letters>>;
 }
 
-export const NO_VISIT: Visit = { now: null, events: {}, switches: {}, service: {} };
+export const NO_VISIT: Visit = {
+  now: null,
+  events: {},
+  switches: {},
+  service: {},
+  lists: {},
+  pages: {},
+  places: {},
+  letters: {},
+};
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };
 
@@ -44,8 +74,10 @@ function sampleOf(state: StageState): Seen {
 }
 
 export function begun(state: StageState): Visit {
-  const seen = sampleOf(state);
+  return begunAt(sampleOf(state));
+}
 
+export function begunAt(seen: Seen): Visit {
   return { ...NO_VISIT, now: seen.told.now, events: { [seen.told.event.id]: seen } };
 }
 
@@ -121,6 +153,64 @@ export function served(visit: Visit, id: string, tables: readonly RoomTable[]): 
   return { ...visit, service: { ...visit.service, [id]: tables } };
 }
 
+const made = new WeakMap<Told, readonly Guest[]>();
+const seated = new WeakMap<Told, ReturnType<typeof seatsFrom>>();
+
+/** An event's own guests: as they were left, or as many as its counts say. What is saved on the event itself, its name or its hosts, changes nobody on it. */
+export function guestsIn(visit: Visit, id: string): readonly Guest[] | null {
+  const left = visit.lists[id];
+  if (left != null) return left;
+  const seen = listedIn(visit).find((one) => one.told.event.id === id);
+  if (seen == null) return null;
+
+  return firstGuests(TOLD[seen.state]);
+}
+
+function firstGuests(told: Told): readonly Guest[] {
+  const { id, type } = told.event;
+  const guests =
+    made.get(told) ?? guestsFrom({ id, type, counts: told.guests, without: notGuestsOf(told) });
+  made.set(told, guests);
+
+  return guests;
+}
+
+/** Where an event's guests sit, as many of them as its Overview says, or null where it has no seating plan. */
+export function seatsIn(visit: Visit, id: string): ReturnType<typeof seatsFrom> | null {
+  const seen = visit.events[id];
+  if (seen == null || seen.listOnly) return null;
+  const told = TOLD[seen.state];
+  if (told.unseated == null) return null;
+  const seats = seated.get(told) ?? seatsFrom(firstGuests(told), told.unseated);
+  seated.set(told, seats);
+
+  return seats;
+}
+
+/** The event's guests as they now are. Its counts are read off them again, so no page of it is left with the old ones. */
+export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Visit {
+  const first = opened(visit, id);
+  const seen = first.events[id];
+  if (seen == null || visit.lists[id] === guests) return visit;
+  const counts = seen.listOnly ? guestsAlone(guests) : peopleOf(guests);
+  const seats = seatsIn(first, id);
+  const sitting = guests.filter((one) => stateOf(one) === 'coming' && seats?.has(one.id));
+  const unseated = seats == null ? seen.told.unseated : counts.coming - sitting.length;
+
+  return {
+    ...kept(first, id, { told: { ...seen.told, guests: counts, unseated } }),
+    lists: { ...first.lists, [id]: guests },
+  };
+}
+
+export function placeIn(visit: Visit, id: string): ListPlace | null {
+  return visit.places[id] ?? null;
+}
+
+export function placed(visit: Visit, id: string, place: ListPlace): Visit {
+  return visit.events[id] == null ? visit : { ...visit, places: { ...visit.places, [id]: place } };
+}
+
 export function roomAsLeft(seed: Room, tables: readonly RoomTable[] | null): Room {
   return tables == null ? seed : { ...seed, tables: [...tables] };
 }
@@ -153,10 +243,40 @@ export function keepVisit(next: Visit): void {
   listeners.forEach((heard) => heard());
 }
 
+/** Where a list stands is read only as the list opens, so nobody is told of it at every row that passes. */
+export function keepPlace(id: string, place: ListPlace): void {
+  visit = placed(visit, id, place);
+}
+
+export function keepLetters(id: string, letters: Letters): void {
+  visit = { ...visit, letters: { ...visit.letters, [id]: letters } };
+}
+
 export function visitOr(state: StageState): Visit {
   if (visit.now == null) visit = begun(state);
 
   return visit;
+}
+
+/** Starts the visit again at an event that is not one of the stages', with its own list and what was already done on it. */
+export function startVisit(
+  seen: Seen,
+  guests: readonly Guest[],
+  done: (visit: Visit) => Visit = (as) => as,
+): Seen {
+  const { id } = seen.told.event;
+  visit = done(relisted(begunAt(seen), id, guests));
+
+  return visit.events[id] ?? seen;
+}
+
+/** An event by its id alone. One the visit does not list starts it again, at the first of the stages' that is this event's. */
+export function openEvent(id: string): Seen {
+  const listed = opened(visit, id);
+  const at = LISTED.find((state) => eventOf(state) === id) ?? 'day';
+  visit = listed.events[id] == null ? begun(at) : listed;
+
+  return visit.events[id] ?? sampleOf(at);
 }
 
 export function arrive(state: StageState, event: string | null): { seen: Seen; fresh: boolean } {

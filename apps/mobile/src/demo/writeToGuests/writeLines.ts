@@ -27,8 +27,8 @@ import {
   isBlank,
   hasNoConditionYet,
 } from './writeRules.ts';
-import { EVENT, GROUPS } from './writeSample.ts';
-import { type Language, type Say, type Speech, noticeWord, speechIn, story } from './writeWords.ts';
+import { GROUPS } from './writeSample.ts';
+import { type Language, type Say, type Speech, noticeWord, story } from './writeWords.ts';
 
 export const DOT = ' · ';
 
@@ -318,12 +318,12 @@ export function creditWords(t: Say, check: Check, channels: readonly Channel[]):
   };
 }
 
-export function laterDate({ locale }: Speech, at: string): string {
-  return formatEventDate(at, EVENT.zone, locale, false);
+export function laterDate({ locale, event }: Speech, at: string): string {
+  return formatEventDate(at, event.zone, locale, false);
 }
 
-export function laterTime({ locale }: Speech, at: string): string {
-  return formatEventClock(at, EVENT.zone, locale);
+export function laterTime({ locale, event }: Speech, at: string): string {
+  return formatEventClock(at, event.zone, locale);
 }
 
 const CITY: Readonly<Record<Language, string>> = {
@@ -333,8 +333,8 @@ const CITY: Readonly<Record<Language, string>> = {
   pt: 'Londres',
 };
 
-export function cityTimeLine({ t, language }: Speech): string {
-  return t('eventMessages.cityTime', cityWords(CITY[language], language, EVENT.zone));
+export function cityTimeLine({ t, language, event }: Speech): string {
+  return t('eventMessages.cityTime', cityWords(CITY[language], language, event.zone));
 }
 
 export function goesWhen(speech: Speech, at: string): string {
@@ -409,11 +409,10 @@ export function titleOr(t: Say, title: string): string {
 }
 
 /** The email notice, in the guest's language whoever is reading. */
-export function noticeWords(language: Language, greeting: string, organisation: string) {
-  const { t, locale } = speechIn(language);
+export function noticeWords({ t, locale, event }: Speech, greeting: string, organisation: string) {
   const values = {
-    event: EVENT.name,
-    hosts: hostsLine(EVENT.hosts, locale),
+    event: event.name,
+    hosts: hostsLine(event.hosts, locale),
     greeting,
     organisation,
   };

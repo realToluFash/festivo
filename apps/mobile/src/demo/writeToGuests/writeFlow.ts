@@ -176,6 +176,13 @@ function put(flow: Flow): Flow {
   };
 }
 
+/** The event's messages with the box shut: what was written in it is a draft, however the page is left. */
+export function shut(flow: Flow): Pick<Flow, 'drafts' | 'messages' | 'made' | 'balance'> {
+  const { drafts, messages, made, balance } = put(flow);
+
+  return { drafts, messages, made, balance };
+}
+
 function withMessage(flow: Flow, message: Message): readonly Message[] {
   return flow.messages.some((one) => one.id === message.id)
     ? flow.messages.map((one) => (one.id === message.id ? message : one))
@@ -281,8 +288,12 @@ function cancel(flow: Flow, id: string): Flow {
   };
 }
 
+/** What a press of Send or Schedule that is refused leaves: the sheet it was pressed in, with everything written. */
+function refusal(flow: Flow): Flow | null {
+  return flow.refusals > 0 ? { ...flow, refusals: flow.refusals - 1, refused: true } : null;
+}
+
 function confirm(flow: Flow, at: string, without: readonly Channel[] | null): Flow {
-  if (flow.refusals > 0) return { ...flow, refusals: flow.refusals - 1, refused: true };
   const channels = flow.written.channels.filter((one) => without?.includes(one) !== true);
   const message = blankMessage(flow);
 
@@ -351,14 +362,12 @@ export function reduce(flow: Flow, act: Act): Flow {
       return gone(flow, { ...scheduled, written });
     }
     case 'confirm':
-      return confirm(flow, act.at, act.without);
+      return refusal(flow) ?? confirm(flow, act.at, act.without);
     case 'schedule':
-      return gone(flow, {
-        ...blankMessage(flow),
-        state: 'scheduled',
-        left: 0,
-        goesAt: act.goesAt,
-      });
+      return (
+        refusal(flow) ??
+        gone(flow, { ...blankMessage(flow), state: 'scheduled', left: 0, goesAt: act.goesAt })
+      );
     case 'tick':
       return tick(flow);
     case 'cancel':

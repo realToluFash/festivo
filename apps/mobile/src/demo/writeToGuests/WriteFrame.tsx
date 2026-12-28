@@ -39,6 +39,8 @@ export function useFoot(): number {
     : tokens.space6xl;
 }
 
+const NO_WAYS = {};
+
 function toEvents(): void {
   router.dismissTo(EVENTS_HREF as Href);
 }
@@ -49,6 +51,10 @@ interface FrameProps {
   now: Date;
   /** A page opened over the list on a phone: the bar's way back names the list. */
   backToList: (() => void) | null;
+  /** Where the page was opened from, for an event's own guests: the app's Back in place of Events. */
+  leave?: (() => void) | undefined;
+  /** The event's other areas that are drawn, by their word. */
+  ways?: Readonly<Record<string, () => void>> | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   children: ReactNode;
@@ -64,7 +70,17 @@ export function WriteFrame(props: FrameProps) {
   );
 }
 
-function Framed({ area, shown, now, backToList, onArea, onElse, children }: FrameProps) {
+function Framed({
+  area,
+  shown,
+  now,
+  backToList,
+  leave,
+  ways = NO_WAYS,
+  onArea,
+  onElse,
+  children,
+}: FrameProps) {
   const { t } = useSpeech();
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -73,11 +89,19 @@ function Framed({ area, shown, now, backToList, onArea, onElse, children }: Fram
   const word = useFrameWord();
   const phone = layout === 'phone';
   const side = useGutter();
-  const toArea = (next: AreaKey) =>
-    next === 'messages' || next === 'guests' ? onArea(next) : onElse(word(next));
+  const toArea = (next: AreaKey) => {
+    const way = ways[AREA_WORDS[next]];
+    if (next === 'messages' || next === 'guests') onArea(next);
+    else if (way != null) way();
+    else onElse(word(next));
+  };
+  const out =
+    leave == null
+      ? { name: word('events'), said: word('backToEvents'), go: toEvents }
+      : { name: t('frame.back'), said: t('frame.back'), go: leave };
   const behind =
     backToList == null
-      ? { name: word('events'), said: word('backToEvents'), go: toEvents }
+      ? out
       : {
           name: word('messages'),
           said: t('outsideEvent.backTo', { name: word('messages') }),

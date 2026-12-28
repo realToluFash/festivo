@@ -25,19 +25,28 @@ import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
-import { EventsShell } from '../events/Route.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
+import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
-  TOLD,
-  VIEWER_LOOKING,
-  shownSample,
-  wentLive,
-} from '../overviewStages/overviewStagesSample.ts';
+  type Seen,
+  guestsIn,
+  keepVisit,
+  kept,
+  keepPlace,
+  placeIn,
+  relisted,
+  startVisit,
+  useVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { useOpensOver } from '../overviewStages/useEventWays.ts';
+import { NOT_REPLIED, writeHref } from '../writeToGuests/writeForEvent.ts';
 import { GuestListFrame, phoneFoot, sideOf } from './GuestListFrame.tsx';
-import { GuestStandIn, MessageStandIn } from './GuestListGuest.tsx';
+import { GuestStandIn } from './GuestListGuest.tsx';
 import { type InHand, type ListProps, PhoneList } from './GuestListPhone.tsx';
 import { NotRead } from './GuestListRead.tsx';
 import { GuestTable } from './GuestListTable.tsx';
@@ -46,22 +55,22 @@ import {
   type Companion,
   type Found,
   type Guest,
-  type Stage,
   type Start,
-  type StateKey,
   capabilitiesOf,
   countsOf,
   menuLines,
+  placeFor,
   pressedAfterNarrowing,
   reminderCount,
   rowAt,
+  rowOf,
   sectionsOf,
-  startOf,
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
-import { SORTED, SORTED_ALL_INVITED, SORTED_DRAFT, named } from './guestListSample.ts';
+import { named } from './guestListSample.ts';
 import { WORDS } from './guestListWords.ts';
+import { longListAt } from './longList.ts';
 import type { Returned } from './returnsToRow.ts';
 
 const NOBODY: readonly Guest[] = [];
@@ -79,29 +88,6 @@ const SENDS_NOTHING: Reach = {
   whatsApp: [],
 };
 
-const TOLD_AT: Record<Stage, keyof typeof TOLD> = {
-  planning: 'planning',
-  draft: 'setup',
-  day: 'day',
-};
-
-export function GuestListScreen({ state }: { state: StateKey }) {
-  const page = <GuestListPage state={state} />;
-
-  return state === 'view' ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
-  ) : (
-    <EventsShell>{page}</EventsShell>
-  );
-}
-
-function guestsOf(start: Start): readonly Guest[] {
-  if (start.empty) return NOBODY;
-  if (start.stage === 'draft') return SORTED_DRAFT;
-
-  return start.allInvited ? SORTED_ALL_INVITED : SORTED;
-}
-
 export interface OpenGuest {
   guest: Guest;
   companion: string | null;
@@ -117,8 +103,11 @@ export interface OpenGuest {
 /** What a demo that adds to this list gives it: who is on it, how it opens, and where its ways in go. */
 export interface Within {
   start: Start;
-  guests: readonly Guest[];
+  /** Left out, the visit's own list of the event's guests. */
+  guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  /** The words of the pages that open from here; the list itself is in English alone. */
+  language: Language;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -131,27 +120,48 @@ export interface Within {
   };
 }
 
-export function GuestListPage({ state, within }: { state: StateKey; within?: Within }) {
+export function GuestListPage({
+  within,
+  seen = null,
+  filter = null,
+}: {
+  within: Within;
+  seen?: Seen | null;
+  /** The filter a link asked for: the list then opens on it, and not as it was left. */
+  filter?: Choice | null;
+}) {
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const [start] = useState(() => within?.start ?? startOf(state, layout));
-  const own = useMemo(() => guestsOf(start), [start]);
-  const guests = within?.guests ?? own;
+  const [start] = useState(within.start);
+  const [first] = useState(
+    () =>
+      seen ??
+      startVisit(longListAt(start.stage, start.member, start.offlineAsOf), within.guests ?? NOBODY),
+  );
+  const { id } = first.told.event;
+  const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
+  const visit = useVisit();
+  const { told } = visit.events[id] ?? first;
+  const guests = within.guests ?? guestsIn(visit, id) ?? NOBODY;
+  const given = within.guests;
+  useEffect(() => {
+    if (given != null) keepVisit(relisted(visitNow(), id, given));
+  }, [id, given]);
   const [stage, setStage] = useState(start.stage);
-  const [told, setTold] = useState(TOLD[TOLD_AT[start.stage]]);
-  const [choice, setChoice] = useState(start.choice);
-  const [typed, setTyped] = useState(start.typed);
+  const [choice, setChoice] = useState(left?.choice ?? start.choice);
+  const [typed, setTyped] = useState(left?.typed ?? start.typed);
   const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
   const [resets, setResets] = useState(0);
   const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(
-    () => new Map(start.opened.map((name) => [named(name, guests)?.id ?? '', true])),
+    () =>
+      left?.pressed ?? new Map(start.opened.map((name) => [named(name, guests)?.id ?? '', true])),
   );
   const [inHand, setInHand] = useState<InHand | null>(() => {
     const guest =
-      start.guest == null ? null : (named(start.guest, guests) ?? within?.page?.gone ?? null);
+      start.guest == null ? null : (named(start.guest, guests) ?? within.page?.gone ?? null);
     if (guest == null) return null;
-    if (within?.page != null) return { guest: guest.id, companion: within.page.from };
+    if (within.page != null) return { guest: guest.id, companion: within.page.from };
     const companion = guest.companions.find((one) => one.name === start.companion);
 
     return { guest: guest.id, companion: companion?.id ?? null };
@@ -202,8 +212,7 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
     [],
   );
   const pull = usePullToRefresh(refreshing, refresh);
-  const [message, setMessage] = useState(false);
-  const messageOpener = useRef<ViewInstance | null>(null);
+  const opensOver = useOpensOver();
   const askOpener = useRef<ViewInstance | null>(null);
 
   const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
@@ -213,31 +222,40 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
-  const [startView] = useState(view);
-  const startAt = rowAt(startView, start.at);
+  const [startAt] = useState(() => (left == null ? rowAt(view, start.at) : rowOf(view, left.at)));
+  const top = useRef(left?.at ?? null);
+  const place = (at: string | null) => {
+    top.current = at;
+    keepPlace(id, { choice, typed, pressed, at });
+  };
+  useEffect(
+    () => keepPlace(id, { choice, typed, pressed, at: top.current }),
+    [id, choice, typed, pressed],
+  );
   const [besideStart, setBesideStart] = useState(startAt);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const live = useMakeLive(null, SENDS_NOTHING, () => {
     setStage('planning');
-    setTold(wentLive);
+    keepVisit(kept(visitNow(), id, { told: wentLive(told) }));
     tell(WORDS.madeLive);
   });
 
-  const ways = within?.ways;
+  const { ways } = within;
   const onElse = useCallback(
     (what: string) => {
-      const way = ways?.[what];
+      const way = ways[what];
       if (way == null) tell(`${what} is not part of this demo.`);
       else way();
     },
     [tell, ways],
   );
   const narrow = () => {
+    top.current = null;
     setPressed(pressedAfterNarrowing);
     setResets((times) => times + 1);
   };
-  const ownPage = within?.page ?? null;
+  const ownPage = within.page ?? null;
   const onOffline = ownPage?.onOffline;
   useEffect(() => onOffline?.(offlineAsOf != null), [onOffline, offlineAsOf]);
   const open =
@@ -302,15 +320,14 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
       if (inHand == null) setBesideStart(null);
       setInHand({ guest: guest.id, companion: companion?.id ?? null });
     },
-    onReminder: (opener: RefObject<ViewInstance | null>) => {
-      messageOpener.current = opener.current;
-      setMessage(true);
-    },
+    onReminder: (opener: RefObject<ViewInstance | null>) =>
+      opensOver(writeHref(id, NOT_REPLIED, within.language), opener.current),
     onMakeLive: (opener: RefObject<ViewInstance | null>) => {
       askOpener.current = opener.current;
       live.open(false);
     },
     onElse,
+    onPlace: place,
   };
 
   const phone = layout === 'phone';
@@ -407,12 +424,6 @@ export function GuestListPage({ state, within }: { state: StateKey; within?: Wit
           </View>
         )}
       </GuestListFrame>
-      <MessageStandIn
-        open={message}
-        count={reminder ?? counts.noReply}
-        opener={messageOpener}
-        onClose={() => setMessage(false)}
-      />
       <MakeLiveAsk
         live={live.s}
         reach={SENDS_NOTHING}

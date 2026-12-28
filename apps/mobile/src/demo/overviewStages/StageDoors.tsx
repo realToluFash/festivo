@@ -12,7 +12,14 @@ import {
   useMarkSize,
   useStacked,
 } from './StageMarks.tsx';
-import { DOORS, type Door, guestsLine, settingsLine } from './overviewStagesRules.ts';
+import {
+  DOORS,
+  type Door,
+  type ReplyKey,
+  guestsLine,
+  repliesShown,
+  settingsLine,
+} from './overviewStagesRules.ts';
 import type { GuestCounts, StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 
@@ -145,21 +152,12 @@ export function DoorsCard({
   );
 }
 
-const REPLIES: readonly { key: keyof Replies; word: string }[] = [
-  { key: 'coming', word: 'Coming' },
-  { key: 'maybe', word: 'Not sure yet' },
-  { key: 'noReply', word: 'No reply' },
-  { key: 'held', word: 'Held' },
-  { key: 'notComing', word: 'Not coming' },
-];
-
-type Replies = Pick<GuestCounts, 'coming' | 'maybe' | 'noReply' | 'held' | 'notComing'>;
-
 /** Planning's room in one bar: who is invited and how they have answered, which opens Guests. */
 export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: () => void }) {
   const { line, replies } = guestsLine(guests);
+  const each = repliesShown(guests);
   const heard = replies
-    ? `${line}. ${REPLIES.map(({ key, word }) => `${word} ${guests[key]}`).join(', ')}`
+    ? `${line}. ${each.map(({ word, count }) => `${word} ${count}`).join(', ')}`
     : line;
 
   return (
@@ -186,21 +184,23 @@ export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: 
         {replies && (
           <>
             <View style={styles.bar}>
-              {REPLIES.filter(({ key }) => guests[key] > 0).map(({ key }) => (
-                <View key={key} style={[styles.share, { flexGrow: guests[key] }, SHARES[key]]}>
-                  {key === 'held' && <View style={styles.heldHalf} />}
-                </View>
-              ))}
+              {each
+                .filter(({ count }) => count > 0)
+                .map(({ key, count }) => (
+                  <View key={key} style={[styles.share, { flexGrow: count }, SHARES[key]]}>
+                    {key === 'held' && <View style={styles.heldHalf} />}
+                  </View>
+                ))}
             </View>
             <View style={styles.legend}>
-              {REPLIES.map(({ key, word }) => (
+              {each.map(({ key, word, count }) => (
                 <View key={key} style={styles.legendItem}>
                   <ReplyMark reply={key} />
                   <Words size={13} ink={SECONDARY}>
                     {word}
                   </Words>
                   <Words size={13} weight="semibold" figures>
-                    {String(guests[key])}
+                    {String(count)}
                   </Words>
                 </View>
               ))}
@@ -212,7 +212,7 @@ export function GuestsCard({ guests, onPress }: { guests: GuestCounts; onPress: 
   );
 }
 
-function ReplyMark({ reply }: { reply: keyof Replies }) {
+function ReplyMark({ reply }: { reply: ReplyKey }) {
   const side = useMarkSize(14);
 
   return (
