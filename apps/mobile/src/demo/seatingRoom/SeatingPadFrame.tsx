@@ -1,0 +1,90 @@
+import { type Href, router } from 'expo-router';
+import { type ReactNode, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useShellLayout } from '../../components/settingsShell.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { startOf } from '../assistant/assistantModel.ts';
+import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
+import type { AreaKey } from '../events/EventsSample.ts';
+import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
+import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Landscape } from '../settings/Frame.tsx';
+import { PageBar } from './SeatingRoomFrame.tsx';
+import { useSpeech } from './SeatingRoomSpeech.tsx';
+
+const SHOWN = TOLD.planning;
+
+interface FrameProps {
+  onElse: (what: string) => void;
+  children: ReactNode;
+}
+
+/** An event's page on an iPad, with the room taking all that is left under its top bar. One tree both ways up. */
+export function SeatingPadFrame(props: FrameProps) {
+  const { language } = useSpeech();
+
+  return (
+    <AssistantProvider start={{ ...startOf('titleMessages'), area: 'seating', titleIn: language }}>
+      <Framed {...props} />
+    </AssistantProvider>
+  );
+}
+
+function Framed({ onElse, children }: FrameProps) {
+  const insets = useSafeAreaInsets();
+  const across = useShellLayout() === 'landscape';
+  const word = useFrameWord();
+  const event = useMemo(() => shownSample(SHOWN), []);
+  const now = useMemo(() => new Date(SHOWN.now), []);
+  const toArea = (next: AreaKey) => {
+    if (next !== 'seating') onElse(word(next));
+  };
+
+  return (
+    <Landscape
+      column={null}
+      uprightTop={across ? undefined : <View style={[styles.status, { height: insets.top }]} />}
+      sidebar={
+        <EventSidebar
+          event={event}
+          now={now}
+          area="seating"
+          onArea={toArea}
+          badge={null}
+          without={undefined}
+          loading={false}
+          behind={{
+            name: word('events'),
+            short: word('events'),
+            heard: word('backToEvents'),
+            screen: 'events',
+            onPress: () => router.dismissTo(EVENTS_HREF as Href),
+          }}
+        />
+      }
+    >
+      <View style={styles.page}>
+        <View style={[styles.top, across && styles.topAcross]}>
+          <PageBar goesBack={!across} onElse={onElse} />
+        </View>
+        <View style={across && styles.gone}>
+          <AreaStrip chosen="seating" word={word} onArea={toArea} testID="demo.seatingPad.area" />
+        </View>
+        {children}
+      </View>
+    </Landscape>
+  );
+}
+
+const styles = StyleSheet.create({
+  gone: { display: 'none' },
+  status: { backgroundColor: BOARD.colorPage },
+  page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
+  top: { paddingHorizontal: tokens.space5xl },
+  topAcross: { paddingTop: tokens.spaceSm },
+});

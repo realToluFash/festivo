@@ -11,10 +11,11 @@ import {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { Text, type TextProps } from '../../components/Text.tsx';
+import { Text, type TextProps, TitleCap } from '../../components/Text.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
+import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
+import { stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
 
@@ -51,8 +52,9 @@ export function AtFirstLine({
   children: ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
-  const size = words * useContext(Grown) * fontScale;
-  const first = Math.min(size, capUnderName(fontScale) ?? size) * line;
+  const size = words * useContext(Grown);
+  const cap = useContext(TitleCap) ?? Infinity;
+  const first = size * Math.min(fontScale, capUnderTitle(cap, size)) * line;
 
   return (
     <View style={on && { marginTop: inset + Math.max(0, Math.round((first - mark) / 2)) }}>
