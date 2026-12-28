@@ -95,9 +95,25 @@ describe('Check your messages while texts are closed (sc-201615)', () => {
     expect(offered('Text it to me instead')).toBeNull();
   });
 
+  it.each(['codeWhatsAppOnly', 'codeCanada'])('leaves the field unfocused on %s', async (state) => {
+    await code(state);
+
+    expect(document.activeElement).not.toBe(screen.getByLabelText(/^Code from/));
+  });
+
+  it.each(['codeWhatsAppFailed', 'codeTextRefused', 'codeResendRefused'])(
+    'holds focus in the field on %s, met midway',
+    async (state) => {
+      await code(state);
+
+      expect(document.activeElement).toBe(screen.getByLabelText(/^Code from/));
+    },
+  );
+
   it('says in place that WhatsApp failed, with focus, the code and the countdown kept', async () => {
     await code('codeWhatsAppFails');
     const field = screen.getByLabelText('Code from WhatsApp');
+    field.focus();
     type('Code from WhatsApp', '482');
     await pass(3000);
 

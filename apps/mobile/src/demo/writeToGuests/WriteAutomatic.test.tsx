@@ -180,6 +180,7 @@ vi.mock('./WriteComposer.tsx', () => ({
 }));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
+  FOOT_FADE: 0,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList, onArea }: ComponentProps<typeof WriteFrame>) => (
