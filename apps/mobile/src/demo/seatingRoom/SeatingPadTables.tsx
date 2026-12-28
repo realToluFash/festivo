@@ -17,10 +17,10 @@ import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { ChairsStrip, Swatch } from './SeatingPadPopover.tsx';
-import { placeSaid } from './seatingPadSaid.ts';
+import { nothingSaid, placeSaid } from './seatingPadSaid.ts';
 import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { chairsIn } from './seatingRoomChairs.ts';
-import { NO_SECTION, placesShown } from './seatingRoomFilter.ts';
+import { NO_SECTION, type PlaceFilter, placesShown } from './seatingRoomFilter.ts';
 import { heldChairs } from './seatingRoomItems.ts';
 import { INK2, SELECTED, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -88,7 +88,7 @@ export function SeatingPadTables({
       style={styles.fill}
       contentContainerStyle={{ paddingTop: top, paddingHorizontal: sides, paddingBottom: under }}
       ItemSeparatorComponent={Between}
-      ListEmptyComponent={<NothingShown pad={pad} />}
+      ListEmptyComponent={<NothingShown plan={plan} shows={pad.shows} />}
       onViewableItemsChanged={onSeen}
       onScrollToIndexFailed={() => undefined}
       renderItem={({ item: line }) => (
@@ -120,13 +120,12 @@ function Between() {
   return <View style={{ height: GAP }} />;
 }
 
-/** What the filter leaves out, said in the words the phone's tabs have for it. */
-export function NothingShown({ pad: { shows } }: { pad: Pad }) {
+export function NothingShown({ plan, shows }: { plan: SeatingPlan; shows: PlaceFilter }) {
   const { t } = useSpeech();
 
   return (
     <Words size={15} line={1.45} ink={INK2} accessible style={[shared.centred, styles.nothing]}>
-      {t(shows.show === 'space' ? 'seating.everyFull' : 'seating.nothingFull')}
+      {nothingSaid(t, plan, shows)}
     </Words>
   );
 }

@@ -2,7 +2,7 @@ import type { SeatingPlan } from '@soirely/api-client';
 import { overlappingIds } from '@soirely/domain';
 
 import { type Pad, type PadSave, near, padOf } from './seatingPad.ts';
-import { EVERYWHERE, placesShown } from './seatingRoomFilter.ts';
+import { EVERYWHERE, placesShown, sectionChoices } from './seatingRoomFilter.ts';
 import { type Floor, type Sent, answered } from './seatingRoomFlow.ts';
 import { type Change, type Names, arrangedPlan } from './seatingRoomLayout.ts';
 import { type Answer, type Refusal, placeAt, received, seatGuest } from './seatingRoomRules.ts';
@@ -131,13 +131,18 @@ function landed(
       return {
         ...pad,
         ask: null,
-        shows:
-          save.kind === 'deleteSection' && pad.shows.section === save.id
-            ? { ...pad.shows, section: null }
-            : pad.shows,
         settings: pad.settings == null ? null : { ...pad.settings, section: null },
       };
   }
+}
+
+/** **Filter** marks the section that is chosen, so it cannot stay on one it no longer offers. */
+function stillOffered(pad: Pad): Pad {
+  const { shows, floor } = pad;
+  if (shows.section == null || floor.plan == null) return pad;
+  const offered = sectionChoices(floor.plan).some(({ id }) => id === shows.section);
+
+  return offered ? pad : { ...pad, shows: { ...shows, section: null } };
 }
 
 function refused(pad: Pad, save: Change, answer: Refusal): Pad {
@@ -201,5 +206,5 @@ export function padAnswered(pad: Pad, names: Names): Pad {
   const next =
     pad.saving == null ? floorAnswered(pad, names) : layoutAnswered(pad, pad.saving, names);
 
-  return { ...next, dropped: false };
+  return { ...stillOffered(next), dropped: false };
 }

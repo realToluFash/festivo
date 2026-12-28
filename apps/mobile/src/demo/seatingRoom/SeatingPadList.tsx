@@ -97,7 +97,7 @@ export function SeatingPadList({
       initialNumToRender={ROWS_FIRST}
       ListHeaderComponent={grown ? <LabelRoom onRoom={setLabels} /> : <Headings cells={cells} />}
       ListFooterComponent={<View style={{ height: under }} />}
-      ListEmptyComponent={<NothingShown pad={pad} />}
+      ListEmptyComponent={<NothingShown plan={plan} shows={shows} />}
       renderItem={({ item, index }) => {
         const last = index === items.length - 1;
         if (item.kind === 'seat')

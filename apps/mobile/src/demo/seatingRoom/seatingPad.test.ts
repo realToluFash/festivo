@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { type Pad, type Step, canChange, offering, padActed, padOf } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
+import { nothingSaid } from './seatingPadSaid.ts';
 import { padPlayed, padStartOf } from './seatingPadStates.ts';
+import { EVERYWHERE, NO_SECTION, placesShown } from './seatingRoomFilter.ts';
 import { placeAt } from './seatingRoomRules.ts';
 import { ROW, SINGLE, TOP, WEDDING, guestId, table } from './seatingRoomSample.ts';
-import { floorOf } from './seatingRoomStates.ts';
+import { elsewhere, floorOf } from './seatingRoomStates.ts';
 import { namesIn, speechIn } from './seatingRoomWords.ts';
 
 const AMAKA = guestId('Amaka Eze');
@@ -147,6 +149,84 @@ describe('the views', () => {
       sight: { kind: 'places', ids: [table(3)] },
       floor: { marks: [at(3, 4)], tray: true, sheet: null },
     });
+  });
+});
+
+describe('a section with nothing to show', () => {
+  const { t } = speechIn('en');
+  const shows = (section: string | null, show: Pad['shows']['show'] = 'all'): Step => ({
+    pad: 'shows',
+    shows: { show, section },
+  });
+  const inTables = (...steps: Step[]) =>
+    padPlayed(room(), { pad: 'view', view: 'tables' }, ...steps);
+  const said = ({ floor: { plan }, shows: filter }: Pad) => {
+    expect(placesShown(plan!, filter)).toEqual([]);
+
+    return nothingSaid(t, plan!, filter);
+  };
+  const loose = (id: string, sectionId: string | null = null): Step => ({
+    pad: 'save',
+    change: { kind: 'table', id, changes: { sectionId } },
+  });
+
+  it('is said to be empty when it is new, whichever way of showing is chosen', () => {
+    const added = inTables({
+      pad: 'save',
+      change: { kind: 'addSection', name: 'Terrace', colour: 'rose' },
+    });
+    const { id } = added.floor.plan!.sections.at(-1)!;
+    for (const show of ['all', 'space', 'full'] as const)
+      expect(said(padPlayed(added, shows(id, show)))).toBe('No tables, rows or seats here yet.');
+  });
+
+  it('speaks of its own seats, not of the room’s', () => {
+    const full = inTables(loose(table(1)), shows(NO_SECTION, 'space'));
+    expect(said(full)).toBe('No seats are free here.');
+    const free = inTables(loose(TOP), shows(NO_SECTION, 'full'));
+    expect(said(free)).toBe('Nothing is full here yet.');
+  });
+
+  it('goes back to every section once nothing stands outside them all', () => {
+    const none = inTables(loose(TOP), shows(NO_SECTION));
+    expect(placesShown(none.floor.plan!, none.shows)).toHaveLength(1);
+    const lasts: Step[] = [
+      loose(TOP, 'garden'),
+      { pad: 'save', change: { kind: 'delete', id: TOP } },
+    ];
+    for (const last of lasts) expect(padPlayed(none, last).shows).toEqual(EVERYWHERE);
+    expect(padPlayed(none, loose(table(1)), loose(TOP, 'garden')).shows.section).toBe(NO_SECTION);
+  });
+
+  it('goes back to every section when the one chosen is deleted', () => {
+    const garden = inTables(shows('garden', 'full'));
+    const gone = padPlayed(garden, {
+      pad: 'save',
+      change: { kind: 'deleteSection', id: 'garden' },
+    });
+    expect(gone.shows).toEqual({ show: 'full', section: null });
+  });
+
+  it.each<[string, Step, object]>([
+    [
+      'refused',
+      { pad: 'save', change: { kind: 'section', id: 'garden', name: 'Lawn', colour: 'rose' } },
+      { said: { kind: 'notSaved' } },
+    ],
+    ['made', { act: 'unseat', guestId: HALIMA }, { failed: null }],
+  ])('goes back when somebody else deleted it, once a save is %s', (_, save, floor) => {
+    const garden = inTables(shows('garden'));
+    const deleted = {
+      ...garden,
+      floor: elsewhere(garden.floor, (plan) => ({
+        ...plan,
+        sections: plan.sections.filter(({ id }) => id !== 'garden'),
+        tables: plan.tables.map((one) =>
+          one.sectionId === 'garden' ? { ...one, sectionId: null } : one,
+        ),
+      })),
+    };
+    expect(padPlayed(deleted, save)).toMatchObject({ shows: EVERYWHERE, floor });
   });
 });
 

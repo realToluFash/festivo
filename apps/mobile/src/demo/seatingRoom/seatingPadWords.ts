@@ -36,6 +36,9 @@ export const PAD_ENGLISH = {
   rowBlank: 'Enter a label for the row.',
   nameLong_one: 'Use {{count, number}} character or fewer.',
   nameLong_other: 'Use {{count, number}} characters or fewer.',
+  sectionEmpty: 'No tables, rows or seats here yet.',
+  sectionNoSpace: 'No seats are free here.',
+  sectionNoneFull: 'Nothing is full here yet.',
 } as const;
 
 const es = {
@@ -89,6 +92,9 @@ const es = {
   rowBlank: 'Indique una etiqueta para la fila.',
   nameLong_one: 'Use {{count, number}} carácter como máximo.',
   nameLong_other: 'Use {{count, number}} caracteres como máximo.',
+  sectionEmpty: 'Aquí aún no hay mesas, filas ni asientos.',
+  sectionNoSpace: 'Aquí no quedan asientos libres.',
+  sectionNoneFull: 'Aquí aún no hay nada lleno.',
 } as const;
 
 const fr = {
@@ -142,6 +148,9 @@ const fr = {
   rowBlank: 'Indiquez un libellé pour la rangée.',
   nameLong_one: 'Utilisez {{count, number}} caractère maximum.',
   nameLong_other: 'Utilisez {{count, number}} caractères maximum.',
+  sectionEmpty: 'Pas encore de tables, de rangées ni de places ici.',
+  sectionNoSpace: 'Il ne reste aucune place libre ici.',
+  sectionNoneFull: 'Ici, rien n’est complet pour l’instant.',
 } as const;
 
 const pt = {
@@ -194,6 +203,9 @@ const pt = {
   rowBlank: 'Indique uma etiqueta para a fila.',
   nameLong_one: 'Use {{count, number}} caráter, no máximo.',
   nameLong_other: 'Use {{count, number}} caracteres, no máximo.',
+  sectionEmpty: 'Ainda não há mesas, filas nem lugares aqui.',
+  sectionNoSpace: 'Não há lugares livres aqui.',
+  sectionNoneFull: 'Aqui, ainda nada está cheio.',
 } as const;
 
 export const PAD_TRANSLATED = { es, fr, pt };
