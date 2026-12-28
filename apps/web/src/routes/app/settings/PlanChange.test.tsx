@@ -195,9 +195,9 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
-  it('uses the demo feature order for table rows and plan additions', async () => {
+  it('lists table rows and plan additions in the demo’s order, without Branding or API', async () => {
     signedIn();
-    const features = ['audit_log', 'guest_data_deletion', 'margin', 'enquiries'];
+    const features = ['api', 'audit_log', 'branding', 'guest_data_deletion', 'margin', 'enquiries'];
     const [free, enterprise] = COMPARISON.plans;
     answering(FREE, {
       'GET plans': () =>
@@ -219,9 +219,9 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(
       dialog
         .getAllByRole('rowheader')
-        .slice(-4)
+        .slice(-5)
         .map((row) => row.textContent),
-    ).toEqual(['Guest data deletion', 'Margin', 'Enquiries', 'Audit log']);
+    ).toEqual(['Credits each month', 'Guest data deletion', 'Margin', 'Enquiries', 'Audit log']);
   });
 
   it.each([

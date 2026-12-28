@@ -59,6 +59,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* In the line for assistive technology, and no width to the eye. */
+.crew-gap {
+  display: inline-block;
+  width: 0;
+}
+
 .crew-state {
   display: inline-flex;
   grid-area: state;

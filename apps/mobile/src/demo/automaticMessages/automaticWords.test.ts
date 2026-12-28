@@ -86,7 +86,7 @@ describe('the host’s words', () => {
         ...whenItGoes(speech, BASE, one),
         ...whenItGoes(speech, { ...BASE, replyBy: null }, one),
         previewSaid(t, one),
-        channelsSaid(t, one, 64),
+        channelsSaid(t, one, 63),
       ]),
     ];
 
@@ -104,6 +104,12 @@ describe('the host’s words', () => {
       '61 sends waiting',
     ]);
     expect(waitingWords(speechIn('es').t, 1_000_000)).toMatch(/ de envíos pendientes$/u);
+  });
+
+  it('says how many a send reached, not how many it was for', () => {
+    expect(sentWords(speechIn('en'), { day: '2026-11-04', reached: 65, total: 66 })).toBe(
+      'Sent on Wed 4 Nov, to 65 guests.',
+    );
   });
 
   it('names a requested follow-up with its count and day', () => {
@@ -166,9 +172,10 @@ describe('what a screen reader hears', () => {
       'Preview, Reminders to answer',
       'Preview, Before you come',
     ]);
-    expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 64)]).toEqual([
+    expect(sentWords(speechIn('en'), { day: DAY, reached: 65, total: 66 })).toContain('65 guests');
+    expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 63)]).toEqual([
       'Channels, Reminders to answer, 61 sends waiting',
-      'Channels, Before you come, 64 sends waiting',
+      'Channels, Before you come, 63 sends waiting',
     ]);
   });
 

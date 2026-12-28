@@ -18,7 +18,7 @@ import { CountryField } from '../../components/CountryField.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../pageTitle.ts';
-import { PLAN_FEATURE_ORDER, orderPlanFeatures } from '../../planFeatures.ts';
+import { BUYER_FEATURES, buyerFeatures } from '../../planFeatures.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { LIMITS, amountWords } from '../app/settings/planChange.ts';
 import {
@@ -50,7 +50,7 @@ export function Pricing() {
   const source = useRegistrationSource();
   const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
+  const [features, setFeatures] = useState<readonly string[]>(BUYER_FEATURES);
   const [loadingOffer, setLoadingOffer] = useState<FoundingOffer | null>(null);
   const offer = useActiveOffer(load.kind === 'ok' ? load.pricing.offer : loadingOffer);
   usePageTitle(pageTitle(t, [t('pricing.title')]));
@@ -71,7 +71,7 @@ export function Pricing() {
       .publicPricing(country, controller.signal)
       .then((pricing) => {
         if (!live) return;
-        const orderedFeatures = orderPlanFeatures(pricing.features);
+        const orderedFeatures = buyerFeatures(pricing.features);
         setLoad({ kind: 'ok', pricing: { ...pricing, features: orderedFeatures } });
         setFeatures(orderedFeatures);
       })

@@ -780,6 +780,11 @@ function newItem(m: Seating, kind: Kind, at: Point): Item {
   return { ...it, ...nearestFree(it, m.items, m.room, at) };
 }
 
+/** The placing bar names the grid only while Snap to grid is on (sc-215443). */
+function placingBar(kind: Kind, snap: boolean): Seating['bar'] {
+  return { kind: 'tint', words: say.placeBar(SHAPE_WORD[kind], snap), placing: true };
+}
+
 function keepsPlacing(m: Seating, kind: Kind): boolean {
   return kind !== 'row' && kind !== 'single' && m.placeAnother && m.placing != null;
 }
@@ -1124,7 +1129,7 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
           ...letGo(m),
           pop: null,
           placing: a.kind,
-          bar: { kind: 'tint', words: say.placeBar(SHAPE_WORD[a.kind]), placing: true },
+          bar: placingBar(a.kind, m.snap),
         }
       );
     case 'placeCentre':
@@ -1185,7 +1190,11 @@ function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
     case 'sectionApply':
       return sectionApply(m);
     case 'snap':
-      return { ...m, snap: !m.snap };
+      return {
+        ...m,
+        snap: !m.snap,
+        bar: m.placing != null && m.bar?.placing === true ? placingBar(m.placing, !m.snap) : m.bar,
+      };
     case 'openStart':
       return { ...m, load: 'start', start: { name: '', width: '', length: '', errors: {} } };
     case 'startDraft':

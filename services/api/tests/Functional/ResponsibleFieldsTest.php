@@ -66,6 +66,7 @@ use App\Entity\SchedulePress;
 use App\Entity\SeatingArrangementSave;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingLayout;
+use App\Entity\SeatingListSave;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -201,6 +202,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingArrangementSave::class . '::savedBy' => self::HISTORY,
         SeatingFeature::class . '::changedBy' => self::HISTORY,
         SeatingLayout::class . '::savedBy' => self::HISTORY,
+        SeatingListSave::class . '::savedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,

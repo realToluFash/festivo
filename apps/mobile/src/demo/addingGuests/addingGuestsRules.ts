@@ -247,6 +247,38 @@ export function nextToFix(all: readonly Judged[], last: Visited | null): string 
   return (waiting.find((one) => one.at >= from) ?? waiting[0])?.key ?? null;
 }
 
+const LIST_KEEPS = 240;
+
+/** The bar and the foot stay in place while the list between them keeps its least height; under that the review scrolls as one column. */
+export function inOneColumn({ room, bar, foot }: Record<'room' | 'bar' | 'foot', number>): boolean {
+  return room - bar - foot < LIST_KEEPS;
+}
+
+/** The first of `tops`, from the highest, with room for everything down to `foot`; the last where none has. */
+export function landsAt(tops: readonly number[], foot: number, room: number): number | null {
+  return tops.find((top) => foot - top <= room) ?? tops.at(-1) ?? null;
+}
+
+export type RowEnd = 'next' | 'skip' | null;
+
+export interface Fixing {
+  /** How many rows still need a fix. */
+  left: number;
+  /** Every row that has needed one, fixed since or not. */
+  needed: ReadonlySet<string>;
+  /** The last row left to fix. */
+  last: string | null;
+}
+
+/** What a row ends with in one column. A row keeps its way on once it is fixed, for as long as it is open. */
+export function rowEnd({ row, fix }: Judged, { left, needed, last }: Fixing): RowEnd {
+  if (fix) return left > 1 ? 'next' : 'skip';
+  if (!row.open || !needed.has(row.key)) return null;
+  if (left > 0) return 'next';
+
+  return row.key === last ? 'skip' : null;
+}
+
 export function offeredAt(row: Pick<Row, 'numbers' | 'number' | 'country' | 'numberAt'>) {
   if (row.number.trim() === '') return null;
   const saved = savedAs(row);

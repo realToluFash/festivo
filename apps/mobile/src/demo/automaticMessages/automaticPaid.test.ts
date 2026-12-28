@@ -6,7 +6,6 @@ import {
   beforeSent,
   canPress,
   cardOf,
-  channelsTo,
   estimateOf,
   figureOf,
   notesEstimates,
@@ -20,7 +19,14 @@ import {
   summaryOf,
   warningsOf,
 } from './automaticPaid.ts';
-import { type Paid, type Setup, aheadOf, waitingOf } from './automaticRules.ts';
+import {
+  type Paid,
+  type Setup,
+  aheadOf,
+  channelsTo,
+  offQuestion,
+  waitingOf,
+} from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -42,6 +48,18 @@ describe('the estimates', () => {
 
   it('count a guest once where WhatsApp takes the place of their text', () => {
     expect(figures(switched(BASE, { remindersWhatsApp: true }))).toEqual([19, 14, 58]);
+  });
+
+  it('count a coming guest whom only a text reaches, while the texts are still off', () => {
+    const texted = GUESTS.find(
+      ({ standing, email, mobile }) => standing === 'coming' && email != null && mobile,
+    );
+    if (texted == null) throw new Error('nobody coming has both an email and a mobile');
+    const guests = GUESTS.map((guest) => (guest === texted ? { ...guest, email: null } : guest));
+    const on = { ...BASE, guests };
+
+    expect(figureOf(estimateOf(on, 'beforeTexts'))).toBe(58);
+    expect(figureOf(estimateOf(switched(on, { beforeTexts: false }), 'beforeTexts'))).toBe(58);
   });
 
   it('count only what is left once the first has gone (board 30)', () => {
@@ -113,6 +131,33 @@ describe('Channels', () => {
   });
 });
 
+describe('Before you come', () => {
+  const counts = (of: Setup) => [
+    waitingOf(of, 'before'),
+    cardOf(of, 'before').next?.count,
+    offQuestion(of, 'before')?.sends[0]?.count,
+    aheadOf(of, 'before')[0]?.sends.length,
+  ];
+
+  it('counts the guests it can reach, 63 of the 64 who are coming', () => {
+    expect(GUESTS.filter(({ standing }) => standing === 'coming')).toHaveLength(64);
+    expect(counts(BASE)).toEqual([63, 63, 63, 63]);
+    expect(summaryOf(BASE, 'before').line).toEqual({ kind: 'next', day: '2026-11-04', count: 63 });
+  });
+
+  it('counts a guest only a text can reach while the text option is on (board 34)', () => {
+    const live = startLive(setup('before-text-alone'));
+    const off = settle(press(live, 'beforeTexts'), 'beforeTexts');
+
+    expect(counts(live.setup)).toEqual([63, 63, 63, 63]);
+    expect(counts(off.setup)).toEqual([62, 62, 62, 62]);
+    expect(counts(settle(press(off, 'beforeTexts'), 'beforeTexts').setup)).toEqual([
+      63, 63, 63, 63,
+    ]);
+    expect(figureOf(estimateOf(off.setup, 'beforeTexts'))).toBe(58);
+  });
+});
+
 describe('the credits warning', () => {
   it('counts one send, within 48 hours of it (boards 18 and 39)', () => {
     expect(warningsOf(BASE)).toEqual([]);
@@ -165,7 +210,7 @@ describe('the Messages tab', () => {
     expect(line('before-sent', 'before').line).toEqual({
       kind: 'sent',
       day: '2026-11-04',
-      count: 66,
+      count: 65,
     });
   });
 });
@@ -210,7 +255,7 @@ describe('a switch', () => {
     ]);
     const done = settle(turning, 'reminders');
     expect(done.setup.switches).toEqual({ ...BASE.switches, reminders: false });
-    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 64]);
+    expect([aheadOf(done.setup, 'reminders'), waitingOf(done.setup, 'before')]).toEqual([[], 63]);
   });
 
   it('turns off at once where nothing would be cancelled', () => {

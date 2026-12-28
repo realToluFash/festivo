@@ -64,6 +64,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   sparse: ['the sparse plan', 'One table, one section'],
   addMenu: ['Add table', 'The four shapes'],
   placing: ['placing', 'Tap the floor, or Place at the centre'],
+  placingFree: [
+    'placing, Snap to grid off',
+    'The line leaves out the grid; the switch puts it back',
+  ],
   placed: ['placed', 'Table 11, its fields open'],
   rect: ['a rectangular table', 'Seats on the ends, Rotation'],
   head: ['the head table', 'Along the side facing the room'],
