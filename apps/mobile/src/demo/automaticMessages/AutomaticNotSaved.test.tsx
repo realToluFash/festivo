@@ -82,11 +82,13 @@ vi.mock('react-native', () => ({
     ref,
     children,
     testID,
+    scrollsToTop,
     onContentSizeChange,
   }: {
     ref: Ref<unknown>;
     children: ReactNode;
     testID: string;
+    scrollsToTop: boolean;
     onContentSizeChange: (width: number, height: number) => void;
   }) => {
     useImperativeHandle(ref, () => ({
@@ -96,7 +98,11 @@ vi.mock('react-native', () => ({
     }));
     useEffect(() => onContentSizeChange(393, 900));
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div data-testid={testID} data-to-top={scrollsToTop}>
+        {children}
+      </div>
+    );
   },
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   Switch: () => null,
@@ -434,6 +440,16 @@ describe('where a state’s timeline stands as it opens', () => {
 
     expect(device.scrolls).toEqual([]);
   });
+});
+
+it('is not sent to its top by a press on a sheet’s Close, which is under an iPad’s clock', () => {
+  const answers = (['phone', 'portrait', 'landscape'] as const).map((layout) => {
+    open('paid-not-saved-channels', layout);
+
+    return find('demo.automatic.timeline')?.dataset.toTop;
+  });
+
+  expect(answers).toEqual(['true', 'false', 'false']);
 });
 
 describe('the event over a question that covers its page (boards 51, 60 and 61)', () => {

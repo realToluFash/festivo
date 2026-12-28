@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { ScreenScroll } from '../../components/Screen.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { TurningMark } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -69,6 +70,7 @@ export function Timeline({
   const { t } = speech;
   const stacked = useStacked();
   const turning = useMarkSize(18);
+  const phone = useShellLayout() === 'phone';
   const scroll = useRef<ScrollViewInstance>(null);
   const tall = useRef(0);
   const body = useLayerScroll(scroll, {});
@@ -122,6 +124,8 @@ export function Timeline({
       }}
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
+      // On an iPad, iOS takes a press on a sheet's Close for its own way to the top, after it has closed.
+      scrollsToTop={phone}
       onContentSizeChange={(_, height) => {
         tall.current = height;
         body.laidOut();
