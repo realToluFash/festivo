@@ -401,7 +401,6 @@ function useMoved(
     (moved, was) => {
       if (moved !== was) scheduleOnRN(setAway, moved);
     },
-    [s, ox, oy],
   );
   useLayoutEffect(() => onMoving(away || working), [away, working, onMoving]);
 }
