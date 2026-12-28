@@ -219,8 +219,9 @@ export function sectionsOf(view: View): Section[] | null {
   }).filter((section) => section.rows.length > 0);
 }
 
-export function rowSaysReply(view: View): boolean {
-  return sectionsOf(view) == null && !STATES.some((state) => state === view.choice);
+/** Beside an open guest the list has no sections to say it. */
+export function rowSaysReply(view: View, beside = false): boolean {
+  return (beside || sectionsOf(view) == null) && !STATES.some((state) => state === view.choice);
 }
 
 export function foldBase(row: Found, choice: Choice): boolean {

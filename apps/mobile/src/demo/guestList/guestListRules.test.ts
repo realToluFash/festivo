@@ -290,6 +290,8 @@ describe('a phone’s sections', () => {
     expect(rowSaysReply(viewOf(guests, 'noReply', ''))).toBe(false);
     expect(rowSaysReply(viewOf(guests, 'all', 'a'))).toBe(true);
     expect(rowSaysReply(viewOf(guests, 'all', ''))).toBe(false);
+    expect(rowSaysReply(viewOf(guests, 'all', ''), true)).toBe(true);
+    expect(rowSaysReply(viewOf(guests, 'noReply', ''), true)).toBe(false);
   });
 });
 

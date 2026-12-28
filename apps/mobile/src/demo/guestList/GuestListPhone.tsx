@@ -758,7 +758,7 @@ export function PhoneList({
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
   const [asked, setAsked] = useState(0);
-  const says = beside || rowSaysReply(view);
+  const says = rowSaysReply(view, beside);
   const scale = useTextScale();
   const large = atAccessibilitySizes(useWindowDimensions().fontScale);
   const inHandGuest = inHand?.guest ?? null;
