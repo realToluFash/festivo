@@ -88,6 +88,11 @@ vi.mock('../../components/Text.tsx', async () => {
   return { TitleCap: createContext(1) };
 });
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../addingGuests/AddingGuestsScreen.tsx', async () => {
+  const { Guests } = await import('../guestPage/GuestPageScreen.tsx');
+
+  return { AddingTo: (list: ComponentProps<typeof Guests>) => <Guests {...list} /> };
+});
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({

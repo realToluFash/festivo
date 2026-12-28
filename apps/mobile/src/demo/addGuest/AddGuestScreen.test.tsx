@@ -1,15 +1,24 @@
 // @vitest-environment jsdom
-import { type ComponentProps, act, useImperativeHandle } from 'react';
+import { type ComponentProps, type ReactNode, act, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
-import { totalsOf } from '../guestList/guestListRules.ts';
+import type { Within } from '../guestList/GuestListScreen.tsx';
+import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { LONG_LIST } from '../guestList/longList.ts';
-import { guestsIn, visitNow } from '../overviewStages/overviewStagesVisit.ts';
+import { GuestListRoute } from '../guestList/Route.tsx';
+import {
+  begun,
+  eventOf,
+  guestsIn,
+  keepVisit,
+  listedIn,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { AddGuestScreen } from './AddGuestScreen.tsx';
 import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
 import { formSays } from './guestFormWords.ts';
@@ -41,10 +50,18 @@ vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
-  Guests: ({ ways }: { ways: Readonly<Record<string, () => void>> }) =>
-    Object.entries(ways).map(([way, open]) => (
-      <button key={way} data-testid={way} onClick={open} />
-    )),
+  Guests: ({
+    ways,
+    list,
+    filter,
+  }: Pick<Within, 'ways'> & { list: Start; filter: string | null }) => (
+    <div data-testid="list" data-list={`${list.stage} ${list.member} ${filter}`}>
+      {Object.entries(ways).map(([way, open]) => (
+        <button key={way} data-testid={way} onClick={open} />
+      ))}
+    </div>
+  ),
+  GuestsShell: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
@@ -638,5 +655,64 @@ describe('at the accessibility sizes', () => {
     expect(get('demo.addingGuests.group.typed').getAttribute('placeholder')).toBe('');
     type('demo.addingGuests.group.typed', 'x'.repeat(200));
     expect(page.landed.at(-1)?.at(0)).toMatch(/^ A group name/u);
+  });
+});
+
+describe('the list an event’s own page opens (AD-01)', () => {
+  const WEDDING = eventOf('day');
+  const openList = (event: string | null, filter: 'coming' | null = null) =>
+    act(() =>
+      root.render(
+        <GuestListRoute key={event} state="top" event={event} filter={filter} language="en" />,
+      ),
+    );
+  const named = (event: string, name: string) =>
+    (guestsIn(visitNow(), event) ?? []).filter((one) => one.name === name).length;
+  const listOf = () => get('list').dataset.list;
+  const add = (name: string) => {
+    press(WORDS.add);
+    type(`${FORM}.name`, name);
+    press(`${FORM}.add`);
+    wait(ONE_ANSWER_MS);
+  };
+
+  beforeEach(() => keepVisit(begun('day')));
+
+  it('adds to that event and to no other, and opens again on everybody', () => {
+    const other = listedIn(visitNow()).find((one) => one.told.event.id !== WEDDING);
+    if (other == null) throw new Error('The visit has one event.');
+    const { id } = other.told.event;
+    const before = guestsIn(visitNow(), WEDDING)?.length ?? 0;
+    const invited = visitNow().events[WEDDING]?.told.guests.invited;
+    openList(WEDDING, 'coming');
+    expect(listOf()).toBe('day manager coming');
+
+    add('Ama Rivers');
+    expect(named(WEDDING, 'Ama Rivers')).toBe(1);
+    expect(guestsIn(visitNow(), WEDDING)).toHaveLength(before + 1);
+    expect(visitNow().events[WEDDING]?.told.guests.invited).toBe(invited);
+    expect(toast()).toBe('Ama Rivers added.');
+    expect(listOf()).toBe('day manager null');
+
+    openList(id);
+    add('Irene Grant');
+    expect(named(id, 'Irene Grant')).toBe(1);
+    expect(named(id, 'Ama Rivers')).toBe(0);
+    expect(named(WEDDING, 'Irene Grant')).toBe(0);
+  });
+
+  it('adds nobody once the form is cancelled', () => {
+    const before = guestsIn(visitNow(), WEDDING);
+    openList(WEDDING);
+    press(WORDS.add);
+    press(`${FORM}.cancel`);
+    expect(find(`${FORM}.name`)).toBeNull();
+    expect(guestsIn(visitNow(), WEDDING)).toBe(before);
+  });
+
+  it.each([null, WEDDING])('has every way to add, with the event %s', (event) => {
+    openList(event);
+    for (const way of [WORDS.add, WORDS.fromContacts, WORDS.paste])
+      expect(find(way)).not.toBeNull();
   });
 });

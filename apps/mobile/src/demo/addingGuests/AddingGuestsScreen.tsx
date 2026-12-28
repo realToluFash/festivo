@@ -7,7 +7,14 @@ import { EventsShell } from '../events/Route.tsx';
 import { type GuestDraft, type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
 import { type FormStart, startOf as blank } from '../addGuest/guestFormStates.ts';
 import { addedLine } from '../addGuest/guestFormWords.ts';
-import { type Guest, type ListPlace, startOf } from '../guestList/guestListRules.ts';
+import {
+  type Choice,
+  type Guest,
+  type Layout,
+  type ListPlace,
+  type Start,
+  startOf,
+} from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
@@ -73,17 +80,47 @@ interface AddingProps {
 }
 
 /** The guest list with every way to add to it, whichever of them a link opens on. */
-export function Adding({ language, ...rest }: AddingProps) {
+export function Adding({ start, form, before, language }: AddingProps) {
   const page = (
     <SpeechProvider language={language}>
-      <AddingPage {...rest} />
+      <AddingPage
+        start={start}
+        form={form}
+        opens={(t, layout) => ({
+          ...openedAt(t, start, form, before),
+          list: { ...startOf(start.list, layout), ...start.listStart },
+          filter: null,
+          again: (now) => startOf('top', now),
+        })}
+      />
     </SpeechProvider>
   );
 
-  return rest.start.list === 'view' ? (
+  return start.list === 'view' ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
+  );
+}
+
+export interface ListOpened {
+  seen: Seen;
+  list: Start;
+  filter: Choice | null;
+  /** How the list opens once somebody is added, the way the device is then held. */
+  again: (layout: Layout) => Start;
+}
+
+/** Any other demo's list, with the same ways to add to it. */
+export function AddingTo({ language, ...list }: ListOpened & { language: Language }) {
+  return (
+    <SpeechProvider language={language}>
+      <AddingPage
+        start={STARTS.top}
+        form={blank('blank')}
+        opens={() => ({ ...list, toast: null })}
+      />
+    </SpeechProvider>
   );
 }
 
@@ -124,19 +161,22 @@ function toldOf(t: Say, { fullName, companions }: GuestDraft): string {
   return addedLine(t, fullName.trim(), companions.items.length);
 }
 
-function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'language'>) {
+function AddingPage({
+  start: startsAs,
+  form,
+  opens,
+}: Omit<AddingProps, 'language' | 'before'> & {
+  opens: (t: Say, layout: Layout) => ListOpened & { toast: string | null };
+}) {
   const { layout } = useShell();
   const { language, t } = useSpeech();
   const { WORDS } = listWords(language);
   const [start] = useState(startsAs);
-  const [first] = useState(() => openedAt(t, start, form, before));
+  const [first] = useState(() => opens(t, layout));
   const { id } = first.seen.told.event;
   const visit = useVisit();
   const guests = guestsIn(visit, id) ?? NOBODY;
-  const [list, setList] = useState(() => ({
-    id: 0,
-    start: { ...startOf(start.list, layout), ...start.listStart },
-  }));
+  const [list, setList] = useState({ id: 0, start: first.list, filter: first.filter });
   const [at, setAt] = useState(start.at);
   const [writing, setWriting] = useState(start.at === 'form' ? form : null);
   const [from, setFrom] = useState<From>('list');
@@ -153,9 +193,9 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
       keepPlace(id, FROM_THE_TOP);
       setToast(words);
       setAt('list');
-      setList((was) => ({ id: was.id + 1, start: startOf('top', layout) }));
+      setList((was) => ({ id: was.id + 1, start: first.again(layout), filter: null }));
     },
-    [id, layout],
+    [id, first, layout],
   );
   const onBatch = useCallback(
     (batch: Batch) => {
@@ -238,7 +278,7 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
             key={list.id}
             seen={first.seen}
             list={list.start}
-            filter={null}
+            filter={list.filter}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
