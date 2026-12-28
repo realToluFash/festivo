@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -140,6 +140,11 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const coverRow = useRef<ViewInstance>(null);
   const heading = useRef<TextHandle>(null);
   const [titleInPage, setTitleInPage] = useState<number | null>(null);
+  // A save that failed brings the page to its title, with the event just over it, so the error is in sight.
+  const titleAt = useRef(0);
+  useLayoutEffect(() => {
+    if (titleInPage == null) titleAt.current = 0;
+  }, [titleInPage]);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -322,7 +327,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             waits={flow.saving != null}
             least={PART_BAR}
             onCancel={cancelPart}
-            onTitleGoes={device === 'phone' && warning != null ? setTitleInPage : undefined}
+            onTitleGoes={device === 'phone' ? setTitleInPage : undefined}
             testID="demo.coverEditor.part"
           />
         }
@@ -359,6 +364,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               }
         }
         toTop={flow.noticed}
+        topAt={titleAt}
         testID="demo.coverEditor.part"
       >
         {(body) =>
@@ -373,6 +379,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               broughtRef={brought}
               failed={notSaved(flow)}
               noticed={flow.noticed}
+              topAt={titleAt}
               sight={sight}
             >
               <CoverPartBody
@@ -380,7 +387,14 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
                 title={
                   titleInPage != null && (
                     <View experimental_accessibilityOrder={[TITLE_ID, NAMED_ID]}>
-                      <View nativeID={NAMED_ID}>{named?.(false)}</View>
+                      <View
+                        nativeID={NAMED_ID}
+                        onLayout={({ nativeEvent }) => {
+                          titleAt.current = nativeEvent.layout.height + tokens.spaceXxs;
+                        }}
+                      >
+                        {named?.(false)}
+                      </View>
                       <BarTitle ref={heading} nativeID={TITLE_ID} size={titleInPage}>
                         {W.title}
                       </BarTitle>

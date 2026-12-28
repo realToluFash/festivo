@@ -68,6 +68,7 @@ export function PartScroll({
   broughtRef,
   failed,
   noticed,
+  topAt,
   sight,
   body,
   children,
@@ -79,6 +80,8 @@ export function PartScroll({
   failed: boolean;
   /** Counts the saves that failed: each takes the page to its top, and ends any move to the sentence. */
   noticed: number;
+  /** Where the title stands, for a page that opens on a save that failed. */
+  topAt: RefObject<number>;
   sight: PartSight;
   body: WindowBody;
   children: ReactNode;
@@ -110,6 +113,15 @@ export function PartScroll({
   useLayoutEffect(() => {
     if (screen != null) startsAtTop(screen.offset);
   }, [screen]);
+
+  useEffect(() => {
+    if (!latest.current.failed) return undefined;
+    const opens = setTimeout(() => {
+      if (topAt.current > 0) screen?.ref.current?.scrollTo({ y: topAt.current, animated: false });
+    }, SETTLED_MS);
+
+    return () => clearTimeout(opens);
+  }, [screen, topAt]);
 
   const look = useCallback(() => {
     const { box, content } = sizes.current;
