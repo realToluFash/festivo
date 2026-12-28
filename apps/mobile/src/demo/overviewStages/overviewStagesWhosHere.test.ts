@@ -336,6 +336,9 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page.match(/onDrawn=\{onTitle\}/g)).toHaveLength(2);
     expect(page).toContain('<View style={stacked ? styles.nameStacked : styles.nameLine}>');
     expect(page).toContain("<DottedParts parts={row.line.split(' · ')} size={15}");
+    expect(page).toContain("<DottedParts key={line} parts={line.split(' · ')} size={15}");
+    expect(page).toContain("<DottedParts parts={person.facts.split(' · ')} size={15}");
+    expect(page).not.toContain('unitsKept');
     expect(page).toContain('<View style={stacked ? styles.coverUnder : styles.coverBeside}>');
     expect(page).toContain('backgroundImage: BOARD.footFade,');
     expect(page.match(/<BarWords/g)).toHaveLength(2);

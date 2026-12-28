@@ -135,12 +135,22 @@ function FigurePart({
     </Words>
   );
   const arrow = to != null && <Chevron small />;
+  const said = (
+    <View style={styles.figureValue}>
+      {value}
+      {figure.suffix != null && (
+        <Words size={13} weight="medium" ink={SECONDARY}>
+          {figure.suffix}
+        </Words>
+      )}
+    </View>
+  );
   const inside = row ? (
     <>
       <View style={styles.figureWraps}>
         {label}
-        <View style={styles.figureSaid}>
-          {value}
+        <View style={[styles.figureSaid, figure.suffix != null && styles.figureUnderValue]}>
+          {said}
           {line}
         </View>
       </View>
@@ -152,14 +162,7 @@ function FigurePart({
         {label}
         {arrow}
       </View>
-      <View style={styles.figureValue}>
-        {value}
-        {figure.suffix != null && (
-          <Words size={13} weight="medium" ink={SECONDARY}>
-            {figure.suffix}
-          </Words>
-        )}
-      </View>
+      {said}
       {line}
     </>
   );
@@ -363,7 +366,12 @@ function NeedLine({
   const testID = `demo.overviewStages.need.${row.key}`;
   if (to == null)
     return (
-      <View style={styles.need} accessible accessibilityLabel={heardNeed(row)} testID={testID}>
+      <View
+        style={[styles.need, under && styles.needStacked]}
+        accessible
+        accessibilityLabel={heardNeed(row)}
+        testID={testID}
+      >
         {inside}
       </View>
     );
@@ -696,11 +704,7 @@ function OpenRow({
             </Words>
           )}
         </View>
-        {line != null && (
-          <Words size={13} line={1.4} ink={SECONDARY}>
-            {line}
-          </Words>
-        )}
+        {line != null && <DottedParts parts={line.split(' · ')} size={13} line={1.4} />}
       </View>
       <Chevron />
     </Pressable>
@@ -748,7 +752,7 @@ export function RunCard({
             </View>
           ) : (
             <Words size={13} weight="medium" ink={SECONDARY} figures accessible>
-              {`On time · as of ${offlineAsOf}`}
+              {`On time${stacked ? '\n' : ' · '}as of ${offlineAsOf}`}
             </Words>
           )
         }
@@ -983,6 +987,8 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceSm,
     marginLeft: 'auto',
   },
+  /** Two amounts: the second never follows the first one's word. */
+  figureUnderValue: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-end' },
   figureRow: {
     flex: 1,
     minHeight: 46,
