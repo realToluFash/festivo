@@ -18,14 +18,7 @@ import {
   waitingWords,
 } from './automaticLines.ts';
 import { cardOf, shownOn } from './automaticPaid.ts';
-import {
-  CHOSEN,
-  FactLine,
-  type Hold,
-  LinkRow,
-  StateWord,
-  SwitchPicture,
-} from './AutomaticParts.tsx';
+import { FactLine, type Hold, LinkRow, StateWord, SwitchPicture } from './AutomaticParts.tsx';
 import { type Message, controlOf, stateOf } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -175,7 +168,7 @@ const styles = StyleSheet.create({
     paddingBottom: 11.5,
     borderWidth: 1.5,
     borderColor: tokens.colorAccent,
-    backgroundColor: CHOSEN,
+    backgroundColor: tokens.colorRowSelected,
   },
   head: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   headStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },

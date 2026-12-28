@@ -168,6 +168,7 @@
     "seating_note_same": "Estes dois convidados já têm esta nota.",
     "seating_note_replaces": "Estes dois convidados já têm uma nota. Substitua-a para a mudar.",
     "seating_proposal_changed": "Esta mesa mudou desde a proposta. Volte a executar o «Sentar por grupos».",
+    "seating_list_changed": "O plano de mesas mudou desde a verificação da lista.",
     "seating_no_proposal": "Não há nada proposto aqui. Volte a executar o «Sentar por grupos».",
     "schedule_item_limit": "Este programa tem {max} itens, o máximo que um evento pode ter. Elimine um para adicionar outro.",
     "schedule_has_items": "Este programa já tem itens. Não foram adicionados itens do evento de origem.",

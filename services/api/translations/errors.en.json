@@ -168,6 +168,7 @@
     "seating_note_same": "These two guests already have this note.",
     "seating_note_replaces": "These two guests already have a note. Replace it to change it.",
     "seating_proposal_changed": "This table has changed since this was proposed. Run Auto-seat again.",
+    "seating_list_changed": "The plan changed since the list was checked.",
     "seating_no_proposal": "There is nothing proposed here. Run Auto-seat again.",
     "schedule_item_limit": "This schedule has {max} items, the most an event can hold. Delete one to add another.",
     "schedule_has_items": "This schedule already has items, so nothing was added from the earlier event.",

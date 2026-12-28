@@ -57,7 +57,10 @@ function LongList({ state }: { state: StateKey }) {
   const [opened] = useState(() => {
     const list = startOf(state, layout);
 
-    return { list, seen: startVisit(longListAt(list.stage, list.member), guestsOf(list)) };
+    return {
+      list,
+      seen: startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list)),
+    };
   });
 
   return <Guests {...opened} filter={null} />;

@@ -8,6 +8,8 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
+import { useFocusBack } from '../../components/Sheet.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -57,6 +59,7 @@ import {
   saveAnswered,
   PART_BAR,
   saveFails,
+  showsStale,
   startOf,
   uploadAnswer,
   uploadAnswered,
@@ -170,11 +173,22 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
   }, [saving]);
 
+  const chooseRef = useRef<ViewInstance>(null);
+  const replaceRef = useRef<ViewInstance>(null);
+  const adjustRef = useRef<ViewInstance>(null);
+  const [replacing, setReplacing] = useState(false);
+  const cropFrom = flow.editor?.from;
+  useFocusBack(cropFrom === 'pick', replacing && showsStale(flow) ? replaceRef : chooseRef);
+  useFocusBack(cropFrom === 'adjust', adjustRef);
+
+  const choose = (replaces: boolean) => {
+    putKeysAway();
+    setReplacing(replaces);
+    change((now) => picked(now, hands, true));
+  };
   const actions: PartActions = {
-    onUpload: () => {
-      putKeysAway();
-      change((now) => picked(now, hands, true));
-    },
+    onUpload: () => choose(false),
+    onReplace: () => choose(true),
     onAdjust: () => {
       putKeysAway();
       change(adjusting);
@@ -217,6 +231,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
           inset={device !== 'side'}
           onCancel={() => router.replace('/demo' as Href)}
           onElse={tellElse}
+          chooseRef={chooseRef}
+          adjustRef={adjustRef}
         />
       </FormHost>
     );
@@ -322,6 +338,9 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               <CoverPartBody
                 flow={flow}
                 actions={actions}
+                chooseRef={chooseRef}
+                replaceRef={replaceRef}
+                adjustRef={adjustRef}
                 sight={sight}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
               />
@@ -358,6 +377,7 @@ function EventPage({
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
+  const [toastTall, setToastTall] = useState(0);
   const now = useMemo(() => new Date(NOW), []);
   const event = useMemo(() => {
     const wedding = sampleEvent('evt-wed-4');
@@ -397,6 +417,8 @@ function EventPage({
             saved={flow.saved}
             wide={device !== 'phone'}
             atEnd={atEnd}
+            confirming={toast}
+            foot={toastTall}
             coverRow={coverRow}
             onCover={onCover}
             onBack={toEvent}
@@ -410,7 +432,7 @@ function EventPage({
           good
           onUndo={null}
           onClose={onToastClose}
-          onHeight={() => undefined}
+          onHeight={setToastTall}
           bottom={
             device === 'phone'
               ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
@@ -435,6 +457,7 @@ function FormHost({
   onEscape: () => void;
   children: React.ReactNode;
 }) {
+  useSystemBack(editing != null, onEscape);
   const over = editing != null && (
     <View
       style={[StyleSheet.absoluteFill, device !== 'phone' && styles.dimmed]}

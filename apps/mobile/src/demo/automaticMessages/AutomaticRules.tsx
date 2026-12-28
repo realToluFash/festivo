@@ -17,7 +17,8 @@ import { AutomaticSheet } from './AutomaticSheet.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 
-const UNDER = 6;
+/** From the foot of the link's 44, which reaches past its words. */
+const UNDER = { phone: 6, pad: -4 };
 const PAD_WIDTH = 360;
 const EDGE = 16;
 
@@ -65,7 +66,7 @@ function RulesPopover({
   const { bottom } = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   if (spot == null) return null;
-  const top = spot.y + spot.height + UNDER;
+  const top = spot.y + spot.height + (phone ? UNDER.phone : UNDER.pad);
   const right = Math.min(width - spot.x - spot.width, width - PAD_WIDTH - EDGE);
 
   return (
@@ -97,7 +98,7 @@ function RulesPopover({
             <RulesText />
           </View>
         </LayerBody>
-        {more && <MoreFade on="card" />}
+        <MoreFade on="card" shown={more} />
       </Animated.View>
     </View>
   );

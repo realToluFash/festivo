@@ -74,11 +74,7 @@ export function RoomLayer({
 
   return (
     <Animated.View
-      style={[
-        styles.origin,
-        room != null && { width: room.widthCm, height: room.lengthCm, transformOrigin: 'top left' },
-        style,
-      ]}
+      style={[styles.origin, room != null && { width: room.widthCm, height: room.lengthCm }, style]}
       pointerEvents="box-none"
     >
       {children}
@@ -451,7 +447,15 @@ export function DragTip({
 }
 
 const styles = StyleSheet.create({
-  origin: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
+  /** Never of no size: iOS then draws what is inside through the outline the view had when it was last something else, such as the Assistant's sheet. */
+  origin: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 1,
+    height: 1,
+    transformOrigin: 'top left',
+  },
   floor: { position: 'absolute', left: 0, top: 0, backgroundColor: tokens.colorCard },
   line: { position: 'absolute', left: 0, top: 0 },
   walls: {

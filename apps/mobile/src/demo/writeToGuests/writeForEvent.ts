@@ -2,8 +2,15 @@ import { type Guest, stateOf } from '../guestList/guestListRules.ts';
 import { detailsIn } from '../guestPage/guestsKept.ts';
 import { hrefOf } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
-import { type Visit, guestsIn } from '../overviewStages/overviewStagesVisit.ts';
-import { type Flow, reduce, startFlow } from './writeFlow.ts';
+import {
+  type Seen,
+  type Visit,
+  guestsIn,
+  keepLetters,
+  openEvent,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { type Flow, reduce, shut, startFlow } from './writeFlow.ts';
 import type { Person, To } from './writeRules.ts';
 import { BALANCE, type EventFacts, GROUPS, byName } from './writeSample.ts';
 
@@ -82,4 +89,38 @@ export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
       : { kind: 'chosen', ids: [asked] };
 
   return reduce(reduce(flow, { do: 'new' }), { do: 'write', part: { to } });
+}
+
+export interface Box {
+  seen: Seen;
+  flow: Flow;
+  facts: EventFacts;
+  keep: (flow: Flow) => void;
+  isPast: () => boolean;
+}
+
+/** An event's box, for as long as its page is open. One opened over it keeps the event's messages from then on; this one is past, and is opened again when it is gone back to. */
+export function openBox(event: string, asked: string | null): Box {
+  const seen = openEvent(event);
+  const flow = flowIn(visitNow(), event, asked);
+  const readFrom = (visit: Visit) => [
+    visit.events[event]?.told,
+    guestsIn(visit, event),
+    visit.pages[event],
+  ];
+  const read = readFrom(visitNow());
+  let mine: Visit['letters'][string] | null = null;
+  const lost = () => mine != null && visitNow().letters[event] !== mine;
+
+  return {
+    seen,
+    flow,
+    facts: factsOf(seen.told, flow.people),
+    keep: (left) => {
+      if (lost()) return;
+      mine = shut(left);
+      keepLetters(event, mine);
+    },
+    isPast: () => lost() || readFrom(visitNow()).some((one, at) => one !== read[at]),
+  };
 }

@@ -14,7 +14,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { nameOf, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
-import { CHOSEN, HEED, INK2, StateWord } from './AutomaticParts.tsx';
+import { HEED, INK2, StateWord } from './AutomaticParts.tsx';
 import { MESSAGES, type Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { type Speech, story } from './automaticWords.ts';
@@ -134,7 +134,7 @@ function Row({
     <View>
       {!first && <Hairline />}
       <View style={[styles.row, stacked && styles.rowStacked]}>
-        <View style={[styles.words, !stacked && styles.grow]}>
+        <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
           <Words size={17}>{name}</Words>
           {lines.map(({ words, short }) => (
             <View key={words} style={styles.line}>
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     paddingBottom: 3.5,
     borderWidth: 1.5,
     borderColor: tokens.colorAccent,
-    backgroundColor: CHOSEN,
+    backgroundColor: tokens.colorRowSelected,
   },
   head: {
     minHeight: 28,
@@ -207,6 +207,7 @@ const styles = StyleSheet.create({
   },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   words: { gap: 1 },
+  wide: { alignSelf: 'stretch' },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   whenLive: {
     flexDirection: 'row',

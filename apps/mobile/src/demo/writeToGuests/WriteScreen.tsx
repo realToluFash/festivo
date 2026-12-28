@@ -83,12 +83,13 @@ const TITLE = 28;
 /** An upright iPad's list is narrow, so its larger words stop short of the page's title. */
 const NARROW = 0.72;
 
-/** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. */
+/** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. Back leaves for the page it was opened from, and Guests for the event's list. */
 export interface About {
   told: Told;
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
+  toGuests: () => void;
   onFlow: (flow: Flow) => void;
 }
 
@@ -292,7 +293,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           ways={about?.ways}
           onArea={(next) => {
             if (composing) go({ do: 'close' });
-            if (about != null && next === 'guests') about.leave();
+            if (about != null && next === 'guests') about.toGuests();
             else setArea(next);
           }}
           onElse={onElse}

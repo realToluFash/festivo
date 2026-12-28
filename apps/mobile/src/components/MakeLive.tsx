@@ -50,6 +50,7 @@ import {
   refusalOf,
   toldOf,
 } from '../kit/makeLive.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton } from './Buttons.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
@@ -144,6 +145,7 @@ export function useMakeLive({
   const host = useRef<TextInputInstance>(null);
   const read = useRef<Promise<TaggedEvent> | null>(null);
   const [asking, setAsking] = useState<LiveAsking | null>(null);
+  const [liveOnce] = useState(untilAnswered);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const stop = useMessagesStop();
@@ -360,7 +362,7 @@ export function useMakeLive({
 
   const confirm = () => {
     if (asking?.kind === 'confirm') {
-      if (!asking.pending) void go(asking);
+      if (!asking.pending) void liveOnce(() => go(asking));
     } else if (asking?.kind === 'offer') {
       if (asking.sending) return;
       if (stop != null) setStopPress((n) => n + 1);
