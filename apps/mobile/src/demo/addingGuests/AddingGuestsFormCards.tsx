@@ -1,5 +1,5 @@
 import { NEED_NOTE_MAXIMUM } from '@soirely/api-client';
-import { GREET_AS_MAXIMUM, ownLanguageName } from '@soirely/domain';
+import { GREET_AS_MAXIMUM, GUEST_NAME_MAXIMUM, ownLanguageName } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
@@ -69,6 +69,7 @@ export function WhoCard({
         error={marked.lineOf('fullName')}
         typed={draft.fullName}
         help={fits ? both : null}
+        counter={counterWords(t, draft.fullName, GUEST_NAME_MAXIMUM)}
         under={
           <>
             {!fits && <NameTip open={tip} onOpen={setTip} />}

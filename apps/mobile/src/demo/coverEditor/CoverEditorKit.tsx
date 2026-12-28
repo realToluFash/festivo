@@ -240,6 +240,8 @@ export function Notice({
   /** The first leads in white; one that is `second` stands back from it. */
   actions?: readonly {
     label: string;
+    /** Heard in place of the label, where the label needs the words above it. */
+    says?: string;
     onPress: () => void;
     ref?: RefObject<ViewInstance | null>;
     testID: string;
@@ -322,7 +324,7 @@ export function Notice({
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={action.label}
+                accessibilityLabel={action.says ?? action.label}
                 testID={action.testID}
               >
                 {fills ? (

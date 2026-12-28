@@ -33,6 +33,7 @@ const FORM = {
       'Your details are kept here. Check again before starting a new entry for this guest.',
     checkAgain: 'Check again',
     retrySave: 'Retry save',
+    retrySaid: 'Retry save',
     retryLine:
       'Retry save uses the same details. If the guest was already added, they will not be added again.',
     whatYouSent: 'What you sent',
@@ -74,6 +75,7 @@ const FORM = {
       'Los datos se conservan aquí. Vuelva a comprobar el resultado antes de crear otra ficha para esta persona.',
     checkAgain: 'Comprobar de nuevo',
     retrySave: 'Volver a guardar',
+    retrySaid: 'Volver a guardar',
     retryLine:
       'Al volver a guardar, se usan los mismos datos. Si ya se añadió a esta persona, no se añadirá otra vez.',
     whatYouSent: 'Datos enviados',
@@ -116,6 +118,7 @@ const FORM = {
       'Les informations saisies restent ici. Vérifiez à nouveau avant de créer une autre fiche pour cette personne.',
     checkAgain: 'Vérifier à nouveau',
     retrySave: 'Réessayer',
+    retrySaid: 'Réessayer l’enregistrement',
     retryLine:
       'Si vous réessayez, les mêmes informations seront utilisées. Si cet envoi a déjà ajouté la personne à la liste, elle ne sera pas ajoutée une seconde fois.',
     whatYouSent: 'Informations envoyées',
@@ -158,6 +161,7 @@ const FORM = {
       'Os dados introduzidos ficam aqui. Volte a verificar o resultado antes de criar outra ficha para esta pessoa.',
     checkAgain: 'Verificar de novo',
     retrySave: 'Voltar a guardar',
+    retrySaid: 'Voltar a guardar',
     retryLine:
       'A nova tentativa usa os mesmos dados. Se esta submissão já tiver adicionado a pessoa à lista, não será criada uma segunda entrada.',
     whatYouSent: 'Dados enviados',

@@ -1,3 +1,4 @@
+import { GUEST_NAME_MAXIMUM } from '@soirely/domain';
 import { type ReactNode, useEffect } from 'react';
 
 import { focusNewField } from '../../components/Field.tsx';
@@ -8,6 +9,7 @@ import {
   companionErrors,
   companionKept,
   companionWords,
+  counterWords,
 } from '../addGuest/guestFormRules.ts';
 import { companionNameLabel, formSays } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
@@ -91,6 +93,7 @@ export function CompanionSheet({
             typed={edit.name}
             blockRef={marked.blocks.fullName}
             help={formSays(t, 'companionMayBeBlank')}
+            counter={counterWords(t, edit.name, GUEST_NAME_MAXIMUM)}
           >
             <Box
               label={label}
