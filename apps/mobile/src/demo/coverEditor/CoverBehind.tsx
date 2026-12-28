@@ -15,6 +15,7 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -22,6 +23,7 @@ import { TextField } from '../../components/Field.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { ScaledWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -29,7 +31,7 @@ import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
-import { NewEventCover, type PartActions } from './CoverPart.tsx';
+import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
 import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
 
@@ -87,40 +89,97 @@ interface RowProps {
   testID: string;
 }
 
+/** Whole words across the card, drawn smaller only where one is wider than it. */
+function Across({ size, ink, children }: { size: number; ink: string; children: string }) {
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      <ScaledWords
+        size={size}
+        scale={fontScale}
+        room={room}
+        line={1.3}
+        accessible={false}
+        style={{ color: ink }}
+      >
+        {children}
+      </ScaledWords>
+    </View>
+  );
+}
+
 function Row({ glyph, label, value, help, trail, first = false, onPress, ref, testID }: RowProps) {
+  const stacked = useStacked();
+  const disc = (
+    <View style={styles.disc}>
+      <KitMark name={glyph} size={16} ink={tokens.colorAccent} weight={2.2} />
+    </View>
+  );
+  const chevron = <KitMark name="chevron" size={16} ink={tokens.colorInkTertiary} weight={2.2} />;
+
   return (
     <>
       {!first && <View style={styles.rowHair} />}
       <Pressable
         ref={ref}
         onPress={onPress}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          stacked ? styles.rowStacked : styles.row,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={[label, value, help].filter((part) => part != null).join(', ')}
         testID={testID}
       >
-        <View style={styles.disc}>
-          <KitMark name={glyph} size={16} ink={tokens.colorAccent} weight={2.2} />
-        </View>
-        <View style={styles.rowWords}>
-          <View style={styles.rowLine}>
-            <Words size={17} line={1.3}>
-              {label}
-            </Words>
+        {stacked ? (
+          <>
+            <View style={styles.rowHead}>
+              {disc}
+              <View style={styles.rowWords}>
+                <Across size={17} ink={tokens.colorInk}>
+                  {label}
+                </Across>
+              </View>
+              {trail}
+              {chevron}
+            </View>
             {value != null && (
-              <Words size={17} line={1.3} ink={tokens.colorInkSecondary} style={styles.value}>
+              <Across size={17} ink={tokens.colorInkSecondary}>
                 {value}
-              </Words>
+              </Across>
             )}
-          </View>
-          {help != null && (
-            <Words size={13} line={1.3} ink={tokens.colorInkSecondary}>
-              {help}
-            </Words>
-          )}
-        </View>
-        {trail}
-        <KitMark name="chevron" size={16} ink={tokens.colorInkTertiary} weight={2.2} />
+            {help != null && (
+              <Across size={13} ink={tokens.colorInkSecondary}>
+                {help}
+              </Across>
+            )}
+          </>
+        ) : (
+          <>
+            {disc}
+            <View style={styles.rowWords}>
+              <View style={styles.rowLine}>
+                <Words size={17} line={1.3}>
+                  {label}
+                </Words>
+                {value != null && (
+                  <Words size={17} line={1.3} ink={tokens.colorInkSecondary} style={styles.value}>
+                    {value}
+                  </Words>
+                )}
+              </View>
+              {help != null && (
+                <Words size={13} line={1.3} ink={tokens.colorInkSecondary}>
+                  {help}
+                </Words>
+              )}
+            </View>
+            {trail}
+            {chevron}
+          </>
+        )}
       </Pressable>
     </>
   );
@@ -131,6 +190,8 @@ export function AboutPage({
   saved,
   wide,
   atEnd,
+  confirming,
+  foot,
   coverRow,
   onCover,
   onBack,
@@ -139,6 +200,10 @@ export function AboutPage({
   saved: SavedCover;
   wide: boolean;
   atEnd: boolean;
+  /** A save has just been confirmed, and the row it changed is the page's last. */
+  confirming: boolean;
+  /** The height of that confirmation, kept clear under the last row. */
+  foot: number;
   coverRow: RefObject<ViewInstance | null>;
   onCover: () => void;
   onBack: () => void;
@@ -147,6 +212,8 @@ export function AboutPage({
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const bellHere = useBellInPane();
+  const stacked = useStacked();
+  const reveals = confirming && foot > 0 && (!wide || stacked);
 
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -157,6 +224,16 @@ export function AboutPage({
 
     return () => clearTimeout(later);
   }, [atEnd]);
+
+  useEffect(() => {
+    if (!reveals) return undefined;
+    const later = setTimeout(
+      () => scroll.current?.scrollToEnd({ animated: false }),
+      END_SETTLES_MS,
+    );
+
+    return () => clearTimeout(later);
+  }, [reveals, foot]);
 
   const whenWhere = (
     <PageCard>
@@ -265,7 +342,12 @@ export function AboutPage({
         style={styles.grow}
         contentContainerStyle={[
           styles.phonePage,
-          { paddingBottom: tabBarFoot(insets.bottom) + PHONE_TAB_BAR + 76 },
+          {
+            paddingBottom:
+              tabBarFoot(insets.bottom) +
+              PHONE_TAB_BAR +
+              Math.max(76, foot + tokens.spaceLg + tokens.spaceSm),
+          },
         ]}
         showsVerticalScrollIndicator={false}
         testID="demo.coverEditor.about"
@@ -281,7 +363,12 @@ export function AboutPage({
     <ScrollView
       ref={scroll}
       style={styles.grow}
-      contentContainerStyle={styles.widePage}
+      contentContainerStyle={[
+        styles.widePage,
+        stacked && {
+          paddingBottom: Math.max(insets.bottom, tokens.space3xl) + foot + tokens.spaceLg,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
       testID="demo.coverEditor.about"
     >
@@ -481,7 +568,9 @@ export function NewEventForm({
   inset,
   onCancel,
   onElse,
-}: {
+  chooseRef,
+  adjustRef,
+}: CropOpeners & {
   flow: Flow;
   actions: PartActions;
   wide: boolean;
@@ -610,7 +699,7 @@ export function NewEventForm({
     >
       <PageCard>
         <Heading glyph="photo" title={W.title} />
-        <NewEventCover flow={flow} actions={actions} />
+        <NewEventCover flow={flow} actions={actions} chooseRef={chooseRef} adjustRef={adjustRef} />
       </PageCard>
     </View>
   );
@@ -785,6 +874,8 @@ const styles = StyleSheet.create({
   },
   aside: { marginLeft: 'auto' },
   row: { minHeight: 51, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  rowStacked: { minHeight: 51, gap: 4, paddingVertical: 10 },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowHair: { height: 1, marginLeft: ROW_INSET, backgroundColor: LOOK.hair },
   disc: {
     width: 28,
