@@ -47,6 +47,8 @@ export interface Message {
   reached: number;
   told: readonly Channel[];
   waits: readonly Notice[];
+  /** Its place among the messages that have gone, from 1: the list puts the newest first, the queue the oldest. */
+  turn: number;
   /** What Cancel puts back: the box as it was, its row in the list, or the message as it was scheduled. */
   cameFrom: { written: Written; draft: string | null; scheduled: Message | null };
 }
@@ -142,9 +144,15 @@ export function problemOf(flow: Flow): Problem | null {
 }
 
 export function heldNotices(flow: Flow): readonly (Notice & { message: Message })[] {
-  return flow.messages.flatMap((message) =>
-    message.state === 'sent' ? message.waits.map((notice) => ({ ...notice, message })) : [],
-  );
+  return flow.messages
+    .filter((one) => one.state === 'sent')
+    .sort((one, other) => one.turn - other.turn)
+    .flatMap((message) => message.waits.map((notice) => ({ ...notice, message })));
+}
+
+/** What there is to do is at a message's foot: Cancel, for its ten seconds, or the way to the notices that wait. */
+export function opensAtEnd({ state, waits }: Message): boolean {
+  return state === 'counting' || waits.length > 0;
 }
 
 /** The open message goes to the list as one row: its own where it came from one, none where it is blank. */
@@ -218,6 +226,7 @@ function blankMessage(flow: Flow): Message {
     reached: 0,
     told: [],
     waits: [],
+    turn: 0,
     cameFrom: { written: flow.written, draft: flow.draft, scheduled: flow.scheduled },
   };
 }
@@ -240,13 +249,14 @@ export function sent(flow: Flow, message: Message): { message: Message; used: nu
         channel === 'email' ? plan.email.length > 0 : goes.includes(channel),
       ),
       waits: coverage.waits,
+      turn: Math.max(0, ...flow.messages.map((one) => one.turn)) + 1,
     },
   };
 }
 
 function tick(flow: Flow): Flow {
   let next = flow;
-  for (const message of flow.messages) {
+  for (const message of [...flow.messages].reverse()) {
     if (message.state !== 'counting') continue;
     if (message.left > 1) {
       next = { ...next, messages: withMessage(next, { ...message, left: message.left - 1 }) };
