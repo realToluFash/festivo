@@ -192,7 +192,7 @@ export function LayerBody({
 }: {
   handle?: RefObject<BodyHandle | null>;
   foot: number;
-  /** With no foot under it, it fades at its own lower edge while there is more. */
+  /** With no foot under it, it fades at its own lower edge while there is more, and ends clear of a phone's own bar. */
   fades?: boolean;
   onTouched?: () => void;
   children: ReactNode;
@@ -200,6 +200,9 @@ export function LayerBody({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const gutter = useGutter();
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+  const clear = fades && phone ? Math.max(foot, insets.bottom + tokens.spaceMd) : foot;
   const going = useRef<{ go: () => void; settles: ReturnType<typeof setTimeout> } | null>(null);
   const stop = () => {
     if (going.current != null) clearTimeout(going.current.settles);
@@ -259,7 +262,7 @@ export function LayerBody({
       <ScrollView
         ref={scroll}
         style={styles.fill}
-        contentContainerStyle={[styles.body, gutter, { paddingBottom: foot }]}
+        contentContainerStyle={[styles.body, gutter, { paddingBottom: clear }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
