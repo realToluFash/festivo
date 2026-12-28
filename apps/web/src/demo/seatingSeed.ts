@@ -591,6 +591,39 @@ export function pickWords(party: Party): string {
 
 const NEW_SPOT: Point = [1200, 1440];
 
+function shapeWords(kind: Kind): string {
+  return {
+    round: 'round table',
+    rect: 'rectangular table',
+    head: 'head table',
+    cocktail: 'cocktail table',
+    row: 'row',
+    single: 'seat',
+  }[kind];
+}
+
+/** The placing bar's line: the grid is named only while Snap to grid is on (sc-215443). */
+export function placingWords(kind: Kind, snap: boolean): string {
+  return say(snap ? SW.placing : SW.placingFree, { shape: shapeWords(kind) });
+}
+
+export function addedWords(item: Item): string {
+  return item.kind === 'row'
+    ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
+    : say(SW.added, { name: item.name });
+}
+
+/** Snap to grid turned over: a placing bar that is showing changes its line with it, and placing carries on. */
+export function snapTurned(ui: Ui): Ui {
+  const snap = !ui.snap;
+  const bar =
+    ui.placing != null && ui.bar?.does === 'placing'
+      ? { ...ui.bar, words: placingWords(ui.placing.kind, snap) }
+      : ui.bar;
+
+  return { ...ui, snap, bar };
+}
+
 /** Each `?state=` as the boards draw it (seating-a-spec.md §6). */
 export function seedOf(state: SeatingState | null): Ui {
   const ui = freshUi();
@@ -849,8 +882,10 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         placing: { kind: 'round', another: true },
         ghost: newAt(plan, 'round', NEW_SPOT, 'placing'),
-        bar: { kind: 'tint', words: say(SW.placing, { shape: 'round table' }), does: 'placing' },
+        bar: { kind: 'tint', words: placingWords('round', ui.snap), does: 'placing' },
       };
+    case 'placingFree':
+      return snapTurned(seedOf('placing'));
     case 'placed': {
       const item = newAt(plan, 'round', NEW_SPOT, 't11');
 

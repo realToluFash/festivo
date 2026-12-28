@@ -323,6 +323,9 @@ function UnderPhoto({
   );
 }
 
+/** Android asks for 48 across to press, and these are drawn 44. */
+const ROUND_REACH = 2;
+
 function RoundButton({
   glyph,
   label,
@@ -342,6 +345,7 @@ function RoundButton({
     <Pressable
       onPress={onPress}
       disabled={!live}
+      hitSlop={ROUND_REACH}
       style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}

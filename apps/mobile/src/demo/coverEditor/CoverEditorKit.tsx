@@ -238,7 +238,13 @@ export function Notice({
   /** A second paragraph, about the second way out. */
   further?: string | undefined;
   /** The first leads in white; one that is `second` stands back from it. */
-  actions?: readonly { label: string; onPress: () => void; testID: string; second?: boolean }[];
+  actions?: readonly {
+    label: string;
+    onPress: () => void;
+    ref?: RefObject<ViewInstance | null>;
+    testID: string;
+    second?: boolean;
+  }[];
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
   answer?: unknown;
@@ -307,6 +313,7 @@ export function Notice({
             {actions.map((action) => (
               <Pressable
                 key={action.label}
+                ref={action.ref}
                 onPress={action.onPress}
                 style={({ pressed }) => [
                   styles.noticeAction,

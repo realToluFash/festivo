@@ -334,6 +334,7 @@ export function SeatingRoomSurface({
               touch.onTapFloor(toRoom(view, e.nativeEvent.locationX, e.nativeEvent.locationY))
             }
             accessible={false}
+            importantForAccessibility="no"
             testID="seating.floor"
           />
           <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>

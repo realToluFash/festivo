@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { besideLeft, padFor, rowPlace } from '../../kit/seatingCaption.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { fitRoom } from '../../kit/seatingRoom.ts';
-import { fingers, forgetGestures } from './seatingGestureFakes.ts';
+import { fingers, forgetGestures, movedBy } from './seatingGestureFakes.ts';
 import type { RoomCaption } from './SeatingRoomSurface.tsx';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
@@ -16,10 +16,14 @@ const drawn = new Map<string, Props>();
 const host = (props: Props) => {
   if (typeof props.testID === 'string') drawn.set(props.testID, props);
 
-  return createElement('div', { 'data-testid': props.testID }, props.children);
+  return createElement(
+    'div',
+    { 'data-testid': props.testID, 'data-touch': props.pointerEvents },
+    props.children,
+  );
 };
 
-const native = vi.hoisted(() => ({ holds: false }));
+const native = vi.hoisted(() => ({ holds: false, reader: false }));
 
 vi.mock('../../../modules/seating-plan-hold/index.ts', () => ({
   get SeatingPlanHoldView() {
@@ -54,6 +58,7 @@ vi.mock('react-native-svg', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../Text.tsx', () => ({ Text: host }));
+vi.mock('../screenReaderFocus.ts', () => ({ useScreenReaderOn: () => native.reader }));
 vi.mock('./SeatingMarks.tsx', () => ({ SECTION_INK: {}, presenceInk: () => undefined }));
 vi.mock('./SeatingSegments.tsx', () => ({ SEATING_SEGMENTS_MIN_HEIGHT: 56 }));
 vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => new Map() }));
@@ -103,6 +108,7 @@ beforeEach(async () => {
   onHold.mockClear();
   forgetGestures();
   native.holds = false;
+  native.reader = false;
   page = document.createElement('div');
   root = createRoot(page);
   await render();
@@ -216,5 +222,49 @@ describe('the room caption as it is drawn (sc-208108)', () => {
     expect(at).toBeGreaterThan(words('AO'));
     expect(at).toBeGreaterThan(words('Table 8'));
     expect(target).toBeGreaterThan(at);
+  });
+
+  const find = (id: string) => page.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const corner = () => movedBy(find('seating.roomCaption'))[0] as Record<string, number>;
+
+  it('inside the box of the layer that moves it, which TalkBack’s box is cut to (sc-216425)', async () => {
+    await render(caption, { s: 0.19, ox: 300.4, oy: 102.3 }, 412);
+
+    expect(corner()).toMatchObject({ left: -300, right: 300, top: -102, bottom: 102 });
+    expect(corner()).toMatchObject({ translateX: 300.4, translateY: 102.3 });
+  });
+
+  it('with the room while a finger pans it', async () => {
+    await render(caption, { s: 0.25, ox: 60, oy: 40 }, 412, rows);
+    await act(async () => fingers.down([200, 300]));
+    await act(async () => fingers.move([240, 330]));
+    await act(async () => fingers.move([260, 350]));
+    const { left, top, translateX, translateY } = corner();
+    const room = movedBy(find('seating.item.table-8'))[1]!;
+
+    expect({ translateX, translateY }).not.toEqual({ translateX: 60, translateY: 40 });
+    expect(room).toMatchObject({ translateX, translateY });
+    expect({ left, top }).toEqual({ left: -60, top: -40 });
+  });
+
+  it.each([
+    ['found by touch with a screen reader on', true, 'box-none'],
+    ['passed through by touches without one', false, 'none'],
+  ])('%s (sc-216425)', async (_, reader, touch) => {
+    native.reader = reader;
+    await render(caption);
+    const layer = find('seating.roomCorner');
+
+    expect(layer?.dataset.touch).toBe(touch);
+    expect((layer?.firstElementChild as HTMLElement).dataset.touch).toBe(touch);
+  });
+
+  it('over a floor that is no target for a screen reader (sc-216425)', async () => {
+    await render(caption);
+
+    expect(drawn.get('seating.floor')).toMatchObject({
+      accessible: false,
+      importantForAccessibility: 'no',
+    });
   });
 });

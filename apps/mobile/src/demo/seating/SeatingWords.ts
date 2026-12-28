@@ -195,8 +195,8 @@ export const say = {
       : `Its ${counts} stay where they are, with no section.`;
   },
   sectionsCount: (n: number) => `Sections · ${n}`,
-  placeBar: (shape: string) =>
-    `Tap the floor to place a ${shape.toLowerCase()}. It snaps to the grid.`,
+  placeBar: (shape: string, snap: boolean) =>
+    `Tap the floor to place a ${shape.toLowerCase()}.${snap ? ' It snaps to the grid.' : ''}`,
   added: (name: string) => `${name} added in the nearest free space.`,
   copied: (name: string, of: string) => `${name} added, a copy of ${of} with nobody seated.`,
   rowAdded: (label: string, n: number) =>
