@@ -408,11 +408,13 @@ export function Hair() {
   return <View style={styles.hair} />;
 }
 
+export const HELPER_SIZE = 13;
+
 export function Helper({ whole = false, children }: { whole?: boolean; children: string }) {
   const Line = whole ? Wording : Words;
 
   return (
-    <Line size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+    <Line size={HELPER_SIZE} line={1.4} ink={tokens.colorInkSecondary} accessible>
       {children}
     </Line>
   );

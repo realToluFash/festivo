@@ -17,26 +17,60 @@ const base = (key: string) => key.replace(/_(?:one|many|other)$/u, '');
 const { t } = speechIn('en');
 
 describe('the words of the form', () => {
-  it('has the same settled lines in Spanish, French and Portuguese', () => {
-    const keys = Object.keys(SETTLED.es).sort();
+  it('has every line in all four languages, with the third plural outside English', () => {
+    const inEnglish = Object.keys(SETTLED.en);
+    const keys = [...inEnglish, 'missing_many', 'added_many'].sort();
 
-    expect(Object.keys(SETTLED.fr).sort()).toEqual(keys);
-    expect(Object.keys(SETTLED.pt).sort()).toEqual(keys);
-    for (const key of keys) expect(Object.keys(SETTLED.en).map(base)).toContain(base(key));
+    for (const language of ['es', 'fr', 'pt'] as const)
+      expect(Object.keys(SETTLED[language]).sort()).toEqual(keys);
   });
 
-  it('reads English where nothing is settled, and never a key', () => {
+  it('fills every line, and never reads a key', () => {
     for (const key of Object.keys(SETTLED.en))
       for (const words of inEach((say) =>
         say(`form.${base(key)}`, {
           count: 2,
           nth: 2,
           name: 'Ada',
-          fields: 'Email',
+          fields: ['Email'],
         }),
       ))
         expect(words).not.toMatch(/^form\.|\{\{/u);
-    expect(inEach((say) => formSays(say, 'retrySave'))).toEqual(Array(4).fill('Retry save'));
+    expect(inEach((say) => formSays(say, 'retrySave'))).toEqual([
+      'Retry save',
+      'Volver a guardar',
+      'Réessayer',
+      'Voltar a guardar',
+    ]);
+  });
+
+  it('counts what is missing in each language’s plurals, a million too', () => {
+    const missing = (count: number) => inEach((say) => formSays(say, 'missing', { count }));
+
+    expect(missing(1)).toEqual([
+      '1 required field is missing',
+      'Falta 1 campo obligatorio',
+      'Il manque 1 champ obligatoire',
+      'Falta preencher 1 campo obrigatório',
+    ]);
+    expect(missing(2)).toEqual([
+      '2 required fields are missing',
+      'Faltan 2 campos obligatorios',
+      'Il manque 2 champs obligatoires',
+      'Falta preencher 2 campos obrigatórios',
+    ]);
+    for (const words of missing(1_000_000)) expect(words).toMatch(/^\D+1\D000\D000 |^1,000,000 /u);
+  });
+
+  it('lists the other fields to fix as each language lists things', () => {
+    const fields = ['A', 'B', 'C › D'];
+
+    expect(inEach((say) => formSays(say, 'alsoFix', { fields }))).toEqual([
+      'Also fix: A, B and C › D.',
+      'Corrija también: A, B y C › D.',
+      'Corrigez aussi\u00a0: A, B et C › D.',
+      'Corrija também: A, B e C › D.',
+    ]);
   });
 
   it('counts every companion, and names the guest alone when there is none', () => {

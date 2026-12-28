@@ -4,6 +4,7 @@ import {
   followNumberLocales,
   followPluralLocales,
   followValueStops,
+  listFormat,
 } from '@soirely/domain';
 import { type i18n, createInstance } from 'i18next';
 
@@ -244,7 +245,14 @@ export function speechIn(language: Language): Speech {
     initAsync: false,
   });
   followPluralLocales(i18n.services.pluralResolver);
-  if (i18n.services.formatter != null) followNumberLocales(i18n.services.formatter);
+  if (i18n.services.formatter != null) {
+    followNumberLocales(i18n.services.formatter);
+    i18n.services.formatter.addCached('list', (locale) => {
+      const list = listFormat(locale, { type: 'conjunction' });
+
+      return (items: string[]) => list.format(items);
+    });
+  }
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,

@@ -1,12 +1,38 @@
+import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { useMeasuredAt } from '../../components/Title.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { formSays } from '../addGuest/guestFormWords.ts';
-import { Helper, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { HELPER_SIZE, Helper, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+
+/** Whether `words` take one line of a field's help at the default text size, whatever the device's is. Until they are measured, as the boards draw it in English. */
+export function useFitsHelper(words: string): { fits: boolean; measure: ReactNode } {
+  const upright = useShellLayout() === 'portrait';
+  const [room, setRoom] = useState(0);
+  const {
+    widths: [wide],
+    measure,
+  } = useMeasuredAt(HELPER_SIZE, [words], undefined, 'regular');
+
+  return {
+    fits: wide == null || room === 0 ? upright : wide <= room,
+    measure: (
+      <View
+        style={styles.room}
+        pointerEvents="none"
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        {measure}
+      </View>
+    ),
+  };
+}
 
 /** The line under Full name, 44 high from the box's lower edge, so that the mark's touch area is wholly under the box. At the accessibility sizes the tip stands under the line, where over the next field it would hide all of it. */
 export function NameTip({ open, onOpen }: { open: boolean; onOpen: (open: boolean) => void }) {
@@ -56,6 +82,7 @@ export function NameTip({ open, onOpen }: { open: boolean; onOpen: (open: boolea
 
 const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
+  room: { position: 'absolute', left: 0, right: 0, top: 0, height: 0 },
   close: { marginTop: -6, marginBottom: -12 },
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   words: { flex: 1, minWidth: 0 },

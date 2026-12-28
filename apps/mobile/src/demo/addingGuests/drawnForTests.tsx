@@ -16,6 +16,8 @@ export const shell = {
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
+  /** How wide each view says it is; at 0 none does. */
+  room: 0,
   systemBack: [] as (() => boolean)[],
 };
 
@@ -33,6 +35,7 @@ interface DrawnProps {
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
   testID?: string;
 }
 
@@ -62,8 +65,16 @@ export function Drawn({
   accessibilityState,
   disabled = false,
   onPress,
+  onLayout,
   ...props
 }: DrawnProps) {
+  const { room } = shell;
+  useEffect(() => {
+    if (room > 0) onLayout?.({ nativeEvent: { layout: { width: room } } });
+    // The handler is new on every draw, and only another width is news.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room]);
+
   return (
     <div
       ref={ref}
@@ -218,7 +229,17 @@ export const SHELL = {
   useShellLayout: () => shell.layout,
 };
 
+const LETTER = 6;
+
+export const TITLE = {
+  useMeasuredAt: (_size: number, words: readonly string[]) => ({
+    widths: words.map((word) => word.length * LETTER),
+    measure: null,
+  }),
+};
+
 export const KIT = {
+  HELPER_SIZE: 13,
   Helper: Drawn,
   KitMark: () => null,
   LOOK: {},

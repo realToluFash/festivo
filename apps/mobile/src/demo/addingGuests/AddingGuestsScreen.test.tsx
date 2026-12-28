@@ -27,6 +27,7 @@ vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);

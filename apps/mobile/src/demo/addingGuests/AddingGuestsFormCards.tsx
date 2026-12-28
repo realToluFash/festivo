@@ -11,7 +11,6 @@ import {
 
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { counterWords } from '../addGuest/guestFormRules.ts';
 import { formSays } from '../addGuest/guestFormWords.ts';
@@ -38,7 +37,7 @@ import {
   UNWATCHED,
 } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
-import { NameTip } from './AddingGuestsTip.tsx';
+import { NameTip, useFitsHelper } from './AddingGuestsTip.tsx';
 
 interface CardProps {
   form: GuestForm;
@@ -55,11 +54,11 @@ export function WhoCard({
 }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
-  const upright = useShellLayout() === 'portrait';
   const [tip, setTip] = useState(startsTip);
   const group = useRef<ViewInstance>(null);
   const known = form.groups.some((one) => one.name === draft.group);
   const both = `${formSays(t, 'nameEnough')} ${formSays(t, 'sendsNothing')}`;
+  const { fits, measure } = useFitsHelper(both);
 
   return (
     <FormCard cardRef={marked.cards.who} glyph="person" title={formSays(t, 'who')}>
@@ -69,9 +68,14 @@ export function WhoCard({
         blockRef={marked.blocks.fullName}
         error={marked.lineOf('fullName')}
         typed={draft.fullName}
-        help={upright ? both : null}
-        under={upright ? null : <NameTip open={tip} onOpen={setTip} />}
-        raised={tip}
+        help={fits ? both : null}
+        under={
+          <>
+            {!fits && <NameTip open={tip} onOpen={setTip} />}
+            {measure}
+          </>
+        }
+        raised={tip && !fits}
       >
         <Box
           label={t('account.fullName')}

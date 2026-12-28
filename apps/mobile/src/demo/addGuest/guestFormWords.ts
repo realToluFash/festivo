@@ -2,7 +2,6 @@ import { GREET_AS_MAXIMUM, GUEST_NAME_MAXIMUM, type Problem } from '@soirely/dom
 
 import type { Base, Language, Say } from '../addingGuests/addingGuestsWords.ts';
 
-/** The four languages hold what sc-190495 settled. A key only English has is still to be written in the other three. */
 const FORM = {
   en: {
     who: 'Who',
@@ -11,7 +10,7 @@ const FORM = {
     paste: 'Paste',
     nameEnough: 'A full name is enough.',
     sendsNothing: 'Adding a guest sends no message or invitation.',
-    nameTip: 'About Full name',
+    nameTip: 'Help with the full name',
     allergiesFirst: 'Allergies show first on every list.',
     showAll: 'Show all {{count, number}}',
     showFewer: 'Show fewer',
@@ -22,7 +21,7 @@ const FORM = {
     removedUnnamed: 'Companion removed.',
     missing_one: '{{count, number}} required field is missing',
     missing_other: '{{count, number}} required fields are missing',
-    alsoFix: 'Also fix: {{fields}}.',
+    alsoFix: 'Also fix: {{fields, list}}.',
     offlineDetail: 'Your details are kept in this form. Tap ‘Add’ when you are back online.',
     added_one: 'Added {{name}} and {{count, number}} companion.',
     added_other: 'Added {{name}} and {{count, number}} companions.',
@@ -53,6 +52,36 @@ const FORM = {
     added_one: 'Se ha añadido a {{name}} y a {{count, number}} acompañante.',
     added_other: 'Se ha añadido a {{name}} y a {{count, number}} acompañantes.',
     added_many: 'Se ha añadido a {{name}} y a {{count, number}} de acompañantes.',
+    who: 'Quién',
+    contact: 'Contacto',
+    companion: 'Acompañante',
+    paste: 'Pegar',
+    nameTip: 'Ayuda sobre el nombre completo',
+    allergiesFirst: 'Las alergias aparecen primero en todas las listas.',
+    showAll: 'Ver los {{count, number}}',
+    showFewer: 'Ver menos',
+    unnamed: 'Acompañante sin nombre',
+    unnamedNth: 'Acompañante sin nombre · {{nth, number}}',
+    missing_one: 'Falta {{count, number}} campo obligatorio',
+    missing_other: 'Faltan {{count, number}} campos obligatorios',
+    missing_many: 'Faltan {{count, number}} campos obligatorios',
+    alsoFix: 'Corrija también: {{fields, list}}.',
+    checking: 'Comprobando si se ha añadido a {{name}}…',
+    retrying: 'Volviendo a intentar guardar los datos de {{name}}…',
+    kept: 'Los datos se conservan aquí.',
+    unknownTitle: 'No se ha podido confirmar si se añadió a {{name}}',
+    unknownLine:
+      'Los datos se conservan aquí. Vuelva a comprobar el resultado antes de crear otra ficha para esta persona.',
+    checkAgain: 'Comprobar de nuevo',
+    retrySave: 'Volver a guardar',
+    retryLine:
+      'Al volver a guardar, se usan los mismos datos. Si ya se añadió a esta persona, no se añadirá otra vez.',
+    whatYouSent: 'Datos enviados',
+    leaveTitle: '¿Salir antes de confirmar que se ha guardado?',
+    leaveLine:
+      'Soirely no ha podido confirmar si se añadió a {{name}}. Puede quedarse para volver a comprobarlo.',
+    stay: 'Quedarse',
+    leave: 'Salir',
   },
   fr: {
     nameEnough: 'Le nom complet suffit.',
@@ -65,6 +94,36 @@ const FORM = {
     added_one: 'Vous avez ajouté {{name}} et {{count, number}} accompagnant.',
     added_other: 'Vous avez ajouté {{name}} et {{count, number}} accompagnants.',
     added_many: 'Vous avez ajouté {{name}} et {{count, number}} d’accompagnants.',
+    who: 'Identité',
+    contact: 'Coordonnées',
+    companion: 'Accompagnant',
+    paste: 'Coller',
+    nameTip: 'Aide sur le nom complet',
+    allergiesFirst: 'Les allergies apparaissent en premier sur chaque liste.',
+    showAll: 'Voir les {{count, number}}',
+    showFewer: 'Afficher moins',
+    unnamed: 'Accompagnant sans nom',
+    unnamedNth: 'Accompagnant sans nom · {{nth, number}}',
+    missing_one: 'Il manque {{count, number}} champ obligatoire',
+    missing_other: 'Il manque {{count, number}} champs obligatoires',
+    missing_many: 'Il manque {{count, number}} champs obligatoires',
+    alsoFix: 'Corrigez aussi\u00a0: {{fields, list}}.',
+    checking: 'Nous vérifions si l’ajout a abouti pour {{name}}…',
+    retrying: 'Nouvelle tentative d’enregistrement pour {{name}}…',
+    kept: 'Les informations saisies restent ici.',
+    unknownTitle: 'Impossible de confirmer l’ajout pour {{name}}',
+    unknownLine:
+      'Les informations saisies restent ici. Vérifiez à nouveau avant de créer une autre fiche pour cette personne.',
+    checkAgain: 'Vérifier à nouveau',
+    retrySave: 'Réessayer',
+    retryLine:
+      'Si vous réessayez, les mêmes informations seront utilisées. Si cet envoi a déjà ajouté la personne à la liste, elle ne sera pas ajoutée une seconde fois.',
+    whatYouSent: 'Informations envoyées',
+    leaveTitle: 'Quitter avant la confirmation de l’enregistrement\u00a0?',
+    leaveLine:
+      'Soirely n’a pas pu confirmer l’ajout pour {{name}}. Vous pouvez rester pour vérifier à nouveau.',
+    stay: 'Rester',
+    leave: 'Quitter',
   },
   pt: {
     nameEnough: 'Basta o nome completo.',
@@ -77,6 +136,36 @@ const FORM = {
     added_one: 'Adicionou {{name}} e {{count, number}} acompanhante.',
     added_other: 'Adicionou {{name}} e {{count, number}} acompanhantes.',
     added_many: 'Adicionou {{name}} e {{count, number}} de acompanhantes.',
+    who: 'Identificação',
+    contact: 'Contacto',
+    companion: 'Acompanhante',
+    paste: 'Colar',
+    nameTip: 'Ajuda sobre o nome completo',
+    allergiesFirst: 'As alergias aparecem primeiro em todas as listas.',
+    showAll: 'Ver os {{count, number}}',
+    showFewer: 'Ver menos',
+    unnamed: 'Acompanhante sem nome',
+    unnamedNth: 'Acompanhante sem nome · {{nth, number}}',
+    missing_one: 'Falta preencher {{count, number}} campo obrigatório',
+    missing_other: 'Falta preencher {{count, number}} campos obrigatórios',
+    missing_many: 'Falta preencher {{count, number}} campos obrigatórios',
+    alsoFix: 'Corrija também: {{fields, list}}.',
+    checking: 'A verificar se a adição de {{name}} foi concluída…',
+    retrying: 'A tentar guardar de novo os dados de {{name}}…',
+    kept: 'Os dados introduzidos ficam aqui.',
+    unknownTitle: 'Não foi possível confirmar a adição de {{name}}',
+    unknownLine:
+      'Os dados introduzidos ficam aqui. Volte a verificar o resultado antes de criar outra ficha para esta pessoa.',
+    checkAgain: 'Verificar de novo',
+    retrySave: 'Voltar a guardar',
+    retryLine:
+      'A nova tentativa usa os mesmos dados. Se esta submissão já tiver adicionado a pessoa à lista, não será criada uma segunda entrada.',
+    whatYouSent: 'Dados enviados',
+    leaveTitle: 'Sair antes de confirmar que os dados foram guardados?',
+    leaveLine:
+      'A Soirely não conseguiu confirmar a adição de {{name}}. Pode ficar para voltar a verificar.',
+    stay: 'Ficar',
+    leave: 'Sair',
   },
 } as const;
 
@@ -84,9 +173,9 @@ export const SETTLED = FORM;
 
 export const FORM_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = {
   en: FORM.en,
-  es: { ...FORM.en, ...FORM.es },
-  fr: { ...FORM.en, ...FORM.fr },
-  pt: { ...FORM.en, ...FORM.pt },
+  es: FORM.es,
+  fr: FORM.fr,
+  pt: FORM.pt,
 };
 
 export function formSays(

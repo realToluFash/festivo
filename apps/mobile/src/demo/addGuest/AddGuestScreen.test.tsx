@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
-import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
+import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
@@ -12,6 +12,7 @@ import { LONG_LIST } from '../guestList/longList.ts';
 import { guestsIn, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { AddGuestScreen } from './AddGuestScreen.tsx';
 import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
+import { formSays } from './guestFormWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
@@ -26,6 +27,7 @@ vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', async () => ({
   backToField: (await drawn()).FIELD.focusChecked,
@@ -87,7 +89,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
-  Object.assign(shell, { layout: 'phone', stacked: false });
+  Object.assign(shell, { layout: 'phone', stacked: false, room: 0 });
   Object.assign(page, { column: false, landed: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -454,6 +456,27 @@ describe('on an iPad', () => {
     turn('landscape');
     expect(host.textContent).not.toContain(line);
     expect(find(`${FORM}.tip`)).not.toBeNull();
+  });
+
+  it.each([
+    ['en', 520, true],
+    ['es', 520, false],
+    ['fr', 520, true],
+    ['pt', 520, false],
+    ['en', 392, false],
+    ['fr', 392, true],
+  ] as const)('in %s, %i wide, keeps the tip unless both sentences fit', (language, room, fits) => {
+    Object.assign(shell, { layout: room === 520 ? 'portrait' : 'landscape', room });
+    draw('filled', language);
+    const { t } = speechIn(language);
+    const both = `${formSays(t, 'nameEnough')} ${formSays(t, 'sendsNothing')}`;
+
+    expect(get(FORM).textContent?.includes(both)).toBe(fits);
+    expect(find(`${FORM}.tip`) == null).toBe(fits);
+    if (!fits) {
+      press(`${FORM}.tip`);
+      expect(get(`${FORM}.tip.words`).textContent).toBe(formSays(t, 'sendsNothing'));
+    }
   });
 });
 

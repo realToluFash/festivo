@@ -303,8 +303,7 @@ export function fieldLabel(t: Say, field: string): string {
 export function summaryOf(t: Say, errors: ShownErrors): Summary | null {
   const { missing, others } = shownCheck(FORM_ORDER, errors, (field) => fieldLabel(t, field));
   if (missing.length === 0) return others.length === 0 ? null : toFixWords(t, others.length);
-  const fix =
-    others.length === 0 ? '' : ` ${formSays(t, 'alsoFix', { fields: others.join(', ') })}`;
+  const fix = others.length === 0 ? '' : ` ${formSays(t, 'alsoFix', { fields: others })}`;
 
   return {
     title: formSays(t, 'missing', { count: missing.length }),
