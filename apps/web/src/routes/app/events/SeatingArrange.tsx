@@ -268,28 +268,40 @@ const PLACING_WORDS = {
   seat: 'seating.placingSeat',
 } as const;
 
+const PLACING_FREE_WORDS = {
+  round: 'seating.placingFree.round',
+  rectangular: 'seating.placingFree.rectangular',
+  head: 'seating.placingFree.head',
+  cocktail: 'seating.placingFree.cocktail',
+  row: 'seating.placingFree.row',
+  seat: 'seating.placingFree.seat',
+} as const;
+
 /** Add, then a click on the floor: Place another keeps the same kind ready, Esc stops, and Place at the centre is the path with no pointer. */
 export function PlacingBars({
   placing,
+  snap,
   another,
   onAnother,
   onCentre,
   onStop,
 }: {
   placing: Placing;
+  snap: boolean;
   another: boolean;
   onAnother: (another: boolean) => void;
   onCentre: () => void;
   onStop: () => void;
 }) {
   const { t } = useTranslation();
+  const words = snap ? PLACING_WORDS : PLACING_FREE_WORDS;
 
   return (
     <>
       <div className="st-float st-bar is-tint is-placing" role="status" aria-live="polite">
         <Glyph name="info" size={17} weight={2.2} />
         <div className="st-bar-body">
-          <p>{t(PLACING_WORDS[placing.kind === 'table' ? placing.shape : placing.kind])}</p>
+          <p>{t(words[placing.kind === 'table' ? placing.shape : placing.kind])}</p>
           <span className="st-bar-acts">
             <button type="button" className="desk-text" onClick={onCentre}>
               {t('seating.placeCentre')}

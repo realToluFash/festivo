@@ -1233,6 +1233,29 @@ describe('Arrange, Snap to grid and Add table at large text on a tablet (sc-2056
     expect(drawn.get('seating.tab')?.stacked).toBe(stacked);
   });
 
+  it.each(['round', 'rectangular', 'head', 'cocktail'])(
+    'the placing line for a %s table follows Snap to grid, and placing carries on (sc-215443)',
+    async (shape) => {
+      await open('tabletLandscape', plan);
+      await call('seating.tab', 'onPick', 'arrange');
+      await call('seating.addTable', 'onPress');
+      await call(`seating.add.${shape}`, 'onPress');
+      const saysLine = (key: string) => {
+        expect(shown('seating.placing.words')?.textContent).toBe(key);
+        expect(drawn.get('seating.placing.words')).toMatchObject({
+          words: key,
+          accessibilityLabel: key,
+        });
+      };
+
+      saysLine(`seating.placingTap.${shape}`);
+      await call('seating.snap', 'onChange', false);
+      saysLine(`seating.placingTapFree.${shape}`);
+      await call('seating.snap', 'onChange', true);
+      saysLine(`seating.placingTap.${shape}`);
+    },
+  );
+
   it('Snap to grid still turns off and on', async () => {
     await open('tabletLandscape', plan);
     await call('seating.tab', 'onPick', 'arrange');
