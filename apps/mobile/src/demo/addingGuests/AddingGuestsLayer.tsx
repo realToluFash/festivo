@@ -571,9 +571,11 @@ const styles = StyleSheet.create({
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   smallWide: { width: 440, maxHeight: '86%' },
   over: { width: 520, height: 900 },
+  // Clipped like the sheet it turns into: where only one of the two is, iOS moves what is inside and the field being typed in loses the keys.
   panel: {
     alignSelf: 'flex-end',
     width: 420,
+    overflow: 'hidden',
     borderLeftWidth: 1,
     borderLeftColor: tokens.colorBorder,
     boxShadow: '-16px 0 48px rgba(13,13,18,0.22)',
