@@ -11,7 +11,7 @@ import {
   toFix,
 } from '@soirely/domain';
 
-import { type Guest, type GuestState, stateOf } from '../guestList/guestListRules.ts';
+import { type Guest, type GuestState, byName, stateOf } from '../guestList/guestListRules.ts';
 
 export const ORG_COUNTRY = 'GB';
 
@@ -254,9 +254,14 @@ export function inOneColumn({ room, bar, foot }: Record<'room' | 'bar' | 'foot',
   return room - bar - foot < LIST_KEEPS;
 }
 
-/** The first of `tops`, from the highest, with room for everything down to `foot`; the last where none has. */
-export function landsAt(tops: readonly number[], foot: number, room: number): number | null {
-  return tops.find((top) => foot - top <= room) ?? tops.at(-1) ?? null;
+/** The first of `tops`, from the highest, with room for everything down to `foot`. Where none has: the last, or `foot` itself at the room's end. */
+export function landsAt(
+  tops: readonly number[],
+  foot: number,
+  room: number,
+  toFoot = false,
+): number | null {
+  return tops.find((top) => foot - top <= room) ?? (toFoot ? foot - room : tops.at(-1)) ?? null;
 }
 
 export type RowEnd = 'next' | 'skip' | null;
@@ -384,11 +389,11 @@ export function madeFrom({ key, rows }: Batch): Guest[] {
   }));
 }
 
-/** The event's saves by their key: one that comes again is answered as the first was and makes nobody. */
-export type Ledger = ReadonlyMap<string, readonly Guest[]>;
+/** The event's guests with a save among them. One that comes again is answered as the first was and makes nobody. */
+export function received(guests: readonly Guest[], batch: Batch): readonly Guest[] {
+  const made = madeFrom(batch);
 
-export function received(ledger: Ledger, batch: Batch): Ledger {
-  return ledger.has(batch.key) ? ledger : new Map(ledger).set(batch.key, madeFrom(batch));
+  return guests.some((one) => one.id === made[0]?.id) ? guests : byName([...guests, ...made]);
 }
 
 export function peopleAdded(guests: readonly Guest[]): number {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { LANGUAGES } from '../addingGuests/addingGuestsWords.ts';
 import {
+  type Companion,
   type Guest,
   STARTS,
   asDraft,
@@ -12,11 +14,16 @@ import {
   viewOf,
 } from './guestListRules.ts';
 import { SORTED, SORTED_DRAFT, named } from './guestListSample.ts';
-import {
+import { STORY_WORDS, listWords } from './guestListWords.ts';
+
+const {
   aloneSaid,
   barSaid,
+  companionName,
+  companionSaid,
   foldSaid,
   foldWords,
+  guestSaid,
   notYetWords,
   pillWords,
   reminderSaid,
@@ -24,7 +31,7 @@ import {
   shownWords,
   totalsSaid,
   totalsWords,
-} from './guestListWords.ts';
+} = listWords('en');
 
 const totals = totalsOf(SORTED);
 const counts = countsOf(SORTED);
@@ -63,7 +70,7 @@ describe('the top line', () => {
   it('is read aloud in the settled form, with the bar', () => {
     expect(totalsSaid(totals)).toBe('1,000 guests, 1,186 people. 60 guests not yet invited.');
     expect(barSaid(counts)).toBe(
-      'Replies: 612 coming, 48 not sure yet, 214 no reply, 66 not coming, of 940 invited. Opens the filter',
+      'Replies from invited guests. Coming: 612. Not sure yet: 48. No reply: 214. Not coming: 66. Total invited: 940. Opens the filter.',
     );
   });
 
@@ -121,17 +128,97 @@ describe('a fold’s words', () => {
 
   it('says a companion found alone, and whose guest they are', () => {
     expect(aloneSaidOf('Dr Emeka Nwosu', 'Adanna Nwosu', true)).toBe(
-      'Adanna Nwosu. Held. Guest of Dr Emeka Nwosu. Comes only if their host accepts. Opens Dr Emeka Nwosu',
+      'Adanna Nwosu. Held. Guest of Dr Emeka Nwosu. Comes only if their host accepts. Opens guest details for Dr Emeka Nwosu.',
     );
   });
 
   it('says the allergies of a companion found alone, to a member who reads needs', () => {
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', true)).toBe(
-      'Layla Idris. Coming. Milk. Guest of Jamal Idris. Opens Jamal Idris',
+      'Layla Idris. Coming. Needs: Milk. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
     expect(aloneSaidOf('Jamal Idris', 'Layla Idris', false)).toBe(
-      'Layla Idris. Coming. Guest of Jamal Idris. Opens Jamal Idris',
+      'Layla Idris. Coming. Guest of Jamal Idris. Opens guest details for Jamal Idris.',
     );
+  });
+});
+
+describe('companions with no name', () => {
+  const bola = guest('Alhaji Musa Bello');
+  const [blank] = bola.companions;
+  if (blank == null) throw new Error('nobody is with Alhaji Musa Bello');
+  const [first, layla, second] = [
+    { ...blank, id: 'c1' },
+    { ...blank, id: 'c2', name: 'Layla Bello' },
+    { ...blank, id: 'c3', allergies: ['Milk'] },
+  ];
+  const host = { ...bola, companions: [first, layla, second] };
+
+  it('are told apart from the second, as the app numbers them', () => {
+    const { companionName } = listWords('en');
+
+    expect(host.companions.map((one) => companionName(host, one))).toEqual([
+      'Guest of Alhaji Musa Bello',
+      'Layla Bello',
+      'Guest of Alhaji Musa Bello · 2',
+    ]);
+  });
+
+  it('are told apart aloud too, under their guest and alone, in every language', () => {
+    for (const language of LANGUAGES) {
+      const words = listWords(language);
+      const name = words.companionName(host, second);
+
+      expect(name).toBe(`${words.guestOf(host.name)} · 2`);
+      expect(words.companionSaid(host, second, true).startsWith(name)).toBe(true);
+      expect(words.aloneSaid(host, second, true).startsWith(`${name}.`)).toBe(true);
+    }
+  });
+});
+
+describe('a row, aloud', () => {
+  const jamal = guest('Jamal Idris');
+  const [with_] = jamal.companions;
+  if (with_ == null) throw new Error('Jamal Idris comes with nobody');
+  const full: Guest = {
+    ...jamal,
+    name: 'Bayo Ade',
+    group: 'Work',
+    allergies: ['Tree nuts', 'Sesame'],
+    needs: ['Halal'],
+  };
+  const beside = (part: Partial<Companion>): [Guest, Companion] => {
+    const one = { ...with_, ...part };
+
+    return [{ ...full, companions: [one] }, one];
+  };
+
+  it('names a companion with no name by their guest', () => {
+    expect(companionName(...beside({ name: null }))).toBe('Guest of Bayo Ade');
+    expect(companionName(...beside({ name: 'Tola Ade' }))).toBe('Tola Ade');
+  });
+
+  it('says which value is the group and which are needs', () => {
+    expect(guestSaid(full, true, true)).toBe(
+      'Bayo Ade. Coming. Needs: Tree nuts, Sesame, Halal. Group: Work',
+    );
+    expect(companionSaid(...beside({ name: 'Tola Ade', allergies: ['Milk'] }), true)).toBe(
+      'Tola Ade. Needs: Milk',
+    );
+  });
+
+  it('leaves out the name of a value the guest has not, or the member may not read', () => {
+    expect(guestSaid(full, false, true)).toBe('Bayo Ade. Coming. Group: Work');
+    expect(guestSaid({ ...full, group: null, allergies: [], needs: [] }, true, true)).toBe(
+      'Bayo Ade. Coming',
+    );
+  });
+
+  it.each([
+    ['es', 'Grupo: Work'],
+    ['fr', 'Groupe\u00a0: Work'],
+    ['pt', 'Grupo: Work'],
+  ] as const)('names the group in %s', (language, said) => {
+    expect(listWords(language).guestSaid(full, false, false)).toBe(`Bayo Ade. ${said}`);
   });
 });
 
@@ -182,5 +269,113 @@ describe('where a state opens', () => {
     expect(foldOpen(row, 'all', new Map())).toBe(false);
     expect(foldOpen(row, 'all', new Map(), true)).toBe(true);
     expect(foldOpen(row, 'all', new Map([[row.guest.id, false]]), true)).toBe(false);
+  });
+});
+
+describe('the list in the other languages (sc-202234)', () => {
+  const jamal = guest('Jamal Idris');
+  const [first] = jamal.companions;
+  if (first == null) throw new Error('Jamal Idris comes with nobody');
+  const milk = { ...first, allergies: ['Milk'] };
+  const two = { ...jamal, companions: [milk, { ...milk, id: 'another' }] };
+
+  it.each([
+    [
+      'es',
+      '1000 invitados, 1186 personas',
+      '60 sin invitar',
+      '+2 · 1 con alergia',
+      '+2 · 2 con alergia',
+    ],
+    [
+      'fr',
+      '1\u202f000 invités, 1\u202f186 personnes',
+      '60 sans invitation',
+      '+2 · dont 1 avec une allergie',
+      '+2 · dont 2 avec des allergies',
+    ],
+    [
+      'pt',
+      '1000 convidados, 1186 pessoas',
+      '60 sem convite',
+      '+2 · 1 com alergia',
+      '+2 · 2 com alergia',
+    ],
+  ] as const)('counts in %s as the linguist settled it', (language, all, notYet, one, both) => {
+    const words = listWords(language);
+
+    expect(words.totalsWords(totals)).toBe(all);
+    expect(words.notYetWords(totals)).toBe(notYet);
+    expect(words.foldWords(jamal, true)).toBe(one);
+    expect(words.foldWords(two, true)).toBe(both);
+    expect(words.foldWords(jamal, false)).toBe('+2');
+  });
+
+  it.each([
+    ['es', 1, 'Preparar recordatorio para 1 invitado'],
+    ['es', 1_000_000, 'Preparar recordatorio para 1.000.000 de invitados'],
+    ['fr', 0, 'Préparer un rappel pour 0 invité'],
+    ['fr', 2, 'Préparer un rappel pour 2 invités'],
+    ['pt', 1_000_000, 'Preparar lembrete para 1\u00a0000\u00a0000 de convidados'],
+  ] as const)('says the reminder in %s for %d', (language, count, said) => {
+    expect(listWords(language).reminderSaid(count)).toBe(said);
+  });
+
+  it.each([
+    [
+      'es',
+      'Estado',
+      ' Abre la ficha de Dr Emeka Nwosu.',
+      'Respuestas de los invitados. Viene: 2. Por confirmar: 1. Sin respuesta: 0. No viene: 1.000.000. Total con invitación: 1.000.003. Abre el filtro.',
+    ],
+    [
+      'fr',
+      'Statut',
+      ' Ouvre la fiche de Dr Emeka Nwosu.',
+      'Réponses des invités. Vient\u00a0: 2. À confirmer\u00a0: 1. Sans réponse\u00a0: 0. Ne vient pas\u00a0: 1\u202f000\u202f000. Total avec invitation\u00a0: 1\u202f000\u202f003. Ouvre le filtre.',
+    ],
+    [
+      'pt',
+      'Estado',
+      ' Abre a ficha de Dr Emeka Nwosu.',
+      'Respostas dos convidados. Vem: 2. Por confirmar: 1. Sem resposta: 0. Não vem: 1\u00a0000\u00a0000. Total com convite: 1\u00a0000\u00a0003. Abre o filtro.',
+    ],
+  ] as const)(
+    'says the bar, the status and what a row opens in %s',
+    (language, status, opens, bar) => {
+      const words = listWords(language);
+      const some = { coming: 2, maybe: 1, noReply: 0, notComing: 1_000_000, invited: 1_000_003 };
+
+      expect(words.COLUMNS.status).toBe(status);
+      expect(words.opensGuest(guest('Dr Emeka Nwosu'))).toBe(opens);
+      expect(words.barSaid({ ...counts, ...some })).toBe(bar);
+    },
+  );
+
+  it('names what a guest needs in the reader’s language', () => {
+    const { allergyWords, needWords } = listWords('pt');
+
+    expect(allergyWords(['Tree nuts', 'Sesame'])).toHaveLength(2);
+    expect(allergyWords(['Tree nuts'])).not.toEqual(['Tree nuts']);
+    expect(needWords(['Step-free access'])).not.toEqual(['Step-free access']);
+    expect(listWords('en').allergyWords(['Tree nuts', 'Sesame'])).toEqual(['Tree nuts', 'Sesame']);
+    expect(listWords('en').needWords(['A seat near an exit', 'Halal'])).toEqual([
+      'A seat near an exit',
+      'Halal',
+    ]);
+  });
+
+  it('leaves no key and no gap in any language', () => {
+    for (const language of ['en', 'es', 'fr', 'pt'] as const) {
+      const words = listWords(language);
+      const all = [words.WORDS, words.COLUMNS, words.STANDING, words.CHOICE].flatMap((one) =>
+        Object.values(one),
+      );
+
+      expect(all.filter((one) => one === '' || /^[a-zA-Z]+\.[a-zA-Z.]+$/u.test(one))).toEqual([]);
+      expect(Object.keys(STORY_WORDS[language]).filter((key) => !key.endsWith('_many'))).toEqual(
+        Object.keys(STORY_WORDS.en),
+      );
+    }
   });
 });

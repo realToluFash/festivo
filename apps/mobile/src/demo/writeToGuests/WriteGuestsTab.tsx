@@ -4,6 +4,7 @@ import type { ViewInstance } from 'react-native';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { type ListProps, PhoneList } from '../guestList/GuestListPhone.tsx';
+import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { GuestTable } from '../guestList/GuestListTable.tsx';
 import {
   type Choice,
@@ -21,6 +22,7 @@ import {
   viewOf,
 } from '../guestList/guestListRules.ts';
 import { useFoot } from './WriteFrame.tsx';
+import { useSpeech } from './WriteSpeech.tsx';
 import type { Person } from './writeRules.ts';
 import { GROUPS } from './writeSample.ts';
 
@@ -61,6 +63,7 @@ export function GuestsTab({
 }) {
   const layout = useShellLayout();
   const foot = useFoot();
+  const { language } = useSpeech();
   const guests = useMemo(() => byName(people.map(asGuest)), [people]);
   const [choice, setChoice] = useState<Choice>('all');
   const [typed, setTyped] = useState('');
@@ -116,9 +119,13 @@ export function GuestsTab({
     onElse,
   };
 
-  return layout === 'phone' ? (
-    <PhoneList props={props} beside={false} foot={foot} />
-  ) : (
-    <GuestTable props={props} upright={layout === 'portrait'} />
+  return (
+    <ListSpeech language={language}>
+      {layout === 'phone' ? (
+        <PhoneList props={props} beside={false} foot={foot} />
+      ) : (
+        <GuestTable props={props} upright={layout === 'portrait'} />
+      )}
+    </ListSpeech>
   );
 }
