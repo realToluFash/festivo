@@ -213,6 +213,7 @@ export function MessagesList({
         ref={scroll}
         style={styles.grow}
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onContentSizeChange={() => {

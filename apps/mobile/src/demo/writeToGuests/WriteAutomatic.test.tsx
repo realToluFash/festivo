@@ -63,7 +63,14 @@ vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Platform: { OS: 'ios' },
   Pressable: Pressed,
-  ScrollView: Drawn,
+  ScrollView: ({
+    keyboardShouldPersistTaps,
+    ...rest
+  }: ComponentProps<typeof Drawn> & { keyboardShouldPersistTaps?: string }) => (
+    <div data-taps={keyboardShouldPersistTaps}>
+      <Drawn {...rest} />
+    </div>
+  ),
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   Switch: () => null,
   TextInput: { State: { currentlyFocusedInput: () => null } },
@@ -406,6 +413,12 @@ it.each([
   open('no-conversations', { language });
 
   expect(words('demo.write.start')).toContain(said);
+});
+
+it('takes a press on the list while the keyboard is up', () => {
+  open('edit', { layout: 'portrait' });
+
+  expect(find('demo.write.list')?.parentElement?.dataset.taps).toBe('handled');
 });
 
 it('has one balance: what a message uses is gone from Automatic messages too', () => {
