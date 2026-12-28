@@ -30,6 +30,7 @@ import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
+import { START_CLEAR, stepInto } from './stepInto.ts';
 
 export const SHEET_TOP = 6;
 
@@ -95,15 +96,13 @@ export function useKeysAtFoot(short = 0): number {
   return Math.max(0, useWindowKeysCover(useWholeWindow().height, useKeysUp()) - short);
 }
 
-const CLEAR = 48;
 const BAR_ENDS = 6;
 /** Of the blank a body ends on, nobody misses what is over this. */
 const FOOT_KEPT = 25;
-const REFUSED_CLEAR = 12;
 
 export interface BodyHandle {
   toEnd: () => void;
-  /** Scrolls no further than it takes to have all of `view` in sight, clear of the fade. */
+  /** Scrolls as stepInto has it. */
   show: (view: ViewInstance | null) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
   endAt: (view: ViewInstance | null, glides: boolean) => void;
@@ -203,11 +202,11 @@ export function LayerBody({
       all?.measureInWindow((_x, top, _wide, room) => {
         form?.measureInWindow((_left, formTop, _width, high) => {
           field?.measureInWindow((_at, y) => {
-            if (formTop + high - y + REFUSED_CLEAR <= room) return;
+            if (formTop + high - y + START_CLEAR <= room) return;
             toEnd.current = false;
             body.hold();
             scroll.current?.scrollTo({
-              y: Math.max(0, body.offset.current + y - top - REFUSED_CLEAR),
+              y: Math.max(0, body.offset.current + y - top - START_CLEAR),
               animated: true,
             });
           });
@@ -233,9 +232,7 @@ export function LayerBody({
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
         view?.measureInWindow((_left, y, _width, high) => {
-          const under = y + high + CLEAR - (top + room);
-          const over = top + CLEAR - y;
-          const by = under > 0 ? under : over > 0 ? -over : 0;
+          const by = stepInto({ y, high }, { y: top, high: room });
           if (by === 0) return;
           scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: true });
         });
