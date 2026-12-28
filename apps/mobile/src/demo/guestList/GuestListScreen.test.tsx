@@ -19,7 +19,7 @@ import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
 import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
-import { reduce } from '../writeToGuests/writeFlow.ts';
+import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
 import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
 import { GuestListRoute } from './Route.tsx';
 import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
@@ -533,19 +533,26 @@ describe('a reminder prepared offline (sc-190522)', () => {
       do: 'write',
       part: { wire: 'Please reply' },
     });
-    const { refused, messages } = reduce(written, {
-      do: 'confirm',
-      at: '2026-10-24T08:41:00Z',
-      without: null,
-    });
+    const pressed = (one: Act) => {
+      const { refused, messages, written: left } = reduce(written, one);
 
-    return { refused, sent: messages.length };
+      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+    };
+
+    return [
+      pressed({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }),
+      pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
+    ];
   };
-  const NOT_SENT = { refused: true, sent: 0 };
-  const SENT = { refused: false, sent: 1 };
+  const REFUSED = { refused: true, states: [], words: 'Please reply' };
+  const NOT_SENT = [REFUSED, REFUSED];
+  const SENT = [
+    { refused: false, states: ['counting'], words: '' },
+    { refused: false, states: ['scheduled'], words: '' },
+  ];
 
   it.each(['phone', 'portrait', 'landscape'] as const)(
-    'is not sent from the list’s own offline link until Try again is answered, %s',
+    'is neither sent nor scheduled from the list’s own offline link until Try again is answered, %s',
     (layout) => {
       draw('offline', layout);
       expect(sent(NOT_REPLIED)).toEqual(NOT_SENT);
@@ -557,7 +564,7 @@ describe('a reminder prepared offline (sc-190522)', () => {
     },
   );
 
-  it('is not sent from a guest’s page opened offline, and is from one that is not', () => {
+  it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
     drawn.layout = 'phone';
     const guest = () => visitNow().lists[LONG_LIST.id]?.[0]?.id ?? '';
     act(() => root.render(<GuestPageScreen key="offline" state="offline" language="en" />));

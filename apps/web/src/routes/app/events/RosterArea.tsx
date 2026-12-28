@@ -69,7 +69,7 @@ import { HoursLink, STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
 import { removalLine } from './notices.ts';
-import { StationSelect } from './StationsArea.tsx';
+import { StationSelect } from './StationSelect.tsx';
 import { stationGroups } from './stationWords.ts';
 import { type StaffTimes, clockWords, rangeWords, shiftBreaks, staffTimes } from './staffTimes.ts';
 import { MovedHere } from './MovedHere.tsx';

@@ -56,6 +56,7 @@ vi.mock('../Text.tsx', () => ({
     return host(props);
   },
 }));
+vi.mock('../screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('./SeatingMarks.tsx', () => ({ presenceInk: () => undefined }));
 vi.mock('./SeatingSegments.tsx', () => ({ SEATING_SEGMENTS_MIN_HEIGHT: 56 }));
 vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => NONE_PROPOSED }));

@@ -1,40 +1,42 @@
-import { type MouseEvent, useEffect, useId, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { Ask, type Tell } from '../components/SettingsParts.tsx';
+import { type Tell } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { clockOfKitchen } from './kitchen.ts';
 import { keptInbox, waitingLine } from './messages.ts';
-import { CheckList, type SettleChoice } from './SeatFromListCheck.tsx';
+import { CheckList, type SettleChoice } from '../routes/app/events/SeatFromListCheck.tsx';
+import { AskToClose, ListBox, ListSteps } from '../routes/app/events/SeatFromListParts.tsx';
+import { changeWords } from '../routes/app/events/seatFromListWords.ts';
 import {
-  type BoxWrong,
-  type Check,
-  type Choices,
+  type ListBoxWrong as BoxWrong,
+  type ListCheck as Check,
+  type ListChoices as Choices,
   type ListRead,
-  NO_CHOICES,
-  boxWrong,
+  NO_LIST_CHOICES as NO_CHOICES,
+  listBoxWrong as boxWrong,
   checkList,
-  choicesMade,
+  listChoicesMade as choicesMade,
   readList,
-  settled,
-} from './seatList.ts';
-import type { PlanChange } from './seatListPlan.ts';
+  listSettled as settled,
+} from '@soirely/domain';
+import { type PlanChange, brokenByList, seatedFromList } from './seatListPlan.ts';
 import {
   LISTS,
   type ListStart,
   type Outcome,
-  changeWords,
   exampleUi,
   listStart,
   refusedBy,
   savedUi,
   worldIn,
 } from './seatListSample.ts';
-import { type ListWords, listWords } from './seatListWords.ts';
+import { listWords } from './seatListWords.ts';
 import { EVENT_ID, SEATING_AT, isTable } from './seating.ts';
 import type { Ui } from './seatingSeed.ts';
 import { useSwitcherStart } from './switcher.ts';
@@ -44,7 +46,7 @@ import './stations.css';
 import './guestImport.css';
 import '../routes/app/events/guestImportPaste.css';
 import './rosterPaste.css';
-import './seatFromList.css';
+import '../routes/app/events/seatFromList.css';
 
 const SAVING_MS = 700;
 
@@ -75,9 +77,7 @@ export function SeatFromListPage() {
         />
       )}
     >
-      {(tell) => (
-        <SeatFromList key={raw ?? ''} first={listStart(raw, from)} event={event} tell={tell} />
-      )}
+      {(tell) => <InWords key={raw ?? ''} first={listStart(raw, from)} event={event} tell={tell} />}
     </EventsShell>
   );
 }
@@ -88,6 +88,17 @@ const firstToSettle = (check: Check): string => {
   return open == null ? 'sl-title' : `sl-${open.id}`;
 };
 
+/** What Good to know says of the plan as this list would leave it. */
+function notesIn(ui: Ui, check: Check) {
+  const after = seatedFromList(ui.plan, ui.tray, check).plan;
+
+  return {
+    broken: brokenByList(after, check, ui.notes.list, ui.needs),
+    proposalBy: ui.auto.by,
+    shared: ui.share.shared != null,
+  };
+}
+
 function startFocus(first: ListStart): string {
   if (first.screen === 'box' || first.read == null) return 'sl-box';
   if (first.failed) return 'sl-seat';
@@ -96,18 +107,25 @@ function startFocus(first: ListStart): string {
   return firstToSettle(checkList(first.read, first.choices, worldIn(first.ui)));
 }
 
-function SeatFromList({
-  first,
-  event,
-  tell,
-}: {
+interface PageProps {
   first: ListStart;
   event: SampleEvent;
   tell: Tell;
-}) {
+}
+
+function InWords(props: PageProps) {
+  const [words] = useState(() => listWords(props.first.lang));
+
+  return (
+    <I18nextProvider i18n={words}>
+      <SeatFromList {...props} />
+    </I18nextProvider>
+  );
+}
+
+function SeatFromList({ first, event, tell }: PageProps) {
   const navigate = useNavigate();
-  const L = listWords(first.lang);
-  const W = L.words;
+  const { t } = useTranslation();
   const [ui, setUi] = useState(first.ui);
   const [text, setText] = useState(first.text);
   const [readText, setReadText] = useState(first.text);
@@ -164,7 +182,11 @@ function SeatFromList({
     setChecking(true);
     setChanges([]);
     setFailed(false);
-    say(checked.open > 0 ? `${L.many('look', checked.open)}.` : W.checkSub);
+    say(
+      checked.open > 0
+        ? t('seatFromList.lookSaid', { count: checked.open })
+        : t('seatFromList.checkSub'),
+    );
     focusAfter.current = firstToSettle(checked);
   }
 
@@ -173,7 +195,9 @@ function SeatFromList({
     const next = settled(read, world, choices, chosen);
     setChoices(next);
     const open = checkList(read, next, world).open;
-    say(`${words} ${open > 0 ? L.many('left', open) : W.checkSub}`.trim());
+    say(
+      `${words} ${open > 0 ? t('seatFromList.left', { count: open }) : t('seatFromList.checkSub')}`.trim(),
+    );
     if (focus != null) focusAfter.current = focus;
   };
 
@@ -183,7 +207,7 @@ function SeatFromList({
     setBusy(true);
     setFailed(false);
     setChanges([]);
-    say(L.many('seatingNow', check.changed.length));
+    say(t('seatFromList.seating', { count: check.changed.length }));
     timer.current = window.setTimeout(() => {
       setBusy(false);
       setOutcome('ok');
@@ -208,17 +232,16 @@ function SeatFromList({
   return (
     <div className="desk-page ev-page gs mn sn gi rp sl" lang={first.lang}>
       <div className="ev-wide gi-page">
-        <Crumbs event={event} tell={tell} L={L} onSeating={close} />
+        <Crumbs event={event} tell={tell} onSeating={close} />
         <p className="visually-hidden" role="status">
           <span key={live.said}>{live.words}</span>
         </p>
-        <Steps at={checking ? 1 : 0} L={L} busy={busy} onClose={close} />
+        <ListSteps at={checking ? 1 : 0} busy={busy} onClose={close} />
         {!checking || read == null || check == null ? (
-          <Box
-            L={L}
+          <ListBox
             text={text}
             wrong={wrong}
-            again={read == null ? null : same ? W.same : W.other}
+            again={read == null ? null : same ? 'same' : 'other'}
             onText={(typed) => {
               setText(typed);
               setWrong(null);
@@ -227,14 +250,13 @@ function SeatFromList({
           />
         ) : (
           <CheckList
-            L={L}
-            ui={ui}
+            notes={notesIn(ui, check)}
             world={world}
             header={read.header}
             check={check}
             choices={choices}
             typed={first.typed}
-            changes={changes.map(changeWords)}
+            changes={changes.length === 0 ? null : changes.map((one) => changeWords(t, one))}
             failed={failed}
             busy={busy}
             onSettle={settle}
@@ -270,13 +292,8 @@ function SeatFromList({
         )}
       </div>
       {asking && (
-        <Ask
-          title={W.askT}
-          line={L.many('askP', choicesMade(choices))}
-          keep={W.keep}
-          go={W.leave}
-          red={false}
-          wraps
+        <AskToClose
+          choices={choices}
           onKeep={() => {
             setAsking(false);
             focusAfter.current = 'sl-close';
@@ -291,22 +308,20 @@ function SeatFromList({
 function Crumbs({
   event,
   tell,
-  L,
   onSeating,
 }: {
   event: SampleEvent;
   tell: Tell;
-  L: ListWords;
   onSeating: (press: MouseEvent) => void;
 }) {
-  const W = L.words;
+  const { t } = useTranslation();
 
   return (
     <div className="ev-crumb-row">
-      <nav className="ev-crumb" aria-label={W.breadcrumb}>
+      <nav className="ev-crumb" aria-label={t('seating.crumb')}>
         <ol>
           <li className="ev-crumb-part">
-            <Link to="/demo/events">{W.events}</Link>
+            <Link to="/demo/events">{t('seating.events')}</Link>
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
@@ -317,148 +332,17 @@ function Crumbs({
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
             <Link className="ev-crumb-name" to={SEATING_AT} onClick={onSeating}>
-              {W.seating}
+              {t('seating.area')}
             </Link>
           </li>
           <li className="ev-crumb-part" aria-current="page">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{W.title}</span>
+            <span className="ev-crumb-name">{t('seatFromList.title')}</span>
           </li>
         </ol>
       </nav>
       <DemoBell tell={tell} />
     </div>
-  );
-}
-
-function Steps({
-  at,
-  L,
-  busy,
-  onClose,
-}: {
-  at: 0 | 1;
-  L: ListWords;
-  busy: boolean;
-  onClose: () => void;
-}) {
-  const W = L.words;
-
-  return (
-    <div className="gi-bar">
-      <ol className="gi-steps" aria-label={W.steps}>
-        {[W.stepPaste, W.stepCheck].map((name, index) => {
-          const done = index < at;
-          const now = index === at;
-
-          return (
-            <li
-              key={name}
-              className={['gi-step', done && 'is-done', now && 'is-now'].filter(Boolean).join(' ')}
-              aria-current={now ? 'step' : undefined}
-            >
-              <span className="gi-step-mark" aria-hidden="true">
-                {done ? <Glyph name="tick" size={14} weight={3} /> : index + 1}
-              </span>
-              <span>{name}</span>
-              {done && <span className="visually-hidden">, {W.stepDone}</span>}
-            </li>
-          );
-        })}
-      </ol>
-      <button
-        id="sl-close"
-        type="button"
-        className="desk-text"
-        disabled={busy}
-        onClick={() => onClose()}
-      >
-        {W.close}
-      </button>
-    </div>
-  );
-}
-
-function Box({
-  L,
-  text,
-  wrong,
-  again,
-  onText,
-  onRead,
-}: {
-  L: ListWords;
-  text: string;
-  wrong: BoxWrong | null;
-  again: string | null;
-  onText: (text: string) => void;
-  onRead: () => void;
-}) {
-  const id = useId();
-  const W = L.words;
-  const words =
-    wrong == null
-      ? null
-      : wrong.why === 'nothing'
-        ? W.nothing
-        : L.say(W[wrong.why], { count: wrong.count });
-  const told = [
-    words != null && `${id}-error`,
-    `${id}-hint`,
-    `${id}-privacy`,
-    again != null && `${id}-again`,
-  ];
-
-  return (
-    <section className="gi-step-body">
-      <header className="gi-head">
-        <h1 id="sl-title" className="gs-title" tabIndex={-1}>
-          {W.title}
-        </h1>
-        <p className="desk-line">{W.intro}</p>
-      </header>
-      <div className="desk-field gi-paste">
-        <label htmlFor="sl-box" className="desk-label gs-label">
-          {W.label}
-        </label>
-        <div className={words == null ? 'desk-box gi-paste-box' : 'desk-box gi-paste-box is-wrong'}>
-          <textarea
-            id="sl-box"
-            className="gi-paste-text"
-            rows={9}
-            value={text}
-            spellCheck={false}
-            required
-            aria-invalid={words != null}
-            aria-describedby={told.filter(Boolean).join(' ')}
-            onChange={(typed) => onText(typed.target.value)}
-          />
-        </div>
-        {words != null && (
-          <p id={`${id}-error`} className="desk-error" role="alert">
-            <Glyph name="alert" size={15} weight={2.2} />
-            {words}
-          </p>
-        )}
-        <p id={`${id}-hint`} className="desk-help">
-          {W.hint}
-        </p>
-        <p id={`${id}-privacy`} className="gi-note">
-          <Glyph name="lock" size={15} weight={2.2} />
-          {W.privacy}
-        </p>
-        {again != null && (
-          <p id={`${id}-again`} className="sl-again" role="status">
-            {again}
-          </p>
-        )}
-      </div>
-      <div className="gi-foot">
-        <button type="button" className="gs-pill is-primary gi-pill" onClick={onRead}>
-          {W.read}
-        </button>
-      </div>
-    </section>
   );
 }
 

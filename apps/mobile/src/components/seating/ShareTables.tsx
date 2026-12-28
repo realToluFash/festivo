@@ -123,6 +123,7 @@ export function ShareTablesCard({
   const checkStatus = !known && (
     <Pill
       {...checkLook}
+      startWidth={!phone && check > 0 ? check : undefined}
       busy={stage === 'checking'}
       onPress={onCheck}
       testID="seating.share.check"

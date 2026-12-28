@@ -13,13 +13,13 @@ import {
   sideBySide,
 } from './seating.ts';
 import {
-  type Check,
-  type Choices,
+  type ListCheck as Check,
+  type ListChoices as Choices,
   type ListPerson,
   type ListRead,
   type ListWorld,
-  plain,
-} from './seatList.ts';
+  listNameKey as plain,
+} from '@soirely/domain';
 
 export interface OtherGuest {
   id: string;
@@ -139,6 +139,7 @@ export function worldOf(plan: Plan, tray: readonly Party[], beyond: GuestsBeyond
       host: hostName == null ? null : (idOf.get(hostName) ?? null),
     })),
     places: Object.fromEntries(plan.items.map((item) => [item.id, item.name])),
+    country: 'GB',
   };
 }
 

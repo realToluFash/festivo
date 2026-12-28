@@ -92,7 +92,6 @@ const SHARED: readonly Family[] = [
       'quotes.css',
       'roster.css',
       'schedule.css',
-      'seatFromList.css',
       'seating.css',
       'share.css',
       'shareTables.css',
@@ -130,11 +129,6 @@ const SHARED: readonly Family[] = [
       'thankYou.css',
     ],
     part: 'the event (EventPage, EventParts) that the event areas sit in',
-  },
-  {
-    prefix: 'gi',
-    sheets: ['guestImport.css', 'seatFromList.css'],
-    part: 'the guest import (GuestImport), whose foot Seat from a list reuses',
   },
   {
     prefix: 'gk',
@@ -181,7 +175,6 @@ const SHARED: readonly Family[] = [
       'night.css',
       'roster.css',
       'schedule.css',
-      'seatFromList.css',
       'showOnScreen.css',
       'startSchedule.css',
       'stations.css',
@@ -290,8 +283,8 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'st',
-    sheets: [REFLOW, 'seatFromList.css', 'seating.css'],
-    part: 'Seating (SeatingPage), its room inset by the phone gutter at 400% zoom, and its bar, where a long Undo from Seat from a list scrolls',
+    sheets: [REFLOW, 'seating.css'],
+    part: 'Seating (SeatingPage), its room inset by the phone gutter at 400% zoom',
   },
   {
     prefix: 'sw',

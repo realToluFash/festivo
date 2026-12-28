@@ -57,6 +57,8 @@ export const STATE_KEYS = [
   'pasted-leave-unconfirmed',
   'pasted-leave-no-retry',
   'still-running',
+  'one-to-fix',
+  'pasted-to-fix',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -129,7 +131,12 @@ const REVIEW: ReviewStart = {
 const FIXED: ReviewStart = { ...REVIEW, people: SIX_FIXED };
 const PASTED: ReviewStart = { ...REVIEW, source: 'pasted', people: [], text: PASTED_FIVE };
 const KOFI = 1;
+const HANNAH = 2;
 const KWAME = 3;
+const MARIAM = 4;
+const NKECHI = 4;
+const NAMELESS = 5;
+const SADE = 5;
 
 function reviewing(review: ReviewStart, more: Partial<AddingStart> = {}): AddingStart {
   return { ...LIST, at: 'review', review, ...more };
@@ -188,4 +195,23 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'pasted-leave-unconfirmed': reviewing({ ...PASTED, saving: 'retry', over: 'leave' }),
   'pasted-leave-no-retry': reviewing({ ...PASTED, saving: 'noRetry', over: 'leave' }),
   'still-running': reviewing({ ...FIXED, saving: 'retry', replies: ['running', 'saved'] }),
+  'one-to-fix': reviewing({
+    ...REVIEW,
+    rows: { [MARIAM]: { email: '' }, [NAMELESS]: { name: 'Grace Thompson' } },
+    tried: true,
+    phoneAt: 3,
+    padAt: 3,
+  }),
+  'pasted-to-fix': reviewing({
+    ...PASTED,
+    text: PASTED_SIX,
+    rows: {
+      [HANNAH]: { number: '151 496', open: true },
+      [NKECHI]: { number: '161 496', open: true },
+      [SADE]: { number: '141 496', open: true },
+    },
+    tried: true,
+    phoneAt: 3,
+    padAt: 3,
+  }),
 };

@@ -175,7 +175,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         typing: (one.do === 'cancel' && !waits) || (one.do === 'new' && phone),
       }));
     }
-    if (one.do === 'schedule')
+    if (one.do === 'schedule' && !reduce(flow, one).refused)
       readOut(
         t('eventMessages.scheduledSaid', {
           date: laterDate(speech, one.goesAt),

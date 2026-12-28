@@ -138,6 +138,8 @@ export * from './staffRules.ts';
 export * from './staffLinks.ts';
 export * from './staffNotices.ts';
 export * from './receipt.ts';
+export * from './seatFromList.ts';
+export * from './seatFromListPlan.ts';
 export * from './seatingGuests.ts';
 export * from './seatingList.ts';
 export * from './budgetCeiling.ts';
