@@ -341,7 +341,6 @@ export function Foot({
   );
 }
 
-/** How tall a layer is with the keys down. */
 export function useSheetRoom(size: SheetSize): number {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
