@@ -1003,6 +1003,13 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
       /^Not taken\. Someone closed this request at \S/u,
       'takeClosed',
     ],
+    [
+      'I’ll do it',
+      'Plan',
+      () => closedBy({ name: 'Ifeoma Owner', you: true }),
+      /^Not taken\. Ifeoma Owner closed this request at \S/u,
+      'takeClosed',
+    ],
   ] as const;
 
   it.each(REFUSALS)(
