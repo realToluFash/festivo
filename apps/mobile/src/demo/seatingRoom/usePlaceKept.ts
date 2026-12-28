@@ -7,6 +7,7 @@ import type { Item } from './seatingRoomItems.ts';
 type Row = Item | Block;
 
 const LAID_OUT_MS = 120;
+const TIMES = 3;
 const HALF_SEEN = { itemVisiblePercentThreshold: 50 } as const;
 
 function namesIn(item: Row): readonly string[] {
@@ -48,7 +49,7 @@ export function usePlaceKept(
     const { picked: one } = now.current;
     const kept = one != null && seen.current.includes(one) ? one : seen.current[0];
     if (kept == null) return undefined;
-    const wait = setTimeout(() => {
+    const go = () => {
       const index = now.current.rows.findIndex((row) => holds(row, kept));
       if (index >= 0)
         list.current?.scrollToIndex({
@@ -56,9 +57,11 @@ export function usePlaceKept(
           animated: false,
           viewPosition: kept === one && !upright ? 0.5 : 0,
         });
-    }, LAID_OUT_MS);
+    };
+    // Again as the rows on the way are laid out: until then the list only guesses how far down it is.
+    const waits = Array.from({ length: TIMES }, (_, n) => setTimeout(go, LAID_OUT_MS * (n + 1)));
 
-    return () => clearTimeout(wait);
+    return () => waits.forEach(clearTimeout);
   }, [upright]);
 
   useEffect(() => {
