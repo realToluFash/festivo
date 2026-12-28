@@ -11,19 +11,20 @@ import {
 
 import { ShapeTile } from '../../components/seating/SeatingMarks.tsx';
 import type { ListRow } from '../../kit/seatingList.ts';
-import { placeName, sectionWords } from '../../kit/seatingWords.ts';
+import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { ChairsStrip, Swatch } from './SeatingPadPopover.tsx';
 import { placeSaid } from './seatingPadSaid.ts';
+import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { chairsIn } from './seatingRoomChairs.ts';
 import { NO_SECTION, placesShown } from './seatingRoomFilter.ts';
 import { heldChairs } from './seatingRoomItems.ts';
 import { INK2, SELECTED, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { asideWords, story } from './seatingRoomWords.ts';
+import { asideWords, story, tied } from './seatingRoomWords.ts';
 
 const GAP = 16;
 
@@ -149,12 +150,17 @@ const Card = memo(function Card({
   act: (step: Step) => void;
 }) {
   const { t } = useSpeech();
+  const grown = usePadGrown();
   const tile = useMarkSize(40);
   const { item, id, free, taken } = row;
   const chairs = chairsIn(plan, item);
   const section = plan.sections.find((one) => one.id === (item.one.sectionId ?? NO_SECTION));
   const aside = asideWords(t, held, chairs.filter(({ state }) => state === 'unusable').length);
   const said = placeSaid(t, plan, row);
+  const name = placeName(t, row);
+  const count = t('seating.listCount', { taken, seats: chairs.length });
+  const rest = free > 0 ? story(t, 'freeOf', { count: free }) : t('seating.listFull');
+  const where = sectionWords(t, plan, row);
 
   return (
     <Pressable
@@ -173,40 +179,67 @@ const Card = memo(function Card({
       accessibilityState={{ selected: chosen }}
       testID={`demo.seatingPad.card.${id}`}
     >
-      <View style={styles.head}>
-        <ShapeTile plan={plan} item={item} side={tile} />
-        <View style={styles.names}>
-          <Words size={17} line={1.3} weight="semibold">
-            {placeName(t, row)}
-          </Words>
-          <View style={styles.section}>
-            <Swatch colour={section?.colour ?? null} side={10} />
-            <Words size={13} line={1.3} ink={INK2} style={shared.shrink}>
-              {sectionWords(t, plan, row)}
-            </Words>
+      {grown ? (
+        <View style={styles.stacked}>
+          <PadWords size={17} line={1.3} weight="semibold">
+            {name}
+          </PadWords>
+          <PadWords size={14} line={1.3} weight="semibold" ink={INK2} figures>
+            {tied(count)}
+          </PadWords>
+          <PadWords size={13} line={1.3} ink={INK2} figures>
+            {rest}
+          </PadWords>
+          <View style={[styles.section, styles.sectionStacked]}>
+            <AtFirstLine on words={13} mark={10}>
+              <Swatch colour={section?.colour ?? null} side={10} />
+            </AtFirstLine>
+            <PadFacts size={13} line={1.3} ink={INK2} style={shared.grow}>
+              {`${where} · ${kindWords(t, row)}`}
+            </PadFacts>
           </View>
-        </View>
-        <View style={styles.counts}>
-          <Words size={17} line={1.3} weight="semibold" figures>
-            {t('seating.listCount', { taken, seats: chairs.length })}
-          </Words>
-          <Words size={13} line={1.3} ink={INK2} figures>
-            {free > 0 ? story(t, 'freeOf', { count: free }) : t('seating.listFull')}
-          </Words>
           {aside != null && (
-            <Words
-              size={13}
-              line={1.3}
-              weight="semibold"
-              ink={INK2}
-              figures
-              style={styles.asideWords}
-            >
+            <PadWords size={13} line={1.3} weight="semibold" ink={INK2} figures>
               {aside}
-            </Words>
+            </PadWords>
           )}
         </View>
-      </View>
+      ) : (
+        <View style={styles.head}>
+          <ShapeTile plan={plan} item={item} side={tile} />
+          <View style={styles.names}>
+            <Words size={17} line={1.3} weight="semibold">
+              {name}
+            </Words>
+            <View style={styles.section}>
+              <Swatch colour={section?.colour ?? null} side={10} />
+              <Words size={13} line={1.3} ink={INK2} style={shared.shrink}>
+                {where}
+              </Words>
+            </View>
+          </View>
+          <View style={styles.counts}>
+            <Words size={17} line={1.3} weight="semibold" figures>
+              {count}
+            </Words>
+            <Words size={13} line={1.3} ink={INK2} figures>
+              {rest}
+            </Words>
+            {aside != null && (
+              <Words
+                size={13}
+                line={1.3}
+                weight="semibold"
+                ink={INK2}
+                figures
+                style={styles.asideWords}
+              >
+                {aside}
+              </Words>
+            )}
+          </View>
+        </View>
+      )}
       <ChairsStrip chairs={chairs} side={16} />
     </Pressable>
   );
@@ -227,8 +260,10 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.raised,
   },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  stacked: { gap: 2 },
   names: { flex: 1, minWidth: 0, gap: 2 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sectionStacked: { alignItems: 'flex-start' },
   counts: { alignItems: 'flex-end', gap: 2 },
   asideWords: { textAlign: 'right' },
 });
