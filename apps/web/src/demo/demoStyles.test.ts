@@ -284,7 +284,7 @@ const SHARED: readonly Family[] = [
   {
     prefix: 'st',
     sheets: [REFLOW, 'seating.css'],
-    part: 'Seating (SeatingPage) at 400% zoom, its room inset by the phone gutter',
+    part: 'Seating (SeatingPage), its room inset by the phone gutter at 400% zoom',
   },
   {
     prefix: 'sw',

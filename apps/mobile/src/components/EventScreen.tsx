@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { NOT_OFFLINE, type ScreenOffline } from '../offline.ts';
 import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
+import { leaveThen } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { conversationBadge } from '../kit/conversationBadge.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
@@ -79,7 +80,6 @@ import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
 import { EventGuests, type GuestsTop } from './EventGuests.tsx';
-import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
@@ -103,6 +103,7 @@ import { StepScreen } from '../steps/StepScreen.tsx';
 import { LoadingBlock, PageToast, TextAction, type ToastAt } from './Summary.tsx';
 import type { ToastAction } from './Toast.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
+import { UnofferedFocus } from './UnofferedFocus.tsx';
 import { Arrived } from './Skeleton.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text, type TextHandle } from './Text.tsx';
@@ -219,6 +220,7 @@ export function EventScreen({
     exports: null,
     back: null,
     toSearch: false,
+    holdsDraft: false,
     held: null,
   });
   const guestsAdd = useRef<ViewInstance>(null);
@@ -366,8 +368,12 @@ export function EventScreen({
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
   /** Menu chosen while its Kitchen sheet is open shows Menu. */
   const toArea = (next: EventPlace) => {
-    if (next === 'menu') kitchenWay.leave();
-    chooseArea(next);
+    // Choosing Guests again resets its filter, which starts Guests again and would lose the draft it holds.
+    if (next === 'guests' && area === 'guests' && guestsTop.holdsDraft) return;
+    leaveThen(() => {
+      if (next === 'menu') kitchenWay.leave();
+      chooseArea(next);
+    });
   };
   const staffClosed = noStaff && area === 'staff';
   const seatingClosed = noSeating && area === 'seating';
@@ -412,7 +418,7 @@ export function EventScreen({
   const leave = eventLeave.onPress;
   const backPlace = areaBack(area, phone ? opensGuest : undefined, top.inEvent);
   const fromSearch = backPlace === 'search';
-  const areaBackTo = backPlace === 'overview' ? () => chooseArea('overview') : leave;
+  const areaBackTo = backPlace === 'overview' ? () => toArea('overview') : leave;
   // Who is paying goes back to Budget, and a payer to Who is paying, before Budget goes back to Overview (sc-30200).
   const back =
     kitchenFrom != null
@@ -647,24 +653,6 @@ export function EventScreen({
         {event.name}
       </Text>
     ) : undefined;
-  const exportGuests =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        ref={guestsExport}
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-      />
-    ) : null;
-  const exportWidest =
-    guests && guestsTop.exports != null ? (
-      <ExportButton
-        kind={kind}
-        offline={guestsOffline.stale != null}
-        onPress={guestsTop.exports}
-        measured
-      />
-    ) : null;
   const guestBack = guests ? guestsTop.back : null;
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
@@ -697,7 +685,11 @@ export function EventScreen({
           ? { label: budgetBack.label, onPress: budgetBack.go }
           : guestBack != null
             ? {
-                label: guestsTop.toSearch ? t('todayScreen.search') : t('eventNav.guests'),
+                label: guestsTop.holdsDraft
+                  ? t('guestList.addGuest')
+                  : guestsTop.toSearch
+                    ? t('todayScreen.search')
+                    : t('eventNav.guests'),
                 onPress: guestBack,
               }
             : top.frameBack === 'area'
@@ -813,8 +805,15 @@ export function EventScreen({
                     ? null
                     : refreshing
                 }
-                exports={exportGuests}
-                exportsWidest={exportWidest}
+                exports={
+                  guestsTop.exports == null
+                    ? null
+                    : {
+                        onPress: guestsTop.exports,
+                        offline: guestsOffline.stale != null,
+                        ref: guestsExport,
+                      }
+                }
                 onAdd={guestsTop.add ?? null}
                 held={guestsTop.held}
                 addRef={guestsAdd}
@@ -893,52 +892,54 @@ export function EventScreen({
           }
         />
       ) : (
-        <Screen
-          edges={bodyEdges(kind)}
-          contentStyle={{
-            ...(phone
-              ? cardNamed
-                ? styles.phoneUntitled
-                : styles.phone
-              : kind === 'tabletPortrait'
-                ? styles.tabletPortrait
-                : cardNamed
-                  ? styles.landscapeUntitled
-                  : styles.tabletLandscape),
-            ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
-            ...(phoneStaffTitle ? styles.phoneStaff : null),
-            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
-          }}
-        >
-          {kind === 'tabletLandscape' && cardNamed && refreshing}
-          {cardNamed && event == null && !bare && <BellRow />}
-          {phoneStaffTitle ? (
-            <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
-          ) : (
-            areaTitled && (
-              <View style={styles.areaTop}>
-                <View style={styles.titleRow}>
-                  <View style={styles.fill}>
-                    <BodyTitle
-                      size={PAGE_TITLE}
-                      accessibilityRole="header"
-                      ref={title}
-                      style={pageTitle}
-                    >
-                      {t(`eventNav.${area}`)}
-                    </BodyTitle>
+        <UnofferedFocus style={styles.fill}>
+          <Screen
+            edges={bodyEdges(kind)}
+            contentStyle={{
+              ...(phone
+                ? cardNamed
+                  ? styles.phoneUntitled
+                  : styles.phone
+                : kind === 'tabletPortrait'
+                  ? styles.tabletPortrait
+                  : cardNamed
+                    ? styles.landscapeUntitled
+                    : styles.tabletLandscape),
+              ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
+              ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+              ...(phoneStaffTitle ? styles.phoneStaff : null),
+              ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
+            }}
+          >
+            {kind === 'tabletLandscape' && cardNamed && refreshing}
+            {cardNamed && event == null && !bare && <BellRow />}
+            {phoneStaffTitle ? (
+              <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
+            ) : (
+              areaTitled && (
+                <View style={styles.areaTop}>
+                  <View style={styles.titleRow}>
+                    <View style={styles.fill}>
+                      <BodyTitle
+                        size={PAGE_TITLE}
+                        accessibilityRole="header"
+                        ref={title}
+                        style={pageTitle}
+                      >
+                        {t(`eventNav.${area}`)}
+                      </BodyTitle>
+                    </View>
+                    {refreshing}
                   </View>
-                  {refreshing}
+                  {underTitle}
                 </View>
-                {underTitle}
-              </View>
-            )
-          )}
-          {ownLine}
-          {area !== 'overview' && switched}
-          {body}
-        </Screen>
+              )
+            )}
+            {ownLine}
+            {area !== 'overview' && switched}
+            {body}
+          </Screen>
+        </UnofferedFocus>
       )}
       {event != null && duplicating != null && (
         <DuplicateEvent
@@ -1010,7 +1011,7 @@ export function EventScreen({
       area={area}
       shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
       onArea={toArea}
-      onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
+      onDates={() => leaveThen(() => router.push(`/events/${encodeURIComponent(eventId)}/dates`))}
       permissions={event?.permissions ?? []}
       drafting={
         event != null &&

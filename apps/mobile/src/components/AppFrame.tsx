@@ -103,6 +103,7 @@ import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
 import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
 import { DeleteWay } from './DeleteWay.tsx';
@@ -298,10 +299,12 @@ function doorOf(inside: InsideEvent | null | undefined): string | null {
 }
 
 function openDoor(eventId: string, cameFrom: string | undefined): void {
-  router.push({
-    pathname: '/events/[id]/check-in',
-    params: { id: eventId, [CAME_FROM]: cameFrom },
-  });
+  leaveThen(() =>
+    router.push({
+      pathname: '/events/[id]/check-in',
+      params: { id: eventId, [CAME_FROM]: cameFrom },
+    }),
+  );
 }
 
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
@@ -996,12 +999,12 @@ export function AppFrame({
                   email={email}
                   managed={managedRefusal(waiting, () => {
                     closeSwitcher();
-                    setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                    setTimeout(() => leaveThen(() => router.push('/settings/account')), SETTLED_MS);
                   })}
                   events={switcherOutside(signedIn, now)}
                   onEvent={(eventId) => {
                     closeSwitcher();
-                    router.push(chosenHref(eventId));
+                    leaveThen(() => router.push(chosenHref(eventId)));
                   }}
                   onClose={closeSwitcher}
                   onPick={(id) => {
@@ -1409,18 +1412,18 @@ function ScreenTop({
   const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
-      <View style={[staysStyle, style]}>
+      <HeaderRow style={[staysStyle, style]}>
         <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
         </TopControlsRow>
         {!untitled && titleRow}
         {under}
-      </View>
+      </HeaderRow>
     );
 
   return (
-    <View style={[staysStyle, style]}>
+    <HeaderRow style={[staysStyle, style]}>
       {kind === 'tabletPortrait' &&
         (holdTopControls && backView != null ? (
           <BandTopControls>{backView}</BandTopControls>
@@ -1429,7 +1432,7 @@ function ScreenTop({
         ))}
       {!untitled && titleRow}
       {under}
-    </View>
+    </HeaderRow>
   );
 }
 
@@ -2036,7 +2039,7 @@ function OutsideYou({
                 opens
                 onPress={() => {
                   onLeave();
-                  router.navigate(SECTION_HREF.account);
+                  leaveThen(() => router.navigate(SECTION_HREF.account));
                 }}
                 testID={`${idPrefix}.account`}
               />
@@ -2270,9 +2273,11 @@ function FrameSidebar({
       creates: organisation != null && roleHolds(organisation, 'events.create'),
       search: searchOffered({ organisation, pausedIn }) && !inEvent,
       open: (opens) => {
-        if (opens.to === 'account') router.navigate(SECTION_HREF.account);
-        if (opens.to === 'event') router.push(`/events/${opens.id}`);
-        if (opens.to === 'search') router.push(SEARCH_HREF);
+        leaveThen(() => {
+          if (opens.to === 'account') router.navigate(SECTION_HREF.account);
+          if (opens.to === 'event') router.push(`/events/${opens.id}`);
+          if (opens.to === 'search') router.push(SEARCH_HREF);
+        });
       },
       useOrgOpener: useFrameOrgOpener,
     }),

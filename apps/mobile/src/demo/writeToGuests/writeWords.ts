@@ -1,0 +1,284 @@
+import { followNumberLocales, followPluralLocales, followValueStops } from '@soirely/domain';
+import { type i18n, createInstance } from 'i18next';
+
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
+
+export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export function languageOf(value: string | undefined): Language {
+  return LANGUAGES.find((language) => language === value) ?? 'en';
+}
+
+/** The story's words (sc-202234). Every other word here is the app's own, read from its catalogue. */
+const STORY = {
+  en: {
+    write: 'Write to guests',
+    by: 'By',
+    title: 'Message title',
+    titleTooLong: 'Shorten the message title to {{count, number}} characters or fewer.',
+    makeLive: 'Make live to message guests',
+    filter: 'Filter guests…',
+    filterLine: 'By reply, group, invitation or contact details',
+    nothingSent: 'Nothing has been sent yet.',
+    onPage: 'The message appears on each guest’s page.',
+    onPageWith: 'The message appears on each guest’s page, with a notice by {{channels}}.',
+    allScope: 'All guests can include guests who are not coming or have not been invited yet.',
+    pageAndEmail: 'Page and email · {{count, number}}',
+    pageOnly: 'Page only · {{count, number}}',
+    pageOnlyAlone: 'Page only',
+    noAddress: 'No email address, so no email notice goes to {{name}}.',
+    total_one: '{{count, number}} guest in total',
+    total_other: '{{count, number}} guests in total',
+    cannotUndo_one: 'Sending to {{count, number}} guest cannot be undone.',
+    cannotUndo_other: 'Sending to {{count, number}} guests cannot be undone.',
+    sendTo_one: 'Send to {{count, number}} guest',
+    sendTo_other: 'Send to {{count, number}} guests',
+    people_one: '{{count, number}} person',
+    people_other: '{{count, number}} people',
+    counting: 'To {{audience}} · {{guestCount}} · Not sent yet',
+    countingSaid: 'To {{audience}}. {{guestCount}}. Not sent yet.',
+    checksAgain: 'Soirely checks who matches again when the message goes.',
+    toSelected_one: 'To {{count, number}} selected guest',
+    toSelected_other: 'To {{count, number}} selected guests',
+    toMatching: 'To guests matching {{conditions}}',
+    bySms: '{{count, number}} of {{total, number}} planned by SMS',
+    byWhatsApp: '{{count, number}} of {{total, number}} planned by WhatsApp',
+    byBoth: '{{smsCount, number}} planned by SMS · {{whatsAppCount, number}} planned by WhatsApp',
+    nobodyYet: 'Nobody will get a notice yet.',
+    goes: 'Goes {{when}}.',
+  },
+  es: {
+    write: 'Escribir a los invitados',
+    by: 'Por',
+    title: 'Título del mensaje',
+    titleTooLong: 'Acorte el título del mensaje a {{count, number}} caracteres como máximo.',
+    makeLive: 'Publique el evento para escribir a los invitados',
+    filter: 'Filtrar invitados…',
+    filterLine: 'Por respuesta, grupo, invitación o datos de contacto',
+    nothingSent: 'Aún no se ha enviado nada.',
+    onPage: 'El mensaje aparece en la página de cada invitado.',
+    onPageWith: 'El mensaje aparece en la página de cada invitado, con un aviso por {{channels}}.',
+    allScope:
+      '«Todos los invitados» puede incluir a personas que no vienen o a las que aún no se ha invitado.',
+    pageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
+    pageOnly: 'Solo en su página · {{count, number}}',
+    pageOnlyAlone: 'Solo en su página',
+    noAddress:
+      'Sin dirección de correo electrónico, {{name}} no recibirá un aviso por correo electrónico.',
+    total_one: '{{count, number}} invitado en total',
+    total_other: '{{count, number}} invitados en total',
+    total_many: '{{count, number}} de invitados en total',
+    cannotUndo_one: 'El envío a {{count, number}} invitado no se puede deshacer.',
+    cannotUndo_other: 'El envío a {{count, number}} invitados no se puede deshacer.',
+    cannotUndo_many: 'El envío a {{count, number}} de invitados no se puede deshacer.',
+    sendTo_one: 'Enviar a {{count, number}} invitado',
+    sendTo_other: 'Enviar a {{count, number}} invitados',
+    sendTo_many: 'Enviar a {{count, number}} de invitados',
+    people_one: '{{count, number}} persona',
+    people_other: '{{count, number}} personas',
+    people_many: '{{count, number}} de personas',
+    counting: 'Para: {{audience}} · {{guestCount}} · Aún sin enviar',
+    countingSaid: 'Para: {{audience}}. {{guestCount}}. Aún sin enviar.',
+    checksAgain: 'En el momento del envío, Soirely vuelve a comprobar quién cumple los criterios.',
+    toSelected_one: 'Para {{count, number}} invitado seleccionado',
+    toSelected_other: 'Para {{count, number}} invitados seleccionados',
+    toSelected_many: 'Para {{count, number}} de invitados seleccionados',
+    toMatching: 'Para los invitados que cumplen estos criterios: {{conditions}}',
+    bySms: '{{count, number}} de {{total, number}} con aviso previsto por SMS',
+    byWhatsApp: '{{count, number}} de {{total, number}} con aviso previsto por WhatsApp',
+    byBoth:
+      '{{smsCount, number}} con aviso previsto por SMS · {{whatsAppCount, number}} con aviso previsto por WhatsApp',
+    nobodyYet: 'Nadie recibirá un aviso por ahora.',
+    goes: 'Se enviará el {{when}}.',
+  },
+  fr: {
+    write: 'Écrire aux invités',
+    by: 'Par',
+    title: 'Titre du message',
+    titleTooLong: 'Raccourcissez le titre du message à {{count, number}} caractères maximum.',
+    makeLive: 'Publiez l’événement pour écrire aux invités',
+    filter: 'Filtrer les invités…',
+    filterLine: 'Par réponse, groupe, invitation ou coordonnées',
+    nothingSent: 'Rien n’a encore été envoyé.',
+    onPage: 'Le message s’affiche sur la page de chaque invité.',
+    onPageWith:
+      'Le message s’affiche sur la page de chaque invité, avec une notification par {{channels}}.',
+    allScope:
+      '«\u00a0Tous les invités\u00a0» peut inclure des personnes qui ne viennent pas ou qui n’ont pas encore été invitées.',
+    pageAndEmail: 'Sur leur page et par e-mail · {{count, number}}',
+    pageOnly: 'Uniquement sur leur page · {{count, number}}',
+    pageOnlyAlone: 'Uniquement sur leur page',
+    noAddress: 'Sans adresse e-mail, {{name}} ne recevra pas de notification par e-mail.',
+    total_one: '{{count, number}} invité au total',
+    total_other: '{{count, number}} invités au total',
+    total_many: '{{count, number}} d’invités au total',
+    cannotUndo_one: 'L’envoi à {{count, number}} invité ne pourra pas être annulé.',
+    cannotUndo_other: 'L’envoi à {{count, number}} invités ne pourra pas être annulé.',
+    cannotUndo_many: 'L’envoi à {{count, number}} d’invités ne pourra pas être annulé.',
+    sendTo_one: 'Envoyer à {{count, number}} invité',
+    sendTo_other: 'Envoyer à {{count, number}} invités',
+    sendTo_many: 'Envoyer à {{count, number}} d’invités',
+    people_one: '{{count, number}} personne',
+    people_other: '{{count, number}} personnes',
+    people_many: '{{count, number}} de personnes',
+    counting: 'À\u00a0: {{audience}} · {{guestCount}} · Pas encore envoyé',
+    countingSaid: 'À\u00a0: {{audience}}. {{guestCount}}. Pas encore envoyé.',
+    checksAgain:
+      'Au moment de l’envoi, Soirely vérifie à nouveau quels invités correspondent aux critères.',
+    toSelected_one: 'À {{count, number}} invité sélectionné',
+    toSelected_other: 'À {{count, number}} invités sélectionnés',
+    toSelected_many: 'À {{count, number}} d’invités sélectionnés',
+    toMatching: 'Aux invités qui répondent aux critères suivants\u00a0: {{conditions}}',
+    bySms: '{{count, number}} sur {{total, number}} avec notification prévue par SMS',
+    byWhatsApp: '{{count, number}} sur {{total, number}} avec notification prévue par WhatsApp',
+    byBoth:
+      '{{smsCount, number}} avec notification prévue par SMS · {{whatsAppCount, number}} avec notification prévue par WhatsApp',
+    nobodyYet: 'Personne ne recevra de notification pour le moment.',
+    goes: 'Envoi prévu le {{when}}.',
+  },
+  pt: {
+    write: 'Escrever aos convidados',
+    by: 'Por',
+    title: 'Título da mensagem',
+    titleTooLong: 'Encurte o título da mensagem para um máximo de {{count, number}} caracteres.',
+    makeLive: 'Publique o evento para escrever aos convidados',
+    filter: 'Filtrar convidados…',
+    filterLine: 'Por resposta, grupo, convite ou dados de contacto',
+    nothingSent: 'Ainda não foi enviado nada.',
+    onPage: 'A mensagem aparece na página de cada convidado.',
+    onPageWith: 'A mensagem aparece na página de cada convidado, com um aviso por {{channels}}.',
+    allScope:
+      '«Todos os convidados» pode incluir pessoas que não vêm ou que ainda não foram convidadas.',
+    pageAndEmail: 'Na página de cada um e por e-mail · {{count, number}}',
+    pageOnly: 'Só na página de cada um · {{count, number}}',
+    pageOnlyAlone: 'Só na página de cada um',
+    noAddress: 'Sem endereço de e-mail, {{name}} não receberá um aviso por e-mail.',
+    total_one: '{{count, number}} convidado no total',
+    total_other: '{{count, number}} convidados no total',
+    total_many: '{{count, number}} de convidados no total',
+    cannotUndo_one: 'O envio a {{count, number}} convidado não pode ser anulado.',
+    cannotUndo_other: 'O envio a {{count, number}} convidados não pode ser anulado.',
+    cannotUndo_many: 'O envio a {{count, number}} de convidados não pode ser anulado.',
+    sendTo_one: 'Enviar a {{count, number}} convidado',
+    sendTo_other: 'Enviar a {{count, number}} convidados',
+    sendTo_many: 'Enviar a {{count, number}} de convidados',
+    people_one: '{{count, number}} pessoa',
+    people_other: '{{count, number}} pessoas',
+    people_many: '{{count, number}} de pessoas',
+    counting: 'Para: {{audience}} · {{guestCount}} · Ainda por enviar',
+    countingSaid: 'Para: {{audience}}. {{guestCount}}. Ainda por enviar.',
+    checksAgain: 'No momento do envio, a Soirely volta a verificar quem cumpre os critérios.',
+    toSelected_one: 'Para {{count, number}} convidado selecionado',
+    toSelected_other: 'Para {{count, number}} convidados selecionados',
+    toSelected_many: 'Para {{count, number}} de convidados selecionados',
+    toMatching: 'Para os convidados que cumprem estes critérios: {{conditions}}',
+    bySms: '{{count, number}} de {{total, number}} com aviso previsto por SMS',
+    byWhatsApp: '{{count, number}} de {{total, number}} com aviso previsto por WhatsApp',
+    byBoth:
+      '{{smsCount, number}} com aviso previsto por SMS · {{whatsAppCount, number}} com aviso previsto por WhatsApp',
+    nobodyYet: 'Por agora, ninguém receberá um aviso.',
+    goes: 'Envio previsto para {{when}}.',
+  },
+} as const;
+
+/** The email a guest gets, in their own language: the API's words, which the app's catalogue does not hold. */
+const NOTICE = {
+  en: {
+    subject: '{{event}}: a message from {{hosts}}',
+    dear: 'Dear {{greeting}},',
+    body: '{{hosts}} sent you a message about {{event}}. It is on your page.',
+    button: 'Read it on your page',
+  },
+  es: {
+    subject: '{{event}}: un mensaje de {{hosts}}',
+    dear: 'Hola, {{greeting}}:',
+    body: 'Tiene un mensaje de {{hosts}} sobre el evento {{event}}. Está en su página.',
+    button: 'Leerlo en su página',
+  },
+  fr: {
+    subject: '{{event}}\u00a0: un message signé {{hosts}}',
+    dear: 'Bonjour {{greeting}},',
+    body: 'Vous avez reçu un message envoyé par {{hosts}} au sujet de l’événement {{event}}. Il vous attend sur votre page.',
+    button: 'Le lire sur votre page',
+  },
+  pt: {
+    subject: '{{event}}: uma mensagem de {{hosts}}',
+    dear: 'Olá, {{greeting}},',
+    body: 'Recebeu uma mensagem da parte de {{hosts}} sobre o evento {{event}}. Está na sua página.',
+    button: 'Ler na sua página',
+  },
+} as const;
+
+export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = STORY;
+export const NOTICE_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = NOTICE;
+
+const APP = { en, es, fr, pt };
+const LOCALES: Readonly<Record<Language, string>> = {
+  en: 'en-GB',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  pt: 'pt-PT',
+};
+
+export type Say = (key: string, values?: Record<string, unknown>) => string;
+
+type WithoutForm<Key> = Key extends `${infer Base}_${'one' | 'other' | 'many'}` ? Base : Key;
+
+/** The story's words and the email's have lookups of their own: `t` is for words the app already has. */
+export function story(
+  t: Say,
+  key: WithoutForm<keyof typeof STORY.en>,
+  values?: Record<string, unknown>,
+): string {
+  return t(`writing.${key}`, values);
+}
+
+export function noticeWord(
+  t: Say,
+  key: keyof typeof NOTICE.en,
+  values?: Record<string, unknown>,
+): string {
+  return t(`notice.${key}`, values);
+}
+
+export interface Speech {
+  language: Language;
+  locale: string;
+  i18n: i18n;
+  t: Say;
+}
+
+const made = new Map<Language, Speech>();
+
+/** An instance of its own, so that the demo can be read in a language the device is not in. */
+export function speechIn(language: Language): Speech {
+  const known = made.get(language);
+  if (known != null) return known;
+  const i18n = createInstance();
+  void i18n.init({
+    lng: language,
+    resources: {
+      [language]: {
+        translation: { ...APP[language], writing: STORY[language], notice: NOTICE[language] },
+      },
+    },
+    interpolation: { escapeValue: false },
+    initAsync: false,
+  });
+  followPluralLocales(i18n.services.pluralResolver);
+  if (i18n.services.formatter != null) followNumberLocales(i18n.services.formatter);
+  followValueStops(i18n.services.interpolator);
+  const speech: Speech = {
+    language,
+    locale: LOCALES[language],
+    i18n,
+    t: (key, values) => String(i18n.t(key, values ?? {})),
+  };
+  made.set(language, speech);
+
+  return speech;
+}

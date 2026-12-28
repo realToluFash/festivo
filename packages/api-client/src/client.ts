@@ -234,6 +234,7 @@ import {
   asSeatingMoved,
   asTableAssigned,
   type AssignUndone,
+  type ListedTable,
   type TableAssigned,
   type SeatingMove,
   type SeatingMoved,
@@ -1610,7 +1611,14 @@ export interface InvitationPreview {
 export type MemberStatus = 'pending_approval' | 'active' | 'suspended' | 'left_or_removed';
 
 export type MemberChannel =
-  'invitation' | 'self_created' | 'join_code' | 'domain' | 'request' | 'directory' | 'settings';
+  | 'invitation'
+  | 'self_created'
+  | 'join_code'
+  | 'domain'
+  | 'request'
+  | 'directory'
+  | 'settings'
+  | 'expiry';
 
 export interface MemberPerson {
   id: string;
@@ -5171,11 +5179,16 @@ export class ApiClient {
     );
   }
 
-  /** Of the shape's default size and seats, named "Table {n}"; `tableId` is the one added. Refused 422 on a shape outside the four. */
-  async addSeatingTable(eventId: string, shape: TableShape): Promise<SeatingWithTable> {
+  /** Of the shape's default size and seats, named "Table {n}", at `at` where it fits in the room there; `tableId` is the one added. Refused 422 on a shape outside the four. */
+  async addSeatingTable(
+    eventId: string,
+    shape: TableShape,
+    at?: { xCm: number; yCm: number },
+  ): Promise<SeatingWithTable> {
     return this.seatingWithTable(
       await this.post<{ seating?: unknown; tableId?: unknown }>(this.tablesPath(eventId), {
         shape,
+        ...(at == null ? {} : { at }),
       }),
     );
   }
@@ -9345,6 +9358,21 @@ export class ApiClient {
     );
   }
 
+  /** Seats a checked list's people at their tables, all or nobody (sc-214481). Refused 409 `seating_list_changed` when the plan changed since the check: `seatListChangesOf` reads what. The same `key` again answers as it first did, so a retry after a lost answer seats nobody twice. */
+  async seatFromList(
+    eventId: string,
+    tables: readonly ListedTable[],
+    key: string,
+  ): Promise<SeatingMoved> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/guests/seat-list`,
+        { tables },
+        { headers: { 'Idempotency-Key': key } },
+      ),
+    );
+  }
+
   /** Auto-seat by group (sc-4019): replaces the event's proposal and seats nobody. */
   async proposeSeating(
     eventId: string,
@@ -9382,7 +9410,7 @@ export class ApiClient {
     );
   }
 
-  /** Assign table's Undo: everyone whose old chair is still free goes back (sc-4025). */
+  /** Assign table's Undo, and Seat from a list's: everyone whose old chair is still free goes back (sc-4025, sc-214481). */
   async undoAssignTable(eventId: string, moves: SeatingMove[]): Promise<AssignUndone> {
     return this.movedOf(
       await this.post(`${this.seatingPath(eventId)}/guests/undo`, { moves, keepTaken: true }),
@@ -11866,6 +11894,7 @@ const CHANNELS: readonly MemberChannel[] = [
   'request',
   'directory',
   'settings',
+  'expiry',
 ];
 const SENT_STATUSES: readonly SentInvitationStatus[] = [
   'pending',

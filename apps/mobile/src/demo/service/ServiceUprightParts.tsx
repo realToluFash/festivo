@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type RefObject, useState } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -7,11 +7,10 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { PATHS, shared } from './HowItsGoingParts.tsx';
-import { OFFLINE_LINE } from './ServiceFireModel.ts';
+import { NO_NEXT_COURSE, OFFLINE_LINE } from './ServiceFireModel.ts';
+import { NO_FIRING } from './ServiceRoomFire.ts';
 import type { View as RoomView } from './ServiceRoomModel.ts';
 import { fireParts, viewsA11y, viewsFor } from './serviceUprightLayout.ts';
-
-const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
 
 const COURSES_IN_ALL = 4;
 
@@ -73,7 +72,9 @@ export function FireControls({
   wide,
   testPrefix,
   line = { of: COURSES_IN_ALL, since: MAINS_FIRED_AT },
-  fired,
+  onFire,
+  fireRef,
+  answer = '',
 }: {
   course: string;
   number: number;
@@ -82,11 +83,20 @@ export function FireControls({
   wide: boolean;
   testPrefix: string;
   line?: { of: number; since: string } | undefined;
-  /** What Fire answers where the room's sample can say it in the app's words; elsewhere both buttons name sc-4009's demo. */
-  fired?: string | null | undefined;
+  /** Opens the Fire sheet where the room's sample has one; elsewhere Fire says that firing is not part of this demo. */
+  onFire?: (() => void) | undefined;
+  fireRef?: RefObject<ViewInstance | null> | undefined;
+  /** What the room's last fire answered, shown until a button here says something else. */
+  answer?: string | undefined;
 }) {
   const [said, setSaid] = useState<{ words: string; times: number } | null>(null);
   const press = (words: string) => setSaid((last) => ({ words, times: (last?.times ?? 0) + 1 }));
+  const fire = () => {
+    if (onFire == null) return press(NO_FIRING);
+    setSaid(null);
+    onFire();
+  };
+  const under = said?.words ?? answer;
   const parts = fireParts(course, manage, online);
   useReadOut(said?.words ?? null, { answer: said?.times });
   return (
@@ -100,17 +110,18 @@ export function FireControls({
       {parts.buttons && (
         <View style={styles.controls}>
           <PrimaryButton
+            ref={fireRef}
             label={parts.label}
             off={!online}
             grow={!wide}
-            onPress={() => press(fired ?? NOTE)}
+            onPress={fire}
             testID={`${testPrefix}.fire`}
           />
           <SecondaryButton
             label="Next course"
             off={!online}
             grow={!wide}
-            onPress={() => press(NOTE)}
+            onPress={() => press(NO_NEXT_COURSE)}
             testID={`${testPrefix}.next`}
           />
         </View>
@@ -123,9 +134,9 @@ export function FireControls({
           </Text>
         </View>
       )}
-      {online && said != null && (
+      {online && under !== '' && (
         <Text size={14} style={shared.secondary} testID={`${testPrefix}.fire.said`}>
-          {said.words}
+          {under}
         </Text>
       )}
     </View>

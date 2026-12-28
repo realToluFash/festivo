@@ -31,10 +31,6 @@
   gap: var(--spaceLg);
 }
 
-.ev-new-pair select {
-  min-width: 0;
-}
-
 .ev-new-cover {
   max-width: 480px;
 }

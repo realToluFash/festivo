@@ -326,11 +326,19 @@
   color: var(--colorAccentText);
 }
 
-/* At 400% zoom (320 CSS px) a row's buttons wrap under its name and a Served from select drops under its item, as sc-3910's Design says; the demo does not reflow. */
+/* At 400% zoom (320 CSS px) a row's buttons wrap under its name and a Served from select drops under its item, as sc-3910's Design says. The Floor lead card follows the demo's stations.css: change its 12rem in both. */
 @media (width <= 720px) {
   .sn .sn-row-top,
   .sn .sn-item {
     flex-wrap: wrap;
+  }
+
+  .sn .sn-card.sn-floor {
+    flex-wrap: wrap;
+  }
+
+  .sn .sn-floor > .sn-card-names {
+    flex-basis: 12rem;
   }
 
   .sn .sn-row-names,

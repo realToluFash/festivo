@@ -263,33 +263,42 @@ export function atPosition(photo: Photo, position: number): Framing {
   return held(photo, { zoom: 1, x: 0, y: (0.5 - position / 100) * reach(photo, 1).y * 2 });
 }
 
+/** The zoom the blurry line speaks of. In the column the line takes room from the photo and pushes the slider down, so it waits there until every finger has lifted. */
+export function zoomSpokenOf(
+  zoom: number,
+  { heldFrom, inColumn }: { heldFrom: number | null; inColumn: boolean },
+): number {
+  return inColumn && heldFrom != null ? heldFrom : zoom;
+}
+
 export type Device = 'phone' | 'side' | 'upright';
 
 export const LAYER_ACROSS = 720;
 export const LAYER_BAR = 56;
+export const PART_BAR = 55;
 export const DONE_LEAST = 72;
-export const DONE_SIDE = 16;
+export const PILL_SIDE = 16;
 
-export function doneAcross(word: number): number {
-  return Math.max(DONE_LEAST, word + 2 * DONE_SIDE);
+export function pillAcross(word: number, least = 0): number {
+  return Math.max(least, word + 2 * PILL_SIDE);
 }
 
-/** The app's focused header with Done's pill for its verb. `even` keeps the title at the bar's own middle, while it fits there on one line. */
+/** The app's focused header with a pill for its verb. `even` keeps the title at the bar's own middle, while it fits there on one line. */
 export function editorBar({
   width,
   cancel,
-  done,
+  pill,
   words,
   space,
 }: {
   width: number;
   cancel: number;
-  done: number;
+  pill: number;
   words: readonly number[];
   space: number;
 }): { form: HeaderForm; even: boolean } {
   const left = buttonWidth(cancel);
-  const verb = buttonWidth(done);
+  const verb = buttonWidth(pill);
   const wider = Math.max(left, verb);
   const { form } = headerForm({ width, lefts: [left], verb, words, space });
 
@@ -378,6 +387,8 @@ export interface Flow {
   line: PartLine | null;
   saving: number | null;
   noticed: number;
+  /** The failed save last answered before Crop photo opened. */
+  heard: number;
   attempts: number;
   uploads: number;
   saves: number;
@@ -398,6 +409,7 @@ export function flowOf(saved: SavedCover, fails: Partial<Record<Step, number>> =
     line: null,
     saving: null,
     noticed: 0,
+    heard: 0,
     attempts: 0,
     uploads: 0,
     saves: 0,
@@ -423,6 +435,7 @@ export function picked(flow: Flow, photo: PhotoKey, opening = false): Flow {
   return {
     ...flow,
     line: flow.line === 'notOpened' ? null : flow.line,
+    heard: flow.noticed,
     editor: {
       photo,
       framing: FILLED,
@@ -446,6 +459,7 @@ export function adjusting(flow: Flow): Flow {
 
   return {
     ...flow,
+    heard: flow.noticed,
     editor: {
       photo: flow.pending.photo,
       framing,
@@ -590,6 +604,64 @@ export function saysWhatGuestsLose(flow: Flow): boolean {
   return isDraft(flow) && sharedWhole(flow);
 }
 
+/** Names one arrival of the sentence, so the page is brought to it once for each: a removal, or a new crop. */
+export function guestWarning(flow: Flow): string | null {
+  if (!saysWhatGuestsLose(flow)) return null;
+
+  return flow.shown === 'removed' ? 'removed' : `pending ${flow.pending?.upload ?? 0}`;
+}
+
+/** The page is rebuilt when Crop photo closes on a tablet: there a warning already brought into sight stays out of the way of the red line, and any other comes back into sight. */
+export function bringsWarning(
+  warning: string | null,
+  { brought, opens, failed }: { brought: string | null; opens: boolean; failed: boolean },
+): boolean {
+  return warning != null && (warning !== brought || (opens && !failed));
+}
+
+export function notSaved(flow: Flow): boolean {
+  return flow.line === 'notSaved' || flow.line === 'notSavedFirst';
+}
+
+/** The red line answers its save once: a tablet draws it again as Crop photo closes, and there it leaves the page and a screen reader's focus alone. */
+export function lineHeard(flow: Flow): boolean {
+  return notSaved(flow) && flow.heard === flow.noticed;
+}
+
+export interface Span {
+  top: number;
+  foot: number;
+}
+
+export interface WarningAt {
+  /** The word Preview, then Not saved yet: on one row, or the mark on the row below. */
+  preview: Span;
+  mark: Span;
+  /** The sentence's first two lines. */
+  lines: Span;
+}
+
+export const WARNING_GAP = 12;
+
+/** Where the page has to go for Not saved yet and the sentence's first two lines to be in sight, from above or below; null when they are. `room` ends where the lower edge starts to fade. */
+export function warningRest(
+  at: WarningAt,
+  { offset, room, most }: { offset: number; room: number; most: number },
+): number | null {
+  const highest = at.mark.top - WARNING_GAP;
+  const least = at.lines.foot - room;
+  const held = (to: number) => {
+    const rest = Math.round(Math.min(Math.max(to, 0), Math.max(most, 0)));
+
+    return Math.abs(rest - offset) < 1 ? null : rest;
+  };
+  if (least > highest) return held(Math.min(least, at.lines.top - WARNING_GAP));
+  if (offset > highest) return held(highest);
+  if (offset >= least) return null;
+
+  return held(least > at.preview.top - WARNING_GAP ? highest : least);
+}
+
 export function partChanged(flow: Flow): boolean {
   return (
     isDraft(flow) ||
@@ -652,12 +724,17 @@ export function saveAnswered(flow: Flow, attempt: number, went: boolean): Flow {
   };
 }
 
+/** The next visit to the part. Its attempts are numbered on from this one's, so an answer still on its way matches none of them. */
+function nextVisit({ saved, fails, attempts, saves }: Flow): Flow {
+  return { ...flowOf(saved, fails), attempts, saves };
+}
+
 export function partCancelled(flow: Flow): Flow {
-  return { ...flowOf(flow.saved, flow.fails), closed: 'cancelled' };
+  return { ...nextVisit(flow), closed: 'cancelled' };
 }
 
 export function reopened(flow: Flow): Flow {
-  return flowOf(flow.saved, flow.fails);
+  return nextVisit(flow);
 }
 
 export function coverRowLine(saved: SavedCover): string | null {

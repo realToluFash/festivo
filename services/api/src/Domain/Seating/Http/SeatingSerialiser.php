@@ -72,8 +72,9 @@ final readonly class SeatingSerialiser
         $rows = $this->seatingRowRepository->findInPlan($plan);
         $singleSeats = $this->seatingSeatRepository->findInPlan($plan);
         $assignments = $this->seatAssignmentRepository->findInPlan($plan);
+        $byPlace = Dict\group_by($assignments, static fn (SeatAssignment $at): string => $at->getPlaceId()->toRfc4122());
         $seated = static fn (SeatingTable|SeatingRow|SeatingSeat $place): array => Vec\map(
-            Vec\filter($assignments, static fn (SeatAssignment $at): bool => $at->getPlaceId()->equals($place->getId())),
+            $byPlace[$place->getId()->toRfc4122()] ?? [],
             static fn (SeatAssignment $at): array => ['seat' => $at->getSeat(), 'guestId' => $at->getGuest()->getId()->toRfc4122()],
         );
         $tally = SeatingTally::of($sections, $tables, $rows, $singleSeats, $assignments);

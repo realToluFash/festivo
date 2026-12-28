@@ -5,7 +5,10 @@ import { serverClock } from '@soirely/domain';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
+
+const STATIONS_CSS = stylesheet(import.meta.dirname, 'stations.css');
 
 const tablesOf = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `t${n + 1}`, name: `T${n + 1}` }));
@@ -229,6 +232,40 @@ describe('Stations on the Staff page (sc-3910)', () => {
       'Hours worked',
     ]);
     expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe('Stations');
+  });
+
+  it('puts the floor lead button under its text when narrow, and beside it at a desk', async () => {
+    signedIn();
+    await onStations({});
+
+    const card = screen.getByRole('region', { name: 'Floor lead' });
+    expect(card.matches('.sn .sn-card.sn-floor')).toBe(true);
+    expect(card.querySelector('.sn .sn-floor > .sn-card-names')).not.toBeNull();
+
+    const narrow = mediaBlock('(width <= 720px)', STATIONS_CSS);
+    expect(cssRule('.sn .sn-card.sn-floor', narrow)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn .sn-floor > .sn-card-names', narrow)).toContain('flex-basis: 12rem;');
+
+    const desk = STATIONS_CSS.replace(narrow, '');
+    expect(cssRule('.sn .sn-card.sn-floor', desk)).not.toContain('flex-wrap');
+    expect(cssRule('.sn .sn-floor > .sn-card-names', desk)).toBe('');
+  });
+
+  it.each([
+    { button: 'Change', floorLead: 'ifeoma' },
+    { button: 'Choose a floor lead', floorLead: null },
+  ])('opens the Floor lead panel from $button', async ({ button, floorLead }) => {
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () => json({ ...PLAN, stations: { ...STATIONS, floorLead } }),
+    });
+
+    expect(screen.queryByRole('complementary', { name: 'Floor lead' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    const panel = screen.getByRole('complementary', { name: 'Floor lead' });
+    const picker = within(panel).getByRole('combobox');
+    expect((picker as HTMLSelectElement).value).toBe(floorLead ?? '');
   });
 
   it('lists the places Pass first, the sections with their tables, and what each place dishes', async () => {

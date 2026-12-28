@@ -53,7 +53,6 @@ import {
   closePanel,
   closedLine,
   closedRequests,
-  firedAnswer,
   decline,
   done,
   flaggedSaid,
@@ -95,6 +94,8 @@ import {
   tablesOf,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { FireSheet } from './ServiceFireScreen.tsx';
+import { NO_START, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import {
   type Block,
@@ -147,6 +148,8 @@ function ServiceRoom({
   const targets = useRef(new Map<string, ScreenReaderTarget | null>());
   const from = useRef('');
   const opener = useRef<ScreenReaderTarget | null>(null);
+  const fireButton = useRef<ViewInstance | null>(null);
+  const fire = roomFire(r);
 
   useReadOut(said === 0 || r.say === '' ? null : r.say, { answer: said });
   useEffect(() => {
@@ -218,7 +221,9 @@ function ServiceRoom({
           wide={wide}
           testPrefix="room"
           line={r.sitting.line}
-          fired={firedAnswer(r)}
+          onFire={fire == null ? undefined : () => apply(fireOpened(r))}
+          fireRef={fireButton}
+          answer={r.fired.join(' ')}
         />
       )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
@@ -404,6 +409,14 @@ function ServiceRoom({
           {panel}
         </Sheet>
       )}
+      {fire != null && (
+        <FireSheet
+          s={fire}
+          apply={(next) => apply(fireApplied(r, next))}
+          opener={fireButton}
+          wide={wide}
+        />
+      )}
       <TabBar
         tabs={['next', 'floor', 'service']}
         current="service"
@@ -496,7 +509,7 @@ function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
           <PrimaryButton
             label="Start service"
             off={!online}
-            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            onPress={() => setNote(NO_START)}
             testID="room.start"
           />
         </View>

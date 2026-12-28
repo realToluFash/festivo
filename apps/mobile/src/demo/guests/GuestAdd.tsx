@@ -67,7 +67,6 @@ import {
   reviewProblems,
   rowProblems,
   rowToFix,
-  sameNameAs,
 } from './GuestsModel.ts';
 import { Amber, AmberLine } from '../../components/Amber.tsx';
 import { DoneLine } from './GuestsParts.tsx';
@@ -86,12 +85,16 @@ import {
 import { HeldAdd } from './AddCheckParts.tsx';
 import {
   MATCH_WORDS,
+  NAME_WORDS,
   type MatchField,
   contactMatches,
+  guestToView,
   matchList,
   matchStartOf,
   matchedFields,
   nameOnly,
+  peopleNamed,
+  stillMatched,
 } from './AddMatch.ts';
 import type { GoesTo } from '../../components/backToField.ts';
 import { LanguageField } from './GuestLanguage.tsx';
@@ -246,6 +249,7 @@ export function AddGuest({
   picking,
   onPicked,
   onPickClose,
+  onView,
 }: {
   open: boolean;
   start: AddState | null;
@@ -262,6 +266,8 @@ export function AddGuest({
   picking: boolean;
   onPicked: () => void;
   onPickClose: () => void;
+  /** sc-202199: View guest details on the name warning, with the name typed; this form stays mounted, closed, until the way back. */
+  onView: (guest: SampleGuest, typed: string) => void;
 }) {
   const paste = usePasteList(onPasted, start === 'pasteListNothing');
   const kept = start === 'addNotAdded' || start === 'addOffline';
@@ -315,11 +321,16 @@ export function AddGuest({
   const matching = () =>
     matchedFields(
       contactMatches(onList, { name, email, number, country }),
-      sameNameAs(onList, name, null) != null,
+      peopleNamed(onList, name).length > 0,
     );
-  const [matched, setMatched] = useState<MatchField[]>(() =>
+  const [found, setMatched] = useState<readonly MatchField[]>(() =>
     start === 'addDuplicate' || match?.open === true ? matching() : [],
   );
+  const named = peopleNamed(onList, name);
+  const matched = stillMatched(found, named);
+  // Cleared, not only hidden: left in `found`, the warning would come back as another listed name is typed.
+  if (matched !== found) setMatched(matched);
+  const viewed = guestToView(matched, named);
   const [failed, setFailed] = useState<'notAdded' | 'offline' | null>(
     start === 'addNotAdded' || checkStart?.check === 'refused'
       ? 'notAdded'
@@ -397,9 +408,9 @@ export function AddGuest({
       return;
     }
     if (group.refusedOnSave()) return;
-    const found = anyway ? [] : matching();
-    setMatched(found);
-    if (found.length > 0) return;
+    const matches = anyway ? [] : matching();
+    setMatched(matches);
+    if (matches.length > 0) return;
     setFailed(null);
     const mobile = phoneE164(number, country);
     const made = addedGuest(`added-${Date.now()}`, {
@@ -446,6 +457,7 @@ export function AddGuest({
   });
   const asks = cancelAsk(held, changed);
   const matchWords = MATCH_WORDS[match?.locale ?? 'en'];
+  const nameWords = NAME_WORDS[match?.locale ?? 'en'];
   const fieldRefs = { name: nameRef, email: emailRef, mobile: numberRef };
   const goesTo: GoesTo = useRef(null);
   const [firstMatched] = matched;
@@ -455,10 +467,21 @@ export function AddGuest({
       : {
           ...(nameOnly(matched)
             ? {
-                title: say.sameName(name.trim()),
-                line: W.sameName,
-                keep: { label: W.changeName, testID: 'guests.add.changeName' },
-                confirm: { label: W.addAnyway, testID: 'guests.add.anyway' },
+                title: nameWords.title(name.trim()),
+                line: nameWords.line,
+                body:
+                  viewed == null ? undefined : (
+                    <View style={styles.view}>
+                      <TextAction
+                        label={nameWords.view}
+                        onPress={() => onView(viewed, name.trim())}
+                        wraps
+                        testID="guests.add.view"
+                      />
+                    </View>
+                  ),
+                keep: { label: nameWords.change, testID: 'guests.add.changeName' },
+                confirm: { label: nameWords.anyway, testID: 'guests.add.anyway' },
               }
             : {
                 title: matchWords.title,
@@ -1454,6 +1477,7 @@ function Refused({
 }
 
 const styles = StyleSheet.create({
+  view: { alignItems: 'flex-start' },
   fill: { flexGrow: 1, flexShrink: 1 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },

@@ -4,6 +4,7 @@ import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWo
 import type { DemoLink } from './settings.ts';
 import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
+import { LIST_GROUP, LIST_SEATING_KEYS, LIST_SEATING_STATES } from './seatListStates.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
 import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
@@ -38,6 +39,8 @@ export interface Chair {
   state: ChairState;
   who?: string | undefined;
   party?: string | undefined;
+  /** sc-214481: the guest they came with, when they were seated away from their party. */
+  host?: string | undefined;
   /** sc-5031: a companion entered with no name; `who` is the words the room prints for them, and their host is their party's name. */
   unnamed?: true | undefined;
   reply?: Reply | undefined;
@@ -1854,6 +1857,11 @@ export const SEATING_STATES = [
   },
   { key: 'addMenu', name: 'Add table, the four shapes', group: 'Tables, rows and seats' },
   { key: 'placing', name: 'Placing a round table', group: 'Tables, rows and seats' },
+  {
+    key: 'placingFree',
+    name: 'Placing a round table, Snap to grid off',
+    group: 'Tables, rows and seats',
+  },
   { key: 'placed', name: 'Placed, its fields open', group: 'Tables, rows and seats' },
   {
     key: 'zoomAbove',
@@ -2583,6 +2591,11 @@ export const SEATING_STATES = [
   { key: 'autoTables', name: 'Proposed, in the Tables view', group: AUTO_GROUP },
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
+  ...LIST_SEATING_KEYS.map((key) => ({
+    key,
+    name: LIST_SEATING_STATES[key],
+    group: LIST_GROUP,
+  })),
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
   ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
   ...LAYOUT_KEYS.map((key) => ({ key, name: LAYOUT_STATES[key], group: LAYOUT_GROUP })),

@@ -50,6 +50,16 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Sentar a partir de uma lista** (sc-214825). O título do conflito repete a
+  primeira frase do detalhe, «O plano de mesas mudou desde a verificação da
+  lista.». O detalhe confirma «Não foi atribuído lugar a ninguém.». O limite ao
+  guardar inclui os acompanhantes. O leitor tem um limite próprio de nomes
+  colados.
+  Na verificação, deixam-se linhas de fora e sentam-se convidados. «Não vem»
+  mantém a formulação da resposta. Quando não for possível confirmar se as
+  alterações foram guardadas, o aviso confirma que as escolhas se mantêm e que
+  tentar novamente não atribui lugares em duplicado.
+
 - **Verificação de uma cópia na folha da cozinha** (sc-209123).
   Use «Voltar a verificar» para consultar o estado da cópia. A confirmação
   «Esta cópia não foi guardada» é a mesma na aplicação e na API, mesmo quando

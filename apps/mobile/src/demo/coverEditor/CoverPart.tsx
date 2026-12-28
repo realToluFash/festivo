@@ -1,5 +1,5 @@
-import { type ReactNode, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useState } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -19,6 +19,7 @@ import {
   type Flow,
   hasPhoto,
   isDraft,
+  lineHeard,
   saysWebsiteUnderChange,
   saysWhatGuestsLose,
   sharedWhole,
@@ -27,13 +28,23 @@ import {
   shownCover,
 } from './coverEditorRules.ts';
 import { PART_LINE, W, describeCount } from './coverEditorWords.ts';
+import type { PartSight } from './PartScroll.tsx';
 
 export interface PartActions {
   onUpload: () => void;
+  /** Upload from the old-details notice's own button. */
+  onReplace: () => void;
   onAdjust: () => void;
   onRemove: () => void;
   onDescribe: (typed: string) => void;
   onGuests: (on: boolean) => void;
+}
+
+/** Where a screen reader goes back to from the crop. */
+export interface CropOpeners {
+  /** Upload a photo, or Change photo once there is one. */
+  chooseRef: RefObject<ViewInstance | null>;
+  adjustRef: RefObject<ViewInstance | null>;
 }
 
 /** What a screen reader hears for the frame: the description typed, or what the frame holds. */
@@ -57,7 +68,13 @@ function Measured({ children }: { children: (across: number) => ReactNode }) {
   );
 }
 
-function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; actions: PartActions }) {
+function PhotoControls({
+  flow,
+  top,
+  actions,
+  chooseRef,
+  adjustRef,
+}: CropOpeners & { flow: Flow; top: number; actions: PartActions }) {
   const adjust = flow.shown === 'pending' && flow.pending != null;
   const busy = flow.saving != null;
   const whole = showsSwitch(flow);
@@ -66,6 +83,7 @@ function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; action
     <>
       <View style={[styles.changeRow, { paddingTop: top }]}>
         <PillButton
+          ref={chooseRef}
           label={W.change}
           glyph="camera"
           tight={adjust}
@@ -75,6 +93,7 @@ function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; action
         />
         {adjust && (
           <PillButton
+            ref={adjustRef}
             label={W.adjust}
             glyph="fit"
             tight
@@ -126,7 +145,22 @@ function PhotoControls({ flow, top, actions }: { flow: Flow; top: number; action
 }
 
 /** Cover photo's column: what is said at its top, the frame, what is said about the pick, then one card of controls. */
-export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActions }) {
+export function CoverPartBody({
+  flow,
+  actions,
+  sight,
+  answer,
+  chooseRef,
+  replaceRef,
+  adjustRef,
+}: CropOpeners & {
+  flow: Flow;
+  actions: PartActions;
+  replaceRef: RefObject<ViewInstance | null>;
+  sight: PartSight;
+  /** The save the line at its top answers, once one was made here. */
+  answer: number | undefined;
+}) {
   const notSaved = flow.line === 'notSaved' || flow.line === 'notSavedFirst';
   const notOpened = flow.line === 'notOpened';
   const loses = saysWhatGuestsLose(flow);
@@ -134,7 +168,13 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
   return (
     <>
       {notSaved && flow.line != null && (
-        <Notice kind="fail" words={PART_LINE[flow.line]} testID="demo.coverEditor.part.line" />
+        <Notice
+          kind="fail"
+          words={PART_LINE[flow.line]}
+          answer={answer}
+          quiet={lineHeard(flow)}
+          testID="demo.coverEditor.part.line"
+        />
       )}
       {showsStale(flow) && (
         <Notice
@@ -144,7 +184,8 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
           actions={[
             {
               label: W.replace,
-              onPress: actions.onUpload,
+              onPress: actions.onReplace,
+              ref: replaceRef,
               testID: 'demo.coverEditor.part.replace',
             },
             {
@@ -165,7 +206,14 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
               label={frameLabel(flow)}
               testID="demo.coverEditor.part.frame"
             />
-            {isDraft(flow) && <UnsavedMark preview={W.preview} unsaved={W.unsaved} />}
+            {isDraft(flow) && (
+              <UnsavedMark
+                preview={W.preview}
+                unsaved={W.unsaved}
+                previewRef={sight.preview}
+                markRef={sight.mark}
+              />
+            )}
           </View>
         )}
       </Measured>
@@ -176,12 +224,19 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
         <Notice
           kind="heed"
           words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
+          wordsRef={sight.sentence}
           testID="demo.coverEditor.part.loses"
         />
       )}
       <Card testID="demo.coverEditor.part.card">
         {hasPhoto(flow) ? (
-          <PhotoControls flow={flow} top={8} actions={actions} />
+          <PhotoControls
+            flow={flow}
+            top={8}
+            actions={actions}
+            chooseRef={chooseRef}
+            adjustRef={adjustRef}
+          />
         ) : (
           <>
             {notOpened ? (
@@ -200,6 +255,7 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
             )}
             <View style={styles.uploadLow}>
               <PillButton
+                ref={chooseRef}
                 label={W.upload}
                 kind="primary"
                 glyph="camera"
@@ -217,7 +273,12 @@ export function CoverPartBody({ flow, actions }: { flow: Flow; actions: PartActi
 }
 
 /** New event's Cover photo card: the default cover beside the app's sentence until a photo is in, then the crop with the part's own buttons and field. */
-export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActions }) {
+export function NewEventCover({
+  flow,
+  actions,
+  chooseRef,
+  adjustRef,
+}: CropOpeners & { flow: Flow; actions: PartActions }) {
   const stacked = useStacked();
 
   if (!hasPhoto(flow))
@@ -242,6 +303,7 @@ export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActi
         </View>
         <View style={styles.formLow}>
           <PillButton
+            ref={chooseRef}
             label={W.upload}
             glyph="camera"
             onPress={actions.onUpload}
@@ -267,7 +329,13 @@ export function NewEventCover({ flow, actions }: { flow: Flow; actions: PartActi
           </View>
         )}
       </Measured>
-      <PhotoControls flow={flow} top={12} actions={actions} />
+      <PhotoControls
+        flow={flow}
+        top={12}
+        actions={actions}
+        chooseRef={chooseRef}
+        adjustRef={adjustRef}
+      />
     </>
   );
 }

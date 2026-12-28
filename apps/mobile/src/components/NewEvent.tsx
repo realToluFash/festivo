@@ -67,6 +67,7 @@ import {
 import { markCoverRefused } from '../kit/eventSaved.ts';
 import { type FilledFromEnquiry, createFrom } from '../kit/enquiryEvent.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { AlertLine } from './AlertLine.tsx';
@@ -175,6 +176,7 @@ export function NewEventScreen({
   const [hostsChecked, setHostsChecked] = useState(false);
   const [unsent, setUnsent] = useState<{ count: number; keysGoDown: boolean } | null>(null);
   const [status, setStatus] = useState<Status>('editing');
+  const [sendOnce] = useState(untilAnswered);
   const [failedKey, setFailedKey] = useState('eventForm.notCreated');
   const [opening, setOpening] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -294,7 +296,7 @@ export function NewEventScreen({
         timeZone: next.timeZone,
       })),
     focusField: (field) => focusDrafted(field),
-    proceed: () => void send(true),
+    proceed: () => void sendOnce(() => send(true)),
     off: busy,
   });
 
@@ -1116,7 +1118,7 @@ export function NewEventScreen({
           label={t('eventForm.create')}
           busyLabel={status === 'sending' ? t('eventForm.creating') : undefined}
           busy={busy}
-          onPress={() => void send()}
+          onPress={() => void sendOnce(() => send())}
           testID="eventForm.send"
         />
       </View>

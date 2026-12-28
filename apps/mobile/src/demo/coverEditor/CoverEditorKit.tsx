@@ -1,6 +1,7 @@
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   type TextInputInstance,
@@ -13,11 +14,15 @@ import Svg, { Path } from 'react-native-svg';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -31,6 +36,11 @@ export const LOOK = {
   radiusCard: 18,
   radiusLayer: 24,
 } as const;
+
+export const FADE = 24;
+const NOTICE_TEXT = 15;
+const NOTICE_LINE = 1.4;
+export const NOTICE_ROW = NOTICE_TEXT * NOTICE_LINE;
 
 const DRAWN = {
   bin: [
@@ -169,6 +179,39 @@ export function PillButton({
   );
 }
 
+export interface Sizes {
+  box: number;
+  content: number;
+}
+
+/** A column taller than its room shows its scroll bar for a moment as it opens, and each time it grows. */
+export function useBarFlash(
+  scroll: RefObject<ScrollViewInstance | null> | undefined,
+  sizesRef: RefObject<Sizes>,
+) {
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = useCallback(() => {
+    clearTimeout(waiting.current);
+    if (scroll == null) return;
+    waiting.current = setTimeout(() => {
+      const { box, content } = sizesRef.current;
+      if (content > box) scroll.current?.flashScrollIndicators();
+    }, SETTLED_MS);
+  }, [scroll, sizesRef]);
+  const measured = useCallback(
+    (part: Partial<Sizes>) => {
+      const before = sizesRef.current;
+      sizesRef.current = { ...before, ...part };
+      if (sizesRef.current.content > before.content) flash();
+    },
+    [flash, sizesRef],
+  );
+
+  useEffect(() => () => clearTimeout(waiting.current), []);
+
+  return { flash, measured };
+}
+
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
   heed: { jewel: 'topaz', glyph: 'warn' },
@@ -182,21 +225,40 @@ export function Notice({
   words,
   title,
   actions,
+  wordsRef,
+  answer,
+  quiet = false,
+  whole = false,
   testID,
 }: {
   kind: NoticeKind;
   words: string;
   title?: string;
-  actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  actions?: readonly {
+    label: string;
+    onPress: () => void;
+    ref?: RefObject<ViewInstance | null>;
+    testID: string;
+  }[];
+  wordsRef?: Ref<ViewInstance> | undefined;
+  /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
+  answer?: unknown;
+  /** Already heard, and only drawn again: it is not read out and takes no focus. */
+  quiet?: boolean;
+  /** At the largest text its words step down rather than break inside one. */
+  whole?: boolean;
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
+  const Line = whole ? WholeLine : Words;
   const [deep] = JEWELS[jewel];
+  const said = title == null ? words : `${title}. ${words}`;
+  useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
+  const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
 
   return (
-    <ReadOut
-      words={title == null ? words : `${title}. ${words}`}
-      interrupts={kind === 'fail'}
+    <View
+      ref={shown}
       style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       testID={testID}
@@ -204,27 +266,29 @@ export function Notice({
       <View style={styles.noticeMark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
-      <View style={styles.noticeWords}>
+      <View ref={wordsRef} style={styles.noticeWords}>
         {title != null && (
-          <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
+          <Line size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} accessible>
             {title}
-          </Words>
+          </Line>
         )}
-        <Words
-          size={15}
-          line={1.4}
+        <Line
+          ref={read}
+          size={NOTICE_TEXT}
+          line={NOTICE_LINE}
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
           style={title != null && styles.underTitle}
         >
           {words}
-        </Words>
+        </Line>
         {actions != null && (
           <View style={styles.noticeActions}>
             {actions.map((action) => (
               <Pressable
                 key={action.label}
+                ref={action.ref}
                 onPress={action.onPress}
                 style={({ pressed }) => [styles.noticeAction, pressed && styles.pressed]}
                 accessibilityRole="button"
@@ -239,7 +303,7 @@ export function Notice({
           </View>
         )}
       </View>
-    </ReadOut>
+    </View>
   );
 }
 
@@ -293,6 +357,11 @@ export function StageLine({
   );
 }
 
+/** Over a scroller's lower edge while more follows. */
+export function FootFade({ testID }: { testID?: string }) {
+  return <View style={styles.footFade} pointerEvents="none" testID={testID} />;
+}
+
 export function Card({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
     <View style={styles.card} testID={testID}>
@@ -314,7 +383,17 @@ export function Helper({ children }: { children: string }) {
 }
 
 /** Under a frame that holds something not yet saved. */
-export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: string }) {
+export function UnsavedMark({
+  preview,
+  unsaved,
+  previewRef,
+  markRef,
+}: {
+  preview: string;
+  unsaved: string;
+  previewRef?: Ref<ViewInstance>;
+  markRef?: Ref<ViewInstance>;
+}) {
   return (
     <View
       style={styles.unsaved}
@@ -322,10 +401,12 @@ export function UnsavedMark({ preview, unsaved }: { preview: string; unsaved: st
       accessibilityLabel={`${preview}. ${unsaved}.`}
       testID="demo.coverEditor.part.unsaved"
     >
-      <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
-        {preview}
-      </Words>
-      <View style={[styles.unsavedPill, jewelled('topaz', 4)]}>
+      <View ref={previewRef}>
+        <Words size={13} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
+          {preview}
+        </Words>
+      </View>
+      <View ref={markRef} style={[styles.unsavedPill, jewelled('topaz', 4)]}>
         <Words size={12} line={1.2} weight="bold" ink={tokens.colorInkOnDark}>
           {unsaved}
         </Words>
@@ -518,6 +599,14 @@ const styles = {
       boxShadow: LOOK.raised,
     },
     hair: { height: 1, backgroundColor: LOOK.hair },
+    footFade: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: FADE,
+      backgroundImage: LOOK.foot,
+    },
     unsaved: {
       flexDirection: 'row',
       flexWrap: 'wrap',

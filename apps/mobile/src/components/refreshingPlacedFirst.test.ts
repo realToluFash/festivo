@@ -25,7 +25,9 @@ describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
 
 describe('Refreshing… under the heading on Overview and Seating', () => {
   it('uses the phone’s Seating reload to show and clear the frame status', () => {
-    expect(seating).toMatch(/useHandOffline\(onOffline, \{ stale, refreshing \}\)/u);
+    expect(seating).toMatch(
+      /useHandOffline\(onOffline, \{ stale, refreshing: refreshing && !onlyChecking \}\);/u,
+    );
     expect(screen).toMatch(/<EventSeating\b[^>]+onOffline=\{setSeatingOffline\}/u);
     expect(screen).toMatch(
       /const refreshingNow =[^;]+\(phone && seating && seatingOffline\.refreshing\);/u,

@@ -238,6 +238,7 @@
   background: var(--colorCard);
   color: var(--colorInk);
   font: var(--typeSmallStrong);
+  text-align: center;
   white-space: nowrap;
   cursor: pointer;
 }

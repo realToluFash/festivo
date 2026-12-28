@@ -66,6 +66,13 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Seat from a list** (sc-214825). The conflict title uses the first sentence of
+  the detail. The detail confirms that nobody was seated. Keep the pasted-name
+  limit in the reader distinct from the number of people the save can seat,
+  which includes companions. If the save cannot be confirmed, say so. The retry
+  notice says that choices are still there and confirms that trying again will
+  not seat anyone twice.
+
 - **Tablet Run view** (sc-211374). “Done and skipped” uses the item statuses.
   For an item that never started, use “Planned {{planned}} · {{lasts}}”. A
   Start or Finish confirmation puts the full item title first, then “started”

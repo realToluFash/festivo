@@ -18,9 +18,10 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PhotoArt } from './CoverArt.tsx';
-import { KitMark, LOOK, StageLine } from './CoverEditorKit.tsx';
+import { FootFade, KitMark, LOOK, type Sizes, StageLine, useBarFlash } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
 import {
+  DONE_LEAST,
   type Device,
   type Editor,
   FRAME_RATIO,
@@ -50,6 +51,7 @@ import {
   stageLeast,
   zoomAtShare,
   zoomValue,
+  zoomSpokenOf,
   zoomed,
   zoomsIn,
   zoomsOut,
@@ -62,7 +64,6 @@ const KNOB = 28;
 const ROUND = 44;
 const FOOT = 12;
 const LAYER_FOOT = 20;
-const FADE = 24;
 
 type Gesture =
   | { kind: 'drag'; start: Framing; x: number; y: number }
@@ -153,7 +154,9 @@ function Body({
   const resting = editorRests(editor);
   const sending = editor.sending != null;
   const act = (action: PhotoAction) => onFraming(acted(photo, editor.framing, action));
-  const blur = blurLine(photo, editor.framing.zoom);
+  const [heldFrom, setHeldFrom] = useState<number | null>(null);
+  const spoken = zoomSpokenOf(editor.framing.zoom, { heldFrom, inColumn: large });
+  const blur = blurLine(photo, spoken);
   const line = sending
     ? ({ kind: 'busy', words: W.uploading } as const)
     : editor.line != null
@@ -180,7 +183,13 @@ function Body({
     </View>
   );
   const rail = (
-    <ZoomRow photo={photo} framing={editor.framing} resting={resting} onFraming={onFraming} />
+    <ZoomRow
+      photo={photo}
+      framing={editor.framing}
+      resting={resting}
+      onFraming={onFraming}
+      onHold={setHeldFrom}
+    />
   );
   const reset = (
     <Pressable
@@ -212,11 +221,19 @@ function Body({
   return (
     <>
       <EditorBar
-        live={!editor.opening}
-        sending={sending}
-        onDone={onDone}
+        title={W.editor}
+        verb={{
+          label: W.done,
+          least: DONE_LEAST,
+          on: !editor.opening,
+          busy: sending ? W.uploading : null,
+          onPress: onDone,
+          testID: 'demo.coverEditor.editor.done',
+        }}
+        least={LAYER_BAR}
         onCancel={onCancel}
         hidden={editor.asking}
+        testID="demo.coverEditor.editor"
       />
       <Stage
         photo={photo}
@@ -226,6 +243,7 @@ function Body({
         line={large ? null : line}
         lineMost={phone ? across : 420}
         onFraming={onFraming}
+        onHold={setHeldFrom}
         hidden={editor.asking}
       />
       <UnderPhoto foot={foot} said={large ? (line?.words ?? null) : null} hidden={editor.asking}>
@@ -268,9 +286,14 @@ function UnderPhoto({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
+  const [{ box, content }, setSizes] = useState({ box: 0, content: 0 });
   const [offset, setOffset] = useState(0);
+  const sizes = useRef<Sizes>({ box: 0, content: 0 });
+  const { measured } = useBarFlash(scroll, sizes);
+  const measure = (part: Partial<Sizes>) => {
+    measured(part);
+    setSizes(sizes.current);
+  };
 
   useEffect(() => {
     if (said != null) scroll.current?.scrollTo({ y: 0, animated: !reduced });
@@ -287,19 +310,21 @@ function UnderPhoto({
         style={styles.underScroll}
         contentContainerStyle={[styles.underBody, { paddingBottom: foot }]}
         alwaysBounceVertical={false}
-        showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
-        onLayout={(event) => setBox(event.nativeEvent.layout.height)}
-        onContentSizeChange={(_, height) => setContent(height)}
+        onLayout={(event) => measure({ box: event.nativeEvent.layout.height })}
+        onContentSizeChange={(_, height) => measure({ content: height })}
         onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}
         testID="demo.coverEditor.editor.under"
       >
         {children}
       </ScrollView>
-      {content - box - offset > foot && <View style={styles.fade} pointerEvents="none" />}
+      {content - box - offset > foot && <FootFade />}
     </View>
   );
 }
+
+/** Android asks for 48 across to press, and these are drawn 44. */
+const ROUND_REACH = 2;
 
 function RoundButton({
   glyph,
@@ -320,6 +345,7 @@ function RoundButton({
     <Pressable
       onPress={onPress}
       disabled={!live}
+      hitSlop={ROUND_REACH}
       style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -342,11 +368,13 @@ function ZoomRow({
   framing,
   resting,
   onFraming,
+  onHold,
 }: {
   photo: Photo;
   framing: Framing;
   resting: boolean;
   onFraming: (framing: Framing) => void;
+  onHold: (from: number | null) => void;
 }) {
   const [across, setAcross] = useState(0);
   const held = useRef<{ x: number; share: number } | null>(null);
@@ -356,6 +384,10 @@ function ZoomRow({
   });
   const run = Math.max(1, across - KNOB);
   const at = railShare(framing.zoom) * run;
+  const letGo = () => {
+    held.current = null;
+    onHold(null);
+  };
 
   return (
     <View style={styles.zoomRow}>
@@ -373,15 +405,15 @@ function ZoomRow({
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => {
           held.current = { x: event.nativeEvent.pageX, share: railShare(latest.current.zoom) };
+          onHold(latest.current.zoom);
         }}
         onResponderMove={(event) => {
           if (held.current == null) return;
           const share = held.current.share + (event.nativeEvent.pageX - held.current.x) / run;
           onFraming(zoomed(photo, latest.current, zoomAtShare(share)));
         }}
-        onResponderRelease={() => {
-          held.current = null;
-        }}
+        onResponderRelease={letGo}
+        onResponderTerminate={letGo}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         testID="demo.coverEditor.editor.rail"
@@ -409,6 +441,7 @@ function Stage({
   line,
   lineMost,
   onFraming,
+  onHold,
   hidden,
 }: {
   photo: Photo;
@@ -418,6 +451,8 @@ function Stage({
   line: { kind: 'busy' | 'fail' | 'heed'; words: string } | null;
   lineMost: number;
   onFraming: (framing: Framing) => void;
+  /** The zoom a touch began at, and null once every finger has lifted. */
+  onHold: (from: number | null) => void;
   hidden: boolean;
 }) {
   const [box, setBox] = useState({ across: 0, down: 0 });
@@ -489,6 +524,7 @@ function Stage({
   const end = () => {
     gesture.current = null;
     setDown(false);
+    onHold(null);
   };
 
   return (
@@ -536,6 +572,7 @@ function Stage({
         onResponderTerminationRequest={() => false}
         onResponderGrant={(event) => {
           setDown(true);
+          onHold(latest.current.zoom);
           setTouched(true);
           const { pageX, pageY, locationX, locationY } = event.nativeEvent;
           corner.current = { x: pageX - locationX, y: pageY - locationY };
@@ -674,14 +711,6 @@ const styles = StyleSheet.create({
   under: { flexShrink: 1, minHeight: 0 },
   underScroll: { flexGrow: 0, flexShrink: 1 },
   underBody: { gap: 8, paddingTop: 12, paddingHorizontal: SIDE },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FADE,
-    backgroundImage: LOOK.foot,
-  },
   controls: { gap: 8 },
   low: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   lowPhone: { flexWrap: 'wrap', gap: 8 },

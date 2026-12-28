@@ -1,5 +1,6 @@
-import { type ReactNode, createContext, useContext } from 'react';
+import { type ComponentProps, type ReactNode, createContext, useContext } from 'react';
 import {
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -11,13 +12,16 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text, type TextProps } from '../../components/Text.tsx';
+import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { capUnderName, stacks, unitsKept } from './overviewStagesFit.ts';
 import { LARGER_TEXT } from './overviewStagesRules.ts';
 import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.ts';
 
-/** Where a stage's main action tells the page it is, so the page can open with it clear of its foot. */
-export const MainAction = createContext<((node: ViewInstance | null) => void) | null>(null);
+type Placed = (node: ViewInstance | null) => void;
+
+/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view. */
+export const MainAction = createContext<{ action: Placed; heading: Placed } | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);
@@ -128,6 +132,14 @@ export function Words({
       {...rest}
     />
   );
+}
+
+/** Words that give their pill or button its width, with the room Android needs for its last letter. */
+export function PillWords({
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof Words>, 'children'> & { children: string }) {
+  return <Words {...rest}>{titleWithInkRoom(children, Platform.OS)}</Words>;
 }
 
 /** The bar's own words, capped as the app's bars are so its row keeps its height. */
@@ -309,10 +321,12 @@ export function CardHeading({
   glyph,
   title,
   end,
+  ref,
 }: {
   glyph: StageGlyph;
   title: string;
   end?: ReactNode;
+  ref?: Placed | undefined;
 }) {
   const stacked = useStacked();
   const tile = useMarkSize(28);
@@ -335,14 +349,14 @@ export function CardHeading({
   );
   if (!stacked)
     return (
-      <View style={styles.heading}>
+      <View ref={ref} collapsable={ref == null} style={styles.heading}>
         {line}
         {end}
       </View>
     );
 
   return (
-    <View style={styles.headingStacked}>
+    <View ref={ref} collapsable={ref == null} style={styles.headingStacked}>
       <View style={styles.headingLine}>{line}</View>
       {end != null && end !== false && <View style={styles.headingUnder}>{end}</View>}
     </View>

@@ -11,7 +11,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { AskAlert, Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
-import { orderPlanFeatures } from '../../../planFeatures.ts';
+import { buyerFeatures } from '../../../planFeatures.ts';
 import { countryName } from '../../public/pricing.ts';
 import type { PlanPayment } from './planPayment.ts';
 import {
@@ -308,7 +308,7 @@ function Compared({
                 ))}
               </tr>
             ))}
-            {orderPlanFeatures(features).map((feature) => (
+            {buyerFeatures(features).map((feature) => (
               <tr key={feature}>
                 <th scope="row">{t(`planAndBilling.compare.features.${feature}`)}</th>
                 {plans.map((plan) => (

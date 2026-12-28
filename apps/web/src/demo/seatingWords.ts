@@ -198,6 +198,7 @@ export const SW = {
   tipWidth: 'Width {{n}} cm',
   tipDiameter: 'Diameter {{n}} cm',
   placing: 'Click the floor to place a {{shape}}. It snaps to the grid. Esc stops.',
+  placingFree: 'Click the floor to place a {{shape}}. Esc stops.',
   placeCentre: 'Place at the centre',
   stopPlacing: 'Stop placing',
   placeAnother: 'Place another',

@@ -135,6 +135,7 @@ import {
   keepSentNew,
   latestAsks,
   messagePeople,
+  heldTitle,
   messageTitle,
   rowsWithNewMessages,
   rowLine,
@@ -278,6 +279,7 @@ import {
 import { Text, type TextHandle } from '../Text.tsx';
 import { Toast } from '../Toast.tsx';
 import { BodyTitle, MeasuredWords } from '../Title.tsx';
+import { HeaderRow } from '../HeaderRow.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
 import { actionsUnder } from '../../layout/titleFit.ts';
@@ -902,6 +904,7 @@ export function EventMessages({
   const keysUp = useKeysUp();
   const frame = useWindowFrame();
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
+  const paneSide = kind === 'tabletLandscape' ? 28 : 24;
   const [asks] = useState(latestAsks);
   const writingTo = draft?.written.to ?? ALL_GUESTS;
   const textsReach = useTextsReach(
@@ -3441,13 +3444,13 @@ export function EventMessages({
   );
   const titleRow =
     pane == null ? (
-      <View style={styles.titleRow}>
+      <HeaderRow style={styles.titleRow}>
         {titleSlot}
         {newAction}
         {!besideBell && <PaneBell />}
-      </View>
+      </HeaderRow>
     ) : (
-      <View
+      <HeaderRow
         style={newUnder ? styles.titleStack : styles.titleRow}
         onLayout={(event) => setTitleRoom(Math.ceil(event.nativeEvent.layout.width))}
         testID="messages.titleRow"
@@ -3481,7 +3484,7 @@ export function EventMessages({
             </View>
           </>
         )}
-      </View>
+      </HeaderRow>
     );
   const listColumn = (
     <View
@@ -3665,7 +3668,7 @@ export function EventMessages({
       >
         <View style={[styles.fill, kind === 'tabletPortrait' && styles.panesUp]}>
           {notice != null && <View style={styles.across}>{notice}</View>}
-          <View style={[styles.refusalRoom, { flexBasis: footRoom }]} />
+          <View style={[styles.refusalRoom, { height: footRoom }]} />
           <View style={styles.refusal} testID="messages.forbidden">
             <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
               {t('forbidden.title')}
@@ -3674,7 +3677,7 @@ export function EventMessages({
               {t('forbidden.body')}
             </Text>
           </View>
-          <View style={[styles.refusalRoom, { flexBasis: footRoom, minHeight: footRoom }]} />
+          <View style={[styles.refusalRoom, { height: footRoom, minHeight: footRoom }]} />
         </View>
       </Screen>
     );
@@ -3791,18 +3794,7 @@ export function EventMessages({
               </View>
             )
           }
-          titleOf={(one) => {
-            if (one.automatic != null)
-              return t('eventMessages.held.fromAutomatic', {
-                name:
-                  one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
-                    ? automaticName(one.automatic, t)
-                    : one.automatic,
-              });
-            const row = rows.find((message) => message.id === one.messageId);
-
-            return row == null ? '' : messageTitle(t, row);
-          }}
+          titleOf={(one) => heldTitle(t, one, rows, (name) => automaticName(name, t))}
         />
       </ScrollView>
     );
@@ -4303,7 +4295,9 @@ export function EventMessages({
           locked
           off={footing === 'off'}
           reason={closedWords}
-          followRecipients={followRecipients}
+          followRecipients={
+            footing === 'off' && followRefusal == null ? undefined : followRecipients
+          }
           kept={
             followRefusal?.body ??
             (draft?.follows?.id === openId ? draft.written.message : undefined)
@@ -4323,6 +4317,11 @@ export function EventMessages({
       ) : (
         composerFoot
       );
+    // The scroll clips its foot, so the room under the box is inside it, for the box's shadow.
+    const footRoom =
+      phone && !keysUp && foot != null && (previewing == null || people == null)
+        ? insets.bottom + tokens.spaceXs
+        : 0;
     const lockedTo = followingOpen ? (
       <ToHead
         chip=""
@@ -4732,6 +4731,8 @@ export function EventMessages({
             }
             foot={foot}
             footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}
+            footRoom={footRoom}
+            paneSide={phone ? null : paneSide}
           >
             {page}
           </FollowUpScroll>
@@ -4742,7 +4743,7 @@ export function EventMessages({
         <View
           style={[
             styles.fill,
-            { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom },
+            { paddingTop: insets.top, paddingBottom: keysUp || footRoom > 0 ? 0 : insets.bottom },
             phoneLandscape && sideInsets('phone', insets),
           ]}
         >
@@ -4920,7 +4921,7 @@ export function EventMessages({
         >
           {listColumn}
         </ScrollView>
-        <View style={[styles.pane, { paddingHorizontal: landscape ? 28 : 24 }]}>
+        <View style={[styles.pane, { paddingHorizontal: paneSide }]}>
           {page ??
             (list.kind === 'loaded' ? (
               <View style={styles.fill}>
@@ -5092,6 +5093,8 @@ function FollowUpScroll({
   send,
   foot,
   footStyle,
+  footRoom,
+  paneSide,
   children,
 }: {
   conversationId: string | null;
@@ -5109,6 +5112,9 @@ function FollowUpScroll({
   send: ReactNode;
   foot: ReactNode;
   footStyle: StyleProp<ViewStyle>;
+  footRoom: number;
+  /** The tablet pane's side padding, which the scroll covers so that it does not clip the box's shadow; null on a phone. */
+  paneSide: number | null;
   children: ReactNode;
 }) {
   const page = useRef<ScrollViewInstance>(null);
@@ -5231,11 +5237,11 @@ function FollowUpScroll({
   const composer =
     foot == null ? null : (
       <View
-        style={footStyle}
+        style={[footStyle, footRoom > 0 && { paddingTop: tokens.spaceXs, paddingBottom: footRoom }]}
         onLayout={(event) => {
           const { y, height } = event.nativeEvent.layout;
           view.current.footAt = y;
-          view.current.footHeight = height;
+          view.current.footHeight = height - footRoom;
           settle();
         }}
       >
@@ -5246,8 +5252,15 @@ function FollowUpScroll({
     <>
       <ScrollView
         ref={page}
-        style={[styles.fill, sendBeside && pageBesideSend]}
-        contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}
+        style={[
+          styles.fill,
+          sendBeside && pageBesideSend,
+          paneSide != null && { marginHorizontal: -paneSide, marginBottom: -PANE_FOOT },
+        ]}
+        contentContainerStyle={[
+          onePage ? styles.wholePage : styles.pageHeld,
+          paneSide != null && { paddingHorizontal: paneSide, paddingBottom: PANE_FOOT },
+        ]}
         scrollEnabled={onePage || Platform.OS === 'android'}
         scrollsChildToFocus={landscape && !onePage && !checking}
         disableScrollViewPanResponder={!onePage}
@@ -6051,6 +6064,9 @@ function NewPage({
   );
 }
 
+/** Between a tablet's message box and the foot of its pane. */
+const PANE_FOOT = 22;
+
 /** Between a new message's check and the message box under it. */
 const UNDER_CHECK = { phone: tokens.spaceLg + tokens.spaceXs, tablet: 28 };
 
@@ -6139,6 +6155,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   // Both sides start as tall as what covers the foot: centred on the whole page, clear of the tabs on a short one.
+  // Its height, never a flexBasis: leaving New brings the tabs back, and React Native keeps the basis from before.
   refusalRoom: { flexGrow: 1, flexShrink: 1 },
   refusalTitle: { textAlign: 'center', lineHeight: 22 * 1.25 },
   refusalBody: { textAlign: 'center', lineHeight: 15 * 1.45, maxWidth: 420 },
@@ -6198,7 +6215,7 @@ const styles = StyleSheet.create({
     borderRightColor: tokens.colorBorder,
   },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
-  pane: { flex: 1, minWidth: 0, paddingTop: 22, paddingBottom: 22 },
+  pane: { flex: 1, minWidth: 0, paddingTop: 22, paddingBottom: PANE_FOOT },
   centred: {
     flex: 1,
     alignItems: 'center',

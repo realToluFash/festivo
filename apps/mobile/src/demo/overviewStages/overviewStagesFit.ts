@@ -1,4 +1,5 @@
 import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
+import { tokens } from '../../theme/tokens.ts';
 
 /** What a drag, leaving the page or loading it again leaves of the room kept: nothing, so the room is what is asked then. */
 export const NO_ROOM_KEPT = 0;
@@ -44,23 +45,47 @@ export function assistantKeepsWord({
   return back + word + 2 * round + 3 * gap <= bar;
 }
 
+export const PAGE_TOP = tokens.spaceSm;
+export const COVER_TOP = tokens.spaceXl;
+export const COVER_NAME = { size: 24, line: 1.15 } as const;
+
+const NAME_TOP = PAGE_TOP + COVER_TOP;
+const NAME_LINE = COVER_NAME.size * COVER_NAME.line;
+const NAME_GONE_AT_ACCESSIBILITY = 96;
+
+/** How far up the cover goes before its name takes the line under the bar: from where the name starts to be cut, and once its first line has gone. */
+export function nameLeaves(textScale: number): { from: number; after: number } {
+  return {
+    from: NAME_TOP,
+    after: stacks(textScale)
+      ? NAME_GONE_AT_ACCESSIBILITY
+      : Math.ceil(NAME_TOP + NAME_LINE * textScale),
+  };
+}
+
 const ACTION_CLEAR = 8;
 
-/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or starts below the screen, where it is reached by scrolling as any card is. */
+/** How far the page opens scrolled so that its stage's main action ends clear of the fade over the tab bar: by what it is cut, and no further. Nothing when it is clear already, or when its card's heading would then go under the top of the page, where the line that takes the cover's place counts once the page has scrolled far enough to show it: the two do not fit at one position, and the action is reached by scrolling as any card is. Every edge is read from the same origin with the page unscrolled. */
 export function entryScroll({
-  top,
   bottom,
+  heading,
   fade,
-  screen,
+  ceiling,
+  line,
 }: {
-  top: number;
   bottom: number;
+  heading: number;
   fade: number;
-  screen: number;
+  ceiling: number;
+  line: { from: number; after: number; tall: number } | null;
 }): number {
-  const cut = Math.ceil(bottom + ACTION_CLEAR - (screen - fade));
+  const least = Math.ceil(bottom + ACTION_CLEAR - fade);
+  if (least <= 0) return 0;
+  const named = line != null && least > line.from;
+  const cut = named ? Math.max(least, line.after + 1) : least;
+  const top = ceiling + (named ? line.tall : 0);
 
-  return top >= screen || cut <= 0 ? 0 : cut;
+  return heading - cut >= top ? cut : 0;
 }
 
 /** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */

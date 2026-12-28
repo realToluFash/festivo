@@ -72,6 +72,8 @@ export interface GuestActions {
   /** sc-155983: Send reminder, opening New message with this guest chosen. */
   onRemind: () => void;
   onBack: () => void;
+  /** sc-202199: what the way back from a guest no longer there says, when it is not to Guests. */
+  backWord?: string | undefined;
 }
 
 /** The card's line and step, per spec §4's table for a guest. */
@@ -167,7 +169,7 @@ export function GuestPage({
   conversation?: ConversationRow;
 }) {
   const shows = guestPageShows(phase, g != null);
-  if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
+  if (shows === 'notFound') return <NotFound onBack={actions.onBack} word={actions.backWord} />;
   if (shows === 'loading' || g == null) return <GuestLoading />;
 
   const owner = role === 'owner';
@@ -749,7 +751,13 @@ function GuestLoading() {
   );
 }
 
-function NotFound({ onBack }: { onBack: () => void }) {
+function NotFound({
+  onBack,
+  word = W.backToGuests,
+}: {
+  onBack: () => void;
+  word?: string | undefined;
+}) {
   useReadOut(`${W.notFound}. ${W.notFoundLine}`);
 
   return (
@@ -762,7 +770,7 @@ function NotFound({ onBack }: { onBack: () => void }) {
       </Text>
       <View style={styles.backTo}>
         <Pill
-          label={W.backToGuests}
+          label={word}
           kind="secondary"
           height={tokens.sizeHit}
           full={false}

@@ -18,7 +18,7 @@ import {
   overlapping,
   sidesOf,
 } from '@soirely/domain';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Keyboard,
@@ -75,7 +75,7 @@ import { SeatingSectionActions } from './SeatingSectionActions.tsx';
 import { SeatingSectionRow } from './SeatingSectionRow.tsx';
 import { SeatingSwatch } from './SeatingSwatch.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
-import { type SeatingArrange, sectionField } from './useSeatingArrange.ts';
+import { type SeatingArrange, TypedDraftsContext, sectionField } from './useSeatingArrange.ts';
 
 const SHAPE_KEY: Record<TableShape, string> = {
   round: 'seating.shapeRound',
@@ -226,7 +226,9 @@ export function SeatingArrangePanel({
       row:
         section.id === arrange.backToSection ? (
           <View ref={edited}>
-            <Revealed line={edited}>{row}</Revealed>
+            <Revealed line={edited} words={section.name}>
+              {row}
+            </Revealed>
           </View>
         ) : (
           row
@@ -342,6 +344,12 @@ function Legend() {
   );
 }
 
+function useTypedDraft(typed: boolean) {
+  const drafts = useContext(TypedDraftsContext);
+
+  useEffect(() => (typed ? drafts?.hold() : undefined), [typed, drafts]);
+}
+
 /** A field that applies on Enter or on leaving, and says its refusal beside it. */
 function ApplyField({
   label,
@@ -363,6 +371,7 @@ function ApplyField({
   testID: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  useTypedDraft(draft != null && draft !== value);
   const apply = () => {
     if (draft == null || off) return;
     if (draft !== value) onApply(draft);
@@ -487,29 +496,30 @@ function ItemFields({
     return null;
   };
   const change = (key: string, changes: Record<string, unknown>) => {
+    const sets = { id: item.one.id, change: changes };
     if (item.kind === 'table')
       arrange.write(
-        (latest) =>
+        (latest, unsent) =>
           api
-            .changeSeatingTable(event.id, item.one.id, changes, newestOf(latest, item).one.version)
+            .changeSeatingTable(event.id, item.one.id, unsent, newestOf(latest, item).one.version)
             .then((one) => one.seating),
-        { field: key, item },
+        { field: key, item, sets },
       );
     else if (item.kind === 'row')
       arrange.write(
-        (latest) =>
+        (latest, unsent) =>
           api
-            .changeSeatingRow(event.id, item.one.id, changes, newestOf(latest, item).one.version)
+            .changeSeatingRow(event.id, item.one.id, unsent, newestOf(latest, item).one.version)
             .then((one) => one.seating),
-        { field: key, item },
+        { field: key, item, sets },
       );
     else
       arrange.write(
-        (latest) =>
+        (latest, unsent) =>
           api
-            .changeSingleSeat(event.id, item.one.id, changes, newestOf(latest, item).one.version)
+            .changeSingleSeat(event.id, item.one.id, unsent, newestOf(latest, item).one.version)
             .then((one) => one.seating),
-        { field: key, item },
+        { field: key, item, sets },
       );
   };
   const whole = (key: string, typed: string, range: [number, number], refused: string) => {
@@ -1009,7 +1019,7 @@ function ItemActions({
             ? api.deleteSeatingRow(event.id, item.one.id, version)
             : api.deleteSingleSeat(event.id, item.one.id, version);
       },
-      { item, done: () => answered.choose(null) },
+      { item, deletes: (id) => id === item.one.id, done: () => answered.choose(null) },
     );
   };
 
@@ -1101,14 +1111,11 @@ function RoomSettings({
       return;
     }
     arrange.write(
-      (latest) =>
-        api.changeSeatingRoom(
-          event.id,
-          { [key]: reading.cm },
-          latest?.plan?.version ?? plan.version,
-        ),
+      (latest, change) =>
+        api.changeSeatingRoom(event.id, change, latest?.plan?.version ?? plan.version),
       {
         field: key,
+        sets: { id: plan.id, change: { [key]: reading.cm } },
       },
     );
   };
@@ -1126,13 +1133,15 @@ function RoomSettings({
         off={off}
         onApply={(typed) =>
           arrange.write(
-            (latest) =>
-              api.changeSeatingRoom(
-                event.id,
-                { roomName: typed.trim() === '' ? null : typed.trim() },
-                latest?.plan?.version ?? plan.version,
-              ),
-            { field: 'roomName' },
+            (latest, change) =>
+              api.changeSeatingRoom(event.id, change, latest?.plan?.version ?? plan.version),
+            {
+              field: 'roomName',
+              sets: {
+                id: plan.id,
+                change: { roomName: typed.trim() === '' ? null : typed.trim() },
+              },
+            },
           )
         }
         testID="seating.field.roomName"
@@ -1292,6 +1301,7 @@ function SectionForm({
   const field = sectionField(editing?.id ?? null);
   const refusal = arrange.refusals[field];
   const [added, setAdded] = useState('');
+  useTypedDraft(editing == null && added.trim() !== '');
   const name = editing == null ? added : (arrange.sectionName ?? editing.name);
   const [colour, setColour] = useState<SectionColour>(
     editing?.colour ??
@@ -1342,13 +1352,15 @@ function SectionForm({
   };
   const changeColour = (to: SectionColour) => {
     if (editing == null) return;
-    arrange.write((latest) =>
-      api.changeSeatingSection(
-        event.id,
-        editing.id,
-        { colour: to },
-        latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
-      ),
+    arrange.write(
+      (latest, change) =>
+        api.changeSeatingSection(
+          event.id,
+          editing.id,
+          change,
+          latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
+        ),
+      { sets: { id: editing.id, change: { colour: to } } },
     );
   };
 
@@ -1494,6 +1506,7 @@ function SectionForm({
                     onPress={() => {
                       setAsking(false);
                       arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
+                        deletes: (id) => id === editing.id,
                         done: arrange.whenAnswered().closeForm,
                       });
                     }}

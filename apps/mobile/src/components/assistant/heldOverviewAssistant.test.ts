@@ -100,7 +100,7 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
       /outside: outside == null \? undefined : \{ id: outside\.id, role: outside\.role \},/u,
     );
     expect(screen).toMatch(
-      /onDates=\{\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\}/u,
+      /onDates=\{\(\) =>\s*leaveThen\(\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\)\s*\}/u,
     );
   });
 

@@ -2,6 +2,7 @@ import {
   ApiError,
   ApiUnreachableError,
   guestMatchFields,
+  guestToOpen,
   type Guest,
   type GuestDetails,
   type GuestMatchField,
@@ -104,6 +105,8 @@ export function GuestForm({
   onSaved,
   fromContacts = null,
   onPasted,
+  onView,
+  matchesGone = 0,
 }: {
   open: boolean;
   mode: GuestFormMode;
@@ -119,6 +122,10 @@ export function GuestForm({
   /** Add guest's From contacts (sc-7579); null on a build without the picker. */
   fromContacts?: { refused: boolean; onPress: () => void } | null;
   onPasted?: (list: PastedGuestReview) => void;
+  /** Opens the one guest Add guest's name warning is about (sc-202199); the form closes with its draft until it is opened again. */
+  onView?: (guestId: string, typed: string) => void;
+  /** Counts each time the person a name warning was about turned out to be off the list, which takes the warning down. */
+  matchesGone?: number;
 }) {
   const { t } = useTranslation();
   const [nothingToPaste, setNothingToPaste] = useState(false);
@@ -151,6 +158,12 @@ export function GuestForm({
   const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [problems, setProblems] = useState<Problems>({});
   const [ask, setAsk] = useState<Ask>(null);
+  const [viewable, setViewable] = useState<string | null>(null);
+  const [goneSeen, setGoneSeen] = useState(matchesGone);
+  if (goneSeen !== matchesGone) {
+    setGoneSeen(matchesGone);
+    setAsk(null);
+  }
   const [refusal, setRefusal] = useState<Refusal>(null);
   const [theirs, setTheirs] = useState<GuestDetails | null>(null);
   const [sending, setSending] = useState(false);
@@ -386,6 +399,7 @@ export function GuestForm({
         setRefusal(error.problem.detail == null ? 'notSaved' : { said: error.problem.detail });
       else if (error instanceof ApiError && error.code === 'guest_already_listed') {
         const fields = editing == null ? guestMatchFields(error.problem.matchedFields) : [];
+        setViewable(guestToOpen(error.problem.guest));
         setAsk(fields.some((field) => field !== 'fullName') ? fields : 'duplicate');
       } else if (error instanceof ApiError && error.status === 412 && editing != null) {
         try {
@@ -496,6 +510,17 @@ export function GuestForm({
             ? {
                 title: t('guestList.duplicate', { name: values.fullName.trim() }),
                 line: t('guestList.duplicateLine'),
+                body:
+                  adding && viewable != null && onView != null ? (
+                    <View style={styles.view}>
+                      <TextAction
+                        label={t('guestList.viewGuest')}
+                        onPress={() => onView(viewable, values.fullName.trim())}
+                        wraps
+                        testID="guest.form.view"
+                      />
+                    </View>
+                  ) : undefined,
                 keep: { label: t('guestList.changeName'), testID: 'guest.form.changeName' },
                 confirm: {
                   label: adding ? t('guestList.addAnyway') : t('guestList.saveAnyway'),
@@ -863,6 +888,7 @@ export function GuestForm({
 }
 
 const styles = StyleSheet.create({
+  view: { alignItems: 'flex-start' },
   grow: { flex: 1, minWidth: 0 },
   greetAs: { gap: 6 },
   greetAsCount: {

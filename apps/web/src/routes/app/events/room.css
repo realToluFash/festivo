@@ -526,6 +526,10 @@
   font: var(--typeSmallStrong);
 }
 
+.sr-notice > svg {
+  flex: none;
+}
+
 .sr-buttons {
   display: flex;
   flex-wrap: wrap;

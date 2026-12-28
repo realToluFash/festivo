@@ -6486,6 +6486,7 @@ button.members-row {
 
 .auth-bare .auth-main {
   padding-top: 88px;
+  padding-bottom: var(--space3xl);
 }
 
 .auth-column {
@@ -6557,6 +6558,15 @@ button.members-row {
 
 .auth-column .field-error .mark {
   display: none;
+}
+
+/* What became of a code is the screen's news, not a field's error, so it keeps its size and mark. */
+.auth-column [role='status'] .field-error {
+  font: var(--typeBody);
+}
+
+.auth-column [role='status'] .field-error .mark {
+  display: flex;
 }
 
 .auth-column .link-button {

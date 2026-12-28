@@ -1,6 +1,6 @@
 import { ApiError, type Seating, type SeatingPlan, type SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type WriterHooks, seatingWriter } from './seatingWrites.ts';
 
@@ -14,6 +14,7 @@ const dropped = () => new ApiError({ type: 'about:blank', title: 'Bad gateway', 
 
 const hooks = (changed = vi.fn()): WriterHooks => ({
   adopt: vi.fn(),
+  started: vi.fn(),
   saveLine: vi.fn(),
   changed,
   refused: vi.fn(),
@@ -46,20 +47,15 @@ describe("The tablet's writes", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('adds a table once when its placing drops and is retried', async () => {
-    const writer = seatingWriter(hooks());
-    const addSeatingTable = vi.fn(() =>
-      Promise.resolve({ seating: seatingWith(tableAt(1)), id: 't9' }),
-    );
-    const arrangeSeating = vi
-      .fn<() => Promise<Seating>>()
-      .mockRejectedValueOnce(dropped())
-      .mockResolvedValue(seatingWith(tableAt(2, 300)));
+  it('says which table was added once it is on the plan', async () => {
+    const said = hooks();
+    const writer = seatingWriter(said);
+    const added = seatingWith(tableAt(1));
+    const done = vi.fn(() => expect(said.adopt).toHaveBeenCalledWith(added));
 
-    await writer.add(addSeatingTable, () => arrangeSeating);
+    await writer.add(() => Promise.resolve({ seating: added, id: 't9' }), done);
 
-    expect(addSeatingTable).toHaveBeenCalledTimes(1);
-    expect(arrangeSeating).toHaveBeenCalledTimes(2);
+    expect(done).toHaveBeenCalledExactlyOnceWith(added, 't9');
   });
 
   it('says saving before its send resolves', async () => {
@@ -74,5 +70,135 @@ describe("The tablet's writes", () => {
     resolve(seatingWith(tableAt(1)));
     await written;
     expect(said.saveLine).toHaveBeenLastCalledWith('saved');
+  });
+
+  describe('with a step that could not be sent (sc-215610)', () => {
+    const lines = (said: WriterHooks) => vi.mocked(said.saveLine).mock.calls.map(([line]) => line);
+    const sent: string[] = [];
+    let down: Set<string>;
+    const step = (name: string) => () => {
+      sent.push(name);
+      return down.has(name)
+        ? Promise.reject(new TypeError('Network request failed'))
+        : Promise.resolve(seatingWith(tableAt(1)));
+    };
+
+    beforeEach(() => {
+      sent.length = 0;
+      down = new Set(['first']);
+    });
+
+    it('says Saved only once the last of several is saved', async () => {
+      down.clear();
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await Promise.all([writer.write(step('first')), writer.write(step('second'))]);
+
+      expect(lines(said)).toEqual(['saving', 'saving', 'saving', 'saved']);
+      expect(said.started).toHaveBeenCalledTimes(2);
+    });
+
+    it('still says it is not saved after another is, and Try again sends it', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await Promise.all([
+        writer.write(step('first'), { sets: { id: 't1', change: { xCm: 1 } } }),
+        writer.write(step('second'), { sets: { id: 't2', change: { xCm: 1 } } }),
+      ]);
+      expect(sent).toEqual(['first', 'first', 'first', 'second']);
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      down.clear();
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent.at(-1)).toBe('first');
+    });
+
+    it.each(['before', 'after'] as const)(
+      'lets it go for a newer one of the same, made %s it failed',
+      async (when) => {
+        const said = hooks();
+        const writer = seatingWriter(said);
+        const first = writer.write(step('first'), { sets: { id: 't1', change: { xCm: 1 } } });
+        if (when === 'after') await first;
+        await writer.write(step('second'), { sets: { id: 't1', change: { xCm: 1 } } });
+        expect(lines(said).at(-1)).toBe('saved');
+
+        sent.length = 0;
+        writer.tryAgain();
+        await writer.write(step('third'));
+        expect(sent).toEqual(['third']);
+      },
+    );
+
+    it('sends again only the fields no newer write has set', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      const changes: object[] = [];
+      let connected = false;
+      const send = (_: Seating | null, change: object) => {
+        if (!connected) return Promise.reject(new TypeError('Network request failed'));
+        changes.push(change);
+        return Promise.resolve(seatingWith(tableAt(1)));
+      };
+      await writer.write(send, { sets: { id: 't1', change: { widthCm: 90, lengthCm: 200 } } });
+      connected = true;
+      await writer.write(send, { sets: { id: 't1', change: { widthCm: 100 } } });
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(changes).toEqual([{ widthCm: 100 }, { lengthCm: 200 }]);
+    });
+
+    const moved = { sets: { id: 't1', change: { xCm: 1 } } };
+    const deletes = (id: string | undefined) => id === 't1';
+
+    it('lets go of what is unsent for an item once it is deleted, and of nothing else', async () => {
+      down.add('other');
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      await writer.write(step('other'), { sets: { id: 't2', change: { xCm: 1 } } });
+      await writer.write(step('delete'), { deletes });
+      expect(lines(said).at(-1)).toBe('notSaved');
+
+      down.clear();
+      sent.length = 0;
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent).toEqual(['other']);
+    });
+
+    it('does not send a move tried again while its item is being deleted', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      sent.length = 0;
+      void writer.write(step('delete'), { deletes });
+      writer.tryAgain();
+      await vi.waitFor(() => expect(lines(said).at(-1)).toBe('saved'));
+      expect(sent).toEqual(['delete']);
+    });
+
+    it('keeps what is unsent for an item whose delete is refused', async () => {
+      const said = hooks();
+      const writer = seatingWriter(said);
+      await writer.write(step('first'), moved);
+      await writer.write(
+        () => Promise.reject(new ApiError({ type: 'x', title: '', status: 412 })),
+        { deletes },
+      );
+      expect(lines(said).at(-1)).toBe('notSaved');
+    });
+
+    it('says a change that no longer fits, and sends nothing', async () => {
+      const said = hooks();
+      const unfit = vi.fn();
+      await seatingWriter(said).write(() => null, { ...moved, unfit });
+      expect(unfit).toHaveBeenCalledOnce();
+      expect(said.adopt).not.toHaveBeenCalled();
+      expect(lines(said).at(-1)).toBe('saved');
+    });
   });
 });

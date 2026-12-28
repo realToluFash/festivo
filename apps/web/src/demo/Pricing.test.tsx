@@ -3,7 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
-import { FEATURE_ORDER, LIMIT_ORDER } from './comparePlans.ts';
+import { LIMIT_ORDER, SHOWN_FEATURES } from './comparePlans.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -196,13 +196,24 @@ describe('Pricing (sc-131639)', () => {
     expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
   });
 
+  it.each(['gb', 'loading'])('draws no Branding or API row on %s (sc-215001)', async (state) => {
+    await open(`/demo/pricing?state=${state}`);
+
+    for (const one of document.querySelectorAll('.pr-plan')) {
+      const rows = [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent);
+      expect(rows.slice(-4)).toEqual(['Margin', 'Enquiries', 'Email domains', 'Audit log']);
+      expect(rows).not.toContain('Branding');
+      expect(rows).not.toContain('API');
+    }
+  });
+
   it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
     for (const path of ['/demo/pricing?state=fr', '/demo/pricing?state=loading&browser=fr-FR']) {
       await open(path, 'Tarifs');
       const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
         [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
       );
-      expect(cells).toHaveLength(4 * FEATURE_ORDER.length);
+      expect(cells).toHaveLength(4 * SHOWN_FEATURES.length);
       for (const words of cells) {
         expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
       }
@@ -401,7 +412,7 @@ describe('Pricing (sc-131639)', () => {
 
     const loaded = [...document.querySelectorAll('.pr-plan')].map(terms);
     for (const [i, rows] of loading.entries()) {
-      expect(rows).toHaveLength(LIMIT_ORDER.length + FEATURE_ORDER.length);
+      expect(rows).toHaveLength(LIMIT_ORDER.length + SHOWN_FEATURES.length);
       expect(rows).toEqual(loaded[i]);
     }
 

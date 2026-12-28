@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  TITLE_ROW_SIDE,
   backRoomIsLaid,
   backRoomStands,
   backScale,
@@ -188,5 +189,29 @@ describe('a back’s size and room', () => {
   it('drops a room laid stepped down for another width, so a stale width never holds the pill small (sc-74113)', () => {
     expect(backRoomStands(back, { size: 15, word: 2780 }, 259.6)).toBe(false);
     expect(backRoomStands(back, { size: 40, word: 278.2 }, 278.2)).toBe(true);
+  });
+});
+
+describe('Record a reply on a 375 dp Android phone at 200%', () => {
+  const bar = { width: 375, lefts: [132], verb: 103.333, words: [115.667, 17, 80], space: 8 };
+
+  it('leaves the row when the widest word is as wide as the room, which Android breaks', () => {
+    expect(titleSlot(375, 132, 103.333)).toBeCloseTo(115.667, 3);
+    expect(headerForm({ ...bar, pixelRatio: 3 }).form).toBe('under');
+  });
+
+  it('keeps the row for a word clear of the room by more than a pixel', () => {
+    expect(headerForm({ ...bar, words: [115, 17, 80], pixelRatio: 3 }).form).toBe('row');
+  });
+
+  it('keeps the row for the same widths with no pixel ratio, as on an iPhone', () => {
+    expect(headerForm({ ...bar, words: [115.666, 17, 80] }).form).toBe('row');
+  });
+
+  it('steps a title down on its own row when its widest word is as wide as that row', () => {
+    const row = 375 - 2 * TITLE_ROW_SIDE;
+
+    expect(titleOnItsRow(2, row, 375)).toBe(34);
+    expect(titleOnItsRow(2, row, 375, 3)).toBe(33);
   });
 });

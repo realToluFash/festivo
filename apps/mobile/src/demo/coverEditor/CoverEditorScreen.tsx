@@ -7,7 +7,9 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
+import { useSendingWords } from '../../components/ReadOut.tsx';
+import { useFocusBack } from '../../components/Sheet.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -23,6 +25,7 @@ import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
 import { CoverPartBody, type PartActions } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
+import { EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
@@ -42,7 +45,9 @@ import {
   editorDiscarded,
   editorKept,
   framed,
+  guestWarning,
   guestsMayOpen,
+  notSaved,
   opened,
   partCancelled,
   partChanged,
@@ -52,12 +57,16 @@ import {
   reopened,
   save,
   saveAnswered,
+  PART_BAR,
   saveFails,
+  showsStale,
   startOf,
   uploadAnswer,
   uploadAnswered,
 } from './coverEditorRules.ts';
 import { W } from './coverEditorWords.ts';
+import { PartScroll, partSight } from './PartScroll.tsx';
+import { PartWindow } from './PartWindow.tsx';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
@@ -97,11 +106,15 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
       ? { flow: { ...first, closed: 'saved' }, toast: true }
       : { flow: first, toast: false };
   });
+  const [asLinked] = useState(flow);
+  const [sight] = useState(partSight);
+  const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
+  const heading = useRef<TextHandle>(null);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -145,6 +158,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   }, [sending, start.slow]);
 
   const saving = flow.saving;
+  useSendingWords(saving == null ? undefined : W.saving);
   useEffect(() => {
     if (saving == null) return;
     later(
@@ -159,16 +173,30 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
   }, [saving]);
 
+  const chooseRef = useRef<ViewInstance>(null);
+  const replaceRef = useRef<ViewInstance>(null);
+  const adjustRef = useRef<ViewInstance>(null);
+  const [replacing, setReplacing] = useState(false);
+  const cropFrom = flow.editor?.from;
+  useFocusBack(cropFrom === 'pick', replacing && showsStale(flow) ? replaceRef : chooseRef);
+  useFocusBack(cropFrom === 'adjust', adjustRef);
+
+  const choose = (replaces: boolean) => {
+    putKeysAway();
+    setReplacing(replaces);
+    change((now) => picked(now, hands, true));
+  };
   const actions: PartActions = {
-    onUpload: () => {
-      putKeysAway();
-      change((now) => picked(now, hands, true));
-    },
+    onUpload: () => choose(false),
+    onReplace: () => choose(true),
     onAdjust: () => {
       putKeysAway();
       change(adjusting);
     },
-    onRemove: () => change(removed),
+    onRemove: () => {
+      putKeysAway();
+      change(removed);
+    },
     onDescribe: (typed) => change((now) => describedAs(now, typed)),
     onGuests: (on) => change((now) => guestsMayOpen(now, on)),
   };
@@ -203,6 +231,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
           inset={device !== 'side'}
           onCancel={() => router.replace('/demo' as Href)}
           onElse={tellElse}
+          chooseRef={chooseRef}
+          adjustRef={adjustRef}
         />
       </FormHost>
     );
@@ -228,24 +258,34 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         onCover={() => setShown((was) => ({ flow: reopened(was.flow), toast: false }))}
         onElse={tellElse}
       />
-      <FocusedScreen
+      <PartWindow
         open={flow.closed == null}
         title={W.title}
-        verb={{
-          label: partVerb(flow) === 'use' ? W.use : W.save,
-          on: changed && flow.saving == null,
-          onPress: () => {
-            putKeysAway();
-            change(save);
-          },
-          busy: flow.saving != null,
-          busyLabel: W.saving,
-          testID: 'demo.coverEditor.part.save',
-        }}
+        opener={coverRow}
         waits={flow.saving != null}
         onCancel={cancelPart}
-        cancelTestID="demo.coverEditor.part.cancel"
-        opener={coverRow}
+        heading={heading}
+        bar={
+          <EditorBar
+            title={W.title}
+            titleRef={heading}
+            verb={{
+              label: partVerb(flow) === 'use' ? W.use : W.save,
+              on: changed,
+              busy: flow.saving == null ? null : W.saving,
+              hint: guestWarning(flow) == null ? undefined : W.noViewer,
+              onPress: () => {
+                putKeysAway();
+                change(save);
+              },
+              testID: 'demo.coverEditor.part.save',
+            }}
+            waits={flow.saving != null}
+            least={PART_BAR}
+            onCancel={cancelPart}
+            testID="demo.coverEditor.part"
+          />
+        }
         ask={
           leaving && editor == null
             ? {
@@ -279,54 +319,36 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               }
         }
         toTop={flow.noticed}
-        fills
         testID="demo.coverEditor.part"
       >
-        {hidesBody ? (
-          <View />
-        ) : (
-          <PartScroll phone={device === 'phone'} atEnd={atEnd}>
-            <CoverPartBody flow={flow} actions={actions} />
-          </PartScroll>
-        )}
-      </FocusedScreen>
+        {(body) =>
+          hidesBody ? (
+            <View />
+          ) : (
+            <PartScroll
+              body={body}
+              phone={device === 'phone'}
+              atEnd={atEnd && flow === asLinked}
+              warning={guestWarning(flow)}
+              broughtRef={brought}
+              failed={notSaved(flow)}
+              noticed={flow.noticed}
+              sight={sight}
+            >
+              <CoverPartBody
+                flow={flow}
+                actions={actions}
+                chooseRef={chooseRef}
+                replaceRef={replaceRef}
+                adjustRef={adjustRef}
+                sight={sight}
+                answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
+              />
+            </PartScroll>
+          )
+        }
+      </PartWindow>
     </>
-  );
-}
-
-/** The part's own scroller on the boards' page colour. With `atEnd` it opens at its end, as boards 13, 22 and 27 are drawn. */
-function PartScroll({
-  phone,
-  atEnd,
-  children,
-}: {
-  phone: boolean;
-  atEnd: boolean;
-  children: React.ReactNode;
-}) {
-  const insets = useSafeAreaInsets();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
-  const foot = phone ? insets.bottom : 0;
-  const end = atEnd && box > 0 && content > box ? content - box : 0;
-
-  return (
-    <View
-      style={[styles.partPage, phone ? styles.fill : styles.sheetFill, { marginBottom: -foot }]}
-      onLayout={(event) => setBox(event.nativeEvent.layout.height)}
-    >
-      <FocusedBodyScroll
-        style={styles.partScroll}
-        contentContainerStyle={[styles.partBody, { paddingBottom: 24 + foot }]}
-        contentOffset={{ x: 0, y: end }}
-        onContentSizeChange={(_, height) => setContent(height)}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        testID="demo.coverEditor.part.scroll"
-      >
-        {children}
-      </FocusedBodyScroll>
-    </View>
   );
 }
 
@@ -355,6 +377,7 @@ function EventPage({
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
+  const [toastTall, setToastTall] = useState(0);
   const now = useMemo(() => new Date(NOW), []);
   const event = useMemo(() => {
     const wedding = sampleEvent('evt-wed-4');
@@ -394,6 +417,8 @@ function EventPage({
             saved={flow.saved}
             wide={device !== 'phone'}
             atEnd={atEnd}
+            confirming={toast}
+            foot={toastTall}
             coverRow={coverRow}
             onCover={onCover}
             onBack={toEvent}
@@ -407,7 +432,7 @@ function EventPage({
           good
           onUndo={null}
           onClose={onToastClose}
-          onHeight={() => undefined}
+          onHeight={setToastTall}
           bottom={
             device === 'phone'
               ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
@@ -432,6 +457,7 @@ function FormHost({
   onEscape: () => void;
   children: React.ReactNode;
 }) {
+  useSystemBack(editing != null, onEscape);
   const over = editing != null && (
     <View
       style={[StyleSheet.absoluteFill, device !== 'phone' && styles.dimmed]}
@@ -537,11 +563,7 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sheetFill: { flexShrink: 1, minHeight: 0 },
   page: { flex: 1, backgroundColor: LOOK.page },
-  partPage: { backgroundColor: LOOK.page },
-  partScroll: { flexGrow: 1, flexShrink: 1 },
-  partBody: { gap: 16, paddingTop: 8, paddingHorizontal: 20 },
   dimmed: { backgroundColor: tokens.scrimDialog },
   askScrim: {
     alignItems: 'center',

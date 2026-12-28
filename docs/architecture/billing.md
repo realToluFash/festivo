@@ -282,6 +282,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
   Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
   plans catalogue; a version without it reads as published.
+- The catalogue's features that are not built yet (`branding`, `api`) are left out of Pricing and
+  Compare plans, and of the lines that say what a move changes: `NOT_BUILT` in the web's
+  `planFeatures.ts`. The story that ships one takes it off that list (sc-215001).
 - The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
 
 ## Built, sc-3940: tax, currency and invoices by country
@@ -362,6 +365,44 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   attempt forward to when it was held, so the worker, which takes the oldest attempt first,
   sends them in that order. `GET /api/events/{event}/messages/waiting` lists an event's, and a
   send's answer counts what it held (`held`: texts, WhatsApp messages and guests).
+
+## Built, sc-201663: a pack's payment refunded, reversed or reinstated
+
+- **Every adjustment Paddle confirms on a pack's transaction** is a `credit_pack_adjustments` row
+  with its outcome: approved refunds, whoever asked, chargebacks and their early warnings (Paddle
+  returns the money for both), and the reinstatement of either. The transaction is read for the
+  price paid; both totals include tax. Pending and declined ones, and a plan's, leave no row.
+- **What they cover** (`PackCover`) is worked out again over all of them each time: the share of the
+  price returned, of the pack's credits, rounded down once and never more than the pack. A refund
+  and a reversal can return the same money, so they add up only when Paddle's record puts them on
+  different lines of the payment (`items.item_id`, kept as `line_refs`). Otherwise the larger counts
+  and `credit_pack_purchases.overlap_unclear` marks the pack for reconciliation. A pack is sold as one
+  line, so today that is every pack with both, unless one of them returns it all. The transaction's
+  `details.adjusted_totals` proves nothing: it can count the same money twice. A later delivery that
+  names separate lines takes the rest, once. An adjustment's `type` counts for nothing: Paddle's
+  `full` can mean what was left. Paddle undoes a reversal twice, by the original's status and by a
+  new adjustment that names no original, so the larger of the two counts.
+- **What is unspent of a pack** (`PackReplay`) is read off the account's ledger from its first
+  line: a send spends included credits, then the oldest pack, then what support gave. Only the
+  increase in what is covered is taken, never more than is unspent, so nothing is owed later.
+- **The lines** are `refunded` or `reversed` (`pack/<transaction>/<adjustment>`), and `restored`
+  for a reinstated payment: what its reversal took, less what a refund still covers.
+- **Holds.** A message handed to its channel, and an assistant draft under way, keep their credits.
+  A message not yet handed over loses its hold when the balance no longer covers it, the last set
+  aside first (`usage_reservations.unfunded_at`), and waits for credits like any other; a type that
+  never waits, such as a clock-out reminder, is Not sent at once. The hand-off and the taking back
+  both hold the account's row, so one goes first.
+- **A cue text** has its credits set aside when its owner turns texts on, days before it goes. One
+  that loses them goes by its cue, not by the event (`SetAsideBeforeInterface`): it keeps up with a
+  start that moves or runs late, and is too late once the cue has started, been skipped or changed
+  hands. `CueTextRun`, every minute, sets it aside again as soon as the balance covers it, the
+  soonest cue first, and it then goes at its usual time.
+  The cue page says `waiting` meanwhile. From its usual time it is in `messages/waiting` and the
+  event's count too, by the cue owner's name and the cue's title. The guest replies email counts
+  guests only.
+- **Reconciliation.** `outcome` is `unmatched` for a transaction with no purchase, `incomparable`
+  for another currency, and `account_closed` where the original account closed, with `unrecovered`
+  the credits out of reach. Each is logged as an error, and no other account is touched.
 
 ## Built, sc-3944: one account pays for several organisations
 

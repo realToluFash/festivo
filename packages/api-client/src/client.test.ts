@@ -14,7 +14,7 @@ import {
   phoneAwaitingCode,
   primaryEmailAddress,
 } from './client.ts';
-import { asGuestList, guestMatchFields } from './guests.ts';
+import { asGuestList, guestMatchFields, guestToOpen } from './guests.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
@@ -104,6 +104,14 @@ describe('guest add contact warnings', () => {
     ]);
     expect(guestMatchFields('email')).toEqual([]);
     expect(guestMatchFields({ email: true })).toEqual([]);
+  });
+
+  test('reads the one guest to open, and nobody from anything else', () => {
+    expect(guestToOpen({ id: 'g1' })).toBe('g1');
+    expect(guestToOpen(undefined)).toBeNull();
+    expect(guestToOpen(null)).toBeNull();
+    expect(guestToOpen({ id: 7 })).toBeNull();
+    expect(guestToOpen('g1')).toBeNull();
   });
 
   test('sends the add key in the header and reads the contact warning', async () => {
@@ -3095,6 +3103,41 @@ describe('invitations and members', () => {
       { line: 'PATCH /api/orgs/org_1/members/m_bisi', body: { roleId: 'role_5' } },
       { line: 'POST /api/orgs/org_1/ownership', body: { membershipId: 'm_bisi', proof: 'p_1' } },
     ]);
+  });
+
+  test('a request nobody answered keeps its step, on the channel that says so', async () => {
+    const step = {
+      from: 'pending_approval',
+      to: 'left_or_removed',
+      channel: 'expiry',
+      by: null,
+      at: '2026-11-11T08:40:00+00:00',
+    };
+    const { api } = client(
+      json({
+        ...PAGE_REST,
+        members: [
+          {
+            id: 'm_ada',
+            user: { id: 'u3', name: 'Ada Okeke', email: 'ada@okeke.ng' },
+            role: { id: 'role_5', seededAs: 'member', name: null },
+            status: 'left_or_removed',
+            former: 'removed',
+            channel: 'request',
+            message: null,
+            since: '2026-11-11T08:40:00+00:00',
+            removesAt: null,
+            invitedBy: null,
+            invitedAt: null,
+            self: false,
+            history: [step],
+          },
+        ],
+        invitations: [],
+      }),
+    );
+
+    expect((await api.members('org_1')).members[0]?.history).toEqual([step]);
   });
 
   test('somebody awaiting approval carries the instant they are removed, as the server wrote it', async () => {

@@ -428,8 +428,10 @@ else `GET /api/orgs/{id}/members` leaves them out entirely.
   `…/members/{membershipId}` are `404` for it.
 - A request is removed at its instant whether or not `app:join-requests:run` (every
   minute) has run yet: the list and both answers remove any lapsed request in the
-  organisation first, recorded as of the instant, with no actor, audited
-  `membership.request_expired`, and the person is emailed. The same job emails everybody
+  organisation first, recorded as of the instant on channel `expiry`, with no actor, audited
+  `membership.request_expired`, and the person is emailed. The channel is what says nobody
+  answered: a turn-down is on `settings`, and also has no actor once the decider's account
+  is gone. The same job emails everybody
   holding `members.manage` when requests arrive, at most once in any 24 hours per
   organisation (`organisations.join_requests_noticed_at`).
 
@@ -584,12 +586,14 @@ build a topic only with `realtimeTopic()` from `@soirely/api-client`, whose
   test fails when anything else in `src/` reaches the Mercure component. A plain
   controller's command publishes this way too, since `mercure: true` only covers a
   resource's own writes.
-- **A refused publish never fails the write** (sc-81423). The database is the record and
-  an update is only a nudge to look again, so `publish()` logs a warning naming the topic,
+- **A failed publish never fails the write** (sc-81423). The database is the record and
+  an update is only a nudge to look again, so `publish()` logs one line naming the topic,
   with none of the update's data, and the request answers as it would with the hub up.
-  Clients catch up on their next fetch or reconnect. Only a caller that retries on a
-  refusal uses `publishOrFail()`: the bell's delivery, so the worker tries it again on the
-  notification backoff (sc-3980).
+  Clients catch up on their next fetch or reconnect. A hub that is down is a warning. A
+  publisher key that cannot sign, or a token the hub answers with a 4xx, is an error,
+  since it stays wrong until somebody fixes it (sc-216379). Only a caller that retries on
+  a refusal uses `publishOrFail()`: the bell's delivery, so the worker tries it again on
+  the notification backoff (sc-3980).
 - **Subscribing:** `POST /api/realtime/subscriptions` gives the signed-in member a
   15-minute token, signed with the hub's subscriber key, naming only their own topics. A
   private update reaches no other token. A screen that adds a topic adds it to the enum

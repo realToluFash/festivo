@@ -48,6 +48,7 @@ services:
             $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+            $fetchingS3: '@async_aws.client.s3_fetch'
 
     app.storage.brief:
         class: App\Storage\ObjectStore
@@ -514,6 +515,11 @@ when@test:
         Symfony\Component\Mercure\HubInterface: '@App\Tests\Double\Messaging\RecordingHub'
         App\Tests\Double\Messaging\Meanwhile:
             public: true
+        App\Tests\Double\BeforeStatement:
+            public: true
+        App\Tests\Double\BeforeStatementMiddleware:
+            arguments: ['@App\Tests\Double\BeforeStatement']
+            tags: ['doctrine.middleware']
         test.notification.notice:
             class: App\Tests\Double\Messaging\ScriptedNotificationType
             autoconfigure: true

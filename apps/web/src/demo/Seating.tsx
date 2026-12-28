@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { NO_HISTORY, isPlaceEdit, logged } from './floorHistory.ts';
@@ -89,6 +89,7 @@ import { AddToRoomButton, AddToRoomFloats, FeatureLayer, leftFeature } from './R
 import { FW, brokenNeeds } from './roomFeatures.ts';
 import { NEEDS_MOVE, tagsWithNeeds } from './roomNeeds.ts';
 import { LIVE_MOVE, brokenNotes, many as noteMany, movedInto } from './seatingNotes.ts';
+import { undoneUi } from './seatListSample.ts';
 import { SeatingContext, type SeatingApi, useSeating } from './seatingContext.ts';
 import {
   MOVING,
@@ -97,6 +98,8 @@ import {
   freshUi,
   movedSeat,
   pickWords,
+  addedWords,
+  placingWords,
   seated,
   seatedWords,
   seedOf,
@@ -145,13 +148,23 @@ const FLOAT_MARGINS = 3 * 12;
 export function SeatingPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const from = (useLocation().state as { seating?: Ui } | null)?.seating ?? null;
   const raw = params.get('state');
   useSwitcherStart();
 
-  return <SeatingAt key={`${id ?? ''}|${raw ?? ''}`} id={id} raw={raw} />;
+  return <SeatingAt key={`${id ?? ''}|${raw ?? ''}`} id={id} raw={raw} from={from} />;
 }
 
-function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) {
+function SeatingAt({
+  id,
+  raw,
+  from,
+}: {
+  id: string | undefined;
+  raw: string | null;
+  /** sc-214481: Seating as it was left for Seat from a list, or as the list saved it. */
+  from: Ui | null;
+}) {
   const [event] = useState(() => sampleEvent(id));
   const state = seatingStateOf(raw);
   const [seat] = useState(() => {
@@ -162,7 +175,7 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
   });
   const [api, setApi] = useState<SeatingApi | null>(null);
   const [first] = useState<Ui>(() => {
-    const seeded = seat?.ui ?? seedOf(seatingStateOf(raw));
+    const seeded = seat?.ui ?? (raw == null ? from : null) ?? seedOf(seatingStateOf(raw));
 
     return event?.id === EVENT_ID
       ? seeded
@@ -471,17 +484,6 @@ type Press =
 function keyStep(units: 'metric' | 'us', big: boolean): number {
   if (units === 'us') return big ? 30.48 : 7.62;
   return big ? 100 : 10;
-}
-
-function shapeWords(kind: Kind): string {
-  return {
-    round: 'round table',
-    rect: 'rectangular table',
-    head: 'head table',
-    cocktail: 'cocktail table',
-    row: 'row',
-    single: 'single seat',
-  }[kind];
 }
 
 /** A guest seated by hand leaves Auto-seat's proposal, and a proposal with nothing left in it is gone (sc-4019). */
@@ -1325,7 +1327,7 @@ function Seating({
           ...now,
           plan: { ...now.plan, items: [...now.plan.items, item] },
           chosen: [item.id],
-          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          notice: { tone: 'green', words: addedWords(item) },
           save: 'saving',
           placing: now.placing.another ? now.placing : null,
           bar: now.placing.another ? now.bar : null,
@@ -1351,43 +1353,10 @@ function Seating({
           ...now,
           plan: { ...now.plan, items: [...now.plan.items, item] },
           chosen: [item.id],
-          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          notice: { tone: 'green', words: addedWords(item) },
           save: 'saving',
           placing: now.placing.another ? now.placing : null,
           bar: now.placing.another ? now.bar : null,
-        },
-        YOU.name,
-      );
-    });
-  }
-
-  function addNow(kind: 'row' | 'single'): void {
-    set((now) => {
-      if (now.plan.room == null) return now;
-      const draft = newItem(kind, now.plan.items, [now.plan.room.w / 2, now.plan.room.l / 2]);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, [
-        now.plan.room.w / 2,
-        now.plan.room.l / 2,
-      ]);
-      const item = { ...draft, x, y };
-      const words =
-        kind === 'row'
-          ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
-          : say(SW.added, { name: item.name });
-
-      return logged(
-        now,
-        {
-          ...now,
-          plan: { ...now.plan, items: [...now.plan.items, item] },
-          chosen: [item.id],
-          chair: null,
-          panel: null,
-          tab: 'arrange',
-          notice: { tone: 'green', words },
-          save: 'saving',
-          menu: false,
-          bar: null,
         },
         YOU.name,
       );
@@ -1400,9 +1369,10 @@ function Seating({
       menu: false,
       placing: { kind, another: true },
       chosen: [],
+      chair: null,
       panel: null,
       tab: 'arrange',
-      bar: { kind: 'tint', words: say(SW.placing, { shape: shapeWords(kind) }), does: 'placing' },
+      bar: { kind: 'tint', words: placingWords(kind, now.snap), does: 'placing' },
     }));
   }
 
@@ -2578,8 +2548,8 @@ function Seating({
                   placing={ui.placing?.kind ?? null}
                   onMenu={() => set((now) => ({ ...now, menu: !now.menu }))}
                   onShape={startPlacing}
-                  onRow={() => addNow('row')}
-                  onSeat={() => addNow('single')}
+                  onRow={() => startPlacing('row')}
+                  onSeat={() => startPlacing('single')}
                 />
               )}
               {!ui.readOnly && ui.kept == null && ui.placing == null && (
@@ -2837,6 +2807,10 @@ function slotUndo(ui: Ui, set: SeatingApi['set']): void {
     );
     return;
   }
+  if (ui.undo?.list != null) {
+    set((now) => (now.undo?.list == null ? now : undoneUi(now, now.undo, now.undo.list)));
+    return;
+  }
   const back = ui.undo?.chosen ?? [];
   const kept = ui.undo != null && back.length === 0;
 
@@ -2880,7 +2854,11 @@ function MessageBar({
   const said = useRef<HTMLParagraphElement>(null);
   const words = undoWords(ui.undoLang);
   // The room's history puts focus where its step landed (landed), so only the slot's Undone takes it here.
-  const undone = bar?.room !== true && (bar?.words === SW.undone || bar?.words === words.undone);
+  const undone =
+    bar?.room !== true &&
+    (bar?.words === SW.undone ||
+      bar?.words === words.undone ||
+      (bar?.list === true && bar.does == null));
 
   useEffect(() => {
     const at = document.activeElement;
@@ -2900,7 +2878,13 @@ function MessageBar({
     >
       <Icon name={glyph} size={17} weight={2.2} />
       <div className="st-bar-body">
-        <p ref={said} tabIndex={-1} data-said="bar">
+        <p
+          ref={said}
+          tabIndex={-1}
+          data-said="bar"
+          data-focus="bar"
+          className={bar.list === true ? 'sl-said' : undefined}
+        >
           {bar.words}
         </p>
         {bar.does === 'placing' && (

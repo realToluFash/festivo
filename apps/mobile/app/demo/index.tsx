@@ -76,6 +76,11 @@ import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBo
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
+import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
+import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
+import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
+import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -3673,6 +3678,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The event overview by stage (sc-190512) · phone, tablet portrait and landscape',
     boards: OVERVIEW_STAGES_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The guest list (sc-190518) · phone, tablet portrait and landscape',
+    boards: GUEST_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A guest’s page (sc-190519) · phone, tablet portrait and landscape',
+    boards: GUEST_PAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Adding guests from contacts or a pasted list (sc-190517) · phone, tablet portrait and landscape',
+    boards: ADDING_GUESTS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Write to guests (sc-190522) · phone, tablet portrait and landscape',
+    boards: WRITE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone, tablet portrait and landscape',
+    boards: AUTOMATIC_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
