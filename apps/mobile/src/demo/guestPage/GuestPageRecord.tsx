@@ -46,6 +46,10 @@ type Opener = RefObject<ScreenReaderTarget | null>;
 /** A question is brought into sight on its own, with no summary over it. */
 const NOTHING: Refusal['keep'] = { current: null };
 
+function refusedAt(shown: RefObject<ViewInstance | null>, first: Opener): Refusal {
+  return { shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) };
+}
+
 function focusSoon(ref: Opener) {
   setTimeout(() => moveScreenReaderFocus(ref.current), SETTLED_MS);
 }
@@ -82,6 +86,8 @@ export function RecordSheet({
   const hows = useRef<ViewInstance>(null);
   const firstAnswer = useRef<ViewInstance>(null);
   const firstHow = useRef<ViewInstance>(null);
+  const places = useRef<ViewInstance>(null);
+  const firstPlace = useRef<ViewInstance>(null);
   const replace = useRef<TextHandle>(null);
   const names = guest.companions.map((one) => one.fullName);
   const household = isHousehold(guest);
@@ -94,10 +100,11 @@ export function RecordSheet({
   const save = () => {
     setTried(true);
     if (answer == null || how == null) {
-      const [shown, first] = answer == null ? [answers, firstAnswer] : [hows, firstHow];
-      setRefusal({ shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) });
-    } else if (household && nobodyTicked(answer, coming)) setNobody(true);
-    else if (repliedThemselves(guest)) {
+      setRefusal(answer == null ? refusedAt(answers, firstAnswer) : refusedAt(hows, firstHow));
+    } else if (household && nobodyTicked(answer, coming)) {
+      setNobody(true);
+      setRefusal(refusedAt(places, firstPlace));
+    } else if (repliedThemselves(guest)) {
       setAsking(true);
       focusSoon(replace);
     } else send();
@@ -179,6 +186,7 @@ export function RecordSheet({
       </Text>
       <View ref={answers} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />
+        {noAnswer && <AlertLine text={t('guestList.chooseReply')} />}
         {GUEST_ANSWERS.map((one, at) => (
           <Pressable
             key={one}
@@ -214,7 +222,6 @@ export function RecordSheet({
             <RadioMark on={answer === one} />
           </Pressable>
         ))}
-        {noAnswer && <AlertLine text={t('guestList.chooseReply')} />}
       </View>
       <HowChips
         legend={t('guestList.howTold')}
@@ -227,8 +234,9 @@ export function RecordSheet({
         testID="demo.guestPage.record.how"
       />
       {answer === 'coming' && (household || guest.companions.length > 0) && (
-        <View style={styles.tight}>
+        <View ref={places} style={styles.tight}>
           <Legend text={t(household ? 'guestList.householdWhoComing' : 'guestList.whoComing')} />
+          {nobody && <AlertLine text={t('guestList.householdTickWho')} />}
           <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
             {household
               ? t('guestList.householdRecordPlaces', {
@@ -242,11 +250,13 @@ export function RecordSheet({
           </Text>
           {household && (
             <Tick
+              ref={firstPlace}
               label={guest.fullName}
               line={t('guestList.invitationHolderLine', {
                 reply: t(REPLY_KEY[holder ? 'coming' : 'notComing']),
               })}
               on={holder}
+              wrong={nobody ? t('guestList.householdTickWho') : undefined}
               onPress={() => {
                 setNobody(false);
                 setHolder(!holder);
@@ -266,7 +276,6 @@ export function RecordSheet({
               testID={`demo.guestPage.record.companion.${at}`}
             />
           ))}
-          {nobody && <AlertLine text={t('guestList.householdTickWho')} />}
         </View>
       )}
       {!asking && (
@@ -300,6 +309,8 @@ export function AgreeSheet({
   const { t } = useSpeech();
   const [how, setHow] = useState<WhatsAppConsentHow | null>(null);
   const [tried, setTried] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const hows = useRef<ViewInstance>(null);
   const first = useRef<ViewInstance>(null);
 
   return (
@@ -311,7 +322,7 @@ export function AgreeSheet({
         on: !sending,
         onPress: () => {
           setTried(true);
-          if (how == null) focusSoon(first);
+          if (how == null) setRefusal(refusedAt(hows, first));
           else onSave(how);
         },
         testID: 'demo.guestPage.agree.save',
@@ -323,6 +334,7 @@ export function AgreeSheet({
       gap={18}
       testID="demo.guestPage.agree"
     >
+      <BringRefused refusal={refusal} />
       {refused && <AlertLine text={t('guestList.notSaved')} />}
       <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
         {t('guestList.whatsAppFor', {
@@ -337,6 +349,7 @@ export function AgreeSheet({
         )}
         value={how}
         wrong={tried && how == null ? t('guestList.whatsAppChooseHow') : null}
+        whole={hows}
         first={first}
         onChoose={setHow}
         testID="demo.guestPage.agree.how"
@@ -359,7 +372,7 @@ function HowChips<How extends string>({
   choices: readonly (readonly [How, string])[];
   value: How | null;
   wrong: string | null;
-  whole?: Ref<ViewInstance>;
+  whole: Ref<ViewInstance>;
   first: Ref<ViewInstance>;
   onChoose: (how: How) => void;
   testID: string;
@@ -367,6 +380,7 @@ function HowChips<How extends string>({
   return (
     <View ref={whole} style={styles.tight} accessibilityRole="radiogroup">
       <Legend text={legend} />
+      {wrong != null && <AlertLine text={wrong} />}
       <View style={styles.chips}>
         {choices.map(([one, word], at) => {
           const on = value === one;
@@ -402,31 +416,36 @@ function HowChips<How extends string>({
           );
         })}
       </View>
-      {wrong != null && <AlertLine text={wrong} />}
     </View>
   );
 }
 
 function Tick({
+  ref,
   label,
   line,
   on,
+  wrong,
   onPress,
   testID,
 }: {
+  ref?: Ref<ViewInstance>;
   label: string;
   line: string | undefined;
   on: boolean;
+  wrong?: string | undefined;
   onPress: () => void;
   testID: string;
 }) {
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       style={({ pressed }) => [styles.check, pressed && styles.pressed]}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={line == null ? label : `${label}, ${line}`}
+      accessibilityHint={wrong}
       testID={testID}
     >
       <View style={[styles.box, on && styles.boxOn]}>
