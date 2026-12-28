@@ -30,7 +30,13 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  Chevron,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
@@ -405,6 +411,7 @@ export function GuestRow({
   caps,
   lit,
   marked,
+  narrow = false,
   first,
   last,
   anchor,
@@ -418,6 +425,8 @@ export function GuestRow({
   caps: Capabilities;
   lit: boolean;
   marked: string | null;
+  /** Beside a guest's page, where from the accessibility sizes a fold has the line under the name. */
+  narrow?: boolean;
   first: boolean;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
@@ -432,7 +441,9 @@ export function GuestRow({
   const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
+  const under = useStacked() && narrow;
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
+  const besideName = folds && !filled && !under;
   const fold = folds && (
     <Fold
       guest={guest}
@@ -463,12 +474,13 @@ export function GuestRow({
             <View {...OVER_PRESS}>
               <Avatar name={guest.name} />
             </View>
-            <View style={styles.rowWords} pointerEvents="box-none">
+            <View style={[styles.rowWords, under && styles.rowUnder]} pointerEvents="box-none">
               <View {...OVER_PRESS}>
-                <NameWords size={17} beside={folds && !filled ? foldWidth + 8 : 0}>
+                <NameWords size={17} beside={besideName ? foldWidth + 8 : 0}>
                   {guest.name}
                 </NameWords>
               </View>
+              {under && folds && <View style={styles.foldLine}>{fold}</View>}
               {rich && (
                 <View {...OVER_PRESS} style={styles.chips}>
                   {says && <StatusWord standing={stateOf(guest)} />}
@@ -478,8 +490,8 @@ export function GuestRow({
                   {guest.group != null && <GroupChip word={guest.group} />}
                 </View>
               )}
-              {filled && <View style={styles.foldLine}>{fold}</View>}
-              {folds && !filled && (
+              {filled && !under && <View style={styles.foldLine}>{fold}</View>}
+              {besideName && (
                 <View
                   style={styles.foldBeside}
                   onLayout={({ nativeEvent }: LayoutChangeEvent) =>
@@ -574,7 +586,13 @@ type Item =
 const LIST_TOP = tokens.spaceSm;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
 
-function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
+function shapeOf(
+  row: Found,
+  says: boolean,
+  open: boolean,
+  caps: Capabilities,
+  under: boolean,
+): Shape {
   const { guest } = row;
   const standings = companionStandings(row);
   if (!row.own)
@@ -583,7 +601,8 @@ function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): 
       guess: standings.length * TALL.alone,
     };
   const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
-  const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
+  const folds = caps.folds && guest.companions.length > 0;
+  const fold = folds && (under || hasFilledFold(guest, caps.readsNeeds));
 
   return {
     shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${standings.join(' ')}` : ''}`,
@@ -754,10 +773,11 @@ export function PhoneList({
             says,
             foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
             caps,
+            beside && large,
           ),
         scale,
       ),
-    [view, sections, says, pressed, inHandGuest, caps, scale],
+    [view, sections, says, pressed, inHandGuest, caps, scale, beside, large],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
@@ -794,6 +814,7 @@ export function PhoneList({
     props,
     starts.onTouched,
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
+    field,
   );
   const onTouched = () => {
     starts.onTouched();
@@ -998,6 +1019,7 @@ export function PhoneList({
                   marked={
                     inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
                   }
+                  narrow={beside}
                   first={item.first}
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}
@@ -1121,6 +1143,7 @@ const styles = StyleSheet.create({
   rowRich: { minHeight: 63, paddingVertical: 8 },
   rowWords: { flex: 1, minWidth: 0, gap: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  rowUnder: { gap: 6 },
   foldLine: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 2 },
   foldBeside: { position: 'absolute', right: 0, top: -3 },
   block: {

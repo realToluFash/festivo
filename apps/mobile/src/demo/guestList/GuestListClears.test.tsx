@@ -3,10 +3,18 @@ import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { GuestListPage } from './GuestListScreen.tsx';
-import { type Choice, type Layout, type StateKey, countsOf, startOf } from './guestListRules.ts';
+import {
+  type Choice,
+  type Layout,
+  type StateKey,
+  countsOf,
+  startOf,
+  stateOf,
+} from './guestListRules.ts';
 import { SORTED } from './guestListSample.ts';
 import { listWords } from './guestListWords.ts';
 
@@ -223,6 +231,34 @@ describe('Prepare reminder on an iPad at the accessibility sizes (sc-190518)', (
         type('');
         expect(get(REMINDER).textContent).toBe('Prepare reminder (214)');
       }
+    },
+  );
+
+  it('is gone from the list beside an open guest, and back once they are closed', () => {
+    shell.textScale = FIRST_ACCESSIBILITY_SIZE;
+    draw('noReply', 'landscape');
+    press(`demo.guestList.guest.${SORTED.find((one) => stateOf(one) === 'noReply')?.id}`);
+    const beside = get('demo.guestList.open');
+    expect(beside.contains(get(FILTER_CLEAR))).toBe(true);
+    expect(all(REMINDER).filter((one) => beside.contains(one))).toEqual([]);
+    press('close');
+
+    expect(all('demo.guestList.open')).toEqual([]);
+    expect(all(REMINDER)).toHaveLength(1);
+  });
+});
+
+describe('closing a guest the list leaves out (sc-190518)', () => {
+  it.each(['guestFiltered', 'guestSearched'] as const)(
+    'keeps the search and the filter, and goes back to Find a guest, %s',
+    (state) => {
+      draw(state, 'landscape');
+      const left = stands();
+      press('close');
+      act(() => vi.runOnlyPendingTimers());
+
+      expect(stands()).toEqual(left);
+      expect(moveScreenReaderFocus).toHaveBeenLastCalledWith(get(SEARCH));
     },
   );
 });

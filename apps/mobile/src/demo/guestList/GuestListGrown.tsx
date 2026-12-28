@@ -321,14 +321,13 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const { pillWords, WORDS, shownWords, COLUMNS } = useListWords();
   const { view, counts, totals, caps, stage, pressed } = props;
   const insets = useSafeAreaInsets();
-  const field = useRef<TextInputInstance>(null);
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
   const shown = useRef<ViewInstance | null>(null);
   const room = useRef(PIN_TOP + ROUND + PIN_FOOT);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room);
-  const { Cell, back, onTouched, onSized } = placed;
+  const { Cell, back, field, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);

@@ -98,6 +98,8 @@ export interface OpenGuest {
   pane: boolean;
   /** From the second accessibility size the list beside it would show nobody whole, so the page has its room. */
   alone: boolean;
+  /** Beside a list whose search or filter leaves them out. */
+  outside: boolean;
   side: number;
   foot: number;
   onClose: () => void;
@@ -338,6 +340,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const phone = layout === 'phone';
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
+  const outside =
+    open != null && pane && !alone && guests.includes(open) && rowOf(view, open.id) == null;
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;
   const besideAt =
     open == null
@@ -424,6 +428,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                 press: inHand ?? open,
                 pane,
                 alone,
+                outside,
                 side: sideOf(layout),
                 foot,
                 onClose: close,

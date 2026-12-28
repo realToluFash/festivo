@@ -370,6 +370,44 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     expect(seen().list.returned).toEqual({ guest: row.guest.id });
   });
 
+  it('stays open beside a list whose search or filter leaves the guest out, marked until they are back', () => {
+    keepVisit(begun('planning'));
+    drawn.layout = 'landscape';
+    link(WEDDING);
+    const guest = opens((one) => stateOf(one) === 'coming');
+    const stands = () => [page().open.guest.id, page().open.outside];
+    expect(stands()).toEqual([guest.id, false]);
+    act(() => seen().list.onChoice('noReply'));
+    expect(stands()).toEqual([guest.id, true]);
+    act(() => seen().list.onChoice('all'));
+    expect(stands()).toEqual([guest.id, false]);
+    act(() => seen().list.onTyped('okonkwo-smith'));
+    expect(stands()).toEqual([guest.id, true]);
+    act(() => seen().list.onTyped(guest.name));
+    expect(stands()).toEqual([guest.id, false]);
+
+    act(() => seen().list.onChoice('noReply'));
+    act(() => seen().list.onTyped(''));
+    const other = opens((one) => stateOf(one) === 'noReply');
+    expect(stands()).toEqual([other.id, false]);
+  });
+
+  it('is not marked where the page has the list’s room', () => {
+    keepVisit(begun('planning'));
+    for (const [layout, fontScale] of [
+      ['phone', 1],
+      ['portrait', 1],
+      ['landscape', 2.14],
+    ] as const) {
+      Object.assign(drawn, { layout, fontScale });
+      link(WEDDING, 'coming');
+      opens(() => true);
+      act(() => seen().list.onChoice('noReply'));
+      expect(page().open.outside).toBe(false);
+      act(() => page().open.onClose());
+    }
+  });
+
   it.each(['phone', 'portrait', 'landscape'] as const)(
     'records a reply there, and the list, the Overview and Events all count it, %s',
     (layout) => {
