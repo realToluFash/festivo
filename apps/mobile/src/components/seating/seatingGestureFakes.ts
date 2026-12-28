@@ -52,11 +52,12 @@ export const gestureHandler = {
 /** Styles are worked out when a test asks where something is, not when React draws, as on the UI thread. */
 export const reanimated = {
   default: {
-    View: ({ testID, style, children }: Props) =>
+    View: ({ testID, style, pointerEvents, children }: Props) =>
       createElement(
         'div',
         {
           'data-testid': testID,
+          'data-touch': pointerEvents,
           ref: (one: Living | null) => {
             const moves = [style].flat(3).find((part) => typeof part === 'function');
             if (one == null || moves == null) return;
