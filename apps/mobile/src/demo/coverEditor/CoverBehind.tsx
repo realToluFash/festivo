@@ -23,7 +23,7 @@ import { TextField } from '../../components/Field.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
-import { WholeWords } from '../../components/Title.tsx';
+import { ScaledWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -96,16 +96,16 @@ function Across({ size, ink, children }: { size: number; ink: string; children: 
 
   return (
     <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      <WholeWords
+      <ScaledWords
         size={size}
-        start={size * fontScale}
+        scale={fontScale}
         room={room}
         line={1.3}
         accessible={false}
         style={{ color: ink }}
       >
         {children}
-      </WholeWords>
+      </ScaledWords>
     </View>
   );
 }
