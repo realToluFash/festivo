@@ -10,6 +10,7 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.ModulesProvider
 import expo.modules.kotlin.modules.Module
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -63,6 +64,45 @@ class UnofferedFocusTest {
     assertSame(row, root.findFocus())
     assertTrue(scroll.scrollY > 0)
   }
+
+  @Test
+  fun `Android shades a focused page in a plain view`() {
+    draw(FrameLayout(activity))
+
+    focusPage()
+
+    assertNotNull(shadeOn(scroll))
+  }
+
+  @Test
+  fun `a focused page is not shaded`() {
+    draw(unoffered())
+
+    focusPage()
+
+    assertNull(shadeOn(scroll))
+  }
+
+  @Test
+  fun `a row focused after the page keeps its own shade`() {
+    draw(unoffered())
+    focusPage()
+    row.isFocusable = true
+
+    row.requestFocus()
+
+    assertSame(row, root.findFocus())
+    assertNotNull(shadeOn(row))
+    assertNull(shadeOn(scroll))
+  }
+
+  private fun focusPage() {
+    scroll.isFocusable = true
+    scroll.requestFocus()
+    assertSame(scroll, root.findFocus())
+  }
+
+  private fun shadeOn(view: View): Any? = ReflectionHelpers.getField(view, "mDefaultFocusHighlight")
 
   private fun unoffered() = UnofferedFocusView(
     activity,
