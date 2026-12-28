@@ -4442,7 +4442,7 @@
         "asOf": "{{line}} · atualizado: {{time}}",
         "take": "Eu trato disto",
         "notTaken": "Não ficou consigo. {{name}} assumiu este pedido antes ({{time}}).",
-        "notTakenClosed": "Not taken. {{name}} closed this request at {{time}}.",
+        "notTakenClosed": "Não ficou consigo. {{name}} fechou este pedido antes ({{time}}).",
         "offlineAdd": "É preciso ligação para adicionar um pedido. Nada fica guardado para enviar mais tarde.",
         "offlineForm": "Sem ligação. É preciso ligação para adicionar um pedido.",
         "offlineTake": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
