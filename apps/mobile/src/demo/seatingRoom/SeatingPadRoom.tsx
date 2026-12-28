@@ -289,7 +289,7 @@ export function SeatingPadRoom({
                   </OnItem>
                 );
               })}
-              {shownItem != null && places[chosenAt] != null && mode === 'arrange' && (
+              {shownItem != null && places[chosenAt] != null && (
                 <OnItem place={places[chosenAt]} item={shownItem} view={view} turns>
                   <ChosenFrame item={shownItem} s={view.s} corners={sized} turns={turns} />
                 </OnItem>
