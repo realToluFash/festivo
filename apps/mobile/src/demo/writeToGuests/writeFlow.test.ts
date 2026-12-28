@@ -6,8 +6,10 @@ import {
   type Written,
   FRESH,
   checkFor,
+  doneMessages,
   heldNotices,
   maySend,
+  opensAtEnd,
   nextSavedId,
   problemOf,
   reduce,
@@ -211,6 +213,87 @@ describe('the ten seconds', () => {
       'Amaka Eze',
       'Ifeanyi Obi',
       'Adaora Nnamdi',
+    ]);
+  });
+});
+
+describe('the notices that wait for credits', () => {
+  const none = startFlow({ ...START, balance: 0 });
+  const texted = (flow: Flow, title: string, part: Partial<Written> = {}) =>
+    run(sending({ ...SHUTTLES, title, channels: ['sms'], ...part }, flow), ...seconds(10));
+  const queue = (flow: Flow) =>
+    heldNotices(flow).map(({ person, message }) => `${message.written.title}: ${person.name}`);
+  const one: Partial<Written> = { to: { kind: 'chosen', ids: ['kwame-mensah'] } };
+
+  it('stay in the order they were held, whatever is held after them', () => {
+    const shuttles = texted(none, 'Shuttle times');
+    const before = queue(shuttles);
+    const byOne = queue(texted(shuttles, 'Gate update', one));
+    const byAll = queue(texted(shuttles, 'Gate update', { to: { kind: 'preset', preset: 'all' } }));
+
+    expect([before.length, byOne.length, byAll.length]).toEqual([58, 59, 150]);
+    expect([before[0], before[57]]).toEqual([
+      'Shuttle times: Amara Okafor',
+      'Shuttle times: Yaw Darko',
+    ]);
+    expect(byOne.slice(0, 58)).toEqual(before);
+    expect(byOne[58]).toBe('Gate update: Kwame Mensah');
+    expect(byAll.slice(0, 58)).toEqual(before);
+    expect(byAll.slice(58).every((row) => row.startsWith('Gate update: '))).toBe(true);
+  });
+
+  it('keep their places as some of them go', () => {
+    const both = texted(texted(none, 'Shuttle times'), 'Gate update', one);
+    const partly = {
+      ...both,
+      messages: both.messages.map((message) => ({ ...message, waits: message.waits.slice(-3) })),
+    };
+
+    expect(queue(partly)).toEqual([...queue(both).slice(55, 58), 'Gate update: Kwame Mensah']);
+  });
+
+  it('wait by when each message went, not by when it was written or listed', () => {
+    const scheduled = run(
+      wrote({ ...SHUTTLES, title: 'Written first', channels: ['sms'], ...one }, none),
+      { do: 'send' },
+      { do: 'schedule', goesAt: GOES_AT },
+    );
+    const other = texted(scheduled, 'Went first', one);
+    const both = run(
+      other,
+      { do: 'sendNow', id: other.messages.find((each) => each.state === 'scheduled')?.id ?? '' },
+      CONFIRM,
+      ...seconds(10),
+    );
+
+    expect(queue(both)).toEqual(['Went first: Kwame Mensah', 'Written first: Kwame Mensah']);
+    expect(doneMessages(both).map((each) => each.written.title)).toEqual([
+      'Written first',
+      'Went first',
+    ]);
+  });
+
+  it('bring the way to them into sight, as Cancel is for its ten seconds', () => {
+    const counting = sending({ ...SHUTTLES, channels: ['sms'], ...one }, none);
+    const held = run(counting, ...seconds(10));
+    const reached = run(sending({ ...SHUTTLES, channels: ['email'], ...one }), ...seconds(10));
+
+    expect([counting, held, reached].map((flow) => opensAtEnd(first(flow)))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('wait in the order they were sent where two go in the same second', () => {
+    const two = sending(
+      { ...SHUTTLES, title: 'Second', channels: ['sms'], ...one },
+      sending({ ...SHUTTLES, title: 'First', channels: ['sms'], ...one }, none),
+    );
+
+    expect(queue(run(two, ...seconds(10)))).toEqual([
+      'First: Kwame Mensah',
+      'Second: Kwame Mensah',
     ]);
   });
 });
