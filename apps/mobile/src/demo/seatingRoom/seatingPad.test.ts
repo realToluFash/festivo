@@ -154,7 +154,6 @@ describe('an intended seat that a layout save takes away', () => {
   const GONE = 'That seat is no longer available. Choose another seat.';
 
   it.each<[string, () => Pad, Step, string | null]>([
-    ['the chosen chair’s table is deleted', chosen, remove, null],
     ['the chosen chair is marked unusable', chosen, unusable, null],
     ['the chosen chair’s table gets fewer seats', chosen, fewer, null],
     ['the table of a seat not saved is deleted', failed, remove, AMAKA],
@@ -165,6 +164,13 @@ describe('an intended seat that a layout save takes away', () => {
     expect(pad.floor).toMatchObject({ chair: null, failed: null, short: null, picked });
     expect(ringedChairs(pad)).toEqual([]);
     expect(wordsOf(pad)).toBe(GONE);
+  });
+
+  it('says who lost their seats when the chosen chair’s table is deleted with nobody picked', () => {
+    const pad = padPlayed(chosen(), remove);
+    expect(pad.floor).toMatchObject({ chair: null, picked: null });
+    expect(ringedChairs(pad)).toEqual([]);
+    expect(wordsOf(pad)).toBe('Table 3 deleted. 8 guests are back in Without a seat.');
   });
 
   it('seats the guest who is still picked in the next chair that is tapped', () => {

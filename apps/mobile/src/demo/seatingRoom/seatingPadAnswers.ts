@@ -144,7 +144,10 @@ function intendedSeatGone({ plan, failed, short, chair }: Floor): boolean {
 
 /** The guest stays picked: only the seat they were meant for has gone. */
 function withoutGoneSeat(pad: Pad): Pad {
+  const { picked, said } = pad.floor;
   if (!intendedSeatGone(pad.floor)) return pad;
+  if (picked == null && said?.kind === 'deleted')
+    return { ...pad, chairFirst: false, floor: { ...pad.floor, chair: null } };
 
   return {
     ...pad,
