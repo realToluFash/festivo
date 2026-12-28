@@ -54,6 +54,56 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
     private const string MIGRATION = 'DoctrineMigrations\Version20261228090000';
 
+    /** The reasons as they stood when the migration was written. A later one is not added here. */
+    private const array REASONS_AT_THE_UPGRADE = [
+        'delivery failed',
+        'address suppressed',
+        'No email address.',
+        'code expired',
+        'no longer due',
+        'no longer in the audience',
+        'nothing sends email yet',
+        'the event no longer takes it',
+        'too late',
+        'unregistered type',
+        'provider 10',
+        'provider 100',
+        'provider 300',
+        'provider 400',
+        'provider 401',
+        'provider 402',
+        'provider 403',
+        'provider 405',
+        'provider 406',
+        'provider 409',
+        'provider 410',
+        'provider 411',
+        'provider 412',
+        'provider 413',
+        'provider 429',
+        'provider 1235',
+        'provider 421',
+        'provider 450',
+        'provider 451',
+        'provider 452',
+        'provider 454',
+        'provider 500',
+        'provider 501',
+        'provider 502',
+        'provider 503',
+        'provider 504',
+        'provider 530',
+        'provider 534',
+        'provider 535',
+        'provider 538',
+        'provider 550',
+        'provider 551',
+        'provider 552',
+        'provider 553',
+        'provider 554',
+        'provider 555',
+    ];
+
     private User $leader;
 
     protected function setUp(): void
@@ -161,7 +211,21 @@ final class MemberFailureReasonTest extends MessagingTestCase
     }
 
     #[Test]
-    public function theUpgradeLeavesEveryAllowedReasonAsItWas(): void
+    public function theUpgradeLeavesEveryReasonOfItsDayAsItWas(): void
+    {
+        $this->queue(ConsultationNotice::NAME);
+        self::sender()->failuresLeft = 100;
+        self::runUntilIdle();
+
+        foreach (self::REASONS_AT_THE_UPGRADE as $reason) {
+            self::reason(ConsultationNotice::NAME, $reason);
+            self::migrate();
+            self::assertSame([['pending', 1, $reason]], $this->leadersEmail(ConsultationNotice::NAME));
+        }
+    }
+
+    #[Test]
+    public function theNightlyJobLeavesEveryAllowedReasonAsItWas(): void
     {
         $this->queue(ConsultationNotice::NAME);
         self::sender()->failuresLeft = 100;
@@ -169,7 +233,6 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
         foreach (MemberEmailFailureReason::all() as $reason) {
             self::reason(ConsultationNotice::NAME, $reason);
-            self::migrate();
             self::erase();
             self::assertSame([['pending', 1, $reason]], $this->leadersEmail(ConsultationNotice::NAME));
         }
