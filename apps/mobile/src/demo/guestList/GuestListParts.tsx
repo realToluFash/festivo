@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   type StyleProp,
@@ -10,6 +11,7 @@ import {
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { TextField } from '../../components/Field.tsx';
@@ -526,6 +528,10 @@ export function FilterPill({
   );
 }
 
+const MENU_BELOW = 6;
+const MENU_FADE = 40;
+
+/** Opens with the chosen filter in sight, where the lines are too many for the room at the largest text. */
 export function FilterMenu({
   at,
   opener,
@@ -544,19 +550,30 @@ export function FilterMenu({
   onClose: () => void;
 }) {
   const { CHOICE, figure } = useListWords();
-  const first = useRef<ViewInstance>(null);
+  const chosenLine = useRef<ViewInstance>(null);
   const stacked = useStacked();
-  const width = menuWidth(useTextScale(), useWindowDimensions().width);
+  const frame = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const width = menuWidth(useTextScale(), frame.width);
+  const [bringTo, setBringTo] = useState<{ y: number } | null>(null);
+  const [scrolled, setScrolled] = useState(0);
+  const foot = frame.height - Math.max(insets.bottom, tokens.spaceLg) - MENU_FADE;
+  const bring = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const bottom = (at?.y ?? 0) + MENU_BELOW + layout.y + layout.height;
+    setBringTo({ y: bottom > foot ? layout.y - MENU_FADE : 0 });
+  };
 
   return (
     <AnchoredMenu
       at={at}
       opener={opener as RefObject<ScreenReaderTarget | null>}
-      first={first as RefObject<ScreenReaderTarget | null>}
+      first={chosenLine as RefObject<ScreenReaderTarget | null>}
       onClose={onClose}
       width={width}
       align={align}
-      below={6}
+      below={MENU_BELOW}
+      bringTo={bringTo}
+      onOffset={setScrolled}
       testID="demo.guestList.menu"
     >
       {lines.map((line, index) => {
@@ -564,9 +581,9 @@ export function FilterMenu({
         const weight = on ? 'semibold' : 'regular';
 
         return (
-          <View key={line.choice}>
+          <View key={line.choice} onLayout={on ? bring : undefined}>
             <Pressable
-              ref={index === 0 ? first : undefined}
+              ref={on ? chosenLine : undefined}
               onPress={() => {
                 onClose();
                 onChoose(line.choice);
@@ -607,6 +624,7 @@ export function FilterMenu({
           </View>
         );
       })}
+      {scrolled > 0 && <View style={[styles.menuFade, { top: scrolled }]} pointerEvents="none" />}
     </AnchoredMenu>
   );
 }
@@ -1224,6 +1242,13 @@ const styles = StyleSheet.create({
   menuWords: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   menuWraps: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 0 },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
+  menuFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: MENU_FADE,
+    backgroundImage: 'linear-gradient(0deg, rgba(255,255,255,0) 0px, #FFFFFF 32px)',
+  },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
   countWraps: { flexWrap: 'wrap', columnGap: 16, rowGap: 2 },
   clear: { minHeight: 44, justifyContent: 'center' },

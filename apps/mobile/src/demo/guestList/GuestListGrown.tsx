@@ -5,7 +5,6 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
