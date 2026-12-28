@@ -30,7 +30,7 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Chevron, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
@@ -78,7 +78,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
-import { FittedWords, NameWords, PinnedWords } from './WholeNames.tsx';
+import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
@@ -313,23 +313,35 @@ export function SectionHeading({
   pinnedIn?: number | null;
 }) {
   const { STANDING, figure } = useListWords();
+  const scale = useTextScale();
+  const grown = atAccessibilitySizes(scale) && pinnedIn == null;
+  const size = pinnedIn == null ? 22 : 20;
+  const side = useMarkSize(size);
+  const middle = Math.round((20 * 1.25 * scale - side) / 2);
+
   return (
-    <View style={styles.headingWords}>
-      <ReplyMark standing={state} size={pinnedIn == null ? 22 : 20} />
-      <View style={styles.headingCount}>
-        {pinnedIn == null ? (
-          <>
-            <FittedWords size={20} weight="bold" tracking={-0.01}>
-              {STANDING[state]}
-            </FittedWords>
-            <Words size={17} line={1.25} ink={SECONDARY} figures>
-              {` · ${figure(count)}`}
-            </Words>
-          </>
-        ) : (
-          <PinnedWords word={STANDING[state]} count={figure(count)} bar={pinnedIn} />
-        )}
+    <View style={[styles.headingWords, grown && styles.headingGrown]}>
+      <View style={grown && { marginTop: middle }}>
+        <ReplyMark standing={state} size={size} />
       </View>
+      {grown ? (
+        <CountedWords word={STANDING[state]} count={figure(count)} />
+      ) : (
+        <View style={styles.headingCount}>
+          {pinnedIn == null ? (
+            <>
+              <Words size={20} line={1.25} weight="bold" tracking={-0.01}>
+                {STANDING[state]}
+              </Words>
+              <Words size={17} line={1.25} ink={SECONDARY} figures>
+                {` · ${figure(count)}`}
+              </Words>
+            </>
+          ) : (
+            <PinnedWords word={STANDING[state]} count={figure(count)} bar={pinnedIn} />
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -1074,6 +1086,7 @@ const styles = StyleSheet.create({
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingGrown: { alignItems: 'flex-start' },
   headingCount: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', flexShrink: 1 },
   slice: {
     paddingHorizontal: tokens.spaceXl,

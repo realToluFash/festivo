@@ -1,15 +1,18 @@
 import { type ComponentProps, useState } from 'react';
-import { Platform, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { CappedWholeWords, useWholeWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { headingRoom, oneLine } from './wholeNamesRules.ts';
 
 const HEADING = 18;
 const COUNT = 16;
+const LIST_HEADING = 20;
+const LIST_COUNT = 17;
+const DOT_ROOM = 0.6;
 
 /** Someone's name. From the accessibility sizes on, one with a word wider than its room is drawn smaller, never broken. */
 export function NameWords({
@@ -93,6 +96,30 @@ export function FittedWords({
   );
 }
 
+/** A heading with its count beside it. Where the count goes to the next line its dot is left out, as `DottedParts` leaves it. */
+export function CountedWords({ word, count }: { word: string; count: string }) {
+  const gap = Math.round(LIST_COUNT * DOT_ROOM * Math.max(1, useTextScale()));
+  const figures = { size: LIST_COUNT, line: 1.25, ink: tokens.colorInkSecondary, figures: true };
+
+  return (
+    <View style={styles.clipped}>
+      <View style={[styles.wrapped, { marginLeft: -gap }]}>
+        <View style={[styles.part, { paddingLeft: gap }]}>
+          <FittedWords size={LIST_HEADING} weight="bold" tracking={-0.01}>
+            {word}
+          </FittedWords>
+        </View>
+        <View style={[styles.part, { paddingLeft: gap }]}>
+          <Words {...figures} style={[styles.dot, { width: gap }]}>
+            ·
+          </Words>
+          <Words {...figures}>{count}</Words>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** The bar's heading takes one line with its count (board 60), so the two step down together where they are wider than the bar. */
 export function PinnedWords({
   word,
@@ -127,3 +154,10 @@ export function PinnedWords({
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  clipped: { flexShrink: 1, overflow: 'hidden' },
+  wrapped: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
+  part: { maxWidth: '100%' },
+  dot: { position: 'absolute', left: 0, top: 0, textAlign: 'center' },
+});

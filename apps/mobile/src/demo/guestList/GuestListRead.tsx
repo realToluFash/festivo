@@ -6,8 +6,9 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { CappedWholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { titleSize } from '../../layout/textSize.ts';
+import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
@@ -38,18 +39,32 @@ export function GuestsTitle({
 
   return (
     <View style={phone ? undefined : styles.titleRow}>
-      <Words
-        ref={titleRef}
-        size={phone ? size : titleSize(size, scale) / scale}
-        line={1.2}
-        weight="bold"
-        tracking={-0.02}
-        accessible
-        accessibilityRole="header"
-        style={phone ? undefined : styles.shrink}
-      >
-        {WORDS.title}
-      </Words>
+      {phone && atAccessibilitySizes(scale) ? (
+        <CappedWholeWords
+          ref={titleRef}
+          size={size}
+          line={1.2}
+          weight="bold"
+          accessible
+          accessibilityRole="header"
+          style={{ color: tokens.colorInk, letterSpacing: size * -0.02 }}
+        >
+          {WORDS.title}
+        </CappedWholeWords>
+      ) : (
+        <Words
+          ref={titleRef}
+          size={phone ? size : titleSize(size, scale) / scale}
+          line={1.2}
+          weight="bold"
+          tracking={-0.02}
+          accessible
+          accessibilityRole="header"
+          style={phone ? undefined : styles.shrink}
+        >
+          {WORDS.title}
+        </Words>
+      )}
       {refreshing && (
         <View style={phone && styles.refreshingLine}>
           <Refreshing testID="demo.guestList.refreshing" words={WORDS.refreshing} wraps />
