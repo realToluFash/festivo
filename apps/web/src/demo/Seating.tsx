@@ -98,6 +98,8 @@ import {
   freshUi,
   movedSeat,
   pickWords,
+  addedWords,
+  placingWords,
   seated,
   seatedWords,
   seedOf,
@@ -482,17 +484,6 @@ type Press =
 function keyStep(units: 'metric' | 'us', big: boolean): number {
   if (units === 'us') return big ? 30.48 : 7.62;
   return big ? 100 : 10;
-}
-
-function shapeWords(kind: Kind): string {
-  return {
-    round: 'round table',
-    rect: 'rectangular table',
-    head: 'head table',
-    cocktail: 'cocktail table',
-    row: 'row',
-    single: 'single seat',
-  }[kind];
 }
 
 /** A guest seated by hand leaves Auto-seat's proposal, and a proposal with nothing left in it is gone (sc-4019). */
@@ -1336,7 +1327,7 @@ function Seating({
           ...now,
           plan: { ...now.plan, items: [...now.plan.items, item] },
           chosen: [item.id],
-          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          notice: { tone: 'green', words: addedWords(item) },
           save: 'saving',
           placing: now.placing.another ? now.placing : null,
           bar: now.placing.another ? now.bar : null,
@@ -1362,43 +1353,10 @@ function Seating({
           ...now,
           plan: { ...now.plan, items: [...now.plan.items, item] },
           chosen: [item.id],
-          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          notice: { tone: 'green', words: addedWords(item) },
           save: 'saving',
           placing: now.placing.another ? now.placing : null,
           bar: now.placing.another ? now.bar : null,
-        },
-        YOU.name,
-      );
-    });
-  }
-
-  function addNow(kind: 'row' | 'single'): void {
-    set((now) => {
-      if (now.plan.room == null) return now;
-      const draft = newItem(kind, now.plan.items, [now.plan.room.w / 2, now.plan.room.l / 2]);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, [
-        now.plan.room.w / 2,
-        now.plan.room.l / 2,
-      ]);
-      const item = { ...draft, x, y };
-      const words =
-        kind === 'row'
-          ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
-          : say(SW.added, { name: item.name });
-
-      return logged(
-        now,
-        {
-          ...now,
-          plan: { ...now.plan, items: [...now.plan.items, item] },
-          chosen: [item.id],
-          chair: null,
-          panel: null,
-          tab: 'arrange',
-          notice: { tone: 'green', words },
-          save: 'saving',
-          menu: false,
-          bar: null,
         },
         YOU.name,
       );
@@ -1411,9 +1369,10 @@ function Seating({
       menu: false,
       placing: { kind, another: true },
       chosen: [],
+      chair: null,
       panel: null,
       tab: 'arrange',
-      bar: { kind: 'tint', words: say(SW.placing, { shape: shapeWords(kind) }), does: 'placing' },
+      bar: { kind: 'tint', words: placingWords(kind, now.snap), does: 'placing' },
     }));
   }
 
@@ -2589,8 +2548,8 @@ function Seating({
                   placing={ui.placing?.kind ?? null}
                   onMenu={() => set((now) => ({ ...now, menu: !now.menu }))}
                   onShape={startPlacing}
-                  onRow={() => addNow('row')}
-                  onSeat={() => addNow('single')}
+                  onRow={() => startPlacing('row')}
+                  onSeat={() => startPlacing('single')}
                 />
               )}
               {!ui.readOnly && ui.kept == null && ui.placing == null && (

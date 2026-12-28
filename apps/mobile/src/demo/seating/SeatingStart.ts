@@ -530,6 +530,12 @@ function tablet(state: SeatingState, b: Seating): Seating {
         ghost: itemOf(t11, 't11'),
         save: 'saving',
       };
+    case 'placingFree':
+      return {
+        ...run(b, { type: 'snap' }, { type: 'startPlacing', kind: 'round' }),
+        ghost: itemOf(t11, 't11'),
+        save: 'saving',
+      };
     case 'placed':
       return chosen(t11, 't11', { fields: { ...NO_FIELDS, added: say.added('Table 11') } });
     case 'rect':

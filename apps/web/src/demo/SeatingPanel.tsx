@@ -49,6 +49,7 @@ import {
 } from './seating.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
+import { snapTurned } from './seatingSeed.ts';
 import { requestOf } from './seatingRequests.ts';
 import { isProposed } from './autoSeat.ts';
 import { StateMark } from './SeatingRoom.tsx';
@@ -406,7 +407,7 @@ function SnapRow() {
         className="ev-switch"
         aria-checked={ui.snap}
         aria-labelledby="st-snap"
-        onClick={() => set((now) => ({ ...now, snap: !now.snap }))}
+        onClick={() => set(snapTurned)}
       >
         <span className="ev-track" aria-hidden="true">
           <span className="ev-knob" />

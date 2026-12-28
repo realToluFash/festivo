@@ -91,6 +91,7 @@ export const SEATING_STATES = [
   'sparse',
   'addMenu',
   'placing',
+  'placingFree',
   'placed',
   'rect',
   'head',
