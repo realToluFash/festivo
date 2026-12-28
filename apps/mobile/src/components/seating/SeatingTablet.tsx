@@ -78,6 +78,7 @@ import { BareShapeTile, SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingCaptionSizer } from './SeatingCaptionSizer.tsx';
 import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
+import { SeatingMessageBar } from './SeatingMessageBar.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
@@ -1442,7 +1443,7 @@ function PlacingBar({
   const words = t(`seating.placingTap.${shape}`);
 
   return (
-    <View style={[styles.bar, styles.barTint]} testID="seating.placing">
+    <SeatingMessageBar look={[styles.bar, styles.barTint]} testID="seating.placing">
       <View
         style={styles.barMark}
         accessibilityElementsHidden
@@ -1474,7 +1475,7 @@ function PlacingBar({
           testID="seating.stopPlacing"
         />
       </View>
-    </View>
+    </SeatingMessageBar>
   );
 }
 

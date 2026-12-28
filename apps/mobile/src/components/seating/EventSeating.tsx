@@ -107,6 +107,7 @@ import { BodyTitle } from '../Title.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
 import { GlyphTile, SeatIcon, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { SeatingMessageBar } from './SeatingMessageBar.tsx';
 import { PrintButton, SeatingPrintSheet } from './SeatingPrintSheet.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
@@ -1192,9 +1193,9 @@ export function EventSeating({
             list={tabletList}
             bar={
               bar == null ? null : (
-                <View style={[styles.barBox, ...barTone]} testID="seating.bar">
+                <SeatingMessageBar look={[styles.barBox, ...barTone]} testID="seating.bar">
                   {barInside}
-                </View>
+                </SeatingMessageBar>
               )
             }
             summary={
@@ -1260,12 +1261,12 @@ export function EventSeating({
         </Screen>
         <OverTabs>
           {bar != null && (
-            <View
-              style={[
-                styles.bar,
-                ...barTone,
+            <SeatingMessageBar
+              place={[
+                styles.barPlace,
                 { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceSm },
               ]}
+              look={[styles.barBox, ...barTone]}
               onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
               testID="seating.bar"
             >
@@ -1282,7 +1283,7 @@ export function EventSeating({
                   {barRequests}
                 </>
               )}
-            </View>
+            </SeatingMessageBar>
           )}
           {!barInPage && (
             <SeatBar
@@ -1416,20 +1417,7 @@ const styles = StyleSheet.create({
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
   barSpace: { height: BAR_SPACE },
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
-  bar: {
-    position: 'absolute',
-    left: tokens.spaceXl,
-    right: tokens.spaceXl,
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXl,
-    paddingVertical: tokens.spaceSm,
-    borderRadius: tokens.spaceXl,
-    backgroundColor: tokens.colorCard,
-  },
+  barPlace: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl },
   barBox: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',

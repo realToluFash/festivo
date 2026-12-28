@@ -51,6 +51,7 @@ const seen = vi.hoisted(() => ({
   justBack: false,
   kind: 'phone',
   platform: 'ios',
+  reader: false,
   largeText: false,
   fontScale: 1,
   widths: {} as Record<string, number>,
@@ -260,6 +261,7 @@ vi.mock('../screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: () => undefined,
   moveKeys: seen.moveKeys,
   focusScreenReaderWithFallback: seen.focusScreenReader,
+  useScreenReaderOn: () => seen.reader,
 }));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
@@ -497,6 +499,7 @@ beforeEach(() => {
   seen.justBack = false;
   seen.view = 'plan';
   seen.platform = 'ios';
+  seen.reader = false;
   seen.largeText = false;
   seen.fontScale = 1;
   seen.widths = FITS;
@@ -983,7 +986,7 @@ describe('the caption and the message bar in the room’s column under the strip
     await open('tabletLandscape', plan);
     await place();
     expect(shown('seating.stripBar')).toBeNull();
-    expect(shown('seating.placing')?.parentElement?.style).toMatchObject({
+    expect(shown('seating.placing.group')?.parentElement?.style).toMatchObject({
       position: 'absolute',
       top: '76px',
     });
@@ -1037,6 +1040,42 @@ describe('the caption and the message bar in the room’s column under the strip
     expect(words?.textContent).not.toBe('');
     expect(words?.nextElementSibling).toBe(shown('seating.bar.cancel'));
   });
+
+  const pickGuest = async () => {
+    await call('seating.tab', 'onPick', 'seat');
+    await call('seating.party.g1', 'onPress');
+  };
+
+  it.each([
+    ['the placing bar', place, 'seating.placing', 'seating.stopPlacing'],
+    ['a message', pickGuest, 'seating.bar', 'seating.bar.cancel'],
+  ])('keeps the words and actions of %s in one group (sc-216975)', async (_, ask, bar, action) => {
+    await open('tabletLandscape', { ...plan, guests: [waitingGuest] });
+    await ask();
+    const group = shown(`${bar}.group`);
+
+    expect(drawn.get(`${bar}.group`)?.importantForAccessibility).toBe('yes');
+    expect(drawn.get(bar)?.importantForAccessibility).toBe('no');
+    expect(group?.contains(shown(`${bar}.words`))).toBe(true);
+    expect(group?.contains(shown(action))).toBe(true);
+    expect(group?.contains(shown('room'))).toBe(false);
+  });
+
+  it.each([
+    ['android', true, true],
+    ['android', false, false],
+    ['ios', true, false],
+  ])(
+    'on %s with a screen reader %s, stops touch at the message: %s (sc-216975)',
+    async (platform, reader, stops) => {
+      seen.platform = platform;
+      seen.reader = reader;
+      await open('tabletLandscape', plan);
+      await place();
+
+      expect(drawn.get('seating.placing')?.focusable).toBe(stops);
+    },
+  );
 });
 
 describe('the sharing card under the pinned strip on a tablet on its side (sc-209795)', () => {
