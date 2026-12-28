@@ -1258,6 +1258,10 @@
   .ro-fit:has(.ro-mark) {
     --roHandle: 108px;
   }
+
+  .ro-fit:has(.is-next-day.is-long) {
+    --roStarts: 118px;
+  }
 }
 
 /* Under 24rem a weekday stands above its time and the night's words under their mark, which leaves Item the room for its longest word. */
@@ -1280,8 +1284,16 @@
     --roHandle: 88px;
   }
 
+  .ro-fit:has(.ro-starts.is-long) {
+    --roStarts: 75px;
+  }
+
   .ro-fit:has(.ro-mark) .ro-table .ro-starts {
     width: 56px;
     padding-right: var(--spaceSm);
+  }
+
+  .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table .ro-starts {
+    width: 75px;
   }
 }

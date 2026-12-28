@@ -163,13 +163,19 @@ export function startsCell(
   t: TFunction,
 ): string {
   const wall = startOf(one);
-  if (!isNextDay(one)) return timeOf(wall, reader);
+  const time = timeOf(wall, reader).replaceAll(' ', '\u00a0');
+  if (!isNextDay(one)) return time;
   const weekday = new Intl.DateTimeFormat(reader.locale, {
     timeZone: 'UTC',
     weekday: 'short',
   }).format(new Date(`${wall.slice(0, 10)}T12:00:00Z`));
 
-  return t('schedule.weekdayAndTime', { weekday, time: timeOf(wall, reader) });
+  return t('schedule.weekdayAndTime', { weekday, time });
+}
+
+/** Portugal's short weekday is the whole word, "domingo", and Canada's French time is "00 h 30": each is wider than the room a start is given. */
+export function isLongStart(start: string): boolean {
+  return start.split(' ').some((part) => part.length > 5);
 }
 
 export function zoneNamed(timeZone: string, reader: Reader, at: string): string | null {
