@@ -170,6 +170,11 @@ export function LayerBody({
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
   const [place] = useState(keptPlace);
+  useLayoutEffect(() => {
+    if (!startsAtEnd) return;
+    toEnd.current = true;
+    scroll.current?.scrollToEnd({ animated: false });
+  }, [startsAtEnd]);
   const look = () => {
     const { content, room, more } = seen.current;
     const now = room > 0 && content - body.offset.current - room > blank;

@@ -330,7 +330,7 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own. */
+/** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
   titleRef,
@@ -363,7 +363,7 @@ export function SheetBar({
 
   return (
     <View style={{ paddingHorizontal: gutter }}>
-      <View style={styles.barRow}>
+      <View style={[styles.barRow, stacked && styles.barWraps]}>
         <View style={[styles.side, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
             <LinkButton
@@ -472,6 +472,7 @@ const styles = StyleSheet.create({
   help: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   section: { paddingLeft: 4 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
   barTitleCut: { paddingHorizontal: 6 },

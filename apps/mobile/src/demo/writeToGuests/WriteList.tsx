@@ -7,6 +7,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -28,10 +29,11 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useFoot } from './WriteFrame.tsx';
+import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Flow, type Message, heldNotices, writtenTo } from './writeFlow.ts';
+import { type Flow, type Message, doneMessages, heldNotices, writtenTo } from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
@@ -150,7 +152,7 @@ export function MessagesList({
   const waiting = heldNotices(flow);
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
-  const sent = flow.messages.filter((one) => one.state === 'sent');
+  const sent = doneMessages(flow);
   const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
@@ -687,6 +689,9 @@ export function OnMark({ word }: { word: string }) {
   );
 }
 
+/** The room a phone needs for the picture at its full size with the button clear of the tabs. */
+const ALL_IN_SIGHT = 690;
+
 export function StartCard({
   live,
   line,
@@ -705,11 +710,14 @@ export function StartCard({
   const { t } = useSpeech();
   const phone = useShellLayout() === 'phone';
   const stacked = useStacked();
+  const { height } = useWholeWindow();
+  const { top, bottom } = useSafeAreaInsets();
+  const low = phone && height - top - bottom < ALL_IN_SIGHT;
 
   return (
-    <Card style={styles.start} testID="demo.write.start">
-      <View style={styles.picture}>
-        <BubblesPicture size={phone ? 150 : 178} />
+    <Card style={[styles.start, low && styles.startLow]} testID="demo.write.start">
+      <View style={[styles.picture, low && styles.pictureLow]}>
+        <BubblesPicture size={low ? 86 : phone ? 150 : 178} />
       </View>
       <Words
         size={20}
@@ -877,7 +885,9 @@ const styles = StyleSheet.create({
   pillUnder: { alignSelf: 'flex-start', marginTop: 4 },
   startAt: { marginTop: 14 },
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
+  startLow: { paddingTop: 14 },
   picture: { marginBottom: 16 },
+  pictureLow: { marginBottom: 8 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },
