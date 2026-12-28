@@ -154,7 +154,13 @@ import {
 } from '../../kit/guestMessages.ts';
 import { arrivalFocusKey, forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { forgetQueued, skipQueued } from '../../kit/queuedAtZero.ts';
-import { keepRefused, letIn, wasRefused } from '../../kit/messagesRefused.ts';
+import {
+  keepRefused,
+  letIn,
+  tellRefused,
+  wasRefused,
+  watchRefused,
+} from '../../kit/messagesRefused.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -764,6 +770,8 @@ export function EventMessages({
   useEffect(() => forgetQueued, []);
 
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
+  /** Counted so each refusal brings the kept attempts back, for when access returns (sc-217042). */
+  const [refusals, setRefusals] = useState(0);
   const nextRow = useRef(0);
   const lookingUp = useRef(new Set<string>());
   const [thisPage] = useState(() => ({}));
@@ -801,7 +809,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [accountId, event.id, manages]);
+  }, [accountId, event.id, manages, refusals]);
   const [sendNow, setSendNow] = useState<{
     id: string;
     check: GuestMessageCheck | null;
@@ -901,6 +909,22 @@ export function EventMessages({
   );
 
   useEffect(() => failing.stop, [failing]);
+  useEffect(
+    () =>
+      watchRefused(accountId, event.id, () => {
+        failing.answered('list');
+        setDraft(null);
+        setWaitingNews([]);
+        setLater(null);
+        setPreviewing(null);
+        setPicks(false);
+        setInserting(false);
+        setOpen(null);
+        setList({ kind: 'forbidden' });
+        setRefusals((was) => was + 1);
+      }),
+    [accountId, event.id, failing],
+  );
   const keysUp = useKeysUp();
   const frame = useWindowFrame();
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
@@ -936,6 +960,10 @@ export function EventMessages({
       return undefined;
     }
     let current = true;
+    // A read started before a refusal cannot show that access came back.
+    const unwatch = watchRefused(accountId, event.id, () => {
+      current = false;
+    });
 
     gate(
       (signal) =>
@@ -995,6 +1023,7 @@ export function EventMessages({
 
     return () => {
       current = false;
+      unwatch();
     };
   }, [accountId, event.id, reads, ask, failing, toldSends]);
 
@@ -2043,11 +2072,7 @@ export function EventMessages({
           return;
         }
         if (found.state === 'forbidden') {
-          keepRefused(accountId, event.id);
-          setDraft(null);
-          setWaitingNews([]);
-          setOpen(null);
-          setList({ kind: 'forbidden' });
+          tellRefused(accountId, event.id);
           return;
         }
         if (key.current?.key === request.key) key.current = null;
