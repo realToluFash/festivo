@@ -335,6 +335,18 @@ describe('what each action does to a request', () => {
     expect(d.notice.chair).toBe('Not closed. Grace Udo closed this request at 20:23.');
   });
 
+  it('refuses I’ll do it on a request closed first, keeping that close and taking nothing (sc-215491)', () => {
+    const d = requestSeed('takeClosed');
+    const chair = d.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toEqual({ outcome: 'Done', by: 'Grace Udo', at: '20:23' });
+    expect(chair.owner).toBeNull();
+    expect(offered(chair, d)).toEqual([]);
+    expect(d.notice.chair).toBe('Not taken. Grace Udo closed this request at 20:23.');
+    expect(requestSeed('takeClosedUnnamed').notice.chair).toBe(
+      'Not taken. Someone closed this request at 20:23.',
+    );
+  });
+
   it('says Someone in both closed rows and the notice when the closer’s name was erased', () => {
     const rows = requestSeed('closedUnnamed').list.filter(
       (r) => r.table === 'Table 9' && r.closed != null,

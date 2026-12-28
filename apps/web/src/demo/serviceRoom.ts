@@ -373,6 +373,11 @@ export function refusalLine(r: Request, why: Refusal): string {
   }
 }
 
+/** I’ll do it on a request somebody closed before the press, by Done or by Decline (sc-215491). */
+export function notTakenLine(by: string | null): string {
+  return `Not taken. ${by ?? UNNAMED} closed this request at ${CLOSED_FIRST_AT}.`;
+}
+
 export type AlertKind = 'request' | 'behind' | 'allergy';
 
 export interface Alert {
@@ -678,6 +683,8 @@ export const ROOM_STATES = [
   'refusedDish',
   'closedFirst',
   'closedFirstUnnamed',
+  'takeClosed',
+  'takeClosedUnnamed',
   'closedUnnamed',
   'noManage',
   'alertBehind',
@@ -716,6 +723,8 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   refusedDish: 'Change a plate refused: dish_not_for_guest',
   closedFirst: 'Closed first by somebody else',
   closedFirstUnnamed: 'Closed first, the closer’s name erased: Someone closed this request',
+  takeClosed: 'I’ll do it on a request somebody else closed first',
+  takeClosedUnnamed: 'I’ll do it on a request closed first, the closer’s name erased',
   closedUnnamed: 'Closed at this table, the closers’ names erased: Done and Declined by Someone',
   noManage: 'Without service.manage: no buttons, no Alerts',
   alertBehind: 'Go to table from Section B is Behind',
@@ -829,6 +838,10 @@ export function roomSeed(name: RoomStateName): Room {
       return done({ ...t9, first: 'blind', pending: 'closedFirst' }, 'blind');
     case 'closedFirstUnnamed':
       return done({ ...t9, first: 'blind', pending: 'closedFirstUnnamed' }, 'blind');
+    case 'takeClosed':
+      return take({ ...t9, first: 'chair', pending: 'closedFirst' }, 'chair');
+    case 'takeClosedUnnamed':
+      return take({ ...t9, first: 'chair', pending: 'closedFirstUnnamed' }, 'chair');
     case 'closedUnnamed':
       return {
         ...t9,
@@ -912,6 +925,20 @@ function findRequest(r: Room, id: string): Request | undefined {
 export function take(r: Room, id: string): Room {
   if (r.strip === 'offline') return offline(r);
   const q = findRequest(r, id);
+  if (r.pending === 'closedFirst' || r.pending === 'closedFirstUnnamed') {
+    const by = r.pending === 'closedFirst' ? OTHER : null;
+    const line = notTakenLine(by);
+    return {
+      ...r,
+      pending: null,
+      tables: withRequest(r.tables, id, (x) => ({
+        ...x,
+        closed: { outcome: 'Done', by, at: CLOSED_FIRST_AT },
+      })),
+      notice: { ...r.notice, [id]: line },
+      say: line,
+    };
+  }
   return {
     ...r,
     tables: withRequest(r.tables, id, (x) => ({ ...x, owner: r.viewer })),
