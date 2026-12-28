@@ -43,6 +43,7 @@ export function ChannelsSheet({
 }) {
   const { t } = useWords();
   const { message, paid, warned, kept } = layer;
+  const stacked = useStacked();
   const { setup } = flow.live;
 
   return (
@@ -77,7 +78,8 @@ export function ChannelsSheet({
         )}
         <Card style={styles.card}>
           {paid.map((key, at) => (
-            <View key={key}>
+            // Drawn afresh as the switch goes under the words or back: kept, iOS leaves it off the card.
+            <View key={`${key}.${stacked}`}>
               {at > 0 && <Hairline />}
               <PaidRow paid={key} kept={kept[key]} flow={flow} act={act} />
             </View>
