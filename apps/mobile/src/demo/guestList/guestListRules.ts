@@ -44,6 +44,7 @@ export const CHOICES = [
   'noReply',
   'notComing',
   'notYetInvited',
+  'walkIn',
   'held',
 ] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -118,14 +119,17 @@ export interface MenuLine {
   ruled: boolean;
 }
 
-const RULED: readonly Choice[] = ['changed', 'invited', 'notYetInvited'];
+/** The app lists Changed since you looked and Walk-in only while there is somebody in them, or while chosen. */
+export function menuLines(counts: Counts, chosen: Choice = 'all'): MenuLine[] {
+  const listed = CHOICES.filter(
+    (choice) =>
+      (choice !== 'changed' && choice !== 'walkIn') || counts[choice] > 0 || choice === chosen,
+  );
 
-/** The app lists Changed since you looked only while something has changed. */
-export function menuLines(counts: Counts): MenuLine[] {
-  return CHOICES.filter((choice) => choice !== 'changed' || counts.changed > 0).map((choice) => ({
+  return listed.map((choice, at) => ({
     choice,
     count: counts[choice],
-    ruled: RULED.includes(choice),
+    ruled: choice === 'changed' || choice === 'invited' || listed[at + 1] === 'held',
   }));
 }
 
@@ -175,6 +179,23 @@ export function viewOf(sorted: readonly Guest[], choice: Choice, typed: string):
     rows,
     shown: rows.length,
     narrowed: choice !== 'all' || typed.trim() !== '',
+  };
+}
+
+export interface Clears {
+  /** Clear filter beside the count. */
+  filter: boolean;
+  /** What the card clears where nobody matches. */
+  card: 'search' | 'filter';
+}
+
+/** Each clears what it names and nothing else. With a filter alone and nobody in it, only the card clears it. */
+export function clearsOf(view: View): Clears {
+  const searched = view.typed.trim() !== '';
+
+  return {
+    filter: view.choice !== 'all' && (searched || view.shown > 0),
+    card: searched ? 'search' : 'filter',
   };
 }
 
@@ -294,11 +315,14 @@ export const STATE_KEYS = [
   'found',
   'companion',
   'filter',
+  'filterChosen',
   'held',
   'noReply',
   'noReplyPlain',
   'noReplySearch',
   'noMatch',
+  'noMatchBoth',
+  'noMatchFilter',
   'empty',
   'draft',
   'day',
@@ -312,6 +336,9 @@ export const STATE_KEYS = [
   'large',
   'largeLater',
   'guest',
+  'guestFiltered',
+  'guestSearched',
+  'guestNobody',
   'fromCompanion',
   'allInvited',
   'sameName',
@@ -382,11 +409,14 @@ export const STARTS: Record<StateKey, Start> = {
   found: { ...START, typed: 'nwosu' },
   companion: { ...START, typed: 'adanna' },
   filter: { ...START, menuOpen: true },
+  filterChosen: { ...START, choice: 'noReply', menuOpen: true },
   held: { ...START, choice: 'held' },
   noReply: { ...START, choice: 'noReply' },
   noReplyPlain: { ...START, choice: 'noReply', member: 'noMessages' },
   noReplySearch: { ...START, choice: 'noReply', typed: 'nwosu' },
   noMatch: { ...START, typed: 'okonkwo-smith' },
+  noMatchBoth: { ...START, choice: 'noReply', typed: 'okonkwo-smith' },
+  noMatchFilter: { ...START, choice: 'walkIn' },
   empty: { ...START, empty: true },
   draft: { ...START, stage: 'draft' },
   day: { ...START, stage: 'day' },
@@ -405,6 +435,9 @@ export const STARTS: Record<StateKey, Start> = {
     guest: 'Inês Duarte',
     opened: ['Inês Duarte', 'Jamal Idris'],
   },
+  guestFiltered: { ...START, guest: 'Inês Duarte', choice: 'noReply' },
+  guestSearched: { ...START, guest: 'Inês Duarte', typed: 'nwosu' },
+  guestNobody: { ...START, guest: 'Inês Duarte', typed: 'okonkwo-smith' },
   fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },

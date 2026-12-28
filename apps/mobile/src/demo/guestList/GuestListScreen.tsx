@@ -227,7 +227,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
   const totals = useMemo(() => totalsOf(guests), [guests]);
   const counts = useMemo(() => countsOf(guests), [guests]);
-  const lines = useMemo(() => menuLines(counts), [counts]);
+  const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
@@ -318,10 +318,6 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
       narrow();
     },
     onChoice: choose,
-    onClear: () => {
-      setTyped('');
-      choose('all');
-    },
     onFold: (row: Found, opened: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, opened)),
     onOpen: (guest: Guest, companion: Companion | null) => {

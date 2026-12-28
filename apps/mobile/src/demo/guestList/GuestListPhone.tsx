@@ -35,8 +35,8 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
   Avatar,
+  ClearFilter,
   CompanionLines,
-  CountLine,
   DraftCard,
   EmptyCard,
   FilledButton,
@@ -53,6 +53,7 @@ import {
   RoundControl,
   RowPress,
   SearchField,
+  ShownCount,
   StatusWord,
   Summary,
   hasFilledFold,
@@ -72,6 +73,7 @@ import {
   type Stage,
   type Totals,
   type View as Shown,
+  clearsOf,
   companionStandings,
   foldOpen,
   rowSaysReply,
@@ -122,7 +124,6 @@ export interface ListProps {
   onChangedAgain: (() => void) | null;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
-  onClear: () => void;
   onFold: (row: Found, open: boolean) => void;
   onOpen: (guest: Guest, companion: Companion | null) => void;
   onReminder: (opener: RefObject<ViewInstance | null>) => void;
@@ -865,6 +866,8 @@ export function PhoneList({
       </ScrollView>
     );
 
+  const clears = clearsOf(view);
+  const count = view.narrowed && <ShownCount shown={view.shown} guests={totals.guests} />;
   const top = (
     <View
       style={styles.head}
@@ -908,15 +911,9 @@ export function PhoneList({
           onChoice={props.onChoice}
           testID="demo.guestList.filter"
         />
-        {view.narrowed && (
-          <CountLine
-            shown={view.shown}
-            guests={totals.guests}
-            wraps={large}
-            onClear={props.onClear}
-          />
-        )}
+        {clears.filter ? <ClearFilter onPress={() => props.onChoice('all')} /> : count}
       </View>
+      {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {stage === 'draft' && (
         <View style={styles.draft}>
@@ -1013,7 +1010,11 @@ export function PhoneList({
           )}
           refreshControl={<RefreshControl {...props.pull} />}
           ListHeaderComponent={beside ? undefined : top}
-          ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+          ListEmptyComponent={
+            view.narrowed ? (
+              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            ) : undefined
+          }
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
@@ -1078,12 +1079,14 @@ const styles = StyleSheet.create({
   filterRow: {
     minHeight: 44,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: tokens.spaceSm,
+    columnGap: 10,
     marginTop: tokens.spaceSm,
   },
-  filterWraps: { flexWrap: 'wrap', justifyContent: 'flex-start' },
+  filterWraps: { justifyContent: 'flex-start', columnGap: 12, rowGap: 6 },
+  countUnder: { paddingBottom: tokens.spaceXxs },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },

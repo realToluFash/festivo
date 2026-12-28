@@ -406,7 +406,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           )}
           <View style={styles.grow} />
           {view.narrowed && (
-            <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
+            <CountLine view={view} guests={totals.guests} onChoice={props.onChoice} />
           )}
         </View>
       )}
@@ -450,7 +450,11 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
-        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+        ListEmptyComponent={
+          view.narrowed ? (
+            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+          ) : undefined
+        }
         contentContainerStyle={styles.content}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}

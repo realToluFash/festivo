@@ -449,21 +449,13 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           {filter(filterUnder ? 'start' : 'end', false)}
         </View>
       </View>
-      {(props.reminder != null || stage === 'day' || view.narrowed) && (
+      {(stage === 'day' || view.narrowed) && (
         <View
           style={styles.second}
           onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
             setCountFoot(layout.y + layout.height)
           }
         >
-          {props.reminder != null && (
-            <ReminderButton
-              count={props.reminder}
-              full={false}
-              onPress={() => props.onReminder(reminder)}
-              opener={reminder}
-            />
-          )}
           {stage === 'day' && (
             <FilledButton
               label={WORDS.checkIn}
@@ -474,8 +466,18 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
             />
           )}
           {view.narrowed && (
-            <CountLine shown={view.shown} guests={totals.guests} wraps onClear={props.onClear} />
+            <CountLine view={view} guests={totals.guests} wraps onChoice={props.onChoice} />
           )}
+        </View>
+      )}
+      {props.reminder != null && (
+        <View style={styles.reminder}>
+          <ReminderButton
+            count={props.reminder}
+            full={false}
+            onPress={() => props.onReminder(reminder)}
+            opener={reminder}
+          />
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
@@ -519,7 +521,11 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
-        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+        ListEmptyComponent={
+          view.narrowed ? (
+            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+          ) : undefined
+        }
         contentContainerStyle={styles.content}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
@@ -612,6 +618,7 @@ const styles = StyleSheet.create({
     rowGap: tokens.spaceXs,
     marginTop: PIN_FOOT,
   },
+  reminder: { marginTop: tokens.spaceLg, maxWidth: '100%' },
   rowsBelow: { height: tokens.spaceXl },
   slice: {
     borderLeftWidth: 1,
