@@ -24,6 +24,7 @@ use App\Enum\ConsultationHow;
 use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Enum\VendorCategory;
+use App\Tests\Double\Messaging\PostmarkApiMailer;
 use App\Tests\Double\Messaging\RefusingMailer;
 use DateTimeImmutable;
 use Doctrine\DBAL\Schema\Schema;
@@ -40,6 +41,8 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 final class MemberFailureReasonTest extends MessagingTestCase
@@ -140,6 +143,49 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
         self::assertSame([['failed', 5, $kept]], $this->leadersEmail($type));
         self::assertSame(0, self::rowCount("SELECT COUNT(*) FROM notification_deliveries WHERE last_error LIKE '%@%'"));
+    }
+
+    #[Test]
+    public function anInactiveRecipientOnPostmarksApiIsRetriedAndEndsFailed(): void
+    {
+        $this->queue(PaymentReminder::NAME);
+        $this->onPostmarksApi(Vec\fill(5, PostmarkApiMailer::inactive()));
+
+        for ($attempt = 1; $attempt <= 5; ++$attempt) {
+            self::makeDue();
+            self::runUntilIdle();
+            self::assertSame([[5 === $attempt ? 'failed' : 'pending', $attempt, 'provider 406']], $this->leadersEmail(PaymentReminder::NAME));
+        }
+
+        self::makeDue();
+        self::runUntilIdle();
+        self::assertSame(5, self::sender()->calls);
+    }
+
+    /** @return iterable<string, array{MockResponse, string}> */
+    public static function passingRefusals(): iterable
+    {
+        yield 'an inactive recipient' => [PostmarkApiMailer::inactive(), 'provider 406'];
+        yield 'a timeout' => [PostmarkApiMailer::timedOut(), 'delivery failed'];
+    }
+
+    #[Test]
+    #[DataProvider('passingRefusals')]
+    public function aRetryPostmarksApiAcceptsIsSentAndNeverTriedAgain(MockResponse $refusal, string $kept): void
+    {
+        $this->queue(PaymentReminder::NAME);
+        $this->onPostmarksApi([$refusal, PostmarkApiMailer::accepted()]);
+
+        self::runUntilIdle();
+        self::assertSame([['pending', 1, $kept]], $this->leadersEmail(PaymentReminder::NAME));
+
+        self::makeDue();
+        self::runUntilIdle();
+        self::makeDue();
+        self::runUntilIdle();
+
+        self::assertSame('sent', $this->leadersEmail(PaymentReminder::NAME)[0][0]);
+        self::assertSame(2, self::sender()->calls);
     }
 
     #[Test]
@@ -245,6 +291,14 @@ final class MemberFailureReasonTest extends MessagingTestCase
             '48 3 * * * php /app/bin/console app:erase-member-failure-reasons --no-interaction',
             Str\split(File\read(__DIR__ . '/../../../config/crontab'), "\n"),
         );
+    }
+
+    /** @param list<MockResponse> $answers the leader's email alone is sent, so each is one attempt at it */
+    private function onPostmarksApi(array $answers): void
+    {
+        self::worker()->step();
+        self::connection()->executeStatement('DELETE FROM notification_deliveries WHERE recipient_id <> :leader', ['leader' => $this->leader->getId()->toRfc4122()]);
+        self::sender()->through = new EmailSender(new PostmarkApiMailer(self::serviceById('event_dispatcher', EventDispatcherInterface::class), $answers), 'notices@soirely.test', self::service(MemberEmailHtml::class));
     }
 
     private function queue(string $type): void

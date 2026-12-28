@@ -301,6 +301,11 @@ un-stops every address on the list and nothing holds the addresses to hash again
 `APP_SECRET` leaves the list as it was. Locally, POST
 Postmark's JSON with the stack's credentials to stand in for the provider.
 
+A refusal at the send itself needs no report. Symfony's Postmark API transport only dispatches
+an event for an inactive recipient (error 406) and returns as if it had sent, so
+`PostmarkRefusalListener` throws it, as the SMTP transport does (sc-217356): a guest's message
+is Not sent with `provider_blocked` at once, and any other email retries.
+
 ## How long an account email is kept
 
 The stored copy of an account or security email is its scheduled row, which holds the words and,

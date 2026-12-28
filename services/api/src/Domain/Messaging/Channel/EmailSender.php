@@ -25,6 +25,8 @@ use Symfony\Component\Uid\Uuid;
 /** SMTP takes no idempotency key, so the delivery id is the Message-ID: a second send of one delivery is the same message to the receiving end. */
 final readonly class EmailSender implements ChannelSenderInterface
 {
+    private const int POSTMARK_INACTIVE_RECIPIENT = 406;
+
     public function __construct(
         private MailerInterface $mailer,
         private string $mailFrom,
@@ -76,7 +78,7 @@ final readonly class EmailSender implements ChannelSenderInterface
             $this->mailer->send($email);
         } catch (TransportExceptionInterface $refused) {
             // Postmark's error 406, an inactive recipient: "… marked as inactive. Found inactive addresses: …". The worker takes it as Not sent only for a guest's message.
-            if (Str\contains_ci($refused->getMessage(), 'marked as inactive')) {
+            if (self::POSTMARK_INACTIVE_RECIPIENT === $refused->getCode() || Str\contains_ci($refused->getMessage(), 'marked as inactive')) {
                 throw Unreachable::providerBlocked($refused);
             }
 
