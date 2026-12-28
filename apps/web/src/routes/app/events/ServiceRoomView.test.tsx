@@ -954,6 +954,13 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
   const opener = () => document.querySelector<HTMLElement>('#sr-t-Table-2')!;
   const NOT_CLOSED = /^Not closed\. Kemi Bello closed this request at \S/u;
   const NOT_TAKEN = /^Not taken\. Kemi Bello took this request at \S/u;
+  const TAKE_CLOSED = /^Not taken\. Kemi Bello closed this request at \S/u;
+  const takenThenClosed = () => {
+    const read = closedBy(kemi);
+    const requests = read.requests?.map((one) => ({ ...one, takenBy: kemi, takenAt: AT }));
+
+    return { ...read, requests } as typeof read;
+  };
 
   function openIn(view: 'Plan' | 'List'): () => void {
     const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
@@ -971,8 +978,8 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
     });
   }
 
-  async function refused(action: string): Promise<void> {
-    floor.takeRequest.mockResolvedValue('notTaken');
+  async function refused(action: string, take = 'notTaken'): Promise<void> {
+    floor.takeRequest.mockResolvedValue(take);
     floor.finishRequest.mockResolvedValue('notClosed');
     floor.declineRequest.mockResolvedValue('notClosed');
     await press(action);
@@ -986,13 +993,23 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
     ['Done', 'List', () => closedBy(null), /^Not closed\. Someone closed this request at \S/u],
     ['Decline', 'List', () => closedBy(kemi, 'No high chair left.'), NOT_CLOSED],
     ['I’ll do it', 'Plan', takenByKemi, NOT_TAKEN],
+    ['I’ll do it', 'Plan', () => closedBy(kemi), TAKE_CLOSED, 'takeClosed'],
+    ['I’ll do it', 'List', () => closedBy(kemi, 'No high chair left.'), TAKE_CLOSED, 'takeClosed'],
+    ['I’ll do it', 'List', takenThenClosed, TAKE_CLOSED, 'takeClosed'],
+    [
+      'I’ll do it',
+      'Plan',
+      () => closedBy(null),
+      /^Not taken\. Someone closed this request at \S/u,
+      'takeClosed',
+    ],
   ] as const;
 
   it.each(REFUSALS)(
     'focuses the notice of a refused %s in %s once, when the late re-read brings it',
-    async (action, view, after, notice) => {
+    async (action, view, after, notice, take?) => {
       const reread = openIn(view);
-      await refused(action);
+      await refused(action, take);
       reread();
       expect(screen.queryByText(notice)).toBeNull();
 
@@ -1011,9 +1028,9 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
 
   it.each(REFUSALS)(
     'leaves focus where the person moved it after a refused %s in %s',
-    async (action, view, after, notice) => {
+    async (action, view, after, notice, take?) => {
       const reread = openIn(view);
-      await refused(action);
+      await refused(action, take);
       const close = within(panel()).getByRole('button', { name: 'Close' });
       close.focus();
 
@@ -1030,9 +1047,9 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
 
   it.each(REFUSALS)(
     'keeps the panel closed and focus on its table after a refused %s in %s',
-    async (action, view, after) => {
+    async (action, view, after, _notice, take?) => {
       const reread = openIn(view);
-      await refused(action);
+      await refused(action, take);
       await press('Close');
       expect(document.activeElement).toBe(opener());
 
@@ -1066,6 +1083,29 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
       expect(document.activeElement).toBe(screen.getByText(notice).closest('.sr-notice'));
     },
   );
+
+  it('shows a take refused by a close under Closed at this table, with no button left', async () => {
+    const reread = openIn('Plan');
+    await refused('I’ll do it', 'takeClosed');
+    floor.read = closedBy(kemi);
+    reread();
+
+    const part = screen.getByRole('region', { name: 'Closed at this table' });
+    expect(within(part).getByText(TAKE_CLOSED)).toBeTruthy();
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
+  it('brings no notice back when a request somebody took first is closed later', async () => {
+    const reread = openIn('Plan');
+    await refused('I’ll do it');
+    floor.read = takenByKemi();
+    reread();
+    expect(screen.getByText(NOT_TAKEN)).toBeTruthy();
+
+    floor.read = takenThenClosed();
+    reread();
+    expect(document.querySelector('.sr-notice')).toBeNull();
+  });
 
   it.each(['Done', 'I’ll do it'])('focuses the notice of a failed %s at once', async (action) => {
     floor.finishRequest.mockResolvedValue('failed');

@@ -99,7 +99,14 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   runOut: 'slash',
 };
 
-type CardLine = 'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+type CardLine =
+  'offline' | 'notTaken' | 'takeClosed' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+
+function closedFirstKey(line: CardLine | undefined) {
+  if (line === 'notClosed') return 'service.floor.requests.notClosed';
+
+  return line === 'takeClosed' ? 'service.floor.requests.notTakenClosed' : null;
+}
 
 interface LateNotice {
   id: string;
@@ -463,7 +470,8 @@ function Room({
 
       return next;
     });
-    if (line === 'notTaken' || line === 'notClosed') lateNotice.current = { id, pressed };
+    if (line === 'notTaken' || line === 'takeClosed' || line === 'notClosed')
+      lateNotice.current = { id, pressed };
     else if (line != null && line !== 'offline') focusTo.current = `#sr-notice-${id}`;
   }
 
@@ -1264,42 +1272,46 @@ function Panel({
             {t('service.floor.requests.closedTitle')}
           </h3>
           <ul className="sr-requests">
-            {closed.map((request) => (
-              <li key={request.id} className="sr-request" data-closed>
-                {lines[request.id] === 'notClosed' && request.closed != null && (
-                  <p
-                    className="sr-notice"
-                    id={`sr-notice-${request.id}`}
-                    tabIndex={-1}
-                    role="status"
-                  >
-                    <Glyph name="warn" size={16} />
-                    <span>
-                      {t('service.floor.requests.notClosed', {
+            {closed.map((request) => {
+              const closedFirst = closedFirstKey(lines[request.id]);
+
+              return (
+                <li key={request.id} className="sr-request" data-closed>
+                  {closedFirst != null && request.closed != null && (
+                    <p
+                      className="sr-notice"
+                      id={`sr-notice-${request.id}`}
+                      tabIndex={-1}
+                      role="status"
+                    >
+                      <Glyph name="warn" size={16} />
+                      <span>
+                        {t(closedFirst, {
+                          name: request.closed.by?.name ?? t('service.unnamed'),
+                          time: formatTimeOfDay(request.closed.at, dateLocale()),
+                        })}
+                      </span>
+                    </p>
+                  )}
+                  <strong>{kindLine(t, request)}</strong>
+                  <span>{request.words}</span>
+                  {request.closed != null && (
+                    <span className="rk-meta">
+                      {t('service.floor.requests.closedLine', {
+                        outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
                         name: request.closed.by?.name ?? t('service.unnamed'),
                         time: formatTimeOfDay(request.closed.at, dateLocale()),
                       })}
                     </span>
-                  </p>
-                )}
-                <strong>{kindLine(t, request)}</strong>
-                <span>{request.words}</span>
-                {request.closed != null && (
-                  <span className="rk-meta">
-                    {t('service.floor.requests.closedLine', {
-                      outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
-                      name: request.closed.by?.name ?? t('service.unnamed'),
-                      time: formatTimeOfDay(request.closed.at, dateLocale()),
-                    })}
-                  </span>
-                )}
-                {request.closed?.reason != null && (
-                  <span className="rk-meta">
-                    {t('service.room.why', { reason: request.closed.reason })}
-                  </span>
-                )}
-              </li>
-            ))}
+                  )}
+                  {request.closed?.reason != null && (
+                    <span className="rk-meta">
+                      {t('service.room.why', { reason: request.closed.reason })}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
