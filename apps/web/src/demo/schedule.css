@@ -971,7 +971,7 @@
   }
 }
 
-/* Under 24rem the night's words stand under their mark, which leaves Item the room. */
+/* Under 24rem the night's words stand under their mark, and Starts narrows to a time, which leaves Item the room for its longest word. */
 @media (width <= 24rem) {
   .ro-mark {
     flex-direction: column;
@@ -980,5 +980,11 @@
 
   .ro-fit:has(.ro-mark) {
     --roHandle: 88px;
+    --roWordCap: calc(100cqw - 56px - var(--roHandle) - var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) .ro-table .ro-starts {
+    width: 56px;
+    padding-right: var(--spaceSm);
   }
 }
