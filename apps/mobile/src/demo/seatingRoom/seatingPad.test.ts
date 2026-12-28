@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Pad, type Step, canChange, offering, padActed, padOf } from './seatingPad.ts';
+import {
+  type Pad,
+  type Step,
+  canChange,
+  offering,
+  padActed,
+  padOf,
+  ringedChairs,
+} from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
 import { nothingSaid } from './seatingPadSaid.ts';
 import { padPlayed, padStartOf } from './seatingPadStates.ts';
@@ -78,6 +86,56 @@ describe('what a tap does', () => {
     for (const pad of [room(), picked])
       for (const chair of [at(5, 8), at(10, 10)])
         expect(padPlayed(pad, { pad: 'tapChair', chair }).open).toEqual({ kind: 'chair', chair });
+  });
+});
+
+describe('the ring on the intended chair', () => {
+  const FLOOR: Step = { pad: 'tapFloor' };
+  const chairTap = (n: number, seat: number): Step => ({ pad: 'tapChair', chair: at(n, seat) });
+  const picked = () => padStartOf('chair-picked', 'en').pad;
+  const failed = () => padStartOf('seat-failed', 'en').pad;
+
+  it('stays on the chair chosen first while another is looked at, however its card closes', () => {
+    const looking = padPlayed(picked(), chairTap(3, 4));
+    expect(ringedChairs(looking)).toEqual([at(3, 9), at(3, 4)]);
+    const closes: Step[] = [
+      FLOOR,
+      chairTap(3, 4),
+      { pad: 'shut' },
+      { pad: 'toggle', what: 'key' },
+      { pad: 'mode', mode: 'seat' },
+    ];
+    for (const close of closes) expect(ringedChairs(padPlayed(looking, close))).toEqual([at(3, 9)]);
+    expect(seatOf(padPlayed(looking, FLOOR, pick(AMAKA)), AMAKA)).toEqual(at(3, 9));
+  });
+
+  it('stays on the chair that was not saved, for Try again', () => {
+    const looking = padPlayed(failed(), chairTap(5, 8));
+    expect(looking.open).toEqual({ kind: 'chair', chair: at(5, 8) });
+    for (const close of [FLOOR, chairTap(5, 8), { pad: 'shut' } as const]) {
+      const closed = padPlayed(looking, close);
+      expect(ringedChairs(closed)).toEqual([at(3, 9)]);
+      expect(seatOf(padPlayed(closed, { act: 'retry' }), AMAKA)).toEqual(at(3, 9));
+    }
+  });
+
+  it('stays while a table is looked at', () => {
+    const looking = padPlayed(picked(), tap(table(4)));
+    expect(looking.chosen).toBe(table(4));
+    for (const pad of [looking, padPlayed(looking, FLOOR), padPlayed(looking, tap(table(4)))])
+      expect(ringedChairs(pad)).toEqual([at(3, 9)]);
+  });
+
+  it('goes with Cancel, and when the guest is sent to a table instead', () => {
+    expect(ringedChairs(padPlayed(picked(), { act: 'cancel' }))).toEqual([]);
+    expect(ringedChairs(padPlayed(failed(), { act: 'cancel' }))).toEqual([]);
+    expect(ringedChairs(padActed(failed(), tap(table(5))))).toEqual([]);
+  });
+
+  it('leaves no ring on a chair that was only looked at', () => {
+    const looking = padPlayed(room(), TRAY, pick(AMAKA), chairTap(5, 8));
+    expect(ringedChairs(looking)).toEqual([at(5, 8)]);
+    expect(ringedChairs(padPlayed(looking, FLOOR))).toEqual([]);
   });
 });
 

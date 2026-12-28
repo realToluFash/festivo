@@ -41,7 +41,7 @@ import {
   hidden,
   inkOf,
 } from './SeatingPadDrawing.tsx';
-import { type Pad, type Step, canChange, litPlaces, offering } from './seatingPad.ts';
+import { type Pad, type Step, canChange, litPlaces, offering, ringedChairs } from './seatingPad.ts';
 import { UNDER_BAR } from './seatingPadBeside.ts';
 import { frameCorners, handleOf, pictureBox, turnAt, turnsRound } from './seatingPadFrame.ts';
 import { chairSaid, placeSaid } from './seatingPadSaid.ts';
@@ -110,7 +110,8 @@ export function SeatingPadRoom({
   const { t, language } = useSpeech();
   const scale = useTextScale();
   const { floor, mode, chosen, snap, placing, saving } = pad;
-  const { system, picked, marks } = floor;
+  const { system, picked } = floor;
+  const ringed = useMemo(() => ringedChairs(pad), [pad]);
   const { widthCm, lengthCm } = plan;
   const arranging = mode === 'arrange' && placing == null && canChange(pad);
   const grid = snap ? FLOOR_STEPS[system].grid : null;
@@ -232,11 +233,11 @@ export function SeatingPadRoom({
   const asked = floor.swap == null ? null : (guestOf(plan, floor.swap.first)?.seat ?? null);
   const rings = useMemo(
     () => [
-      ...marks.map(({ id, seat }) => ({ id, seat })),
+      ...ringed.map(({ id, seat }) => ({ id, seat })),
       ...(over?.kind === 'chair' ? [{ id: over.placeId, seat: over.seat }] : []),
       ...(asked == null ? [] : [asked]),
     ],
-    [marks, over, asked],
+    [ringed, over, asked],
   );
   const words = (at: [number, number]): string => {
     if (resized?.kind !== 'table')

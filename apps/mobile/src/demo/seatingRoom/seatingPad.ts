@@ -175,6 +175,26 @@ const SENDS = new Set<Act['act']>([
   'retry',
 ]);
 
+/** The chair the bar names: where the guest on their way, not saved or short of seats was to go, or the one chosen first. */
+function intendedChair({ plan, sending, failed, short, chair }: Floor): SeatingChair | null {
+  const sent = [sending?.save, failed?.save].find((save) => save?.kind === 'seat');
+  const placement = sent?.placement ?? short?.placement;
+  if (placement == null) return chair;
+  const item = plan == null ? null : placeAt(plan, placement.placeId);
+
+  return item == null || placement.chair == null
+    ? null
+    : { kind: item.kind, id: placement.placeId, seat: placement.chair };
+}
+
+/** The intended chair keeps its ring whatever else is looked at. */
+export function ringedChairs({ floor }: Pad): readonly SeatingChair[] {
+  const chair = intendedChair(floor);
+  if (chair == null) return floor.marks;
+
+  return [chair, ...floor.marks.filter(({ id, seat }) => id !== chair.id || seat !== chair.seat)];
+}
+
 export function near(...ids: readonly string[]): Sight {
   return { kind: 'places', ids };
 }
@@ -226,8 +246,12 @@ function onFloor(pad: Pad, act: Act): Pad {
       return { ...next, open: null, chosen: null, chairFirst: pad.floor.chair != null };
     case 'cancel':
       return { ...next, chairFirst: false };
-    case 'unseat':
+    case 'seatHere':
+    case 'seatAt':
+      return { ...next, floor: { ...next.floor, marks: [] } };
     case 'askSwap':
+      return { ...next, open: null, floor: { ...next.floor, marks: [] } };
+    case 'unseat':
       return { ...next, open: null };
     default:
       return next;
@@ -238,13 +262,8 @@ function onFloor(pad: Pad, act: Act): Pad {
 function chairFirst(pad: Pad, { id, seat }: SeatingChair): Pad {
   if (!canChange(pad)) return pad;
   const sheet = { kind: 'seats', placeId: id, shown: null, chosen: null } as const;
-  const next = onFloor({ ...pad, floor: { ...pad.floor, sheet } }, { act: 'seatAGuest', seat });
 
-  return { ...next, floor: { ...next.floor, marks: [{ kind: chairKind(pad, id), id, seat }] } };
-}
-
-function chairKind({ floor: { plan } }: Pad, id: string): SeatingChair['kind'] {
-  return (plan == null ? null : placeAt(plan, id))?.kind ?? 'table';
+  return onFloor({ ...pad, floor: { ...pad.floor, sheet } }, { act: 'seatAGuest', seat });
 }
 
 function marksChair(pad: Pad, { id, seat }: SeatingChair): Pad {
@@ -429,7 +448,7 @@ function onPad(pad: Pad, act: PadAct): Pad {
         ...pad,
         open: null,
         chosen: null,
-        floor: floor.picked == null && floor.chair == null ? { ...floor, marks: [] } : floor,
+        floor: { ...floor, marks: [] },
       };
     case 'page':
       return pad.chosen == null
@@ -529,7 +548,7 @@ function onPad(pad: Pad, act: PadAct): Pad {
   }
 }
 
-const LETS_THE_CHAIR_GO = new Set(['tray', 'view', 'mode', 'toggle']);
+const LETS_THE_CHAIR_GO = new Set(['tray', 'view', 'mode', 'toggle', 'shut']);
 
 export function padActed(pad: Pad, step: Step): Pad {
   if (busy(pad) && callsBack(step)) return pad;
