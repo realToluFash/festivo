@@ -72,6 +72,7 @@ export const BOARD_OF = {
   'text-alone-texts-off': '63',
   'whatsapp-tried-first': '64',
   'retry-on-its-way': '65',
+  'retry-not-saved': null,
   'paid-saves-slowly': null,
   'not-saved-again': null,
   'channels-not-allowed': null,
@@ -223,6 +224,12 @@ const ALL_LOST: Partial<Start> = {
 const TWO_LOST: Partial<Start> = {
   troubles: { remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
 };
+const RETRYING: Partial<Start> = {
+  ...ALL_LOST,
+  ...channels('reminders'),
+  saving: { remindersSms: false },
+  saveMs: 6000,
+};
 /** One guest whom only a text can reach. */
 const TEXT_ALONE: With = { changes: { 'abena-owusu': { email: null } } };
 const SMS_OFF: With = { switches: { remindersSms: false } };
@@ -358,11 +365,8 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
         sheet: { ...channels('reminders').sheet, kept: { remindersWhatsApp: 'notSaved' } },
       },
     ),
-  'retry-on-its-way': () =>
-    at(
-      {},
-      { ...ALL_LOST, ...channels('reminders'), saving: { remindersSms: false }, saveMs: 6000 },
-    ),
+  'retry-on-its-way': () => at({}, RETRYING),
+  'retry-not-saved': () => at({}, { ...RETRYING, loses: ['remindersSms'] }),
   'two-still-not-saved': () => at(SMS_OFF, TWO_LOST),
   'paid-saves-slowly': () => at({}, { loses: PAID, saveMs: 6000 }),
   'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),

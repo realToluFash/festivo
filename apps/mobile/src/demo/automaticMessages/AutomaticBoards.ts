@@ -89,6 +89,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A retry on its way',
     'For six seconds; the lines stay until it saves, and pressing does nothing',
   ],
+  'retry-not-saved': [
+    'A retry that fails again',
+    'After six seconds Saving… goes and both lines stay (not drawn)',
+  ],
   'two-still-not-saved': ['Two of the three still to try', 'Channels closed'],
   'paid-saves-slowly': [
     'Paid changes that save slowly',

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
@@ -25,6 +25,7 @@ import {
 } from './automaticPaid.ts';
 import { HEED, INK2, SmallHead, StateWord, SwitchPicture } from './AutomaticParts.tsx';
 import type { Paid } from './automaticRules.ts';
+import { SavingLine } from './AutomaticSaving.tsx';
 import { AutomaticSheet } from './AutomaticSheet.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { CreditsNotice } from './AutomaticTimeline.tsx';
@@ -113,15 +114,23 @@ function PaidRow({
   const figure = estimateWords(t, estimate);
   const manages = setup.may.manage;
   const off = manages && !canPress(setup, paid);
-  const word = (
+  const retrying = saving && trouble != null;
+  const says = `demo.automatic.channels.${paid}.saving`;
+  const atEnd = (what: ReactNode) => (
+    <SavingLine saving={retrying && !stacked} testID={says}>
+      {what}
+    </SavingLine>
+  );
+  const name = (
     <Words size={17} ink={off ? INK2 : tokens.colorInk}>
       {nameOf(t, paid)}
     </Words>
   );
   const said = [switchSaid(t, paid, trouble), figure].filter((part) => part != null).join(', ');
-  const under = (
-    <>
-      <EstimateLine estimate={estimate} words={figure} />
+  const words = (
+    <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
+      {figure == null ? atEnd(name) : name}
+      {figure != null && atEnd(<EstimateLine estimate={estimate} words={figure} />)}
       {line != null && (
         <View
           style={[styles.trouble, trouble == null && styles.room]}
@@ -135,7 +144,7 @@ function PaidRow({
           </Words>
         </View>
       )}
-    </>
+    </View>
   );
   if (!manages)
     return (
@@ -145,10 +154,7 @@ function PaidRow({
         accessibilityLabel={`${said}, ${t(`eventMessages.automatic.${on ? 'on' : 'off'}`)}`}
         testID={`demo.automatic.channels.${paid}`}
       >
-        <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-          {word}
-          {under}
-        </View>
+        {words}
         <StateWord state={on ? 'on' : 'off'} />
       </View>
     );
@@ -170,19 +176,21 @@ function PaidRow({
       accessibilityState={{ checked: on, disabled: off, busy: saving }}
       testID={`demo.automatic.channels.${paid}`}
     >
-      <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-        {word}
-        {under}
-      </View>
-      <SwitchPicture on={on} off={off} />
+      {words}
+      {stacked ? (
+        <SavingLine saving={retrying} follows testID={says}>
+          <SwitchPicture on={on} off={off} />
+        </SavingLine>
+      ) : (
+        <SwitchPicture on={on} off={off} />
+      )}
     </Pressable>
   );
 }
 
-function EstimateLine({ estimate, words }: { estimate: Estimate; words: string | null }) {
+function EstimateLine({ estimate, words }: { estimate: Estimate; words: string }) {
   const mark = useMarkSize(14);
   const turning = useMarkSize(13);
-  if (words == null) return null;
   const figure = estimate.state === 'calculated';
 
   return (

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { AutomaticNotice } from './AutomaticNotice.tsx';
+import type { SavingLine } from './AutomaticSaving.tsx';
 import { AutomaticScreen } from './AutomaticScreen.tsx';
 import type { AutomaticSheet } from './AutomaticSheet.tsx';
 import type { StateKey } from './automaticStates.ts';
@@ -193,6 +194,14 @@ vi.mock('./AutomaticNotice.tsx', () => ({
 }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => <div data-testid="preview" /> }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => <div data-testid="rules" /> }));
+vi.mock('./AutomaticSaving.tsx', () => ({
+  SavingLine: ({ saving, testID, children }: ComponentProps<typeof SavingLine>) => (
+    <>
+      {children}
+      {saving && <i data-testid={testID} />}
+    </>
+  ),
+}));
 vi.mock('./AutomaticSheet.tsx', () => ({
   AutomaticSheet: ({ children, onClose }: ComponentProps<typeof AutomaticSheet>) => (
     <>
@@ -286,6 +295,35 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     press('close');
 
     expect(lines()).toEqual([null, before[1], before[2]]);
+  });
+
+  it('says Saving… on the switch being tried again alone, whether it then saves or not (board 65)', async () => {
+    const [sms, whatsApp] = [option('remindersSms'), option('remindersWhatsApp')];
+    const now = () => [
+      find(`${sms}.saving`) != null,
+      find(`${whatsApp}.saving`) != null,
+      words(`${sms}.trouble`),
+      words(LINE.remindersSms),
+    ];
+    const unsaved = 'Not saved. Try again.';
+    for (const [state, after] of [
+      ['retry-on-its-way', [null, null]],
+      ['retry-not-saved', null],
+    ] as const) {
+      open(state);
+      const line = words(LINE.remindersSms);
+      expect(line).toMatch(/^Not saved\. /);
+      expect(now()).toEqual([true, false, unsaved, line]);
+      await wait(6000);
+      expect(now()).toEqual([false, false, ...(after ?? [unsaved, line])]);
+    }
+  });
+
+  it('says nothing beside a switch that saves for the first time', () => {
+    open('text-alone-texts-on');
+    press(option('beforeTexts'));
+
+    expect(find(`${option('beforeTexts')}.saving`)).toBeNull();
   });
 
   it('keeps the room of a line that went, so the next switch stays under the finger (board 58)', async () => {
