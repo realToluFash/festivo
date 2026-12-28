@@ -38,6 +38,7 @@ const { Whole } = vi.hoisted(() => ({
   Whole: ({ children }: { children?: ReactNode }) => children,
 }));
 const Here = createContext(true);
+const heard = vi.hoisted(() => [] as string[]);
 
 const pageOf = (href: string): Page => {
   const { pathname, searchParams } = new URL(href, 'exp://demo');
@@ -81,7 +82,7 @@ vi.mock('expo-router', () => ({
 }));
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: () => undefined }),
@@ -172,6 +173,7 @@ function Stack() {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  heard.length = 0;
   Object.assign(stack, { pages: [], made: 0, changed: () => root.render(<Stack />) });
   Object.assign(boxes, { front: {}, behind: {} });
   root = createRoot(document.createElement('div'));
@@ -267,3 +269,25 @@ it('counts the guests again where the list has changed since the box was left', 
 
   expect(box().flow.people).toHaveLength(before - 1);
 });
+
+it.each([
+  ['on a connection', null, 1],
+  ['offline', '09:36', 0],
+])(
+  'tells a screen reader a message is scheduled only where it is: %s (sc-190518)',
+  (_on, offlineAsOf, times) => {
+    const visit = begun('planning');
+    const wedding = visit.events[WEDDING];
+    if (wedding == null) throw new Error('the wedding is not open');
+    keepVisit({
+      ...visit,
+      events: { [WEDDING]: { ...wedding, told: { ...wedding.told, offlineAsOf } } },
+    });
+    at(LIST, REMINDER);
+    write('Please reply');
+    act(() => box().go({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }));
+
+    expect(heard).toHaveLength(times);
+    expect(visitNow().letters[WEDDING]?.messages).toHaveLength(times);
+  },
+);

@@ -71,7 +71,7 @@ export function factsOf({ event, now }: Told, people: readonly Person[]): EventF
   };
 }
 
-/** The event's messages as they were left, with a blank one open where a reminder was asked for. Offline, Send is refused as the box draws it, and what is written stays. */
+/** The event's messages as they were left, with a blank one open where a reminder was asked for. Offline, Send and Schedule are refused as the box draws it, and what is written stays. */
 export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
   const people = (guestsIn(visit, id) ?? []).map((guest) => personOf(visit, id, guest));
   const flow = startFlow({
