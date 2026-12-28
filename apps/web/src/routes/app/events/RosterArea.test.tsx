@@ -14,7 +14,7 @@ import fr from '../../../i18n/locales/fr.json';
 import pt from '../../../i18n/locales/pt.json';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
+import { STYLES, cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { atDeskWidth } from '../../../test-widths.ts';
 
 const tablesOf = (count: number) =>
@@ -257,6 +257,13 @@ describe('The Roster on the Staff page (sc-3906)', () => {
 
     const add = await screen.findByRole('button', { name: 'Add a person' });
     expect(add.closest('.shell-content .ev-page.desk-page')).not.toBeNull();
+  });
+
+  it('adds no side padding to the shell’s 16 px on a narrow Staff page (sc-216601)', () => {
+    expect(cssRule('.rs.desk-page', mediaBlock('(width <= 720px)', ROSTER_CSS))).toMatch(
+      /^\s*padding: var\(--spaceXl\) 0 var\(--space3xl\);\s*$/u,
+    );
+    expect(STYLES).toContain('--shellInline: var(--spaceXl);');
   });
 
   it('adds a person by name alone, refusing a blank name beside its field', async () => {
