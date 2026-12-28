@@ -25,11 +25,13 @@ import { Rail } from './AutomaticRail.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 
+export type Where = 'above' | 'on' | 'below';
+
 export interface Scroller {
   /** Moves what is under the finger back to where it was, as far as the page goes. */
   by: (down: number) => void;
-  /** Whether a row standing there is on screen, its middle between the bar and the tabs. */
-  sees: (row: { y: number; height: number }, then: (seen: boolean) => void) => void;
+  /** Where a row standing there is: on screen where its middle is between the bar and the tabs. */
+  finds: (row: { y: number; height: number }, then: (where: Where) => void) => void;
   /** Goes on only where not all of `line` is over the tabs, and then until its card ends over them, never past the line's first words. */
   show: (line: ViewInstance, card: ViewInstance, glides: boolean) => void;
   /** To the page's end, or as near it as keeps a line's first words in sight. */
@@ -83,8 +85,12 @@ export function Timeline({
 
   useImperativeHandle(scroller, () => ({
     by,
-    sees: ({ y, height }, then) =>
-      inWindow((top, floor) => then(y + height / 2 > top && y + height / 2 < floor)),
+    finds: ({ y, height }, then) =>
+      inWindow((top, floor) => {
+        const middle = y + height / 2;
+        if (middle <= top) then('above');
+        else then(middle < floor ? 'on' : 'below');
+      }),
     show: (line, card, glides) =>
       inWindow((top, floor) =>
         line.measureInWindow((_x, y, _wide, height) => {

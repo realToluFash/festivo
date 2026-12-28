@@ -354,6 +354,28 @@ describe('a save that fails with its card out of sight (boards 54 and 55)', () =
     expect(find('notice')).toBeNull();
   });
 
+  it('keeps what is on screen where it is as a line comes and goes above it', async () => {
+    const card = {
+      y: -300,
+      get height() {
+        return find(LINE.remindersSms) == null ? 264 : 300;
+      },
+    };
+    device.places = { [CHANNELS.reminders]: { y: -100, height: 44 }, [CARDS.reminders]: card };
+    open('paid-saves-slowly');
+    press(CHANNELS.reminders, option('remindersSms'), 'close');
+    await wait(6000);
+    expect([device.scrolls, words('notice')]).toEqual([
+      [{ y: 36, animated: false }],
+      'Reminders to answer: Also by SMS is still on.',
+    ]);
+    device.scrolls = [];
+    press(CHANNELS.reminders, option('remindersSms'), 'close');
+    await wait(6000);
+
+    expect([device.scrolls, words(LINE.remindersSms)]).toEqual([[{ y: 0, animated: false }], null]);
+  });
+
   it('is the same back on Messages, and the card keeps its line for the return', async () => {
     open('paid-not-saved-on-messages');
     await wait(HELD_MS);

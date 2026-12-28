@@ -37,11 +37,12 @@ export interface AutomaticPage {
   over: boolean;
 }
 
-/** Where a press's own switch, or the way into its sheet, stood as its save came back. */
+/** Where a press's own switch, or the way into its sheet, stood as its save came back: or its card's end, where that way was above the page in sight. */
 interface Held {
   way: Way;
   view: ViewInstance;
   y: number;
+  ends?: boolean;
 }
 
 /** Automatic messages for as long as a page of the Messages tab is open: its schedule, what is open over it, and where the screen reader goes back to. */
@@ -81,7 +82,17 @@ export function useAutomaticPage(
       view.measureInWindow((_x, y, _wide, height) => {
         held.current = { way, view, y };
         if (isMessage(key) || scroller.current == null) land(false);
-        else scroller.current.sees({ y, height }, land);
+        else
+          scroller.current.finds({ y, height }, (where) => {
+            const cardWay: Way = `${messageOf(key)}.card`;
+            const card = ways.current.get(cardWay);
+            if (where !== 'above' || card == null) land(where === 'on');
+            else
+              card.measureInWindow((_left, cardY, _across, cardHeight) => {
+                held.current = { way: cardWay, view: card, y: cardY + cardHeight, ends: true };
+                land(false);
+              });
+          });
       });
   }, []);
   const showUnsaved = useCallback((paid: Paid, glides: boolean) => {
@@ -106,7 +117,10 @@ export function useAutomaticPage(
     held.current = null;
     if (landed == null) return;
     const view = was == null ? undefined : ways.current.get(was.way);
-    if (was != null) view?.measureInWindow((_x, y) => scroller.current?.by(y - was.y));
+    if (was != null)
+      view?.measureInWindow((_x, y, _wide, height) =>
+        scroller.current?.by((was.ends === true ? y + height : y) - was.y),
+      );
     if (!isMessage(landed.key) && landed.trouble != null) {
       if (landed.seen) showUnsaved(landed.key, true);
       if (!isInChannels(flow, landed.key)) {
@@ -130,8 +144,8 @@ export function useAutomaticPage(
     if (start.place === 'row' && row != null) scroller.current?.show(row, row, false);
     if (start.place != null || live.troubles.beforeTexts == null) return;
     row?.measureInWindow((_x, y, _wide, height) =>
-      scroller.current?.sees({ y, height }, (seen) => {
-        if (seen) showUnsaved('beforeTexts', false);
+      scroller.current?.finds({ y, height }, (where) => {
+        if (where === 'on') showUnsaved('beforeTexts', false);
       }),
     );
   };
