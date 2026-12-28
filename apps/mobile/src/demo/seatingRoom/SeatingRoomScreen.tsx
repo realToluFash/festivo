@@ -149,7 +149,6 @@ function PhonePage({ state }: { state: StateKey }) {
             onRoom={onRoom}
             titleRef={titleRef}
             onOpened={onOpened}
-            onElse={onElse}
           />
           {overPage && stays && barAt(overTabs)}
         </SeatingRoomFrame>

@@ -8,7 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words } from '../overviewStages/StageMarks.tsx';
-import { INK2, InfoLine, Pill, shared } from './SeatingRoomParts.tsx';
+import { INK2, InfoLine, shared } from './SeatingRoomParts.tsx';
 import { type PlanCounts, seatsNeeded } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { useTold } from './seatingInEvent.ts';
@@ -16,25 +16,22 @@ import { story, tied } from './seatingRoomWords.ts';
 
 const TITLE_ID = 'demo.seatingRoom.titled';
 const EVENT_ID = 'demo.seatingRoom.named';
-const PRINT_ID = 'demo.seatingRoom.prints';
 
 export function Title({
   titleRef,
   named = true,
   onNamed,
-  onPrint,
 }: {
   titleRef: Ref<TextHandle>;
   /** Not while the frame has the event under the bar. */
   named?: boolean;
   onNamed?: (event: LayoutChangeEvent) => void;
-  onPrint?: (() => void) | undefined;
 }) {
   const { t, language } = useSpeech();
   const { event } = useTold();
 
   return (
-    <View experimental_accessibilityOrder={named ? [TITLE_ID, EVENT_ID, PRINT_ID] : undefined}>
+    <View experimental_accessibilityOrder={named ? [TITLE_ID, EVENT_ID] : undefined}>
       {named && (
         <View nativeID={EVENT_ID}>
           <EventNamed
@@ -60,18 +57,6 @@ export function Title({
         >
           {t('eventNav.seating')}
         </PillWords>
-        {onPrint != null && (
-          <View nativeID={PRINT_ID}>
-            <Pill
-              kind="tint"
-              size={15}
-              glyph="print"
-              label={t('seatingPrint.print')}
-              onPress={onPrint}
-              testID="demo.seatingRoom.print"
-            />
-          </View>
-        )}
       </View>
     </View>
   );
