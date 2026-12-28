@@ -21,10 +21,8 @@ import {
   BarWords,
   Hairline,
   JewelDisc,
-  Mark,
   PillWords,
   Words,
-  useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
@@ -38,10 +36,11 @@ import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.t
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
-import { AUTOMATIC } from './writeTimeline.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
+/** In English alone until the linguist has worded it (sc-202234). */
+const NOTHING_YET = 'Something to tell your guests?';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
@@ -93,7 +92,6 @@ export interface ListActs {
   onDraft: (id: string) => void;
   onMessage: (id: string) => void;
   onWaiting: () => void;
-  onAutomatic: () => void;
   onElse: (what: string) => void;
   onMakeLive: () => void;
 }
@@ -122,8 +120,8 @@ export function MessagesList({
   /** The row whose page is open beside the list on an iPad. */
   selected: string | null;
   acts: ListActs;
-  /** A card of another demo's, in place of this one's still one; null for an event it has no dates or counts of. */
-  automatic?: ReactNode;
+  /** The way in to Automatic messages; null for an event it has no dates or counts of. */
+  automatic: ReactNode;
   /** The conversations of a later day, in place of this day's. */
   inbox?: ReactNode;
   titleRef: Ref<TextHandle>;
@@ -235,15 +233,7 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        {automatic === undefined ? (
-          <AutomaticCard
-            live={live}
-            open={!phone && selected === 'automatic'}
-            onPress={acts.onAutomatic}
-          />
-        ) : (
-          automatic
-        )}
+        {automatic}
         {inbox}
         {flow.drafts.map((draft) => {
           const title = titleOr(t, draft.written.title);
@@ -592,92 +582,6 @@ export function Row({
   );
 }
 
-function AutomaticCard({
-  live,
-  open,
-  onPress,
-}: {
-  live: boolean;
-  open: boolean;
-  onPress: () => void;
-}) {
-  const { t } = useSpeech();
-  const stacked = useStacked();
-  const side = useMarkSize(28);
-  const mark = useMarkSize(17);
-  const heading = t('eventMessages.automatic.heading');
-  const on = t('eventMessages.automatic.on');
-  const named = (
-    <Words size={17} line={1.3} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
-      {heading}
-    </Words>
-  );
-  const rows = [
-    { word: t('eventMessages.automatic.reminders'), next: AUTOMATIC.nextReminder },
-    { word: t('eventMessages.automatic.before'), next: AUTOMATIC.nextBefore },
-  ];
-  const said = live
-    ? rows.map((row) => `${row.word}. ${row.next}. ${on}`).join('. ')
-    : `${rows.map((row) => row.word).join('. ')}. ${AUTOMATIC.whenLive}`;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.outlined,
-        styles.automatic,
-        open && styles.open,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`${heading}. ${said}`}
-      accessibilityState={{ selected: open }}
-      testID="demo.write.automatic"
-    >
-      <View style={styles.automaticHead}>
-        <View style={[styles.tile, { width: side, height: side }]}>
-          <MessageGlyph name="clock" size={mark} ink={tokens.colorAccent} weight={2.1} />
-        </View>
-        {stacked ? <View style={styles.grow} /> : named}
-        <Chevron />
-      </View>
-      {stacked && named}
-      {rows.map((row, at) => (
-        <View key={row.word}>
-          {at > 0 && <Hairline />}
-          <View
-            style={[
-              styles.automaticRow,
-              !live && styles.automaticShort,
-              stacked && styles.automaticStacked,
-            ]}
-          >
-            <View style={!stacked && styles.grow}>
-              <Words size={17} line={1.3} weight="medium">
-                {row.word}
-              </Words>
-              {live && (
-                <Words size={13} line={1.4} ink={INK2} figures>
-                  {row.next}
-                </Words>
-              )}
-            </View>
-            {live && <OnMark word={on} />}
-          </View>
-        </View>
-      ))}
-      {!live && (
-        <View style={styles.whenLive}>
-          <Mark name="info" size={mark} ink={INK2} weight={2} />
-          <Words size={13} line={1.4} ink={INK2} style={styles.shrink}>
-            {AUTOMATIC.whenLive}
-          </Words>
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 export function OnMark({ word }: { word: string }) {
   return (
     <View style={styles.on}>
@@ -717,7 +621,7 @@ export function StartCard({
   return (
     <Card style={[styles.start, low && styles.startLow]} testID="demo.write.start">
       <View style={[styles.picture, low && styles.pictureLow]}>
-        <BubblesPicture size={low ? 86 : phone ? 150 : 178} />
+        <BubblesPicture size={low ? 76 : phone ? 150 : 178} />
       </View>
       <Words
         size={20}
@@ -728,7 +632,7 @@ export function StartCard({
         accessibilityRole="header"
         style={styles.centredWords}
       >
-        {live ? AUTOMATIC.nothingYet : story(t, 'makeLive')}
+        {live ? NOTHING_YET : story(t, 'makeLive')}
       </Words>
       {live && (
         <Words
@@ -742,7 +646,7 @@ export function StartCard({
         </Words>
       )}
       {sends && (
-        <View style={styles.startButton}>
+        <View style={[styles.startButton, low && styles.startButtonLow]}>
           <WideButton
             label={live ? button : t('eventLive.makeLive')}
             kind="main"
@@ -813,36 +717,6 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.raised,
   },
   open: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorRowSelected },
-  automatic: { marginTop: 12, paddingHorizontal: 15, paddingTop: 11, paddingBottom: 3 },
-  automaticHead: {
-    minHeight: 28,
-    marginBottom: 3,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  automaticRow: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 7,
-  },
-  automaticShort: { minHeight: 48 },
-  automaticStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
-  tile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: tokens.colorAccentTint,
-  },
-  whenLive: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
   on: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   waitingAt: { marginTop: 8 },
   aloneAt: { marginTop: 8, marginBottom: 8 },
@@ -885,13 +759,14 @@ const styles = StyleSheet.create({
   pillUnder: { alignSelf: 'flex-start', marginTop: 4 },
   startAt: { marginTop: 14 },
   start: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: 16 },
-  startLow: { paddingTop: 14 },
+  startLow: { marginTop: -6, paddingTop: 8 },
   picture: { marginBottom: 16 },
   pictureLow: { marginBottom: 8 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },
   startButton: { alignSelf: 'stretch', marginTop: 18 },
+  startButtonLow: { marginTop: 12 },
   ghostWords: { marginTop: 22, marginBottom: 12, paddingHorizontal: 4 },
   ghost: {
     minHeight: 56,

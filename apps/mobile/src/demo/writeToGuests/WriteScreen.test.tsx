@@ -86,6 +86,11 @@ vi.mock('../../components/Text.tsx', async () => {
 });
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
+vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
+  AutomaticLayers: () => null,
+  AutomaticPane: () => null,
+}));
+vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: () => null }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Drawn }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../layerHooks.ts', () => ({
@@ -139,7 +144,6 @@ vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
-vi.mock('./WriteTimeline.tsx', () => ({ Timeline: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));

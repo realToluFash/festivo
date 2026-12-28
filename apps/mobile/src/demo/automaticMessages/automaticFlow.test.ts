@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Act, type Flow, HELD, reduce, startFlow } from './automaticFlow.ts';
-import { questionOf, shownOn } from './automaticPaid.ts';
+import { questionOf, shownOn, warningsOf } from './automaticPaid.ts';
 import { railOf, waitingOf } from './automaticRules.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 
@@ -178,6 +178,24 @@ describe('Channels', () => {
     expect(waitingOf(after.live.setup, 'reminders')).toBe(
       waitingOf(before.live.setup, 'reminders'),
     );
+  });
+});
+
+describe('the balance', () => {
+  const short = (flow: Flow) => warningsOf(flow.live.setup).map(({ message }) => message);
+
+  it('is spent elsewhere too, and the next paid send is short of it from then on', () => {
+    const enough = at('few-credits', { do: 'credits', credits: 100 });
+    const spent = run(
+      enough,
+      { do: 'press', key: 'remindersWhatsApp' },
+      { do: 'credits', credits: 0 },
+    );
+
+    expect(short(enough)).toEqual([]);
+    expect(short(spent)).toEqual(['reminders']);
+    expect(spent.live.saving).toEqual({ remindersWhatsApp: true });
+    expect(run(spent, { do: 'credits', credits: 0 })).toBe(spent);
   });
 });
 

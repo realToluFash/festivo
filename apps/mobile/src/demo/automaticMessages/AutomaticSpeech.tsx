@@ -19,10 +19,21 @@ export function AutomaticSpeech({
   return (
     <SpeechProvider language={language}>
       <I18nextProvider i18n={speech.i18n}>
-        <Speaking.Provider value={speech}>{children}</Speaking.Provider>
+        <AutomaticWords language={language}>{children}</AutomaticWords>
       </I18nextProvider>
     </SpeechProvider>
   );
+}
+
+/** Its own words alone, inside a page that already speaks as the Messages tab does. */
+export function AutomaticWords({
+  language,
+  children,
+}: {
+  language: Language;
+  children: ReactNode;
+}) {
+  return <Speaking.Provider value={speechIn(language)}>{children}</Speaking.Provider>;
 }
 
 export function useWords(): Speech {

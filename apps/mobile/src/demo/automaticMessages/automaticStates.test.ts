@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { ADDED } from '../writeToGuests/writeSample.ts';
-import { NEXT_TO } from '../writeToGuests/writeTimeline.ts';
 import { cardOf, estimateOf, summaryOf, warningsOf } from './automaticPaid.ts';
 import { previewOf } from './automaticPreview.ts';
 import { MESSAGES, aheadOf, cancelledBy, offQuestion, railOf } from './automaticRules.ts';
@@ -38,11 +37,16 @@ describe('the states', () => {
 describe('the one sample', () => {
   it('is the Messages tab’s own 105 guests', () => {
     expect(GUESTS.map(({ id }) => id)).toEqual(ADDED.map(({ id }) => id));
-    for (const message of MESSAGES)
-      expect(aheadOf(BASE, message)[0]).toMatchObject({
-        at: Date.parse(NEXT_TO[message].at),
-        sends: { length: NEXT_TO[message].count },
-      });
+  });
+
+  it.each([
+    ['reminders', '2026-10-28T10:00:00Z', 26],
+    ['before', '2026-11-04T10:00:00Z', 63],
+  ] as const)('sends %s next at %s, to %i guests', (message, at, count) => {
+    expect(aheadOf(BASE, message)[0]).toMatchObject({
+      at: Date.parse(at),
+      sends: { length: count },
+    });
   });
 
   it.each(STATE_KEYS)('gives every count in %s from the same sends', (key) => {

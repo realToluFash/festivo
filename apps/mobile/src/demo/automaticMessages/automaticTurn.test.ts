@@ -5,18 +5,23 @@ import { describe, expect, it } from 'vitest';
 
 const FOLDER = join('src', 'demo', 'automaticMessages');
 const read = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
+const SCREENS = ['AutomaticScreen.tsx', join('..', 'writeToGuests', 'WriteScreen.tsx')];
 
 describe('an iPad turned keeps what is open, and the place in the page', () => {
-  const screen = read('AutomaticScreen.tsx');
   const drawn = readdirSync(FOLDER).filter((file) => file.endsWith('.tsx'));
 
-  it('lays every layer over the frame, whose sides change when the iPad is turned', () => {
-    const framed = screen.indexOf('</WriteFrame>');
-    const layers = ['DeliveryRules', 'PreviewSheet', 'ChannelsSheet', 'OffDialog'];
+  it.each(SCREENS)(
+    '%s lays every layer over the frame, whose sides change when the iPad is turned',
+    (file) => {
+      const screen = read(file);
+      const framed = screen.indexOf('</WriteFrame>');
 
-    expect(framed).toBeGreaterThan(0);
-    for (const layer of layers) expect(screen.indexOf(`<${layer}`), layer).toBeGreaterThan(framed);
-  });
+      expect(framed).toBeGreaterThan(0);
+      expect(screen.indexOf('<AutomaticLayers')).toBeGreaterThan(framed);
+      for (const layer of ['DeliveryRules', 'PreviewSheet', 'ChannelsSheet', 'OffDialog'])
+        expect(read('AutomaticPane.tsx'), layer).toContain(`<${layer}`);
+    },
+  );
 
   it.each(drawn)('%s draws one tree for both ways up', (file) => {
     expect(read(file)).not.toMatch(
@@ -28,7 +33,10 @@ describe('an iPad turned keeps what is open, and the place in the page', () => {
     expect(read('AutomaticSheet.tsx')).toContain("hugs={!tall || layout === 'portrait'}");
   });
 
-  it('draws the timeline once, over the list on a phone and beside it on an iPad', () => {
-    expect(screen.match(/<Timeline\b/gu)).toHaveLength(1);
-  });
+  it.each(SCREENS)(
+    '%s draws the timeline once, over the list on a phone and beside it on an iPad',
+    (file) => {
+      expect(read(file).match(/<AutomaticPane\b/gu)).toHaveLength(1);
+    },
+  );
 });

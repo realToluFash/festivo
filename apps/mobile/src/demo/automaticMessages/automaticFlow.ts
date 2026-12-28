@@ -50,7 +50,8 @@ export type Act =
   | { do: 'answer'; off: boolean }
   | { do: 'preview' | 'channels'; message: Message }
   | { do: 'tab'; channel: Channel }
-  | { do: 'read'; key: string; ok: boolean };
+  | { do: 'read'; key: string; ok: boolean }
+  | { do: 'credits'; credits: number };
 
 /** The read a state opens part-way through, which no answer comes to. */
 export const HELD = 'held';
@@ -149,6 +150,10 @@ export function reduce(was: Flow, act: Act): Flow {
       return layer?.kind === 'preview'
         ? { ...flow, layer: { ...layer, read: arrived(layer.read, act.key, act.ok) } }
         : flow;
+    case 'credits':
+      return live.setup.credits === act.credits
+        ? flow
+        : withLive(flow, { ...live, setup: { ...live.setup, credits: act.credits } });
   }
 }
 
