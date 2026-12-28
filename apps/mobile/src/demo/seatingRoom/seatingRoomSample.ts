@@ -375,7 +375,7 @@ const TABLES: readonly SeatingTable[] = [
   ),
 ];
 
-function landmark(
+export function landmark(
   id: string,
   kind: RoomFeature['kind'],
   [xCm, yCm, widthCm, lengthCm]: readonly [number, number, number, number],

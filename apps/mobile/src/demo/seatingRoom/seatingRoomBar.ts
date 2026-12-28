@@ -1,6 +1,7 @@
 import type { SeatingChair, SeatingMove, SeatingPlan } from '@soirely/api-client';
 import { guestOf, pickedParty, seatingName } from '@soirely/domain';
 
+import { placeName } from '../../kit/seatingWords.ts';
 import type { Floor, Said } from './seatingRoomFlow.ts';
 import { lastFreeChair } from './seatingRoomRules.ts';
 import {
@@ -112,6 +113,14 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
       return t('seating.undoRefused');
     case 'notSaved':
       return t('seating.notSaved');
+    case 'cleared':
+      return story(t, 'backInTray', { count: said.moves.length });
+    case 'deleted':
+      return said.guests === 0
+        ? story(t, 'deletedAlone', { table: placeName(t, said.place) })
+        : story(t, 'tableDeleted', { table: placeName(t, said.place), count: said.guests });
+    case 'outside':
+      return t('seating.outside', { name: placeCalled(speech.t, plan, said.placeId) });
   }
 }
 

@@ -21,6 +21,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
 import { placeName, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import { PAD_ENGLISH } from './seatingPadWords.ts';
 import { type StoryKey, type StoryWords, TRANSLATED } from './seatingRoomLanguages.ts';
 import type { Preset, SavedNeed } from './seatingRoomRules.ts';
 import { rowOf } from './seatingRoomRows.ts';
@@ -82,6 +83,7 @@ export const ENGLISH = {
   heldCount_other: '{{count, number}} held',
   unusableCount_one: '{{count, number}} unusable',
   unusableCount_other: '{{count, number}} unusable',
+  ...PAD_ENGLISH,
 } as const;
 
 /** Settled in all four already: the API names a new table, and the website a landmark. */
@@ -176,6 +178,14 @@ export function lastSeen({ t, language }: Speech): string {
 
 export function tableNamed(language: Language): (n: number) => string {
   return (n) => ELSEWHERE[language].table.replace('{n}', String(n));
+}
+
+/** The API names a table and a single seat that is added. A row it only letters. */
+export function namesIn({ t, language }: Speech): {
+  table: (n: number) => string;
+  seat: (n: number) => string;
+} {
+  return { table: tableNamed(language), seat: (n) => t('seating.seatN', { n }) };
 }
 
 export function landmarkName(language: Language, { kind, name }: RoomFeature): string {
@@ -294,5 +304,7 @@ export function sizesIn({ t, language }: Speech, system: MeasurementSystem): Siz
 }
 
 export function presetSize({ shown }: Sizes, { widthCm, lengthCm }: Preset): string {
-  return `${shown(widthCm)} × ${shown(lengthCm)}`;
+  const [wide, long] = [widthCm, lengthCm].map((cm) => shown(cm).replaceAll(' ', '\u00a0'));
+
+  return `${wide} × ${long}`;
 }
