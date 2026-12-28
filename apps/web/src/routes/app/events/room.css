@@ -680,8 +680,16 @@
   display: none;
 }
 
-.sr-table td > span {
+.sr-table :is(span, button) {
   overflow-wrap: inherit;
+}
+
+/* sc-215199: at a 1440 window the room is wider than this, and a name or a state keeps to one line. */
+@container sr-room (width < 67.5rem) {
+  .sr-table .sr-row-button,
+  .sr-table .sr-state {
+    white-space: normal;
+  }
 }
 
 /* sc-215199: the room's own width decides. From 58.5rem List's six columns fit beside the second column in all four languages; under 40rem its rows are blocks. */
@@ -779,11 +787,6 @@
   .sr-table .sr-row-button {
     flex: 1;
     font: var(--typeRowTitle);
-  }
-
-  .sr-table .sr-row-button,
-  .sr-table .sr-state {
-    white-space: normal;
   }
 
   .sr-label {

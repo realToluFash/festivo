@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const SHEET = stylesheet(import.meta.dirname, 'room.css');
+const SQUEEZED = containerBlock('(width < 67.5rem)');
 const ONE_COLUMN = containerBlock('(width < 58.5rem)');
 const BLOCKS = containerBlock('(width < 40rem)');
 const TWO_BY_TWO = containerBlock('(33rem <= width < 40rem)');
@@ -12,9 +13,10 @@ function containerBlock(query: string): string {
 }
 
 describe('Service’s Plan, List and panel where two columns do not fit (sc-215199)', () => {
-  it('measures the room, not the window, and switches at 58.5rem, 40rem and 33rem only', () => {
+  it('measures the room, not the window, and switches at 67.5rem, 58.5rem, 40rem and 33rem only', () => {
     expect(cssRule('.sr-fit', SHEET)).toContain('container: sr-room / inline-size;');
     expect(SHEET.match(/@container [^{]+(?= \{)/gu)).toEqual([
+      '@container sr-room (width < 67.5rem)',
       '@container sr-room (width < 58.5rem)',
       '@container sr-room (width < 40rem)',
       '@container sr-room (33rem <= width < 40rem)',
@@ -45,16 +47,19 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
   });
 
   it('breaks a word wider than its block, and never one in the table', () => {
-    expect(cssRule('.sr-table td > span', SHEET)).toContain('overflow-wrap: inherit;');
+    expect(cssRule('.sr-table :is(span, button)', SHEET)).toContain('overflow-wrap: inherit;');
     expect(cssRule('.sr-table tbody td,\n  .sr-table tr[data-open] td', BLOCKS)).toContain(
       'overflow-wrap: break-word;',
     );
     expect(cssRule('.sr-table tbody td > :is(span, .sr-cell)', BLOCKS)).toContain('min-width: 0;');
   });
 
-  it('lets a long table name or state wrap at its spaces in a block', () => {
-    expect(cssRule('.sr-table .sr-row-button,\n  .sr-table .sr-state', BLOCKS)).toContain(
-      'white-space: normal;',
+  it('wraps a long table name or state at its spaces wherever the table is squeezed, and not at 1440', () => {
+    const lines = '.sr-table .sr-row-button,\n  .sr-table .sr-state';
+    expect(cssRule(lines, SQUEEZED)).toContain('white-space: normal;');
+    expect(SHEET.match(/white-space: normal;/gu)).toHaveLength(1);
+    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', SHEET)).toContain(
+      'white-space: nowrap;',
     );
   });
 
