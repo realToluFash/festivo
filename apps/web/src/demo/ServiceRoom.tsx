@@ -81,7 +81,7 @@ import {
 import './howItsGoing.css';
 import './serviceFire.css';
 import './serviceRoom.css';
-import { showPanel } from './showPanel.ts';
+import { showPanel } from '../routes/app/events/showPanel.ts';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 const VIEW_WORDS: Record<View, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };

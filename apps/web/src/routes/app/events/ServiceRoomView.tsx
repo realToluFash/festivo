@@ -59,6 +59,7 @@ import { TeamView } from './TeamView.tsx';
 import { RunOutPanel } from './RunOutPanel.tsx';
 import type { RunOutTarget } from './runOutChoice.ts';
 import { servingTableName } from './servingTableName.ts';
+import { showPanel } from './showPanel.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -314,16 +315,18 @@ function Loading() {
           storeView(next);
         }}
       />
-      <div className="sr-room" aria-busy="true" aria-label={t('service.room.loading')}>
-        {shown && (
-          <>
-            <div className="sr-floor">
-              <div className="sr-skeleton sr-skeleton-row" />
-              <div className="sr-skeleton sr-skeleton-plan" />
-            </div>
-            <div className="sr-skeleton sr-skeleton-side" />
-          </>
-        )}
+      <div className="sr-fit">
+        <div className="sr-room" aria-busy="true" aria-label={t('service.room.loading')}>
+          {shown && (
+            <>
+              <div className="sr-floor">
+                <div className="sr-skeleton sr-skeleton-row" />
+                <div className="sr-skeleton sr-skeleton-plan" />
+              </div>
+              <div className="sr-skeleton sr-skeleton-side" />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -392,6 +395,7 @@ function Room({
       .map((selector) => document.querySelector<HTMLElement>(selector))
       .find((node) => node != null);
     first?.focus();
+    if (first?.id === 'sr-panel-title') showPanel(first);
     focusTo.current = '';
   });
 
@@ -547,22 +551,43 @@ function Room({
           )}
         </>
       ) : (
-        <div className="sr-room" data-panel={openTable != null || undefined}>
-          <div className="sr-floor">
-            {hasPlan && <Sections sections={sections} />}
-            {view === 'plan' ? (
-              hasPlan ? (
-                <Plan
+        <div className="sr-fit">
+          <div className="sr-room">
+            <div className="sr-floor">
+              {hasPlan && <Sections sections={sections} />}
+              {view === 'plan' ? (
+                hasPlan ? (
+                  <Plan
+                    read={read}
+                    sections={sections}
+                    open={open}
+                    last={last}
+                    onFocus={setLast}
+                    onOpen={(key) => openPanel(key)}
+                    onMove={(key) => {
+                      setLast(key);
+                      focusTo.current = `#${tileId(key)}`;
+                    }}
+                    onEscape={closePanel}
+                  />
+                ) : (
+                  <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
+                    <h2 id="sr-no-plan" className="rk-card-title">
+                      {t('service.room.noPlan')}
+                    </h2>
+                    <button className="button" type="button" onClick={() => choose('list')}>
+                      {t('service.room.showList')}
+                    </button>
+                  </section>
+                )
+              ) : hasPlan ? (
+                <List
                   read={read}
-                  sections={sections}
+                  tables={sortedRows(tables, sort, locale)}
+                  sort={sort}
                   open={open}
-                  last={last}
-                  onFocus={setLast}
+                  onSort={(key) => setSort(pressSort(sort, key))}
                   onOpen={(key) => openPanel(key)}
-                  onMove={(key) => {
-                    setLast(key);
-                    focusTo.current = `#${tileId(key)}`;
-                  }}
                   onEscape={closePanel}
                 />
               ) : (
@@ -570,60 +595,41 @@ function Room({
                   <h2 id="sr-no-plan" className="rk-card-title">
                     {t('service.room.noPlan')}
                   </h2>
-                  <button className="button" type="button" onClick={() => choose('list')}>
-                    {t('service.room.showList')}
-                  </button>
+                  <p className="rk-meta">{t('service.room.noPlanLine')}</p>
                 </section>
-              )
-            ) : hasPlan ? (
-              <List
+              )}
+            </div>
+            {openTable != null ? (
+              <Panel
                 read={read}
-                tables={sortedRows(tables, sort, locale)}
-                sort={sort}
-                open={open}
-                onSort={(key) => setSort(pressSort(sort, key))}
-                onOpen={(key) => openPanel(key)}
-                onEscape={closePanel}
+                table={openTable}
+                top={top}
+                freshness={floor.freshness}
+                lines={lines}
+                onClose={closePanel}
+                onTake={(request) => void take(request)}
+                onDone={(request) => void finish(request)}
+                onDecline={decline}
+                onOffline={refusedOffline}
               />
             ) : (
-              <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
-                <h2 id="sr-no-plan" className="rk-card-title">
-                  {t('service.room.noPlan')}
-                </h2>
-                <p className="rk-meta">{t('service.room.noPlanLine')}</p>
-              </section>
+              read.manage && (
+                <Alerts
+                  alerts={alerts}
+                  tables={tables}
+                  onGo={(alert) =>
+                    openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
+                  }
+                  onGive={(alert) => {
+                    setGiveFirst(alert.id);
+                    choose('going');
+                  }}
+                  onTeam={team}
+                  onChoose={openRunOut}
+                />
+              )
             )}
           </div>
-          {openTable != null ? (
-            <Panel
-              read={read}
-              table={openTable}
-              top={top}
-              freshness={floor.freshness}
-              lines={lines}
-              onClose={closePanel}
-              onTake={(request) => void take(request)}
-              onDone={(request) => void finish(request)}
-              onDecline={decline}
-              onOffline={refusedOffline}
-            />
-          ) : (
-            read.manage && (
-              <Alerts
-                alerts={alerts}
-                tables={tables}
-                onGo={(alert) =>
-                  openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
-                }
-                onGive={(alert) => {
-                  setGiveFirst(alert.id);
-                  choose('going');
-                }}
-                onTeam={team}
-                onChoose={openRunOut}
-              />
-            )
-          )}
         </div>
       )}
       {runOut != null && read.manage && (
@@ -815,6 +821,18 @@ function Key({ behindAfter, choice }: { behindAfter: number | undefined; choice:
   );
 }
 
+/** A column's name beside its value in List's blocks; a screen reader has it from the table. */
+function Label({ column }: { column: 'section' | 'covers' | 'state' | 'wait' | 'onIt' }) {
+  const { t } = useTranslation();
+
+  return (
+    <span className="sr-label" aria-hidden="true">
+      {t(`service.room.column.${column}`)}
+    </span>
+  );
+}
+
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the values would lose their headings (WCAG 2.2 §1.3.1). */
 function List({
   read,
   tables,
@@ -837,7 +855,7 @@ function List({
     const said = ariaSort(sort, key);
 
     return (
-      <th scope="col" aria-sort={said}>
+      <th scope="col" role="columnheader" aria-sort={said}>
         <button type="button" className="sr-sort" onClick={() => onSort(key)}>
           {t(`service.room.column.${key}`)}
           <span aria-hidden="true">
@@ -853,24 +871,30 @@ function List({
       <h2 id="sr-list-heading" className="visually-hidden">
         {t('service.room.view.list')}
       </h2>
-      <table className="sr-table">
-        <thead>
-          <tr>
+      <table className="sr-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             {head('table')}
             {head('section')}
-            <th scope="col">{t('service.room.column.covers')}</th>
-            <th scope="col">{t('service.room.column.state')}</th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.covers')}
+            </th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.state')}
+            </th>
             {head('wait')}
-            <th scope="col">{t('service.room.column.onIt')}</th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.onIt')}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {tables.map((table) => {
             const request = hasOpenRequest(read, table.key);
 
             return (
-              <tr key={table.key} data-open={open === table.key || undefined}>
-                <td>
+              <tr key={table.key} role="row" data-open={open === table.key || undefined}>
+                <td role="cell">
                   <button
                     id={tileId(table.key)}
                     type="button"
@@ -887,21 +911,34 @@ function List({
                     {tableName(t, table)}
                   </button>
                 </td>
-                <td>{sectionName(t, table.section)}</td>
-                <td className="sr-number">{table.covers}</td>
-                <td>
+                <td role="cell">
+                  <Label column="section" />
+                  <span>{sectionName(t, table.section)}</span>
+                </td>
+                <td className="sr-number" role="cell">
+                  <Label column="covers" />
+                  <span>{table.covers}</span>
+                </td>
+                <td role="cell">
+                  <Label column="state" />
                   <div className="sr-cell">
                     <StateLine table={table} />
                     <Extras table={table} request={request} />
                   </div>
                 </td>
-                <td className="sr-number">
-                  {table.wait == null
-                    ? t('service.room.nothingWaiting')
-                    : t('service.room.minutes', { count: table.wait })}
+                <td className="sr-number" role="cell">
+                  <Label column="wait" />
+                  <span>
+                    {table.wait == null
+                      ? t('service.room.nothingWaiting')
+                      : t('service.room.minutes', { count: table.wait })}
+                  </span>
                 </td>
-                <td>
-                  {table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people)}
+                <td role="cell">
+                  <Label column="onIt" />
+                  <span>
+                    {table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people)}
+                  </span>
                 </td>
               </tr>
             );
@@ -911,6 +948,8 @@ function List({
     </section>
   );
 }
+
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
 
 function Alerts({
   alerts,
