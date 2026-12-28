@@ -34,6 +34,7 @@ final readonly class PaddleReviewAccess
         'front_page_card',
         'health',
         'pricing',
+        'pricing_card',
         'pricing_offer',
         'public_account_deletion_passkey_options',
         'public_account_deletion_phone',
