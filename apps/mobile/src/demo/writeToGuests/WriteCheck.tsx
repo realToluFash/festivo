@@ -13,6 +13,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -43,12 +44,14 @@ export function CheckSheet({
   act,
   billing,
   covered,
+  startsAtEnd = false,
   sentAt,
 }: {
   flow: Flow;
   act: (one: Act) => void;
   billing: boolean;
   covered: boolean;
+  startsAtEnd?: boolean;
   sentAt: string;
 }) {
   const speech = useSpeech();
@@ -62,6 +65,7 @@ export function CheckSheet({
   const changes = useRef<ViewInstance>(null);
   const [more, setMore] = useState(false);
   const phone = layout === 'phone';
+  const upright = layout === 'portrait';
   const stacked = useStacked();
   const { written, scheduled } = flow;
   const { channels } = written;
@@ -92,12 +96,14 @@ export function CheckSheet({
       <LayerBody
         handle={body}
         hugs
-        foot={phone ? bottom + 17 : 24}
+        foot={phone ? bottom + 17 : upright ? 28 : 24}
         shows
+        startsAtEnd={startsAtEnd}
         onMore={setMore}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, { paddingTop: phone ? 10.5 : 24 }]}>
+        <View style={[styles.side, { paddingTop: phone ? 10.5 : upright ? 19.5 : 24 }]}>
+          <EventLine style={styles.event} />
           <Words
             size={13}
             line={1.35}
@@ -305,6 +311,7 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
+  event: { marginBottom: 3 },
   heading: { marginTop: 3 },
   explains: { marginTop: 11.5 },
   explainsPaid: { marginTop: 8 },
