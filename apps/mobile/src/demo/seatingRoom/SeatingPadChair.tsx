@@ -127,7 +127,6 @@ export function ChairPopover({
       wide={wide}
       place={place}
       waits={waits}
-      label={title}
       onShut={() => act({ pad: 'shut' })}
       testID="demo.seatingPad.chairMenu"
     >

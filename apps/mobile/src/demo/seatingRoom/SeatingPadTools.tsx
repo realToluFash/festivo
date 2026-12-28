@@ -186,6 +186,8 @@ function Ghost({
 
 const VIEW_ICON = 17;
 const VIEW_GAP = 7;
+/** The chosen word of a pair is the bolder one, so the bar is a point or two wider in one than in the other. The icons stay through that. */
+const BOLDER = 3;
 
 /** One bar, in the same place in all three views. Somebody who may only look has the views, Filter and Print. The views give up their icons, never their words, where it would run into the count. */
 export function ToolBar({
@@ -220,7 +222,7 @@ export function ToolBar({
   ];
   const icons = views.length * (VIEW_ICON + VIEW_GAP);
   const [bare, setBare] = useState(0);
-  const drawn = bare + icons <= room;
+  const drawn = bare + icons <= room + BOLDER;
   const filters = filtersOn(shows);
   const filter = t('eventMessages.who.filter');
 

@@ -73,7 +73,6 @@ export function ItemPopover(props: ItemProps) {
       wide={usePopoverWide(WIDE)}
       place={place}
       waits={waits}
-      label={name}
       onShut={() => act({ pad: 'shut' })}
       testID="demo.seatingPad.item"
     >

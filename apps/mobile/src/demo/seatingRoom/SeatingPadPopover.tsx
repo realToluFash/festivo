@@ -25,7 +25,6 @@ export function Popover({
   wide,
   place,
   waits = false,
-  label,
   onShut,
   children,
   testID,
@@ -35,7 +34,6 @@ export function Popover({
   place: (size: Size) => Beside | null;
   /** What it stands beside is moving under a finger. */
   waits?: boolean;
-  label: string;
   onShut: () => void;
   children: ReactNode;
   testID: string;
@@ -53,7 +51,6 @@ export function Popover({
         away && styles.away,
       ]}
       pointerEvents={away ? 'none' : 'auto'}
-      accessibilityLabel={label}
       onAccessibilityEscape={onShut}
       testID={testID}
     >

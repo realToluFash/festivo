@@ -25,7 +25,6 @@ import { KeyRows } from './SeatingPadTools.tsx';
 import { sectionChoices, showCounts } from './seatingRoomFilter.ts';
 import { INK2 } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { story } from './seatingRoomWords.ts';
 
 const [ADD_WIDE, FILTER_WIDE, KEY_WIDE] = [300, 288, 248];
 const ROW_SEATS = 10;
@@ -60,7 +59,6 @@ export function AddMenu({ pad, place, act }: Omit<MenuProps, 'plan'>) {
     <Popover
       wide={usePopoverWide(ADD_WIDE)}
       place={place}
-      label={t('account.add')}
       onShut={shut(act)}
       testID="demo.seatingPad.addMenu"
     >
@@ -124,7 +122,6 @@ export function FilterMenu({ pad, plan, place, act }: MenuProps) {
     <Popover
       wide={usePopoverWide(FILTER_WIDE)}
       place={place}
-      label={t('eventMessages.who.filter')}
       onShut={shut(act)}
       testID="demo.seatingPad.filterMenu"
     >
@@ -170,13 +167,10 @@ export function FilterMenu({ pad, plan, place, act }: MenuProps) {
 }
 
 export function KeyCard({ plan, place, act }: Omit<MenuProps, 'pad'>) {
-  const { t } = useSpeech();
-
   return (
     <Popover
       wide={usePopoverWide(KEY_WIDE)}
       place={place}
-      label={story(t, 'seatsInRoom')}
       onShut={shut(act)}
       testID="demo.seatingPad.keyCard"
     >

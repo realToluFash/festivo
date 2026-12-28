@@ -210,7 +210,6 @@ export function SeatingPadGuests({
   return (
     <Animated.View
       style={[styles.panel, style, { transform: [{ translateY: rise }] }]}
-      accessibilityLabel={title}
       onAccessibilityEscape={close}
       testID="demo.seatingPad.guests"
     >
