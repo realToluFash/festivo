@@ -16,11 +16,12 @@ import { type RoomView, SMALL_MAP_FROM, type Size, percentOf } from '../../kit/s
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LANDMARK, hidden } from './SeatingPadDrawing.tsx';
 import type { Mode, Pad, Step, View as Seen } from './seatingPad.ts';
 import { STATE_WORD } from './seatingPadSaid.ts';
+import { usePadGrown } from './SeatingPadWords.tsx';
 import { filtersOn } from './seatingRoomFilter.ts';
 import { INK2, shared } from './SeatingRoomParts.tsx';
 import { countsOf } from './seatingRoomRules.ts';
@@ -542,6 +543,7 @@ export function KeyRows({ plan }: { plan: SeatingPlan }) {
   const { chairs, taken, held, free, unusable } = countsOf(plan);
   const counts = { taken, held, empty: free, unusable };
   const said = (words: string, count: number) => `${words}, ${count}`;
+  const grown = usePadGrown();
 
   return (
     <View style={styles.key}>
@@ -561,11 +563,13 @@ export function KeyRows({ plan }: { plan: SeatingPlan }) {
       {KEY_ROWS.map((state) => (
         <View
           key={state}
-          style={styles.keyRow}
+          style={[styles.keyRow, grown && styles.keyRowGrown]}
           accessible
           accessibilityLabel={said(t(STATE_WORD[state]), counts[state])}
         >
-          <ChairMark state={state} side={20} />
+          <AtFirstLine on={grown} words={14} line={1.2} mark={20}>
+            <ChairMark state={state} side={20} />
+          </AtFirstLine>
           <Words size={14} line={1.2} style={shared.grow}>
             {t(STATE_WORD[state])}
           </Words>
@@ -805,6 +809,7 @@ const styles = StyleSheet.create({
     borderBottomColor: LOOK.hair,
   },
   keyRow: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  keyRowGrown: { alignItems: 'flex-start', paddingVertical: 2 },
   map: {
     position: 'absolute',
     right: SIDE,

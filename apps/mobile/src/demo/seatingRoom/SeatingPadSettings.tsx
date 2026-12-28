@@ -6,7 +6,7 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { sectionLine } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { ErrorLine } from '../writeToGuests/WriteParts.tsx';
 import {
   type Pad,
@@ -18,6 +18,7 @@ import {
 } from './seatingPad.ts';
 import { PickRow, Swatch } from './SeatingPadPopover.tsx';
 import { problemWords, roomProblem } from './seatingPadProblem.ts';
+import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { Ask } from './SeatingRoomAsk.tsx';
 import type { Side } from './seatingRoomFlow.ts';
 import {
@@ -161,6 +162,7 @@ function Sections({
   act: (step: Step) => void;
 }) {
   const { t } = useSpeech();
+  const grown = usePadGrown();
   const mark = useMarkSize(18);
   const plus = useMarkSize(20);
   const { sections } = plan;
@@ -186,21 +188,29 @@ function Sections({
               <Pressable
                 onPress={() => act({ pad: 'section', form: { id, name, colour } })}
                 disabled={off}
-                style={({ pressed }) => [styles.section, pressed && shared.pressed]}
+                style={({ pressed }) => [
+                  styles.section,
+                  grown && styles.sectionGrown,
+                  pressed && shared.pressed,
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('seating.editNamed', { name })}, ${line}`}
                 testID={`demo.seatingPad.settings.section.${id}`}
               >
-                <Swatch colour={colour} side={SWATCH} />
+                <AtFirstLine on={grown} words={17} mark={SWATCH}>
+                  <Swatch colour={colour} side={SWATCH} />
+                </AtFirstLine>
                 <View style={styles.sectionWords}>
-                  <Words size={17} line={1.3}>
+                  <PadWords size={17} line={1.3}>
                     {name}
-                  </Words>
-                  <Words size={13} line={1.3} ink={INK2} figures>
-                    {tied(line)}
-                  </Words>
+                  </PadWords>
+                  <PadFacts size={13} line={1.3} ink={INK2} figures>
+                    {line}
+                  </PadFacts>
                 </View>
-                <KitMark name="chevron" size={mark} ink={tokens.colorInkTertiary} weight={2.2} />
+                <AtFirstLine on={grown} words={17} mark={mark}>
+                  <KitMark name="chevron" size={mark} ink={tokens.colorInkTertiary} weight={2.2} />
+                </AtFirstLine>
               </Pressable>
               <Rule />
             </View>
@@ -411,6 +421,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 8,
   },
+  sectionGrown: { alignItems: 'flex-start' },
   sectionWords: { flex: 1, minWidth: 0, gap: 1 },
   add: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
   colours: { overflow: 'hidden', paddingVertical: 10 },

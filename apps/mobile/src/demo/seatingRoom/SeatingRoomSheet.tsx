@@ -74,16 +74,18 @@ export function Sheet({
       covered={covered}
       onClose={onClose}
       head={
-        <SheetBar
-          title={title}
-          titleRef={titleRef}
-          back={back}
-          onBack={onClose}
-          end={end}
-          stacked={stacked}
-          gutter={tokens.spaceXxl}
-          testID={testID}
-        />
+        <View style={upright && stacked && styles.clearTop}>
+          <SheetBar
+            title={title}
+            titleRef={titleRef}
+            back={back}
+            onBack={onClose}
+            end={end}
+            stacked={stacked}
+            gutter={tokens.spaceXxl}
+            testID={testID}
+          />
+        </View>
       }
       testID={testID}
     >
@@ -105,4 +107,5 @@ export function Sheet({
 const styles = StyleSheet.create({
   body: { gap: 12, paddingTop: 8, paddingHorizontal: tokens.spaceXxl },
   close: { paddingTop: 0 },
+  clearTop: { paddingTop: 6 },
 });

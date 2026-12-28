@@ -1,14 +1,22 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { RoomView } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
-import { Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import type { Step } from './seatingPad.ts';
+import { usePadGrown } from './SeatingPadWords.tsx';
 import { TablePicture } from './SeatingRoomNoPlan.tsx';
 import { INK2, WideAction, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -47,42 +55,54 @@ export function NoPlanHere({
   onElse: (what: string) => void;
 }) {
   const { t } = useSpeech();
+  const grown = usePadGrown();
   const layout = t('seating.layouts.startFrom');
 
+  const card = (
+    <Card wide={440} testID="demo.seatingPad.noPlan">
+      <Words
+        size={20}
+        line={1.25}
+        weight="bold"
+        tracking={-0.01}
+        accessible
+        accessibilityRole="header"
+        style={[shared.centred, styles.title, grown && styles.titleGrown]}
+      >
+        {t('seating.noPlan')}
+      </Words>
+      <Words
+        size={15}
+        line={1.45}
+        ink={INK2}
+        accessible
+        style={[shared.centred, styles.line, grown && styles.lineGrown]}
+      >
+        {starts ? t('seating.noPlanLine') : story(t, 'startingNeeds')}
+      </Words>
+      {starts && (
+        <View style={styles.actions}>
+          <WideAction
+            label={t('seating.startPlan')}
+            onPress={() => act({ act: 'startPlan' })}
+            testID="demo.seatingPad.startPlan"
+          />
+          <WideAction
+            kind="tint"
+            label={layout}
+            onPress={() => onElse(layout)}
+            testID="demo.seatingPad.startFrom"
+          />
+        </View>
+      )}
+    </Card>
+  );
+  if (!grown) return <Midway at={upright ? 0.42 : 0.46}>{card}</Midway>;
+
   return (
-    <Midway at={upright ? 0.42 : 0.46}>
-      <Card wide={440} testID="demo.seatingPad.noPlan">
-        <Words
-          size={20}
-          line={1.25}
-          weight="bold"
-          tracking={-0.01}
-          accessible
-          accessibilityRole="header"
-          style={[shared.centred, styles.title]}
-        >
-          {t('seating.noPlan')}
-        </Words>
-        <Words size={15} line={1.45} ink={INK2} accessible style={[shared.centred, styles.line]}>
-          {starts ? t('seating.noPlanLine') : story(t, 'startingNeeds')}
-        </Words>
-        {starts && (
-          <View style={styles.actions}>
-            <WideAction
-              label={t('seating.startPlan')}
-              onPress={() => act({ act: 'startPlan' })}
-              testID="demo.seatingPad.startPlan"
-            />
-            <WideAction
-              kind="tint"
-              label={layout}
-              onPress={() => onElse(layout)}
-              testID="demo.seatingPad.startFrom"
-            />
-          </View>
-        )}
-      </Card>
-    </Midway>
+    <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.scrolls}>
+      {card}
+    </ScrollView>
   );
 }
 
@@ -110,6 +130,7 @@ export function EmptyRoom({
   bottom: number;
 }) {
   const { t } = useSpeech();
+  const grown = usePadGrown();
 
   return (
     <View style={[StyleSheet.absoluteFill, { bottom }]} pointerEvents="none">
@@ -120,7 +141,7 @@ export function EmptyRoom({
             line={1.45}
             ink={INK2}
             accessible
-            style={[shared.centred, styles.line, styles.emptyLine]}
+            style={[shared.centred, styles.line, styles.emptyLine, grown && styles.lineGrown]}
           >
             {story(t, adds ? 'barAbove' : 'noTables')}
           </Words>
@@ -130,7 +151,7 @@ export function EmptyRoom({
   );
 }
 
-/** A notice in one row, with its one way out at the end of it. */
+/** A notice in one row, with its one way out at the end of it, or under it where the words need the row. */
 function JewelRow({
   jewel,
   mark,
@@ -150,54 +171,61 @@ function JewelRow({
   style: StyleProp<ViewStyle>;
   testID: string;
 }) {
+  const grown = usePadGrown();
   const size = useMarkSize(20);
   const tile = useMarkSize(36);
+  const out = action != null && (
+    <Pressable
+      onPress={action.onPress}
+      style={({ pressed }) => [
+        styles.noticeAction,
+        grown && styles.noticeActionUnder,
+        pressed && shared.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      testID={action.testID}
+    >
+      <Words size={14} line={1.2} weight="semibold" ink={JEWELS[jewel][0]}>
+        {action.label}
+      </Words>
+    </Pressable>
+  );
 
   return (
     <View
-      style={[styles.notice, jewelled(jewel, 24, 0.22), style]}
+      style={[styles.notice, grown && styles.noticeGrown, jewelled(jewel, 24, 0.22), style]}
       accessibilityRole={alerts ? 'alert' : undefined}
       testID={testID}
     >
-      <View style={[styles.noticeMark, { width: tile, height: tile }]}>
-        {mark === 'wifiOff' ? (
-          <Mark name={mark} size={size} ink={tokens.colorInkOnDark} weight={2.4} />
-        ) : (
-          <KitMark name={mark} size={size} ink={tokens.colorInkOnDark} weight={2.4} />
-        )}
-      </View>
-      <View
-        style={shared.grow}
-        accessible
-        accessibilityLabel={title == null ? words : `${title}. ${words}`}
-      >
-        {title != null && (
-          <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} figures>
-            {title}
+      <AtFirstLine on={grown} words={15} line={title == null ? 1.4 : 1.35} mark={tile}>
+        <View style={[styles.noticeMark, { width: tile, height: tile }]}>
+          {mark === 'wifiOff' ? (
+            <Mark name={mark} size={size} ink={tokens.colorInkOnDark} weight={2.4} />
+          ) : (
+            <KitMark name={mark} size={size} ink={tokens.colorInkOnDark} weight={2.4} />
+          )}
+        </View>
+      </AtFirstLine>
+      <View style={shared.grow}>
+        <View accessible accessibilityLabel={title == null ? words : `${title}. ${words}`}>
+          {title != null && (
+            <Words size={15} line={1.35} weight="bold" ink={tokens.colorInkOnDark} figures>
+              {title}
+            </Words>
+          )}
+          <Words
+            size={15}
+            line={1.4}
+            weight={title == null ? 'semibold' : 'medium'}
+            ink={tokens.colorInkOnDark}
+          >
+            {words}
           </Words>
-        )}
-        <Words
-          size={15}
-          line={1.4}
-          weight={title == null ? 'semibold' : 'medium'}
-          ink={tokens.colorInkOnDark}
-        >
-          {words}
-        </Words>
+        </View>
+        {grown && out}
       </View>
-      {action != null && (
-        <Pressable
-          onPress={action.onPress}
-          style={({ pressed }) => [styles.noticeAction, pressed && shared.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          testID={action.testID}
-        >
-          <Words size={14} line={1.2} weight="semibold" ink={JEWELS[jewel][0]}>
-            {action.label}
-          </Words>
-        </Pressable>
-      )}
+      {!grown && out}
     </View>
   );
 }
@@ -355,9 +383,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.raised,
   },
+  scrolls: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   title: { marginTop: 16, maxWidth: 340 },
+  titleGrown: { maxWidth: '100%' },
   line: { marginTop: 6, maxWidth: 220 },
   emptyLine: { marginTop: 20 },
+  lineGrown: { maxWidth: 360 },
   actions: { width: 360, maxWidth: '100%', gap: 10, marginTop: 20 },
   toCome: { width: 380, maxWidth: '100%' },
   failed: { width: 420, maxWidth: '100%' },
@@ -381,6 +412,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 18,
   },
+  noticeGrown: { alignItems: 'flex-start' },
+  noticeActionUnder: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 10 },
   noticeMark: {
     alignItems: 'center',
     justifyContent: 'center',

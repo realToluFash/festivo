@@ -54,6 +54,7 @@ import {
   ZoomBar,
   showsMap,
 } from './SeatingPadTools.tsx';
+import { usePadGrown } from './SeatingPadWords.tsx';
 import { SwapAsk } from './SeatingRoomAsk.tsx';
 import { countsOf } from './seatingRoomRules.ts';
 import { rowOf } from './seatingRoomRows.ts';
@@ -253,7 +254,14 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
   const [zoomWide, setZoomWide] = useState(0);
   const saving = busy(pad);
   const keys = useKeysAtFoot();
-  const bounds = boundsOf(size, panel, keys);
+  const grown = usePadGrown();
+  /** Between the bar and the keyboard is no room for a form this large, so it stands over the bar. */
+  const bounds = boundsOf(
+    size,
+    panel,
+    keys,
+    grown && !upright && keys > 0 ? PANEL_EDGE : undefined,
+  );
   /** The guests' own search is the only field open: every other one is in a popover or a form over them. */
   const typing = guests && open == null && settings == null ? keys : 0;
   const raised = !upright && typing > 0;

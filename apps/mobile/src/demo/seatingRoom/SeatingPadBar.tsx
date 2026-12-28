@@ -13,6 +13,7 @@ import { PillWords, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { PadBar, PadPress } from './seatingPadBar.ts';
 import { DETAIL_INK, TWICE } from './SeatingRoomBar.tsx';
+import { PadFacts, usePadGrown } from './SeatingPadWords.tsx';
 import { tied } from './seatingRoomWords.ts';
 import { usePassing } from './usePassing.ts';
 
@@ -37,6 +38,7 @@ export function SeatingPadBar({
   onGone: () => void;
 }) {
   const { stays, words, detail, presses, at } = bar;
+  const grown = usePadGrown();
   const passing = usePassing(onGone, stays);
   const under = detail != null || presses.length > 1;
   const waits = (press: PadPress) => (press === 'cancel' ? saving : busy);
@@ -95,17 +97,17 @@ export function SeatingPadBar({
         {under && (
           <View style={styles.presses}>
             {detail != null && (
-              <Words
+              <PadFacts
                 size={14}
                 line={1.35}
                 ink={DETAIL_INK}
                 figures
                 accessible
                 maxFontSizeMultiplier={TWICE}
-                style={styles.detail}
+                style={grown ? styles.detailOver : styles.detail}
               >
-                {tied(detail)}
-              </Words>
+                {detail}
+              </PadFacts>
             )}
             {buttons}
           </View>
@@ -147,6 +149,8 @@ const styles = StyleSheet.create({
   },
   words: { flexShrink: 1, minWidth: 0 },
   detail: { flex: 1, minWidth: 0 },
+  /** The presses go under it. */
+  detailOver: { width: '100%' },
   presses: {
     flexDirection: 'row',
     flexWrap: 'wrap',

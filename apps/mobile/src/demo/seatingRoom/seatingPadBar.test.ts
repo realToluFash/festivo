@@ -145,4 +145,11 @@ describe('where a popover stands', () => {
     expect(at.left + 300).toBeLessThanOrEqual(BOX.w - PANEL - 24);
     expect(at).toMatchObject({ top: 84, most: 358 });
   });
+
+  it('stands over the bar where the largest words and the keyboard leave no room under it', () => {
+    const typing = boundsOf(BOX, 0, 400, 12);
+    const at = besideTable(box(360, 176, 190, 31), { w: 420, h: 260 }, typing, false);
+    expect(at.top).toBeLessThan(84);
+    expect(at.most).toBeGreaterThanOrEqual(260);
+  });
 });

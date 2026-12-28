@@ -6,10 +6,11 @@ import type { TextHandle } from '../../components/Text.tsx';
 import type { Size } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import type { SectionColour } from '@soirely/api-client';
 import type { Beside } from './seatingPadBeside.ts';
 import type { ChairHere } from './seatingPadSaid.ts';
+import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { INK2, shared } from './SeatingRoomParts.tsx';
 import { tied } from './seatingRoomWords.ts';
 
@@ -98,9 +99,11 @@ export function PopHead({
   chairs?: readonly ChairHere[];
   titleRef?: Ref<TextHandle>;
 }) {
+  const grown = usePadGrown();
+
   return (
     <View style={styles.head}>
-      <Words
+      <PadFacts
         ref={titleRef}
         size={16}
         line={1.25}
@@ -109,13 +112,24 @@ export function PopHead({
         accessibilityRole="header"
       >
         {title}
-      </Words>
+      </PadFacts>
       {line != null && (
-        <View style={styles.headLine}>
-          {colour != null && <Swatch colour={colour} side={10} />}
-          <Words size={13} line={1.3} ink={INK2} figures accessible style={shared.shrink}>
-            {tied(line)}
-          </Words>
+        <View style={[styles.headLine, grown && styles.fromTop]}>
+          {colour != null && (
+            <AtFirstLine on={grown} words={13} mark={10}>
+              <Swatch colour={colour} side={10} />
+            </AtFirstLine>
+          )}
+          <PadFacts
+            size={13}
+            line={1.3}
+            ink={INK2}
+            figures
+            accessible
+            style={grown ? shared.grow : shared.shrink}
+          >
+            {line}
+          </PadFacts>
         </View>
       )}
       {chairs != null && <ChairsStrip chairs={chairs} side={18} />}
@@ -175,7 +189,13 @@ export function ActRow({
   ref,
   testID,
 }: ActProps) {
+  const grown = usePadGrown();
   const mark = useMarkSize(18);
+  const amount = value != null && (
+    <Words size={15} line={1.3} ink={INK2} figures style={styles.value}>
+      {tied(value)}
+    </Words>
+  );
   const heard = [said ?? label, value, sub].filter((part) => part != null).join(', ');
 
   return (
@@ -183,30 +203,42 @@ export function ActRow({
       ref={ref}
       onPress={onPress}
       disabled={off}
-      style={({ pressed }) => [styles.act, pressed && shared.pressed, off && styles.off]}
+      style={({ pressed }) => [
+        styles.act,
+        grown && styles.fromTop,
+        pressed && shared.pressed,
+        off && styles.off,
+      ]}
       accessibilityRole="menuitem"
       accessibilityLabel={heard}
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      <View style={[styles.lead, { width: mark }]}>
-        {lead ?? (glyph != null && <KitMark name={glyph} size={mark} ink={INK2} weight={2.1} />)}
-      </View>
+      <AtFirstLine on={grown} words={16} mark={mark}>
+        <View style={[styles.lead, { width: mark }, grown && { height: mark }]}>
+          {lead ?? (glyph != null && <KitMark name={glyph} size={mark} ink={INK2} weight={2.1} />)}
+        </View>
+      </AtFirstLine>
       <View style={styles.actWords}>
-        <Words size={16} line={1.3}>
-          {label}
-        </Words>
-        {sub != null && (
-          <Words size={13} line={1.35} ink={INK2} figures>
-            {tied(sub)}
+        {grown ? (
+          <View style={styles.actLine}>
+            <Words size={16} line={1.3}>
+              {label}
+            </Words>
+            {amount}
+          </View>
+        ) : (
+          <Words size={16} line={1.3}>
+            {label}
           </Words>
         )}
+        {sub != null && (
+          <PadFacts size={13} line={1.35} ink={INK2} figures>
+            {sub}
+          </PadFacts>
+        )}
       </View>
-      {value != null && (
-        <Words size={15} line={1.3} ink={INK2} figures style={styles.value}>
-          {tied(value)}
-        </Words>
-      )}
+      {!grown && amount}
     </Pressable>
   );
 }
@@ -229,25 +261,39 @@ export function PickRow({
   onPress: () => void;
   testID: string;
 }) {
+  const grown = usePadGrown();
   const mark = useMarkSize(18);
 
   return (
     <Pressable
       onPress={onPress}
       disabled={off}
-      style={({ pressed }) => [styles.pick, pressed && shared.pressed, off && styles.off]}
+      style={({ pressed }) => [
+        styles.pick,
+        grown && styles.fromTop,
+        pressed && shared.pressed,
+        off && styles.off,
+      ]}
       accessibilityRole="radio"
       accessibilityLabel={count == null ? label : `${label}, ${count}`}
       accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
-      <View style={{ width: mark }}>
-        {on && <KitMark name="tick" size={mark} ink={tokens.colorAccent} weight={2.6} />}
-      </View>
-      {lead}
-      <Words size={16} line={1.3} weight={on ? 'semibold' : 'regular'} style={shared.grow}>
+      <AtFirstLine on={grown} words={16} mark={mark}>
+        <View style={{ width: mark }}>
+          {on && <KitMark name="tick" size={mark} ink={tokens.colorAccent} weight={2.6} />}
+        </View>
+      </AtFirstLine>
+      {grown && lead != null ? (
+        <AtFirstLine on words={16} mark={mark}>
+          <View style={[styles.lead, { height: mark }]}>{lead}</View>
+        </AtFirstLine>
+      ) : (
+        lead
+      )}
+      <PadWords size={16} line={1.3} weight={on ? 'semibold' : 'regular'} style={shared.grow}>
         {label}
-      </Words>
+      </PadWords>
       {count != null && (
         <Words size={15} line={1.3} ink={INK2} figures>
           {count}
@@ -284,7 +330,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 14,
   },
-  lead: { flexShrink: 0, alignItems: 'center' },
+  fromTop: { alignItems: 'flex-start' },
+  lead: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  actLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
   actWords: { flex: 1, minWidth: 0, gap: 1 },
   value: { flexShrink: 1, textAlign: 'right' },
   pick: {

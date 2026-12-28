@@ -32,10 +32,10 @@ const PAST_CHAIR = 14;
 const OFF_CARD = 12;
 const UNDER_ROW = 8;
 
-export function boundsOf(box: Size, guests: number, keys: number): Bounds {
+export function boundsOf(box: Size, guests: number, keys: number, top = UNDER_BAR): Bounds {
   return {
     left: EDGE,
-    top: UNDER_BAR,
+    top,
     right: box.w - guests - EDGE,
     bottom: box.h - keys - EDGE,
   };

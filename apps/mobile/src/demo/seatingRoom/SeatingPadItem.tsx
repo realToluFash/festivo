@@ -24,6 +24,7 @@ import {
   Swatch,
   usePopoverWide,
 } from './SeatingPadPopover.tsx';
+import { PadFacts } from './SeatingPadWords.tsx';
 import { problemWords } from './seatingPadProblem.ts';
 import { ROTATIONS, shapeDraftOf, shapeRead } from './seatingPadShape.ts';
 import { chairsIn } from './seatingRoomChairs.ts';
@@ -258,7 +259,7 @@ function FormHead({
       >
         <KitMark name="back" size={mark} ink={tokens.colorInk} weight={2.4} />
       </Pressable>
-      <Words
+      <PadFacts
         ref={heading}
         size={16}
         line={1.25}
@@ -268,7 +269,7 @@ function FormHead({
         style={shared.grow}
       >
         {title}
-      </Words>
+      </PadFacts>
       {onSave != null && (
         <VerbPill
           label={t('guestList.save')}
