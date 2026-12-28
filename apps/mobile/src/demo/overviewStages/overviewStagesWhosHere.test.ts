@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { W } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
+import { stationFit } from './overviewStagesFit.ts';
 import { coverPanelOf } from './overviewStagesPanel.ts';
 import {
   DESTINATIONS,
@@ -334,25 +335,51 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(page).toContain('const title = useTitleCap(`overviewStages.whosHere|${kind}`, TITLE);');
     expect(page).toContain('<TitleCap.Provider value={capUnderName(fontScale, title.cap)}>');
     expect(page.match(/onDrawn=\{onTitle\}/g)).toHaveLength(2);
-    expect(page).toContain('<View style={stacked ? styles.nameStacked : styles.nameLine}>');
+    expect(page).toContain('const countUnder = stacked || fit.countUnder;');
     expect(page).toContain("<DottedParts parts={row.line.split(' · ')} size={15}");
     expect(page).toContain("<DottedParts key={line} parts={line.split(' · ')} size={15}");
     expect(page).toContain("<DottedParts parts={person.facts.split(' · ')} size={15}");
     expect(page).not.toContain('unitsKept');
-    expect(page).toContain('<View style={stacked ? styles.coverUnder : styles.coverBeside}>');
-    expect(page).toContain(
-      "besideCover: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },",
-    );
-    expect(page).toContain('coverBeside: { marginTop: 1 },');
-    expect(page).toContain(
-      'style={[styles.personWords, person.pills.length > 0 && styles.clearOfPills]}',
-    );
-    expect(page).toContain('clearOfPills: { paddingVertical: 10 },');
-    expect(page).toContain(
-      "padStationLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },",
-    );
+    expect(page).toContain('const coverUnder = stacked || fit.coverUnder;');
     expect(page).toContain('backgroundImage: BOARD.footFade,');
     expect(page.match(/<BarWords/g)).toHaveLength(2);
+  });
+
+  it('keeps a station’s longest word whole beside its count and Cover, or puts the count under the name', () => {
+    const PAGE_AND_CARD = 68;
+    const AT = {
+      1: { kitchen: 60.7, bar: 27.1, count: 69, cover: 89.6 },
+      1.3: { kitchen: 78.9, bar: 35.2, count: 89.3, cover: 102.4 },
+      1.353: { kitchen: 82.1, bar: 36.6, count: 93, cover: 104.7 },
+    } as const;
+    const SCALES = [1, 1.3, 1.353] as const;
+    const under = (screen: number, name: 'kitchen' | 'bar') =>
+      SCALES.map((scale) => {
+        const { count, cover, [name]: word } = AT[scale];
+        const fit = stationFit({ row: screen - PAGE_AND_CARD, word, opens: true, count, cover });
+
+        expect(fit.coverUnder).toBe(false);
+
+        return fit.countUnder;
+      });
+
+    expect(under(360, 'kitchen')).toEqual([false, true, true]);
+    expect(under(375, 'kitchen')).toEqual([false, true, true]);
+    expect(under(393, 'kitchen')).toEqual([false, false, false]);
+    for (const screen of [360, 375, 393])
+      expect(under(screen, 'bar')).toEqual([false, false, false]);
+  });
+
+  it('puts Cover under the name too once a word needs the room beside it, and asks nothing of a row with neither', () => {
+    const row = 292;
+    const parts = { row, opens: true, count: 93, cover: 105 };
+
+    expect(stationFit({ ...parts, word: 157 })).toEqual({ countUnder: true, coverUnder: false });
+    expect(stationFit({ ...parts, word: 158 })).toEqual({ countUnder: true, coverUnder: true });
+    expect(stationFit({ row, word: 292, opens: false, count: 0, cover: 0 })).toEqual({
+      countUnder: false,
+      coverUnder: false,
+    });
   });
 
   it('hands over what no board draws to the page that says what the product opens', () => {
