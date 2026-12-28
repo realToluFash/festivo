@@ -12,7 +12,7 @@ const LOCALE: Readonly<Record<Language, string>> = {
 };
 const ROW_TALL = 150;
 
-/** An event's full name and its first day where the event is, the day never split. */
+/** An event's full name and its first day where the event is, the day never split and the dot never first on a line. */
 export function eventNamed(
   {
     name,
@@ -24,7 +24,7 @@ export function eventNamed(
   if (startsAt == null) return name;
   const day = formatEventDate(startsAt, timeZone, LOCALE[language], false);
 
-  return `${name} · ${day.replaceAll(' ', '\u00a0')}`;
+  return `${name}\u00a0· ${day.replaceAll(' ', '\u00a0')}`;
 }
 
 /** Whether the event may stay under the bar: a row of the list still has to fit under it (sc-190512, #217007). */

@@ -10,7 +10,7 @@ const wedding = {
 
 describe('the event a page is about (sc-190524)', () => {
   it('says the full name and the first day, which never splits', () => {
-    expect(eventNamed(wedding, 'en')).toBe('Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov');
+    expect(eventNamed(wedding, 'en')).toBe('Adaeze & Tunde’s wedding\u00a0· Thu\u00a05\u00a0Nov');
   });
 
   it('says the day in the reader’s language', () => {
