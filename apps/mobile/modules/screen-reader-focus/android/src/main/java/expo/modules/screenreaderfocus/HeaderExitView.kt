@@ -42,10 +42,12 @@ private fun leaveScroll(header: ViewGroup, event: KeyEvent): Boolean {
 }
 
 /** React Native's own search is the only one that finds a row its list has clipped away. Forward, it can answer with the header instead, and down never does. */
-private fun clippedStopAfter(scroll: ScrollView, focused: View): View? =
-  sequenceOf(View.FOCUS_FORWARD, View.FOCUS_DOWN)
+private fun clippedStopAfter(scroll: ScrollView, focused: View): View? {
+  val passed = scroll.getFocusables(View.FOCUS_FORWARD).toSet()
+  return sequenceOf(View.FOCUS_FORWARD, View.FOCUS_DOWN)
     .mapNotNull { scroll.focusSearch(focused, it) }
-    .firstOrNull { it.isInside(scroll) && it.comesAfter(focused, scroll) }
+    .firstOrNull { it !in passed && it.isInside(scroll) && it.comesAfter(focused, scroll) }
+}
 
 private fun View.isInside(scroll: ScrollView) = generateSequence(parent) { it.parent }.any { it === scroll }
 
