@@ -1,0 +1,46 @@
+# sc-106746: Send pressed with no connection: the lost line in the thread and Nothing was sent on the draft's row. ${EV} is the event; the API must be stopped once the check-before-send screenshot is written, and may be started again once lost-thread is written.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini'
+    timeout: 30000
+- tapOn:
+    id: 'messages.mini'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 15000
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open at six'
+- hideKeyboard
+- tapOn:
+    id: 'messages.send'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.check.go'
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: check-before-send
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 20000, optional: true }
+- tapOn:
+    id: 'messages.check.go'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.retry'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: lost-thread
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 12000, optional: true }
+- tapOn:
+    point: '20%,7%'
+- waitForAnimationToEnd
+- takeScreenshot: lost-list
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 15000, optional: true }

@@ -1,0 +1,50 @@
+# sc-169463: iPad side, the bare Overview held from outside alone, for an account in no organisation holding one event (no ··· More, sc-68438): the top with Assistant, the assistant opened, an answer's links (Guests live, Messages and Budget plain, All dates live), All dates with the level's own navigation, and ‹ back to Overview with the conversation kept. Vars: METRO_URL, EV, ASK.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { text: '.*Lagos Club.*' }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.button }
+- takeScreenshot: a-top
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-open
+- tapOn: { id: assistant.input }
+- inputText: ${ASK}
+- assertVisible: { id: assistant.input }
+- takeScreenshot: b2-typed
+- tapOn: { id: assistant.ask, retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 15000, optional: true }
+- tapOn: { id: assistant.ask, optional: true }
+- assertVisible: { id: assistant.input }
+- takeScreenshot: b3-asked
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: c-answer
+- tapOn: { id: assistant.lookedAt }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.lookedAt }
+- takeScreenshot: d-looked-at
+- scrollUntilVisible: { element: { id: assistant.link.dates }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: assistant.link.dates }
+- extendedWaitUntil: { visible: { id: timeline.allDates.page }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: e-all-dates
+- tapOn: { id: timeline.allDates.back }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: f-back
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 20000 }
+- takeScreenshot: g-kept
+- tapOn: { id: assistant.close, optional: true }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 10000 }
+- takeScreenshot: h-closed
+- tapOn: { id: frame.back, optional: true }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: i-after-frame-back

@@ -1,0 +1,66 @@
+# sc-129290: Write a follow-up under a sent message, written, checked, counted down and sent, at ${ORIENT}; screenshots <state>-${LAYOUT}-product. Needs EV, a live event, and MSG, a message sent to its guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sent-${LAYOUT}-product
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-${LAYOUT}-product
+- tapOn:
+    id: messages.body
+- inputText: 'And the gate code is 4471.'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: followUp-keys-${LAYOUT}-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: followCheck-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown
+    timeout: 10000
+- takeScreenshot: followCountdown-${LAYOUT}-product
+- tapOn:
+    id: 'messages\.(conversation\.)?back'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*'
+    timeout: 8000
+- takeScreenshot: followCountdown-list-${LAYOUT}-product
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 14000
+    optional: true
+- takeScreenshot: followSent-list-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followSent-${LAYOUT}-product

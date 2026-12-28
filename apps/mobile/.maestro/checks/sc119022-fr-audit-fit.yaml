@@ -1,0 +1,38 @@
+# sc-119022: the longest French audit lines on the log and on an entry's detail, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log holds guest, staff, membership and owner-claim entries for Adébáyọ̀ Ọláolúwa-Fáṣọlá.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: log-top
+- scrollUntilVisible:
+    element: '.*arrivée pour Adébáyọ̀.*'
+    timeout: 30000
+- assertVisible: '.*arrivée pour Adébáyọ̀.*'
+- takeScreenshot: log-staff
+- scrollUntilVisible:
+    element: '.*suspension appliquée à Adébáyọ̀.*'
+    timeout: 30000
+- assertVisible: '.*suspension appliquée à Adébáyọ̀.*'
+- takeScreenshot: log-membership
+- scrollUntilVisible:
+    element: '.*revendication de propriété faite par Adébáyọ̀.*'
+    timeout: 30000
+- assertVisible: '.*revendication de propriété faite par Adébáyọ̀.*'
+- takeScreenshot: log-owner-claim
+- scrollUntilVisible:
+    element: '.*destiné à Adébáyọ̀.*reçu par erreur.*'
+    timeout: 40000
+- assertVisible: '.*destiné à Adébáyọ̀.*reçu par erreur.*'
+- takeScreenshot: log-guest-flagged
+- tapOn: '.*destiné à Adébáyọ̀.*reçu par erreur.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry-guest-flagged

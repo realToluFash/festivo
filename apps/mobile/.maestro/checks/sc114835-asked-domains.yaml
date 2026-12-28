@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/email-domains
+- extendedWaitUntil:
+    visible:
+      id: 'emailDomains.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'emailDomains.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'emailDomains.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'emailDomains.enterprise.asked'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: asked-domains

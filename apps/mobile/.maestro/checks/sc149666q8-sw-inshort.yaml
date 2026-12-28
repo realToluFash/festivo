@@ -1,0 +1,14 @@
+# sc-149666: step 2 on the iPad upright, keys up, one swipe inside the card (y 550 to 385); Discard this organisation? must not open.
+appId: host.exp.Exponent
+---
+- runFlow: sc149666q8-to-swipe.yaml
+- swipe:
+    start: '65%, 40%'
+    end: '65%, 28%'
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: after
+- assertNotVisible:
+    id: 'createWalk.discard'

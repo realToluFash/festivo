@@ -1,0 +1,12 @@
+# sc-158854: the app's Design demo of General on a not-sold country, for the pairs with sc158854-general-move and -kept. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryChange
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- takeScreenshot: general-${LAYOUT}-change-demo
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryNotAvailable
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- takeScreenshot: general-${LAYOUT}-change-saved-demo
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryKept
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- takeScreenshot: general-${LAYOUT}-kept-demo

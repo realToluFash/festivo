@@ -1,0 +1,26 @@
+# sc-145124: on a tablet in ${ORIENT}, ${GUEST}'s Change, then the bar's Cancel drops the pick and leaves the panel on Seat. Vars: METRO_URL, ORIENT, EV, GUEST, GUESTNAME.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guest\.seat\.change', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 20000 }
+- takeScreenshot: before
+- tapOn: { id: 'seating\.bar\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: '{{t:seating.pickOne}}'
+- assertNotVisible: { id: 'seating\.bar\.cancel' }
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
+- takeScreenshot: after

@@ -1,0 +1,22 @@
+# sc-168874 qa8: the design demo's states for the side-by-side pairs. Needs ${ORIENT}, ${DSTATE}, ${PAYERS} (true to open Who is paying), ${OBI} (true to open Mr and Mrs Obi).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=${DSTATE}
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\..*' }, timeout: 30000 }
+- runFlow:
+    when: { true: '${PAYERS == "true"}' }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'budget.whoIsPaying' }, direction: DOWN, timeout: 20000 }
+      - tapOn: { id: 'budget.whoIsPaying' }
+      - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget\.(send|payerCard|payer)\..*' }, timeout: 15000 }
+- assertVisible: { id: 'budget\.(send|payerCard|payer)\..*' }
+- takeScreenshot: top
+- scroll
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { id: 'budget\.(send|payerCard|payer)\..*' }
+- takeScreenshot: end

@@ -1,0 +1,37 @@
+# sc-164136 (qa8): a stopped organisation's Messages in ${LAYOUT}: the notice, then Send refused, in the account's language. Vars: ORIENT, LAYOUT, EV (a live event with one guest, its organisation stopped).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '(Mensajes|Messages|Mensagens)'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.new'
+    optional: true
+- tapOn:
+    id: 'messages.mini'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.stop.notice'
+- takeScreenshot: stopped-${LAYOUT}-notice-product
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Dinner at seven.'
+- tapOn:
+    id: 'messages.stop.notice'
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.stop.refused'
+    timeout: 10000
+- assertVisible: 'Dinner at seven.'
+- takeScreenshot: stopped-${LAYOUT}-refused-product

@@ -1,0 +1,25 @@
+# sc-111447 regression of sc-20208: Turn on two-factor with the app's code goes on to Save your recovery codes (screenshot there; the flow taps neither Copy all nor Finish). Needs ${HELPER_URL} (its /totp gives the code), ${METRO_URL}, ${PASSWORD}, and two-factor off on the account to begin. Turns two-factor off again in onFlowComplete through the harness.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /two-factor-off
+---
+- runFlow: sc111447/open-setup.yaml
+- copyTextFrom:
+    id: 'security.setup.key'
+- evalScript: ${output.key = maestro.copiedText.replace(/\s/g, '')}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /totp?secret=${output.key}
+- tapOn:
+    id: 'security.setup.code'
+- inputText: ${output.helper.code}
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactorCard.saveTitle}}'
+    timeout: 30000
+- takeScreenshot: codes

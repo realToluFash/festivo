@@ -1,0 +1,16 @@
+# sc-108230: sc108230-joinas-signout with the tablet in landscape, turned back upright after.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow: sc108230-joinas-signout.yaml
+- setOrientation: PORTRAIT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /portrait
+- waitForAnimationToEnd: { timeout: 3000 }

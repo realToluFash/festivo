@@ -1,0 +1,25 @@
+# sc-3894 (qa3): the app demo's night in move_moved (the toast with Undo), then move_undo_refused, move_undo_deleted and move_undo_offline with Undo pressed, at ORIENT, for the side-by-side with the product. P prefixes the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/night?state=move_moved
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 30000 }
+- takeScreenshot: ${P}-move_moved
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_refused
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 30000 }
+- tapOn: '{{t:toast.undo}}'
+- extendedWaitUntil: { visible: { id: 'night.move.notUndone' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_refused
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_deleted
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 30000 }
+- tapOn: '{{t:toast.undo}}'
+- extendedWaitUntil: { visible: { id: 'night.move.notUndone' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_deleted
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_offline
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 30000 }
+- tapOn: '{{t:toast.undo}}'
+- extendedWaitUntil: { visible: { id: 'night.move.notUndone' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_offline

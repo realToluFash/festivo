@@ -1,0 +1,32 @@
+# sc-100169: Add guest past the plan's people per event. Anyone without billing.manage presses Ask an owner and sees the confirmation; with billing.manage, the in-app line and no button. Needs ${METRO_URL}, ${MANAGE} true when signed in with billing.manage, ${EVENT_ID} an event at the plan's people per event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fullName' }
+- inputText: 'Zainab Okonkwo'
+- scrollUntilVisible: { element: { id: 'guest.form.save' }, direction: DOWN, timeout: 5000 }
+- tapOn: { id: 'guest.form.save' }
+- extendedWaitUntil: { visible: { id: 'guest.form.limit.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- runFlow:
+    when:
+      true: ${MANAGE == 'true'}
+    commands:
+      - assertVisible: { id: 'guest.form.limit.inApp' }
+      - assertNotVisible: { id: 'guest.form.limit.ask' }
+- runFlow:
+    when:
+      true: ${MANAGE != 'true'}
+    commands:
+      - assertNotVisible: { id: 'guest.form.limit.inApp' }
+      - tapOn: { id: 'guest.form.limit.ask' }
+      - extendedWaitUntil: { visible: { id: 'guest.form.limit.ask.sent' }, timeout: 15000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: sent
+- scrollUntilVisible: { element: { id: 'guest.form.limit.back' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guest.form.limit.back' }
+- takeScreenshot: refusal-end

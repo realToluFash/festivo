@@ -1,0 +1,16 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${L}; as a service.manage member on a phone or tablet, service started.
+# sc-36033: the section's queue to its foot, for the place words (Row A, Seats 1 to 10, Seat 11) and their move labels.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.sections }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
+- scrollUntilVisible: { element: { text: 'Seat 11' }, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { text: 'Seat 11' }
+- takeScreenshot: lead-${L}-places-foot

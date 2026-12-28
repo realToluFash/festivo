@@ -1,0 +1,71 @@
+# sc-138190 (qa3, r6): the demo's briefing=${STATE} on a phone, the card and every roster row. STATE and STAFF given (staff= as the board links it).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=${STAFF}&briefing=${STATE}
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-top
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows1
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows2
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows3
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows4
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows5
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.row\..+'
+    timeout: 10000
+- takeScreenshot: r6-demo-${STATE}-rows6

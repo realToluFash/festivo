@@ -1,0 +1,110 @@
+# sc-7579, Android release build below 17, Contacts allowed: ticks the demo's 23, clears Hannah's unreadable number and Mariam's bad email, adds all 23 and lands on Guests with 23 guests added.
+# Run: sign in first (release-sign-in.yaml), adb pm grant/revoke android.permission.READ_CONTACTS to match this flow, then pass EVENT_ID.
+appId: com.soirely.app
+---
+# Signed in already, launched by openLink, so Maestro sets no permission: adb sets Contacts before the run.
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: '(guests\.add|guest\.form\.fromContacts)' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: 'guests.add' } }
+    commands:
+      - tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: { id: 'guests.android.search' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { text: '.* Ogunlesi' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Ogunlesi' }
+- scrollUntilVisible:
+    { element: { text: '.* Boateng' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Boateng' }
+- scrollUntilVisible:
+    { element: { text: '.* Nwosu' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Nwosu' }
+- scrollUntilVisible:
+    { element: { text: '.* Adeyemi' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Adeyemi' }
+- scrollUntilVisible:
+    { element: { text: '.* Okonkwo' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Okonkwo' }
+- scrollUntilVisible:
+    { element: { text: '.* Obi' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Obi' }
+- scrollUntilVisible:
+    { element: { text: '.* Asante' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Asante' }
+- scrollUntilVisible:
+    { element: { text: '.* Owusu' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Owusu' }
+- scrollUntilVisible:
+    { element: { text: '.* Dubois' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Dubois' }
+- scrollUntilVisible:
+    { element: { text: '.* Weber' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Weber' }
+- scrollUntilVisible:
+    { element: { text: '.* Pereira' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Pereira' }
+- scrollUntilVisible:
+    { element: { text: '.* Ogun' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Ogun' }
+- scrollUntilVisible:
+    { element: { text: '.* Mensah' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Mensah' }
+- scrollUntilVisible:
+    { element: { text: '.* Martins' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Martins' }
+- scrollUntilVisible:
+    { element: { text: '.* Diallo' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Diallo' }
+- scrollUntilVisible:
+    { element: { text: '.* Eze' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Eze' }
+- scrollUntilVisible:
+    { element: { text: '.* Shah' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Shah' }
+- scrollUntilVisible:
+    { element: { text: '.* Green' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Green' }
+- scrollUntilVisible:
+    { element: { text: '.* Coker' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Coker' }
+- scrollUntilVisible:
+    { element: { text: '.*Neill' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.*Neill' }
+- scrollUntilVisible:
+    { element: { text: '.* Johnson' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Johnson' }
+- scrollUntilVisible:
+    { element: { text: '.* Bakare' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Bakare' }
+- scrollUntilVisible:
+    { element: { text: '.* Alade' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- tapOn: { text: '.* Alade' }
+- scrollUntilVisible: { element: { id: 'guests.android.search' }, direction: UP, timeout: 20000 }
+- takeScreenshot: androidPick-23-ticked
+- tapOn: { id: 'guests.android.review' }
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    {
+      element: { id: 'guests\.review\.[0-9]+\.clear' },
+      direction: DOWN,
+      timeout: 120000,
+      speed: 60,
+      centerElement: true,
+    }
+- tapOn: { id: 'guests\.review\.[0-9]+\.clear' }
+- scrollUntilVisible:
+    {
+      element: { id: 'guests\.review\.[0-9]+\.clearEmail' },
+      direction: DOWN,
+      timeout: 120000,
+      speed: 60,
+      centerElement: true,
+    }
+- tapOn: { id: 'guests\.review\.[0-9]+\.clearEmail' }
+- takeScreenshot: review-fixed
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { visible: '23 guests added', timeout: 30000 }
+- takeScreenshot: contactsAdded-android36-product

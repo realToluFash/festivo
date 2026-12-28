@@ -1,0 +1,32 @@
+# sc-59384: the app demo's run-out-tray, every run-out state, one screenshot each (tagged ${L}), for the side-by-side pairs. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutHeld
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutHeld-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutAtStop
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutAtStop-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutBringAfter
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutBringAfter-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutPlateEmpty
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutPlateEmpty-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutLanded
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutLanded-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutOffline
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutOffline-demo
+- openLink: ${METRO_URL}/--/demo/run-out-tray?state=runOutNotSent
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: run-out-tray-${L}-runOutNotSent-demo
