@@ -160,6 +160,7 @@ describe('the web access log', () => {
     '/assets/site.js',
     '/unknown',
     '/_front-card',
+    '/_pricing-card',
   ])('drops the entire query from the request target %s', (path) => {
     const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
     expect(loggedUri(path + query)).toBe(path);
@@ -293,22 +294,33 @@ describe('the web entrypoint', () => {
     expect(conf).toMatch(/~\^\/b\/\s+"noindex, nofollow";/);
   });
 
-  it("answers the front page's card in the fetch's language alone, with today's title if it fails (sc-182343)", () => {
-    const conf = readFileSync('apps/web/nginx.conf', 'utf8');
-    const page = conf.slice(
-      conf.indexOf('location = / {'),
-      conf.indexOf('location = /_front-card'),
-    );
-    const card = conf.slice(conf.indexOf('location = /_front-card'));
+  it.each([
+    ['the front page (sc-182343)', '/', '/_front-card', '/api/front-page/card'],
+    ['Pricing (sc-216911)', '/pricing', '/_pricing-card', '/api/pricing/card'],
+  ])(
+    "answers the card of %s in the fetch's language alone, with today's title if it fails",
+    (_, path, include, endpoint) => {
+      const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+      const location = (uri) => {
+        const start = conf.indexOf(`location = ${uri} {`);
+        expect(start).toBeGreaterThanOrEqual(0);
+        return conf.slice(start, conf.indexOf('\n    }', start));
+      };
+      const page = location(path);
+      const card = location(include);
 
-    expect(page).toMatch(/add_header Vary Accept-Language always;/);
-    expect(page).toMatch(/include virtual="\/_front-card" stub="soirely_title"/);
-    expect(card).toMatch(/proxy_pass_request_headers off;/);
-    expect(card).toMatch(/proxy_set_header Accept-Language \$http_accept_language;/);
-    expect(card).toMatch(
-      /proxy_intercept_errors on;\s+error_page 400 403 404 429 500 502 503 504 = @no_link_card;/,
-    );
-  });
+      expect(page).toMatch(/add_header Vary Accept-Language always;/);
+      expect(page).toContain(`include virtual="${include}" stub="soirely_title"`);
+      expect(page).toContain('try_files /index.html =404;');
+      expect(card).toMatch(/^\s+internal;$/m);
+      expect(card).toMatch(/proxy_pass_request_headers off;/);
+      expect(card).toMatch(/proxy_set_header Accept-Language \$http_accept_language;/);
+      expect(card).toContain(`proxy_pass $soirely_api${endpoint};`);
+      expect(card).toMatch(
+        /proxy_intercept_errors on;\s+error_page 400 403 404 429 500 502 503 504 = @no_link_card;/,
+      );
+    },
+  );
 
   it('writes a quote or backslash in a value into config.json as it was given', () => {
     const root = run({ SOIRELY_SCHEME: 'a"b\\c', SOIRELY_GOOGLE_CLIENT_ID: 'x"y' });
