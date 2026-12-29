@@ -1,5 +1,5 @@
 import { nameKey } from './nameKey.ts';
-import { readPastedGuestRows, withoutLineStart } from './pastedGuestList.ts';
+import { readPastedGuestRows, withoutHeader, withoutLineStart } from './pastedGuestList.ts';
 
 export type ListReply = 'coming' | 'notSure' | 'noReply' | 'held' | 'notComing';
 
@@ -107,7 +107,7 @@ export function readList(text: string, world: ListWorld): ListRead {
   const clean = (words: string): string => readPastedGuestRows(words, world.country)[0]?.name ?? '';
   const tablesOf = finder(world.tables);
   const peopleOf = finder(world.people.filter((person) => !person.unnamed));
-  const written = text.split(/\r\n|[\n\r\u2028\u2029]/u);
+  const written = text.split(/\r\n|[\n\r\u2028\u2029]/u).map(withoutHeader);
   const lines: (HeadLine | NameLine)[] = [];
   const head = (words: string, no: number, header = false) =>
     lines.push({
