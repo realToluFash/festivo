@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { TextInputInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BLANK, confirmCheckedFollowUp } from '../../kit/guestMessages.ts';
+import { BLANK, confirmCheckedFollowUp, takesPress } from '../../kit/guestMessages.ts';
 import type { TextFieldProps } from '../Field.tsx';
 
 const fields = new Map<string, TextFieldProps>();
@@ -206,8 +206,11 @@ describe('Android New message composer focus', () => {
       written: { ...BLANK, message: 'The doors open at six.' },
       step: { kind: 'check' as const, channels: BLANK.channels },
     };
-    const confirmed: { current: typeof draft | null } = { current: null };
-    one.draw(true, () => confirmCheckedFollowUp(draft, confirmed, send));
+    const taken: { current: typeof draft | null } = { current: null };
+    const press = (written: typeof draft.written) => {
+      if (takesPress(taken, draft)) send(written);
+    };
+    one.draw(true, () => confirmCheckedFollowUp(draft, press));
 
     const submit = fields.get('messages.body')?.onSubmitEditing;
     expect(submit).toBeTypeOf('function');
@@ -216,7 +219,7 @@ describe('Android New message composer focus', () => {
       submit?.({} as never);
     });
 
-    const onGo = () => confirmCheckedFollowUp(draft, confirmed, send);
+    const onGo = () => confirmCheckedFollowUp(draft, press);
     act(() => onGo());
 
     expect(send).toHaveBeenCalledExactlyOnceWith(draft.written);

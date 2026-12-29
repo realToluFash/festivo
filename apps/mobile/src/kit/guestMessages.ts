@@ -336,18 +336,15 @@ export function takesPress<Draft>(taken: { current: Draft | null }, draft: Draft
 
 export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
   draft: Draft | null,
-  confirmed: { current: Draft | null },
   send: (written: Written) => void,
 ): void {
   if (
     draft?.step.kind !== 'check' ||
     answering(draft.step.going) ||
-    !countedFor(draft.step.channels, draft.written.channels) ||
-    confirmed.current === draft
+    !countedFor(draft.step.channels, draft.written.channels)
   )
     return;
 
-  confirmed.current = draft;
   send(draft.written);
 }
 
