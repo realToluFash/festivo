@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { tokens } from '../../theme/tokens.ts';
 import { CoverEditorScreen } from './CoverEditorScreen.tsx';
 import type { CropOpeners, PartActions } from './CoverPart.tsx';
 import {
@@ -30,6 +31,19 @@ interface PartProps {
   over: { layer: ReactNode } | null;
   bar: ReactNode;
   heading: { current: HTMLElement | null };
+  topAt: { current: number };
+}
+
+interface Laid {
+  children?: ReactNode;
+  testID?: string;
+  nativeID?: string;
+  onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void;
+}
+
+interface Bar {
+  titleRef: unknown;
+  onTitleGoes?: (size: number | null) => void;
 }
 
 interface Said {
@@ -55,6 +69,9 @@ const drawn = vi.hoisted(() => ({
   stacked: false,
   heading: null as { current: HTMLElement | null } | null,
   quiet: false,
+  topAt: null as { current: number } | null,
+  titleGoes: undefined as ((size: number | null) => void) | undefined,
+  laid: {} as Record<string, Laid['onLayout']>,
 }));
 
 vi.mock('react-native', () => ({
@@ -71,9 +88,11 @@ vi.mock('react-native', () => ({
   },
   ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  View: ({ children, testID }: { children: ReactNode; testID?: string }) => (
-    <div data-testid={testID}>{children}</div>
-  ),
+  View: ({ children, testID, nativeID, onLayout }: Laid) => {
+    if (nativeID != null) drawn.laid[nativeID] = onLayout;
+
+    return <div data-testid={testID}>{children}</div>;
+  },
 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -174,9 +193,11 @@ vi.mock('./CropEditor.tsx', () => ({
   },
 }));
 vi.mock('./EditorBar.tsx', () => ({
-  EditorBar: ({ titleRef }: { titleRef: unknown }) => (
-    <h1 ref={titleRef as never} data-testid="title" />
-  ),
+  EditorBar: ({ titleRef, onTitleGoes }: Bar) => {
+    drawn.titleGoes = onTitleGoes;
+
+    return <h1 ref={titleRef as never} data-testid="title" />;
+  },
   BarTitle: () => null,
 }));
 vi.mock('./PartScroll.tsx', () => ({
@@ -184,8 +205,9 @@ vi.mock('./PartScroll.tsx', () => ({
   partSight: () => ({}),
 }));
 vi.mock('./PartWindow.tsx', () => ({
-  PartWindow: ({ children, over, bar, heading }: PartProps) => {
+  PartWindow: ({ children, over, bar, heading, topAt }: PartProps) => {
     drawn.heading = heading;
+    drawn.topAt = topAt;
 
     return (
       <>
@@ -360,5 +382,19 @@ describe('where a screen reader starts on Cover photo (sc-190510)', () => {
     drawn.stacked = true;
     draw('cardRemovedNotSaved', 'phone');
     expect(starts()).toBe('title');
+  });
+});
+
+describe('where a failed save takes the page (sc-190510)', () => {
+  it('is the title, under the event’s name, while the title is in the page', () => {
+    draw('cardNotSaved', 'phone');
+    expect(drawn.topAt?.current).toBe(0);
+    act(() => drawn.titleGoes?.(28));
+    act(() =>
+      drawn.laid['demo.coverEditor.page.named']?.({ nativeEvent: { layout: { height: 60 } } }),
+    );
+    expect(drawn.topAt?.current).toBe(60 + tokens.spaceXxs);
+    act(() => drawn.titleGoes?.(null));
+    expect(drawn.topAt?.current).toBe(0);
   });
 });

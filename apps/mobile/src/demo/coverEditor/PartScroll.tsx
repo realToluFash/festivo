@@ -83,7 +83,7 @@ export function PartScroll({
   failed: boolean;
   /** Counts the saves that failed: each takes the page to its top, and ends any move to the sentence. */
   noticed: number;
-  /** Where the title stands, for a page that opens on a save that failed. */
+  /** Where the title stands, for a page that opens on a save that failed, unless it opens at its end. */
   topAt: RefObject<number>;
   sight: PartSight;
   body: WindowBody;
@@ -118,7 +118,7 @@ export function PartScroll({
   }, [screen]);
 
   useEffect(() => {
-    if (!latest.current.failed) return undefined;
+    if (!latest.current.failed || latest.current.atEnd) return undefined;
     const opens = setTimeout(() => {
       if (topAt.current > 0) screen?.ref.current?.scrollTo({ y: topAt.current, animated: false });
     }, SETTLED_MS);
