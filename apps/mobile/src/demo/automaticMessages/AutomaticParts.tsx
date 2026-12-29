@@ -32,6 +32,7 @@ export const HEED = tokens.colorAttentionText;
 export type Way =
   | 'summary'
   | 'rules'
+  | 'saved'
   | 'reminders.setDate'
   | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
   | `${Paid}.unsaved`;

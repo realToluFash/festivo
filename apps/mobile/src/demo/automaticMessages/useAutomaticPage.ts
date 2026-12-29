@@ -112,6 +112,15 @@ export function useAutomaticPage(
   useSystemBack(!own && (covered || over), () => act({ do: 'back' }));
   useReturns(flow, ways, title, away, flow.dated ? dateSavedWords(language, live.setup) : null);
   useEffect(() => {
+    if (!flow.dated) return undefined;
+    const wait = setTimeout(() => {
+      const notice = ways.current.get('saved');
+      if (notice != null) scroller.current?.shows(notice);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [flow.dated]);
+  useEffect(() => {
     if (credits != null) act({ do: 'credits', credits });
   }, [credits, act]);
   useLayoutEffect(() => {

@@ -40,6 +40,8 @@ export interface Scroller {
   finds: (row: { y: number; height: number }, then: (where: Where) => void) => void;
   /** Goes on only where not all of `line` is over the tabs, and then until its card ends over them, never past the line's first words. */
   show: (line: ViewInstance, card: ViewInstance, glides: boolean) => void;
+  /** Moves by the least that has all of a notice in sight, or its first words where it is taller than the page. */
+  shows: (notice: ViewInstance) => void;
   /** To the page's end, or as near it as keeps a line's first words in sight. */
   toEnd: (line: ViewInstance) => void;
 }
@@ -85,6 +87,8 @@ export function Timeline({
     if (Math.abs(down) < 1) return;
     scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated });
   };
+  const glide = (down: number) =>
+    void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
   const inWindow = (then: (top: number, floor: number) => void) =>
     (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_x, top, _wide, room) =>
       then(top, top + room - inset.foot),
@@ -107,8 +111,17 @@ export function Timeline({
             const least = glides ? over : cardY + cardHeight + inset.clear - floor;
             const down = Math.min(least, y - top - LINE_KEPT);
             if (!glides) by(down);
-            else void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
+            else glide(down);
           });
+        }),
+      ),
+    shows: (notice) =>
+      inWindow((top, floor) =>
+        notice.measureInWindow((_x, y, _wide, height) => {
+          const over = y - top - LINE_KEPT;
+          const under = y + height + LINE_KEPT - (floor + inset.foot - inset.fade);
+          if (over < 0) glide(over);
+          else if (under > 0) glide(Math.min(over, under));
         }),
       ),
     toEnd: (line) =>
@@ -178,7 +191,7 @@ export function Timeline({
           </View>
         )}
         <View style={styles.below}>
-          {flow.dated && <ReplyBySaved setup={setup} />}
+          {flow.dated && <ReplyBySaved setup={setup} hold={hold} />}
           {!setup.live && <NoteLine testID="demo.automatic.draft">{story(t, 'whenLive')}</NoteLine>}
           {warningsOf(setup).map((warning) => (
             <CreditsNotice

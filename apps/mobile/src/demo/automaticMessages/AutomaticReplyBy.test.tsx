@@ -133,6 +133,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], told: [] });
+  // Where the notice is on the page is measured in AutomaticNotSaved.test.tsx.
+  Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -142,6 +144,7 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
   Object.assign(shell, { layout: 'phone', systemBack: [] });
+  Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
   vi.unstubAllGlobals();
 });
 

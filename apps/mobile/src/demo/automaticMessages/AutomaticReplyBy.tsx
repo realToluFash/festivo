@@ -5,6 +5,7 @@ import { eventLine } from '../writeToGuests/writeLines.ts';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Act, Layer } from './automaticFlow.ts';
 import { dateSavedWords } from './automaticLines.ts';
+import type { Hold } from './AutomaticParts.tsx';
 import type { Guest, Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 
@@ -51,12 +52,13 @@ export function SetReplyBy({
 }
 
 /** The date just saved, over the timeline until the page is left. The page says it as the sheet goes. */
-export function ReplyBySaved({ setup }: { setup: Setup }) {
+export function ReplyBySaved({ setup, hold }: { setup: Setup; hold: Hold }) {
   const { language } = useWords();
   const { title, line } = savedNotice(dateSavedWords(language, setup));
 
   return (
     <FilledNotice
+      ref={hold('saved')}
       kind="done"
       title={title}
       lines={[{ words: line }]}
