@@ -40,7 +40,7 @@ export function HeldPage({
     <View style={styles.page} testID="messages.held">
       {back}
       <View style={styles.head}>
-        <AutomaticTile eventId={event.id} />
+        <AutomaticTile eventId={event.id} side={44} />
         <View style={styles.grow}>
           <Text ref={headRef} size={pushed ? 26 : 18} weight="bold" accessibilityRole="header">
             {t('eventMessages.held.waitingForCredits')}
