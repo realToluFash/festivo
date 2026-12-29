@@ -54,7 +54,13 @@ vi.mock('../../components/Title.tsx', () => ({
 }));
 vi.mock('../../theme/boldText.ts', () => ({ useBoldText: () => false }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  Words: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  Words: ({
+    children,
+    accessibilityLabel: said,
+  }: {
+    children: ReactNode;
+    accessibilityLabel?: string;
+  }) => <span aria-label={said}>{children}</span>,
   useTextScale: () => 3,
 }));
 vi.mock('./CoverEditorKit.tsx', () => ({ LOOK: {}, jewelled: () => ({}) }));
@@ -74,12 +80,13 @@ describe('the bar over Cover photo', () => {
     vi.unstubAllGlobals();
   });
 
-  function draw(onTitleGoes?: (size: number | null) => void, event?: string) {
+  function draw(onTitleGoes?: (size: number | null) => void, event?: string, about?: string) {
     act(() =>
       root.render(
         <EditorBar
           title="Cover photo"
           named={event == null ? undefined : () => event}
+          about={about}
           verb={{ label: 'Save', on: true, busy: null, onPress: vi.fn(), testID: 'save' }}
           least={56}
           onCancel={vi.fn()}
@@ -129,6 +136,23 @@ describe('the bar over Cover photo', () => {
       act(() => root.render(null));
     }
   });
+
+  it.each([900, 540, 375])(
+    'says the event the page names elsewhere with its title, as one, %d across',
+    (screen) => {
+      Object.assign(across, { screen, letter: 35 });
+      draw(undefined, undefined, 'The wedding');
+
+      const said = [...page.querySelectorAll('[aria-label]')];
+      expect(said.map((one) => [one.textContent, one.getAttribute('aria-label')])).toEqual([
+        ['Cover photo', 'Cover photo. The wedding'],
+      ]);
+      expect(page.textContent).not.toContain('The wedding');
+
+      draw();
+      expect(page.querySelectorAll('[aria-label]')).toHaveLength(0);
+    },
+  );
 
   it('leaves the event to the page with its title', () => {
     Object.assign(across, { screen: 375, letter: 35 });

@@ -13,6 +13,21 @@ describe('the cover sheet’s words', () => {
     ]);
   });
 
+  it('warns of the zoom in the short words, and of a small photo in its own, in each language', () => {
+    expect(LANGUAGES.map((language) => coverWordsIn(language).zoom)).toEqual([
+      'May look blurry at this zoom.',
+      'Puede verse borrosa con este zoom.',
+      'Risque de flou à ce niveau de zoom.',
+      'Pode parecer desfocada com este zoom.',
+    ]);
+    expect(LANGUAGES.map((language) => coverWordsIn(language).small)).toEqual([
+      'This photo is small, so it may look blurry.',
+      'La foto es pequeña y podría verse borrosa.',
+      'Cette photo est petite et risque de paraître floue.',
+      'A fotografia é pequena e pode parecer desfocada.',
+    ]);
+  });
+
   it('starts the sentence with the words that must be in view, in each language', () => {
     for (const language of LANGUAGES) {
       const { noViewer, loses } = coverWordsIn(language);

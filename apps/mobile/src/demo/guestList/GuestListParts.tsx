@@ -113,7 +113,15 @@ export function RowPress({
   );
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({
+  name,
+  size = 36,
+  letters = Math.round(size * 0.36),
+}: {
+  name: string;
+  size?: number;
+  letters?: number;
+}) {
   return (
     <View
       style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
@@ -121,7 +129,7 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       <Words
-        size={Math.round(size * 0.36)}
+        size={letters}
         line={1}
         weight="bold"
         ink={tokens.colorInkOnDark}

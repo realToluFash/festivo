@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -43,6 +42,7 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace } from './BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
+import { FOOT_FADE } from './footFade.ts';
 import {
   AllergyChip,
   Avatar,
@@ -97,11 +97,11 @@ import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
-import { FOOT_FADE } from './footFade.ts';
 import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, type Reveals, useLanding } from './useLanding.ts';
+import { useRowTall } from './useRowTall.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -435,7 +435,6 @@ export function GuestRow({
   caps,
   lit,
   marked,
-  narrow = false,
   first,
   last,
   anchor,
@@ -449,8 +448,6 @@ export function GuestRow({
   caps: Capabilities;
   lit: boolean;
   marked: string | null;
-  /** Beside a guest's page, where from the accessibility sizes a fold has the line under the name. */
-  narrow?: boolean;
   first: boolean;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
@@ -465,7 +462,7 @@ export function GuestRow({
   const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
-  const under = useStacked() && narrow;
+  const under = useStacked();
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
   const besideName = folds && !filled && !under;
   const fold = folds && (
@@ -821,11 +818,11 @@ export function PhoneList({
             says,
             foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
             caps,
-            beside && large,
+            large,
           ),
         scale,
       ),
-    [view, sections, says, pressed, inHandGuest, caps, scale, beside, large],
+    [view, sections, says, pressed, inHandGuest, caps, scale, large],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
@@ -836,14 +833,23 @@ export function PhoneList({
   }, [props.empty]);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
+  const rows = items.filter((item) => item.kind === 'row');
+  const first =
+    rows.find(({ row }) => !foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id)) ??
+    rows[0];
+  const firstRow = useRowTall(
+    heights,
+    first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
+    scale,
+  );
   const reader = useScreenReaderOn();
   // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
   const namedOver = !beside && reader ? null : props.event;
   const kept = useEventKept(namedOver, {
     above: KEPT_ABOVE,
     controls,
-    foot,
-    row: TALL.chips,
+    foot: Math.max(foot, FOOT_FADE),
+    row: firstRow.tall,
   });
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
@@ -851,13 +857,6 @@ export function PhoneList({
   const press = usePressEnds(frame, !beside, props.tapGoesOn);
   const ends = { marginBottom: press.endsOver };
   const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
-  const closed = items.find(
-    (item) =>
-      item.kind === 'row' &&
-      !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
-  );
-  const [, onClosedMeasured] = useReducer((times: number) => times + 1, 0);
-  const closedTall = closed == null ? 0 : heights.tall(closed, scale);
   const [tallest, setTallest] = useState({ scale, tall: controls });
   const onControls = useCallback(
     (tall: number) => {
@@ -866,7 +865,7 @@ export function PhoneList({
     },
     [scale],
   );
-  const band = useBandPlace(beside ? null : tallest.tall + foot + closedTall);
+  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
@@ -1128,7 +1127,7 @@ export function PhoneList({
               takesPress={press.takesPress}
               onLayout={({ nativeEvent: { layout } }) => {
                 heights.measured(item, layout.height, layout.width, scale);
-                if (item.key === closed?.key) onClosedMeasured();
+                firstRow.onMeasured();
               }}
             >
               {item.kind === 'heading' ? (
@@ -1163,7 +1162,6 @@ export function PhoneList({
                   marked={
                     inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
                   }
-                  narrow={beside}
                   first={item.first}
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}

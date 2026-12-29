@@ -105,6 +105,7 @@ export function Drawn({
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
       data-size={props.size}
+      data-in-row={flat(style).flexDirection === 'row'}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-named={props.nativeID}
@@ -345,7 +346,7 @@ export const READ_OUT = {
   useSendingWords: nothing,
 };
 
-export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
+export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing, resized: nothing }) };
 
 export const SCREEN = {
   SETTLED_MS: 0,

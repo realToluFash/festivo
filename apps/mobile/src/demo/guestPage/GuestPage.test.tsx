@@ -5,6 +5,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
+import { TitleCap } from '../../components/Text.tsx';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
@@ -16,6 +17,7 @@ import { SpeechProvider } from './GuestPageSpeech.tsx';
 import type { Read, Said } from './guestPageStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const caps = vi.hoisted(() => new Map<string | undefined, number | null>());
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('../../components/Text.tsx', async () => {
@@ -31,14 +33,29 @@ vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
 }));
 vi.mock('../guestList/GuestListParts.tsx', () => ({
   AllergyChip: () => null,
-  Avatar: () => null,
+  Avatar: ({ size, letters }: { size: number; letters?: number }) => (
+    <i data-testid="avatar">{[size, letters].join(' ')}</i>
+  ),
   ReplyMark: () => null,
 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
-vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../overviewStages/StageMarks.tsx', async () => {
+  const { useContext } = await import('react');
+  const { TitleCap } = await import('../../components/Text.tsx');
+  const { Drawn, MARKS } = await drawn();
+
+  return {
+    ...MARKS,
+    Words: (props: ComponentProps<typeof Drawn>) => {
+      caps.set(props.testID, useContext(TitleCap));
+
+      return <Drawn {...props} />;
+    },
+  };
+});
 vi.mock('./GuestPageCards.tsx', () => ({ PageCard: () => null, markOf: () => 'coming' }));
 vi.mock('./GuestPageMenu.tsx', () => ({ PaneBar: () => null }));
 vi.mock('./GuestPageParts.tsx', async () => ({
@@ -96,6 +113,7 @@ const draw = ({
   told = (guest) => guest,
   seat = null,
   stands = STANDS,
+  cap = null,
 }: {
   language?: Language;
   event?: typeof WEDDING;
@@ -108,38 +126,41 @@ const draw = ({
   told?: (guest: GuestDetails) => GuestDetails;
   seat?: Seat | null;
   stands?: Stands;
+  cap?: number | null;
 } = {}) => {
   const listed = LISTED.find((one) => one.name === name);
   if (listed == null) throw new Error(`${name} is not on the list.`);
   act(() =>
     root.render(
       <SpeechProvider language={language}>
-        <GuestPage
-          event={event}
-          open={{
-            guest: listed,
-            companion: null,
-            press: {},
-            pane,
-            alone,
-            outside: false,
-            side: 0,
-            foot: 0,
-            onClose: () => undefined,
-          }}
-          upright={upright}
-          guest={told(detailsOf(listed))}
-          seat={seat}
-          stands={stands}
-          reported={false}
-          visit={{ guest: listed.id, read, over: null, said }}
-          further={false}
-          refs={{ dots: NOBODY, name: NOBODY }}
-          onAction={() => undefined}
-          onOver={() => undefined}
-          onRetry={() => undefined}
-          onLeft={() => undefined}
-        />
+        <TitleCap.Provider value={cap}>
+          <GuestPage
+            event={event}
+            open={{
+              guest: listed,
+              companion: null,
+              press: {},
+              pane,
+              alone,
+              outside: false,
+              side: 0,
+              foot: 0,
+              onClose: () => undefined,
+            }}
+            upright={upright}
+            guest={told(detailsOf(listed))}
+            seat={seat}
+            stands={stands}
+            reported={false}
+            visit={{ guest: listed.id, read, over: null, said }}
+            further={false}
+            refs={{ dots: NOBODY, name: NOBODY }}
+            onAction={() => undefined}
+            onOver={() => undefined}
+            onRetry={() => undefined}
+            onLeft={() => undefined}
+          />
+        </TitleCap.Provider>
       </SpeechProvider>,
     ),
   );
@@ -180,6 +201,13 @@ describe('the event a guest’s page is about (sc-190518)', () => {
     expect(heardInOrder(host)).toEqual([read, line()]);
   });
 
+  it('keeps the text size the person chose, even over a smaller name', () => {
+    draw({ cap: 43 });
+
+    expect(caps.get('demo.guestPage.event')).toBeNull();
+    expect(caps.get('demo.guestPage.kept.event')).not.toBeNull();
+  });
+
   it('is left to the sidebar on an iPad on its side, with the list beside it or not', () => {
     for (const alone of [false, true])
       for (const read of ['read', 'loading', 'failed', 'gone'] as const) {
@@ -190,6 +218,31 @@ describe('the event a guest’s page is about (sc-190518)', () => {
 });
 
 const at = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+
+describe('the initials beside a guest’s name (sc-190519)', () => {
+  afterEach(() => {
+    shell.textScale = 1;
+  });
+
+  it.each([
+    ['a phone', 1.353, {}, [false, '56 ']],
+    ['a phone', 1.786, {}, [true, '44 20']],
+    ['a phone', 3.571, {}, [true, '44 20']],
+    ['an upright iPad', 3.571, { upright: true }, [false, '64 ']],
+    ['the page beside the list', 3.571, { pane: true }, [false, '56 ']],
+  ] as const)(
+    'stand over it only on %s at the accessibility sizes, text ×%d',
+    (_on, scale, how, [over, sizes]) => {
+      shell.textScale = scale;
+      draw(how);
+      const initials = at('avatar');
+
+      expect(initials?.textContent).toBe(sizes);
+      expect(initials?.parentElement?.dataset.inRow).toBe(String(!over));
+      expect(initials?.nextElementSibling?.contains(at('demo.guestPage.name'))).toBe(true);
+    },
+  );
+});
 
 describe('whose page it is, further down (sc-190519)', () => {
   const scrolled = (y: number) => {
