@@ -572,8 +572,8 @@ describe('a save left without an answer (AG-03)', () => {
     );
 
     expect(names).toEqual([
-      'Check now. 5 guests from contacts, sent at 09:32.',
-      'Check now. 6 guests from a pasted list, sent at 09:20.',
+      'Check now, 5 guests from contacts, sent at 09:32',
+      'Check now, 6 guests from a pasted list, sent at 09:20',
     ]);
   });
 

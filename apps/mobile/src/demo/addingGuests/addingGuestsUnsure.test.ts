@@ -6,9 +6,13 @@ import { restIn, unsureIn, withRest, withUnsure, withoutRests } from './addingGu
 import {
   type Asked,
   type Unsure,
+  type UnsureBatch,
+  afterLeaving,
   answeredAs,
   asked,
   keyOf,
+  turnedBy,
+  withinTheDay,
   without,
 } from './addingGuestsUnsure.ts';
 
@@ -28,6 +32,7 @@ const batch = (key: string): Unsure => ({
 const guest = (key: string): Unsure => ({
   ...ASKED,
   sent: { event: 'wedding', key, draft: EMPTY_DRAFT },
+  named: true,
 });
 
 describe.each([
@@ -70,5 +75,59 @@ describe.each([
     expect([restIn(visit, 'wedding'), restIn(after, 'wedding')]).toEqual([rest, null]);
     expect(unsureIn(after, 'wedding')).toHaveLength(1);
     expect(withoutRests(after)).toBe(after);
+  });
+});
+
+describe('the day a save can be looked up for (AG-11, AD-07)', () => {
+  const LAST_MINUTE = '2026-10-25T08:31:59Z';
+  const UP = '2026-10-25T08:32:00Z';
+  const PAST = { stands: 'expired', checkedAt: null, answers: [] };
+  const held = {} as NonNullable<UnsureBatch['draft']>;
+  const rows: Unsure = { ...(batch('rows') as UnsureBatch), draft: held };
+
+  it.each(['unsure', 'checking'] as const)(
+    'ends 24 hours after it was sent, while it is %s',
+    (stands) => {
+      const all = [guest('a'), rows].map((one) => ({ ...one, stands, checkedAt: AT }));
+
+      expect(turnedBy(all, LAST_MINUTE)).toBe(all);
+      expect(turnedBy(all, UP)).toEqual([
+        { ...guest('a'), ...PAST, named: false },
+        { ...rows, ...PAST, draft: null },
+      ]);
+    },
+  );
+
+  it('ends for each at its own time, and the others stand as they were', () => {
+    const later = { ...guest('later'), sentAt: '2026-10-24T08:33:00Z' };
+    const all = turnedBy([later, rows], UP);
+
+    expect(all.map(({ stands }) => stands)).toEqual(['unsure', 'expired']);
+    expect(all[0]).toBe(later);
+    expect(turnedBy(all, UP)).toBe(all);
+  });
+
+  it('takes no answer that comes after it, and cannot be asked about again', () => {
+    const all = turnedBy(asked([guest('a'), rows], 'a'), UP);
+
+    for (const answer of ['unknown', 'saved', 'notSaved'] as const)
+      expect(answeredAs(all, 'a', answer, UP)).toBe(all);
+    expect(asked(all, 'a')).toBe(all);
+  });
+
+  it('leaves a refusal a refusal, with nobody named', () => {
+    const refused = [guest('a'), rows].map((one) => ({ ...one, stands: 'notSaved' as const }));
+
+    expect(turnedBy(refused, UP)).toEqual([{ ...refused[0], named: false }, refused[1]]);
+  });
+
+  it('is told of on the list it ended on until that is left, and on no later one', () => {
+    const later = { ...guest('later'), sentAt: '2026-10-24T08:33:00Z' };
+    const all = turnedBy([later, rows], UP);
+
+    expect(withinTheDay(all, UP)).toBe(all);
+    expect(afterLeaving(all)).toEqual([later]);
+    expect(withinTheDay([later, rows], UP)).toEqual([later]);
+    expect(withinTheDay([later], UP)).toHaveLength(1);
   });
 });

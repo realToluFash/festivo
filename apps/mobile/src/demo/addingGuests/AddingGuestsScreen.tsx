@@ -245,7 +245,7 @@ function openedAt(
   }
   const sent = newSubmission(id, draft);
   const after = (visit: Visit) => {
-    if (left != null) return withUnsure(visit, id, [{ ...left, sent }]);
+    if (left != null) return withUnsure(visit, id, [{ ...left, sent, named: true }]);
 
     return added == null ? visit : joined(t, visit, sent);
   };
@@ -463,7 +463,7 @@ function AddingPage({
   };
   const leaveForm = (sent: Sent | null) => {
     toList();
-    if (sent != null) leaveUnsure((now) => ({ ...now, sent }));
+    if (sent != null) leaveUnsure((now) => ({ ...now, sent, named: true }));
   };
   const leave = () => {
     setAsking(false);
