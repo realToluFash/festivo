@@ -45,7 +45,6 @@ export function useFoot(): number {
 }
 
 const NO_WAYS = {};
-const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
@@ -111,7 +110,7 @@ function Framed({
     }),
     [shell, ask],
   );
-  usePreventRemove(holds, () => ask(NOWHERE));
+  usePreventRemove(holds, ({ repeat }) => ask(repeat));
   const toArea = (next: AreaKey) => {
     const way = ways[AREA_WORDS[next]];
     if (next === 'messages' || next === 'guests') ask(() => onArea(next));

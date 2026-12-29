@@ -202,6 +202,15 @@ describe('the line under the title while To is out of sight', () => {
     expect(under({ kind: 'saved', id: 'evening' }, 9)[0]).toBe('To Evening guests · 9 guests');
   });
 
+  it('keeps the count of a saved audience with a dot in its name', () => {
+    const lagos = { ...SAVED[0]!, id: 'lagos', name: 'Family · Lagos' };
+
+    expect(barLine(en.t, { kind: 'saved', id: 'lagos' }, [lagos], 9)).toEqual([
+      'To Family · Lagos',
+      '9 guests',
+    ]);
+  });
+
   it('counts chosen guests and a filter’s, and says a filter alone until it has a condition', () => {
     expect(under(ticked, 1)).toEqual([
       'To 1 selected guest',

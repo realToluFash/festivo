@@ -444,17 +444,15 @@ function SavedTo({ flow, onLine }: { flow: Flow; onLine: (ends: number) => void 
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
   const phrase = toLine(t, to, flow.saved);
+  const count = guestCount(t, writtenTo(flow).length);
+  const counted = to.kind === 'filter' ? [count] : [];
 
   return (
     <Row>
       <Fixed
         label={named ? t('eventMessages.to') : null}
-        facts={
-          named
-            ? [chipWord(t, to, flow.saved), guestCount(t, writtenTo(flow).length)]
-            : [phrase.shown]
-        }
-        {...(named ? {} : { said: phrase.said })}
+        facts={named ? [chipWord(t, to, flow.saved), count] : [phrase.shown, ...counted]}
+        {...(named ? {} : { said: [phrase.said, ...counted].join('. ') })}
         onLine={onLine}
         testID="demo.write.to.saved"
       />
