@@ -1,0 +1,16 @@
+# sc-180450 (qa3): the app's demo in its sentListFirst state, for a side-by-side with the product. ORIENT is PORTRAIT or LANDSCAPE_LEFT; LAYOUT names the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=sentListFirst
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 60000
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: demo-${LAYOUT}-sentListFirst
+- evalScript: ${var e = Date.now() + 6000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: demo-${LAYOUT}-sentListFirst-after

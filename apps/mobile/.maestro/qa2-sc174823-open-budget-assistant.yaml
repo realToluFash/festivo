@@ -1,0 +1,12 @@
+# sc-174823 (qa2): sets the language, opens ${EV}'s Budget area and its assistant.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa2-set-app-language.yaml
+    env:
+      LANG: ${LANG}
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: developer-menu-close.yaml
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }

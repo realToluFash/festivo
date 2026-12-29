@@ -1,0 +1,361 @@
+{
+    "card": {
+        "purchases": [
+            {
+                "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b00",
+                "number": "2026-12-0407",
+                "plan": "solo",
+                "interval": "month",
+                "from": "2026-12-01",
+                "paid": 3000,
+                "currency": "GBP"
+            },
+            {
+                "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                "number": "2026-11-0318",
+                "plan": "solo",
+                "interval": "month",
+                "from": "2026-11-01",
+                "paid": 3000,
+                "currency": "GBP"
+            }
+        ],
+        "cases": [
+            {
+                "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b02",
+                "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                "number": "2026-11-0318",
+                "plan": "solo",
+                "interval": "month",
+                "transaction": "txn_01jdt6x4b8n2q5s7v9y1c3f6h8",
+                "subscription": "sub_01jdt6x4b8n2q5s7v9y1c3f6h9",
+                "standing": "open",
+                "movedTo": null,
+                "left": [
+                    {
+                        "key": "acknowledged",
+                        "code": "acknowledgedOther",
+                        "params": {
+                            "states": "2026-11-12",
+                            "effective": "2026-11-09"
+                        }
+                    },
+                    {
+                        "key": "ended",
+                        "code": "endedNot",
+                        "params": []
+                    },
+                    {
+                        "key": "refund",
+                        "code": "refundNone",
+                        "params": {
+                            "purchase": 1,
+                            "issued": "2026-11-01",
+                            "currency": "GBP",
+                            "asked": 0,
+                            "refunded": 0,
+                            "still": 2500,
+                            "rest": 0,
+                            "other": 0,
+                            "undated": 0
+                        }
+                    },
+                    {
+                        "key": "later-019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b00",
+                        "code": "refundNone",
+                        "params": {
+                            "purchase": 0,
+                            "issued": "2026-12-01",
+                            "currency": "GBP",
+                            "asked": 0,
+                            "refunded": 0,
+                            "still": 3000,
+                            "rest": 0,
+                            "other": 0,
+                            "undated": 0
+                        }
+                    }
+                ],
+                "effective": "2026-11-09",
+                "due": {
+                    "on": "2026-11-23",
+                    "from": null,
+                    "overdue": true,
+                    "refunding": true
+                },
+                "messages": [
+                    {
+                        "sent": {
+                            "date": "2026-11-09",
+                            "time": "09:15",
+                            "zone": "Europe/London"
+                        },
+                        "keptAt": "Ticket 1",
+                        "origin": "soirely",
+                        "handoff": {
+                            "at": "2026-11-11T13:00:00Z",
+                            "why": null,
+                            "kind": "passed"
+                        },
+                        "received": "2026-11-10T11:30:00Z",
+                        "sentProof": "Ticket 4",
+                        "sentBefore": [
+                            {
+                                "at": "2026-12-20T10:00:00Z",
+                                "by": "Ana Lima",
+                                "why": "The first copy was cut off",
+                                "sent": {
+                                    "date": "2026-11-10",
+                                    "time": "10:00",
+                                    "zone": "Europe/London"
+                                },
+                                "proof": null
+                            }
+                        ]
+                    },
+                    {
+                        "sent": {
+                            "date": "2026-12-05",
+                            "time": "10:00",
+                            "zone": "Europe/London"
+                        },
+                        "keptAt": "Ticket 12",
+                        "origin": "soirely",
+                        "handoff": {
+                            "at": null,
+                            "why": null,
+                            "kind": "waiting"
+                        },
+                        "received": "2026-12-05T11:30:00Z",
+                        "sentProof": null,
+                        "sentBefore": []
+                    }
+                ],
+                "separate": null,
+                "notice": {
+                    "code": "longest",
+                    "late": null,
+                    "given": "2026-11-22"
+                },
+                "acknowledged": {
+                    "at": "2026-11-12T09:00:00Z",
+                    "by": "paddle",
+                    "states": "2026-11-12",
+                    "channel": "email"
+                },
+                "ended": null,
+                "kept": {
+                    "cents": 400,
+                    "evidence": "Ticket 31",
+                    "now": 400
+                },
+                "share": {
+                    "cents": 0,
+                    "code": "notCovered",
+                    "full": 0,
+                    "of": 0
+                },
+                "proof": null,
+                "refund": {
+                    "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                    "number": "2026-11-0318",
+                    "issued": "2026-11-01",
+                    "currency": "GBP",
+                    "taken": 3000,
+                    "refunded": 500,
+                    "underWay": null,
+                    "its": {
+                        "look": "none",
+                        "asked": 0,
+                        "refunded": 0
+                    },
+                    "isLeft": true,
+                    "isShownHere": true,
+                    "adjustments": [
+                        {
+                            "id": "adj_01jevc4e6g8j1m3p5r7t9v2x4z",
+                            "declined": false
+                        }
+                    ],
+                    "unmatched": [
+                        {
+                            "key": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b03",
+                            "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                            "number": "2026-11-0318",
+                            "look": "refunded",
+                            "cents": 500,
+                            "currency": "GBP",
+                            "at": "2026-12-20T09:30:00Z",
+                            "answered": true
+                        }
+                    ],
+                    "owed": 2500
+                },
+                "later": [
+                    {
+                        "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b00",
+                        "number": "2026-12-0407",
+                        "issued": "2026-12-01",
+                        "currency": "GBP",
+                        "taken": 3000,
+                        "refunded": 0,
+                        "underWay": null,
+                        "its": {
+                            "look": "none",
+                            "asked": 0,
+                            "refunded": 0
+                        },
+                        "isLeft": true,
+                        "isShownHere": true,
+                        "adjustments": [],
+                        "unmatched": []
+                    }
+                ],
+                "purchaseBefore": [
+                    {
+                        "at": "2026-12-20T10:00:00Z",
+                        "by": "Ana Lima",
+                        "why": {
+                            "code": "repeated",
+                            "params": []
+                        },
+                        "kept": {
+                            "cents": 400,
+                            "evidence": "Ticket 30"
+                        },
+                        "sent": {
+                            "date": "2026-12-05",
+                            "time": "10:00",
+                            "zone": "Europe/London"
+                        },
+                        "proof": null,
+                        "evidence": "Ticket 3",
+                        "separate": null,
+                        "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b00",
+                        "number": "2026-12-0407",
+                        "currency": "GBP",
+                        "onCase": true
+                    }
+                ],
+                "followUps": [
+                    {
+                        "at": "2026-12-20T10:00:00Z",
+                        "by": "Ana Lima",
+                        "did": "legal",
+                        "keptAt": "Ticket 5"
+                    }
+                ],
+                "closures": [
+                    {
+                        "at": "2026-12-20T10:00:00Z",
+                        "by": "Ana Lima",
+                        "what": "mistake",
+                        "legal": null,
+                        "keptAt": "Ticket 6",
+                        "reason": "Nobody asked",
+                        "lastDay": null,
+                        "reopened": {
+                            "at": "2026-12-20T10:00:00Z",
+                            "by": "Ana Lima",
+                            "why": {
+                                "code": "typed",
+                                "params": {
+                                    "words": "The buyer called"
+                                }
+                            },
+                            "keptAt": {
+                                "code": "typed",
+                                "params": {
+                                    "words": "Ticket 7"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "acts": ["sent", "purchase", "acknowledged", "kept", "follow", "match", "close"],
+                "closing": {
+                    "legal": true,
+                    "reviewedIn": null,
+                    "unmatched": [
+                        {
+                            "key": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b03",
+                            "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                            "number": "2026-11-0318",
+                            "look": "refunded",
+                            "cents": 500,
+                            "currency": "GBP",
+                            "at": "2026-12-20T09:30:00Z",
+                            "answered": true
+                        }
+                    ]
+                },
+                "matching": {
+                    "listed": [
+                        {
+                            "key": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b03",
+                            "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                            "number": "2026-11-0318",
+                            "look": "refunded",
+                            "cents": 500,
+                            "currency": "GBP",
+                            "at": "2026-12-20T09:30:00Z",
+                            "answered": true
+                        }
+                    ],
+                    "direct": [
+                        {
+                            "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b01",
+                            "number": "2026-11-0318",
+                            "issued": "2026-11-01",
+                            "left": 2500,
+                            "currency": "GBP"
+                        },
+                        {
+                            "invoiceId": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b00",
+                            "number": "2026-12-0407",
+                            "issued": "2026-12-01",
+                            "left": 3000,
+                            "currency": "GBP"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "notice": {
+        "reads": {
+            "code": "longest",
+            "late": null,
+            "given": "2026-11-22"
+        },
+        "entries": [
+            {
+                "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b04",
+                "kind": "later_given",
+                "on": "2026-11-22",
+                "source": "Ticket 3",
+                "dated": "2026-11-03",
+                "at": "2026-12-20T10:00:00Z",
+                "by": "Ana Lima",
+                "corrects": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b05",
+                "wrong": "Misread",
+                "superseded": false,
+                "corrections": ["later_given", "later_reported", "no_later"]
+            },
+            {
+                "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5b05",
+                "kind": "later_given",
+                "on": "2026-11-20",
+                "source": "Ticket 2",
+                "dated": "2026-11-02",
+                "at": "2026-12-20T10:00:00Z",
+                "by": "Ana Lima",
+                "corrects": null,
+                "wrong": null,
+                "superseded": true,
+                "corrections": ["later_given", "later_reported", "no_later"]
+            }
+        ],
+        "kinds": ["on_time", "late", "late_unknown", "missing", "later_given", "later_reported"]
+    }
+}

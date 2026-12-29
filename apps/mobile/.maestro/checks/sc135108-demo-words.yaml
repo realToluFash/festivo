@@ -1,0 +1,35 @@
+# sc-135108: the Design demo's Service screen and Floor's table at ${Q} (such as size=ax5&lang=fr), the seats one by one. Vars: ORIENT, METRO_URL, Q.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/how-its-going?${Q}
+- extendedWaitUntil: { visible: { id: 'service.title' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.title' }
+- takeScreenshot: a-service
+- openLink: ${METRO_URL}/--/demo/floor?state=table&${Q}
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: b-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.seat.1' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 40,
+      centerElement: true,
+    }
+- assertVisible: { id: 'floor.seat.1' }
+- takeScreenshot: c-seat1
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.seat.3' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 40,
+      centerElement: true,
+    }
+- assertVisible: { id: 'floor.seat.3' }
+- takeScreenshot: e-seat3

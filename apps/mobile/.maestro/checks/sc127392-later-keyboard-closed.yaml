@@ -1,0 +1,43 @@
+# sc-127392: the app's Later sheet zone line, with the keyboard closed after Send so the check panel's Later… is reachable on Android. ${EV} is a live event with one guest in that zone; ${ZONE} names the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(mini|new|body)'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- runFlow:
+    when:
+      visible: '{{t:eventMessages.writeToGuests}}'
+    commands:
+      - tapOn: '{{t:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Dinner at seven'
+- tapOn:
+    id: messages.send
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- tapOn:
+    id: messages.check.later
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: later-${ZONE}

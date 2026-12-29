@@ -1,0 +1,37 @@
+# sc-168874 qa2: a server error, then the connection drops on top, then everything back (the harness's api up also brings the database back). Something outside restarts Mercure once the database is down. Needs ${EV}, ${PAYER} (or none), ${ORIENT}, ${HELPER_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*Uncle Bayo.*', timeout: 30000 }
+- runFlow:
+    when: { true: '${PAYER != "none"}' }
+    commands:
+      - tapOn: { id: 'budget.payer.${PAYER}' }
+      - waitForAnimationToEnd: { timeout: 4000 }
+      - extendedWaitUntil: { visible: { id: 'budget.payer.card' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'budget\.send\..*' }, timeout: 15000 }
+- takeScreenshot: 1-current
+- runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=down' } }
+- extendedWaitUntil: { visible: 'The budget did not update.*', timeout: 240000 }
+- waitForAnimationToEnd
+- takeScreenshot: 2-not_updated
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: '(No connection|Offline).*', timeout: 240000 }
+- waitForAnimationToEnd
+- takeScreenshot: 4-offline_after_error
+- scroll
+- extendedWaitUntil: { visible: 'Sending a link.*', timeout: 10000 }
+- takeScreenshot: 4b-offline_after_error-end
+- swipe: { direction: DOWN }
+- extendedWaitUntil: { visible: 'No connection\. .*', timeout: 90000, optional: true }
+- extendedWaitUntil: { visible: '(No connection|The budget did not update).*', timeout: 5000 }
+- takeScreenshot: 4c-offline_after_error-90s
+- scroll
+- extendedWaitUntil: { visible: 'Sending a link.*', timeout: 10000 }
+- takeScreenshot: 4d-offline_after_error-90s-end
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { visible: { id: 'budget\.send\..*' }, timeout: 240000 }
+- waitForAnimationToEnd
+- takeScreenshot: 6-current

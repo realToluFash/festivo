@@ -1,0 +1,9 @@
+# sc-105404: the app demo's Change a plate form when the dishes could not be read (addPlateUnread), for the side-by-side pair. L names the layout; LAND turns the tablet.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=addPlateUnread
+- extendedWaitUntil: { visible: '.*Table [0-9]+.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: 'requests\..*' }
+- takeScreenshot: addPlateUnread-${L}-a

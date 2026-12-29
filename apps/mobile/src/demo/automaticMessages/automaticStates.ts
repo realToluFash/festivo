@@ -1,0 +1,382 @@
+import type { Channel } from '../writeToGuests/writeRules.ts';
+import type { Live, Trouble } from './automaticPaid.ts';
+import type { Guest, Message, Paid, Setup, Switch, Went } from './automaticRules.ts';
+import {
+  BASE,
+  type Changes,
+  FOLLOW_UP_DAY,
+  GUESTS,
+  PICKS_CLOSE,
+  SEEN,
+  withChanges,
+} from './automaticSample.ts';
+
+/** Each state with the number of the board it is drawn on, or null where a state stands beside the boards. 04 and 05 are retired. */
+export const BOARD_OF = {
+  messages: '01',
+  timeline: '02',
+  preview: '03',
+  'preview-failed': '06',
+  channels: '07',
+  'before-by-sms': '08',
+  'before-by-email': '09',
+  'channels-before': '10',
+  'turning-off': '11',
+  'turned-off': '12',
+  'needs-a-date': '13',
+  'no-date-far-off': '14',
+  draft: '15',
+  'view-only': '16',
+  rules: '17',
+  'few-credits': '18',
+  'before-sent': '19',
+  meals: '20',
+  requested: '21',
+  'requested-off': '22',
+  'no-date-meals': '23',
+  'needs-a-date-text': '24',
+  loading: '25',
+  'preview-loading': '26',
+  'example-no-send': '27',
+  'example-nobody': '28',
+  'whatsapp-no-reply': '29',
+  'whatsapp-follow-up': '30',
+  'whatsapp-names': '31',
+  'whatsapp-page': '32',
+  'before-by-whatsapp': '33',
+  'before-text-alone': '34',
+  'channels-loading': '35',
+  'channels-unavailable': '36',
+  'channels-zero': '37',
+  'channels-before-loading': '38',
+  'channels-few-credits': '39',
+  'turning-off-before': '40',
+  'turning-off-alone': '41',
+  'turning-off-requested': '42',
+  'off-at-once': '43',
+  'meals-with-replies': '44',
+  'preview-sms': '45',
+  'preview-rules': '46',
+  'channels-not-saved': '47',
+  'switch-not-saved': '48',
+  'paid-not-saved': '49',
+  'paid-not-saved-channels': '50',
+  'paid-not-saved-in-sight': '53',
+  'paid-not-saved-scrolled-away': '54',
+  'paid-not-saved-on-messages': '55',
+  'three-not-saved': '56',
+  'three-not-saved-channels': '57',
+  'one-tried-again': '58',
+  'two-still-not-saved': '59',
+  'text-alone-texts-on': '62',
+  'text-alone-texts-off': '63',
+  'whatsapp-tried-first': '64',
+  'retry-on-its-way': '65',
+  'retry-not-saved': null,
+  'paid-saves-slowly': null,
+  'not-saved-again': null,
+  'channels-not-allowed': null,
+  'switch-event-state': null,
+  'preview-in-french': null,
+} as const;
+
+/** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
+export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> = {
+  'turning-off': '51',
+  draft: '52',
+  'turning-off-before': '60',
+  'turning-off-requested': '61',
+};
+
+export type StateKey = keyof typeof BOARD_OF;
+
+export const STATE_KEYS = Object.keys(BOARD_OF) as StateKey[];
+
+export function stateKeyOf(value: string | undefined): StateKey {
+  return STATE_KEYS.find((key) => key === value) ?? 'messages';
+}
+
+export const stateHref = (key: StateKey): string => `/demo/automatic-timeline?state=${key}`;
+
+export type Sheet =
+  | {
+      kind: 'preview';
+      message: Message;
+      channel?: Channel;
+      read?: 'loading' | 'failed';
+      rules?: true;
+    }
+  | { kind: 'channels'; message: Message; kept?: Readonly<Partial<Record<Paid, Trouble>>> }
+  | { kind: 'rules' };
+
+export interface Start {
+  setup: Setup;
+  screen: 'messages' | 'timeline';
+  loading: boolean;
+  sheet: Sheet | null;
+  asking: Message | null;
+  troubles: Readonly<Partial<Record<Switch, Trouble>>>;
+  /** Pressed just before, and still on its way. */
+  saving?: Live['saving'];
+  loses?: Live['loses'];
+  saveMs?: number;
+  /** Where Channels was closed from: a phone's timeline at its end, or no further than Before you come's own row. */
+  place?: 'end' | 'row';
+}
+
+type With = Omit<Partial<Setup>, 'switches' | 'guests'> & {
+  switches?: Partial<Record<Switch, boolean>>;
+  changes?: Changes;
+};
+
+function setupWith({ switches, changes = {}, ...rest }: With): Setup {
+  return {
+    ...BASE,
+    ...rest,
+    switches: { ...BASE.switches, ...switches },
+    guests: withChanges(GUESTS, changes),
+  };
+}
+
+const at = (setup: With = {}, open: Partial<Omit<Start, 'setup'>> = {}): Start => ({
+  setup: setupWith(setup),
+  screen: 'timeline',
+  loading: false,
+  sheet: null,
+  asking: null,
+  troubles: {},
+  ...open,
+});
+
+const preview = (message: Message, more: Partial<Extract<Sheet, { kind: 'preview' }>> = {}) => ({
+  sheet: { kind: 'preview' as const, message, ...more },
+});
+const channels = (message: Message) => ({ sheet: { kind: 'channels' as const, message } });
+
+const idsWhere = (keep: (guest: Guest) => boolean): string[] =>
+  GUESTS.filter(keep).map((guest) => guest.id);
+const each = (ids: readonly string[], change: Partial<Guest>): Changes =>
+  Object.fromEntries(ids.map((id) => [id, change]));
+
+const OWED_A_REPLY = idsWhere((guest) => guest.standing === 'noReply');
+const NOT_SURE = idsWhere((guest) => guest.standing === 'maybe');
+const OWED_NAMES = idsWhere((guest) => guest.owesNames);
+
+const FIRST: Went = {
+  message: 'reminders',
+  day: '2026-10-28',
+  to: [...OWED_A_REPLY, ...OWED_NAMES],
+  switches: BASE.switches,
+};
+const FOLLOW_UP: Went = {
+  message: 'reminders',
+  day: FOLLOW_UP_DAY,
+  to: NOT_SURE,
+  switches: BASE.switches,
+};
+
+const SAID_COMING = ['folarin-bankole', 'helena-costa'];
+const SAID_NO = [
+  'bolanle-okeke',
+  'dr-emeka-nwosu',
+  'farid-mansour',
+  'gabriel-santos',
+  'giulia-conti',
+  'joaquin-ruiz',
+  'nadia-haddad',
+];
+
+/** The event's morning: replies have closed, and Before you come went the day before. */
+const EVENT_MORNING: With = {
+  now: SEEN.thu5Nov,
+  changes: {
+    ...each(OWED_NAMES, { owesNames: false }),
+    ...each(SAID_COMING, { standing: 'coming' }),
+    ...each(SAID_NO, { standing: 'notComing' }),
+  },
+  went: [
+    {
+      message: 'reminders',
+      day: '2026-11-03',
+      to: OWED_A_REPLY.filter((id) => ![...SAID_COMING, ...SAID_NO].includes(id)),
+      switches: BASE.switches,
+    },
+    {
+      message: 'before',
+      day: '2026-11-04',
+      to: [...idsWhere((guest) => guest.standing === 'coming'), ...SAID_COMING],
+      switches: BASE.switches,
+    },
+  ],
+};
+
+const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
+const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
+/** Long enough to see where the page stands before the save fails. */
+const TURNING_OFF: Partial<Start> = {
+  saving: { beforeTexts: false },
+  loses: ['beforeTexts'],
+  saveMs: 2500,
+};
+const ALL_LOST: Partial<Start> = {
+  troubles: { remindersSms: 'notSaved', remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
+};
+const TWO_LOST: Partial<Start> = {
+  troubles: { remindersWhatsApp: 'notSaved', beforeTexts: 'notSaved' },
+};
+const RETRYING: Partial<Start> = {
+  ...ALL_LOST,
+  ...channels('reminders'),
+  saving: { remindersSms: false },
+  saveMs: 6000,
+};
+/** One guest whom only a text can reach. */
+const TEXT_ALONE: With = { changes: { 'abena-owusu': { email: null } } };
+const SMS_OFF: With = { switches: { remindersSms: false } };
+
+const REQUESTED: With = { changes: { 'tariq-aziz': { askAgain: FOLLOW_UP_DAY } } };
+const FEW_CREDITS: With = { now: SEEN.tue27Oct };
+const BY_WHATSAPP = { remindersWhatsApp: true };
+const reads = (read: 'loading' | 'unavailable', ...of: Paid[]) => ({
+  estimates: { ...BASE.estimates, ...Object.fromEntries(of.map((paid) => [paid, read])) },
+});
+
+export const STARTS: Readonly<Record<StateKey, () => Start>> = {
+  messages: () => at({}, { screen: 'messages' }),
+  timeline: () => at(),
+  preview: () => at({}, preview('reminders')),
+  'preview-failed': () => at({}, preview('reminders', { read: 'failed' })),
+  channels: () => at({}, channels('reminders')),
+  'before-by-sms': () => at({}, preview('before', { channel: 'sms' })),
+  'before-by-email': () => at({}, preview('before')),
+  'channels-before': () => at({}, channels('before')),
+  'turning-off': () => at({}, { asking: 'reminders' }),
+  'turned-off': () => at({ switches: { reminders: false } }),
+  'needs-a-date': () => at({ replyBy: null }),
+  'no-date-far-off': () => at({ replyBy: null, now: SEEN.thu8Oct }),
+  draft: () => at({ live: false, now: SEEN.sat12Sep }),
+  'view-only': () =>
+    at({ switches: { reminders: false }, may: { manage: false, editReplyBy: false } }),
+  rules: () => at({}, { sheet: { kind: 'rules' } }),
+  'few-credits': () => at(FEW_CREDITS),
+  'before-sent': () => at(EVENT_MORNING),
+  meals: () => at({ courses: [PICKS_CLOSE] }),
+  requested: () => at(REQUESTED),
+  'requested-off': () => at({ ...REQUESTED, switches: { reminders: false } }),
+  'no-date-meals': () => at({ replyBy: null, courses: [PICKS_CLOSE] }),
+  'needs-a-date-text': () => at({ replyBy: null, may: { manage: true, editReplyBy: false } }),
+  loading: () => at({}, { loading: true }),
+  'preview-loading': () => at({}, preview('reminders', { read: 'loading' })),
+  'example-no-send': () => at({ live: false, now: SEEN.sat12Sep }, preview('reminders')),
+  'example-nobody': () =>
+    at(
+      {
+        now: SEEN.mon2Nov,
+        went: [FIRST, FOLLOW_UP],
+        changes: {
+          ...each([...OWED_A_REPLY, ...NOT_SURE], { standing: 'notComing' }),
+          ...each(OWED_NAMES, { owesNames: false }),
+        },
+      },
+      preview('reminders'),
+    ),
+  'whatsapp-no-reply': () =>
+    at({ switches: BY_WHATSAPP }, preview('reminders', { channel: 'whatsapp' })),
+  'whatsapp-follow-up': () =>
+    at(
+      { switches: BY_WHATSAPP, now: SEEN.thu29Oct, went: [FIRST] },
+      preview('reminders', { channel: 'whatsapp' }),
+    ),
+  'whatsapp-names': () =>
+    at(
+      {
+        switches: BY_WHATSAPP,
+        changes: {
+          'abimbola-lawal': { standing: 'coming', companions: 1, owesNames: true },
+          'abiodun-salako': { standing: 'notComing' },
+        },
+      },
+      preview('reminders', { channel: 'whatsapp' }),
+    ),
+  'whatsapp-page': () =>
+    at(
+      { switches: BY_WHATSAPP, templates: { ...BASE.templates, answers: false } },
+      preview('reminders', { channel: 'whatsapp' }),
+    ),
+  'before-by-whatsapp': () =>
+    at(
+      { changes: { 'abena-owusu': { whatsApp: true } } },
+      preview('before', { channel: 'whatsapp' }),
+    ),
+  'before-text-alone': () => at(TEXT_ALONE, preview('before')),
+  'channels-loading': () =>
+    at(reads('loading', 'remindersSms', 'remindersWhatsApp'), channels('reminders')),
+  'channels-unavailable': () =>
+    at(reads('unavailable', 'remindersSms', 'remindersWhatsApp'), channels('reminders')),
+  'channels-zero': () =>
+    at(
+      {
+        changes: each(
+          idsWhere((guest) => guest.invitedBy.includes('whatsapp')),
+          { whatsApp: false },
+        ),
+      },
+      channels('reminders'),
+    ),
+  'channels-before-loading': () =>
+    at(
+      { ...reads('loading', 'beforeTexts'), switches: { beforeTexts: false } },
+      channels('before'),
+    ),
+  'channels-few-credits': () => at(FEW_CREDITS, channels('reminders')),
+  'turning-off-before': () => at({}, { asking: 'before' }),
+  'turning-off-alone': () => at({ switches: { before: false } }, { asking: 'reminders' }),
+  'turning-off-requested': () => at(REQUESTED, { asking: 'reminders' }),
+  'off-at-once': () => at({ ...EVENT_MORNING, switches: { reminders: false } }),
+  'meals-with-replies': () => at({ courses: [null] }),
+  'preview-sms': () => at({}, preview('reminders', { channel: 'sms' })),
+  'preview-rules': () => at({}, preview('reminders', { channel: 'sms', rules: true })),
+  'channels-not-saved': () =>
+    at({}, { ...channels('reminders'), troubles: { remindersWhatsApp: 'notSaved' } }),
+  'switch-not-saved': () => at({}, { troubles: { reminders: 'notSaved' } }),
+  'paid-not-saved': () => at({}, BEFORE_LOST),
+  'paid-not-saved-channels': () => at({}, { ...BEFORE_LOST, ...channels('before') }),
+  'paid-not-saved-in-sight': () => at({}, { ...TURNING_OFF, place: 'row' }),
+  'paid-not-saved-scrolled-away': () => at({}, TURNING_OFF),
+  'paid-not-saved-on-messages': () => at({}, { ...TURNING_OFF, screen: 'messages' }),
+  'three-not-saved': () => at({}, ALL_LOST),
+  'three-not-saved-channels': () => at({}, { ...ALL_LOST, ...channels('reminders') }),
+  'one-tried-again': () =>
+    at(SMS_OFF, {
+      ...TWO_LOST,
+      sheet: { ...channels('reminders').sheet, kept: { remindersSms: 'notSaved' } },
+    }),
+  'text-alone-texts-on': () => at(TEXT_ALONE, { ...channels('before'), place: 'end' }),
+  'text-alone-texts-off': () =>
+    at(
+      { ...TEXT_ALONE, switches: { beforeTexts: false } },
+      { ...channels('before'), place: 'end' },
+    ),
+  'whatsapp-tried-first': () =>
+    at(
+      { switches: { remindersWhatsApp: true } },
+      {
+        troubles: { remindersSms: 'notSaved', beforeTexts: 'notSaved' },
+        sheet: { ...channels('reminders').sheet, kept: { remindersWhatsApp: 'notSaved' } },
+      },
+    ),
+  'retry-on-its-way': () => at({}, RETRYING),
+  'retry-not-saved': () => at({}, { ...RETRYING, loses: ['remindersSms'] }),
+  'two-still-not-saved': () => at(SMS_OFF, TWO_LOST),
+  'paid-saves-slowly': () => at({}, { loses: PAID, saveMs: 6000 }),
+  'not-saved-again': () => at({ connected: false }, { troubles: { reminders: 'notSaved' } }),
+  'channels-not-allowed': () =>
+    at(
+      { refuses: { remindersWhatsApp: 'notAllowed' } },
+      { ...channels('reminders'), troubles: { remindersWhatsApp: 'notAllowed' } },
+    ),
+  'switch-event-state': () =>
+    at({ refuses: { before: 'eventState' } }, { troubles: { before: 'eventState' } }),
+  'preview-in-french': () =>
+    at({ changes: { 'abimbola-lawal': { language: 'fr' } } }, preview('reminders')),
+};

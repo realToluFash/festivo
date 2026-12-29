@@ -1,0 +1,13 @@
+# sc-185392 (qa1): the app demo's Messages list row while the status is unconfirmed, on a phone (STATE: an unconfirmed* demo state; L: a label).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 40000
+- tapOn:
+    point: 18%,10%
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.followUp}} · {{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 10000
+- takeScreenshot: demo-list-${L}

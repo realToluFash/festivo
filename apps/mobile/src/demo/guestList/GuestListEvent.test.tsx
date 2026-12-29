@@ -1,0 +1,539 @@
+// @vitest-environment jsdom
+import { type ComponentProps, type ReactNode, type Ref, act, useEffect } from 'react';
+import type { ViewInstance } from 'react-native';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
+import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
+import { eventNamed } from '../overviewStages/eventNamed.ts';
+import { GuestListPage } from './GuestListScreen.tsx';
+import { type Layout, type StateKey, sectionsOf, startOf, viewOf } from './guestListRules.ts';
+import { SORTED } from './guestListSample.ts';
+import { listWords } from './guestListWords.ts';
+import { longListAt } from './longList.ts';
+import type { Lands } from './useLanding.ts';
+
+const FRAME = 640;
+const ROW_AT = 500;
+const NOTICE_AT = 900;
+const BAND_TALL = 290;
+
+/** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
+const laid = vi.hoisted(() => ({
+  tall: {} as Record<string, number>,
+  frame: 0,
+  movedTo: null as number | null,
+  keys: null as number | null,
+  fieldAt: 0,
+  ends: 60,
+  origin: 0,
+  reader: false,
+  takesPress: null as ((at: object) => boolean) | null,
+  /** The last rows are drawn as well as the first, which a list always keeps. */
+  atEnd: false,
+}));
+const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const measured = vi.hoisted(() => async () => {
+  const { isValidElement, useEffect } = await import('react');
+  const { Drawn } = await drawn();
+  const guestIn = (children: ReactNode) =>
+    isValidElement<{ row?: { guest: { id: string } } }>(children)
+      ? children.props.row?.guest.id
+      : undefined;
+
+  return function Laid({
+    onLayout,
+    onStartShouldSetResponderCapture: takes,
+    ...props
+  }: ComponentProps<typeof Drawn> & {
+    onStartShouldSetResponderCapture?: (at: object) => boolean;
+  }) {
+    const height = laid.tall[props.testID ?? guestIn(props.children) ?? ''] ?? laid.frame;
+    useEffect(() => {
+      onLayout?.({ nativeEvent: { layout: { width: 375, height, x: 0, y: 0 } } } as never);
+      // The handler is new on every draw, and only another height is news.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [height]);
+
+    if (takes == null) return <Drawn {...props} />;
+    laid.takesPress = takes;
+
+    return (
+      <div data-takes>
+        <Drawn {...props} />
+      </div>
+    );
+  };
+});
+
+vi.mock('react-native', async () => {
+  const { useImperativeHandle } = await import('react');
+  const { REACT_NATIVE } = await drawn();
+  const Laid = await measured();
+  const List = ({
+    ref,
+    onScroll,
+    ...list
+  }: ComponentProps<typeof REACT_NATIVE.FlatList> & {
+    ref?: Ref<object>;
+    onScroll?: () => void;
+  }) => {
+    useImperativeHandle(ref, () => ({
+      scrollToOffset: ({ offset }: { offset: number }) => (laid.movedTo = offset),
+    }));
+
+    return (
+      <div data-testid="list" onScroll={onScroll}>
+        <REACT_NATIVE.FlatList {...list} />
+        {laid.atEnd &&
+          list.data
+            .slice(-3)
+            .map((item, index) => <div key={index}>{list.renderItem({ item, index })}</div>)}
+      </div>
+    );
+  };
+
+  return {
+    ...REACT_NATIVE,
+    Animated: {
+      ...REACT_NATIVE.Animated,
+      FlatList: List,
+      View: Laid,
+      event: (_mapping: unknown, { listener }: { listener: (event: unknown) => void }) => listener,
+    },
+    FlatList: List,
+    View: Laid,
+  };
+});
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('react-native-svg', () => ({
+  default: () => null,
+  Circle: () => null,
+  G: () => null,
+  Path: () => null,
+  Rect: () => null,
+}));
+vi.mock('expo-router', async () => ({ ...(await drawn()).ROUTER, useNavigation: () => ({}) }));
+vi.mock('../../offline.ts', () => ({ usePullToRefresh: () => ({}) }));
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/Refreshing.tsx', () => ({
+  Refreshing: ({ words }: { words: string }) => <p>{words}</p>,
+}));
+vi.mock('../../components/Screen.tsx', async () => ({
+  ...(await drawn()).SCREEN,
+  useWindowOrigin: () => laid.origin,
+}));
+vi.mock('../../components/SummaryOverlays.tsx', () => ({
+  AnchoredMenu: () => null,
+  anchorUnder: () => null,
+  useAnchorFollowsTurn: () => undefined,
+}));
+vi.mock('../../components/SummaryRows.tsx', () => ({ TextAction: () => null }));
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { Text: (await drawn()).Drawn, TitleCap: createContext(null) };
+});
+vi.mock('../../components/Title.tsx', async () => ({
+  CappedWholeWords: (await drawn()).Drawn,
+  useWholeWords: () => ({ measure: null, drawnAtStart: true }),
+}));
+vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  keyboardTopNow: () => laid.keys,
+  putKeysAway: () => undefined,
+  useKeysUp: () => false,
+  useWindowKeysCover: () => 0,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => laid.reader,
+}));
+vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../events/MakeLiveAsk.tsx', () => ({
+  useMakeLive: () => ({ s: null }),
+  MakeLiveAsk: () => null,
+}));
+vi.mock('../overviewStages/StageMarks.tsx', async () => ({
+  ...(await drawn()).MARKS,
+  Words: await measured(),
+}));
+vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
+vi.mock('../layerHooks.ts', () => ({
+  hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
+}));
+vi.mock('./GuestListFrame.tsx', async () => {
+  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const Band = () => {
+    const onFitted = useBandFitted();
+    useEffect(() => onFitted(BAND_TALL), [onFitted]);
+
+    return <b data-testid="band" />;
+  };
+
+  return {
+    phoneFoot: () => 0,
+    sideOf: () => 0,
+    GuestListFrame: ({
+      offlineAsOf,
+      children,
+    }: {
+      offlineAsOf: string | null;
+      children: ReactNode;
+    }) => (
+      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+        {children}
+      </UnderBand>
+    ),
+  };
+});
+
+const LINE = 'demo.guestList.event';
+const KEPT = 'demo.guestList.kept';
+const PINNED = 'demo.guestList.pinned';
+const HEADING = 'demo.guestList.pinned.heading';
+const WEDDING = longListAt('planning', 'manager').told.event;
+const LARGEST = 3.571;
+const FIRST = {
+  name: SORTED[0]?.name ?? null,
+  section: sectionsOf(viewOf(SORTED, 'all', ''))?.[0]?.rows[0]?.guest.name ?? null,
+};
+const TITLED = ['phone', 'portrait'] as const;
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  shell.textScale = 1;
+  Object.assign(HTMLElement.prototype, {
+    measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
+      if (this instanceof HTMLInputElement) {
+        measured(0, laid.fieldAt, 300, 48);
+
+        return;
+      }
+      const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
+      measured(0, row ? ROW_AT : laid.origin, 375, row ? 60 : laid.ends);
+    },
+    isFocused(this: HTMLElement) {
+      return document.activeElement === this;
+    },
+  });
+  Object.assign(laid, {
+    movedTo: null,
+    keys: null,
+    fieldAt: 0,
+    ends: 60,
+    origin: 0,
+    reader: false,
+    takesPress: null,
+    atEnd: false,
+    frame: FRAME,
+    tall: { [LINE]: 18, [PINNED]: 56 },
+  });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const draw = (
+  state: StateKey,
+  layout: Layout,
+  language: Language = 'en',
+  at: string | null = null,
+  notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
+  guests = SORTED,
+) => {
+  const start = startOf(state, layout);
+  shell.layout = layout;
+  act(() =>
+    root.render(
+      <GuestListPage
+        within={{
+          start: { ...start, at: at ?? start.at },
+          guests,
+          ways: {},
+          language,
+          notices,
+        }}
+      />,
+    ),
+  );
+};
+/** Stands far down the list's head, and asks to be brought up. */
+function Notice({ lands }: { lands: Lands }) {
+  useEffect(() => {
+    const stands = {
+      measureInWindow: (then: (...at: number[]) => void) => then(0, NOTICE_AT, 300, 90),
+    } as ViewInstance;
+
+    return lands({ notice: { current: stands }, through: { current: stands } }, () => undefined);
+  }, [lands]);
+
+  return null;
+}
+const all = (testID: string) => [
+  ...host.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`),
+];
+const says = (testID: string) => all(testID).map((one) => one.textContent);
+/** Scrolls the list in front: beside an open guest the whole list stays drawn behind, ahead of it here. */
+const scrolledTo = (y: number) =>
+  act(() => {
+    const scroll = Object.assign(new Event('scroll'), { contentOffset: { y } });
+    all('list').at(-1)?.dispatchEvent(scroll);
+  });
+describe('the event a guest list is about (sc-190518)', () => {
+  it.each(LANGUAGES.flatMap((language) => TITLED.map((layout) => [language, layout] as const)))(
+    'is named by its full name and first day, and heard after the title, %s on %s',
+    (language, layout) => {
+      draw('top', layout, language);
+
+      expect(says(LINE)).toEqual([eventNamed(WEDDING, language)]);
+      expect(heardInOrder(host)).toEqual([
+        listWords(language).WORDS.title,
+        eventNamed(WEDDING, language),
+      ]);
+    },
+  );
+
+  it.each(
+    (['draft', 'offline', 'empty', 'loading', 'refreshing', 'readFailed'] as const).flatMap(
+      (state) => TITLED.map((layout) => [state, layout] as const),
+    ),
+  )('is named where the list is %s, on %s', (state, layout) => {
+    draw(state, layout);
+
+    expect(says(LINE)).toHaveLength(1);
+    expect(heardInOrder(host).slice(0, 2)).toEqual(['Guests', says(LINE)[0]]);
+  });
+
+  it('is left to the sidebar on an iPad on its side, beside a guest too', () => {
+    for (const scale of [1, LARGEST])
+      for (const state of ['top', 'guest', 'empty', 'loading', 'readFailed'] as const) {
+        shell.textScale = scale;
+        draw(state, 'landscape');
+        expect([...says(LINE), ...says(KEPT)]).toEqual([]);
+      }
+  });
+});
+
+describe('the event once the guest list has moved on (sc-190518)', () => {
+  it('stays over the group, the search and the filter on a phone, and is heard once', () => {
+    draw('top', 'phone');
+    expect([all(KEPT), all(PINNED)]).toEqual([[], []]);
+    scrolledTo(FRAME - 2 - 18);
+
+    expect(says(KEPT)).toEqual(says(LINE));
+    expect(all(KEPT)[0]?.dataset.unheard).toBe('true');
+    expect(all(PINNED)).toHaveLength(1);
+    scrolledTo(0);
+    expect([all(KEPT), all(PINNED)]).toEqual([[], []]);
+  });
+
+  it.each([1, LARGEST])('stays on an upright iPad, and is heard once, text ×%d', (scale) => {
+    shell.textScale = scale;
+    laid.frame = 1000;
+    draw('top', 'portrait');
+
+    expect(says(KEPT)).toEqual(says(LINE));
+    expect(all(KEPT)[0]?.dataset.unheard).toBe('true');
+  });
+
+  it.each([
+    ['phone', 1, 2 + 18 + 56],
+    ['portrait', 1, 2 + 18 + 66 + 44],
+    ['portrait', LARGEST, 8 + 18 + 56],
+  ] as const)('has the row a list opens at under it, on %s, text ×%d', (layout, scale, covered) => {
+    shell.textScale = scale;
+    laid.frame = 1000;
+    draw('top', layout, 'en', layout === 'phone' ? FIRST.section : FIRST.name);
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(laid.movedTo).toBe(ROW_AT - covered);
+  });
+
+  it.each([
+    ['phone', 1, 2 + 18],
+    ['portrait', 1, 2 + 18 + 66],
+    ['portrait', LARGEST, 8 + 18 + 56],
+  ] as const)(
+    'has the notice a list lands at under it, on %s, text ×%d',
+    (layout, scale, covered) => {
+      shell.textScale = scale;
+      laid.frame = 1000;
+      draw('top', layout, 'en', null, (lands) => <Notice lands={lands} />);
+      act(() => vi.advanceTimersByTime(400));
+
+      expect(laid.movedTo).toBe(NOTICE_AT - 8 - covered);
+    },
+  );
+
+  it('has the section the list stands in under it after a jump past every heading', () => {
+    draw('top', 'phone');
+    laid.atEnd = true;
+    scrolledTo(FRAME);
+    expect(says(HEADING)[0]).toContain('Coming');
+
+    scrolledTo(1_000_000);
+    expect(says(HEADING)[0]).toContain('Not yet invited');
+  });
+
+  it('goes with the title on a phone where it would leave less than one closed row', () => {
+    shell.textScale = LARGEST;
+    laid.tall = { [LINE]: 189, [PINNED]: 145 };
+    const leaves = 2 + 189 + 145 + Math.ceil(65.5 * LARGEST);
+    laid.frame = leaves;
+    draw('top', 'phone');
+    scrolledTo(leaves);
+    expect(says(KEPT)).toEqual(says(LINE));
+
+    laid.frame = leaves - 1;
+    draw('top', 'phone');
+    scrolledTo(leaves);
+    expect(all(KEPT)).toEqual([]);
+    expect(all(PINNED)[0]?.dataset.unseen).toBe('false');
+  });
+
+  it.each([1, LARGEST])('goes with the title on a short upright iPad, text ×%d', (scale) => {
+    shell.textScale = scale;
+    laid.frame = 180;
+    draw('top', 'portrait');
+
+    expect(all(KEPT)).toEqual([]);
+    expect(says(LINE)).toHaveLength(1);
+  });
+});
+
+const types = (typed: string) => {
+  const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
+  if (field == null) throw new Error('no field to type in');
+  act(() => field.focus());
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+describe('a row under the tab bar of a phone (sc-190518)', () => {
+  const takes = (pageY: number) => laid.takesPress?.({ nativeEvent: { pageY } });
+
+  beforeEach(() => {
+    laid.ends = FRAME;
+  });
+
+  it('leaves the list itself to scroll, and takes the press of every row and of the head', () => {
+    draw('noReply', 'phone');
+    const under = (one: Element | undefined) => one?.closest('[data-takes]') != null;
+    const rows = [...host.querySelectorAll('[data-testid^="demo.guestList.guest."]')];
+
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.every(under)).toBe(true);
+    expect(all('demo.guestList.reminder').every(under)).toBe(true);
+    expect(all('list').some(under)).toBe(false);
+  });
+
+  it('is not pressed from where the fade begins, and is above it', () => {
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112), takes(FRAME - 1)]).toEqual([false, true, true]);
+  });
+
+  it('is not pressed from the same place on Android, which measures from under the status bar', () => {
+    laid.origin = -24;
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112)]).toEqual([false, true]);
+  });
+
+  it('is still opened by a screen reader, which presses the middle of the row', () => {
+    laid.reader = true;
+    draw('noReply', 'phone');
+
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+
+  it('is pressed to the foot of the list beside a guest on an iPad, which has no tab bar', () => {
+    draw('guest', 'landscape');
+
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+});
+
+describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
+  it.each([
+    ['top', 'portrait'],
+    ['top', 'landscape'],
+    ['guest', 'landscape'],
+  ] as const)(
+    'takes the matches to their top from deep in a list the field stands over, %s on %s',
+    (state, layout) => {
+      Object.assign(laid, { keys: 830, fieldAt: 100 });
+      draw(state, layout);
+      scrolledTo(5000);
+      laid.movedTo = null;
+      types('a');
+
+      expect(laid.movedTo).toBe(0);
+    },
+  );
+
+  it.each([
+    ['phone', 1],
+    ['portrait', LARGEST],
+  ] as const)(
+    'keeps a field that scrolls with the list above it, %s, text ×%d',
+    (layout, scale) => {
+      shell.textScale = scale;
+      Object.assign(laid, { keys: 830, fieldAt: 700 });
+      draw('top', layout);
+      scrolledTo(100);
+      laid.movedTo = null;
+      types('a');
+
+      expect(laid.movedTo).toBe(100 + 700 + 48 + 8 - 830);
+    },
+  );
+});
+
+describe('the offline band over a list that is narrowed (sc-190518)', () => {
+  // A search adds the reply to a row with no chips, which lays it out again.
+  const guests = SORTED.filter(
+    ({ reply, group, companions }) =>
+      reply === 'coming' && group != null && companions.length === 0,
+  ).slice(0, 2);
+  const [first, second] = guests;
+  if (first == null || second == null) throw new Error('no two rows to narrow between');
+  const SHORT = 60;
+  const TALLER = 160;
+  const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+
+  it.each([
+    ['moves with the list for a taller', SHORT, TALLER],
+    ['stays over the list for a shorter', TALLER, SHORT],
+  ])('%s first row that was drawn already', (_does, before, after) => {
+    laid.tall = {
+      [LINE]: 18,
+      [PINNED]: 56,
+      [first.id]: before,
+      [second.id]: after,
+    };
+    laid.frame = BAND_TALL + 56 + (SHORT + TALLER) / 2;
+    draw('offline', 'phone', 'en', null, null, guests);
+    expect([all('band').length, inList()]).toEqual([1, before === TALLER]);
+
+    types(second.name);
+    expect(all(`demo.guestList.row.${first.id}`)).toEqual([]);
+    expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
+  });
+});

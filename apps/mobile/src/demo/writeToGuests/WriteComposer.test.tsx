@@ -1,0 +1,615 @@
+// @vitest-environment jsdom
+import { type ReactNode, type Ref, act, useImperativeHandle, useRef } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { Composer } from './WriteComposer.tsx';
+import { SpeechProvider } from './WriteSpeech.tsx';
+import { type Act, type Flow, writtenTo } from './writeFlow.ts';
+import { CHOSEN } from './writeSample.ts';
+import { COMING, type StateKey, STARTS } from './writeStates.ts';
+import type { Language } from './writeWords.ts';
+
+const device = vi.hoisted(() => ({
+  layout: 'phone' as 'phone' | 'landscape' | 'portrait',
+  stacked: false,
+  keysUp: false,
+  keys: 0,
+  foot: 0,
+  scroll: (_y: number) => undefined as void,
+  sized: (_room: number) => undefined as void,
+  shown: 0,
+}));
+const { Drawn, Pressed } = vi.hoisted(() => {
+  interface DrawnProps {
+    children?: ReactNode;
+    testID?: string;
+    label?: string;
+    accessibilityLabel?: string;
+    accessibilityElementsHidden?: boolean;
+    onPress?: () => void;
+    style?: unknown;
+  }
+  const flat = (style: unknown): Record<string, number> =>
+    Object.assign(
+      {},
+      ...[typeof style === 'function' ? style({ pressed: false }) : style]
+        .flat(Infinity)
+        .filter(Boolean),
+    );
+
+  return {
+    Drawn: ({ children, testID, ...rest }: DrawnProps) => (
+      <div
+        data-testid={testID}
+        aria-label={rest.accessibilityLabel}
+        aria-hidden={rest.accessibilityElementsHidden}
+        data-foot={flat(rest.style)['paddingBottom']}
+        data-tall={flat(rest.style)['minHeight']}
+      >
+        {children}
+      </div>
+    ),
+    Pressed: ({ children, testID, label, accessibilityLabel, onPress, style }: DrawnProps) => (
+      <button
+        data-testid={testID}
+        aria-label={accessibilityLabel}
+        data-room={`${flat(style)['paddingVertical']} ${flat(style)['marginVertical']}`}
+        onClick={onPress}
+      >
+        {label ?? children}
+      </button>
+    ),
+  };
+});
+
+vi.mock('react-native', async () => {
+  const { useLayoutEffect } = await import('react');
+  type Told = (event: { nativeEvent: { layout: { y: number; height: number } } }) => void;
+
+  return {
+    Pressable: Pressed,
+    StyleSheet: { create: (styles: unknown) => styles },
+    View: ({ onLayout, ...rest }: { onLayout?: Told; testID?: string }) => {
+      useLayoutEffect(() => {
+        if (rest.testID !== 'demo.write.composer')
+          onLayout?.({ nativeEvent: { layout: { y: 10, height: 40 } } });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+
+      return <Drawn {...rest} />;
+    },
+  };
+});
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: device.foot }),
+}));
+vi.mock('../../components/Field.tsx', () => ({ TextField: () => null }));
+vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
+vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  putKeysAway: () => undefined,
+  useKeysUp: () => device.keysUp,
+}));
+vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => device.layout }));
+vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
+  FieldBox: Drawn,
+  KitMark: () => null,
+  Notice: ({ words, testID }: { words: string; testID: string }) => (
+    <p data-testid={testID}>{words}</p>
+  ),
+}));
+vi.mock('../WholeLine.tsx', () => ({ Wording: Drawn }));
+vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
+vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  AtFirstLine: Drawn,
+  PillWords: Drawn,
+  Words: Drawn,
+  useMarkSize: (size: number) => size,
+  useStacked: () => device.stacked,
+  useTextScale: () => 1,
+}));
+vi.mock('./WriteField.tsx', () => ({
+  MessageField: () => null,
+  lineOf: (size: number) => size * 1.5,
+}));
+vi.mock('./WriteLayer.tsx', () => ({
+  LayerBody: ({
+    children,
+    handle,
+    onScrolled,
+    onSized,
+  }: {
+    children: ReactNode;
+    handle: Ref<unknown>;
+    onScrolled: (y: number) => void;
+    onSized: (room: number) => void;
+  }) => {
+    Object.assign(device, { scroll: onScrolled, sized: onSized });
+    useImperativeHandle(handle, () => ({
+      show: () => {
+        device.shown += 1;
+      },
+    }));
+
+    return children;
+  },
+  useKeysAtFoot: () => device.keys,
+  useWholeWindow: () => ({ width: 375, height: 667 }),
+}));
+vi.mock('./WriteParts.tsx', () => ({
+  BarPill: Pressed,
+  ErrorLine: () => null,
+  HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
+  LinkButton: Pressed,
+  PRESS_ROUND: { paddingVertical: 4, marginVertical: -4 },
+  RULE: '',
+  SheetBar: ({
+    title,
+    event,
+    under,
+    end,
+  }: Record<'event' | 'under' | 'end', ReactNode> & { title: string }) => (
+    <div>
+      {event && <div data-testid="event">{event}</div>}
+      <p data-testid="title">{title}</p>
+      {under}
+      {end}
+    </div>
+  ),
+  TickBox: () => null,
+}));
+vi.mock('./WritePreview.tsx', () => ({ MessagePreview: () => null }));
+
+let host: HTMLElement;
+let root: Root;
+let done: Act[];
+
+function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
+  const none = useRef(null);
+  const caret = useRef({ at: 0, next: null });
+
+  return (
+    <Composer
+      flow={flow}
+      act={(one) => done.push(one)}
+      asOf={asOf}
+      typing={false}
+      chipRef={none}
+      toRef={none}
+      insertRef={none}
+      whenRef={none}
+      sendRef={none}
+      asRef={none}
+      bodyRef={none}
+      caretRef={caret}
+      titleRef={none}
+      onClose={() => undefined}
+    />
+  );
+}
+
+const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const said = (testID: string) => find(testID)?.getAttribute('aria-label');
+const draw = (flow: Flow, language: Language = 'en', asOf: string | null = null) =>
+  act(() =>
+    root.render(
+      <SpeechProvider language={language}>
+        <Box flow={flow} asOf={asOf} />
+      </SpeechProvider>,
+    ),
+  );
+const flowOf = (state: StateKey, part: Partial<Flow['written']> = {}): Flow => {
+  const { flow } = STARTS[state]();
+
+  return { ...flow, written: { ...flow.written, ...part } };
+};
+const scrollTo = (y: number) => act(() => device.scroll(y));
+const WHO = 'demo.write.bar.who';
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  Object.assign(device, {
+    layout: 'phone',
+    keysUp: false,
+    keys: 0,
+    foot: 0,
+    shown: 0,
+    stacked: false,
+  });
+  done = [];
+  host = document.createElement('div');
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe('the box of a scheduled message', () => {
+  it('says who and how as words, with nothing to press', () => {
+    draw(flowOf('edit'));
+    expect(['demo.write.to', 'demo.write.by.email'].map(find)).toEqual([null, null]);
+    expect([said('demo.write.to.saved'), said('demo.write.by.saved')]).toEqual([
+      'To: Coming, 64 guests',
+      'By: Email',
+    ]);
+    draw(flowOf('edit', { channels: ['sms', 'email'] }), 'es');
+
+    expect([said('demo.write.to.saved'), said('demo.write.by.saved')]).toEqual([
+      'Para: Viene, 64 invitados',
+      'Por: Correo electrónico y SMS',
+    ]);
+  });
+
+  it('says chosen guests by the phrase that has their number, and a filter’s conditions with its count', () => {
+    draw(flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } }));
+    expect(find('demo.write.to.saved')?.textContent).toBe('To 3 selected guests');
+    expect(said('demo.write.to.saved')).toBe('To 3 selected guests');
+    const filtered = flowOf('edit', {
+      to: {
+        kind: 'filter',
+        conditions: [{ type: 'inGroup', groupId: 'bride' }, { type: 'hasMobile' }],
+      },
+    });
+    const count = writtenTo(filtered).length;
+    draw(filtered);
+
+    expect(count).toBeGreaterThan(1);
+    expect(find('demo.write.to.saved')?.textContent).toBe(
+      `To guests matching Is in group: Bride’s side · Has a mobile number·${count} guests`,
+    );
+    expect(said('demo.write.to.saved')).toBe(
+      `To guests matching Is in group: Bride’s side. Has a mobile number. ${count} guests`,
+    );
+  });
+
+  it('has Change when beside Insert and Preview, which a new message has not', () => {
+    const tools = () =>
+      [...host.querySelectorAll<HTMLElement>('button[aria-label]')].map(
+        (one) => one.dataset.testid,
+      );
+    draw(flowOf('edit'));
+    expect(tools()).toEqual(['demo.write.insert', 'demo.write.preview', 'demo.write.changeWhen']);
+    act(() => find('demo.write.changeWhen')?.click());
+    expect(done).toEqual([{ do: 'sheet', sheet: 'when' }]);
+    draw(flowOf('written'));
+
+    expect(find('demo.write.changeWhen')).toBeNull();
+  });
+
+  it('says when it goes by the time that is saved', () => {
+    draw(flowOf('edit-moved'));
+
+    expect(find('editing')?.textContent).toContain('Sat 31 Oct at 11:00');
+  });
+
+  it('says that a Save was refused, brings it into sight, and not over another sheet', () => {
+    const NOTICE = 'demo.write.edit.refused';
+    draw(flowOf('edit-not-saved'));
+    expect([find(NOTICE)?.textContent, device.shown]).toEqual([
+      'Not saved. Check your connection and try again.',
+      1,
+    ]);
+    draw({ ...flowOf('edit-not-saved'), sheet: 'when' });
+    expect(find(NOTICE)).toBeNull();
+    draw({ ...flowOf('written'), refused: true });
+
+    expect(find(NOTICE)).toBeNull();
+  });
+});
+
+describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
+  const COUNT = 'demo.write.count';
+  const HELP = 'demo.write.recounts';
+
+  it.each([
+    [
+      'en',
+      '64 guests·as of 09:36',
+      'To: Coming, 64 guests. Count as of 09:36.',
+      'The count updates when you reconnect.',
+    ],
+    [
+      'es',
+      '64 invitados·actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+      'El recuento se actualiza al recuperar la conexión.',
+    ],
+    [
+      'fr',
+      '64 invités·mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+      'Le décompte s’actualise au retour de la connexion.',
+    ],
+    [
+      'pt',
+      '64 convidados·atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+      'A contagem é atualizada quando a ligação é restabelecida.',
+    ],
+  ] as const)(
+    'has the time of its count and says it will change, %s',
+    (language, count, to, help) => {
+      draw(flowOf('written'), language, '09:36');
+
+      expect(find(COUNT)?.textContent).toBe(count);
+      expect(said('demo.write.to')).toBe(to);
+      expect(find(HELP)?.textContent).toBe(help);
+    },
+  );
+
+  it.each([
+    ['offline', '09:36', 'Count as of 09:36'],
+    ['on a connection', null, '64 guests'],
+  ] as const)('is read out once, by the button, %s', (_when, asOf, words) => {
+    draw(flowOf('written'), 'en', asOf);
+    const speakers = [...host.querySelectorAll<HTMLElement>('[aria-label]')].filter((one) =>
+      one.getAttribute('aria-label')?.includes(words),
+    );
+
+    expect(speakers.map((one) => one.dataset.testid)).toEqual(['demo.write.to']);
+  });
+
+  it('is the count alone on a connection, and for guests chosen one by one', () => {
+    draw(flowOf('written'));
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['64 guests', null]);
+    draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['3 guests', null]);
+  });
+});
+
+describe('who it goes to, under the title', () => {
+  it('shows while the keys are up and To’s line is out of sight, and no longer', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    expect(find(WHO)).toBeNull();
+    scrollTo(46);
+    expect(find(WHO)).toBeNull();
+    scrollTo(47);
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    scrollTo(20);
+    expect(find(WHO)).toBeNull();
+    scrollTo(200);
+    expect(find(WHO)).not.toBeNull();
+    device.keysUp = false;
+    draw(flowOf('typing'));
+
+    expect(find(WHO)).toBeNull();
+  });
+
+  it('stands aside where it would leave less than two lines of the message in sight', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    scrollTo(200);
+    act(() => device.sized(51));
+    expect(find(WHO)).not.toBeNull();
+    act(() => device.sized(50));
+    expect(find(WHO)).toBeNull();
+    act(() => device.sized(90));
+    expect(find(WHO)).toBeNull();
+    draw(flowOf('typing', { to: COMING }));
+
+    expect(find(WHO)).not.toBeNull();
+  });
+
+  it('has the time of the count until the guests are counted again', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'), 'en', '09:36');
+    scrollTo(200);
+    expect(find(WHO)?.textContent).toContain('as of 09:36');
+    expect(find(WHO)?.closest('[aria-hidden="true"]')).not.toBeNull();
+    draw(flowOf('typing'));
+
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    expect(find(WHO)?.textContent).not.toContain('as of');
+  });
+
+  it.each([
+    ['en', 'To Coming · 64 guests · as of 09:36', 'To: Coming, 64 guests. Count as of 09:36.'],
+    [
+      'es',
+      'Para: Viene · 64 invitados · actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+    ],
+    [
+      'fr',
+      'À\u00a0: Vient · 64 invités · mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+    ],
+    [
+      'pt',
+      'Para: Vem · 64 convidados · atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+    ],
+  ] as const)(
+    'has the same time in an edit as To, which says it aloud, %s',
+    (language, bar, to) => {
+      device.keysUp = true;
+      draw(flowOf('edit'), language, '09:36');
+      scrollTo(200);
+
+      expect(find(WHO)?.textContent).toBe(bar.replaceAll(' · ', '·'));
+      expect(said('demo.write.to.saved')).toBe(to);
+    },
+  );
+
+  it('has the time in an edit to a filter’s guests, and none for guests who were ticked', () => {
+    const filter = { kind: 'filter', conditions: [{ type: 'hasMobile' }] } as const;
+    draw(flowOf('edit', { to: filter }), 'en', '09:36');
+    expect(said('demo.write.to.saved')).toMatch(/ guests\. Count as of 09:36\.$/);
+    draw(flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect(said('demo.write.to.saved')).toBe('To 3 selected guests');
+  });
+
+  it('is there in an edit too, and never on an iPad', () => {
+    device.keysUp = true;
+    draw(flowOf('edit'));
+    scrollTo(200);
+    expect(find(WHO)?.textContent).toContain('64 guests');
+    device.layout = 'portrait';
+    draw(flowOf('edit'));
+
+    expect(find(WHO)).toBeNull();
+  });
+});
+
+describe('to one guest who was ticked (GP-03)', () => {
+  const ABIMBOLA = 'abimbola-lawal';
+  const ONE = 'demo.write.to.one';
+  const CHANGE = 'demo.write.to.change';
+  const chosen = (...ids: readonly string[]): Partial<Flow['written']> => ({
+    to: { kind: 'chosen', ids },
+  });
+  const words = () => [
+    said(ONE) ?? null,
+    said('demo.write.to') ?? null,
+    find(WHO)?.textContent ?? null,
+    find('demo.write.delivery')?.textContent,
+  ];
+  const typing = () => {
+    device.keysUp = true;
+    act(() => device.scroll(200));
+  };
+
+  it('names them in To and in the bar, with Change, and speaks of their page', () => {
+    draw(flowOf('one-guest'));
+    typing();
+
+    expect(words()).toEqual([
+      'To Abimbola Lawal',
+      null,
+      'To Abimbola Lawal',
+      'The message appears on their page, with a notice by email.',
+    ]);
+    expect(find(ONE)?.textContent).toBe('ToAbimbola Lawal');
+    expect(find('demo.write.count')).toBeNull();
+    act(() => find(CHANGE)?.click());
+    expect(done).toEqual([{ do: 'sheet', sheet: 'to' }]);
+  });
+
+  it.each([
+    ['es', 'Para', 'A', 'Cambiar'],
+    ['fr', 'À', 'À', 'Modifier'],
+    ['pt', 'Para', 'Para', 'Alterar'],
+  ] as const)('says it as the app does, %s', (language, label, to, change) => {
+    draw(flowOf('one-guest'), language);
+
+    expect([find(ONE)?.textContent, said(ONE), find(CHANGE)?.textContent]).toEqual([
+      `${label}Abimbola Lawal`,
+      `${to} Abimbola Lawal`,
+      change,
+    ]);
+  });
+
+  it('keeps the bar’s copy of the name from the screen reader', () => {
+    draw(flowOf('one-guest'));
+    typing();
+
+    expect(find(WHO)?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(find(ONE)?.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('takes the new name, or the count, as the choice changes, and keeps no old name', () => {
+    draw(flowOf('one-guest'));
+    typing();
+    draw(flowOf('one-guest', chosen('abena-owusu')));
+    expect(words().slice(0, 3)).toEqual(['To Abena Owusu', null, 'To Abena Owusu']);
+    draw(flowOf('one-guest', chosen('abena-owusu', ABIMBOLA)));
+
+    expect(words()).toEqual([
+      null,
+      'To: Choose guests, 2 guests',
+      'To 2 selected guests',
+      'The message appears on each guest’s page, with a notice by email.',
+    ]);
+    expect(find(CHANGE)).toBeNull();
+  });
+
+  it('goes by who was ticked, not by a name two guests share', () => {
+    const { flow } = STARTS['one-guest']();
+    const [first, ...rest] = flow.people;
+    const twins = [{ ...first!, name: 'Abimbola Lawal', companions: 4 }, ...rest];
+    draw({ ...flow, people: twins });
+    expect(said(ONE)).toBe('To Abimbola Lawal');
+    const renamed = twins.map((one) => (one.id === ABIMBOLA ? { ...one, name: 'Bim Lawal' } : one));
+    draw({ ...flow, people: renamed });
+    expect(said(ONE)).toBe('To Bim Lawal');
+    draw({ ...flow, people: twins.filter((one) => one.id !== ABIMBOLA) });
+
+    expect(find(ONE)).toBeNull();
+  });
+
+  it('leaves a filter or a group that matches one guest in its own words', () => {
+    const { flow } = STARTS['one-guest']();
+    const people = flow.people.filter((one) => one.id === ABIMBOLA);
+    for (const to of [
+      { kind: 'preset', preset: 'noReply' },
+      { kind: 'filter', conditions: [{ type: 'notReplied' }] },
+    ] as const) {
+      draw({ ...flow, people, written: { ...flow.written, to } });
+
+      expect(find('demo.write.count')?.textContent).toBe('1 guest');
+      expect([find(ONE), find(CHANGE)]).toEqual([null, null]);
+      expect(find('demo.write.delivery')?.textContent).toContain('each guest’s page');
+    }
+  });
+});
+
+describe('the head and the foot of the box', () => {
+  const NAMED = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
+
+  it('names the event over the title on a phone and an upright iPad, not on its side', () => {
+    const named = (layout: typeof device.layout) => {
+      device.layout = layout;
+      draw(flowOf('one-guest'));
+
+      return find('event')?.textContent;
+    };
+
+    expect((['phone', 'portrait', 'landscape'] as const).map(named)).toEqual([
+      NAMED,
+      NAMED,
+      undefined,
+    ]);
+  });
+
+  it('puts the event with what scrolls at larger text, where the bar has no room for it', () => {
+    device.stacked = true;
+    draw(flowOf('one-guest'));
+
+    expect(find('event')).toBeNull();
+    expect(host.textContent.split(NAMED)).toHaveLength(2);
+    device.layout = 'landscape';
+    draw(flowOf('one-guest'));
+    expect(host.textContent).not.toContain(NAMED);
+  });
+
+  it('keeps an iPad’s own room under Insert and Preview, and gives it up only to the keys', () => {
+    const under = (layout: typeof device.layout, foot: number, keys: number) => {
+      Object.assign(device, { layout, foot, keys });
+      draw(flowOf('one-guest'));
+
+      return find('demo.write.tools')?.dataset['foot'];
+    };
+    for (const layout of ['portrait', 'landscape'] as const)
+      expect([0, 12, 400].map((keys) => under(layout, 20, keys))).toEqual(['20', '8', '0']);
+
+    expect([under('portrait', 0, 0), under('phone', 34, 0), under('phone', 34, 300)]).toEqual([
+      '4',
+      '20',
+      '0',
+    ]);
+  });
+
+  it('gives the 36 high pill of To four more to press over and under it, in the same row', () => {
+    draw(flowOf('two-guests'));
+    const pill = find('demo.write.to');
+
+    expect(pill?.dataset['room']).toBe('4 -4');
+    expect(pill?.querySelector<HTMLElement>('[data-tall]')?.dataset['tall']).toBe('36');
+  });
+});

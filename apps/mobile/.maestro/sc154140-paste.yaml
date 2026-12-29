@@ -1,0 +1,12 @@
+# sc-154140: on a code step, tap the first code box (keys up when on), then Paste, and let the step answer. Screenshots: code-focused, pasted.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: '11%,34%'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: code-focused
+- tapOn: '.*Paste.*'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: pasted

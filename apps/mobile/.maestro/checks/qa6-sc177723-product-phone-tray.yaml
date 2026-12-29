@@ -1,0 +1,15 @@
+# sc-177723 phone: the product's tray for ${EV} at its fold line and opened, and the row picked, for pairs with the demo's companionsLeft.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.without' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: product-fold-${L}
+- tapOn: { id: 'seating\.without' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: product-tray-${L}
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${PARTY}' }
+- takeScreenshot: product-picked-${L}

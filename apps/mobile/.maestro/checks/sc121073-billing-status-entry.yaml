@@ -1,0 +1,38 @@
+# sc-121073: an organisation's billing status change reads in words in the audit log: its What and its Changes row, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log holds, newest first, a billing status entry that reads "Cancelled" (the newest one on screen), a plan change of the organisation named by ORG (passed per run as `-e ORG=QA…`, the name's start as the log reads it), and below that plan change the active to past due entry (app:billing:contracts on an overdue contract invoice), the fourth billing status row on screen once the plan change is in view. Another log shape fails this flow at the first missing entry.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: log
+- assertNotVisible: '.*audit\.what.*'
+- scrollUntilVisible:
+    element: '.*(billing status of|estado de facturación de|statut de facturation de|estado de faturação de).*'
+    timeout: 20000
+- assertVisible: '.*(billing status of|estado de facturación de|statut de facturation de|estado de faturação de).*'
+- takeScreenshot: log-status-rows
+- tapOn: '.*(billing status of|estado de facturación de|statut de facturation de|estado de faturação de).*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Cancelled|Cancelado|Annulé).*'
+    timeout: 15000
+- takeScreenshot: entry
+- assertNotVisible: '.*(audit\.|past_due|read_only).*'
+- back
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*(Changed the plan of ${ORG}|Cambió el plan de ${ORG}|forfait de l’organisation ${ORG}|Alterou o plano de ${ORG}).*'
+    timeout: 20000
+- tapOn:
+    text: '.*(billing status of|estado de facturación de|statut de facturation de|estado de faturação de).*'
+    index: 3
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Payment overdue|Pago vencido|Paiement en retard|Pagamento em atraso).*'
+    timeout: 15000
+- takeScreenshot: entry-past-due
+- assertNotVisible: '.*(audit\.|past_due|read_only).*'

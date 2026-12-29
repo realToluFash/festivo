@@ -1,0 +1,170 @@
+#!/usr/bin/python3 -I
+"""The headless Chrome the studio captures and renders with, listening on 127.0.0.1 for a
+script to drive over the DevTools protocol (Playwright's `connectOverCDP`).
+
+Codex's macOS sandbox stops Chrome from starting, so this one command is granted outside it
+(ask #197377 on sc-4992). It takes no Chrome flag, path or environment variable, since a Chrome
+flag such as --renderer-cmd-prefix runs any program. Whoever drives Chrome over the protocol
+drives it fully. So the Chrome it runs is only Google's, its signature checked at each start,
+never one from a folder a worker writes; and it runs in a sandbox of the launcher's own that
+refuses every write but its profile's and the user's temporary folder's, every program but
+Chrome's own, and every Apple Event. Chrome's own sandbox cannot start inside another, hence
+--no-sandbox. Install it where no worker writes:
+`install -m 755 tools/queue/studio-chrome ~/.local/bin/`."""
+
+import argparse
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+
+BUNDLE = pathlib.Path("/Applications/Google Chrome.app")
+GOOGLE = 'anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV"'
+PROFILES = pathlib.Path("~/Library/Caches/soirely-studio-chrome").expanduser()
+DEFAULT_PORT = 18790
+START_SECONDS = 20
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+KEPT = ("HOME", "USER", "LOGNAME", "LANG")
+
+
+def port_number(text):
+    port = int(text)
+    if not 1024 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"{port} is not a port from 1024 to 65535")
+    return port
+
+
+def google_chrome():
+    """Chrome's bundle when Google signed every part of it, or None."""
+    if not BUNDLE.is_dir():
+        return None
+    checked = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", f"-R={GOOGLE}",
+                              str(BUNDLE)], capture_output=True)
+    return BUNDLE.resolve() if checked.returncode == 0 else None
+
+
+def endpoint(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as answer:
+            return json.loads(answer.read())
+    except (OSError, ValueError):
+        return None
+
+
+def profile(port):
+    return PROFILES / str(port)
+
+
+def user_temp():
+    """The user's temporary folder as the system names it, never the caller's TMPDIR."""
+    named = subprocess.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True,
+                           text=True).stdout.strip()
+    if not named:
+        raise SystemExit("studio-chrome: the system names no temporary folder for this user")
+    return pathlib.Path(named).resolve()
+
+
+def confinement(data, temp, bundle):
+    """The sandbox profile Chrome runs in: it reads and connects as it likes, writes only its
+    profile, the user's temporary folder and devices, runs only the programs in its own bundle,
+    and sends no Apple Event."""
+    for path in (data, temp, bundle):
+        if any(mark in str(path) for mark in '"\\'):
+            raise SystemExit(f"studio-chrome: a path with a quote or a backslash: {path}")
+    return ("(version 1)(allow default)(deny file-write*)"
+            f'(allow file-write* (subpath "{data}") (subpath "{temp}")'
+            ' (regex #"^/dev/"))'
+            f'(deny process-exec*)(allow process-exec* (subpath "{bundle}"))'
+            "(deny appleevent-send)")
+
+
+def chrome_environment(temp):
+    """What Chrome inherits: none of the caller's variables but these, so no DYLD_ or other
+    variable set by the caller reaches a process outside Codex's sandbox."""
+    kept = {key: os.environ[key] for key in KEPT if key in os.environ}
+    return {**kept, "TMPDIR": f"{temp}/", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+
+
+def start(port):
+    running = endpoint(port)
+    if running:
+        print(f"Chrome is already listening on http://127.0.0.1:{port}: "
+              f"{running.get('webSocketDebuggerUrl')}")
+        return 0
+    if not os.access(SANDBOX_EXEC, os.X_OK):
+        print(f"no {SANDBOX_EXEC} here: studio-chrome runs on macOS, and never runs Chrome "
+              "unconfined")
+        return 1
+    bundle = google_chrome()
+    if not bundle:
+        print(f"no Chrome signed by Google at {BUNDLE}: install Google Chrome there")
+        return 1
+    folder = profile(port)
+    data = (folder / "data").resolve()
+    data.mkdir(parents=True, exist_ok=True)
+    temp = user_temp()
+    log = folder / "chrome.log"
+    with log.open("w") as out:
+        process = subprocess.Popen(
+            [SANDBOX_EXEC, "-p", confinement(data, temp, bundle),
+             str(bundle / "Contents" / "MacOS" / "Google Chrome"), "--headless", "--no-sandbox",
+             f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
+             f"--user-data-dir={data}", "--no-first-run", "--use-mock-keychain",
+             "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "about:blank"],
+            stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True,
+            env=chrome_environment(temp))
+    (folder / "pid").write_text(f"{process.pid}\n")
+    deadline = time.monotonic() + START_SECONDS
+    while time.monotonic() < deadline:
+        running = endpoint(port)
+        if running:
+            print(f"Chrome is listening on http://127.0.0.1:{port} (pid {process.pid}): "
+                  f"{running.get('webSocketDebuggerUrl')}")
+            return 0
+        if process.poll() is not None:
+            break
+        time.sleep(0.25)
+    print(f"Chrome did not start on port {port}; the end of {log}:")
+    print("\n".join(log.read_text(errors="replace").splitlines()[-15:]))
+    return 1
+
+
+def status(port):
+    running = endpoint(port)
+    print(f"Chrome is listening on http://127.0.0.1:{port}" if running
+          else f"no Chrome on port {port}")
+    return 0 if running else 1
+
+
+def stop(port):
+    pid_file = profile(port) / "pid"
+    try:
+        pid = int(pid_file.read_text())
+    except (OSError, ValueError):
+        print(f"no studio Chrome was started on port {port}")
+        return 1
+    command = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="],
+                             capture_output=True, text=True).stdout
+    pid_file.unlink(missing_ok=True)
+    if f"--user-data-dir={(profile(port) / 'data').resolve()}" not in command:
+        print(f"the studio Chrome on port {port} (pid {pid}) had already ended; nothing stopped")
+        return 1
+    os.kill(pid, signal.SIGTERM)
+    print(f"stopped the studio Chrome on port {port} (pid {pid})")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="studio-chrome", description=__doc__.splitlines()[0])
+    parser.add_argument("action", choices=["start", "status", "stop"])
+    parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
+    args = parser.parse_args(argv)
+    return {"start": start, "status": status, "stop": stop}[args.action](args.port)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
