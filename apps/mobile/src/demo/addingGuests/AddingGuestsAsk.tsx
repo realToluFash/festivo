@@ -15,8 +15,9 @@ import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { Measured } from '../Measured.tsx';
 import { WideButton } from './AddingGuestsParts.tsx';
-import type { Leaving } from './addingGuestsRules.ts';
+import { type Leaving, askWidth, askWidths } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { story } from './addingGuestsWords.ts';
@@ -24,9 +25,8 @@ import { useUnder } from './useUnder.ts';
 
 /** The empty end of the question, under its last button. */
 const ENDS = 17;
-const SIDE = 20;
-const WIDEST = 400;
 const UNDER_STATUS = 12;
+const OVER_FOOT = 20;
 
 interface Way {
   label: string;
@@ -38,7 +38,7 @@ interface Way {
 interface Question {
   title: string;
   line: string;
-  /** What else the other way does. */
+  /** What else the other way does. With it, the question grows at the accessibility sizes, only as wide as it takes to stand whole. */
   further?: string | undefined;
   keep: Way;
   other: Way;
@@ -53,7 +53,7 @@ export function Ask({
   const heading = useArrival(false);
   const stacked = useStacked();
   const insets = useSafeAreaInsets();
-  const { width: across } = useWindowDimensions();
+  const { width: grown, known, measure } = useGrownWidth(question, testID);
   /** Its two ways on are under its lower edge until it is scrolled to them, and the edge says so. */
   const { under, seen } = useUnder(stacked, ENDS);
 
@@ -65,11 +65,12 @@ export function Ask({
         stacked && [styles.scrimWhole, { paddingTop: insets.top + UNDER_STATUS }],
       ]}
     >
+      {measure}
       <View
         style={[
           styles.dialog,
           { width },
-          stacked && [styles.whole, { width: Math.min(WIDEST, across - 2 * SIDE) }],
+          stacked && [styles.whole, { width: grown }, !known && styles.unseen],
         ]}
         accessibilityViewIsModal
         onAccessibilityEscape={question.keep.onPress}
@@ -133,6 +134,42 @@ function Inside({
       </View>
     </>
   );
+}
+
+const UNSEEN = { onPress: () => {}, testID: 'demo.addingGuests.measured' };
+
+/** How wide it is at the accessibility sizes. Where it can grow it is laid out unseen at every width it could have, and is its widest until the least is known, so its words need no second fit. */
+function useGrownWidth(question: Question, testID: string) {
+  const stacked = useStacked();
+  const { width: across, height } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
+  const [tall, setTall] = useState<Readonly<Record<number, number>>>({});
+  const widths = askWidths(across);
+  if (!stacked || question.further == null || widths.length === 1)
+    return { width: widths[0], known: true, measure: null };
+  const { keep, other } = question;
+  const least = askWidth(widths, tall, height - top - UNDER_STATUS - OVER_FOOT);
+
+  return {
+    width: least ?? Math.max(...widths),
+    known: least != null,
+    measure: (
+      <Measured>
+        {widths.map((width) => (
+          <View
+            key={width}
+            style={[styles.inside, styles.apart, { width }]}
+            onLayout={({ nativeEvent }) =>
+              setTall((was) => ({ ...was, [width]: nativeEvent.layout.height }))
+            }
+            testID={`${testID}.at.${width}`}
+          >
+            <Inside {...question} keep={{ ...keep, ...UNSEEN }} other={{ ...other, ...UNSEEN }} />
+          </View>
+        ))}
+      </Measured>
+    ),
+  };
 }
 
 /** Discard the picked people, or leave a save nobody has confirmed. */
@@ -241,7 +278,7 @@ const styles = StyleSheet.create({
     padding: tokens.spaceXxl,
     backgroundColor: tokens.scrimDialog,
   },
-  scrimWhole: { paddingHorizontal: 0, paddingBottom: 20 },
+  scrimWhole: { paddingHorizontal: 0, paddingBottom: OVER_FOOT },
   whole: { maxHeight: '100%' },
   unseen: { opacity: 0 },
   shade: {
@@ -261,6 +298,8 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.layer,
   },
   inside: { gap: 8, padding: 20, paddingBottom: 16 },
+  /** In the flow of a box of no height it would be given none. */
+  apart: { position: 'absolute' },
   actions: { gap: 8, paddingTop: 8 },
   toast: {
     position: 'absolute',

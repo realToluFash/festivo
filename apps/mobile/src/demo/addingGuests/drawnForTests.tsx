@@ -17,6 +17,7 @@ const fronts = new Set<() => void>();
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
+  window: { width: 375, height: 812 },
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
@@ -115,6 +116,8 @@ export function Drawn({
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
       data-focusable={props.focusable}
+      data-wide={flat(style).width}
+      data-position={flat(style).position}
       aria-label={props.accessibilityLabel}
       aria-description={props.accessibilityHint}
       onClick={disabled ? undefined : onPress}
@@ -304,7 +307,7 @@ export const REACT_NATIVE = {
   ScrollView: Scrolls,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: Drawn,
-  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: shell.textScale }),
+  useWindowDimensions: () => ({ ...shell.window, fontScale: shell.textScale }),
 };
 
 export const SAFE_AREA = {

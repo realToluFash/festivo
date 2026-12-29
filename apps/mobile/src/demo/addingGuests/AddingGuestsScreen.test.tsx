@@ -155,6 +155,8 @@ beforeEach(() => {
   Object.assign(shell, {
     bottom: 0,
     stacked: false,
+    window: { width: 375, height: 812 },
+    tall: {},
     body: { room: 0, content: 0 },
   });
   landings.length = 0;
@@ -172,7 +174,7 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout = 'phone') => {
   shell.layout = layout;
-  act(() => root.render(<AddingGuestsScreen state={state} language="en" />));
+  act(() => root.render(<AddingGuestsScreen key={state} state={state} language="en" />));
 };
 const find = <T extends HTMLElement>(testID: string) =>
   host.querySelector<T>(`[data-testid="${testID}"]`);
@@ -650,6 +652,58 @@ describe('leaving a save nobody confirmed with contacts still to review (AG-09)'
     expect(get(LEAVE).textContent).toMatch(/^Discard/u);
     expect(get(LEAVE).textContent).not.toMatch(/If you leave/u);
     expect(get(DISCARD).getAttribute('aria-description')).toBeNull();
+  });
+});
+
+describe('the question about them on an iPad at the accessibility sizes (163 to 165)', () => {
+  const LEAVE = 'demo.addingGuests.leave';
+  const ON_ITS_SIDE = { width: 1194, height: 834 };
+  const UPRIGHT = { width: 834, height: 1194 };
+  const tall = (heights: Readonly<Record<number, number>>) =>
+    Object.fromEntries(Object.entries(heights).map(([at, high]) => [`${LEAVE}.at.${at}`, high]));
+  const drawnAt = (window: typeof UPRIGHT, heights: Readonly<Record<number, number>>) => {
+    Object.assign(shell, { stacked: true, window, tall: tall(heights) });
+    draw('leave-many-unconfirmed', window === ON_ITS_SIDE ? 'landscape' : 'portrait');
+
+    return get(LEAVE).dataset;
+  };
+
+  it('is the least width at which it stands whole', () => {
+    const heights = { 400: 1667, 480: 1448, 600: 1214, 720: 892, 840: 814, 960: 737, 1080: 737 };
+
+    expect(drawnAt(ON_ITS_SIDE, { ...heights, 1154: 737 })).toMatchObject({
+      wide: '960',
+      unseen: 'false',
+    });
+    expect(drawnAt(UPRIGHT, { ...heights, 794: 892 }).wide).toBe('720');
+    expect(get(`${LEAVE}.at.720`).dataset.position).toBe('absolute');
+  });
+
+  it('is 400, and scrolls, where it stands whole at none, and is not seen until that is known', () => {
+    expect(drawnAt(UPRIGHT, { 400: 1700, 480: 1500 })).toMatchObject({
+      wide: '794',
+      unseen: 'true',
+    });
+    expect(
+      drawnAt(UPRIGHT, { 400: 1700, 480: 1500, 600: 1300, 720: 1200, 794: 1190 }),
+    ).toMatchObject({ wide: '400', unseen: 'false' });
+  });
+
+  it('is as wide as a phone lets it be, and any other question 400', () => {
+    Object.assign(shell, { stacked: true });
+    draw('leave-many-unconfirmed');
+    expect(get(LEAVE).dataset.wide).toBe('335');
+    Object.assign(shell, { window: ON_ITS_SIDE });
+    draw('leave-next', 'landscape');
+
+    expect(get(LEAVE).dataset.wide).toBe('400');
+  });
+
+  it('is the ordinary 320 below them', () => {
+    Object.assign(shell, { window: ON_ITS_SIDE });
+    draw('leave-many-unconfirmed', 'landscape');
+
+    expect(get(LEAVE).dataset.wide).toBe('320');
   });
 });
 
