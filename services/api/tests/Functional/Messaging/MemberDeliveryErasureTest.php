@@ -20,13 +20,14 @@ use App\Domain\Messaging\Interfaces\ForgetsSendsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\MemberNotices\MemberDeliveryEraser;
 use App\Domain\Messaging\NotificationRegistry;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
 use App\Enum\GuestInvitationMethod;
 use App\Enum\GuestReply;
+use App\Enum\MailEventKind;
 use App\Enum\SeededRole;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,6 +44,7 @@ use Symfony\Component\Uid\Uuid;
 final class MemberDeliveryErasureTest extends MessagingTestCase
 {
     use ClockSensitiveTrait;
+    use ReportsMail;
 
     private const string SENT = '2027-03-01 09:00:00';
 
@@ -176,12 +178,12 @@ final class MemberDeliveryErasureTest extends MessagingTestCase
         $delivery = Type\string()->coerce(self::scalar("SELECT id FROM notification_deliveries WHERE type = :type AND channel = 'email' AND status = 'sent' LIMIT 1", ['type' => EventChangesNotice::NAME]));
 
         self::mockTime(new DateTimeImmutable('2027-05-27 12:00:00'));
-        self::report('Delivery', $delivery);
+        self::report(MailEventKind::Delivered, $delivery);
         self::assertSame('delivered', self::scalar('SELECT provider_report FROM notification_deliveries WHERE id = :id', ['id' => $delivery]));
         self::runAt(self::DUE);
         self::assertSame(0, self::deliveries());
 
-        self::report('Bounce', $delivery);
+        self::report(MailEventKind::HardBounce, $delivery);
         self::runUntilIdle();
         self::assertSame([0, 0], [self::deliveries(), self::sends()]);
     }
@@ -291,9 +293,9 @@ final class MemberDeliveryErasureTest extends MessagingTestCase
         self::service(GuestAnswers::class)->answer($guest, GuestReply::Coming, new PageReply([], null));
     }
 
-    private static function report(string $kind, string $delivery): void
+    private static function report(MailEventKind $kind, string $delivery): void
     {
-        self::service(MailWebhook::class)->receive(['RecordType' => $kind, 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        self::reportMail($kind, $delivery, 'ada@example.test');
     }
 
     private static function deliveries(): int

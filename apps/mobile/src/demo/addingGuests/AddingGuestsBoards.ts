@@ -181,6 +181,54 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A save without an answer, and no guests yet',
     'The line stands over the empty list (not drawn)',
   ],
+  'unsure-past': [
+    'Two saves whose day is up',
+    'Each keeps what it was and when it was sent, with its own Dismiss (board 99)',
+  ],
+  'unsure-past-one': [
+    'Two saves whose day is up, one dismissed',
+    'The other is as it was (board 100)',
+  ],
+  'unsure-guest-and-list': [
+    'One guest and a list, neither confirmed',
+    'The guest is named, and each has a Check now of its own (board 102)',
+  ],
+  'unsure-guest-and-list-past': [
+    'One guest and a list whose day is up',
+    'The guest’s name has gone (board 103)',
+  ],
+  'unsure-empty-guest-and-list': [
+    'One guest and a list, and no guests yet',
+    'Both over the empty list, whose picture is smaller on a phone (board 104)',
+  ],
+  'unsure-empty-guest-and-list-past': [
+    'Both whose day is up, and no guests yet',
+    'Dismiss either; on a phone nothing is pressed under the tab bar (board 105)',
+  ],
+  'unsure-empty-past-one': [
+    'One dismissed, and no guests yet',
+    'The empty list is as it was once the last goes (board 106)',
+  ],
+  'unsure-next-day': [
+    '09:26 the day after',
+    'The list sent at 09:25 can no longer be checked, and the guest sent at 09:32 can (no board)',
+  ],
+  'unsure-day-passes': [
+    'The day passes while Guests is open',
+    'The list turns after eight seconds with its check still running, and the guest after twenty (no board)',
+  ],
+  'unsure-matching': [
+    'Two lists of five, sent in the same minute',
+    'Each button is read out with which of the two it is; Check now on one, and neither is (no board)',
+  ],
+  'unsure-matching-past': [
+    'Both whose day is up',
+    'Dismiss one, and the other is read out without a number (no board)',
+  ],
+  'unsure-past-offline': [
+    'Two saves whose day is up, offline',
+    'The band stands over both (no board)',
+  ],
 };
 
 export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({

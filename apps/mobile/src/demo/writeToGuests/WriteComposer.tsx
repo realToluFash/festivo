@@ -13,6 +13,7 @@ import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
+import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -138,7 +139,9 @@ export function Composer({
   const [toGone, setToGone] = useState(false);
   const fit = `${who.join()} ${size}`;
   const [unfit, setUnfit] = useState<string | null>(null);
-  const naming = phone && keysUp && toGone && !previewing && unfit !== fit;
+  // One that came and went would move the page, and Android would then bring the message back into sight and a screen reader with it.
+  const reader = useScreenReaderOn();
+  const naming = phone && keysUp && (toGone || reader) && !previewing && unfit !== fit;
   const placed = (part: Partial<typeof place.current>) => {
     Object.assign(place.current, part);
     const { y, toRow, toLine } = place.current;

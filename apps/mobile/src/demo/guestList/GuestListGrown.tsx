@@ -332,7 +332,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     shapeOf,
     { above: LIST_TOP, controls, field: false },
   );
-  const { Cell, back, field, lands, onTouched, onSized, headed, layout, onRow } = placed;
+  const { Cell, back, field, lands, reveals, onTouched, onSized, headed, layout, onRow } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
@@ -406,7 +406,10 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   );
 
   const head = (
-    <View onLayout={({ nativeEvent }: LayoutChangeEvent) => headed(nativeEvent.layout.height)}>
+    <View
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => headed(nativeEvent.layout.height)}
+      onStartShouldSetResponderCapture={props.tapGoesOn}
+    >
       <GuestsTitle
         phone={false}
         size={34}
@@ -490,7 +493,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
-      {props.notices?.(lands)}
+      {props.notices?.(lands, reveals)}
       <View style={styles.rowsBelow} />
     </View>
   );
@@ -512,6 +515,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
             key={scale}
+            onStartShouldSetResponderCapture={props.tapGoesOn}
             onLayout={({ nativeEvent }: LayoutChangeEvent) => onRow(index, nativeEvent.layout)}
           >
             <GrownRow
@@ -537,7 +541,9 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         ListHeaderComponent={head}
         ListEmptyComponent={
           view.narrowed ? (
-            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            </View>
           ) : undefined
         }
         contentContainerStyle={styles.content}

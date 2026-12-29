@@ -13,20 +13,15 @@ use App\Enum\MailStream;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
-use Psl\Str;
-use Symfony\Component\Mailer\Bridge\Postmark\Transport\MessageStreamHeader;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Header\MetadataHeader;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 
-/** SMTP takes no idempotency key, so the delivery id is the Message-ID: a second send of one delivery is the same message to the receiving end. */
+/** Neither SMTP nor SES takes an idempotency key. The delivery id is the Message-ID over SMTP, but SES writes its own over it, so a send retried after a timeout can reach the reader twice. */
 final readonly class EmailSender implements ChannelSenderInterface
 {
-    private const int POSTMARK_INACTIVE_RECIPIENT = 406;
-
     public function __construct(
         private MailerInterface $mailer,
         private string $mailFrom,
@@ -61,9 +56,9 @@ final readonly class EmailSender implements ChannelSenderInterface
         }
 
         $email->getHeaders()->addIdHeader('Message-ID', $messageId);
-        // Postmark returns it as Metadata.delivery in its webhooks, which is how a report finds its delivery (MailWebhook).
+        // SES returns it as the tag `delivery` in its events, which is how a report finds its delivery (MailWebhook).
         $email->getHeaders()->add(new MetadataHeader('delivery', $deliveryId->toRfc4122()));
-        $email->getHeaders()->add(new MessageStreamHeader(MailStream::of($recipient->kind, $notification->accountMail)->value));
+        $email->getHeaders()->addTextHeader(MailStream::HEADER, MailStream::of($recipient->kind, $notification->accountMail)->value);
 
         if (null !== $notification->unsubscribe) {
             $email->getHeaders()->addTextHeader('List-Unsubscribe', '<' . $notification->unsubscribe . '>');
@@ -74,16 +69,7 @@ final readonly class EmailSender implements ChannelSenderInterface
             $email->attach($notification->attachment->content, $notification->attachment->name, $notification->attachment->contentType);
         }
 
-        try {
-            $this->mailer->send($email);
-        } catch (TransportExceptionInterface $refused) {
-            // Postmark's error 406, an inactive recipient: "… marked as inactive. Found inactive addresses: …". The worker takes it as Not sent only for a guest's message.
-            if (self::POSTMARK_INACTIVE_RECIPIENT === $refused->getCode() || Str\contains_ci($refused->getMessage(), 'marked as inactive')) {
-                throw Unreachable::providerBlocked($refused);
-            }
-
-            throw $refused;
-        }
+        $this->mailer->send($email);
 
         return $messageId;
     }

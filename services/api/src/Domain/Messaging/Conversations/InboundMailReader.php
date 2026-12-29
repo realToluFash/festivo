@@ -6,52 +6,52 @@ namespace App\Domain\Messaging\Conversations;
 
 use App\Domain\Messaging\Conversations\Model\InboundMail;
 use App\Domain\User\EmailAddressNormaliser;
-use Psl\Iter;
+use EmailReplyParser\Parser\EmailParser;
 use Psl\Regex;
 use Psl\Str;
-use Psl\Type;
+use SensitiveParameter;
+use ZBateson\MailMimeParser\Header\AddressHeader;
+use ZBateson\MailMimeParser\Header\HeaderConsts;
+use ZBateson\MailMimeParser\MailMimeParser;
 
-/** Reads Postmark's inbound JSON (sc-3976): the reply token, the sender, the words as text, and how many attachments were left behind. */
+/** Reads a guest's reply as it arrived (RFC 5322): the sender, the words as text without the mail quoted under them, and how many attachments were left behind. */
 final readonly class InboundMailReader
 {
-    /** @param array<array-key, mixed> $payload */
-    public static function read(array $payload): ?InboundMail
+    /** Read before the quoted mail is cut off: InboundRecorder keeps far less. */
+    private const int READ_CHARACTERS = 100_000;
+
+    /** Only the usual delimiter (RFC 3676, section 4.3) and a phone's own line. The library's default also drops a last line that begins with a dash. */
+    private const string SIGNATURE = '/^-- ?$|^Sent from my (?:\w+\s*){1,4}$/s';
+
+    /** @param resource|string $raw */
+    public static function read($raw, #[SensitiveParameter] string $token, string $providerId): ?InboundMail
     {
-        $mail = Type\shape([
-            'MessageID' => Type\optional(Type\string()),
-            'MailboxHash' => Type\optional(Type\string()),
-            'From' => Type\optional(Type\string()),
-            'FromFull' => Type\optional(Type\shape(['Email' => Type\optional(Type\string())], true)),
-            'StrippedTextReply' => Type\optional(Type\nullable(Type\string())),
-            'TextBody' => Type\optional(Type\nullable(Type\string())),
-            'HtmlBody' => Type\optional(Type\nullable(Type\string())),
-            'Attachments' => Type\optional(Type\vec(Type\mixed())),
-        ], true)->coerce($payload);
+        $mail = new MailMimeParser()->parse($raw, true);
+        $header = $mail->getHeader(HeaderConsts::FROM);
+        $from = EmailAddressNormaliser::normalise($header instanceof AddressHeader ? $header->getEmail() ?? '' : '');
 
-        $token = Str\lowercase(Str\trim($mail['MailboxHash'] ?? ''));
-        $from = EmailAddressNormaliser::normalise($mail['FromFull']['Email'] ?? $mail['From'] ?? '');
-
-        if (!Regex\matches($token, '/^[0-9a-f]{32}$/') || '' === $from) {
+        if ('' === $from) {
             return null;
         }
 
-        return new InboundMail($token, $from, self::text($mail['StrippedTextReply'] ?? null, $mail['TextBody'] ?? null, $mail['HtmlBody'] ?? null), Iter\count($mail['Attachments'] ?? []), $mail['MessageID'] ?? null);
+        return new InboundMail($token, $from, self::text($mail->getTextContent(), $mail->getHtmlContent()), $mail->getAttachmentCount(), $providerId);
     }
 
-    /** The reply without the quoted mail under it where the provider found it, else the text part, else the HTML as text. */
-    private static function text(?string $stripped, ?string $text, ?string $html): string
+    private static function text(?string $text, ?string $html): string
     {
-        foreach ([$stripped, $text] as $candidate) {
-            if (null !== $candidate && '' !== Str\trim($candidate)) {
-                return Str\trim($candidate);
-            }
-        }
+        $written = null !== $text && '' !== Str\trim($text) ? $text : self::plain($html ?? '');
+        $written = Str\trim(Str\slice(Str\Byte\replace($written, "\r\n", "\n"), 0, self::READ_CHARACTERS));
+        $parser = new EmailParser();
+        $parser->setSignatureRegex(self::SIGNATURE);
+        $reply = Str\trim($parser->parse($written)->getVisibleText());
 
-        if (null === $html) {
-            return '';
-        }
+        return '' === $reply ? $written : $reply;
+    }
 
-        $lines = Regex\replace($html, '#<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>#i', "\n");
+    private static function plain(string $html): string
+    {
+        $body = Regex\replace($html, '#<(head|style|script)\b[^>]*>.*?</\1>#is', '');
+        $lines = Regex\replace($body, '#<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>#i', "\n");
         $plain = \html_entity_decode(\strip_tags($lines), \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
 
         return Str\trim(Regex\replace($plain, "/\n{3,}/", "\n\n"));

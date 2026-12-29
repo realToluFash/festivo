@@ -13,7 +13,6 @@ use App\Domain\Enquiry\Consultation\ConsultationNotices;
 use App\Domain\Messaging\MemberNotices\MemberNoticeEraser;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\SignInRules\SignInRulesNotice;
 use App\Domain\Staff\Absence\ShiftAbsenceNotice;
 use App\Entity\Consultation;
@@ -22,11 +21,13 @@ use App\Entity\Event;
 use App\Entity\SupportOverride;
 use App\Entity\User;
 use App\Enum\ConsultationHow;
+use App\Enum\MailEventKind;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionStatus;
 use App\Enum\UsageKind;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -42,6 +43,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class MemberNoticeErasureTest extends MessagingTestCase
 {
     use ClockSensitiveTrait;
+    use ReportsMail;
 
     private const string SENT = '2027-03-01 09:00:00';
 
@@ -172,12 +174,12 @@ final class MemberNoticeErasureTest extends MessagingTestCase
         $delivery = Type\string()->coerce(self::scalar("SELECT id FROM notification_deliveries WHERE type = 'billing.status'"));
 
         self::mockTime(new DateTimeImmutable('2027-03-28 12:00:00'));
-        $this->report('Delivery', $delivery);
+        $this->report(MailEventKind::Delivered, $delivery);
         self::assertSame('delivered', self::scalar('SELECT provider_report FROM notification_deliveries WHERE id = :id', ['id' => $delivery]));
         self::runAt(self::DUE);
         self::assertSame(0, self::deliveries());
 
-        $this->report('Bounce', $delivery);
+        $this->report(MailEventKind::HardBounce, $delivery);
         self::runUntilIdle();
         self::assertSame(0, self::deliveries());
         self::assertCount(2, self::sender()->sent);
@@ -313,9 +315,9 @@ final class MemberNoticeErasureTest extends MessagingTestCase
         self::assertSame('failed' === $outcome, 0 < self::rowCount("SELECT COUNT(*) FROM notification_deliveries WHERE status = 'failed'"));
     }
 
-    private function report(string $kind, string $delivery): void
+    private function report(MailEventKind $kind, string $delivery): void
     {
-        self::service(MailWebhook::class)->receive(['RecordType' => $kind, 'Type' => 'HardBounce', 'Email' => $this->ownersAddress(), 'Metadata' => ['delivery' => $delivery]]);
+        self::reportMail($kind, $delivery, $this->ownersAddress());
     }
 
     private function ownersAddress(): string

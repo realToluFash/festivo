@@ -63,7 +63,7 @@ export function withReply(
 
 export type GuestsTile = 'invited' | 'replied';
 
-/** sc-3786: Guests invited opens the events with invited guests, Replies in the events with guests who haven't replied. */
+/** sc-3786: People invited opens the events with invited guests, Replies in the events with guests who haven't replied. */
 export function eventsOfTile<E extends Omit<SampleEvent, 'photo'>>(
   tile: GuestsTile,
   events: readonly E[],
@@ -127,16 +127,18 @@ export function figureOf(count: number, locale = 'en'): string {
 }
 
 export const GUEST_WORDS = {
-  invited: 'Guests invited',
+  invited: 'People invited',
   coming: (count: number, locale?: string) => `${figureOf(count, locale)} coming`,
   replied: 'Replies in',
   notReplied: (count: number, locale?: string) =>
     count === 1 ? '1 hasn’t replied' : `${figureOf(count, locale)} haven’t replied`,
   comingOpens: (event: string) => `opens the guests coming to ${event}`,
   notRepliedOpens: (event: string) => `opens the guests of ${event} with no reply`,
-  tileOpens: {
-    invited: 'shows the events with invited guests',
-    replied: 'shows the events with guests who haven’t replied',
+  tileReads: {
+    invited: (figure: string, line: string) =>
+      `People invited, ${figure}. ${line}. Shows events with invited guests.`,
+    replied: (figure: string, line: string) =>
+      `Replies in, ${figure}, ${line}, shows the events with guests who haven’t replied`,
   },
   tileShown: {
     invited: (shown: number, total: number) => `Events with invited guests · ${shown} of ${total}`,

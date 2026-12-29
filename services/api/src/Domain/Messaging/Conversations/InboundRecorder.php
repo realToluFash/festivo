@@ -29,9 +29,14 @@ final readonly class InboundRecorder
     ) {
     }
 
+    public function has(string $providerId): bool
+    {
+        return null !== $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['providerId' => $providerId]);
+    }
+
     public function record(InboundMatch $match, InboundChannel $channel, InboundKind $kind, string $sender, string $body, int $attachmentsDropped = 0, ?string $providerId = null, #[SensitiveParameter] ?string $pageTokenHash = null): ?InboundMessage
     {
-        if (null !== $providerId && null !== $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['providerId' => $providerId])) {
+        if (null !== $providerId && $this->has($providerId)) {
             return null;
         }
 

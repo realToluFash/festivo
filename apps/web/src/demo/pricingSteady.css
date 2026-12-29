@@ -1,0 +1,9 @@
+/* Pricing's rows hold still when the prices load (sc-218500): the long words of a price before tax never share a line with its amount. */
+.pr-steady .pr-feature-room {
+  display: grid;
+}
+
+.pr-steady .pr-after-price,
+.pr-steady .pr-words-under {
+  display: block;
+}

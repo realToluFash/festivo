@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { LIMIT_ORDER, SHOWN_FEATURES } from './comparePlans.ts';
+import { steadyPath } from './pricing.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -424,21 +425,80 @@ describe('Pricing (sc-131639)', () => {
     expect(us?.querySelector('.pr-offer')).not.toBeNull();
   });
 
-  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
-    for (const path of [
-      '/demo/pricing?state=es-419',
-      '/demo/pricing?state=loading&browser=es-419',
-    ]) {
-      await open(path, 'Precios');
+  it('sets a month line’s words under its amount, loading and loaded, before tax and with it (qa2 #142607, sc-218500)', async () => {
+    for (const [path, title, expected] of [
+      ['?state=es-419', 'Precios', ' más impuesto sobre las ventas al mes'],
+      ['?state=loading&browser=es-419', 'Precios', ' más impuesto sobre las ventas al mes'],
+      ['?state=gb', 'Pricing', ' a month'],
+      ['?state=loading', 'Pricing', ' a month'],
+    ] as const) {
+      await open(`/demo/pricing${path}`, title);
       const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
         one.textContent?.replace(/\s/g, ' '),
       );
-      expect(words).toEqual(Array(3).fill(' más impuesto sobre las ventas al mes'));
+      expect(words).toHaveLength(4);
+      expect(words.slice(1)).toEqual(Array(3).fill(expected));
       cleanup();
     }
+  });
 
-    await open('/demo/pricing?state=loading');
-    expect(document.querySelector('.pr-month-words')).toBeNull();
+  it.each([
+    ['en', 'Pricing'],
+    ['es', 'Precios'],
+    ['fr', 'Tarifs'],
+    ['pt', 'Preços'],
+  ] as const)(
+    'gives each price after the offer a line of its own, loading and loaded, in %s (sc-218500)',
+    async (lang, title) => {
+      const figures = /(?:GBP?|[\d.,\s£])+/gu;
+      const read = () =>
+        [...document.querySelectorAll('.pr-offer-after')].map((one) => ({
+          lead: one.textContent?.split(one.querySelector('.pr-after-price')?.textContent ?? '')[0],
+          prices: [...one.querySelectorAll('.pr-after-price')].map((price) =>
+            price.textContent?.replace(figures, ''),
+          ),
+        }));
+
+      await open(steadyPath('loading', lang), title);
+      const loading = read();
+      cleanup();
+      await open(steadyPath('gb', lang), title);
+
+      expect(loading).toHaveLength(1);
+      expect(loading[0]?.prices).toHaveLength(2);
+      expect(read()).toEqual(loading);
+    },
+  );
+
+  it.each([
+    ['en', 'Pricing', ' plus sales tax a year'],
+    ['es', 'Precios', ' más impuesto sobre las ventas al año'],
+  ] as const)(
+    'sets a before-tax year line’s words, and those after the offer, under the amount, loading and loaded, in %s (sc-218500)',
+    async (lang, title, words) => {
+      const read = (selector: string) =>
+        [...document.querySelectorAll(`${selector} .pr-words-under`)].map((one) =>
+          one.textContent?.replace(/\s/g, ' '),
+        );
+
+      for (const state of ['loading', 'us']) {
+        await open(`/demo/pricing?state=${state}&browser=${lang}-US`, title);
+        expect(read('.pr-year')).toEqual(Array(3).fill(words));
+        expect(read('.pr-after-price')).toHaveLength(2);
+        expect(document.querySelector('.pr-ghost .pr-words-under')).toBeNull();
+        cleanup();
+      }
+
+      await open(steadyPath('gb', lang), title);
+      expect(document.querySelector('.pr-words-under')).toBeNull();
+    },
+  );
+
+  it('loads the standard Enterprise card once the offer has ended (sc-218500)', async () => {
+    await open('/demo/pricing?state=loading-after');
+
+    expect(document.querySelectorAll('.pr-plan-loading')).toHaveLength(4);
+    expect(document.querySelector('.pr-offer')).toBeNull();
   });
 
   it('says the plans did not load, and shows no price of its own', async () => {

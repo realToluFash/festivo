@@ -14,7 +14,6 @@ use App\Enum\NotificationCategory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Mailer\Bridge\Postmark\Transport\MessageStreamHeader;
 use Symfony\Component\Mailer\Header\MetadataHeader;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -75,9 +74,7 @@ final class EmailSenderTest extends TestCase
         );
 
         self::assertInstanceOf(Email::class, $sent);
-        $streamHeader = $sent->getHeaders()->get('X-PM-Message-Stream');
-        self::assertInstanceOf(MessageStreamHeader::class, $streamHeader);
-        self::assertSame($stream->value, $streamHeader->getBodyAsString());
+        self::assertSame($stream->value, $sent->getHeaders()->get(MailStream::HEADER)?->getBodyAsString());
         $metadata = $sent->getHeaders()->get('X-Metadata-delivery');
         self::assertInstanceOf(MetadataHeader::class, $metadata);
         self::assertSame('delivery', $metadata->getKey());

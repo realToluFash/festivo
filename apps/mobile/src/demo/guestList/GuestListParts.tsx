@@ -32,6 +32,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
@@ -960,10 +961,13 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
+  compact = false,
   adds,
   onWay,
 }: {
   wide: boolean;
+  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
@@ -972,13 +976,14 @@ export function EmptyCard({
   const small = useMarkSize(14);
   const scale = Math.max(1, useTextScale());
   const measure = { maxWidth: EMPTY_MEASURE * scale };
-  const stacked = useStacked() || (!wide && scale > 1);
+  const largest = useStacked();
+  const stacked = largest || (!wide && scale > 1);
   const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
-        <GuestsPicture width={wide ? 195 : 166} />
+        <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
         <Words
           size={20}
           line={1.25}
@@ -989,14 +994,26 @@ export function EmptyCard({
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words
-          size={15}
-          line={1.45}
-          ink={SECONDARY}
-          style={[styles.centred, styles.emptyLine, measure]}
-        >
-          {WORDS.emptyLine}
-        </Words>
+        {largest ? (
+          <WholeLine
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            centred
+            style={[styles.emptyLine, styles.emptyLineWhole]}
+          >
+            {WORDS.emptyLine}
+          </WholeLine>
+        ) : (
+          <Words
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            style={[styles.centred, styles.emptyLine, measure]}
+          >
+            {WORDS.emptyLine}
+          </Words>
+        )}
         {adds && (
           <View
             style={[
@@ -1307,6 +1324,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
+  emptyLineWhole: { alignSelf: 'stretch' },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
   emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },
