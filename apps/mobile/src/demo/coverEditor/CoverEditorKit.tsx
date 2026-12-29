@@ -306,6 +306,7 @@ export function Notice({
             accessible
             accessibilityLabel={words}
             onTextLayout={onLines}
+            style={styles.leadWords}
           >
             <View style={styles.leadRoom} />
             {words}
@@ -629,6 +630,8 @@ const styles = {
       borderRadius: 18,
     },
     leadRoom: { width: 48, height: 1 },
+    /** A height of whole pixels can be rounded to one fewer, and iOS then drops the last line; this one is always rounded up. */
+    leadWords: { paddingBottom: 0.1 },
     leadMark: { position: 'absolute', left: 0, top: 0, justifyContent: 'center' },
     noticeMark: {
       width: 36,
