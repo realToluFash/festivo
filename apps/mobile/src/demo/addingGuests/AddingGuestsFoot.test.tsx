@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { SORTED } from '../guestList/guestListSample.ts';
-import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
+import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { Review } from './AddingGuestsReview.tsx';
 import { listedOf } from './addingGuestsRules.ts';
 import { STARTS } from './addingGuestsStates.ts';
@@ -69,7 +69,7 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 
 const LISTED = listedOf(SORTED);
-const NAMING = roomOf(namingAt().told.event, namingGuests());
+const NAMING = roomOf(fullAt('naming').told.event, fullGuests('naming'));
 
 function Reviewing({ limited }: { limited: boolean }) {
   const { review, onUse, openPicked, openPasted, openAgain, close, ...rest } = useReview(

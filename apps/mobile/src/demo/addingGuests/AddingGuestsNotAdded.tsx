@@ -21,7 +21,7 @@ export interface OwnersAsk {
 
 /** Add pressed for more people than the plan has room for: who was not added, and what would make room. */
 export function NotAdded({
-  words: { line, title, figure },
+  words: { line, title, raised, figure, way },
   owners: { asking, sent, sentRef, onAsk },
   onBack,
 }: {
@@ -45,6 +45,11 @@ export function NotAdded({
         <Words size={15} line={1.35} weight="bold" accessible>
           {title}
         </Words>
+        {raised != null && (
+          <Words size={15} line={1.4} accessible>
+            {raised}
+          </Words>
+        )}
         <Words
           size={14}
           line={1.4}
@@ -57,25 +62,31 @@ export function NotAdded({
         </Words>
         <Done words={t('fromContacts.listKept')} />
         <View style={styles.ways}>
-          {waysToMakeRoom(t).map((way) => (
-            <View key={way} style={styles.way}>
+          {waysToMakeRoom(t).map((words) => (
+            <View key={words} style={styles.way}>
               <Words size={15} line={1.4}>
                 ·
               </Words>
               <Words size={15} line={1.4} accessible style={styles.grow}>
-                {way}
+                {words}
               </Words>
             </View>
           ))}
         </View>
-        {sent == null ? (
+        {way === 'inApp' && (
+          <Words size={15} line={1.4} accessible>
+            {t('limitReached.inApp')}
+          </Words>
+        )}
+        {way === 'ask' && sent == null && (
           <LinkButton
             label={t('limitReached.askOwner')}
             busy={asking}
             onPress={onAsk}
             testID="demo.addingGuests.notAdded.ask"
           />
-        ) : (
+        )}
+        {way === 'ask' && sent != null && (
           <View ref={sentRef} accessible accessibilityLabel={sent}>
             <Done words={sent} heard={false} />
           </View>

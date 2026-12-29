@@ -5,7 +5,7 @@ import type { Seen } from '../overviewStages/overviewStagesVisit.ts';
 import type { EventRoom } from './addingGuestsRoom.ts';
 
 /** An event nearly as full as its plan allows. */
-export const NAMING = {
+const NAMING = {
   id: 'naming-ceremony',
   name: 'Morayo’s naming ceremony',
   type: 'religious',
@@ -14,21 +14,32 @@ export const NAMING = {
   endsAt: '2026-11-14T18:00:00Z',
 } as const;
 
-export function namingAt(): Seen {
-  const seen = longListAt('planning', 'manager');
-
-  return { ...seen, told: { ...seen.told, event: { ...seen.told.event, ...NAMING } } };
-}
+/** One nearly as full as any event can be, on a plan with no limit. */
+const GALA = {
+  ...NAMING,
+  id: 'gala-of-tables',
+  name: 'Lagos children’s hospital gala',
+  type: 'gala',
+  hosts: ['Bello Foundation'],
+} as const;
 
 const FAMILY: Readonly<Record<string, string>> = {
   [GROUPS.groom]: 'Family',
   [GROUPS.bride]: 'Friends',
   [GROUPS.school]: 'Neighbours',
 };
+const PATRONS: Readonly<Record<string, string>> = {
+  [GROUPS.groom]: 'Sponsors',
+  [GROUPS.bride]: 'Patrons',
+  [GROUPS.school]: 'Volunteers',
+};
 const COMPANIONS = 7;
+/** A table of ten: a guest and nine companions. */
+const AT_A_TABLE = 9;
+const GALA_COMPANIONS = 8993;
 
-/** The guests the boards draw and six more: 86 guests who bring seven, 12 of them not yet invited. */
-export function namingGuests(): readonly Guest[] {
+/** The guests the boards draw and `coming` more, with one not yet invited, who bring seven companions between them. */
+function namingGuests(coming: number): readonly Guest[] {
   const drawn = new Set(
     Object.values(DRAWN)
       .flat()
@@ -41,7 +52,7 @@ export function namingGuests(): readonly Guest[] {
 
   return byName([
     ...SORTED.filter((one) => drawn.has(one.name)),
-    ...last('coming', 5),
+    ...last('coming', coming),
     ...last('notYetInvited', 1),
   ]).map((one) => {
     const companions = one.companions.slice(0, brings);
@@ -56,12 +67,79 @@ export function namingGuests(): readonly Guest[] {
   });
 }
 
-const PLAN = { plan: 'free', allowed: 100 } as const;
+/** A thousand guests, nearly all with a table of their own: 9,993 people. */
+function galaGuests(): readonly Guest[] {
+  let brings = GALA_COMPANIONS;
 
-/** Only this event is near what its plan allows; the wedding's has no figure to come to. */
+  return SORTED.map((one) => {
+    const id = `gala.${one.id}`;
+    const count = Math.min(AT_A_TABLE, brings);
+    brings -= count;
+
+    return {
+      ...one,
+      id,
+      group: one.group == null ? null : (PATRONS[one.group] ?? one.group),
+      companions: Array.from(
+        { length: count },
+        (_unused, at) => one.companions[at] ?? { id: `${id}.${at + 1}`, name: null, allergies: [] },
+      ),
+    };
+  });
+}
+
+type Limits = Omit<EventRoom, 'event' | 'listed'>;
+
+const FREE: Limits = { plan: 'free', allowed: 100, raised: null, ceiling: 10_000, billing: false };
+
+interface Full {
+  event: { id: string } & Partial<Seen['told']['event']>;
+  guests: () => readonly Guest[];
+  limits: Limits;
+}
+
+export type FullEvent = 'naming' | 'billing' | 'raised' | 'ceiling';
+
+/** The events seven more people would fill, each an event of its own so that one visit keeps them apart. */
+const FULL: Readonly<Record<FullEvent, Full>> = {
+  naming: { event: NAMING, guests: () => namingGuests(5), limits: FREE },
+  billing: {
+    event: { ...NAMING, id: 'naming-ceremony-billing' },
+    guests: () => namingGuests(5),
+    limits: { ...FREE, billing: true },
+  },
+  raised: {
+    event: { ...NAMING, id: 'naming-ceremony-raised' },
+    guests: () => namingGuests(55),
+    limits: {
+      ...FREE,
+      allowed: 150,
+      raised: { planAllowed: 100, endsAt: '2026-12-19T00:00:00Z' },
+    },
+  },
+  ceiling: {
+    event: GALA,
+    guests: galaGuests,
+    limits: { ...FREE, plan: 'enterprise', allowed: null },
+  },
+};
+
+export function fullAt(key: FullEvent): Seen {
+  const seen = longListAt('planning', 'manager');
+
+  return { ...seen, told: { ...seen.told, event: { ...seen.told.event, ...FULL[key].event } } };
+}
+
+export function fullGuests(key: FullEvent): readonly Guest[] {
+  return FULL[key].guests();
+}
+
+/** Only these events are near what they can have; the wedding's has no figure to come to. */
 export function roomOf(
   { id, name }: { id: string; name: string },
   guests: readonly Guest[],
 ): EventRoom | null {
-  return id === NAMING.id ? { ...PLAN, event: name, listed: totalsOf(guests).people } : null;
+  const full = Object.values(FULL).find(({ event }) => event.id === id);
+
+  return full == null ? null : { ...full.limits, event: name, listed: totalsOf(guests).people };
 }

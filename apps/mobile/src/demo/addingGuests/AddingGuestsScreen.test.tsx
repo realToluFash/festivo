@@ -22,6 +22,7 @@ import {
 import { LayerBody } from './AddingGuestsLayer.tsx';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
 import type { Part } from './addingGuestsRest.ts';
+import type { EventRoom } from './addingGuestsRoom.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
@@ -111,6 +112,7 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
     event: SampleEvent | undefined;
     part: Part | null;
     saving: Saving;
+    room: EventRoom | null;
     onRemove: (key: string) => void;
     onAdd: () => void;
     onCancel: () => void;
@@ -119,6 +121,7 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
       data-testid="review"
       data-event={props.event?.name}
       data-from={props.part?.from}
+      data-listed={props.room?.listed}
       data-rows={props.all.map(({ row }) => row.name).join('|')}
       data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
     >
@@ -584,6 +587,15 @@ describe('more people than the plan has room for (AG-06)', () => {
 
     expect([get('review').dataset.trouble, people()]).toEqual(['noRoom', 93]);
     expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+  });
+
+  it('adds nobody where somebody else takes the last place first, and counts who they added', () => {
+    draw('room-taken');
+    expect(people()).toBe(93);
+    add();
+    expect([get('review').dataset.trouble, people()]).toEqual(['noRoom', 94]);
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+    expect(get('review').dataset.listed).toBe('94');
   });
 
   it('adds the seven that fit, and the plan is then full', () => {

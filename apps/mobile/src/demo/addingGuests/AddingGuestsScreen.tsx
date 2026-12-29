@@ -41,7 +41,7 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
 import { restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
-import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
+import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { OnList } from './AddingGuestsOnList.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
 import {
@@ -66,7 +66,14 @@ import {
   readContacts,
   received,
 } from './addingGuestsRules.ts';
-import { ONE_AT_A_TIME, PASTED_SIX, PLACES, SIX, withFunmi } from './addingGuestsSample.ts';
+import {
+  ONE_AT_A_TIME,
+  PASTED_SIX,
+  PLACES,
+  SIX,
+  withAnother,
+  withFunmi,
+} from './addingGuestsSample.ts';
 import { type AddingStart, STARTS, type StateKey, type UnsureStart } from './addingGuestsStates.ts';
 import type { Language, Say } from './addingGuestsWords.ts';
 import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
@@ -78,7 +85,8 @@ const FROM_THE_TOP: ListPlace = { choice: 'all', typed: '', pressed: new Map(), 
 
 export function AddingGuestsScreen({ state, language }: { state: StateKey; language: Language }) {
   const start = STARTS[state];
-  const before = start.event === 'naming' ? namingGuests() : start.funmi ? withFunmi() : SORTED;
+  const wedding = start.funmi ? withFunmi() : SORTED;
+  const before = start.event === 'wedding' ? wedding : fullGuests(start.event);
 
   return (
     <Adding
@@ -193,7 +201,7 @@ function openedAt(
   before: readonly Guest[],
 ): { seen: Seen; toast: string | null } {
   const { stage, member } = startOf(start.list, 'phone');
-  const at = start.event === 'naming' ? namingAt() : longListAt(stage, member);
+  const at = start.event === 'wedding' ? longListAt(stage, member) : fullAt(start.event);
   const { id } = at.told.event;
   const picked = start.picked ?? start.review;
   if (picked != null && picked.from > 0) {
@@ -326,14 +334,21 @@ function AddingPage({
   );
   const { event } = (visit.events[id] ?? first.seen).told;
   const room = useMemo(() => roomOf(event, guests), [event, guests]);
+  const toTake = useRef(start.taken);
   const replyTo = useCallback(
     ({ rows }: Batch): Reply => {
       const reply = unasked();
+      if (toTake.current) {
+        toTake.current = false;
+        const now = visitNow();
+        keepVisit(relisted(now, id, withAnother(guestsIn(now, id) ?? NOBODY)));
+      }
+      const room = roomOf(event, guestsIn(visitNow(), id) ?? NOBODY);
       const people = rows.reduce((sum, row) => sum + 1 + row.places, 0);
 
       return reply === 'saved' && roomAfter(room, people)?.over === true ? 'noRoom' : reply;
     },
-    [unasked, room],
+    [event, id, unasked],
   );
   const reviewing = useReview(start.review, listed, replyTo, onBatch);
   const { review, saving, all, summary } = reviewing;
