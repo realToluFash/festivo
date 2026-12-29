@@ -177,6 +177,7 @@ const record = (part: Partial<ComponentProps<typeof RecordSheet>> = {}) =>
     <RecordSheet
       {...sheet}
       event={TOLD.planning.event}
+      started={false}
       onClose={closed}
       onSave={saved}
       {...part}
@@ -552,6 +553,33 @@ describe('a reply of their own in Record a reply (sc-190519)', () => {
 
     expect(closed).toHaveBeenCalledOnce();
     expect(saved).not.toHaveBeenCalled();
+  });
+});
+
+describe('what Record a reply says of their link (sc-190519)', () => {
+  const CHANGE = 'can still change it from their link';
+  const FOOT = 'It counts in the numbers straight away and goes in the activity log.';
+  const REPLACES = 'Your answer takes the place of theirs, marked as recorded by you.';
+  const ask = () => {
+    press('demo.guestPage.record.notComing');
+    press(PHONE);
+    press('save');
+  };
+
+  it('is that they can still change it, until the event starts', () => {
+    record({ guest: named(INES) });
+    expect(page()).toContain(`${FOOT} Inês Duarte ${CHANGE}.`);
+    ask();
+    expect(page()).toContain(`${REPLACES} They ${CHANGE}.`);
+  });
+
+  it('is nothing once the event has started', () => {
+    record({ guest: named(INES), started: true });
+    expect(page()).toContain(FOOT);
+    expect(page()).not.toContain('their link');
+    ask();
+    expect(page()).toContain(REPLACES);
+    expect(page()).not.toContain('their link');
   });
 });
 

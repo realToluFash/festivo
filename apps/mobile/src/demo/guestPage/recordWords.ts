@@ -5,7 +5,7 @@ import type { Say } from '../addingGuests/addingGuestsWords.ts';
 import type { Speech } from './guestPageWords.ts';
 import { type Attendance, type PlaceAnswers, attendanceOf } from './recordRules.ts';
 
-/** Who comes with a guest, as sc-202234 settled it for Record a reply on 29 Dec 2026. */
+/** Who comes with a guest, as sc-202234 settled it for Record a reply on 29 Dec 2026. The two Started lines are the app's own without their last sentence, and wait on sc-202234. */
 export const RECORD_WORDS = {
   en: {
     rowAsk: 'Is {{name}} coming?',
@@ -28,6 +28,8 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
+    footStarted: 'It counts in the numbers straight away and goes in the activity log.',
+    replaceStarted: 'Your answer takes the place of theirs, marked as recorded by you.',
   },
   es: {
     rowAsk: '¿Viene {{name}}?',
@@ -55,6 +57,9 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
+    footStarted: 'Cuenta en las cifras al momento y queda en el registro de actividad.',
+    replaceStarted:
+      'Su respuesta sustituirá a la de esta persona y constará que la registró usted.',
   },
   fr: {
     rowAsk: 'Est-ce que {{name}} vient\u00a0?',
@@ -82,6 +87,9 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
+    footStarted:
+      'La réponse compte aussitôt dans les chiffres et figure dans le journal d’activité.',
+    replaceStarted: 'Votre réponse remplacera la sienne et apparaîtra comme saisie par vous.',
   },
   pt: {
     rowAsk: '{{name}} vem?',
@@ -109,6 +117,9 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
+    footStarted: 'Conta de imediato nos números e fica no registo de atividade.',
+    replaceStarted:
+      'A sua resposta substitui a desta pessoa e fica indicado que foi registada por si.',
   },
 } as const;
 
@@ -120,6 +131,8 @@ type Key =
   | 'placesHelp'
   | 'comers'
   | 'comersNone'
+  | 'footStarted'
+  | 'replaceStarted'
   | 'answers'
   | `part${'Places' | 'Coming' | 'Answers'}`
   | `parts${'Sole' | 'Waiting' | 'Mixed' | 'All'}`;
@@ -159,6 +172,13 @@ export function placeWords(
     said: `${aloud(label)}. ${ask}`,
     needed: record(t, 'rowNeededUnnamed'),
   };
+}
+
+/** What a Save does. Once the event has started nobody can change a reply from their link, so neither line says they can. */
+export function savedWords(t: Say, name: string, started: boolean) {
+  return started
+    ? { foot: record(t, 'footStarted'), replaces: record(t, 'replaceStarted') }
+    : { foot: t('guestList.recordFoot', { name }), replaces: t('guestList.replaceAskLine') };
 }
 
 export function placesHelp(t: Say): string {

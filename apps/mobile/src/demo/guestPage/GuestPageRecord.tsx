@@ -51,7 +51,7 @@ import {
   placeIn,
   startAnswers,
 } from './recordRules.ts';
-import { placeWords, placesHelp, sectionWords, summaryWords } from './recordWords.ts';
+import { placeWords, placesHelp, savedWords, sectionWords, summaryWords } from './recordWords.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -101,6 +101,7 @@ export function RecordSheet({
 function RecordForm({
   guest,
   event,
+  started,
   sending,
   refused,
   theirs = false,
@@ -110,6 +111,8 @@ function RecordForm({
 }: {
   guest: GuestDetails;
   event: SampleEvent;
+  /** The event has started, which closes the guest's link to replies. */
+  started: boolean;
   sending: boolean;
   /** Sent while offline. */
   refused: boolean;
@@ -137,6 +140,7 @@ function RecordForm({
   const replace = useRef<TextHandle>(null);
   const failure = useRef<ViewInstance>(null);
   const household = isHousehold(guest);
+  const words = savedWords(t, guest.fullName, started);
   const needed = neededOf(guest, { answer, how, answers, holder });
   const needs = (question: Question) =>
     tried && needed.some((one) => keyOf(one) === keyOf(question));
@@ -219,7 +223,7 @@ function RecordForm({
             readsTitle={false}
             testID="demo.guestPage.record.replace"
           >
-            <AmberLine text={t('guestList.replaceAskLine')} />
+            <AmberLine text={words.replaces} />
             <AmberChoices
               primary
               first={{
@@ -352,7 +356,7 @@ function RecordForm({
       />
       {!asking && (
         <Text size={13} weight="medium" style={[styles.secondary, styles.small]}>
-          {t('guestList.recordFoot', { name: guest.fullName })}
+          {words.foot}
         </Text>
       )}
     </FormLayer>
