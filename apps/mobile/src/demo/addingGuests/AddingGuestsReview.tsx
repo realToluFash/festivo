@@ -1,3 +1,4 @@
+import { MOST_COMPANIONS } from '@soirely/domain';
 import {
   Fragment,
   type ReactNode,
@@ -19,7 +20,7 @@ import {
 } from 'react-native';
 
 import { focusChecked } from '../../components/Field.tsx';
-import { ReadOut, moveThenSay } from '../../components/ReadOut.tsx';
+import { ReadOut, moveThenSay, useReadOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack, moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -49,15 +50,18 @@ import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.ts
 import { NotAdded, type OwnersAsk } from './AddingGuestsNotAdded.tsx';
 import type { Part } from './addingGuestsRest.ts';
 import {
+  type AtAdd,
   type EventRoom,
   limitWords,
   notAddedWords,
   roomAfter,
   roomLine,
+  roomLinesWithin,
 } from './addingGuestsRoom.ts';
 import {
   type Gone,
   type Judged,
+  REVIEWING,
   type Row,
   type Saving,
   type Summary,
@@ -131,23 +135,51 @@ export function Review(props: ReviewProps) {
   const latest = useRef(props);
   const stacked = useStacked();
   const [opened] = useState(() => Math.max(1, all.length));
+  const unseen = useRef(null);
+  const { room } = props;
+  const lines = useMemo(() => {
+    const within = roomLinesWithin(t, room, opened * (1 + MOST_COMPANIONS));
+
+    return within.length === 0 ? [null] : within;
+  }, [t, room, opened]);
   const { column, measure } = useReviewColumn(
     <Bar
       title={titleOf(t, source)}
-      titleRef={useRef(null)}
+      titleRef={unseen}
       event={props.event}
       onCancel={() => {}}
       testID={UNSEEN}
     />,
-    <Foot measured>
-      <FixBar fix={opened} quiet onNext={() => {}} testID={UNSEEN} />
-      <WideButton
-        label={addLabel(t, opened)}
-        kind="main"
-        onPress={() => {}}
-        testID={`${UNSEEN}.add`}
-      />
-    </Foot>,
+    [
+      <Foot key="fix" measured>
+        <FixBar fix={opened} quiet onNext={() => {}} testID={UNSEEN} />
+        <WideButton
+          label={addLabel(t, opened)}
+          kind="main"
+          onPress={() => {}}
+          testID={`${UNSEEN}.add`}
+        />
+      </Foot>,
+      ...lines.flatMap((line) =>
+        [REVIEWING, SENDING].map((at) => (
+          <Foot key={`${at.at} ${line?.words}`} measured>
+            <ReviewFoot
+              summary={fullest(opened)}
+              saving={at}
+              tried={false}
+              room={line}
+              column={false}
+              countRef={unseen}
+              buttonRef={unseen}
+              onNext={() => {}}
+              onAdd={() => {}}
+              onLeave={() => {}}
+              testID={UNSEEN}
+            />
+          </Foot>
+        )),
+      ),
+    ],
   );
   const undo = useRef<ViewInstance>(null);
   const hush = useRef(() => {});
@@ -163,6 +195,10 @@ export function Review(props: ReviewProps) {
     saving.at === 'unconfirmed' || (saving.at === 'review' && saving.trouble != null);
   const after = roomAfter(props.room, summary.people);
   const limit = props.room != null && after?.over === true ? { room: props.room, after } : null;
+  const shortBy = after?.over === true ? roomLine(t, after) : null;
+  const [short, setShort] = useState(shortBy);
+  if ((short == null) !== (shortBy == null)) setShort(shortBy);
+  useReadOut(short);
   const refused = saving.at === 'review' && saving.trouble === 'noRoom';
   const limitTitle = useRef<TextHandle>(null);
   const { ask, onAsk, sentRef } = useOwnerAsk('ready');
@@ -317,6 +353,7 @@ export function Review(props: ReviewProps) {
       onNext={next}
       onAdd={add}
       onLeave={props.onLeave}
+      testID={REVIEW}
     />
   );
 
@@ -457,6 +494,14 @@ const OPENS_WITHIN_MS = 1500;
 const COLUMN_CLEAR = 24;
 const REVIEW = 'demo.addingGuests.review';
 const UNSEEN = 'demo.addingGuests.measured';
+const SENDING: Saving = { at: 'adding', batch: { key: UNSEEN, rows: [] }, again: false };
+
+/** Everybody a review opened with, each with every companion a guest can bring. */
+function fullest(guests: number): Summary {
+  const places = guests * MOST_COMPANIONS;
+
+  return { fix: 0, listed: 0, same: 0, guests, places, people: guests + places };
+}
 
 function Opening({
   source,
@@ -678,14 +723,16 @@ function ReviewFoot({
   onNext,
   onAdd,
   onLeave,
+  testID,
 }: Pick<ReviewProps, 'summary' | 'saving' | 'tried' | 'onAdd' | 'onLeave'> & {
   /** In one column it goes with the page: the count stays with the line on what to fix, and Next is in the rows. */
   column: boolean;
   /** What the plan has left, or how many are too many. */
-  room: { over: boolean; words: string } | null;
+  room: AtAdd | null;
   countRef: RefObject<TextHandle | null>;
   buttonRef: RefObject<ViewInstance | null>;
   onNext: () => void;
+  testID: string;
 }) {
   const { t } = useSpeech();
   const people = peopleLine(t, summary);
@@ -701,7 +748,7 @@ function ReviewFoot({
         kind="tint"
         style={column && styles.underNotice}
         onPress={onLeave}
-        testID="demo.addingGuests.review.return"
+        testID={`${testID}.return`}
       />
     );
 
@@ -728,7 +775,7 @@ function ReviewFoot({
       sending={sending}
       style={column && (under ? styles.underNotice : styles.columnButton)}
       onPress={onAdd}
-      testID="demo.addingGuests.review.add"
+      testID={`${testID}.add`}
     />
   );
 
@@ -738,7 +785,7 @@ function ReviewFoot({
         (column ? (
           <FixLine words={t('fromContacts.fixRows', { count: summary.fix })} />
         ) : (
-          <FixBar fix={summary.fix} onNext={onNext} testID="demo.addingGuests.review" />
+          <FixBar fix={summary.fix} onNext={onNext} testID={testID} />
         ))}
       {column && under ? (
         <>
@@ -748,7 +795,9 @@ function ReviewFoot({
       ) : (
         <>
           {counted}
-          {left != null && <RoomLine {...left} style={!column && styles.people} />}
+          {left != null && (
+            <RoomLine {...left} style={!column && styles.people} testID={`${testID}.room`} />
+          )}
           {button}
         </>
       )}
@@ -764,10 +813,10 @@ function RoomLine({
   over,
   words,
   style,
-}: {
-  over: boolean;
-  words: string;
+  testID,
+}: AtAdd & {
   style: StyleProp<ViewStyle>;
+  testID: string;
 }) {
   const mark = Math.round(ROOM_MARK * Math.min(useTextScale(), ROOM_MARK_GROWS));
   const ink = over ? JEWELS.topaz[0] : tokens.colorInk;
@@ -783,7 +832,7 @@ function RoomLine({
           figures
           accessible
           accessibilityLabel={words}
-          testID="demo.addingGuests.review.room"
+          testID={testID}
         >
           {over && <View style={{ width: Math.round(mark * 1.3), height: 1 }} />}
           {words}

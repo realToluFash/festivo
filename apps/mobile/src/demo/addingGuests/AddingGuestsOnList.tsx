@@ -97,6 +97,8 @@ function StillToReview({
 interface UnsureWays {
   /** The save the review was just left on, which is read out as it comes. */
   left: string | null;
+  /** It has come, and is not new when the list draws it again. */
+  onLeftRead: () => void;
   onCheck: (one: Unsure) => void;
   onAnswer: (one: Unsure) => void;
   onAgain: (one: Unsure) => void;
@@ -106,6 +108,7 @@ interface UnsureWays {
 function NotConfirmed({
   one,
   left,
+  onLeftRead,
   onCheck,
   onAnswer,
   onAgain,
@@ -113,13 +116,17 @@ function NotConfirmed({
 }: { one: Unsure } & UnsureWays) {
   const { t, language } = useSpeech();
   const gone = one.draft == null ? onAdd : onAgain;
+  const isNew = left === one.batch.key;
+  useEffect(() => {
+    if (isNew) onLeftRead();
+  }, [isNew, onLeftRead]);
 
   return (
     <UnsureNotice
       words={unsureWords(t, language, one)}
       stands={one.stands}
       asked={one.checkedAt != null}
-      isNew={left === one.batch.key}
+      isNew={isNew}
       onPress={() => (one.stands === 'notSaved' ? gone : onCheck)(one)}
       onAnswer={() => onAnswer(one)}
       testID="demo.addingGuests.unsure"

@@ -442,6 +442,7 @@ function AddingPage({
       lands={toLand ? lands : null}
       unsure={unsure}
       left={left}
+      onLeftRead={() => setLeft(null)}
       onLanded={() => setToLand(false)}
       onNext={reviewNext}
       onCheck={({ batch }) =>
