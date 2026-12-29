@@ -35,6 +35,7 @@ import {
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useScreenReaderOn } from '../screenReaderFocus.ts';
 import { Text } from '../Text.tsx';
 import { NO_RING, RoomDrawing, chairWords } from './SeatingRoomDrawing.tsx';
 import {
@@ -102,6 +103,7 @@ const NAME_BESIDE_VIEWS =
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
   const { viewsEnd, printStart, size, bar } = caption;
+  const readerOn = useScreenReaderOn();
   const nameLine = NAME_LINE * useWindowDimensions().fontScale;
   const end = printStart > 0 ? printStart : width;
   const nameTop = v.oy - NAME_GAP - nameLine;
@@ -128,17 +130,27 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
   const over = row == null ? beside || under : row.over;
 
   return (
-    <Text
-      size={12.5}
-      weight="semibold"
-      accessibilityRole="header"
-      accessibilityLabel={caption.said}
-      numberOfLines={row == null ? 1 : undefined}
-      style={[styles.caption, at, over && styles.captionOver]}
-      testID="seating.roomCaption"
+    // Pressable so that it keeps the hover of a finger on it: TalkBack goes on to the whole plan when nothing does.
+    <Pressable
+      style={[styles.caption, at]}
+      accessible={false}
+      focusable={readerOn}
+      importantForAccessibility="no"
+      testID="seating.captionTouch"
     >
-      {caption.line}
-    </Text>
+      <Text
+        size={12.5}
+        weight="semibold"
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={caption.said}
+        numberOfLines={row == null ? 1 : undefined}
+        style={[styles.captionWords, over && styles.captionOver]}
+        testID="seating.roomCaption"
+      >
+        {caption.line}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -484,7 +496,8 @@ export function SeatingRoomSurface({
 
 const styles = StyleSheet.create({
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
-  caption: { position: 'absolute', color: tokens.colorInkSecondary },
+  caption: { position: 'absolute' },
+  captionWords: { color: tokens.colorInkSecondary },
   captionOver: {
     paddingHorizontal: tokens.spaceSm,
     paddingVertical: tokens.spaceXxs,

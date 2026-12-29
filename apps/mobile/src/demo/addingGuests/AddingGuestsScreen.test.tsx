@@ -565,6 +565,18 @@ describe('a save left without an answer (AG-03)', () => {
     expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at 09:20/u);
   });
 
+  it('has a button for each that says which save it asks about (AG-12)', () => {
+    draw('unsure-two');
+    const names = [...host.querySelectorAll('[data-testid="demo.addingGuests.unsure.action"]')].map(
+      (button) => button.getAttribute('aria-label'),
+    );
+
+    expect(names).toEqual([
+      'Check now. 5 guests from contacts, sent at 09:32.',
+      'Check now. 6 guests from a pasted list, sent at 09:20.',
+    ]);
+  });
+
   it('is there on the empty list', () => {
     draw('unsure-empty');
 
