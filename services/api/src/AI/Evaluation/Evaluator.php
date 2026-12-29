@@ -8,9 +8,12 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
+use App\AI\FloorPlanCredits;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FloorPlanReadingInterface;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
+use App\AI\Model\ToolCall;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\Reference\NameSwap;
@@ -43,6 +46,7 @@ final readonly class Evaluator
         private ToolRegistry $toolRegistry,
         private ClockInterface $clock,
         private NeedWords $needWords,
+        private FloorPlanReadingInterface $floorPlanReading,
     ) {
     }
 
@@ -50,7 +54,7 @@ final readonly class Evaluator
     {
         $fixture = $this->worded($fixture, $question->locale);
         $names = $this->names($fixture);
-        $conversation = [Turn::user($names->text($question->ask))];
+        $conversation = [Turn::user($names->text($question->ask), null === $question->floorPlan ? null : $this->floorPlanReading->attachment($question->floorPlan->bytes()))];
         $calls = [];
         $responses = [];
         $sent = $this->clock->now();
@@ -89,7 +93,14 @@ final readonly class Evaluator
             }
         } while ($answerable && Iter\count($calls) < self::MOST_CALLS);
 
-        return new QuestionRun($question, '', $calls, $responses, seconds: $this->secondsSince($sent))->judged($fixture);
+        return new QuestionRun($question, '', $calls, $responses, seconds: $this->secondsSince($sent), room: $this->room($question, $call))->judged($fixture);
+    }
+
+    private function room(Question $question, ToolCall $call): ?RoomRead
+    {
+        return null === $question->floorPlan || FloorPlanCredits::TOOL !== $call->name
+            ? null
+            : $this->floorPlanReading->laid($call->args, $question->floorPlan->widthCm, $question->floorPlan->lengthCm);
     }
 
     private function worded(Fixture $fixture, string $locale): Fixture

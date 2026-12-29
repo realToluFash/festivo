@@ -16,6 +16,7 @@ use Anthropic\Messages\CacheControlEphemeral;
 use Anthropic\Messages\DocumentBlockParam;
 use Anthropic\Messages\ImageBlockParam;
 use Anthropic\Messages\InputJSONDelta;
+use Anthropic\Messages\MessageDeltaUsage;
 use Anthropic\Messages\MessageParam;
 use Anthropic\Messages\MessageParam\Role;
 use Anthropic\Messages\OutputConfig\Effort;
@@ -177,6 +178,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
                             output: $event->usage->outputTokens,
                             cacheCreationInput: $event->usage->cacheCreationInputTokens ?? $tokens->cacheCreationInput,
                             cacheReadInput: $event->usage->cacheReadInputTokens ?? $tokens->cacheReadInput,
+                            thinking: self::thinkingOf($event->usage),
                         );
                     }
 
@@ -214,7 +216,18 @@ final readonly class AnthropicAssistant implements AssistantInterface
             output: $usage->outputTokens,
             cacheCreationInput: $usage->cacheCreationInputTokens ?? 0,
             cacheReadInput: $usage->cacheReadInputTokens ?? 0,
+            thinking: self::thinkingOf($usage),
         );
+    }
+
+    /** This version of the SDK has no property for the breakdown, and keeps it as it came. */
+    private static function thinkingOf(MessageDeltaUsage|Usage $usage): int
+    {
+        $counted = Json\typed(Json\encode($usage), Type\shape([
+            'output_tokens_details' => Type\optional(Type\nullable(Type\shape(['thinking_tokens' => Type\int()], allowUnknownFields: true))),
+        ], allowUnknownFields: true));
+
+        return $counted['output_tokens_details']['thinking_tokens'] ?? 0;
     }
 
     /** Per call, since the SDK lays each call's defaults (two retries) over the client's; its own timeout reaches no transport (sc-3987). */

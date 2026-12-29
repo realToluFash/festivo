@@ -260,6 +260,17 @@ report records the ceiling it ran under, so they add up. It never runs in CI, an
 `ASSISTANT_PROVIDER=scripted`. A change to a prompt file or a context's model ships with a
 report from before and after.
 
+**The floor plans.** `floor_plan`'s set is ten venues' own plans, five PDFs and five pictures made
+to look like a phone's photo of the printed page, and the three injection cases, drawn for the set
+(sc-3996). The venues' plans are their documents, so the repository holds only their addresses:
+`python3 services/api/evaluations/floor_plan/fetch.py` fetches them into a folder git ignores, and a
+run without them sends nothing. Each question's `floorPlan` gives the tables a person counted on the
+plan before any run, and the room's size as an organiser would enter it. The model's reading goes
+through the product's own `RoomReader` into an empty room, and `tables_counted` (within 10%) and
+`nothing_overlaps` judge what the server would propose, not what the model said. The report gives
+each real plan's tokens, thinking among them, and its cost, and the median and the 75th percentile
+across the ten.
+
 `answers_in` judges only the assistant's own words. What a person typed into the event (its
 name, venue and city, table names, guest groups and guests' names: `Fixture::TYPED` and the
 fixture's guests) is set aside first. So is the reference of a guest in the fixture, because

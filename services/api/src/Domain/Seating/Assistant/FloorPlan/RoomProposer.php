@@ -6,13 +6,10 @@ namespace App\Domain\Seating\Assistant\FloorPlan;
 
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\Proposal;
-use App\AI\Tool\ProposalChecker;
 use App\AI\Tool\ToolArgument;
 use App\AI\Tool\ToolContext;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
-use App\Domain\Seating\SeatingRules;
-use App\Entity\SeatingPlan;
 use App\Entity\SeatingTable;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
@@ -20,12 +17,8 @@ use App\Enum\Permission;
 use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
-use App\Locale\NameNormaliser;
-use App\Locale\VisibleText;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingTableRepository;
-use Psl\Iter;
-use Psl\Type;
 use Psl\Vec;
 
 /** The room read off a floor plan (sc-3996). The model says what is drawn and where on the picture; the server lays it on the room as it is sized, holds each table and feature to the room editor's rules, and takes out what breaks one, with the reason. */
@@ -45,8 +38,7 @@ final readonly class RoomProposer
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingTableRepository $seatingTableRepository,
         private RoomFloor $roomFloor,
-        private SeatingRules $seatingRules,
-        private PlanReader $planReader,
+        private RoomReader $roomReader,
     ) {
     }
 
@@ -125,74 +117,16 @@ final readonly class RoomProposer
     ): Proposal {
         $event = $this->toolReach->event($scope, $scope->eventId ?? throw ApiException::notFound('access.not_found'));
         $plan = $this->seatingPlanRepository->findOneForEvent($event) ?? throw ApiException::notFound('seating.no_plan');
-        $scale = Type\shape([Type\num(), Type\num(), Type\num(), Type\num()])->matches($walls) ? PlanScale::of((float) $walls[0], (float) $walls[1], (float) $walls[2], (float) $walls[3], $plan->getWidthCm(), $plan->getLengthCm()) : null;
 
-        if (null === $scale) {
-            return new Proposal([], Vec\map([...$tables, ...$features], static fn (mixed $part): array => ['part' => $part, 'reason' => ProposalChecker::INCOMPLETE]));
-        }
-
-        $present = $this->roomFloor->present($plan);
-        $placed = [];
-        $leftOut = [];
-        $kept = [];
-
-        foreach ($tables as $drawn) {
-            $read = $this->planReader->table($drawn, $scale, $event);
-            $settled = $read instanceof ReadItem ? $this->roomFloor->settle($read, $plan, $present, $placed) : $read;
-
-            if ($settled instanceof LeftOut) {
-                $leftOut[] = $settled->written();
-            } else {
-                $placed[] = $settled->body;
-                $kept[] = $settled;
-            }
-        }
-
-        $names = $this->names($kept, $plan);
-        $parts = Vec\map_with_key($kept, static fn (int $at, ReadItem $table): array => $table->part($event, $at + 1, $names[$at]));
-        $alike = $this->roomFloor->features($plan);
-
-        foreach ($features as $drawn) {
-            $read = $this->planReader->feature($drawn, $scale, $plan);
-            $settled = $read instanceof ReadItem ? $this->roomFloor->settle($read, $plan, [...$present, ...$alike[$read->kind] ?? []], $placed) : $read;
-
-            if ($settled instanceof LeftOut) {
-                $leftOut[] = $settled->written();
-            } else {
-                $parts[] = $settled->part($event, Iter\count($parts) + 1, $settled->label);
-            }
-        }
-
-        return new Proposal($parts, $leftOut);
-    }
-
-    /**
-     * @param list<ReadItem> $tables
-     *
-     * @return array<int, string> each table's own label first, then the next free default for the rest, so a default never takes a name the plan gives to a later table
-     */
-    private function names(array $tables, SeatingPlan $plan): array
-    {
-        $taken = Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): string => $table->getNameKey());
-        $names = [];
-
-        foreach ($tables as $at => $table) {
-            $key = NameNormaliser::key($table->label);
-
-            if ('' !== $key && !VisibleText::tooLong($table->label, SeatingTable::NAME_MAXIMUM) && !Iter\contains($taken, $key)) {
-                $names[$at] = $table->label;
-                $taken[] = $key;
-            }
-        }
-
-        foreach ($tables as $at => $_) {
-            if (!isset($names[$at])) {
-                $next = $this->seatingRules->nextTableName($taken);
-                $names[$at] = $next['name'];
-                $taken[] = $next['nameKey'];
-            }
-        }
-
-        return $names;
+        return $this->roomReader->read(
+            $walls,
+            $tables,
+            $features,
+            $event,
+            $plan,
+            $this->roomFloor->present($plan),
+            $this->roomFloor->features($plan),
+            Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): string => $table->getNameKey()),
+        );
     }
 }
