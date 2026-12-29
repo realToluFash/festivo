@@ -128,7 +128,7 @@ export interface Within {
   notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
   /** Told whether a guest's page has the list's place, which it has not beside it. */
-  onPageOver?: (over: boolean) => void;
+  onPageOver?: ((over: boolean) => void) | undefined;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
