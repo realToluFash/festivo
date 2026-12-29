@@ -319,7 +319,7 @@ export const READ_OUT = {
   useSendingWords: nothing,
 };
 
-export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
+export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing, resized: nothing }) };
 
 export const SCREEN = {
   SETTLED_MS: 0,

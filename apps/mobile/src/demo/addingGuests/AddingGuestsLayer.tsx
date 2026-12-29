@@ -287,6 +287,7 @@ export function LayerBody({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
+  const keysUp = useKeysUp();
   const gutter = useGutter();
   const { bottom } = useSafeAreaInsets();
   const { height: tall } = useWindowDimensions();
@@ -377,7 +378,10 @@ export function LayerBody({
       >
         <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
       </ScrollView>
-      {fades && more && <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />}
+      {/* Over the keys the edge is where the field being typed in, or its reason, comes to rest. */}
+      {fades && more && !keysUp && (
+        <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />
+      )}
     </>
   );
 }

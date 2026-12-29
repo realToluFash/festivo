@@ -1,7 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
@@ -65,7 +64,6 @@ export function FormPage({
   const body = handle ?? own;
   const unseen = useRef<TextHandle>(null);
   const tablet = useShellLayout() !== 'phone';
-  const keysUp = useKeysUp();
   const { column, measure } = useFormColumn(
     <Bar
       title={title}
@@ -98,13 +96,7 @@ export function FormPage({
         testID={testID}
       />
       {marked && <RefusedNotice marked={marked} pinned testID={testID} />}
-      <LayerBody
-        handle={body}
-        foot={foot}
-        // Over the keys the edge is where the field being typed in, or its reason, comes to rest.
-        fades={column && !docked && !keysUp}
-        testID={`${testID}.body`}
-      >
+      <LayerBody handle={body} foot={foot} fades={column && !docked} testID={`${testID}.body`}>
         <View style={styles.cards}>
           {column && (
             <PageTitle event={event} ref={headRef ?? null} testID={testID}>
