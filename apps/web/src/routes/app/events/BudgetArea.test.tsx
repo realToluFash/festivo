@@ -230,7 +230,7 @@ describe('reading an event’s Budget (sc-85)', () => {
     const card = await screen.findByRole('region', { name: 'Budget' });
     expect(within(card).getByText('No figure yet')).toBeTruthy();
     expect(within(card).getByText('Nobody has said yes')).toBeTruthy();
-    expect(within(card).queryByText('£0')).toBeNull();
+    expect(within(card).queryByText('£0', { ignore: '[aria-hidden] *' })).toBeNull();
   });
 
   it('lists the costs under their categories, each saying where its quantity comes from', async () => {
@@ -2233,6 +2233,22 @@ describe('quotes on Budget’s home (sc-87)', () => {
 
 describe('a vendor’s page (sc-87)', () => {
   const at = '/app/events/ev_1/budget/vendors/v4';
+
+  it('keeps a long quoted amount in one piece, broken only between its groups of digits (sc-215667)', async () => {
+    signedIn();
+    const long = { ...SAVOUR, quote: { ...SAVOUR.quote, amount: '108639999.00' } };
+    serve({ 'GET /api/events/ev_1/budget/quotes': () => json(quotes({ quotes: [long] })) }, { at });
+
+    const read = await screen.findByText('£108,639,999', { selector: '.bt-figure > *' });
+    const drawn = read.nextElementSibling!;
+    expect(drawn.className).toBe('bt-figure-size is-12');
+    expect(drawn.querySelectorAll('.bt-figure-piece')).toHaveLength(1);
+    expect([...drawn.querySelectorAll('.bt-figure-group')].map((one) => one.textContent)).toEqual([
+      '£108,',
+      '639,',
+      '999',
+    ]);
+  });
 
   it('opens the vendor’s name on its row in the directory', async () => {
     signedIn();

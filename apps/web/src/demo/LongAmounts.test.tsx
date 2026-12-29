@@ -12,7 +12,7 @@ const NINE = '£108,639,999 to £108,734,999';
 
 async function open(to: string) {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [to] })} />);
-  await waitFor(() => expect(document.querySelector('.la-figure')).not.toBeNull(), SLOW);
+  await waitFor(() => expect(document.querySelector('.bt-figure')).not.toBeNull(), SLOW);
 }
 
 const text = (selector: string) =>
@@ -25,11 +25,11 @@ describe('a long amount on the web’s four budget cards (sc-215667)', () => {
 
   afterEach(cleanup);
 
-  it('draws one long amount in every state, never the product’s breaking one', SLOW, async () => {
+  it('draws one long amount in every state, as the product does', SLOW, async () => {
     for (const { to } of LONG_PAGES.flatMap((page) => page.states)) {
       await open(to);
-      expect(document.querySelectorAll('.la-figure'), to).toHaveLength(1);
-      expect(document.querySelector('.bt-figure, .bud-figure'), to).toBeNull();
+      expect(document.querySelectorAll('.bt-figure'), to).toHaveLength(1);
+      expect(document.querySelector('.bud-figure'), to).toBeNull();
       cleanup();
     }
   });
@@ -41,8 +41,8 @@ describe('a long amount on the web’s four budget cards (sc-215667)', () => {
       await open('/demo/events/evt-wed-4?area=budget&state=payers_long');
 
       expect(screen.getByText(NINE)).toBeDefined();
-      expect(document.querySelector('.la-amount')?.getAttribute('aria-hidden')).toBe('true');
-      expect(text('.la-piece')).toEqual(['£108,639,999', 'to £108,734,999']);
+      expect(document.querySelector('.bt-figure-size')?.getAttribute('aria-hidden')).toBe('true');
+      expect(text('.bt-figure-piece')).toEqual(['£108,639,999', 'to £108,734,999']);
       expect(screen.getByRole('region', { name: 'Has a payer' }).textContent).toContain('1 payer');
     },
   );

@@ -213,11 +213,13 @@ const ROWS = 3;
 /** A long list draws its top, its first rows, or what stands in their place when it has none. */
 function List({
   data,
+  keyExtractor = (_item, index) => String(index),
   renderItem,
   ListHeaderComponent,
   ListEmptyComponent,
 }: {
   data: readonly unknown[];
+  keyExtractor?: (item: unknown, index: number) => string;
   renderItem: (row: { item: unknown; index: number }) => ReactNode;
   ListHeaderComponent?: ReactNode;
   ListEmptyComponent?: ReactNode;
@@ -227,7 +229,7 @@ function List({
       {ListHeaderComponent}
       {data.length === 0 && ListEmptyComponent}
       {data.slice(0, ROWS).map((item, index) => (
-        <div key={index}>{renderItem({ item, index })}</div>
+        <div key={keyExtractor(item, index)}>{renderItem({ item, index })}</div>
       ))}
     </div>
   );

@@ -183,14 +183,6 @@ export function blurLine(photo: Photo, zoom: number): BlurLine | null {
   return null;
 }
 
-export function zoomPercent(zoom: number): number {
-  return Math.round(zoom * 100);
-}
-
-export function zoomValue(zoom: number): string {
-  return `Zoom ${zoomPercent(zoom)}%`;
-}
-
 export function railShare(zoom: number): number {
   return (between(1, zoom, ZOOM_MOST) - 1) / (ZOOM_MOST - 1);
 }
@@ -774,16 +766,15 @@ export function reopened(flow: Flow): Flow {
   return nextVisit(flow);
 }
 
-export function coverRowLine(saved: SavedCover): string | null {
+/** Which of the cover's words the row on About this event says under its value. */
+export function coverRowLine(
+  saved: SavedCover,
+): 'whole' | 'showingTop' | 'showingMiddle' | 'showingBottom' | null {
   if (saved.cover.kind !== 'whole') return null;
-  if (saved.guestsCanOpen) return 'Guests can open the whole picture';
+  if (saved.guestsCanOpen) return 'whole';
   const { position } = saved.cover;
 
-  return position < 34
-    ? 'Showing the top of the photo'
-    : position > 66
-      ? 'Showing the bottom of the photo'
-      : 'Showing the middle of the photo';
+  return position < 34 ? 'showingTop' : position > 66 ? 'showingBottom' : 'showingMiddle';
 }
 
 export const MOVED: Framing = { zoom: 1.6, x: 0, y: 0.05 };

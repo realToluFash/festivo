@@ -17,6 +17,7 @@ import type { Lands } from './useLanding.ts';
 const FRAME = 640;
 const ROW_AT = 500;
 const NOTICE_AT = 900;
+const BAND_TALL = 290;
 
 /** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -30,11 +31,15 @@ const laid = vi.hoisted(() => ({
 }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const measured = vi.hoisted(() => async () => {
-  const { useEffect } = await import('react');
+  const { isValidElement, useEffect } = await import('react');
   const { Drawn } = await drawn();
+  const guestIn = (children: ReactNode) =>
+    isValidElement<{ row?: { guest: { id: string } } }>(children)
+      ? children.props.row?.guest.id
+      : undefined;
 
   return function Laid({ onLayout, ...props }: ComponentProps<typeof Drawn>) {
-    const height = laid.tall[props.testID ?? ''] ?? laid.frame;
+    const height = laid.tall[props.testID ?? guestIn(props.children) ?? ''] ?? laid.frame;
     useEffect(() => {
       onLayout?.({ nativeEvent: { layout: { width: 375, height, x: 0, y: 0 } } } as never);
       // The handler is new on every draw, and only another height is news.
@@ -137,11 +142,31 @@ vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
-vi.mock('./GuestListFrame.tsx', () => ({
-  phoneFoot: () => 0,
-  sideOf: () => 0,
-  GuestListFrame: ({ children }: { children: ReactNode }) => children,
-}));
+vi.mock('./GuestListFrame.tsx', async () => {
+  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const Band = () => {
+    const onFitted = useBandFitted();
+    useEffect(() => onFitted(BAND_TALL), [onFitted]);
+
+    return <b data-testid="band" />;
+  };
+
+  return {
+    phoneFoot: () => 0,
+    sideOf: () => 0,
+    GuestListFrame: ({
+      offlineAsOf,
+      children,
+    }: {
+      offlineAsOf: string | null;
+      children: ReactNode;
+    }) => (
+      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+        {children}
+      </UnderBand>
+    ),
+  };
+});
 
 const LINE = 'demo.guestList.event';
 const KEPT = 'demo.guestList.kept';
@@ -201,6 +226,7 @@ const draw = (
   language: Language = 'en',
   at: string | null = null,
   notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
+  guests = SORTED,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
@@ -209,7 +235,7 @@ const draw = (
       <GuestListPage
         within={{
           start: { ...start, at: at ?? start.at },
-          guests: SORTED,
+          guests,
           ways: {},
           language,
           notices,
@@ -362,17 +388,17 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
   });
 });
 
-describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
-  const types = (typed: string) => {
-    const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
-    if (field == null) throw new Error('no field to type in');
-    act(() => field.focus());
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  };
+const types = (typed: string) => {
+  const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
+  if (field == null) throw new Error('no field to type in');
+  act(() => field.focus());
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
 
+describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
   it.each([
     ['top', 'portrait'],
     ['top', 'landscape'],
@@ -406,4 +432,36 @@ describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
       expect(laid.movedTo).toBe(100 + 700 + 48 + 8 - 830);
     },
   );
+});
+
+describe('the offline band over a list that is narrowed (sc-190518)', () => {
+  // A search adds the reply to a row with no chips, which lays it out again.
+  const guests = SORTED.filter(
+    ({ reply, group, companions }) =>
+      reply === 'coming' && group != null && companions.length === 0,
+  ).slice(0, 2);
+  const [first, second] = guests;
+  if (first == null || second == null) throw new Error('no two rows to narrow between');
+  const SHORT = 60;
+  const TALLER = 160;
+  const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+
+  it.each([
+    ['moves with the list for a taller', SHORT, TALLER],
+    ['stays over the list for a shorter', TALLER, SHORT],
+  ])('%s first row that was drawn already', (_does, before, after) => {
+    laid.tall = {
+      [LINE]: 18,
+      [PINNED]: 56,
+      [first.id]: before,
+      [second.id]: after,
+    };
+    laid.frame = BAND_TALL + 56 + (SHORT + TALLER) / 2;
+    draw('offline', 'phone', 'en', null, null, guests);
+    expect([all('band').length, inList()]).toEqual([1, before === TALLER]);
+
+    types(second.name);
+    expect(all(`demo.guestList.row.${first.id}`)).toEqual([]);
+    expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
+  });
 });

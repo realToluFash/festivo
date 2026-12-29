@@ -50,14 +50,13 @@ import {
   shifted,
   stageLeast,
   zoomAtShare,
-  zoomValue,
   zoomSpokenOf,
   zoomed,
   zoomsIn,
   zoomsOut,
 } from './coverEditorRules.ts';
-import { ACTION_LABEL, BLUR_LINE, EDITOR_LINE } from './coverEditorWords.ts';
-import { useCoverWords } from './CoverSpeech.tsx';
+import { zoomValue } from './coverEditorWords.ts';
+import { useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 
 const SIDE = 20;
 const LAYER_CLEAR = 30;
@@ -162,9 +161,9 @@ function Body({
   const line = sending
     ? ({ kind: 'busy', words: W.uploading } as const)
     : editor.line != null
-      ? ({ kind: 'fail', words: EDITOR_LINE[editor.line] } as const)
+      ? ({ kind: 'fail', words: W[editor.line] } as const)
       : blur != null && !editor.opening
-        ? ({ kind: 'heed', words: BLUR_LINE[blur] } as const)
+        ? ({ kind: 'heed', words: W[blur] } as const)
         : null;
 
   useReadOut(line?.words ?? null);
@@ -176,7 +175,7 @@ function Body({
         <RoundButton
           key={way}
           glyph={WAY_GLYPH[way]}
-          label={ACTION_LABEL[WAY_ACTION[way]]}
+          label={W[WAY_ACTION[way]]}
           live={can[way] && !resting}
           onPress={() => act(WAY_ACTION[way])}
           testID={`demo.coverEditor.editor.${way}`}
@@ -459,6 +458,7 @@ function Stage({
   hidden: boolean;
 }) {
   const W = useCoverWords();
+  const language = useCoverLanguage();
   const [box, setBox] = useState({ across: 0, down: 0 });
   const [down, setDown] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -545,7 +545,7 @@ function Stage({
         focusable={!resting}
         accessibilityRole="adjustable"
         accessibilityLabel={W.photo}
-        accessibilityValue={{ text: zoomValue(editor.framing.zoom) }}
+        accessibilityValue={{ text: zoomValue(language, editor.framing.zoom) }}
         accessibilityState={{ disabled: resting }}
         accessibilityElementsHidden={hidden}
         importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'}
@@ -554,7 +554,7 @@ function Stage({
             ? { name: 'increment' }
             : name === 'zoomOut'
               ? { name: 'decrement' }
-              : { name, label: ACTION_LABEL[name] },
+              : { name, label: W[name] },
         )}
         onAccessibilityAction={(event) => {
           const { actionName } = event.nativeEvent;

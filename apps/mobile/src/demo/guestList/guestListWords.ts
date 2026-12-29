@@ -1,10 +1,11 @@
-import { accessNames, allergyNames, companionShown, dietNames } from '@soirely/domain';
+import { accessNames, allergyNames, companionShown, dietNames, formatDay } from '@soirely/domain';
 
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { needsOf } from '../guestPage/guestPageSample.ts';
 import { heldLine, speechIn, story } from '../guestPage/guestPageWords.ts';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import type { Choice, Companion, Counts, Guest, Standing, Totals, View } from './guestListRules.ts';
-import { allergicCompanions, standingOf, stateOf } from './guestListRules.ts';
+import { allergicCompanions, hourOf, standingOf, stateOf } from './guestListRules.ts';
 
 /** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
 const STORY = {
@@ -130,6 +131,8 @@ function wordsIn(language: Language) {
   const WORDS = {
     title: t('eventNav.guests'),
     backToGuests: t('guestList.backToGuests'),
+    assistant: t('assistant.title'),
+    bell: t('notifications.heading'),
     find: t('guestList.find'),
     clearSearch: t('search.clear'),
     add: t('guestList.addGuest'),
@@ -241,7 +244,10 @@ function wordsIn(language: Language) {
     guestOf,
     companionName,
     opensGuest,
-    offlineWords: (time: string): string => t('offline.asOf', { time }),
+    offlineWords: (asOf: string): string =>
+      asOf.includes('T')
+        ? t('offline.asOfDay', { day: formatDay(asOf, LOCALE[language]), time: hourOf(asOf) })
+        : t('offline.asOf', { time: asOf }),
 
     /** Null at zero: the figure is left out, not shown as 0. */
     notYetWords: (totals: Totals): string | null =>

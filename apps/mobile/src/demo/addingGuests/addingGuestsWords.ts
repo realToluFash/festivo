@@ -560,13 +560,17 @@ export function unsureWords(
   t: Say,
   language: Language,
   one: Unsure,
-): NoticeWords & { lines: string[] } {
+): NoticeWords & { lines: string[]; said: string } {
   const { sentAt, checkedAt, stands } = one;
   const timeOf = (at: string) => writtenTime(at, REGION[language], WHERE);
   const time = timeOf(sentAt);
   const { sent, refused } = 'sent' in one ? guestSaid(t, one, time) : batchSaid(t, one, time);
-  if (stands === 'notSaved') return refused;
-  const action = checkedAt == null ? 'checkNow' : 'checkAgain';
+  if (stands === 'notSaved') {
+    return { ...refused, said: [`${refused.action}.`, refused.title, ...refused.lines].join(' ') };
+  }
+  const checks = story(t, checkedAt == null ? 'checkNow' : 'checkAgain');
+  const checking = stands === 'checking';
+  const action = checking ? story(t, 'checking') : checks;
 
   return {
     title: story(t, 'lost'),
@@ -574,7 +578,8 @@ export function unsureWords(
       sent,
       ...(checkedAt == null ? [] : [story(t, 'checkedAt', { time: timeOf(checkedAt) })]),
     ],
-    action: story(t, stands === 'checking' ? 'checking' : action),
+    action,
+    said: `${checking ? action : `${action}.`} ${sent}`,
   };
 }
 

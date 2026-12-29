@@ -14,6 +14,7 @@ import {
 } from '../components/SettingsParts.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { minorMoney, wholeMoney } from '../routes/app/events/budgetArea.ts';
+import { CardFigure } from '../routes/app/events/BudgetParts.tsx';
 import { Amount, Rows } from '../routes/app/events/QuoteParts.tsx';
 import {
   type PayersNotice,
@@ -416,7 +417,7 @@ function ErasedCard({
         <li className="desk-glass">{t('payers.count', { count: payers.payers.length })}</li>
       </ul>
       <p className="bt-head">{t('payers.hasAPayer')}</p>
-      <p className="bt-figure">{none ? STAFF_ERASED.notCounted : range(payers.hasPayer)}</p>
+      <CardFigure figure={none ? STAFF_ERASED.notCounted : range(payers.hasPayer)} />
       {!none && (
         <OnCard>
           {t('payers.outOfNone', {

@@ -458,6 +458,7 @@ function OpenRow(
             onChangeText={(name) => change({ name })}
             autoCapitalize="words"
             autoCorrect={false}
+            isName
             error={lines.name}
             fieldRef={fields.name.input}
             testID={`${id}.name`}

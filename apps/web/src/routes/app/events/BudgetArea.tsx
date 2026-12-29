@@ -100,7 +100,7 @@ import {
   type MarkupOpening,
 } from './BudgetMargin.tsx';
 import { listedOnMarginFace } from './budgetMargin.ts';
-import { MoneyField, Pairs } from './BudgetParts.tsx';
+import { CardFigure, MoneyField, Pairs } from './BudgetParts.tsx';
 import {
   CategoryCeiling,
   CeilingBlock,
@@ -1391,7 +1391,7 @@ function SummaryCard({
         </ul>
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
-      <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>{figure.figure}</p>
+      <CardFigure figure={figure.figure} washed={washed} />
       {figure.lines.map((line) => (
         <OnCard key={line}>{line}</OnCard>
       ))}

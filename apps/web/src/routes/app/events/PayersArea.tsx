@@ -46,7 +46,7 @@ import { canOn } from '../../../session.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import { LiveLine, Loading, NotLive } from './BudgetArea.tsx';
 import { WASH_MS, currencySign, minorMoney, wholeMoney } from './budgetArea.ts';
-import { MoneyField } from './BudgetParts.tsx';
+import { CardFigure, MoneyField } from './BudgetParts.tsx';
 import {
   type ChooseStart,
   type Mode,
@@ -865,7 +865,7 @@ function PayersCard({
         <li className="desk-glass">{t('payers.count', { count: payers.payers.length })}</li>
       </ul>
       <p className="bt-head">{t('payers.hasAPayer')}</p>
-      <p className="bt-figure">{counted(payers.hasPayer)}</p>
+      <CardFigure figure={counted(payers.hasPayer)} />
       {total != null && (
         <OnCard>
           {payers.noPayer.costs === 0

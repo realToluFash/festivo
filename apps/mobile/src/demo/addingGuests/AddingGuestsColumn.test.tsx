@@ -42,12 +42,14 @@ const { Drawn, Typed } = vi.hoisted(() => ({
     value: string;
     onChangeText: (typed: string) => void;
     accessibilityLabel: string;
+    grows?: number | true;
     testID: string;
   }) => (
     <input
       ref={props.ref}
       data-testid={props.testID}
       aria-label={props.accessibilityLabel}
+      data-grows={props.grows === true}
       value={props.value}
       onChange={(event) => props.onChangeText(event.target.value)}
     />
@@ -472,6 +474,19 @@ describe('a removed row, and Undo (AG-08)', () => {
       expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
     },
   );
+});
+
+it('has each guest’s name whole before a number is cleared or a row removed (AG-10)', () => {
+  draw('to-fix');
+  const grows = (field: string) =>
+    [...host.querySelectorAll<HTMLElement>(`[data-testid$=".${field}"][data-grows]`)].map(
+      (one) => one.dataset.grows,
+    );
+  const names = grows('name');
+
+  expect(names.length).toBeGreaterThan(1);
+  expect(new Set(names)).toEqual(new Set(['true']));
+  expect(grows('email').every((one) => one === 'false')).toBe(true);
 });
 
 describe('a notice over the rows, in one column (AG-04, AG-06)', () => {

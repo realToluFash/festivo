@@ -10,6 +10,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import { conditionWords } from '../../kit/whoWords.ts';
+import { hourOf } from '../guestList/guestListRules.ts';
 import type { Message, Written } from './writeFlow.ts';
 import {
   type Channel,
@@ -90,7 +91,7 @@ export function countLine(
 ): { shown: readonly string[]; said: string } {
   const guests = guestCount(t, count);
   if (asOf == null) return { shown: [guests], said: guests };
-  const values = { guestCount: guests, time: asOf };
+  const values = { guestCount: guests, time: hourOf(asOf) };
 
   return {
     shown: story(t, 'countedAt', values).split(DOT),
