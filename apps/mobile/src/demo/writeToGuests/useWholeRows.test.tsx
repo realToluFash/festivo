@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import { act, useCallback, useLayoutEffect, useRef } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { BodyHandle } from './WriteLayer.tsx';
+import { Rows, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
+
+type Laid = ReturnType<typeof useWhole>['onLayout'];
+const at = (y: number, height: number) =>
+  ({ nativeEvent: { layout: { x: 0, y, width: 600, height } } }) as Parameters<Laid>[0];
+
+const glided = vi.fn<(y: number) => void>();
+const pressed = vi.fn<(control: string) => void>();
+let rows: ReturnType<typeof useWholeRows>;
+let to: Pick<ReturnType<typeof useWhole>, 'pointerEvents'>;
+let email: ReturnType<ReturnType<typeof useParts>['control']>;
+let title: Pick<ReturnType<typeof useWhole>, 'pointerEvents'>;
+
+/** To and its name, By with Email, Message title and the message, as screen 170 measures them. */
+function To({ chip }: { chip: boolean }) {
+  const whole = useWhole('to');
+  const { onLayout } = whole;
+  useLayoutEffect(() => {
+    to = whole;
+  });
+  useLayoutEffect(() => {
+    onLayout(at(0, 57));
+  }, [onLayout]);
+
+  return chip ? <Chip /> : <Name />;
+}
+
+function Name() {
+  const { part } = useParts('to');
+  useLayoutEffect(() => {
+    part('line').onLayout(at(10, 36));
+    part('line/one').onLayout(at(6.5, 23));
+    part('line/one/who').onLayout(at(0.5, 22));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
+function Chip() {
+  const { part } = useParts('to');
+  useLayoutEffect(() => {
+    part('line').onLayout(at(10, 36));
+    part('line/who').onLayout(at(9, 18));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
+function By() {
+  const { onLayout } = useWhole('by');
+  const { part, control } = useParts('by');
+  const one = control('line/email', () => pressed('email'));
+  useLayoutEffect(() => {
+    email = one;
+  });
+  useLayoutEffect(() => {
+    onLayout(at(57, 93));
+    part('line').onLayout(at(10, 43));
+    one.onLayout(at(0, 43));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
+function Title() {
+  const whole = useWhole('title');
+  useLayoutEffect(() => {
+    title = whole;
+  });
+  useLayoutEffect(() => {
+    whole.onLayout(at(150, 52));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
+function Message({ high }: { high: number }) {
+  const { onLayout } = useWhole('message');
+  useLayoutEffect(() => onLayout(at(202, high)), [onLayout, high]);
+
+  return null;
+}
+
+function Page({ on = true, chip = false, high = 111 }) {
+  const page = useRef<BodyHandle>({ glideTo: glided } as unknown as BodyHandle);
+  const now = useWholeRows({ on, foot: 12, page, typedIn: useCallback(() => 'message', []) });
+  useLayoutEffect(() => {
+    rows = now;
+  });
+
+  return (
+    <Rows.Provider value={now.standing}>
+      <To chip={chip} />
+      <By />
+      <Title />
+      <Message high={high} />
+    </Rows.Provider>
+  );
+}
+
+let root: Root;
+const draw = (page: Parameters<typeof Page>[0] = {}) => act(() => root.render(<Page {...page} />));
+const saw = (part: { y?: number; room?: number }) => act(() => rows.saw(part));
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  glided.mockClear();
+  pressed.mockClear();
+  root = createRoot(document.createElement('div'));
+  draw();
+  saw({ y: 0, room: 203 });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe('who a message goes to', () => {
+  it('is clipped from the first of its words to go, not as the row’s edge does', () => {
+    const clipped = (y: number) => {
+      saw({ y });
+
+      return rows.clipped;
+    };
+
+    expect([0, 10, 17, 17.5, 200, 17, 0].map(clipped)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it.each([true, false])('goes by the words that are there now, an iPad or not (%s)', (on) => {
+    draw({ on });
+    draw({ on, chip: true });
+    saw({ y: 18 });
+    expect(rows.clipped).toBe(false);
+    saw({ y: 19.5 });
+
+    expect(rows.clipped).toBe(true);
+  });
+});
+
+describe('a control the head cuts', () => {
+  it('takes no press, by a finger or without one, until its row is all in sight', () => {
+    saw({ y: 80 });
+    expect([to.pointerEvents, email.pointerEvents, title.pointerEvents]).toEqual([
+      'auto',
+      'none',
+      'auto',
+    ]);
+    act(() => email.onPress());
+    expect([pressed.mock.calls, glided.mock.calls]).toEqual([[], [[57]]]);
+    saw({ y: 57 });
+    expect(email.pointerEvents).toBe('auto');
+    act(() => email.onPress());
+
+    expect(pressed.mock.calls).toEqual([['email']]);
+  });
+
+  it('is brought whole into sight by the keyboard’s focus, and left where it is', () => {
+    for (const y of [202, 57, 0]) {
+      saw({ y });
+      act(() => email.onFocus());
+    }
+
+    expect(glided.mock.calls).toEqual([[57]]);
+  });
+
+  it('is nothing on a phone, where the page may stop anywhere', () => {
+    draw({ on: false });
+    saw({ y: 80 });
+    act(() => email.onPress());
+
+    expect([email.pointerEvents, rows.rests, pressed.mock.calls]).toEqual([
+      'auto',
+      undefined,
+      [['email']],
+    ]);
+  });
+
+  it('is one again as a window is widened back from a phone’s', () => {
+    draw({ on: false });
+    draw({ on: true });
+    saw({ y: 80 });
+
+    expect(email.pointerEvents).toBe('none');
+  });
+});
+
+describe('where the page may rest', () => {
+  it('is at each row and at the message, for a drag to be let go to', () => {
+    expect(rows.rests?.stops).toEqual([0, 57, 150, 202]);
+    saw({ room: 60 });
+    expect(rows.rests?.stops).toEqual([]);
+  });
+
+  it('has the blank for its end to be one of them, as the message grows and the room with it', () => {
+    expect([rows.foot, 202 + 111 + rows.foot - 203]).toEqual([40, 150]);
+    draw({ high: 60 });
+    expect(202 + 60 + rows.foot - 203).toBe(150);
+    saw({ room: 700 });
+    expect(rows.foot).toBe(12);
+  });
+
+  it('keeps the end of what is typed over the keys, and goes back for anything else', () => {
+    expect([rows.rests?.at(120, 'typing'), rows.rests?.at(120, null)]).toEqual([150, 57]);
+    expect([rows.rests?.at(90, 'hand'), rows.rests?.at(120, 'hand')]).toEqual([57, 150]);
+  });
+});

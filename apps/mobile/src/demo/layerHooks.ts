@@ -119,7 +119,12 @@ export function useLayerScroll(
   {
     onTouched,
     onScrolled,
-  }: { onTouched?: (() => void) | undefined; onScrolled?: (y: number) => void },
+    onFinger,
+  }: {
+    onTouched?: (() => void) | undefined;
+    onScrolled?: (y: number) => void;
+    onFinger?: (on: 'touch' | 'drag', down: boolean) => void;
+  },
 ) {
   const offset = useRef(0);
   const windowOrigin = useWindowOrigin();
@@ -157,11 +162,24 @@ export function useLayerScroll(
         onTouched?.();
         place.touched();
         sight.touched(true);
+        onFinger?.('touch', true);
       },
-      onTouchEnd: () => sight.touched(false),
-      onTouchCancel: () => sight.touched(false),
-      onScrollBeginDrag: () => sight.dragged(true),
-      onScrollEndDrag: () => sight.dragged(false),
+      onTouchEnd: () => {
+        sight.touched(false);
+        onFinger?.('touch', false);
+      },
+      onTouchCancel: () => {
+        sight.touched(false);
+        onFinger?.('touch', false);
+      },
+      onScrollBeginDrag: () => {
+        sight.dragged(true);
+        onFinger?.('drag', true);
+      },
+      onScrollEndDrag: () => {
+        sight.dragged(false);
+        onFinger?.('drag', false);
+      },
       onMomentumScrollBegin: () => sight.glided(true),
       onMomentumScrollEnd: () => sight.glided(false),
     },

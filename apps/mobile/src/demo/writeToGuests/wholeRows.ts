@@ -1,0 +1,111 @@
+export interface Span {
+  y: number;
+  high: number;
+}
+
+/** Where a view stands, by its way in from the page, as `to/line/who` is, and at first within what holds it. */
+export type Spans = ReadonlyMap<string, Span>;
+
+export const MESSAGE = 'message';
+export const MESSAGE_CARET = `${MESSAGE}/box/caret`;
+const WHO_IT_IS_TO = '/who';
+
+export interface Row extends Span {
+  parts: readonly Span[];
+}
+
+/** Layout is rounded to the screen’s own dots, so less than this is no cut. */
+const SLACK = 1;
+
+const endOf = ({ y, high }: Span) => y + high;
+export const rowOf = (at: string) => at.split('/')[0] ?? at;
+
+export function inPage(places: Spans): Spans {
+  const topOf = (way: readonly string[]): number =>
+    way.length === 0 ? 0 : (places.get(way.join('/'))?.y ?? 0) + topOf(way.slice(0, -1));
+
+  return new Map([...places].map(([at, { high }]) => [at, { y: topOf(at.split('/')), high }]));
+}
+
+export function rowsIn(spans: Spans, controls: ReadonlySet<string>): readonly Row[] {
+  return [...spans]
+    .filter(([at]) => rowOf(at) === at && at !== MESSAGE)
+    .map(([row, span]) => ({
+      ...span,
+      parts: [...spans].flatMap(([at, part]) =>
+        controls.has(at) && rowOf(at) === row ? [part] : [],
+      ),
+    }))
+    .sort((one, other) => one.y - other.y);
+}
+
+export function whoStarts(spans: Spans): number {
+  return Math.min(...[...spans].flatMap(([at, { y }]) => (at.endsWith(WHO_IT_IS_TO) ? [y] : [])));
+}
+
+function linesOf(parts: readonly Span[]): readonly number[] {
+  const starts: number[] = [];
+  let end = -Infinity;
+  for (const part of [...parts].sort((a, b) => a.y - b.y)) {
+    if (part.y >= end - SLACK) starts.push(part.y);
+    end = Math.max(end, endOf(part));
+  }
+
+  return starts;
+}
+
+/** What goes past the head whole: a row, or each line of one that is taller than the room. */
+export function wholesOf(rows: readonly Row[], room: number): readonly Span[] {
+  return rows.flatMap((row) => {
+    if (row.high <= room) return [row];
+    const starts = [row.y, ...linesOf(row.parts).slice(1)];
+
+    return starts.map((y, at) => ({ y, high: (starts[at + 1] ?? endOf(row)) - y }));
+  });
+}
+
+/** The furthest down that shows all of it that can be shown: its start, or its end at the foot of a room it is taller than. */
+const heldAt = (one: Span, room: number) => Math.max(one.y, endOf(one) - room);
+
+export function cutByHead(wholes: readonly Span[], y: number, room: number): Span | null {
+  return wholes.find((one) => y > heldAt(one, room) + SLACK && y < endOf(one) - SLACK) ?? null;
+}
+
+export function within(one: Span, cut: Span): boolean {
+  return one.y >= cut.y - SLACK && endOf(one) <= endOf(cut) + SLACK;
+}
+
+/** Where a page left at `y` comes to rest. The row it cuts comes back, unless that would put `foot`, the end of what is being typed, under the keys; a hand leaves it at the nearer edge. */
+export function restAt(
+  wholes: readonly Span[],
+  { y, room, foot, byHand }: { y: number; room: number; foot: number | null; byHand: boolean },
+): number {
+  const cut = cutByHead(wholes, y, room);
+  if (cut == null) return y;
+  const back = heldAt(cut, room);
+  const on = endOf(cut);
+  const typed = foot != null && foot <= y + room + SLACK && foot > back + room;
+
+  return typed || (byHand && on - y < y - back) ? on : back;
+}
+
+/** What is added under the message, for the end of the page to be a place to rest too. */
+export function blankUnder(wholes: readonly Span[], content: number, room: number): number {
+  const end = content - room;
+  const cut = end > SLACK ? cutByHead(wholes, end, room) : null;
+
+  return cut == null ? 0 : endOf(cut) - end;
+}
+
+/** Where to scroll for all of `one` to be in sight, with a whole row at the top; null where it is already. */
+export function showing(
+  wholes: readonly Span[],
+  one: Span,
+  y: number,
+  room: number,
+): number | null {
+  if (y > one.y + SLACK) return one.y;
+  if (endOf(one) <= y + room + SLACK) return null;
+
+  return wholes.find((each) => each.y >= endOf(one) - room)?.y ?? one.y;
+}
