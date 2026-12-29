@@ -3,6 +3,7 @@ import { pickedParty, seatingName } from '@soirely/domain';
 import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  type LayoutChangeEvent,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
@@ -63,10 +64,13 @@ interface PageProps {
   stays: boolean;
   /** How tall a result is that floats over the page for a while. */
   passes: number | null;
+  /** The frame has the event under the bar, so the title goes without. */
+  named: boolean;
+  onNamed: (event: LayoutChangeEvent) => void;
+  onRoom: (event: LayoutChangeEvent) => void;
   titleRef: RefObject<TextHandle | null>;
   /** What opened a sheet, for focus to come back to. */
   onOpened: (by: ViewInstance | null) => void;
-  onElse: (what: string) => void;
 }
 
 export function SeatingRoomPhone(props: PageProps) {
@@ -141,9 +145,11 @@ function PlanPage({
   sizes,
   stays,
   passes,
+  named,
+  onNamed,
+  onRoom,
   titleRef,
   onOpened,
-  onElse,
 }: PageProps & { plan: SeatingPlan }) {
   const { t } = useSpeech();
   const { may, online, picked, chair, tab, filter, sending, needs } = floor;
@@ -340,7 +346,7 @@ function PlanPage({
   const opensDeep = start.opensAt !== 'top';
 
   return (
-    <View ref={frame} collapsable={false} style={shared.fill}>
+    <View ref={frame} collapsable={false} style={shared.fill} onLayout={onRoom}>
       <ScreenScroll.Provider value={body.screenScroll}>
         <FlatList
           renderScrollComponent={(props) => <HeldScroll {...props} held={scroll} />}
@@ -379,7 +385,7 @@ function PlanPage({
           ListHeaderComponent={
             <View style={styles.header}>
               <View style={styles.heading}>
-                <Title titleRef={titleRef} onPrint={() => onElse(t('seatingPrint.print'))} />
+                <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
                 <Summary plan={plan} counts={counts} views={views} />
               </View>
               <RoomPicture plan={plan} fits={lit} sizes={sizes} />

@@ -100,9 +100,15 @@ export function pressSettles(
   answer: string,
 ): PressSettles | null {
   // A press that ran out of wait may still land, and the read after it shows where it did.
-  if (press === 'take')
+  if (press === 'take' && answer !== 'takeClosed')
     return answer === 'taken' || answer === 'notTaken' || answer === 'failed' ? 'taken' : null;
-  if (answer === 'closed' || answer === 'notClosed' || answer === 'failed') return 'leaves';
+  if (
+    answer === 'closed' ||
+    answer === 'notClosed' ||
+    answer === 'takeClosed' ||
+    answer === 'failed'
+  )
+    return 'leaves';
   // A refused decline closes its form, and a plate's refused Done leaves only Decline.
   if (answer === 'stage' || answer === 'flag') return 'stays';
 

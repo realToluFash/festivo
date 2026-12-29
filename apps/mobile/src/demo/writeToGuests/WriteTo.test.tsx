@@ -25,6 +25,7 @@ interface ScrollProps {
     nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
   }) => void;
   onTouchStart: () => void;
+  onScrollBeginDrag: () => void;
 }
 
 const window = vi.hoisted(() => ({
@@ -35,6 +36,7 @@ const window = vi.hoisted(() => ({
   toEnd: 0,
   stacked: true,
   holds: 0,
+  keysUp: false,
   form: { top: 0, high: 0, fieldTop: 0 },
 }));
 
@@ -79,7 +81,7 @@ vi.mock('react-native', () => ({
     View: Drawn,
   },
   Dimensions: { get: () => window.size },
-  Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }) },
+  Keyboard: { isVisible: () => window.keysUp, addListener: () => ({ remove: () => undefined }) },
   PanResponder: { create: () => ({ panHandlers: {} }) },
   Platform: { OS: 'ios' },
   Pressable: Drawn,
@@ -116,6 +118,7 @@ vi.mock('../../components/focusedFieldInSight.ts', () => ({
     resized: () => undefined,
     scrolled: () => undefined,
     touched: () => undefined,
+    dragged: () => undefined,
   }),
 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
@@ -261,6 +264,7 @@ beforeEach(() => {
   });
   window.size = { width: 834, height: 1194, fontScale: 3.1 };
   window.layout = 'portrait';
+  window.keysUp = false;
   openNames = 0;
   window.holds = 0;
   window.stacked = true;
@@ -358,6 +362,23 @@ describe('naming an audience at the largest text', () => {
     expect(inList('save')).toBe(true);
     expect(inList('cancel')).toBe(true);
   });
+});
+
+it.each([
+  ['stays where a drag left it until something is typed', true, 1],
+  [
+    'holds nothing for a drag made with the keys down, so they bring the field as they rise',
+    false,
+    0,
+  ],
+])('%s', (_, keysUp, holds) => {
+  window.keysUp = keysUp;
+  draw();
+  scrolledBy(40);
+  expect(window.holds).toBe(0);
+  act(() => body().onScrollBeginDrag());
+
+  expect(window.holds).toBe(holds);
 });
 
 describe('naming an audience at ordinary text', () => {

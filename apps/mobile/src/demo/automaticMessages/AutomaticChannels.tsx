@@ -1,3 +1,4 @@
+import { type ReactNode, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
@@ -15,6 +16,7 @@ import type { Act, Flow, Layer } from './automaticFlow.ts';
 import { estimateWords, nameOf, switchSaid, troubleWords } from './automaticLines.ts';
 import {
   type Estimate,
+  type Trouble,
   canPress,
   estimateOf,
   notesEstimates,
@@ -23,6 +25,7 @@ import {
 } from './automaticPaid.ts';
 import { HEED, INK2, SmallHead, StateWord, SwitchPicture } from './AutomaticParts.tsx';
 import type { Paid } from './automaticRules.ts';
+import { SavingLine } from './AutomaticSaving.tsx';
 import { AutomaticSheet } from './AutomaticSheet.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { CreditsNotice } from './AutomaticTimeline.tsx';
@@ -39,7 +42,8 @@ export function ChannelsSheet({
   act: (one: Act) => void;
 }) {
   const { t } = useWords();
-  const { message, paid, warned } = layer;
+  const { message, paid, warned, kept } = layer;
+  const stacked = useStacked();
   const { setup } = flow.live;
 
   return (
@@ -74,9 +78,10 @@ export function ChannelsSheet({
         )}
         <Card style={styles.card}>
           {paid.map((key, at) => (
-            <View key={key}>
+            // Drawn afresh as the switch goes under the words or back: kept, iOS leaves it off the card.
+            <View key={`${key}.${stacked}`}>
               {at > 0 && <Hairline />}
-              <PaidRow paid={key} flow={flow} act={act} />
+              <PaidRow paid={key} kept={kept[key]} flow={flow} act={act} />
             </View>
           ))}
         </Card>
@@ -86,7 +91,17 @@ export function ChannelsSheet({
 }
 
 /** The whole row is the switch: it grows upwards over a line that comes in, and stays under the finger that pressed it. */
-function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) => void }) {
+function PaidRow({
+  paid,
+  kept,
+  flow,
+  act,
+}: {
+  paid: Paid;
+  kept: Trouble | undefined;
+  flow: Flow;
+  act: (one: Act) => void;
+}) {
   const { t } = useWords();
   const stacked = useStacked();
   const warn = useMarkSize(16);
@@ -94,30 +109,44 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
   const { setup } = live;
   const on = shownOn(live, paid);
   const trouble = live.troubles[paid];
+  const line = trouble ?? kept;
+  const saving = live.saving[paid] != null;
+  const early = useRef(false);
   const estimate = estimateOf(setup, paid);
   const figure = estimateWords(t, estimate);
   const manages = setup.may.manage;
   const off = manages && !canPress(setup, paid);
-  const word = (
+  const retrying = saving && trouble != null;
+  const says = `demo.automatic.channels.${paid}.saving`;
+  const atEnd = (what: ReactNode) => (
+    <SavingLine saving={retrying && !stacked} testID={says}>
+      {what}
+    </SavingLine>
+  );
+  const name = (
     <Words size={17} ink={off ? INK2 : tokens.colorInk}>
       {nameOf(t, paid)}
     </Words>
   );
   const said = [switchSaid(t, paid, trouble), figure].filter((part) => part != null).join(', ');
-  const under = (
-    <>
-      <EstimateLine estimate={estimate} words={figure} />
-      {trouble != null && (
-        <View style={styles.trouble} testID={`demo.automatic.channels.${paid}.trouble`}>
+  const words = (
+    <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
+      {figure == null ? atEnd(name) : name}
+      {figure != null && atEnd(<EstimateLine estimate={estimate} words={figure} />)}
+      {line != null && (
+        <View
+          style={[styles.trouble, trouble == null && styles.room]}
+          testID={`demo.automatic.channels.${paid}.${trouble == null ? 'room' : 'trouble'}`}
+        >
           <AtFirstLine on words={14} line={1.4} mark={warn}>
             <KitMark name="warn" size={warn} ink={HEED} weight={2.3} />
           </AtFirstLine>
           <Words size={14} line={1.4} weight="semibold" style={styles.grow}>
-            {troubleWords(t, trouble)}
+            {troubleWords(t, line)}
           </Words>
         </View>
       )}
-    </>
+    </View>
   );
   if (!manages)
     return (
@@ -127,37 +156,43 @@ function PaidRow({ paid, flow, act }: { paid: Paid; flow: Flow; act: (one: Act) 
         accessibilityLabel={`${said}, ${t(`eventMessages.automatic.${on ? 'on' : 'off'}`)}`}
         testID={`demo.automatic.channels.${paid}`}
       >
-        <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-          {word}
-          {under}
-        </View>
+        {words}
         <StateWord state={on ? 'on' : 'off'} />
       </View>
     );
 
   return (
     <Pressable
-      onPress={() => act({ do: 'press', key: paid })}
+      // A finger that came down while it saved, and is let go after, does not turn it back.
+      onPressIn={() => {
+        early.current = saving;
+      }}
+      onPress={() => {
+        if (!early.current) act({ do: 'press', key: paid });
+        early.current = false;
+      }}
       disabled={off}
       style={[styles.row, stacked && styles.rowStacked]}
       accessibilityRole="switch"
       accessibilityLabel={said}
-      accessibilityState={{ checked: on, disabled: off, busy: live.saving[paid] != null }}
+      accessibilityState={{ checked: on, disabled: off, busy: saving }}
       testID={`demo.automatic.channels.${paid}`}
     >
-      <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-        {word}
-        {under}
-      </View>
-      <SwitchPicture on={on} off={off} />
+      {words}
+      {stacked ? (
+        <SavingLine saving={retrying} follows={line != null} testID={says}>
+          <SwitchPicture on={on} off={off} />
+        </SavingLine>
+      ) : (
+        <SwitchPicture on={on} off={off} />
+      )}
     </Pressable>
   );
 }
 
-function EstimateLine({ estimate, words }: { estimate: Estimate; words: string | null }) {
+function EstimateLine({ estimate, words }: { estimate: Estimate; words: string }) {
   const mark = useMarkSize(14);
   const turning = useMarkSize(13);
-  if (words == null) return null;
   const figure = estimate.state === 'calculated';
 
   return (
@@ -202,4 +237,5 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'stretch' },
   estimate: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   trouble: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingTop: 2 },
+  room: { opacity: 0 },
 });

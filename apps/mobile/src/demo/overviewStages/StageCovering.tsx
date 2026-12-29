@@ -17,10 +17,11 @@ import { StageCoverPanel } from './StageCoverPanel.tsx';
 import { type CoverPanel, coverChanges, coverPanelOf, moveWords } from './overviewStagesPanel.ts';
 import { cover, coveredWords, nameOf, undoCover } from './overviewStagesRules.ts';
 import type { BarStart, Told } from './overviewStagesSample.ts';
-import { type Seen, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
+import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
 
-/** An event as the visit holds it, for a page of it. The page in front writes what changes; a page behind another writes nothing and, in front again, takes what the other left. */
+/** An event as the visit holds it, for a page of it. The page in front writes what changes; a page behind another writes nothing and, in front again, takes what the other left, or its own state afresh where another demo began the visit again. */
 export function useVisitEvent(seen: Seen) {
+  const { state } = seen;
   const { id } = seen.told.event;
   const [told, setTold] = useState(seen.told);
   const [bar, setBar] = useState<BarStart | null>(seen.bar);
@@ -28,17 +29,15 @@ export function useVisitEvent(seen: Seen) {
 
   useFocusEffect(
     useCallback(() => {
-      const left = visitNow().events[id];
+      const left = visitNow().events[id] ?? arrive(state, null).seen;
       inFront.current = true;
-      if (left != null) {
-        setTold(left.told);
-        setBar(left.bar);
-      }
+      setTold(left.told);
+      setBar(left.bar);
 
       return () => {
         inFront.current = false;
       };
-    }, [id]),
+    }, [id, state]),
   );
 
   useEffect(() => {

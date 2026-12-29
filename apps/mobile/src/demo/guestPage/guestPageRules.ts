@@ -9,6 +9,7 @@ import {
 import { answeredAsHousehold, isHousehold, shownReply } from '@soirely/domain';
 
 import { recordOffered } from '../../kit/replyBy.ts';
+import type { ListRow } from '../../kit/seatingList.ts';
 import { whatsAppReadingOf } from '../../kit/whatsAppConsent.ts';
 
 export type Phase = 'draft' | 'live' | 'paused';
@@ -180,6 +181,8 @@ export interface Seat {
   table: string;
   seat: number;
   section: string | null;
+  /** Where it is on the event's own plan. Without one it is a round table. */
+  row?: ListRow;
 }
 
 export interface Conversation {

@@ -10,7 +10,7 @@ import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { STYLES, cssRule, stylesheet } from '../../../test-styles.ts';
+import { STYLES, cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const SCHEDULE_CSS = stylesheet(import.meta.dirname, 'schedule.css');
 
@@ -3161,5 +3161,67 @@ describe('The Schedule once the event’s staffing is erased (sc-206777)', () =>
     retitle('Toasts');
     expect(await screen.findByRole('button', { name: 'Toasts' })).toBeDefined();
     expect(sent.filter((one) => one.line.startsWith('PUT'))).toHaveLength(2);
+  });
+});
+
+describe('The item table at 320 px (sc-216033)', () => {
+  it('marks only the start after midnight as the next day’s, with its weekday', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, LATE]) }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    const marked = [...document.querySelectorAll('.is-next-day')];
+    expect(marked.map((one) => one.textContent)).toEqual(['Sat 00:30']);
+    expect(document.querySelector('.is-long')).toBeNull();
+  });
+
+  it.each([
+    ['pt', 'pt-PT', ['sábado 00:30']],
+    ['pt', 'pt-BR', []],
+    ['fr', 'fr-FR', []],
+    ['fr', 'fr-CA', ['18\u00a0h\u00a000', 'sam. 00\u00a0h\u00a030']],
+  ])('gives a long start its room, in %s on a %s browser', async (language, browser, long) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(browser);
+    await setLanguage(language);
+    try {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, LATE]) }),
+      });
+
+      await waitFor(() => expect(document.querySelector('.is-next-day')).not.toBeNull());
+      const marked = [...document.querySelectorAll('.is-long')];
+      expect(marked.map((one) => one.textContent)).toEqual(long);
+    } finally {
+      await setLanguage('en');
+    }
+  });
+
+  const phone = mediaBlock(
+    '(width <= 40rem)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 40rem)')),
+  );
+  const small = mediaBlock('(width <= 24rem)', SCHEDULE_CSS);
+
+  it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
+    expect(cssRule('.ro-pill', phone)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit', phone)).toMatch(
+      /--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u,
+    );
+    expect(cssRule('.ro-fit:has(.ro-handle)', phone)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', phone)).toContain('--roStarts: 92px');
+    expect(cssRule('.ro-fit:has(.is-next-day.is-long)', phone)).toContain('--roStarts: 118px');
+  });
+
+  it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
+    expect(cssRule('.ro-table td.ro-starts', small)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit:has(.is-next-day)', small)).toContain('--roStarts: 72px');
+    expect(cssRule('.ro-mark', small)).toContain('flex-direction: column');
+    expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
+    expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
+    expect(cssRule('.ro-fit:has(.ro-starts.is-long)', small)).toContain('--roStarts: 75px');
+    expect(
+      cssRule('.ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table .ro-starts', small),
+    ).toContain('width: 75px');
   });
 });

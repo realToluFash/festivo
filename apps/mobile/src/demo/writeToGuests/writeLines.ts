@@ -82,6 +82,22 @@ export function guestCount(t: Say, count: number): string {
   return t('eventMessages.guests', { count });
 }
 
+/** How many an audience is, with the time it was last counted while it cannot be counted again. */
+export function countLine(
+  t: Say,
+  count: number,
+  asOf: string | null,
+): { shown: readonly string[]; said: string } {
+  const guests = guestCount(t, count);
+  if (asOf == null) return { shown: [guests], said: guests };
+  const values = { guestCount: guests, time: asOf };
+
+  return {
+    shown: story(t, 'countedAt', values).split(DOT),
+    said: story(t, 'countedAtSaid', values),
+  };
+}
+
 export function totalsLine(t: Say, totals: Totals): string {
   return `${guestCount(t, totals.guests)}, ${story(t, 'people', { count: totals.people })}`;
 }
@@ -120,6 +136,22 @@ export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
   return paused(t('eventMessages.toAudience', { audience: chipWord(t, to, saved) }));
 }
 
+/** Under the box's title while To is out of sight: short enough for a phone's bar. Its count is a part of its own, as it may take two lines. */
+export function barLine(t: Say, to: To, saved: readonly Saved[], count: number): readonly string[] {
+  const guests = guestCount(t, count);
+  if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
+  if (to.kind === 'filter')
+    return [hasNoConditionYet(to) ? story(t, 'toFilter') : story(t, 'toFiltered', { count })];
+  const words =
+    to.kind === 'preset' && to.preset === 'all'
+      ? story(t, 'toAll', { guestCount: guests })
+      : story(t, 'toNamed', { audience: chipWord(t, to, saved), guestCount: guests });
+
+  const at = words.lastIndexOf(DOT);
+
+  return [words.slice(0, at), words.slice(at + DOT.length)];
+}
+
 /** Over the check's heading. A title of spaces is no title. */
 export function contextLine(t: Say, written: Written, saved: readonly Saved[]): Line {
   const to = toLine(t, written.to, saved);
@@ -134,6 +166,15 @@ export function channelsInOrder(channels: readonly Channel[]): readonly Channel[
 
 function list(locale: string, words: readonly string[]): string {
   return listFormat(locale, { type: 'conjunction' }).format(words);
+}
+
+export function channelNames({ t, locale }: Speech, channels: readonly Channel[]): string {
+  return channels.length === 0
+    ? story(t, 'pageOnlyAlone')
+    : list(
+        locale,
+        channelsInOrder(channels).map((one) => channelWord(t, one)),
+      );
 }
 
 export function deliveryLine({ t, locale }: Speech, channels: readonly Channel[]): string {
@@ -279,7 +320,25 @@ export interface CreditWords {
   waits: string | null;
 }
 
-export function creditWords(t: Say, check: Check, channels: readonly Channel[]): CreditWords {
+/** What the credits stretch to where some notices wait: how many by each paid way. */
+function coversWords({ t, locale }: Speech, credits: number, sms: number, whatsApp: number) {
+  const covered = [
+    sms > 0 ? story(t, 'coveredSms', { count: sms }) : null,
+    whatsApp > 0 ? story(t, 'coveredWhatsApp', { count: whatsApp }) : null,
+  ].filter((part) => part != null);
+
+  return story(t, 'covers', {
+    count: credits,
+    coveredNotices: listFormat(locale, { style: 'long', type: 'conjunction' }).format(covered),
+  });
+}
+
+export function creditWords(
+  speech: Speech,
+  check: Check,
+  channels: readonly Channel[],
+): CreditWords {
+  const { t } = speech;
   if (channels.length === 0) return { credits: null, email: null, waits: null };
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return { credits: t('eventMessages.emailNoCredits'), email: null, waits: null };
@@ -290,18 +349,20 @@ export function creditWords(t: Say, check: Check, channels: readonly Channel[]):
   const uses =
     coverage.used === 0
       ? null
-      : t(
-          `eventMessages.${creditsUseKey(
-            {
-              toldByTexts: told('sms'),
-              textsHeld: smsWaits,
-              toldByWhatsApp: told('whatsapp'),
-              whatsAppHeld: whatsAppWaits,
-            },
-            channels,
-          )}`,
-          { count: coverage.used },
-        );
+      : waiting
+        ? coversWords(speech, coverage.used, told('sms'), told('whatsapp'))
+        : t(
+            `eventMessages.${creditsUseKey(
+              {
+                toldByTexts: told('sms'),
+                textsHeld: smsWaits,
+                toldByWhatsApp: told('whatsapp'),
+                whatsAppHeld: whatsAppWaits,
+              },
+              channels,
+            )}`,
+            { count: coverage.used },
+          );
   const waits = [
     whatsAppWaits > 0 ? t('eventMessages.whatsAppHeld', { count: whatsAppWaits }) : null,
     smsWaits > 0 ? t('eventMessages.smsHeld', { count: smsWaits }) : null,
@@ -320,6 +381,13 @@ export function creditWords(t: Say, check: Check, channels: readonly Channel[]):
 
 export function laterDate({ locale, event }: Speech, at: string): string {
   return formatEventDate(at, event.zone, locale, false);
+}
+
+/** The event a sheet or a question is about: its name and first day, the day never split. */
+export function eventLine(speech: Speech): string {
+  const { name, startsAt } = speech.event;
+
+  return `${name} · ${laterDate(speech, startsAt).replaceAll(' ', '\u00a0')}`;
 }
 
 export function laterTime({ locale, event }: Speech, at: string): string {
@@ -406,6 +474,31 @@ export function draftLine(t: Say, written: Written, people: number, saved: reado
 
 export function titleOr(t: Say, title: string): string {
   return isBlank(title) ? t('eventMessages.newMessage') : title;
+}
+
+export interface Asked {
+  title: string;
+  line: string;
+}
+
+/** By the title and the time that are saved: neither answer changes the time. */
+export function leaveQuestion(speech: Speech, { written, goesAt }: Message): Asked {
+  const { t } = speech;
+  const at = goesAt ?? '';
+
+  return {
+    title: isBlank(written.title)
+      ? story(t, 'saveChanges')
+      : story(t, 'saveChangesTo', { subject: written.title }),
+    line: story(t, 'goesEitherWay', { date: laterDate(speech, at), time: laterTime(speech, at) }),
+  };
+}
+
+export function cancelQuestion(t: Say, { written }: Message): Asked {
+  return {
+    title: t('eventMessages.cancelSubject', { subject: titleOr(t, written.title) }),
+    line: t('eventMessages.cancelLine'),
+  };
 }
 
 /** The email notice, in the guest's language whoever is reading. */

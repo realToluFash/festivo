@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Act, type Flow, HELD, reduce, startFlow } from './automaticFlow.ts';
+import { type Act, type Flow, HELD, noticeOf, reduce, startFlow } from './automaticFlow.ts';
 import { questionOf, shownOn, warningsOf } from './automaticPaid.ts';
 import { railOf, waitingOf } from './automaticRules.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
@@ -10,6 +10,7 @@ const at = (key: StateKey, ...acts: readonly Act[]): Flow => run(startFlow(START
 const PRESS: Act = { do: 'press', key: 'reminders' };
 const TURN_OFF: Act = { do: 'answer', off: true };
 const LANDS: Act = { do: 'settle', key: 'reminders' };
+const BEFORE_BACK: Act = { do: 'settle', key: 'before' };
 
 describe('the summary and the timeline', () => {
   it('goes there and back, with what was changed on the way', () => {
@@ -150,6 +151,62 @@ describe('a second switch, pressed while the first still saves', () => {
 
     expect([saved.live.asking, saved.live.waiting]).toEqual([null, null]);
     expect(shownOn(saved.live, 'before')).toBe(true);
+  });
+});
+
+describe('the brief notice', () => {
+  const fails = (
+    key: 'remindersSms' | 'remindersWhatsApp' | 'beforeTexts',
+    seen = false,
+  ): Act[] => [
+    { do: 'press', key },
+    { do: 'settle', key, seen },
+  ];
+  const away = (...acts: readonly Act[]) => at('not-saved-again', ...acts);
+
+  it('names a paid option that failed out of sight, until it is closed', () => {
+    const failed = away({ do: 'messages' }, ...fails('beforeTexts'));
+
+    expect(noticeOf(failed)).toBe('beforeTexts');
+    expect(noticeOf(run(failed, { do: 'open' }))).toBe('beforeTexts');
+    expect(noticeOf(run(failed, { do: 'told' }))).toBeNull();
+    expect(run(failed, { do: 'told' }).live.troubles).toMatchObject({ beforeTexts: 'notSaved' });
+  });
+
+  it('is not needed where its line is seen, nor in its own Channels', () => {
+    const open: Act = { do: 'channels', message: 'before' };
+
+    expect(noticeOf(away(...fails('beforeTexts', true)))).toBeNull();
+    expect(noticeOf(away(open, ...fails('beforeTexts'), { do: 'close' }))).toBeNull();
+    expect(noticeOf(away({ do: 'press', key: 'before' }, TURN_OFF, BEFORE_BACK))).toBeNull();
+  });
+
+  it('waits under what is open, and does not come back from under what is opened over it', () => {
+    const under = away({ do: 'rules' }, ...fails('beforeTexts'));
+    expect(noticeOf(under)).toBeNull();
+    const shown = run(under, { do: 'close' });
+    expect(noticeOf(shown)).toBe('beforeTexts');
+
+    for (const then of [{ do: 'rules' }, PRESS] as const)
+      expect(noticeOf(run(shown, then, { do: 'back' }))).toBeNull();
+  });
+
+  it('comes once for each that failed, in their order', () => {
+    const both = away(...fails('remindersSms'), ...fails('remindersWhatsApp'));
+    const second = run(both, { do: 'told' });
+
+    expect([noticeOf(both), noticeOf(second)]).toEqual(['remindersSms', 'remindersWhatsApp']);
+    expect(noticeOf(run(second, { do: 'told' }))).toBeNull();
+    const opened = run(both, { do: 'channels', message: 'reminders' }, { do: 'close' });
+    expect(noticeOf(opened)).toBeNull();
+  });
+
+  it('is not said of an option that has saved since', () => {
+    const tried = fails('beforeTexts');
+    const failed = at('paid-saves-slowly', { do: 'rules' }, ...tried);
+
+    expect(noticeOf(run(failed, { do: 'close' }))).toBe('beforeTexts');
+    expect(noticeOf(run(failed, ...tried, { do: 'close' }))).toBeNull();
   });
 });
 

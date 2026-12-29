@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { goesInColumn } from './oneColumn.ts';
+import { goesInColumn, staysOver } from './oneColumn.ts';
+
+describe('staysOver', () => {
+  it('holds a heading while 240 are left under it, and says the same wherever it stands', () => {
+    const whole = 790;
+    for (const [tall, stays] of [
+      [286, true],
+      [550, true],
+      [551, false],
+      [953, false],
+    ] as const)
+      expect([
+        staysOver(Math.max(0, whole - tall), tall, true),
+        staysOver(whole, tall, false),
+      ]).toEqual([stays, stays]);
+  });
+});
 
 describe('goesInColumn', () => {
   it('keeps the foot in place while 240 are left over it at its tallest', () => {

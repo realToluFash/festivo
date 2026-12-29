@@ -4,23 +4,28 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  barLine,
+  cancelQuestion,
+  channelNames,
   chipWord,
   checkRows,
   contextLine,
   creditWords,
   deliveryLine,
   draftLine,
+  eventLine,
   explanation,
   goesLines,
   guestCount,
   headLine,
+  leaveQuestion,
   noticeWords,
   plannedLines,
   titleOr,
   toLine,
   totalsLine,
 } from './writeLines.ts';
-import { type Written, FRESH, reduce, startFlow } from './writeFlow.ts';
+import { type Message, type Written, FRESH, reduce, startFlow } from './writeFlow.ts';
 import {
   type Channel,
   type To,
@@ -97,6 +102,141 @@ describe('the words', () => {
     ]);
     expect(at('es')[3]).toBe('Enviar a 1.000.000 de invitados');
     expect(at('pt')[3]).toBe(`Enviar a 1${NB}000${NB}000 de convidados`);
+  });
+});
+
+describe('a scheduled message in the box', () => {
+  const at = '2026-10-31T11:00:00Z';
+  const scheduled = (part: Partial<Written>): Message => ({
+    id: 'one',
+    state: 'scheduled',
+    written: written(part),
+    left: 0,
+    goesAt: at,
+    sentAt: null,
+    people: 64,
+    reached: 0,
+    told: [],
+    waits: [],
+    turn: 0,
+    cameFrom: { written: written(part), draft: null, scheduled: null },
+  });
+
+  it('asks before a change is lost, by the title and the time that are saved', () => {
+    expect(
+      LANGUAGES.map((language) => leaveQuestion(speechIn(language), scheduled({ title: TITLE }))),
+    ).toEqual([
+      {
+        title: 'Save your changes to “Shuttle times”?',
+        line: 'It goes Sat 31 Oct at 11:00 either way.',
+      },
+      {
+        title: '¿Guardar los cambios en «Shuttle times»?',
+        line: 'En ambos casos, se enviará el sáb, 31 oct a las 11:00.',
+      },
+      {
+        title: `Enregistrer les modifications du message «${NB}Shuttle times${NB}»${NB}?`,
+        line: 'Dans les deux cas, l’envoi reste prévu le sam. 31 oct. à 11:00.',
+      },
+      {
+        title: 'Guardar as alterações à mensagem «Shuttle times»?',
+        line: 'Em ambos os casos, o envio mantém-se agendado para sábado, 31/10 às 11:00.',
+      },
+    ]);
+  });
+
+  it('asks without a title where the message has none', () => {
+    expect(
+      each((language) => leaveQuestion(speechIn(language), scheduled({ title: '  ' })).title),
+    ).toEqual([
+      'Save your changes?',
+      '¿Guardar los cambios?',
+      `Enregistrer les modifications${NB}?`,
+      'Guardar as alterações?',
+    ]);
+    expect(cancelQuestion(en.t, scheduled({ title: '' }))).toEqual({
+      title: 'Cancel “New message”?',
+      line: 'It will not be sent, and this cannot be undone.',
+    });
+  });
+
+  it('names its channels in one order, and the page where it has none', () => {
+    const named = (channels: readonly Channel[]) =>
+      each((language) => channelNames(speechIn(language), channels));
+
+    expect(named(['email'])).toEqual(['Email', 'Correo electrónico', 'E-mail', 'E-mail']);
+    expect(named(['whatsapp', 'sms', 'email'])).toEqual([
+      'Email, SMS and WhatsApp',
+      'Correo electrónico, SMS y WhatsApp',
+      'E-mail, SMS et WhatsApp',
+      'E-mail, SMS e WhatsApp',
+    ]);
+    expect(named([])).toEqual([
+      'Page only',
+      'Solo en su página',
+      'Uniquement sur leur page',
+      'Só na página de cada um',
+    ]);
+  });
+});
+
+describe('the line under the title while To is out of sight', () => {
+  const under = (to: To, count: number) =>
+    each((language) => barLine(speechIn(language).t, to, SAVED, count).join(' · '));
+  const ticked: To = { kind: 'chosen', ids: CHOSEN };
+
+  it('says a named audience with its count, and All guests short', () => {
+    expect(under(EVERYONE, 105)).toEqual([
+      'To All guests · 105 guests',
+      'Para: Todos · 105 invitados',
+      `À${NB}: Tous · 105 invités`,
+      'Para: Todos · 105 convidados',
+    ]);
+    expect(under(COMING, 0)[0]).toBe('To Coming · 0 guests');
+    expect(under(COMING, 64)).toEqual([
+      'To Coming · 64 guests',
+      'Para: Viene · 64 invitados',
+      `À${NB}: Vient · 64 invités`,
+      'Para: Vem · 64 convidados',
+    ]);
+    expect(under({ kind: 'saved', id: 'evening' }, 9)[0]).toBe('To Evening guests · 9 guests');
+  });
+
+  it('keeps the count of a saved audience with a dot in its name', () => {
+    const lagos = { ...SAVED[0]!, id: 'lagos', name: 'Family · Lagos' };
+
+    expect(barLine(en.t, { kind: 'saved', id: 'lagos' }, [lagos], 9)).toEqual([
+      'To Family · Lagos',
+      '9 guests',
+    ]);
+  });
+
+  it('counts chosen guests and a filter’s, and says a filter alone until it has a condition', () => {
+    expect(under(ticked, 1)).toEqual([
+      'To 1 selected guest',
+      'Para: 1 seleccionado',
+      'À 1 invité sélectionné',
+      'Para: 1 selecionado',
+    ]);
+    expect(under(ticked, 3)).toEqual([
+      'To 3 selected guests',
+      'Para: 3 seleccionados',
+      'À 3 invités sélectionnés',
+      'Para: 3 selecionados',
+    ]);
+    expect(under(FILTER, 31)).toEqual([
+      'To 31 matching guests',
+      'Para 31 invitados del filtro',
+      'À 31 invités filtrés',
+      'Para 31 convidados do filtro',
+    ]);
+    expect(under(FILTER, 1_000_000)[2]).toBe('À 1\u202f000\u202f000 d’invités filtrés');
+    expect(under({ kind: 'filter', conditions: [] }, 0)).toEqual([
+      'To filtered guests',
+      'Para: Invitados con filtro',
+      `À${NB}: Invités filtrés`,
+      'Para: Convidados com filtro',
+    ]);
   });
 });
 
@@ -217,31 +357,49 @@ describe('the check', () => {
   });
 
   it('says what the credits cover, then what waits', () => {
-    expect(creditWords(en.t, check(['email'], 6), ['email'])).toEqual({
+    expect(creditWords(en, check(['email'], 6), ['email'])).toEqual({
       credits: 'Email uses no credits.',
       email: null,
       waits: null,
     });
-    expect(creditWords(en.t, check(['email', 'sms'], 6), ['email', 'sms'])).toEqual({
-      credits: 'Texts use 6 credits.',
+    expect(creditWords(en, check(['email', 'sms'], 6), ['email', 'sms'])).toEqual({
+      credits: '6 credits cover 6 SMS messages.',
       email: 'Email goes either way.',
       waits: '52 SMS messages will wait for credits.',
     });
     expect(
-      creditWords(en.t, check(['email', 'sms', 'whatsapp'], 6), ['email', 'sms', 'whatsapp']),
+      creditWords(en, check(['email', 'sms', 'whatsapp'], 6), ['email', 'sms', 'whatsapp']),
     ).toEqual({
-      credits: 'Texts and WhatsApp messages use 6 credits.',
+      credits: '6 credits cover 4 SMS messages and 2 WhatsApp messages.',
       email: 'Email goes either way.',
       waits: '21 WhatsApp messages will wait for credits. 31 SMS messages will wait for credits.',
     });
-    expect(creditWords(en.t, check(['sms'], 0), ['sms'])).toEqual({
+    expect(creditWords(en, check(['sms'], 0), ['sms'])).toEqual({
       credits: null,
       email: null,
       waits: '58 SMS messages will wait for credits. Nobody will get a notice yet.',
     });
-    expect(creditWords(en.t, check(['sms'], 60), ['sms']).credits).toBe(
+    expect(creditWords(en, check(['sms'], 60), ['sms']).credits).toBe(
       'Texts use 58 credits. Credits after sending: 2.',
     );
+  });
+
+  it('says what part of the credits goes each way in four languages', () => {
+    const ways: Channel[] = ['sms', 'whatsapp'];
+    const line = (language: Language, balance: number, channels = ways) =>
+      creditWords(speechIn(language), check(channels, balance), channels).credits;
+
+    expect((['es', 'fr', 'pt'] as const).map((language) => line(language, 6))).toEqual([
+      '6 créditos cubren 4 SMS y 2 mensajes de WhatsApp.',
+      '6 crédits couvrent 4 SMS et 2 messages WhatsApp.',
+      '6 créditos cobrem 4 SMS e 2 mensagens de WhatsApp.',
+    ]);
+    expect(LANGUAGES.map((language) => line(language, 1, ['whatsapp']))).toEqual([
+      '1 credit covers 1 WhatsApp message.',
+      '1 crédito cubre 1 mensaje de WhatsApp.',
+      '1 crédit couvre 1 message WhatsApp.',
+      '1 crédito cobre 1 mensagem de WhatsApp.',
+    ]);
   });
 
   it('explains the page alone when nobody gets a notice yet', () => {
@@ -322,6 +480,16 @@ describe('a message', () => {
     });
     expect(goesLines(en, at, ['email', 'sms']).then).toBe(
       'Who gets it and the credits are worked out again when it goes. Until then, the credits are an estimate.',
+    );
+  });
+
+  it('names the event and its first day, on its own clock, with the day in one piece', () => {
+    const day = (language: Language) => eventLine(speechIn(language)).split(' · ')[1];
+
+    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding · Thu${NB}5${NB}Nov`);
+    expect(LANGUAGES.map(day).every((one) => one != null && !one.includes(' '))).toBe(true);
+    expect(eventLine({ ...en, event: { ...en.event, zone: 'Pacific/Auckland' } })).toContain(
+      `Fri${NB}6${NB}Nov`,
     );
   });
 

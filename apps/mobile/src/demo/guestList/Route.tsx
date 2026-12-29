@@ -1,10 +1,17 @@
 import { useState } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
+import { AddingTo } from '../addingGuests/AddingGuestsScreen.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
-import { Guests, GuestsShell } from '../guestPage/GuestPageScreen.tsx';
+import { GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
-import { type Seen, openEvent, startVisit } from '../overviewStages/overviewStagesVisit.ts';
+import {
+  type Seen,
+  arrive,
+  openEvent,
+  startVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import {
   type Choice,
   type Guest,
@@ -32,15 +39,39 @@ export function GuestListRoute({
 
   return (
     <GuestsShell language={language} views={state === 'view' || seen?.told.reader === VIEWER}>
-      {seen == null ? <LongList state={state} /> : <EventsGuests seen={seen} filter={filter} />}
+      {seen == null ? (
+        <LongList state={state} language={language} />
+      ) : (
+        <EventsGuests seen={seen} filter={filter} language={language} />
+      )}
     </GuestsShell>
   );
 }
 
-function EventsGuests({ seen, filter }: { seen: Seen; filter: Choice | null }) {
+interface Opens {
+  seen: Seen;
+  list: Start;
+  filter: Choice | null;
+  afresh: () => Start;
+  language: Language;
+}
+
+/** The list, and how it opens again after an addition: as the event now stands, Make live included, at the text size its link asked for. */
+function AddedTo({ seen, list, ...rest }: Opens) {
+  const again = () => ({
+    ...startFor((visitNow().events[seen.told.event.id] ?? seen).told),
+    largerText: list.largerText,
+  });
+
+  return <AddingTo seen={seen} list={list} {...rest} again={again} />;
+}
+
+function EventsGuests({ seen, ...rest }: Omit<Opens, 'list' | 'afresh'>) {
   const [list] = useState(() => startFor(seen.told));
 
-  return <Guests seen={seen} list={list} filter={filter} />;
+  const afresh = () => startFor(arrive(seen.state, null).seen.told);
+
+  return <AddedTo seen={seen} list={list} afresh={afresh} {...rest} />;
 }
 
 const NOBODY: readonly Guest[] = [];
@@ -52,16 +83,26 @@ function guestsOf(start: Start): readonly Guest[] {
   return start.allInvited ? SORTED_ALL_INVITED : SORTED;
 }
 
-function LongList({ state }: { state: StateKey }) {
+function begin(list: Start): Seen {
+  return startVisit(
+    longListAt(list.stage, list.member, list.offlineAsOf, list.returns),
+    guestsOf(list),
+  );
+}
+
+function LongList({ state, language }: { state: StateKey; language: Language }) {
   const { layout } = useShell();
   const [opened] = useState(() => {
     const list = startOf(state, layout);
 
-    return {
-      list,
-      seen: startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list)),
+    const afresh = () => {
+      begin(list);
+
+      return list;
     };
+
+    return { list, seen: begin(list), afresh };
   });
 
-  return <Guests {...opened} filter={null} />;
+  return <AddedTo {...opened} filter={null} language={language} />;
 }

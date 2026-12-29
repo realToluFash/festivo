@@ -113,7 +113,12 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   VIEWER_LOOKING: {},
   shownSample: () => ({}),
 }));
-vi.mock('./WriteFrame.tsx', () => ({ WriteFrame: Drawn, useFoot: () => 90, useGutter: () => 20 }));
+vi.mock('./WriteFrame.tsx', () => ({
+  FOOT_FADE: 90,
+  WriteFrame: Drawn,
+  useFoot: () => 90,
+  useGutter: () => 20,
+}));
 vi.mock('./WriteCheck.tsx', () => ({
   CheckSheet: ({ act: go }: { act: (one: Act) => void }) => (
     <button
@@ -143,6 +148,7 @@ vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));

@@ -5,6 +5,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import { EVENT, type EventFacts } from './writeSample.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
@@ -42,6 +43,9 @@ const STORY = {
     people_other: '{{count, number}} people',
     counting: 'To {{audience}} · {{guestCount}} · Not sent yet',
     countingSaid: 'To {{audience}}. {{guestCount}}. Not sent yet.',
+    countedAt: '{{guestCount}} · as of {{time}}',
+    countedAtSaid: '{{guestCount}}. Count as of {{time}}.',
+    recounts: 'The count updates when you reconnect.',
     checksAgain: 'Soirely checks who matches again when the message goes.',
     toSelected_one: 'To {{count, number}} selected guest',
     toSelected_other: 'To {{count, number}} selected guests',
@@ -50,7 +54,24 @@ const STORY = {
     byWhatsApp: '{{count, number}} of {{total, number}} planned by WhatsApp',
     byBoth: '{{smsCount, number}} planned by SMS · {{whatsAppCount, number}} planned by WhatsApp',
     nobodyYet: 'Nobody will get a notice yet.',
+    covers_one: '{{count, number}} credit covers {{coveredNotices}}.',
+    covers_other: '{{count, number}} credits cover {{coveredNotices}}.',
+    coveredSms_one: '{{count, number}} SMS message',
+    coveredSms_other: '{{count, number}} SMS messages',
+    coveredWhatsApp_one: '{{count, number}} WhatsApp message',
+    coveredWhatsApp_other: '{{count, number}} WhatsApp messages',
     goes: 'Goes {{when}}.',
+    firstMessage: 'Something to tell your guests?',
+    saveChangesTo: 'Save your changes to “{{subject}}”?',
+    saveChanges: 'Save your changes?',
+    goesEitherWay: 'It goes {{date}} at {{time}} either way.',
+    toAll: 'To All guests · {{guestCount}}',
+    toNamed: 'To {{audience}} · {{guestCount}}',
+    toTicked_one: 'To {{count, number}} selected guest',
+    toTicked_other: 'To {{count, number}} selected guests',
+    toFiltered_one: 'To {{count, number}} matching guest',
+    toFiltered_other: 'To {{count, number}} matching guests',
+    toFilter: 'To filtered guests',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -84,6 +105,9 @@ const STORY = {
     people_many: '{{count, number}} de personas',
     counting: 'Para: {{audience}} · {{guestCount}} · Aún sin enviar',
     countingSaid: 'Para: {{audience}}. {{guestCount}}. Aún sin enviar.',
+    countedAt: '{{guestCount}} · actualizado: {{time}}',
+    countedAtSaid: '{{guestCount}}. Recuento actualizado a las {{time}}.',
+    recounts: 'El recuento se actualiza al recuperar la conexión.',
     checksAgain: 'En el momento del envío, Soirely vuelve a comprobar quién cumple los criterios.',
     toSelected_one: 'Para {{count, number}} invitado seleccionado',
     toSelected_other: 'Para {{count, number}} invitados seleccionados',
@@ -94,7 +118,29 @@ const STORY = {
     byBoth:
       '{{smsCount, number}} con aviso previsto por SMS · {{whatsAppCount, number}} con aviso previsto por WhatsApp',
     nobodyYet: 'Nadie recibirá un aviso por ahora.',
+    covers_one: '{{count, number}} crédito cubre {{coveredNotices}}.',
+    covers_other: '{{count, number}} créditos cubren {{coveredNotices}}.',
+    covers_many: '{{count, number}} de créditos cubren {{coveredNotices}}.',
+    coveredSms_one: '{{count, number}} SMS',
+    coveredSms_other: '{{count, number}} SMS',
+    coveredSms_many: '{{count, number}} de SMS',
+    coveredWhatsApp_one: '{{count, number}} mensaje de WhatsApp',
+    coveredWhatsApp_other: '{{count, number}} mensajes de WhatsApp',
+    coveredWhatsApp_many: '{{count, number}} de mensajes de WhatsApp',
     goes: 'Se enviará el {{when}}.',
+    firstMessage: '¿Algo que contar a sus invitados?',
+    saveChangesTo: '¿Guardar los cambios en «{{subject}}»?',
+    saveChanges: '¿Guardar los cambios?',
+    goesEitherWay: 'En ambos casos, se enviará el {{date}} a las {{time}}.',
+    toAll: 'Para: Todos · {{guestCount}}',
+    toNamed: 'Para: {{audience}} · {{guestCount}}',
+    toTicked_one: 'Para: {{count, number}} seleccionado',
+    toTicked_other: 'Para: {{count, number}} seleccionados',
+    toTicked_many: 'Para: {{count, number}} seleccionados',
+    toFiltered_one: 'Para {{count, number}} invitado del filtro',
+    toFiltered_other: 'Para {{count, number}} invitados del filtro',
+    toFiltered_many: 'Para {{count, number}} de invitados del filtro',
+    toFilter: 'Para: Invitados con filtro',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -128,6 +174,9 @@ const STORY = {
     people_many: '{{count, number}} de personnes',
     counting: 'À\u00a0: {{audience}} · {{guestCount}} · Pas encore envoyé',
     countingSaid: 'À\u00a0: {{audience}}. {{guestCount}}. Pas encore envoyé.',
+    countedAt: '{{guestCount}} · mis à jour à {{time}}',
+    countedAtSaid: '{{guestCount}}. Décompte mis à jour à {{time}}.',
+    recounts: 'Le décompte s’actualise au retour de la connexion.',
     checksAgain:
       'Au moment de l’envoi, Soirely vérifie à nouveau quels invités correspondent aux critères.',
     toSelected_one: 'À {{count, number}} invité sélectionné',
@@ -139,7 +188,29 @@ const STORY = {
     byBoth:
       '{{smsCount, number}} avec notification prévue par SMS · {{whatsAppCount, number}} avec notification prévue par WhatsApp',
     nobodyYet: 'Personne ne recevra de notification pour le moment.',
+    covers_one: '{{count, number}} crédit couvre {{coveredNotices}}.',
+    covers_other: '{{count, number}} crédits couvrent {{coveredNotices}}.',
+    covers_many: '{{count, number}} de crédits couvrent {{coveredNotices}}.',
+    coveredSms_one: '{{count, number}} SMS',
+    coveredSms_other: '{{count, number}} SMS',
+    coveredSms_many: '{{count, number}} de SMS',
+    coveredWhatsApp_one: '{{count, number}} message WhatsApp',
+    coveredWhatsApp_other: '{{count, number}} messages WhatsApp',
+    coveredWhatsApp_many: '{{count, number}} de messages WhatsApp',
     goes: 'Envoi prévu le {{when}}.',
+    firstMessage: 'Un message pour vos invités\u00a0?',
+    saveChangesTo: 'Enregistrer les modifications du message «\u00a0{{subject}}\u00a0»\u00a0?',
+    saveChanges: 'Enregistrer les modifications\u00a0?',
+    goesEitherWay: 'Dans les deux cas, l’envoi reste prévu le {{date}} à {{time}}.',
+    toAll: 'À\u00a0: Tous · {{guestCount}}',
+    toNamed: 'À\u00a0: {{audience}} · {{guestCount}}',
+    toTicked_one: 'À {{count, number}} invité sélectionné',
+    toTicked_other: 'À {{count, number}} invités sélectionnés',
+    toTicked_many: 'À {{count, number}} d’invités sélectionnés',
+    toFiltered_one: 'À {{count, number}} invité filtré',
+    toFiltered_other: 'À {{count, number}} invités filtrés',
+    toFiltered_many: 'À {{count, number}} d’invités filtrés',
+    toFilter: 'À\u00a0: Invités filtrés',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -172,6 +243,9 @@ const STORY = {
     people_many: '{{count, number}} de pessoas',
     counting: 'Para: {{audience}} · {{guestCount}} · Ainda por enviar',
     countingSaid: 'Para: {{audience}}. {{guestCount}}. Ainda por enviar.',
+    countedAt: '{{guestCount}} · atualizado: {{time}}',
+    countedAtSaid: '{{guestCount}}. Contagem atualizada às {{time}}.',
+    recounts: 'A contagem é atualizada quando a ligação é restabelecida.',
     checksAgain: 'No momento do envio, a Soirely volta a verificar quem cumpre os critérios.',
     toSelected_one: 'Para {{count, number}} convidado selecionado',
     toSelected_other: 'Para {{count, number}} convidados selecionados',
@@ -182,7 +256,29 @@ const STORY = {
     byBoth:
       '{{smsCount, number}} com aviso previsto por SMS · {{whatsAppCount, number}} com aviso previsto por WhatsApp',
     nobodyYet: 'Por agora, ninguém receberá um aviso.',
+    covers_one: '{{count, number}} crédito cobre {{coveredNotices}}.',
+    covers_other: '{{count, number}} créditos cobrem {{coveredNotices}}.',
+    covers_many: '{{count, number}} de créditos cobrem {{coveredNotices}}.',
+    coveredSms_one: '{{count, number}} SMS',
+    coveredSms_other: '{{count, number}} SMS',
+    coveredSms_many: '{{count, number}} de SMS',
+    coveredWhatsApp_one: '{{count, number}} mensagem de WhatsApp',
+    coveredWhatsApp_other: '{{count, number}} mensagens de WhatsApp',
+    coveredWhatsApp_many: '{{count, number}} de mensagens de WhatsApp',
     goes: 'Envio previsto para {{when}}.',
+    firstMessage: 'Algo a partilhar com os convidados?',
+    saveChangesTo: 'Guardar as alterações à mensagem «{{subject}}»?',
+    saveChanges: 'Guardar as alterações?',
+    goesEitherWay: 'Em ambos os casos, o envio mantém-se agendado para {{date}} às {{time}}.',
+    toAll: 'Para: Todos · {{guestCount}}',
+    toNamed: 'Para: {{audience}} · {{guestCount}}',
+    toTicked_one: 'Para: {{count, number}} selecionado',
+    toTicked_other: 'Para: {{count, number}} selecionados',
+    toTicked_many: 'Para: {{count, number}} selecionados',
+    toFiltered_one: 'Para {{count, number}} convidado do filtro',
+    toFiltered_other: 'Para {{count, number}} convidados do filtro',
+    toFiltered_many: 'Para {{count, number}} de convidados do filtro',
+    toFilter: 'Para: Convidados com filtro',
   },
 } as const;
 
@@ -218,12 +314,6 @@ export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, stri
 export const NOTICE_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = NOTICE;
 
 const APP = { en, es, fr, pt };
-const LOCALES: Readonly<Record<Language, string>> = {
-  en: 'en-GB',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  pt: 'pt-PT',
-};
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
@@ -280,7 +370,7 @@ function begun(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: LOCALES[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
     event: EVENT,

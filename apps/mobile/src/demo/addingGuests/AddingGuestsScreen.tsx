@@ -1,5 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
@@ -7,7 +8,15 @@ import { EventsShell } from '../events/Route.tsx';
 import { type GuestDraft, type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
 import { type FormStart, startOf as blank } from '../addGuest/guestFormStates.ts';
 import { addedLine } from '../addGuest/guestFormWords.ts';
-import { type Guest, type ListPlace, startOf } from '../guestList/guestListRules.ts';
+import {
+  type Choice,
+  type Guest,
+  type Layout,
+  type ListPlace,
+  type Start,
+  startFor,
+  startOf,
+} from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
@@ -17,6 +26,7 @@ import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   type Visit,
+  begunAs,
   guestsIn,
   keepPlace,
   keepVisit,
@@ -33,6 +43,7 @@ import { Review } from './AddingGuestsReview.tsx';
 import {
   type Batch,
   type From,
+  type Reply,
   batchOf,
   judged,
   leaving,
@@ -73,17 +84,58 @@ interface AddingProps {
 }
 
 /** The guest list with every way to add to it, whichever of them a link opens on. */
-export function Adding({ language, ...rest }: AddingProps) {
+export function Adding({ start, form, before, language }: AddingProps) {
   const page = (
     <SpeechProvider language={language}>
-      <AddingPage {...rest} />
+      <AddingPage
+        start={start}
+        form={form}
+        opens={(t, layout) => {
+          const list = { ...startOf(start.list, layout), ...start.listStart };
+
+          return {
+            ...openedAt(t, start, form, before),
+            list,
+            filter: null,
+            again: (now) => startOf('top', now),
+            afresh: () => {
+              openedAt(t, start, form, before);
+
+              return list;
+            },
+          };
+        }}
+      />
     </SpeechProvider>
   );
 
-  return rest.start.list === 'view' ? (
+  return start.list === 'view' ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
+  );
+}
+
+export interface ListOpened {
+  seen: Seen;
+  list: Start;
+  filter: Choice | null;
+  /** How the list opens once somebody is added, the way the device is then held. */
+  again: (layout: Layout) => Start;
+  /** Begins the visit again at this event, where another demo's has taken its place, and says how the list then opens. */
+  afresh: () => Start;
+}
+
+/** Any other demo's list, with the same ways to add to it. */
+export function AddingTo({ language, ...list }: ListOpened & { language: Language }) {
+  return (
+    <SpeechProvider language={language}>
+      <AddingPage
+        start={STARTS.top}
+        form={blank('blank')}
+        opens={() => ({ ...list, toast: null })}
+      />
+    </SpeechProvider>
   );
 }
 
@@ -124,19 +176,22 @@ function toldOf(t: Say, { fullName, companions }: GuestDraft): string {
   return addedLine(t, fullName.trim(), companions.items.length);
 }
 
-function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'language'>) {
+function AddingPage({
+  start: startsAs,
+  form,
+  opens,
+}: Omit<AddingProps, 'language' | 'before'> & {
+  opens: (t: Say, layout: Layout) => ListOpened & { toast: string | null };
+}) {
   const { layout } = useShell();
   const { language, t } = useSpeech();
   const { WORDS } = listWords(language);
   const [start] = useState(startsAs);
-  const [first] = useState(() => openedAt(t, start, form, before));
+  const [first] = useState(() => opens(t, layout));
   const { id } = first.seen.told.event;
   const visit = useVisit();
   const guests = guestsIn(visit, id) ?? NOBODY;
-  const [list, setList] = useState(() => ({
-    id: 0,
-    start: { ...startOf(start.list, layout), ...start.listStart },
-  }));
+  const [list, setList] = useState({ id: 0, start: first.list, filter: first.filter });
   const [at, setAt] = useState(start.at);
   const [writing, setWriting] = useState(start.at === 'form' ? form : null);
   const [from, setFrom] = useState<From>('list');
@@ -153,9 +208,23 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
       keepPlace(id, FROM_THE_TOP);
       setToast(words);
       setAt('list');
-      setList((was) => ({ id: was.id + 1, start: startOf('top', layout) }));
+      setList((was) => ({ id: was.id + 1, start: first.again(layout), filter: null }));
     },
-    [id, layout],
+    [id, first, layout],
+  );
+  const drawnAs = useRef(begunAs(first.seen));
+  useFocusEffect(
+    useCallback(() => {
+      const left = visitNow().events[id];
+      if (left == null || begunAs(left) !== drawnAs.current) {
+        const { largerText } = first.list;
+        const opensOn = left == null ? first.afresh() : { ...startFor(left.told), largerText };
+        drawnAs.current = begunAs(left ?? first.seen);
+        setList((was) => ({ id: was.id + 1, start: opensOn, filter: first.filter }));
+      }
+      // A link begins a visit as it is drawn and tells nobody, so the pages are told here.
+      keepVisit({ ...visitNow() });
+    }, [id, first]),
   );
   const onBatch = useCallback(
     (batch: Batch) => {
@@ -172,7 +241,11 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
     },
     [onAdded, t],
   );
-  const reviewing = useReview(start.review, listed, onBatch);
+  const unasked = useCallback(
+    (): Reply => (visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent'),
+    [id],
+  );
+  const reviewing = useReview(start.review, listed, unasked, onBatch);
   const { review, saving, all, summary } = reviewing;
 
   const go = (next: typeof at) => {
@@ -238,7 +311,7 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
             key={list.id}
             seen={first.seen}
             list={list.start}
-            filter={null}
+            filter={list.filter}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
@@ -252,6 +325,7 @@ function AddingPage({ start: startsAs, form, before }: Omit<AddingProps, 'langua
           start={writing}
           event={id}
           guests={guests}
+          unasked={unasked}
           refused={start.refused}
           covered={covered}
           away={at !== 'form'}

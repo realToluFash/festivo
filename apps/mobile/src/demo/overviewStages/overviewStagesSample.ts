@@ -83,6 +83,8 @@ export interface Told {
   largerText: boolean;
   /** The Service demo's state that shows this event's service at this minute; null where it has none. */
   serviceDemo: RoomStateName | null;
+  /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
+  seatingDemo: boolean;
 }
 
 export interface StageSample extends Told {
@@ -209,6 +211,7 @@ const SETUP: Told = {
   offlineAsOf: null,
   largerText: false,
   serviceDemo: null,
+  seatingDemo: false,
 };
 
 const PLANNING: Told = {
@@ -231,6 +234,7 @@ const PLANNING: Told = {
   waiting: 1,
   tasks: TASKS,
   picksClose: '2026-10-30',
+  seatingDemo: true,
 };
 
 const DAY_ONE = '2026-11-05';
@@ -330,6 +334,7 @@ const DAY: Told = {
     behind: 0,
   },
   service: WORDS.serviceNotStarted,
+  seatingDemo: false,
 };
 
 const COVERED: Told = { ...DAY, staff: IFEOMA_ON_BAR.staff };

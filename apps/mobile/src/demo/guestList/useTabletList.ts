@@ -1,5 +1,10 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, type FlatListInstance, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  type FlatListInstance,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
@@ -22,6 +27,7 @@ export function useTabletList(
 ) {
   const { view, caps, pressed } = props;
   const list = useRef<FlatListInstance>(null);
+  const field = useRef<TextInputInstance>(null);
   const [y] = useState(() => new Animated.Value(0));
   const scale = useTextScale();
   const frame = useRef<ViewInstance>(null);
@@ -92,6 +98,7 @@ export function useTabletList(
       turnTouched();
     },
     (guest) => view.rows.findIndex((row) => row.guest.id === guest),
+    field,
   );
   const onTouched = () => {
     starts.onTouched();
@@ -117,6 +124,7 @@ export function useTabletList(
 
   return {
     list,
+    field,
     y,
     scale,
     frame,

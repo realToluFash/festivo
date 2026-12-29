@@ -226,6 +226,7 @@ export function useCodeCheck(
     status,
     resending,
     wording,
+    routeKnown: route != null,
     primary,
     texted,
     textingFailed,

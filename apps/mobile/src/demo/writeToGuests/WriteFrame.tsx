@@ -1,10 +1,15 @@
-import { type Href, router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type Href, router, usePreventRemove } from 'expo-router';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
+import {
+  type Shell,
+  ShellContext,
+  useShell,
+  useShellLayout,
+} from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
@@ -13,6 +18,8 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { OfflineBand } from '../guestList/GuestListFrame.tsx';
+import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -21,7 +28,7 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 
-const FOOT_FADE = 112;
+export const FOOT_FADE = 112;
 const PAGE_ACTIONS = 'Page actions';
 
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
@@ -40,6 +47,8 @@ export function useFoot(): number {
 }
 
 const NO_WAYS = {};
+const NOWHERE = () => undefined;
+const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
   router.dismissTo(EVENTS_HREF as Href);
@@ -55,8 +64,13 @@ interface FrameProps {
   leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
   ways?: Readonly<Record<string, () => void>> | undefined;
+  offlineAsOf?: string | null;
+  onRetry?: (() => void) | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
+  /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
+  holds?: boolean;
+  ask?: (way: () => void) => void;
   children: ReactNode;
 }
 
@@ -77,11 +91,15 @@ function Framed({
   backToList,
   leave,
   ways = NO_WAYS,
+  offlineAsOf = null,
+  onRetry = NOWHERE,
   onArea,
   onElse,
+  holds = false,
+  ask = atOnce,
   children,
 }: FrameProps) {
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
@@ -89,16 +107,26 @@ function Framed({
   const word = useFrameWord();
   const phone = layout === 'phone';
   const side = useGutter();
+  const shell = useShell();
+  const held = useMemo<Shell>(
+    () => ({
+      ...shell,
+      onTab: (tab) => ask(() => shell.onTab(tab)),
+      openSection: (section, state) => ask(() => shell.openSection(section, state)),
+      toSettings: () => ask(shell.toSettings),
+    }),
+    [shell, ask],
+  );
+  usePreventRemove(holds, ({ repeat }) => ask(repeat));
   const toArea = (next: AreaKey) => {
     const way = ways[AREA_WORDS[next]];
-    if (next === 'messages' || next === 'guests') onArea(next);
-    else if (way != null) way();
-    else onElse(word(next));
+    if (next === 'messages' || next === 'guests') ask(() => onArea(next));
+    else ask(way ?? (() => onElse(word(next))));
   };
   const out =
     leave == null
-      ? { name: word('events'), said: word('backToEvents'), go: toEvents }
-      : { name: t('frame.back'), said: t('frame.back'), go: leave };
+      ? { name: word('events'), said: word('backToEvents'), go: () => ask(toEvents) }
+      : { name: t('frame.back'), said: t('frame.back'), go: () => ask(leave) };
   const behind =
     backToList == null
       ? out
@@ -178,6 +206,15 @@ function Framed({
       <View style={layout !== 'portrait' && styles.gone}>
         <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
       </View>
+      {offlineAsOf != null && (
+        <ListSpeech language={language}>
+          <OfflineBand
+            asOf={offlineAsOf}
+            side={layout === 'portrait' ? tokens.space3xl : side}
+            onRetry={onRetry}
+          />
+        </ListSpeech>
+      )}
       <View style={styles.grow}>{children}</View>
       {phone && (
         <>
@@ -211,22 +248,24 @@ function Framed({
         )
       }
       sidebar={
-        <EventSidebar
-          event={shown}
-          now={now}
-          area={area}
-          onArea={toArea}
-          badge={null}
-          without={undefined}
-          loading={false}
-          behind={{
-            name: word('events'),
-            short: word('events'),
-            heard: word('backToEvents'),
-            screen: 'events',
-            onPress: toEvents,
-          }}
-        />
+        <ShellContext.Provider value={held}>
+          <EventSidebar
+            event={shown}
+            now={now}
+            area={area}
+            onArea={toArea}
+            badge={null}
+            without={undefined}
+            loading={false}
+            behind={{
+              name: word('events'),
+              short: word('events'),
+              heard: word('backToEvents'),
+              screen: 'events',
+              onPress: () => ask(toEvents),
+            }}
+          />
+        </ShellContext.Provider>
       }
     >
       {page}

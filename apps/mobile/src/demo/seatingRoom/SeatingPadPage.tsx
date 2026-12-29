@@ -179,7 +179,7 @@ interface CanvasProps {
 
 /** All that is left under the page's top bar, measured before anything is placed on it. */
 function Canvas(props: CanvasProps) {
-  const { pad, act, onElse } = props;
+  const { pad, act } = props;
   const { floor } = pad;
   const { reading, plan, sheet } = floor;
   const upright = useShellLayout() === 'portrait';
@@ -218,12 +218,7 @@ function Canvas(props: CanvasProps) {
           ) : sheet?.kind === 'start' ? (
             <RoomToCome right={docked} />
           ) : (
-            <NoPlanHere
-              starts={floor.may.manageSeating}
-              upright={upright}
-              act={act}
-              onElse={onElse}
-            />
+            <NoPlanHere starts={floor.may.manageSeating} upright={upright} act={act} />
           ))}
       </View>
     </GestureHandlerRootView>
@@ -239,7 +234,6 @@ interface PlanProps extends CanvasProps {
 
 function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }: PlanProps) {
   const speech = useSpeech();
-  const { t } = speech;
   const scale = useTextScale();
   const { floor, view: seen, open, chosen, placing, sight, settings } = pad;
   const { may, online, tray, said } = floor;
@@ -380,9 +374,8 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
         pad={pad}
         room={size.w - 2 * EDGE - (raised ? panel + BETWEEN : upright ? 0 : countWide + BETWEEN)}
         upright={upright}
-        prints={!raised}
+        raised={raised}
         act={act}
-        onPrint={() => onElse(t('seatingPrint.print'))}
         addRef={add}
         filterRef={filter}
       />
