@@ -29,7 +29,11 @@ import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
 import { formSays } from './guestFormWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
-const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
+const page = vi.hoisted(() => ({
+  column: false,
+  keysUp: false,
+  landed: [] as (string | boolean)[][],
+}));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
@@ -47,7 +51,7 @@ vi.mock('../../components/backToField.ts', async () => ({
   backToField: (await drawn()).FIELD.focusChecked,
 }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => page.keysUp }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
@@ -91,7 +95,7 @@ vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
 }));
 vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
   ...(await actual<typeof import('../addingGuests/AddingGuestsLayer.tsx')>()),
-  LayerBody: ({ handle, children, testID }: ComponentProps<typeof LayerBody>) => {
+  LayerBody: ({ handle, fades, children, testID }: ComponentProps<typeof LayerBody>) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
       land: (tops, _whole, toFoot = false) => {
@@ -101,7 +105,11 @@ vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
       toEnd: () => page.landed.push(['end']),
     }));
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div data-testid={testID} data-fades={fades === true}>
+        {children}
+      </div>
+    );
   },
 }));
 
@@ -123,7 +131,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   shell.systemBack.length = 0;
   Object.assign(shell, { layout: 'phone', stacked: false, room: 0 });
-  Object.assign(page, { column: false, landed: [] });
+  Object.assign(page, { column: false, keysUp: false, landed: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -674,6 +682,25 @@ describe('at the accessibility sizes', () => {
     press(`${SHEET}.done`);
 
     expect(find(SHEET)).toBeNull();
+  });
+
+  it('fades the form at its foot in one column, and not over the keys or in a companion’s sheet', () => {
+    const fades = (testID: string) => get(`${testID}.body`).dataset.fades;
+    page.column = true;
+    draw('blank');
+    expect(fades(FORM)).toBe('true');
+
+    page.keysUp = true;
+    draw('blank', 'fr');
+    expect(fades(FORM)).toBe('false');
+
+    page.keysUp = false;
+    draw('companion');
+    expect([fades(FORM), fades(SHEET)]).toEqual(['true', 'false']);
+
+    page.column = false;
+    draw('blank');
+    expect(fades(FORM)).toBe('false');
   });
 
   it('keeps the words of a save on its way in view at the column’s end', () => {
