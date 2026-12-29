@@ -46,6 +46,7 @@ interface DrawnProps {
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string | undefined;
+  onStartShouldSetResponderCapture?: () => boolean;
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
@@ -120,7 +121,13 @@ export function Drawn({
       data-position={flat(style).position}
       aria-label={props.accessibilityLabel}
       aria-description={props.accessibilityHint}
+      onClickCapture={(event) => {
+        if (props.onStartShouldSetResponderCapture?.() === true) event.stopPropagation();
+      }}
       onClick={disabled ? undefined : onPress}
+      onKeyDown={({ key }) => {
+        if (key === 'Enter' && !disabled) onPress?.();
+      }}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     >

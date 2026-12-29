@@ -119,9 +119,11 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
     onRemove: (key: string) => void;
     onAdd: () => void;
     onCancel: () => void;
+    onLeave: () => void;
   }) => (
     <div
       data-testid="review"
+      data-at={props.saving.at}
       data-event={props.event?.name}
       data-from={props.part?.from}
       data-listed={props.room?.listed}
@@ -129,6 +131,7 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
       data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
     >
       <button data-testid="review.cancel" onClick={props.onCancel} />
+      <button data-testid="review.return" onClick={props.onLeave} />
       <button data-testid="review.add" onClick={props.onAdd} />
       <button
         data-testid="review.removeAll"
@@ -187,6 +190,8 @@ function get<T extends HTMLElement>(testID: string): T {
 }
 
 const press = (testID: string) => act(() => get(testID).click());
+/** Past the time in which a second press would be the rest of the first. */
+const letGo = () => act(() => vi.advanceTimersByTime(600));
 const systemBack = () => act(() => shell.systemBack.at(-1)?.());
 const type = (testID: string, words: string) =>
   act(() => {
@@ -529,7 +534,9 @@ describe('a save left without an answer (AG-03)', () => {
   it('stands on the list, sends nothing when it is asked about, and adds the guests once', () => {
     draw('unconfirmed');
     press('review.cancel');
+    letGo();
     press(DISCARD);
+    letGo();
     expect(get(UNSURE).textContent).toBe(
       'Soirely could not confirm a save.5 guests from contacts, sent at\u00a009:41.Check now',
     );
@@ -550,9 +557,11 @@ describe('a save left without an answer (AG-03)', () => {
   it('is read out as its review is left, and not again when the list opens again', () => {
     draw('unconfirmed');
     press('review.cancel');
+    letGo();
     press(DISCARD);
     const unsaid = () => heard.filter((words) => words?.startsWith('Soirely could not confirm'));
     expect(unsaid()).toHaveLength(1);
+    letGo();
     press(WORDS.add);
     type(NAME, 'Ruth Example');
     press(`${FORM}.add`);
@@ -616,12 +625,43 @@ describe('a save left without an answer (AG-03)', () => {
 });
 
 describe('leaving a save nobody confirmed with contacts still to review (AG-09)', () => {
+  const REST = 'demo.addingGuests.rest';
+  const UNSURE = 'demo.addingGuests.unsure';
+  const TOAST = 'demo.addingGuests.toast';
   const LEAVE = 'demo.addingGuests.leave';
   const KEEP = `${LEAVE}.keep`;
   const WARNED =
     'Leave this review?Soirely still cannot confirm the save. Leaving this review sends no further save request.';
   const WAITING = 'If you leave, 62 contacts still to review will be removed from your selection.';
   const ENDS = 'Keep reviewingReturn to Guests';
+  const LATE_MS = 12_000;
+  const WAYS_IN = [
+    ['Cancel, with a retry', 'many-unconfirmed', 'review.cancel'],
+    ['Return to Guests, with none', 'many-no-retry', 'review.return'],
+  ] as const;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const twice = (testID: string) => {
+    const button = get(testID);
+    act(() => {
+      button.click();
+      button.click();
+    });
+  };
+  /** A hardware keyboard's press does not pass through the touches of what is around the button. */
+  const twiceByKeys = (testID: string) => {
+    const button = get(testID);
+    const enter = () =>
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => {
+      enter();
+      enter();
+    });
+  };
+  const asks = (opener: string) => {
+    press(opener);
+    letGo();
+  };
 
   it.each([
     ['leave-many-unconfirmed', WAITING],
@@ -652,6 +692,65 @@ describe('leaving a save nobody confirmed with contacts still to review (AG-09)'
     expect(get(LEAVE).textContent).toMatch(/^Discard/u);
     expect(get(LEAVE).textContent).not.toMatch(/If you leave/u);
     expect(get(DISCARD).getAttribute('aria-description')).toBeNull();
+  });
+
+  describe.each(WAYS_IN)('from %s', (_way, state, opener) => {
+    it.each([
+      ['Keep reviewing', () => press(KEEP)],
+      ['Keep reviewing, twice', () => twice(KEEP)],
+      ['Keep reviewing, twice by a keyboard', () => twiceByKeys(KEEP)],
+      ['the phone’s own Back', systemBack],
+      [
+        'the phone’s own Back, twice',
+        () => {
+          systemBack();
+          systemBack();
+        },
+      ],
+    ] as const)('keeps the 62 and sends nothing: %s', (_choice, choose) => {
+      draw(state);
+      asks(opener);
+      choose();
+      press(opener);
+      expect([find(LEAVE), get('review').dataset.at]).toEqual([null, 'unconfirmed']);
+      wait(3000);
+      press(opener);
+
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      expect(onList()).toBe(1000);
+    });
+
+    it.each([
+      ['once', press],
+      ['twice', twice],
+      ['twice by a keyboard', twiceByKeys],
+    ] as const)('lets the 62 go and sends nothing, pressed %s', (_times, choose) => {
+      draw(state);
+      asks(opener);
+      choose(DISCARD);
+      press(WORDS.add);
+      press(`${UNSURE}.action`);
+
+      expect([find('review'), find(REST), formInSight()]).toEqual([null, null, false]);
+      expect(host.querySelectorAll(`[data-testid="${UNSURE}"]`)).toHaveLength(1);
+      expect(get(`${UNSURE}.action`).textContent).toBe('Check now');
+      wait(LATE_MS);
+      expect([onList(), find(TOAST), find(REST)]).toEqual([1000, null, null]);
+      press(WORDS.add);
+      expect(formInSight()).toBe(true);
+    });
+  });
+
+  it.each(WAYS_IN)('opens once, and takes no choice from the same tap: %s', (_way, at, opener) => {
+    draw(at);
+    press(opener);
+    press(DISCARD);
+    systemBack();
+    expect([find(LEAVE) != null, find(UNSURE)]).toEqual([true, null]);
+    letGo();
+    press(DISCARD);
+
+    expect([find(LEAVE), find(UNSURE) != null]).toEqual([null, true]);
   });
 });
 

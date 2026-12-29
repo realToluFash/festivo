@@ -24,6 +24,7 @@ import {
 import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
+import { repeatedTap } from '../guestList/repeatedTap.ts';
 import type { Lands } from '../guestList/useLanding.ts';
 import type { Dismissing, Shows } from '../guestList/GuestListScreen.tsx';
 import { Guests } from '../guestPage/GuestPageScreen.tsx';
@@ -306,6 +307,7 @@ function AddingPage({
   const [from, setFrom] = useState<From>('list');
   const [picking, setPicking] = useState(start.picking || start.review?.over === 'picker');
   const [asking, setAsking] = useState(start.review?.over === 'leave');
+  const [tap] = useState(repeatedTap);
   const [toast, setToast] = useState(first.toast);
   const [added, setAdded] = useState(first.added);
   const [moved, setMoved] = useState(false);
@@ -527,8 +529,19 @@ function AddingPage({
     toList();
     if (sent != null) leaveUnsure((now) => ({ ...now, sent, named: true }));
   };
-  const leave = () => {
+  /** A choice about a save nobody confirmed is made once: the rest of a repeated tap reaches nothing in the question as it opens, nor behind it as it goes. */
+  const chosen = () => {
+    if (tap.goesOn()) return false;
+    if (how === 'unconfirmed') tap.began();
     setAsking(false);
+
+    return true;
+  };
+  const keepReviewing = () => {
+    chosen();
+  };
+  const leave = () => {
+    if (!chosen()) return;
     if (part != null) letRestGo();
     reviewing.close();
     go(leftFor(how, from));
@@ -537,8 +550,9 @@ function AddingPage({
     leaveUnsure((now) => ({ ...now, batch, source: review.source, draft: review }));
   };
   const askToLeave = () => {
-    if (how === 'wait') return;
+    if (how === 'wait' || tap.goesOn()) return;
     Keyboard.dismiss();
+    if (how === 'unconfirmed') tap.began();
     if (how === 'close') leave();
     else setAsking(true);
   };
@@ -549,7 +563,7 @@ function AddingPage({
   const back = () => {
     if (picking) setPicking(false);
     else if (replacing != null) setReplacing(null);
-    else if (asking) setAsking(false);
+    else if (asking) keepReviewing();
     else if (numbers != null) reviewing.onNumbers(null);
     else if (at === 'review' && noRoom) reviewing.onBack();
     else if (at === 'review') askToLeave();
@@ -597,7 +611,7 @@ function AddingPage({
   );
 
   return (
-    <View style={styles.fill}>
+    <View style={styles.fill} onStartShouldSetResponderCapture={tap.goesOn}>
       <Behind covered={listCovered} style={styles.fill}>
         <GuestSpeech language={language}>
           <Guests
@@ -680,7 +694,7 @@ function AddingPage({
           count={all.length + waiting}
           waiting={waiting}
           saved={part != null && part.from > 0}
-          onKeep={() => setAsking(false)}
+          onKeep={keepReviewing}
           onLeave={leave}
         />
       )}
