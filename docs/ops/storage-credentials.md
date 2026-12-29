@@ -2,8 +2,8 @@
 
 The runbook for the production file store (sc-558): AWS S3 in **eu-west-1 (Ireland)**, the
 owner's choice of 5 Dec 2026, in one AWS account that also holds the backup bucket
-(sc-30204). Until Soirely's legal entity is registered (sc-555), the account is the owner's,
-as the Postmark account is. The values in `compose.yaml` and `.env.example` are
+(sc-30204). Until Soirely's legal entity is registered (sc-555), the account is the owner's.
+Mail runs in the same account (`mail-credentials.md`). The values in `compose.yaml` and `.env.example` are
 `localstack`'s, public in this repository, and never run on a deployed environment.
 
 | Variable                  | Who makes it | Value, or where it lives                                                                                                   |
