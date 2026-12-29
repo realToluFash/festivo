@@ -130,7 +130,7 @@ it('goes back to the event’s message box where one is open behind it, and not 
 
 it.each([
   ['setupNameKept', 564],
-  ['setupNameGoes', 563],
+  ['setupNameGoes', 562],
 ] as const)('draws %s in its own window on a phone, at twice the text', (state, height) => {
   act(() => root.render(<OverviewStagesScreen state={state} atEnd={false} event={null} />));
 

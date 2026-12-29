@@ -57,13 +57,13 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('setupLongWord'),
   },
   {
-    title: 'Setting up, the name kept with 240 points left',
-    what: 'In a window 360 by 564, at 200% text: 240 points of the page are left under the name, so it is held as the page scrolls (board 108)',
+    title: 'Setting up, the name kept while 240 points are left',
+    what: 'In a window 360 by 564, at 200% text on a phone left at its ordinary size: 240 points of the page, or one more, are left under the name, so it is held as the page scrolls (board 108)',
     href: stagesHref('setupNameKept'),
   },
   {
-    title: 'Setting up, the name let go at 239 points',
-    what: 'In a window one point shorter: 239 would be left, so the name scrolls away with the cover and is read again at the top (boards 109 and 110)',
+    title: 'Setting up, the name let go below 240 points',
+    what: 'In a window 2 points shorter: 238 or 239 would be left, so the name scrolls away with the cover and is read again at the top (boards 109 and 110)',
     href: stagesHref('setupNameGoes'),
   },
   {

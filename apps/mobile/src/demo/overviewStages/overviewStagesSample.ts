@@ -620,10 +620,10 @@ export interface PhoneWindow {
 
 const SHORT_WINDOW = { width: 360, top: 24, textScale: 2 } as const;
 
-/** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. */
+/** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. The two are 2 points apart, as an iPhone and an Android phone measure the same name up to a point apart. */
 export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
   setupNameKept: { ...SHORT_WINDOW, height: 564 },
-  setupNameGoes: { ...SHORT_WINDOW, height: 563 },
+  setupNameGoes: { ...SHORT_WINDOW, height: 562 },
 };
 
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
