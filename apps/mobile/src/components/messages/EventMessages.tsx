@@ -2681,8 +2681,7 @@ export function EventMessages({
     setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
     schedulesOut.current.add(requestKey.key);
-    request
-      .attempt()
+    answeredWithin(request.attempt(), () => new NotReached())
       .then(
         (answer) => {
           if (key.current === requestKey) key.current = null;

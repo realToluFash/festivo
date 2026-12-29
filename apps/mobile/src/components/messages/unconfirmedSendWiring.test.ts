@@ -58,6 +58,7 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
 
     expect(held).toBeGreaterThan(-1);
     expect(held).toBeLessThan(schedule.indexOf('.attempt()'));
+    expect(schedule).toContain('answeredWithin(request.attempt(), () => new NotReached())');
     expect(schedule).toContain('.finally(() => schedulesOut.current.delete(requestKey.key))');
     expect(between('const beingScheduled =', 'const send = (written')).toContain(
       'schedulesOut.current.has(one.request.key)',
