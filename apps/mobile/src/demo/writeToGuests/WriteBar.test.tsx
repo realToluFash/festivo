@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Facts } from './WriteFacts.tsx';
-import { BarPill, SheetBar, pressRound } from './WriteParts.tsx';
+import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
 const laid = vi.hoisted(() => ({ out: [] as Told[] }));
@@ -15,6 +15,7 @@ const { Drawn } = vi.hoisted(() => ({
     onLayout,
     style,
     accessibilityElementsHidden,
+    accessibilityLabel,
     ...rest
   }: {
     children?: ReactNode;
@@ -22,6 +23,7 @@ const { Drawn } = vi.hoisted(() => ({
     onLayout?: Told;
     style?: unknown;
     accessibilityElementsHidden?: boolean;
+    accessibilityLabel?: string;
     nativeID?: string;
     pointerEvents?: string;
     experimental_accessibilityOrder?: readonly string[];
@@ -36,6 +38,7 @@ const { Drawn } = vi.hoisted(() => ({
       <div
         data-testid={testID}
         aria-hidden={accessibilityElementsHidden}
+        aria-label={accessibilityLabel}
         data-id={rest.nativeID}
         data-touch={rest.pointerEvents}
         data-order={rest.experimental_accessibilityOrder?.join(' ')}
@@ -163,4 +166,15 @@ it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () =
 
   expect([pill, pill + 2 * over, pill + 2 * over + 2 * given]).toEqual([36, 44, 36]);
   expect(pressRound(36, 'android')).toEqual({ paddingVertical: 6, marginVertical: -6 });
+});
+
+it('never breaks a wide button’s word at its hyphen, and says it as written', () => {
+  const label = 'Envoyer par e-mail uniquement';
+  act(() =>
+    root.render(<WideButton label={label} kind="tint" onPress={() => undefined} testID="only" />),
+  );
+  const button = host.querySelector('[data-testid="only"]');
+
+  expect(button?.textContent).toBe('Envoyer par e-\u2060mail uniquement');
+  expect(button?.getAttribute('aria-label')).toBe(label);
 });

@@ -21,7 +21,7 @@ import {
   Words,
   useMarkSize,
 } from '../overviewStages/StageMarks.tsx';
-import type { CheckRow } from './writeLines.ts';
+import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
 const INK2 = tokens.colorInkSecondary;
@@ -117,7 +117,7 @@ export function WideButton({
         ink={ink}
         style={styles.buttonWords}
       >
-        {label}
+        {unbroken(label)}
       </PillWords>
     </Pressable>
   );

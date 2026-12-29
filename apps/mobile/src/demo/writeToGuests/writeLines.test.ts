@@ -398,6 +398,16 @@ describe('the check', () => {
     ]);
   });
 
+  it('keeps e-mail whole at the end of a row’s line, and says it as written', () => {
+    const [row] = checkRows(speechIn('pt'), check(['email'], 6), ['email'], {
+      noMobile: 0,
+      notAgreed: 0,
+    });
+
+    expect(row?.words).toBe('Na página de cada um e por e-\u2060mail');
+    expect(row?.said).toContain('por e-mail. ');
+  });
+
   it('says what the credits cover, then what waits', () => {
     expect(creditWords(en, check(['email'], 6), ['email'])).toEqual({
       credits: 'Email uses no credits.',

@@ -280,12 +280,17 @@ export interface CheckRow {
   under: string | null;
 }
 
+/** A word with a hyphen goes whole to the next line, as e-mail does. */
+export function unbroken(words: string): string {
+  return words.replaceAll('-', '-\u2060');
+}
+
 function counted(mark: CheckRow['mark'], words: string, under: string | null): CheckRow {
   const at = words.lastIndexOf(DOT);
 
   return {
     mark,
-    words: words.slice(0, at),
+    words: unbroken(words.slice(0, at)),
     count: words.slice(at + DOT.length),
     said: words.replace(DOT, '. '),
     under,
