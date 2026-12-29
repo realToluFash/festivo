@@ -66,6 +66,20 @@ class PageOrderTest {
   }
 
   @Test
+  fun `the first Tab on a page that has just loaded goes to Back`() {
+    page.headId = "head"
+    scroll.tag = "scroll view"
+    scroll.isFocusableInTouchMode = true
+    body.visibility = View.GONE
+    layOut()
+    scroll.requestFocus()
+    body.visibility = View.VISIBLE
+    layOut()
+
+    assertEquals(listOf("scroll view", "Back"), press(times = 1))
+  }
+
+  @Test
   fun `Shift-Tab goes back up the page and out to the header`() {
     page.headId = "head"
     scroll.inside[View.FOCUS_BACKWARD] = pause
@@ -118,14 +132,16 @@ class PageOrderTest {
   private fun walk(from: View, presses: Int, modifiers: Int = 0): List<String> {
     layOut()
     from.requestFocus()
-    return buildList {
-      add(focusedName())
-      repeat(presses) {
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-          toWindow(KeyEvent(0, 0, action, KeyEvent.KEYCODE_TAB, 0, modifiers))
-        }
-        add(focusedName())
+    return press(presses, modifiers)
+  }
+
+  private fun press(times: Int, modifiers: Int = 0): List<String> = buildList {
+    add(focusedName())
+    repeat(times) {
+      for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+        toWindow(KeyEvent(0, 0, action, KeyEvent.KEYCODE_TAB, 0, modifiers))
       }
+      add(focusedName())
     }
   }
 
