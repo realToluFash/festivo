@@ -470,6 +470,30 @@ describe('Pricing (sc-131639)', () => {
     },
   );
 
+  it.each([
+    ['en', 'Pricing', ' plus sales tax a year'],
+    ['es', 'Precios', ' más impuesto sobre las ventas al año'],
+  ] as const)(
+    'sets a before-tax year line’s words, and those after the offer, under the amount, loading and loaded, in %s (sc-218500)',
+    async (lang, title, words) => {
+      const read = (selector: string) =>
+        [...document.querySelectorAll(`${selector} .pr-words-under`)].map((one) =>
+          one.textContent?.replace(/\s/g, ' '),
+        );
+
+      for (const state of ['loading', 'us']) {
+        await open(`/demo/pricing?state=${state}&browser=${lang}-US`, title);
+        expect(read('.pr-year')).toEqual(Array(3).fill(words));
+        expect(read('.pr-after-price')).toHaveLength(2);
+        expect(document.querySelector('.pr-ghost .pr-words-under')).toBeNull();
+        cleanup();
+      }
+
+      await open(steadyPath('gb', lang), title);
+      expect(document.querySelector('.pr-words-under')).toBeNull();
+    },
+  );
+
   it('loads the standard Enterprise card once the offer has ended (sc-218500)', async () => {
     await open('/demo/pricing?state=loading-after');
 
