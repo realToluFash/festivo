@@ -166,7 +166,7 @@ vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
 vi.mock('./GuestListFrame.tsx', async () => {
-  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const { UnderBand, useBandFitted } = await import('../BandPlace.tsx');
   const Band = () => {
     const onFitted = useBandFitted();
     useEffect(() => onFitted(BAND_TALL), [onFitted]);

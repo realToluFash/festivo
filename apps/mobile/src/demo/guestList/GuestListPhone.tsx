@@ -41,7 +41,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useBandPlace } from './BandPlace.tsx';
+import { useBandPlace } from '../BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
