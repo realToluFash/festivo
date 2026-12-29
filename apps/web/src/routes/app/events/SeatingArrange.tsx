@@ -134,6 +134,13 @@ export function SaveLine({
           className={`st-save is-${state === 'notSaved' ? 'not-saved' : state}`}
           role="status"
           aria-live="polite"
+          data-other={
+            state === 'saved'
+              ? t('seating.saving')
+              : state === 'saving'
+                ? t('seating.saved')
+                : undefined
+          }
         >
           {state === 'saved' && <Mark kind="yes" />}
           {state === 'saving' && <span className="st-turning" aria-hidden="true" />}
