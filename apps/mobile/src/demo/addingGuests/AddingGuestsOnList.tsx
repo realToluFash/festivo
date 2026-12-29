@@ -34,6 +34,7 @@ export function OnList({
   lands,
   opensOn,
   unsure,
+  empty,
   onLanded,
   onShow,
   onNext,
@@ -45,6 +46,8 @@ export function OnList({
   /** Null once the list has opened on it: an ordinary visit stays where it is. */
   opensOn: OpensOn | null;
   unsure: readonly Unsure[];
+  /** Nobody is on the list yet: its title is over the notices, and its card under them. */
+  empty: boolean;
   onLanded: () => void;
   onShow: (added: Added) => void;
   onNext: () => void;
@@ -53,7 +56,7 @@ export function OnList({
   const landsOn = (one: OpensOn) => ({ lands: opensOn === one ? lands : null, onLanded });
 
   return (
-    <View style={[styles.notices, phone ? styles.phone : styles.pad]}>
+    <View style={[styles.notices, styles[`${phone ? 'phone' : 'pad'}${empty ? 'Alone' : ''}`]]}>
       {added != null && (
         <JustAdded
           key={added.guest}
@@ -318,5 +321,7 @@ export function UnsureNotice({
 const styles = StyleSheet.create({
   notices: { gap: 12 },
   phone: { marginTop: 8, marginBottom: 8 },
+  phoneAlone: { marginTop: 12, marginBottom: 12 },
   pad: { marginTop: 16, marginBottom: -4 },
+  padAlone: { marginTop: 16, marginBottom: 16 },
 });

@@ -560,6 +560,7 @@ function AddingPage({
       lands={lands}
       opensOn={opensOn}
       unsure={unsure}
+      empty={guests.length === 0}
       left={left}
       onLeftRead={() => setLeft(null)}
       dismissing={dismissing}

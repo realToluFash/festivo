@@ -96,7 +96,7 @@ export function FilledNotice({
       style={({ pressed }) => [
         styles.action,
         stacked && [styles.round, { paddingHorizontal: buttonSide }],
-        !beside && (place === 'leads' ? styles.leads : styles.ends),
+        beside ? styles.besides : place === 'leads' ? styles.leads : styles.ends,
         action.busy && styles.busy,
         pressed && !action.busy && styles.pressed,
       ]}
@@ -212,6 +212,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   round: { borderRadius: 26 },
+  besides: { alignSelf: 'center' },
   leads: { marginTop: 8, marginBottom: 10 },
   ends: { marginTop: 10 },
   busy: { opacity: 0.72 },

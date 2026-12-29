@@ -727,6 +727,21 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
       const beside = actions().map((one) => one.parentElement?.dataset.testid === UNSURE);
 
       expect(beside).toEqual(Array(2).fill(places[layout] === 'beside'));
+      expect(actions().map((one) => one.dataset.set)).toEqual(
+        Array(2).fill(places[layout] === 'beside' ? 'center' : 'flex-start'),
+      );
+    }
+  });
+
+  it.each([
+    ['unsure-guest-and-list', { phone: [8, 8], portrait: [16, -4], landscape: [16, -4] }],
+    ['unsure-empty-guest-and-list', { phone: [12, 12], portrait: [16, 16], landscape: [16, 16] }],
+  ] as const)('stands as far from what is over and under it as is drawn: %s', (state, room) => {
+    for (const layout of ['phone', 'portrait', 'landscape'] as const) {
+      drawList(state, 'en', layout);
+      const { over, under } = find(UNSURE)?.parentElement?.dataset ?? {};
+
+      expect([over, under].map(Number)).toEqual(room[layout]);
     }
   });
 
