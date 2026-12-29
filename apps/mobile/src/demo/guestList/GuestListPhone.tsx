@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import {
   type Anchor,
   anchorUnder,
@@ -825,7 +826,10 @@ export function PhoneList({
   }, [props.empty]);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
-  const kept = useEventKept(props.event, {
+  const reader = useScreenReaderOn();
+  // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
+  const namedOver = !beside && reader ? null : props.event;
+  const kept = useEventKept(namedOver, {
     above: KEPT_ABOVE,
     controls,
     foot,
@@ -1213,7 +1217,7 @@ export function PhoneList({
           />
         )}
         {moved && kept.tall > 0 && (
-          <EventKept event={props.event} above={KEPT_ABOVE} side={tokens.spaceXxl} />
+          <EventKept event={namedOver} above={KEPT_ABOVE} side={tokens.spaceXxl} />
         )}
       </View>
     </View>

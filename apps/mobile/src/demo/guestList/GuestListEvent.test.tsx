@@ -349,6 +349,22 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
     expect([all(KEPT), all(PINNED)]).toEqual([[], []]);
   });
 
+  it('leaves a phone’s list clear to its top while a screen reader is on, and comes back after', () => {
+    const NOTICE = () => <p data-testid="notice" />;
+    draw('top', 'phone', 'en', null, NOTICE);
+    scrolledTo(200);
+    expect(says(KEPT)).toEqual(says(LINE));
+    laid.reader = true;
+    draw('top', 'phone', 'en', null, NOTICE);
+    expect([all(KEPT), says(LINE).length]).toEqual([[], 1]);
+    scrolledTo(FRAME);
+    expect([all(KEPT), all(PINNED).length]).toEqual([[], 1]);
+    laid.reader = false;
+    draw('top', 'phone', 'en', null, NOTICE);
+
+    expect(says(KEPT)).toEqual(says(LINE));
+  });
+
   it.each([1, LARGEST])('stays on an upright iPad, and is heard once, text ×%d', (scale) => {
     shell.textScale = scale;
     laid.frame = 1000;
