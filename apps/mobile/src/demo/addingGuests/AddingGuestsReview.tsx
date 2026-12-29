@@ -808,7 +808,6 @@ function ReviewFoot({
 const ROOM_MARK = 14;
 const ROOM_MARK_GROWS = 3;
 
-/** One line at Add: marked while there are too many, and plain once they fit. */
 function RoomLine({
   over,
   words,
