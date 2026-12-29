@@ -11,7 +11,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import { conditionWords } from '../../kit/whoWords.ts';
-import { hourOf } from '../guestList/guestListRules.ts';
+import { hourOf, onEarlierDay } from '../guestList/guestListRules.ts';
 import type { Message, Written } from './writeFlow.ts';
 import {
   type Channel,
@@ -85,8 +85,6 @@ export function guestCount(t: Say, count: number): string {
 }
 
 type Read = Pick<Speech, 't' | 'locale'>;
-
-export const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
 
 /** Keeps the day's number with its month, and the hour with its "at" or "à". */
 const heldTogether = (words: string): string =>

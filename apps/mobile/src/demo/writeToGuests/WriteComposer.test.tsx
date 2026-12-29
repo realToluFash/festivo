@@ -450,6 +450,45 @@ describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
       expect(device.heard).toHaveLength(1);
     });
 
+    it.each([
+      ['guests chosen by name', { kind: 'chosen', ids: CHOSEN }],
+      ['a filter not begun', { kind: 'filter', conditions: [] }],
+    ] as const)('is not said for %s, offline or once back', (_, to) => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to }), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('written', { to }));
+      settle();
+
+      expect(device.heard).toEqual([]);
+    });
+
+    it('is said for an audience gone back to while still offline', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', EARLIER);
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written'));
+      settle();
+
+      expect(device.heard).toEqual([said('demo.write.to')]);
+    });
+
+    it('is said for a scheduled message being changed, unless its guests were ticked', () => {
+      draw(flowOf('edit'), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('edit'));
+      settle();
+      expect(device.heard).toEqual([said('demo.write.to.saved')]);
+      const ticked = flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } });
+      draw(ticked, 'en', EARLIER);
+      draw(ticked);
+      settle();
+
+      expect(device.heard).toHaveLength(1);
+    });
+
     it('is not said after a read that failed, nor on a connection that never went', () => {
       draw(flowOf('written'), 'en', EARLIER);
       draw(flowOf('written'), 'en', EARLIER);

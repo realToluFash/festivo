@@ -21,7 +21,7 @@ import type {
   Totals,
   View,
 } from './guestListRules.ts';
-import { allergicCompanions, hourOf, standingOf, stateOf } from './guestListRules.ts';
+import { allergicCompanions, hourOf, onEarlierDay, standingOf, stateOf } from './guestListRules.ts';
 
 /** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
 const STORY = {
@@ -269,7 +269,7 @@ function wordsIn(language: Language) {
     companionName,
     opensGuest,
     offlineWords: (asOf: string): string =>
-      asOf.includes('T')
+      onEarlierDay(asOf)
         ? t('offline.asOfDay', { day: formatDay(asOf, LOCALE[language]), time: hourOf(asOf) })
         : t('offline.asOf', { time: asOf }),
 

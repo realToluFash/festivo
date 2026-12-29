@@ -20,6 +20,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
+import { onEarlierDay } from '../guestList/guestListRules.ts';
 import {
   AtFirstLine,
   PillWords,
@@ -52,7 +53,6 @@ import {
   channelWord,
   chipWord,
   countLine,
-  onEarlierDay,
   runOn,
   deliveryLine,
   laterDate,
@@ -480,12 +480,12 @@ function ToOne({
 }
 
 /** Says who it goes to and the new count, once, when guests who could not be counted are counted again. */
-function useCountedAgain(stale: boolean, said: string): void {
+function useCountedAgain(asOf: string | null, counts: boolean, said: string): void {
   const owed = useRef(false);
 
   useEffect(() => {
-    if (stale) owed.current = true;
-    if (stale || !owed.current) return undefined;
+    if (asOf != null) owed.current = counts;
+    if (asOf != null || !owed.current) return undefined;
     // The connection is back a render before its count is.
     const wait = setTimeout(() => {
       owed.current = false;
@@ -493,7 +493,7 @@ function useCountedAgain(stale: boolean, said: string): void {
     }, 0);
 
     return () => clearTimeout(wait);
-  }, [stale, said]);
+  }, [asOf, counts, said]);
 }
 
 function ToRow({
@@ -521,7 +521,7 @@ function ToRow({
   const counted = hasNoConditionYet(written.to) ? null : countLine(speech, count, stale);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
   const said = `${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`;
-  useCountedAgain(counted != null && stale != null, said);
+  useCountedAgain(asOf, counted != null && stale != null, said);
   const dated = !stacked && counted != null && stale != null && onEarlierDay(stale);
 
   return (
@@ -627,6 +627,10 @@ function SavedTo({
   const count = countLine(speech, writtenTo(flow).length, asOf);
   const word = chipWord(t, to, flow.saved);
   const filtered = to.kind === 'filter';
+  const said = named
+    ? `${t('eventMessages.to')}: ${word}, ${count.said}`
+    : [phrase.said, ...(filtered ? [count.said] : [])].join('. ');
+  useCountedAgain(asOf, named || filtered, said);
 
   return (
     <Row>
@@ -636,11 +640,7 @@ function SavedTo({
           named ? word : phrase.shown,
           ...(named || filtered ? runOn(count.shown, asOf) : []),
         ]}
-        said={
-          named
-            ? `${t('eventMessages.to')}: ${word}, ${count.said}`
-            : [phrase.said, ...(filtered ? [count.said] : [])].join('. ')
-        }
+        said={said}
         onLine={onLine}
         testID="demo.write.to.saved"
       />
