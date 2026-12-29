@@ -71,7 +71,6 @@ interface PageProps {
   titleRef: RefObject<TextHandle | null>;
   /** What opened a sheet, for focus to come back to. */
   onOpened: (by: ViewInstance | null) => void;
-  onElse: (what: string) => void;
 }
 
 export function SeatingRoomPhone(props: PageProps) {
@@ -151,7 +150,6 @@ function PlanPage({
   onRoom,
   titleRef,
   onOpened,
-  onElse,
 }: PageProps & { plan: SeatingPlan }) {
   const { t } = useSpeech();
   const { may, online, picked, chair, tab, filter, sending, needs } = floor;
@@ -387,12 +385,7 @@ function PlanPage({
           ListHeaderComponent={
             <View style={styles.header}>
               <View style={styles.heading}>
-                <Title
-                  titleRef={titleRef}
-                  named={!named}
-                  onNamed={onNamed}
-                  onPrint={() => onElse(t('seatingPrint.print'))}
-                />
+                <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
                 <Summary plan={plan} counts={counts} views={views} />
               </View>
               <RoomPicture plan={plan} fits={lit} sizes={sizes} />

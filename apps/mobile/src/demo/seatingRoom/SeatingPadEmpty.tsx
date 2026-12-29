@@ -47,16 +47,13 @@ export function NoPlanHere({
   starts,
   upright,
   act,
-  onElse,
 }: {
   starts: boolean;
   upright: boolean;
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }) {
   const { t } = useSpeech();
   const grown = usePadGrown();
-  const layout = t('seating.layouts.startFrom');
 
   const card = (
     <Card wide={440} testID="demo.seatingPad.noPlan">
@@ -86,12 +83,6 @@ export function NoPlanHere({
             label={t('seating.startPlan')}
             onPress={() => act({ act: 'startPlan' })}
             testID="demo.seatingPad.startPlan"
-          />
-          <WideAction
-            kind="tint"
-            label={layout}
-            onPress={() => onElse(layout)}
-            testID="demo.seatingPad.startFrom"
           />
         </View>
       )}
@@ -343,7 +334,7 @@ export function PlanNotice({
       <JewelRow
         jewel="slate"
         mark="lock"
-        words={t('seating.readOnly')}
+        words={story(t, 'viewOnly')}
         style={style}
         testID="demo.seatingPad.viewOnly"
       />

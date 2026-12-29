@@ -5,6 +5,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import { EVENT, type EventFacts } from './writeSample.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
@@ -301,12 +302,6 @@ export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, stri
 export const NOTICE_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = NOTICE;
 
 const APP = { en, es, fr, pt };
-const LOCALES: Readonly<Record<Language, string>> = {
-  en: 'en-GB',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  pt: 'pt-PT',
-};
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
@@ -363,7 +358,7 @@ function begun(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: LOCALES[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
     event: EVENT,
