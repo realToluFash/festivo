@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { NO_LIST, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
@@ -31,6 +31,7 @@ import { formSays } from './guestFormWords.ts';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
@@ -74,6 +75,7 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       {notices?.(
         () => () => undefined,
         () => undefined,
+        NO_LIST,
       )}
     </div>
   ),

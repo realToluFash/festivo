@@ -296,6 +296,7 @@ export function SeatingPadRoom({
               onFloor(toRoom(view, nativeEvent.locationX, nativeEvent.locationY))
             }
             accessible={false}
+            focusable={false}
             testID="demo.seatingPad.floor"
           />
           <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>

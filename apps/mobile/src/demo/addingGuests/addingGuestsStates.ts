@@ -1,5 +1,7 @@
 import type { PickedPerson } from '@soirely/domain';
 
+import type { GuestDraft } from '../addGuest/guestFormRules.ts';
+import { KELECHI } from '../addGuest/guestFormSample.ts';
 import {
   type Start as ListStart,
   type StateKey as ListState,
@@ -9,6 +11,7 @@ import type { Part } from './addingGuestsRest.ts';
 import type { Reply, Row, Trouble } from './addingGuestsRules.ts';
 import {
   CHECKED_AT,
+  FIVE_NEW,
   MANY,
   MANY_FIXED,
   MANY_NEW,
@@ -18,11 +21,15 @@ import {
   PASTED_FIVE,
   PASTED_ONE,
   PASTED_SIX,
+  PASTED_TWELVE,
+  PAST,
   SAME_NAME,
   SENT_AT,
+  SENT_BEFORE_AT,
   SENT_FIRST_AT,
   SIX,
   SIX_FIXED,
+  TURNS,
   TWICE_AND_ONE,
 } from './addingGuestsSample.ts';
 import type { Asked } from './addingGuestsUnsure.ts';
@@ -97,6 +104,18 @@ export const STATE_KEYS = [
   'unsure-pasted',
   'unsure-two',
   'unsure-empty',
+  'unsure-past',
+  'unsure-past-one',
+  'unsure-guest-and-list',
+  'unsure-guest-and-list-past',
+  'unsure-empty-guest-and-list',
+  'unsure-empty-guest-and-list-past',
+  'unsure-empty-past-one',
+  'unsure-next-day',
+  'unsure-day-passes',
+  'unsure-matching',
+  'unsure-matching-past',
+  'unsure-past-offline',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -137,13 +156,28 @@ export interface ReviewStart {
 export interface UnsureStart extends Asked {
   source: Source;
   text: string;
+  /** Who was picked from contacts, where they are not the six of every other link. */
+  people?: readonly PickedPerson[];
   /** Whether the app still holds its rows. */
   held: boolean;
+}
+
+export interface UnsureGuestStart extends Asked {
+  draft: GuestDraft;
+}
+
+/** A minute that comes while the list is open, so long after it opens. */
+export interface Passes {
+  after: number;
+  now: string;
 }
 
 export interface AddingStart {
   /** The wedding every other link opens, or an event nearly as full as it can be. */
   event: 'wedding' | FullEvent;
+  /** The minute the link stands at, where it is not the event's own. */
+  now: string | null;
+  passes: readonly Passes[];
   /** Somebody else adds a guest while the first save is on its way. */
   taken: boolean;
   list: ListState;
@@ -153,13 +187,15 @@ export interface AddingStart {
   picking: boolean;
   /** A pick whose first reviews are saved: the list has everybody before this place in it. */
   picked: Part | null;
-  unsure: readonly UnsureStart[];
+  unsure: readonly (UnsureStart | UnsureGuestStart)[];
   funmi: boolean;
   review: ReviewStart | null;
 }
 
 const LIST: AddingStart = {
   event: 'wedding',
+  now: null,
+  passes: [],
   taken: false,
   list: 'top',
   listStart: {},
@@ -215,6 +251,18 @@ const UNSURE_PASTED: UnsureStart = {
   text: PASTED_SIX,
   sentAt: SENT_FIRST_AT,
 };
+const UNSURE_BEFORE: UnsureStart = { ...UNSURE, people: FIVE_NEW, sentAt: SENT_BEFORE_AT };
+const UNSURE_KELECHI: UnsureGuestStart = {
+  sentAt: SENT_AT,
+  checkedAt: null,
+  stands: 'unsure',
+  answers: ['unknown', 'saved'],
+  draft: KELECHI,
+};
+const PAST_PASTED: UnsureStart = { ...UNSURE_PASTED, text: PASTED_TWELVE, sentAt: PAST.pasted };
+const PAST_CONTACTS: UnsureStart = { ...UNSURE, sentAt: PAST.sent };
+const PAST_BEFORE: UnsureStart = { ...UNSURE_BEFORE, sentAt: PAST.before };
+const PAST_KELECHI: UnsureGuestStart = { ...UNSURE_KELECHI, sentAt: PAST.sent };
 const NAMING: Partial<AddingStart> = { event: 'naming' };
 const EIGHT: ReviewStart = { ...FIXED, rows: { [KWAME]: { anyway: true } }, replies: [] };
 const SEVEN: ReviewStart = { ...EIGHT, rows: { ...EIGHT.rows, [BIMPE]: { places: 1 } } };
@@ -324,4 +372,32 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'unsure-pasted': { ...LIST, unsure: [UNSURE_PASTED] },
   'unsure-two': { ...LIST, unsure: [UNSURE, UNSURE_PASTED] },
   'unsure-empty': { ...LIST, list: 'empty', unsure: [UNSURE] },
+  'unsure-past': { ...LIST, unsure: [PAST_PASTED, PAST_CONTACTS] },
+  'unsure-past-one': { ...LIST, unsure: [PAST_CONTACTS] },
+  'unsure-guest-and-list': { ...LIST, unsure: [UNSURE_KELECHI, UNSURE_BEFORE] },
+  'unsure-guest-and-list-past': { ...LIST, unsure: [PAST_KELECHI, PAST_BEFORE] },
+  'unsure-empty-guest-and-list': {
+    ...LIST,
+    list: 'empty',
+    unsure: [UNSURE_KELECHI, UNSURE_BEFORE],
+  },
+  'unsure-empty-guest-and-list-past': {
+    ...LIST,
+    list: 'empty',
+    unsure: [PAST_KELECHI, PAST_BEFORE],
+  },
+  'unsure-empty-past-one': { ...LIST, list: 'empty', unsure: [PAST_BEFORE] },
+  'unsure-next-day': { ...LIST, now: TURNS.between, unsure: [PAST_KELECHI, PAST_BEFORE] },
+  'unsure-day-passes': {
+    ...LIST,
+    now: TURNS.first,
+    passes: [
+      { after: 8_000, now: TURNS.between },
+      { after: 20_000, now: TURNS.after },
+    ],
+    unsure: [PAST_KELECHI, { ...PAST_BEFORE, stands: 'checking' }],
+  },
+  'unsure-matching': { ...LIST, unsure: [UNSURE_BEFORE, UNSURE_BEFORE] },
+  'unsure-matching-past': { ...LIST, unsure: [PAST_BEFORE, PAST_BEFORE] },
+  'unsure-past-offline': { ...LIST, list: 'offline', unsure: [PAST_PASTED, PAST_CONTACTS] },
 };

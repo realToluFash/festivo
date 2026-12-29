@@ -73,8 +73,13 @@ function openedOn(start: ReviewStart, listed: Listed): Pick<InReview, 'reading' 
 }
 
 /** A review as it stood when its save was sent, its rows as they were read. */
-export function draftOf(source: Source, text: string, listed: Listed): InReview {
-  const start = { ...REVIEW_OF_SIX, source, text, people: SIX_FIXED };
+export function draftOf(
+  source: Source,
+  text: string,
+  listed: Listed,
+  people: readonly PickedPerson[] = SIX_FIXED,
+): InReview {
+  const start = { ...REVIEW_OF_SIX, source, text, people };
 
   return {
     id: 0,

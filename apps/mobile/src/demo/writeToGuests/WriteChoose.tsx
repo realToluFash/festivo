@@ -106,6 +106,7 @@ export function ChooseGuests({
         )}
       </View>
       <FlatList
+        removeClippedSubviews={false}
         ref={list}
         data={rows}
         keyExtractor={(person) => person.id}

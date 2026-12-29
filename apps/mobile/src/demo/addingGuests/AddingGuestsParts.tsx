@@ -33,6 +33,7 @@ import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 export const QUIET = '#D7D7DF';
 
+/** Kept a view of its own: with its background beside what it holds, Android's Tab reads the whole card as one row. */
 export function Card({
   children,
   wrong = false,
@@ -47,7 +48,12 @@ export function Card({
   testID?: string;
 }) {
   return (
-    <View ref={ref} style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
+    <View
+      ref={ref}
+      collapsable={false}
+      style={[styles.card, wrong && styles.cardWrong, style]}
+      testID={testID}
+    >
       {children}
     </View>
   );

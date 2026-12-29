@@ -8,6 +8,7 @@ import {
   useRef,
 } from 'react';
 
+import type { Dismissing } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
@@ -38,9 +39,11 @@ interface DrawnProps {
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
   style?: unknown;
+  size?: number;
   contentContainerStyle?: unknown;
   pointerEvents?: string;
   disabled?: boolean;
+  focusable?: boolean;
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
@@ -108,6 +111,10 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-over={flat(style).marginTop}
+      data-under={flat(style).marginBottom}
+      data-set={flat(style).alignSelf}
+      data-size={props.size}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-named={props.nativeID}
@@ -115,6 +122,7 @@ export function Drawn({
       data-checked={accessibilityState?.checked}
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
+      data-focusable={props.focusable}
       aria-label={props.accessibilityLabel}
       onClick={disabled ? undefined : onPress}
       onFocus={props.onFocus}
@@ -227,6 +235,15 @@ export function heardInOrder(host: HTMLElement): string[] {
 }
 
 const nothing = () => undefined;
+
+/** For a list drawn as no more than its notices. */
+export const NO_LIST: Dismissing = {
+  reveals: () => nothing,
+  onDismissed: nothing,
+  tapGoesOn: () => false,
+  toHeading: nothing,
+};
+
 const ROWS = 3;
 
 /** A long list draws its top, its first rows, or what stands in their place when it has none. */
@@ -236,15 +253,25 @@ function List({
   renderItem,
   ListHeaderComponent,
   ListEmptyComponent,
+  style,
+  contentContainerStyle,
+  testID,
 }: {
   data: readonly unknown[];
   keyExtractor?: (item: unknown, index: number) => string;
   renderItem: (row: { item: unknown; index: number }) => ReactNode;
   ListHeaderComponent?: ReactNode;
   ListEmptyComponent?: ReactNode;
+  style?: unknown;
+  contentContainerStyle?: unknown;
+  testID?: string;
 }) {
   return (
-    <div>
+    <div
+      data-testid={testID}
+      data-under={flat(style).marginBottom}
+      data-foot={flat(contentContainerStyle).paddingBottom}
+    >
       {ListHeaderComponent}
       {data.length === 0 && ListEmptyComponent}
       {data.slice(0, ROWS).map((item, index) => (
