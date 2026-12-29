@@ -14,32 +14,44 @@ import {
   formatPhone,
   holderStartsComing,
   isHousehold,
-  nobodyTicked,
   replyDate,
-  startTicks,
 } from '@soirely/domain';
-import { type Ref, type RefObject, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type ComponentProps, type RefObject, useRef, useState } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
-import { Glyph } from '../../components/Glyph.tsx';
 import { GuestRecordHeading } from '../../components/GuestRecordHeading.tsx';
-import { RadioMark } from '../../components/RadioMark.tsx';
-import { ReplyMark } from '../../components/ReplyMark.tsx';
-import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
+import { useFocusBack } from '../../components/Sheet.tsx';
 import { FocusedScreen } from '../../components/SummaryOverlays.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
-import { markOf } from '../../kit/guestRows.ts';
+import { dotKept } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
 import { BringRefused, type Refusal } from '../requiredFields/RequiredParts.tsx';
+import { FormLayer } from './GuestPageLayer.tsx';
 import type { Told } from './guestPageRules.ts';
 import { ZONE } from './guestPageSample.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
+import { AnswerRow, Comers, HowChips, Legend, Place, Tick, Wrong } from './RecordParts.tsx';
+import {
+  type PlaceAnswer,
+  type PlaceAnswers,
+  type Question,
+  type RecordStart,
+  attendanceOf,
+  comingIds,
+  givenIn,
+  neededOf,
+  placeIn,
+  startAnswers,
+} from './recordRules.ts';
+import { placeWords, placesHelp, savedWords, sectionWords, summaryWords } from './recordWords.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -50,240 +62,304 @@ function refusedAt(shown: RefObject<ViewInstance | null>, first: Opener): Refusa
   return { shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) };
 }
 
-function focusSoon(ref: Opener) {
-  setTimeout(() => moveScreenReaderFocus(ref.current), SETTLED_MS);
+const NOWHERE = () => {};
+
+/** The view a key has by the time it is wanted: a question is drawn by the same press that asks for it. */
+function viewAt(views: RefObject<Map<string, ViewInstance>>, key: string) {
+  return {
+    get current() {
+      return views.current.get(key) ?? null;
+    },
+  };
 }
 
-/** A copy of the app's Record a reply, whose own saves to the API. */
+function useViews() {
+  const views = useRef(new Map<string, ViewInstance>());
+
+  return {
+    views,
+    placed: (key: string) => (view: ViewInstance | null) => {
+      if (view == null) views.current.delete(key);
+      else views.current.set(key, view);
+    },
+  };
+}
+
+const keyOf = (question: Question) => placeIn(question) ?? String(question);
+
+/** The app's Record a reply as sc-190519 has it since 29 Dec: who comes with them asked straight under the reply. Nothing saves to an API. */
 export function RecordSheet({
   open,
+  opener,
+  ...form
+}: ComponentProps<typeof RecordForm> & { open: boolean; opener: Opener }) {
+  useFocusBack(open, opener);
+
+  return open ? <RecordForm {...form} /> : null;
+}
+
+function RecordForm({
   guest,
+  event,
+  started,
   sending,
   refused,
-  opener,
+  theirs = false,
+  starts = {},
   onClose,
   onSave,
 }: {
-  open: boolean;
   guest: GuestDetails;
+  event: SampleEvent;
+  /** The event has started, which closes the guest's link to replies. */
+  started: boolean;
   sending: boolean;
   /** Sent while offline. */
   refused: boolean;
-  opener: Opener;
+  /** They answered while the form was open, so it was not saved. */
+  theirs?: boolean;
+  starts?: RecordStart;
   onClose: () => void;
-  onSave: (told: Told) => void;
+  /** `replaces` once the host has agreed to put it over the guest's own. */
+  onSave: (told: Told, replaces?: boolean) => void;
 }) {
-  const { t, locale } = useSpeech();
-  const [answer, setAnswer] = useState<GuestAnswer | null>(null);
-  const [how, setHow] = useState<GuestReplyHow | null>(null);
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => startTicks(guest));
+  const speech = useSpeech();
+  const { t, locale } = speech;
+  const [answer, setAnswer] = useState<GuestAnswer | null>(starts.answer ?? null);
+  const [how, setHow] = useState<GuestReplyHow | null>(starts.how ?? null);
+  const [answers, setAnswers] = useState<PlaceAnswers>(() => ({
+    ...startAnswers(guest),
+    ...givenIn(guest, starts),
+  }));
   const [holder, setHolder] = useState(() => holderStartsComing(guest));
-  const [nobody, setNobody] = useState(false);
-  const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const answers = useRef<ViewInstance>(null);
-  const hows = useRef<ViewInstance>(null);
-  const firstAnswer = useRef<ViewInstance>(null);
-  const firstHow = useRef<ViewInstance>(null);
-  const places = useRef<ViewInstance>(null);
-  const firstPlace = useRef<ViewInstance>(null);
+  const [tried, setTried] = useState(starts.tried === true);
+  const [asked, setAsked] = useState(false);
+  const { views, placed } = useViews();
+  const { views: firsts, placed: first } = useViews();
+  const ask = useRef<ViewInstance>(null);
   const replace = useRef<TextHandle>(null);
-  const names = guest.companions.map((one) => one.fullName);
+  const failure = useRef<ViewInstance>(null);
   const household = isHousehold(guest);
-  const noAnswer = tried && answer == null;
-  const coming = ticked.size + (holder ? 1 : 0);
+  const words = savedWords(t, guest.fullName, started);
+  const needed = neededOf(guest, { answer, how, answers, holder });
+  const needs = (question: Question) =>
+    tried && needed.some((one) => keyOf(one) === keyOf(question));
+  const shows = (question: Question, settled = NOWHERE): Refusal => ({
+    shown: viewAt(views, keyOf(question)),
+    keep: NOTHING,
+    settled,
+  });
+  const refusalAt = (question: Question): Refusal =>
+    shows(question, () => moveScreenReaderFocus(firsts.current.get(keyOf(question)) ?? null));
+  const [wanted, setWanted] = useState<Refusal | null>(() =>
+    tried && needed[0] != null ? refusalAt(needed[0]) : null,
+  );
+  const asking = (asked || theirs) && !sending;
+  const [stood, setStood] = useState({ asking: false, refused: false });
+  if (stood.asking !== asking || stood.refused !== refused) {
+    setStood({ asking, refused });
+    if (asking && !stood.asking)
+      setWanted({
+        shown: ask,
+        keep: NOTHING,
+        settled: () => moveScreenReaderFocus(replace.current),
+      });
+    else if (refused && !stood.refused)
+      setWanted({ shown: failure, keep: NOTHING, settled: NOWHERE });
+  }
+  const { coming, pending, places } = attendanceOf(guest, answers);
 
-  const send = () => {
-    if (answer != null && how != null) onSave({ answer, how, companions: ticked, holder });
-  };
-  const save = () => {
+  const save = (replaces: boolean) => {
     setTried(true);
-    if (answer == null || how == null) {
-      setRefusal(answer == null ? refusedAt(answers, firstAnswer) : refusedAt(hows, firstHow));
-    } else if (household && nobodyTicked(answer, coming)) {
-      setNobody(true);
-      setRefusal(refusedAt(places, firstPlace));
-    } else if (repliedThemselves(guest)) {
-      setAsking(true);
-      focusSoon(replace);
-    } else send();
+    const [next] = needed;
+    if (next != null) setWanted(refusalAt(next));
+    else if (!replaces && repliedThemselves(guest)) setAsked(true);
+    else if (answer != null && how != null) {
+      setAsked(false);
+      setWanted(null);
+      onSave({ answer, how, companions: comingIds(answers), holder }, replaces);
+    }
   };
-  const tick = (id: string) => {
-    setNobody(false);
-    setTicked((was) => {
-      const next = new Set(was);
-      if (!next.delete(id)) next.add(id);
-
-      return next;
-    });
+  const reply = (one: GuestAnswer) => {
+    setAnswer(one);
+    const [next] = neededOf(guest, { answer: one, how, answers, holder });
+    if (one === 'coming' && answer !== one && placeIn(next) != null && next != null)
+      setWanted(shows(next));
   };
+  const put = (id: string, one: PlaceAnswer) => setAnswers((was) => ({ ...was, [id]: one }));
 
   return (
-    <FocusedScreen
-      open={open}
+    <FormLayer
       title={t('guestList.recordReply')}
+      event={event}
       verb={{
         label: t('guestList.save'),
-        on: !asking && !sending,
-        onPress: save,
+        off: asking || sending,
+        onPress: () => save(false),
         testID: 'demo.guestPage.record.save',
       }}
       waits={sending}
       onCancel={onClose}
-      cancelTestID="demo.guestPage.record.cancel"
-      opener={opener}
-      docked
-      gap={18}
+      under={
+        answer === 'coming' &&
+        places > 0 && <Comers summary={summaryWords(speech, guest, answers, holder)} />
+      }
       testID="demo.guestPage.record"
     >
-      <BringRefused refusal={refusal} />
+      <BringRefused refusal={wanted} />
       <GuestRecordHeading
         name={guest.fullName}
-        holderLabel={guest.companions.length > 0 ? t('guestList.invitationHolder') : undefined}
+        holderLabel={places > 0 ? t('guestList.invitationHolder') : undefined}
       />
       {asking && guest.repliedAt != null && (
-        <Amber
-          ref={replace}
-          title={t('guestList.replaceAsk', {
-            name: guest.fullName,
-            reply: t(REPLY_KEY[guest.reply]),
-            date: replyDate(guest.repliedAt, ZONE, locale),
-          })}
-          readsTitle={false}
-          testID="demo.guestPage.record.replace"
-        >
-          <AmberLine text={t('guestList.replaceAskLine')} />
-          <AmberChoices
-            primary
-            first={{
-              label: t('guestList.replaceTheirs'),
-              busy: sending,
-              onPress: () => {
-                setAsking(false);
-                send();
-              },
-              testID: 'demo.guestPage.record.replaceYes',
-            }}
-            second={{
-              label: t('guestList.keepTheirs'),
-              onPress: onClose,
-              testID: 'demo.guestPage.record.keep',
-            }}
-          />
-        </Amber>
+        <View ref={ask}>
+          <Amber
+            ref={replace}
+            title={t('guestList.replaceAsk', {
+              name: guest.fullName,
+              reply: t(REPLY_KEY[guest.reply]),
+              date: replyDate(guest.repliedAt, ZONE, locale),
+            })}
+            readsTitle={false}
+            testID="demo.guestPage.record.replace"
+          >
+            <AmberLine text={words.replaces} />
+            <AmberChoices
+              primary
+              first={{
+                label: t('guestList.replaceTheirs'),
+                onPress: () => save(true),
+                testID: 'demo.guestPage.record.replaceYes',
+              }}
+              second={{
+                label: t('guestList.keepTheirs'),
+                onPress: onClose,
+                testID: 'demo.guestPage.record.keep',
+              }}
+            />
+          </Amber>
+        </View>
       )}
       {refused && (
-        <View style={styles.tight} testID="demo.guestPage.record.offline">
+        <View ref={failure} style={styles.tight} testID="demo.guestPage.record.offline">
           <AlertLine text={t('guestList.offlineRefused')} />
           <Text size={15} weight="medium" style={styles.secondary}>
             {t('guestList.offlineRefusedLine')}
           </Text>
         </View>
       )}
-      <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
-        {t('guestList.recordCounts')}
-      </Text>
-      <View ref={answers} style={styles.tight} accessibilityRole="radiogroup">
+      <View ref={placed('reply')} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />
-        {noAnswer && <AlertLine text={t('guestList.chooseReply')} />}
-        {GUEST_ANSWERS.map((one, at) => (
-          <Pressable
-            key={one}
-            ref={at === 0 ? firstAnswer : undefined}
-            onPress={() => {
-              setNobody(false);
-              setAnswer(one);
-            }}
-            style={({ pressed }) => [
-              styles.answer,
-              answer === one && styles.lit,
-              noAnswer && styles.wrong,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: answer === one }}
-            accessibilityLabel={t(REPLY_KEY[one])}
-            accessibilityHint={noAnswer && at === 0 ? t('guestList.chooseReply') : undefined}
-            aria-invalid={noAnswer}
-            testID={`demo.guestPage.record.${one}`}
-          >
-            <View style={styles.answerMark}>
-              <ReplyMark kind={markOf(one)} side={28} />
-            </View>
-            <Text
-              size={17}
-              weight="semibold"
-              accessible={false}
-              style={[styles.grow, answer === one && styles.accent]}
-            >
-              {t(REPLY_KEY[one])}
-            </Text>
-            <RadioMark on={answer === one} />
-          </Pressable>
-        ))}
-      </View>
-      <HowChips
-        legend={t('guestList.howTold')}
-        choices={GUEST_REPLY_HOWS.map((one) => [one, t(`guestList.toldHow.${one}`)] as const)}
-        value={how}
-        wrong={tried && how == null ? t('guestList.chooseHow') : null}
-        whole={hows}
-        first={firstHow}
-        onChoose={setHow}
-        testID="demo.guestPage.record.how"
-      />
-      {answer === 'coming' && (household || guest.companions.length > 0) && (
-        <View ref={places} style={styles.tight}>
-          <Legend text={t(household ? 'guestList.householdWhoComing' : 'guestList.whoComing')} />
-          {nobody && <AlertLine text={t('guestList.householdTickWho')} />}
-          <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
-            {household
-              ? t('guestList.householdRecordPlaces', {
-                  count: coming,
-                  people: guest.companions.length + 1,
-                })
-              : t('guestList.recordPlaces', {
-                  count: guest.companions.length,
-                  coming: ticked.size,
-                })}
-          </Text>
-          {household && (
-            <Tick
-              ref={firstPlace}
-              label={guest.fullName}
-              line={t('guestList.invitationHolderLine', {
-                reply: t(REPLY_KEY[holder ? 'coming' : 'notComing']),
-              })}
-              on={holder}
-              wrong={nobody ? t('guestList.householdTickWho') : undefined}
-              onPress={() => {
-                setNobody(false);
-                setHolder(!holder);
-              }}
-              testID="demo.guestPage.record.holder"
+        {needs('reply') && <Wrong words={t('guestList.chooseReply')} />}
+        <View style={styles.answers}>
+          {GUEST_ANSWERS.map((one, at) => (
+            <AnswerRow
+              key={one}
+              {...(at === 0 && { ref: first('reply') })}
+              answer={one}
+              on={answer === one}
+              wrong={at === 0 && needs('reply') ? t('guestList.chooseReply') : undefined}
+              onPress={() => reply(one)}
             />
-          )}
-          {guest.companions.map((one, at) => (
-            <Tick
-              key={one.id}
-              label={companionShown(t, guest.fullName, names, at)}
-              line={
-                household ? t(REPLY_KEY[ticked.has(one.id) ? 'coming' : 'notComing']) : undefined
-              }
-              on={ticked.has(one.id)}
-              onPress={() => tick(one.id)}
-              testID={`demo.guestPage.record.companion.${at}`}
+          ))}
+        </View>
+      </View>
+      {answer === 'coming' && household && (
+        <View ref={placed('household')} style={styles.tight}>
+          <Legend text={t('guestList.householdWhoComing')} />
+          {needs('household') && <Wrong words={t('guestList.householdTickWho')} />}
+          <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
+            {t('guestList.householdRecordPlaces', {
+              count: coming + (holder ? 1 : 0),
+              people: places + 1,
+            })}
+          </Text>
+          <Tick
+            ref={first('household')}
+            label={guest.fullName}
+            line={t('guestList.invitationHolderLine', {
+              reply: t(REPLY_KEY[holder ? 'coming' : 'notComing']),
+            })}
+            on={holder}
+            wrong={needs('household') ? t('guestList.householdTickWho') : undefined}
+            onPress={() => setHolder(!holder)}
+            testID="demo.guestPage.record.holder"
+          />
+          {guest.companions.map(({ id }, at) => {
+            const on = answers[id] === 'coming';
+
+            return (
+              <Tick
+                key={id}
+                label={companionShown(
+                  t,
+                  guest.fullName,
+                  guest.companions.map((one) => one.fullName),
+                  at,
+                )}
+                line={t(REPLY_KEY[on ? 'coming' : 'notComing'])}
+                on={on}
+                onPress={() => put(id, on ? 'notComing' : 'coming')}
+                testID={`demo.guestPage.record.companion.${at}`}
+              />
+            );
+          })}
+        </View>
+      )}
+      {answer === 'coming' && !household && places > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Legend text={t('guestList.whoComing')} />
+            <View>
+              <Words
+                size={13}
+                line={1.4}
+                weight="semibold"
+                figures
+                accessible
+                testID="demo.guestPage.record.places"
+              >
+                {dotKept(sectionWords(t, { coming, pending, places }))}
+              </Words>
+              <Words size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+                {placesHelp(t)}
+              </Words>
+            </View>
+          </View>
+          {guest.companions.map(({ id, state }, at) => (
+            <Place
+              key={id}
+              shown={placed(id)}
+              first={first(id)}
+              words={placeWords(t, guest, at)}
+              held={state === 'held'}
+              answer={answers[id] ?? null}
+              wrong={needs({ place: id })}
+              onChoose={(one) => put(id, one)}
+              testID={`demo.guestPage.record.place.${at}`}
             />
           ))}
         </View>
       )}
+      <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
+        {t('guestList.recordCounts')}
+      </Text>
+      <HowChips
+        legend={t('guestList.howTold')}
+        choices={GUEST_REPLY_HOWS.map((one) => [one, t(`guestList.toldHow.${one}`)] as const)}
+        value={how}
+        wrong={needs('how') ? t('guestList.chooseHow') : null}
+        whole={placed('how')}
+        first={first('how')}
+        onChoose={setHow}
+        testID="demo.guestPage.record.how"
+      />
       {!asking && (
-        <Text size={13.5} weight="medium" style={[styles.secondary, styles.small]}>
-          {t('guestList.recordFoot', { name: guest.fullName })}
+        <Text size={13} weight="medium" style={[styles.secondary, styles.small]}>
+          {words.foot}
         </Text>
       )}
-    </FocusedScreen>
+    </FormLayer>
   );
 }
 
@@ -349,6 +425,7 @@ export function AgreeSheet({
         )}
         value={how}
         wrong={tried && how == null ? t('guestList.whatsAppChooseHow') : null}
+        edged
         whole={hows}
         first={first}
         onChoose={setHow}
@@ -358,166 +435,13 @@ export function AgreeSheet({
   );
 }
 
-function HowChips<How extends string>({
-  legend,
-  choices,
-  value,
-  wrong,
-  whole,
-  first,
-  onChoose,
-  testID,
-}: {
-  legend: string;
-  choices: readonly (readonly [How, string])[];
-  value: How | null;
-  wrong: string | null;
-  whole: Ref<ViewInstance>;
-  first: Ref<ViewInstance>;
-  onChoose: (how: How) => void;
-  testID: string;
-}) {
-  return (
-    <View ref={whole} style={styles.tight} accessibilityRole="radiogroup">
-      <Legend text={legend} />
-      {wrong != null && <AlertLine text={wrong} />}
-      <View style={styles.chips}>
-        {choices.map(([one, word], at) => {
-          const on = value === one;
-
-          return (
-            <Pressable
-              key={one}
-              ref={at === 0 ? first : undefined}
-              onPress={() => onChoose(one)}
-              style={({ pressed }) => [
-                styles.chip,
-                on && styles.chipOn,
-                wrong != null && styles.wrong,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={word}
-              accessibilityHint={at === 0 && wrong != null ? wrong : undefined}
-              aria-invalid={wrong != null}
-              testID={`${testID}.${one}`}
-            >
-              {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}
-              <Text
-                size={15}
-                weight="semibold"
-                accessible={false}
-                style={[styles.shrink, on && styles.accent]}
-              >
-                {word}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-function Tick({
-  ref,
-  label,
-  line,
-  on,
-  wrong,
-  onPress,
-  testID,
-}: {
-  ref?: Ref<ViewInstance>;
-  label: string;
-  line: string | undefined;
-  on: boolean;
-  wrong?: string | undefined;
-  onPress: () => void;
-  testID: string;
-}) {
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      style={({ pressed }) => [styles.check, pressed && styles.pressed]}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={line == null ? label : `${label}, ${line}`}
-      accessibilityHint={wrong}
-      testID={testID}
-    >
-      <View style={[styles.box, on && styles.boxOn]}>
-        {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
-      </View>
-      <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessible={false}>
-          {label}
-        </Text>
-        {line != null && (
-          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-            {line}
-          </Text>
-        )}
-      </View>
-    </Pressable>
-  );
-}
-
-function Legend({ text }: { text: string }) {
-  return (
-    <Text size={15} weight="bold" accessibilityRole="header">
-      {text}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
-  shrink: { flexShrink: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
-  accent: { color: tokens.colorAccentText },
-  pressed: { opacity: tokens.opacityPressed },
   lines: { lineHeight: 14 * 1.45 },
   line15: { lineHeight: 15 * 1.45 },
-  small: { lineHeight: 13.5 * 1.45 },
-  tight: { gap: 6 },
-  answer: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: -10,
-    paddingHorizontal: 10,
-    borderRadius: tokens.radiusRow,
-  },
-  answerMark: { width: 40, alignItems: 'center' },
-  lit: { backgroundColor: tokens.colorAccentTint },
-  wrong: { borderWidth: 1.5, borderColor: tokens.colorBroken },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: tokens.sizeHit,
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: tokens.colorControlBorder,
-  },
-  chipOn: { borderColor: tokens.colorAccentTint, backgroundColor: tokens.colorAccentTint },
-  check: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  box: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: tokens.colorControlBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
+  small: { lineHeight: 13 * 1.4 },
+  tight: { gap: 7 },
+  answers: { gap: 2 },
+  section: { gap: 8 },
+  sectionHead: { gap: 6 },
 });
