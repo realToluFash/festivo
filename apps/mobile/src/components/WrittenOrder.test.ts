@@ -10,4 +10,10 @@ describe('Tab reaches Show all after the last guest on Android (sc-218994)', () 
       /<WrittenOrder\s[^>]*collapsable=\{false\}[^>]*>\s*<GroupHead(?:(?!<\/WrittenOrder>).)*<RowList(?:(?!<\/WrittenOrder>).)*guests\.showAll\.(?:(?!<\/WrittenOrder>).)*<\/WrittenOrder>/su,
     );
   });
+
+  it('draws a filtered or searched list inside WrittenOrder', () => {
+    expect(guests).toMatch(
+      /view\.kind === 'rows' \? \(\s*<WrittenOrder\s[^>]*collapsable=\{false\}[^>]*>(?:(?!<\/WrittenOrder>).)*<RowList items=\{view\.rows\.map(?:(?!<\/WrittenOrder>).)*<\/WrittenOrder>/su,
+    );
+  });
 });

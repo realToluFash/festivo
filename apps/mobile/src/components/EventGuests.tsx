@@ -1569,7 +1569,7 @@ function GuestRows({
       {pastes && pasteUnder}
       {changed.failed && <ChangedFailed onRetry={changed.onChoose} />}
       {view.kind === 'rows' ? (
-        <View>
+        <WrittenOrder collapsable={false}>
           {looking && (
             <View style={styles.shownRow}>
               <Text
@@ -1597,7 +1597,7 @@ function GuestRows({
           ) : (
             <RowList items={view.rows.map(({ person, indent }) => row(person, indent))} />
           )}
-        </View>
+        </WrittenOrder>
       ) : (
         view.groups.map((group) => (
           // Collapsed, Android draws it as a box beside its rows and Tab takes them out of order (sc-213938).
