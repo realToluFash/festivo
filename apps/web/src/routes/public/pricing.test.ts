@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
+import { PLAN_FEATURE_ORDER, isShownToBuyers } from '../../planFeatures.ts';
 import { TAX_ADDED_IN, offerEndsAt } from './pricing.ts';
 
 const API = join(import.meta.dirname, '../../../../../services/api');
@@ -15,6 +15,22 @@ describe("What a loading plan knows matches the API's own (sc-131639)", () => {
 
     const features = Array.from(source.matchAll(/case \w+ = '([a-z_]+)';/g), ([, value]) => value);
     expect(features.sort()).toEqual([...PLAN_FEATURE_ORDER].sort());
+  });
+
+  it('hides from buyers the features the enquiry email to staff leaves out (sc-218501)', () => {
+    const source = read('src/Enum/PlanFeature.php');
+    const values = new Map(
+      Array.from(source.matchAll(/case (\w+) = '([a-z_]+)';/g), ([, name, value]) => [name, value]),
+    );
+    const list = /const array NOT_BUILT = \[([^\]]*)\];/.exec(source)?.[1];
+    expect(list).toBeDefined();
+    const hidden = Array.from((list ?? '').matchAll(/self::(\w+)/g), ([, name]) =>
+      values.get(name),
+    );
+
+    expect(hidden.sort()).toEqual(
+      PLAN_FEATURE_ORDER.filter((feature) => !isShownToBuyers(feature)).sort(),
+    );
   });
 
   it("names the countries.yaml rows shown before tax, and each one's tax", () => {

@@ -284,7 +284,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   plans catalogue; a version without it reads as published.
 - The catalogue's features that are not built yet (`branding`, `api`) are left out of Pricing and
   Compare plans, and of the lines that say what a move changes: `NOT_BUILT` in the web's
-  `planFeatures.ts`. The story that ships one takes it off that list (sc-215001).
+  `planFeatures.ts` (sc-215001). The **Adds** line of Talk to us' email to staff leaves out the
+  same ones: `PlanFeature::NOT_BUILT` in the API (sc-218501). The story that ships one takes it
+  off both lists, and the web's `pricing.test.ts` fails while they differ.
 - The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
 
 ## Built, sc-3940: tax, currency and invoices by country
