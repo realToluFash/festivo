@@ -272,6 +272,11 @@ export function LayerBody({
           onSized?.(room, seen.current.content);
         }}
         {...body.handlers}
+        // Dragged by hand it stays where it was left until something is typed: a line that comes or goes over it would bring the cursor back.
+        onScrollBeginDrag={() => {
+          body.handlers.onScrollBeginDrag();
+          body.hold();
+        }}
         testID={testID}
       >
         <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>

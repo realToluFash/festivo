@@ -25,6 +25,7 @@ interface ScrollProps {
     nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
   }) => void;
   onTouchStart: () => void;
+  onScrollBeginDrag: () => void;
 }
 
 const window = vi.hoisted(() => ({
@@ -116,6 +117,7 @@ vi.mock('../../components/focusedFieldInSight.ts', () => ({
     resized: () => undefined,
     scrolled: () => undefined,
     touched: () => undefined,
+    dragged: () => undefined,
   }),
 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
@@ -358,6 +360,15 @@ describe('naming an audience at the largest text', () => {
     expect(inList('save')).toBe(true);
     expect(inList('cancel')).toBe(true);
   });
+});
+
+it('stays where a drag left it until something is typed', () => {
+  draw();
+  scrolledBy(40);
+  expect(window.holds).toBe(0);
+  act(() => body().onScrollBeginDrag());
+
+  expect(window.holds).toBe(1);
 });
 
 describe('naming an audience at ordinary text', () => {
