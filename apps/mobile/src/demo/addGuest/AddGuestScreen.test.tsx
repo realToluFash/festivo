@@ -11,8 +11,9 @@ import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { LONG_LIST, longListAt } from '../guestList/longList.ts';
 import { GuestListRoute } from '../guestList/Route.tsx';
-import { retried } from '../overviewStages/overviewStagesSample.ts';
+import { TOLD, retried } from '../overviewStages/overviewStagesSample.ts';
 import {
+  arrive,
   begun,
   eventOf,
   guestsIn,
@@ -62,6 +63,7 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       data-testid="list"
       data-list={`${list.stage} ${list.member} ${filter}`}
       data-large={list.largerText}
+      data-offline={list.offlineAsOf}
     >
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
@@ -775,6 +777,34 @@ describe('the list an event’s own page opens (AD-01)', () => {
       expect(guestsIn(visitNow(), id)).toHaveLength(before + 1);
     },
   );
+
+  it.each([
+    ['day', 'dayOffline'],
+    ['dayOffline', 'day'],
+  ] as const)('opens again as the event now is, begun as %s and then as %s', (was, is) => {
+    const offline = (state: 'day' | 'dayOffline') => TOLD[state].offlineAsOf ?? undefined;
+    keepVisit(begun(was));
+    openList(WEDDING);
+    const opened = get('list');
+    act(() => shell.toFront());
+    expect(get('list')).toBe(opened);
+    expect(opened.dataset.offline).toBe(offline(was));
+
+    act(() => void arrive(is, null));
+    act(() => shell.toFront());
+    expect(get('list').dataset.offline).toBe(offline(is));
+    add('Ama Rivers');
+    expect(find(`${FORM}.notSaved`) != null).toBe(is === 'dayOffline');
+    expect(named(WEDDING, 'Ama Rivers')).toBe(is === 'dayOffline' ? 0 : 1);
+  });
+
+  it('opens again for a reader who may only view, once a link begins the event as one', () => {
+    openList(WEDDING);
+    act(() => void arrive('canView', null));
+    act(() => shell.toFront());
+
+    expect(listOf()).toContain(' viewer ');
+  });
 
   it.each(['large', 'largeLater'] as const)(
     'keeps the larger text of %s once added to',

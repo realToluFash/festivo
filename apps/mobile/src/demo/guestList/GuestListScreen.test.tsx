@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
   eventOf,
   keepVisit,
+  kept,
   listGuests,
   listedIn,
   visitNow,
@@ -456,6 +457,17 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     act(() => page().onAction('reopenFirst', null));
     act(() => vi.runAllTimers());
     expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('is offline while the visit is, whichever page changed that', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING);
+    const offline = told();
+    act(() => keepVisit(kept(visitNow(), WEDDING, { told: retried(offline) })));
+    expect(seen().frame.offlineAsOf).toBeNull();
+    act(() => keepVisit(begun('dayOffline')));
+
+    expect(seen().frame.offlineAsOf).toBe(offline.offlineAsOf);
   });
 
   it('opens on the long list too, with a page of its own for each guest', () => {

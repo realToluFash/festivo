@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
@@ -14,6 +14,7 @@ import {
   type Layout,
   type ListPlace,
   type Start,
+  startFor,
   startOf,
 } from '../guestList/guestListRules.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
@@ -174,6 +175,11 @@ function toldOf(t: Say, { fullName, companions }: GuestDraft): string {
   return addedLine(t, fullName.trim(), companions.items.length);
 }
 
+/** What an event is begun as, and nothing done on it changes: another answer is another visit to it. */
+function begunAs({ state, told }: Seen): string {
+  return `${state} ${startFor(told).member}`;
+}
+
 function AddingPage({
   start: startsAs,
   form,
@@ -210,11 +216,18 @@ function AddingPage({
     },
     [id, first, layout],
   );
+  const drawnAs = useRef(begunAs(first.seen));
   useFocusEffect(
     useCallback(() => {
-      if (visitNow().events[id] != null) return;
-      const opensOn = first.afresh();
-      setList((was) => ({ id: was.id + 1, start: opensOn, filter: first.filter }));
+      const left = visitNow().events[id];
+      if (left == null || begunAs(left) !== drawnAs.current) {
+        const { largerText } = first.list;
+        const opensOn = left == null ? first.afresh() : { ...startFor(left.told), largerText };
+        drawnAs.current = begunAs(left ?? first.seen);
+        setList((was) => ({ id: was.id + 1, start: opensOn, filter: first.filter }));
+      }
+      // A link begins a visit as it is drawn and tells nobody, so the pages are told here.
+      keepVisit({ ...visitNow() });
     }, [id, first]),
   );
   const onBatch = useCallback(

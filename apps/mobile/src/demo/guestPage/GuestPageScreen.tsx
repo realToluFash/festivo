@@ -32,12 +32,11 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { VIEWER_LOOKING, retried } from '../overviewStages/overviewStagesSample.ts';
+import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
   keepVisit,
-  kept,
   startVisit,
   useVisit,
   visitNow,
@@ -180,16 +179,7 @@ export function Guests({
         },
   );
   const [sending, setSending] = useState(false);
-  const [offline, setOffline] = useState(list.offlineAsOf != null);
-  const onOffline = useCallback(
-    (is: boolean) => {
-      setOffline(is);
-      const left = visitNow().events[event]?.told;
-      if (!is && left?.offlineAsOf != null)
-        keepVisit(kept(visitNow(), event, { told: retried(left) }));
-    },
-    [event],
-  );
+  const offline = told.offlineAsOf != null;
   const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
   const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
@@ -360,7 +350,6 @@ export function Guests({
                   ? null
                   : (page?.first.companions[start.companion]?.id ?? null),
               gone,
-              onOffline,
               dots: barDots,
               draw: drawn,
             },
