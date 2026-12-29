@@ -56,8 +56,8 @@ internal class TabCycle(
     val bar = ReactFindViewUtil.findView(root, barId) ?: return false
     val skippedStop = skippedStopId?.let { ReactFindViewUtil.findView(page, it) }
     val stops = buildList {
-      addStops(page, skippedStop?.takeUnless { it === focused })
-      addStops(bar)
+      addStops(page) { it.isTabStop() && (it !== skippedStop || it === focused) }
+      addStops(bar) { it.isTabStop() }
     }
     val at = stops.indexOf(focused)
     if (at < 0 || stops.size < 2) return false
@@ -66,11 +66,5 @@ internal class TabCycle(
     return stops[Math.floorMod(at + step, stops.size)].requestFocus()
   }
 
-  private fun MutableList<View>.addStops(view: View, skippedStop: View? = null) {
-    if (!view.isShown || view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
-    if (view !== skippedStop && view.isFocusable && view.isEnabled && view !is ScrollView) add(view)
-    if (view is ViewGroup) {
-      for (index in 0 until view.childCount) addStops(view.getChildAt(index), skippedStop)
-    }
-  }
+  private fun View.isTabStop() = isFocusable && isEnabled && this !is ScrollView
 }

@@ -41,7 +41,8 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
 
     val found = ArrayList<View>()
     super.addFocusables(found, direction, focusableMode)
-    val stops = buildList { addAsWritten(this@UnofferedFocusView, found.toSet()) }
+    val focusable = found.toSet()
+    val stops = buildList { addStops(this@UnofferedFocusView) { it in focusable } }
     val top = ReactFindViewUtil.findView(this, head)
     val (first, rest) = stops.partition { top != null && it.isWithin(top) }
     views.addAll(first + rest)
@@ -58,14 +59,6 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
     val next = FocusFinder.getInstance().findNextFocus(window, focused, direction) ?: return false
 
     return next !== focused && next.requestFocus(direction)
-  }
-}
-
-private fun MutableList<View>.addAsWritten(view: View, stops: Set<View>) {
-  if (view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
-  if (view in stops) add(view)
-  if (view is ViewGroup) {
-    for (index in 0 until view.childCount) addAsWritten(view.getChildAt(index), stops)
   }
 }
 
