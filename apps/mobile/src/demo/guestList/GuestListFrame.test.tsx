@@ -22,7 +22,7 @@ interface DrawnProps {
 const frame = vi.hoisted(() => ({
   in: null as string | null,
   went: [] as string[],
-  back: () => undefined as void,
+  back: null as (() => void) | null,
 }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({ children, accessibilityLabel, testID, onPress }: DrawnProps) => (
@@ -46,7 +46,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/useSystemBack.ts', () => ({
   useSystemBack: (active: boolean, onBack: () => void) => {
-    if (active) frame.back = onBack;
+    frame.back = active ? onBack : null;
   },
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
@@ -113,6 +113,7 @@ function draw(
   layout: FrameProps['layout'],
   language: Language,
   backToList: FrameProps['backToList'] = null,
+  covered = false,
 ) {
   act(() =>
     root.render(
@@ -123,6 +124,7 @@ function draw(
           now={new Date('2026-08-31T09:41:00Z')}
           offlineAsOf={null}
           backToList={backToList}
+          covered={covered}
           onAdd={null}
           addSunk={false}
         >
@@ -158,9 +160,17 @@ it.each([
 ] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, over, to) => {
   frame.went = [];
   draw('phone', 'en', over);
-  act(frame.back);
+  act(() => frame.back?.());
   expect(frame.went).toEqual(to);
   act(() => host.querySelector<HTMLElement>('[data-testid="demo.guestList.back"]')?.click());
 
   expect(frame.went).toEqual([...to, ...to]);
+});
+
+it('leaves Android’s Back to what stands over the whole list (OV-44)', () => {
+  draw('phone', 'en', null, true);
+  expect(frame.back).toBeNull();
+  draw('phone', 'en');
+
+  expect(frame.back).not.toBeNull();
 });

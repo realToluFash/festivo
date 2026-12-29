@@ -129,6 +129,7 @@ interface PageProps {
   seen?: Seen | null;
   /** The filter a link asked for: the list then opens on it, and not as it was left. */
   filter?: Choice | null;
+  covered?: boolean;
 }
 
 export function GuestListPage(props: PageProps) {
@@ -139,7 +140,7 @@ export function GuestListPage(props: PageProps) {
   );
 }
 
-function ListPage({ within, seen = null, filter = null }: PageProps) {
+function ListPage({ within, seen = null, filter = null, covered = false }: PageProps) {
   const { WORDS, offlineWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
@@ -281,7 +282,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
   }, [inHand]);
-  useSystemBack(inHand != null, close);
+  useSystemBack(inHand != null && !covered, close);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });
@@ -372,6 +373,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
         now={now}
         offlineAsOf={told.offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
+        covered={covered}
         onAdd={
           read === 'read' && caps.adds && !(open != null && layout === 'portrait')
             ? () => onElse(WORDS.add)
