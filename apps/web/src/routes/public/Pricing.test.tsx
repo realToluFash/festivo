@@ -1021,27 +1021,74 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
-    const monthWords = () =>
-      [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) => one.textContent);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
-    const loading = open(['en-US']);
-    const whileLoading = monthWords();
+  async function loadingThenLoaded<T>(language: string, read: () => T): Promise<[T, T]> {
+    loadingPrices();
+    const loading = open([language]);
+    await act(async () => {});
+    const whileLoading = read();
     loading.unmount();
     vi.restoreAllMocks();
 
     answering((country) => fourPlanPricing(country));
-    const loaded = open(['en-US']);
+    const loaded = open([language]);
     await screen.findByRole('region', { name: 'Enterprise' });
-
-    expect(whileLoading).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
-    expect(monthWords()).toEqual(Array.from({ length: 3 }, () => ' plus sales tax a month'));
+    const onceLoaded = read();
     loaded.unmount();
+    vi.restoreAllMocks();
 
-    open(['en-GB']);
-    await screen.findByRole('region', { name: 'Enterprise' });
-    expect(document.querySelector('.pr-month-words')).toBeNull();
+    return [whileLoading, onceLoaded];
+  }
+
+  const textsOf = (selector: string) => () =>
+    [...document.querySelectorAll(selector)].map((one) => one.textContent);
+
+  it.each([
+    ['en-US', ' plus sales tax a month'],
+    ['en-GB', ' a month'],
+  ])(
+    'sets a month line’s words under its amount in %s, loading and loaded (qa2 #142607, sc-218500)',
+    async (language, words) => {
+      const [loading, loaded] = await loadingThenLoaded(
+        language,
+        textsOf('.pr-month .pr-month-words'),
+      );
+
+      expect(loading).toHaveLength(4);
+      expect(loading.slice(1)).toEqual(Array(3).fill(words));
+      expect(loaded).toEqual([' a month', ...Array<string>(3).fill(words)]);
+    },
+  );
+
+  it('sets a before-tax year line’s words, and those after the offer, under the amount, loading and loaded (sc-218500)', async () => {
+    const year = await loadingThenLoaded('en-US', textsOf('.pr-year .pr-words-under'));
+    const after = await loadingThenLoaded('en-US', textsOf('.pr-after-price .pr-words-under'));
+
+    for (const words of year) expect(words).toEqual(Array(3).fill(' plus sales tax a year'));
+    for (const words of after) {
+      expect(words).toEqual([' plus sales tax a month ', ' plus sales tax a year.']);
+    }
+    expect(await loadingThenLoaded('en-GB', textsOf('.pr-words-under'))).toEqual([[], []]);
   });
+
+  it.each(['en', 'es', 'fr', 'pt'])(
+    'gives each price after the offer a line of its own, loading and loaded, in %s (sc-218500)',
+    async (lang) => {
+      await i18next.changeLanguage(lang);
+      try {
+        const figures = /[\d.,\s£]+|GBP?/gu;
+        const [loading, loaded] = await loadingThenLoaded(`${lang}-GB`, () =>
+          textsOf('.pr-offer-after .pr-after-price')().map((one) => one?.replace(figures, '')),
+        );
+
+        expect(loading).toHaveLength(2);
+        expect(loaded).toEqual(loading);
+      } finally {
+        await act(async () => {
+          await i18next.changeLanguage('en');
+        });
+      }
+    },
+  );
 
   it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {
     vi.useFakeTimers();
@@ -1084,6 +1131,12 @@ describe('The plans’ buttons (sc-131639)', () => {
   it('lets the four-plan column set its desktop width (sc-181851)', () => {
     expect(cssRule('.auth-column-wide')).toContain('max-width: none');
     expect(cssRule('.pr-four-column', PRICING)).toContain('max-width: 1200px');
+  });
+
+  it('keeps each price after the offer, and a before-tax price’s words, on lines of their own (sc-218500)', () => {
+    expect(cssRule('.pr-after-price,\n.pr-words-under', PRICING)).toContain('display: block');
+    expect(cssRule('.pr-month-words', PRICING)).toContain('flex-basis: 100%');
+    expect(cssRule('.pr-feature-room', PRICING)).toContain('display: grid');
   });
 
   it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {

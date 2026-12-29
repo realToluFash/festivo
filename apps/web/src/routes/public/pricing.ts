@@ -6,6 +6,16 @@ export const SUPPORT = 'support@soirely.com';
 /** The countries whose prices show before tax, followed by the tax's name, as the AC names them: what a loading plan knows before the prices arrive. */
 export const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax', CA: 'gst' };
 
+/** Where a sentence of copy takes its amount, and where it takes its prices. */
+export const AMOUNT = '\u2063';
+export const PRICES = '\u2064';
+export const GAP = '\u00a0';
+/** The width of a price not yet known. */
+export const FIGURES = '\u2007'.repeat(7);
+
+/** A price before tax sets its long words on a line of their own, under its amount. */
+export const wordsUnder = (beforeTax: boolean) => (beforeTax ? 'pr-words-under' : undefined);
+
 export function offerEndsAt(offer: FoundingOffer): number {
   return Date.parse(`${offer.lastStart}T00:00:00Z`) + 86_400_000;
 }
