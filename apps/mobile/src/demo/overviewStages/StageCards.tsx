@@ -329,6 +329,7 @@ function NeedLine({
   onCover: (station: string) => void;
   coverRef: RefObject<ViewInstance | null>;
 }) {
+  const place = useContext(MainAction);
   const under = useStacked();
   const indent = useMarkSize(28) + tokens.spaceLg;
   const arrow = useMarkSize(15);
@@ -367,6 +368,8 @@ function NeedLine({
   if (to == null)
     return (
       <View
+        ref={row.key === 'invite' ? place?.invite : undefined}
+        collapsable={false}
         style={[styles.need, under && styles.needStacked]}
         accessible
         accessibilityLabel={heardNeed(row)}
