@@ -63,8 +63,10 @@ export function ReplyByFrame({
   const rise = useRise(phone ? height : tokens.motionRise);
   const [more, setMore] = useState(false);
   const waits = verb.busyLabel != null;
-  // An iPad on its side names the event in the menu beside the page.
-  const named = layout !== 'landscape' && (
+  // An iPad on its side shows the event in the menu, out of a screen reader's reach behind the layer.
+  const beside = layout === 'landscape';
+  const said = beside ? `${title}, ${event}` : title;
+  const named = !beside && (
     <Words size={13} line={1.35} ink={tokens.colorInkSecondary} figures accessible>
       {event}
     </Words>
@@ -72,6 +74,7 @@ export function ReplyByFrame({
   const bar = (seen: boolean, whole: boolean) => (
     <SheetBar
       title={title}
+      titleSaid={said}
       titleRef={seen ? heading : unseen}
       titled={whole}
       event={whole && named !== false && <View style={styles.event}>{named}</View>}
@@ -134,7 +137,15 @@ export function ReplyByFrame({
               {column && (
                 <View style={styles.heads}>
                   {named}
-                  <Wording ref={heading} size={17} line={1.35} weight="bold" accessible heading>
+                  <Wording
+                    ref={heading}
+                    size={17}
+                    line={1.35}
+                    weight="bold"
+                    accessible
+                    heading
+                    label={said}
+                  >
                     {title}
                   </Wording>
                 </View>

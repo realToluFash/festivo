@@ -429,7 +429,11 @@ export const MARKS = {
 
 const Chip = ({ word }: { word: string }) => <span>{word}</span>;
 
-export const WHOLE_LINE = { WholeLine: Drawn, Wording: Drawn };
+const Line = ({ label, ...props }: DrawnProps & { label?: string }) => (
+  <Drawn {...props} {...(label != null && { accessibilityLabel: label })} />
+);
+
+export const WHOLE_LINE = { WholeLine: Line, Wording: Line };
 
 export const AUTOMATIC = { MoreFade: () => null, NoteLine: Drawn };
 

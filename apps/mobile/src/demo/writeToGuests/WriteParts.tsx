@@ -329,6 +329,8 @@ export function SectionWord({ children, count }: { children: string; count?: str
 
 export interface BarProps {
   title: string;
+  /** The title aloud, where it also says what is not on screen. */
+  titleSaid?: string;
   titleRef?: ComponentProps<typeof Words>['ref'];
   /** False where the title is the first line of what scrolls. */
   titled?: boolean;
@@ -350,6 +352,7 @@ export interface BarProps {
 /** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
+  titleSaid = title,
   titleRef,
   titled = true,
   titleLines,
@@ -383,7 +386,7 @@ export function SheetBar({
       weight="bold"
       accessible
       accessibilityRole="header"
-      accessibilityLabel={title}
+      accessibilityLabel={titleSaid}
       numberOfLines={titleLines}
       style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
