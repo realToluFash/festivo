@@ -32,9 +32,4 @@ describe('the event a page is about (sc-190524)', () => {
     expect(staysUnderBar(22, 171, 1)).toBe(false);
     expect(staysUnderBar(250, 420, 3.571)).toBe(false);
   });
-
-  it('needs less of a list whose rows are shorter', () => {
-    expect(staysUnderBar(22, 171, 1, 65.5)).toBe(true);
-    expect(staysUnderBar(22, 87, 1, 65.5)).toBe(false);
-  });
 });

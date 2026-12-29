@@ -32,7 +32,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   review: [
     'Six people in review',
-    'Three to fix and one whose name is on the list; every row opens, and nothing is added until Add (board 12)',
+    'Three to fix and one whose name is on the list; every row opens, and nothing is added until Add (board 12). At the largest text only Cancel stays, and the event’s line leads the page (screen 13)',
   ],
   opened: ['A row open', 'Dr Kofi Asante, with three numbers to choose from (board 13)'],
   number: [
