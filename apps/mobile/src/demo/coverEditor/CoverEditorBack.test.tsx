@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
 import { CoverEditorScreen } from './CoverEditorScreen.tsx';
-import type { CropOpeners, PartActions } from './CoverPart.tsx';
+import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
 import {
   type CoverState,
   type Editor,
@@ -69,6 +69,7 @@ const drawn = vi.hoisted(() => ({
   focused: null as string | null,
   crop: null as Crop | null,
   stacked: false,
+  helpers: {} as Record<string, boolean>,
   heading: null as { current: HTMLElement | null } | null,
   quiet: false,
   topAt: null as { current: number } | null,
@@ -171,7 +172,11 @@ vi.mock('./CoverEditorKit.tsx', () => {
     Card: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     DescribeField: () => null,
     Hair: () => null,
-    Helper: () => null,
+    Helper: ({ whole = false, children }: { whole?: boolean; children: string }) => {
+      drawn.helpers[children] = whole;
+
+      return null;
+    },
     Notice: ({ actions = [], readRef, quiet = false, testID }: Said) => {
       if (testID === 'demo.coverEditor.part.loses') drawn.quiet = quiet;
 
@@ -234,6 +239,8 @@ beforeEach(() => {
   drawn.backs = [];
   drawn.focused = null;
   drawn.stacked = false;
+  drawn.helpers = {};
+  drawn.form = null;
   drawn.named = undefined;
   host = document.createElement('div');
   root = createRoot(host);
@@ -426,5 +433,15 @@ describe('where a failed save takes the page (sc-190510)', () => {
     expect(drawn.topAt?.current).toBe(60 + tokens.spaceXxs);
     act(() => drawn.titleGoes?.(null));
     expect(drawn.topAt?.current).toBe(0);
+  });
+});
+
+describe('the lines under Cover photo’s buttons (sc-190510)', () => {
+  it.each(['card', 'none', 'newNone', 'newDone'] as const)('keep every word whole, %s', (state) => {
+    draw(state, 'phone');
+    if (drawn.form != null) act(() => root.render(<NewEventCover {...form()} />));
+
+    expect(Object.keys(drawn.helpers)).toContain('Large landscape photos work best.');
+    expect(Object.values(drawn.helpers).every((whole) => whole)).toBe(true);
   });
 });

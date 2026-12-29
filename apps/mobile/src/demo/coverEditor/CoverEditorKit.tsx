@@ -591,9 +591,9 @@ export function DescribeField({
   return (
     <View style={styles.field}>
       <FieldBox>
-        <Words size={15} line={1.3} weight="semibold">
+        <Wording size={15} line={1.3} weight="semibold">
           {label}
-        </Words>
+        </Wording>
         <TextField
           ref={fieldRef}
           value={value}
@@ -609,7 +609,7 @@ export function DescribeField({
       </FieldBox>
       <View style={[styles.fieldFoot, stacked && styles.fieldFootStacked]}>
         <View style={!stacked && styles.shrink}>
-          <Helper>{help}</Helper>
+          <Helper whole>{help}</Helper>
         </View>
         <Words size={13} line={1.4} ink={tokens.colorInkSecondary} figures accessible>
           {counter}
@@ -637,10 +637,10 @@ export function SwitchRow({
   return (
     <View style={styles.switchRow}>
       <View style={styles.switchWords}>
-        <Words size={17} line={1.3}>
+        <Wording size={17} line={1.3}>
           {label}
-        </Words>
-        <Helper>{help}</Helper>
+        </Wording>
+        <Helper whole>{help}</Helper>
       </View>
       <Switch
         value={on}

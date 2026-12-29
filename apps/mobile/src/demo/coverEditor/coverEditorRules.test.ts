@@ -442,7 +442,8 @@ describe('the keyboard', () => {
     for (const name of ['CoverBehind.tsx', 'CoverEditorKit.tsx']) {
       const fields = source(name).match(/<TextField\b/gu) ?? [];
       const boxed =
-        source(name).match(/<FieldBox>\s*<(Label|Words)\b[^<]*<\/\1>\s*<TextField\b/gu) ?? [];
+        source(name).match(/<FieldBox>\s*<(Label|Words|Wording)\b[^<]*<\/\1>\s*<TextField\b/gu) ??
+        [];
 
       expect(fields.length).toBeGreaterThan(0);
       expect(boxed).toHaveLength(fields.length);
