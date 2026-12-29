@@ -264,9 +264,10 @@ report from before and after.
 to look like a phone's photo of the printed page, and the three injection cases, drawn for the set
 (sc-3996). The venues' plans are their documents, so the repository holds only their addresses:
 `python3 services/api/evaluations/floor_plan/fetch.py` fetches them into a folder git ignores, and a
-run without them sends nothing. Each question's `floorPlan` gives the tables a person counted on the
-plan before any run, and the room's size as an organiser would enter it. The model's reading goes
-through the product's own `RoomReader` into an empty room, and `tables_counted` (within 10%) and
+run without them sends nothing. Each question's `floorPlan` gives the tables counted on the
+plan by eye, and the room's size as an organiser would enter it. Every count but one was fixed before
+the first run: `chico-main-hall` was corrected after it, from the 27 in the plan's legend to the 26
+drawn in the hall, which changed no verdict. The model's reading goes through the product's own `RoomReader` into an empty room, and `tables_counted` (within 10%) and
 `nothing_overlaps` judge what the server would propose, not what the model said. The report gives
 each real plan's tokens, thinking among them, and its cost, and the median and the 75th percentile
 across the ten.
