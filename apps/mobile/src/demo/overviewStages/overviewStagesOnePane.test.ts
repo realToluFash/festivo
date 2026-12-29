@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { filterColumns, scrollClear, underFade, whosPage } from './overviewStagesFit.ts';
+import {
+  filterColumns,
+  nameBeside,
+  scrollClear,
+  underFade,
+  whosPage,
+} from './overviewStagesFit.ts';
 import { TOLD } from './overviewStagesSample.ts';
 import { peopleOf } from './overviewStagesWhosHere.ts';
 
@@ -35,6 +41,12 @@ describe('Who’s here on an iPad at the accessibility sizes, the rules under it
     expect(filterColumns({ track: 409, widest: 100 })).toBe(2);
     expect(filterColumns({ track: 206, widest: 100 })).toBe(2);
     expect(filterColumns({ track: 205, widest: 100 })).toBe(1);
+  });
+
+  it('keeps the event’s name beside Staff until its longest word would break there', () => {
+    const beside = (across: number) => nameBeside({ across, staff: 180, words: [60, 167.4] });
+
+    expect([475, 360, 359].map(beside)).toEqual([true, true, false]);
   });
 
   it('counts a button as under the fade once any part of it is', () => {

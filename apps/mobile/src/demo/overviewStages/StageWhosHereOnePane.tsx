@@ -12,10 +12,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Title } from '../../components/Title.tsx';
+import { wordsIn } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { AtFirstLine, DottedParts, Hairline, Mark, Words } from './StageMarks.tsx';
-import { TRACK, scrollClear, unitsKept } from './overviewStagesFit.ts';
+import {
+  BAR_GAP,
+  TRACK,
+  filterColumns,
+  nameBeside,
+  scrollClear,
+  unitsKept,
+} from './overviewStagesFit.ts';
 import { type Destination, WORDS } from './overviewStagesRules.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import {
@@ -34,9 +42,9 @@ import {
   switchHeard,
 } from './overviewStagesWhosHere.ts';
 import { useBeside } from './useBeside.ts';
-import { useFilterFit } from './useFilterFit.ts';
 import { UnderFade, useFadedFoot, usePressClear } from './usePressClear.ts';
 import { useWhosWindow } from './useWhosWindow.ts';
+import { useWidths } from './useWidths.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
@@ -96,6 +104,13 @@ export function WhosHereOnePane({
   const groups = padGroups(rows);
   const nobody = groups.find((group) => group.key === 'nobody')?.rows.length ?? 0;
   const sides = { paddingHorizontal: edge };
+  const bar = useWidths();
+  const named = useWidths();
+  const beside = nameBeside({
+    across: (bar.widths.across ?? Infinity) - 2 * edge,
+    staff: bar.widths.staff ?? 0,
+    words: Object.values(named.widths),
+  });
   const first =
     view === 'people'
       ? people.notHere.find((one) => one.cover != null)?.id
@@ -111,19 +126,30 @@ export function WhosHereOnePane({
 
   return (
     <>
-      <View style={[styles.bar, sides]}>
-        <View style={styles.named}>
-          <BarPill
-            words={WHOS_WORDS.staff}
-            glyph="back"
-            look="card"
-            label={`${WHOS_WORDS.staff}, back`}
-            onPress={onBack}
-            testID="demo.whosHere.back"
-          />
+      <View style={[styles.bar, sides]} onLayout={bar.onWidth('across')} testID="demo.whosHere.bar">
+        <View style={[styles.named, !beside && styles.nameUnder]} testID="demo.whosHere.named">
+          <View style={styles.whole} onLayout={bar.onWidth('staff')}>
+            <BarPill
+              words={WHOS_WORDS.staff}
+              glyph="back"
+              look="card"
+              label={`${WHOS_WORDS.staff}, back`}
+              onPress={onBack}
+              testID="demo.whosHere.back"
+            />
+          </View>
           <Words size={15} weight="semibold" accessible style={styles.shrinks}>
             {name}
           </Words>
+          <Unseen>
+            {wordsIn([name]).map((word) => (
+              <View key={word} onLayout={named.onWidth(word)}>
+                <Words size={15} weight="semibold">
+                  {word}
+                </Words>
+              </View>
+            ))}
+          </Unseen>
         </View>
         {!narrow && actions}
       </View>
@@ -422,26 +448,24 @@ function Filters({
   filter: Filter;
   onFilter: (filter: Filter) => void;
 }) {
-  const fit = useFilterFit();
+  const { widths, onWidth } = useWidths();
+  const { track, ...drawn } = widths;
+  const columns =
+    track == null ? 2 : filterColumns({ track, widest: Math.max(0, ...Object.values(drawn)) });
 
   return (
-    <View style={styles.track} accessibilityRole="radiogroup" onLayout={fit.onTrack}>
-      <View
-        style={styles.measure}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
+    <View style={styles.track} accessibilityRole="radiogroup" onLayout={onWidth('track')}>
+      <Unseen>
         {FILTERS.map((one) => (
-          <View key={one.key} style={styles.segment} onLayout={fit.onFilter(one.key)}>
+          <View key={one.key} style={styles.segment} onLayout={onWidth(one.key)}>
             <Chip count={counts[one.key]} jewel={one.jewel} />
             <Words size={14} weight="semibold">
               {one.words}
             </Words>
           </View>
         ))}
-      </View>
-      {inRows(fit.columns).map((row) => (
+      </Unseen>
+      {inRows(columns).map((row) => (
         <View key={row[0]?.key} style={styles.trackRow}>
           {row.map((one) => (
             <Pressable
@@ -461,6 +485,20 @@ function Filters({
           ))}
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Drawn to be measured, on one line however narrow the page. */
+function Unseen({ children }: { children: ReactNode }) {
+  return (
+    <View
+      style={styles.unseen}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {children}
     </View>
   );
 }
@@ -806,8 +844,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: BAR_GAP,
   },
+  nameUnder: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
   actions: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   barPill: {
     maxWidth: '100%',
@@ -890,7 +929,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorNeutralFill,
   },
   trackRow: { flexDirection: 'row', gap: TRACK.gap },
-  measure: { position: 'absolute', width: 4000, flexDirection: 'row', opacity: 0 },
+  unseen: { position: 'absolute', width: 4000, flexDirection: 'row', opacity: 0 },
   segment: {
     minHeight: 44,
     flexDirection: 'row',

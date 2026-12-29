@@ -261,6 +261,24 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
     expect(within()).toEqual([true, true]);
   });
 
+  it('moves the event’s name under Staff in a window too narrow for its longest word beside it', () => {
+    const lay = (node: Held | null | undefined, width: number) =>
+      act(() => node?.laid?.({ nativeEvent: { layout: { width } } }));
+    const named = () => find('demo.whosHere.named')?.style.flexDirection;
+    at.kind = 'phone';
+    open('day');
+    lay(find('demo.whosHere.back')?.parentElement, 180);
+    lay(
+      [...host.querySelectorAll<Held>('div')].find((one) => one.textContent === 'wedding'),
+      167,
+    );
+
+    lay(find('demo.whosHere.bar'), 507);
+    expect(named()).toBe('row');
+    lay(find('demo.whosHere.bar'), 368);
+    expect(named()).toBe('column');
+  });
+
   it('says a station has nobody under the person due on it, and only while it has', () => {
     open('day');
     expect(host.textContent).toContain('Nobody here on Bar');

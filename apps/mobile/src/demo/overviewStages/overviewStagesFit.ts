@@ -161,6 +161,7 @@ export function capUnderName(fontScale: number, drawn?: number): number | null {
 }
 
 export const TRACK = { pad: 2, gap: 2 } as const;
+export const BAR_GAP = 12;
 
 /** How many of Who's here's filters share a row on an iPad: all four while the widest is whole in its share of the track, then two, then one. */
 export function filterColumns({ track, widest }: { track: number; widest: number }): 4 | 2 | 1 {
@@ -168,6 +169,19 @@ export function filterColumns({ track, widest }: { track: number; widest: number
     Math.ceil(widest) <= (track - 2 * TRACK.pad - (columns - 1) * TRACK.gap) / columns;
 
   return fits(4) ? 4 : fits(2) ? 2 : 1;
+}
+
+/** Whether the event's name stands beside Staff in Who's here's bar: while its longest word is whole there. */
+export function nameBeside({
+  across,
+  staff,
+  words,
+}: {
+  across: number;
+  staff: number;
+  words: readonly number[];
+}): boolean {
+  return Math.ceil(Math.max(0, ...words)) <= across - staff - BAR_GAP;
 }
 
 const EDGE = 0.5;
