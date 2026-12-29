@@ -137,7 +137,7 @@
   margin-inline: auto calc(-1 * var(--spaceSm));
 }
 
-.ap-answer .fp-card ul {
+.fp-card.sa-card ul {
   padding: 0;
 }
 
