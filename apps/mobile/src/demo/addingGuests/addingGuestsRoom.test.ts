@@ -47,7 +47,7 @@ describe('an event nearly as full as its plan allows (AG-06)', () => {
 
     expect([title, ...lines.map(({ words }) => words)]).toEqual([
       'Your plan allows 100 people per event',
-      '101 of 100 people · companions count as people · Free plan',
+      '101 of 100 people\u00a0· companions count as people\u00a0· Free plan',
       'Morayo’s naming ceremony has 93 on its list. Make room for 1 more to add these:',
       'Remove rows or places for companions here.',
       'Remove a guest from the list, on the web.',

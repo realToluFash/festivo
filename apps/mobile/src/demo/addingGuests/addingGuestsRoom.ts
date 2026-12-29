@@ -26,7 +26,7 @@ export function missing({ after, allowed }: After): number {
 function limitOf(t: Say, { plan }: EventRoom, { after, allowed }: After) {
   const { title, figure } = peopleLimitWords({ plan, allowed, count: after }, t);
 
-  return { title, figure };
+  return { title, figure: figure.replaceAll(' ·', '\u00a0·') };
 }
 
 export function limitWords(

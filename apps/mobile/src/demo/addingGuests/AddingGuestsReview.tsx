@@ -30,6 +30,7 @@ import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit
 import type { SampleEvent } from '../events/EventsSample.ts';
 import { WholeLine } from '../WholeLine.tsx';
 import {
+  AtFirstLine,
   Chevron,
   Mark,
   Words,
@@ -770,26 +771,31 @@ function RoomLine({
 }) {
   const mark = Math.round(ROOM_MARK * Math.min(useTextScale(), ROOM_MARK_GROWS));
   const ink = over ? JEWELS.topaz[0] : tokens.colorInk;
+  const type = { size: 13, line: 1.4 };
 
   return (
     <View style={style}>
-      <Words
-        size={13}
-        line={1.4}
-        weight="semibold"
-        ink={ink}
-        figures
-        accessible
-        accessibilityLabel={words}
-        testID="demo.addingGuests.review.room"
-      >
+      <View>
+        <Words
+          {...type}
+          weight="semibold"
+          ink={ink}
+          figures
+          accessible
+          accessibilityLabel={words}
+          testID="demo.addingGuests.review.room"
+        >
+          {over && <View style={{ width: Math.round(mark * 1.3), height: 1 }} />}
+          {words}
+        </Words>
         {over && (
-          <View style={{ width: Math.round(mark * 1.3), height: mark }}>
-            <Mark name="warn" size={mark} ink={ink} weight={2.2} />
+          <View style={styles.roomMark} pointerEvents="none">
+            <AtFirstLine on words={type.size} line={type.line} mark={mark}>
+              <Mark name="warn" size={mark} ink={ink} weight={2.2} />
+            </AtFirstLine>
           </View>
         )}
-        {words}
-      </Words>
+      </View>
     </View>
   );
 }
@@ -889,6 +895,7 @@ const styles = StyleSheet.create({
   nobody: { gap: 10, paddingTop: 8, paddingHorizontal: 4 },
   nobodyUnder: { gap: 12, paddingTop: 16 },
   people: { paddingHorizontal: 4, paddingBottom: 10 },
+  roomMark: { position: 'absolute', left: 0, top: 0 },
   closer: { paddingBottom: 4 },
   fixRow: {
     flexDirection: 'row',
