@@ -34,13 +34,13 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { contactPicker } from '../../modules/contact-picker/index.ts';
 import { api } from '../api.ts';
 import { contactNumberLabel } from '../contactNumberLabel.ts';

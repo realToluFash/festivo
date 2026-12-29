@@ -1,15 +1,9 @@
 import { type ComparedState } from '@soirely/api-client';
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { useReadOut } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';

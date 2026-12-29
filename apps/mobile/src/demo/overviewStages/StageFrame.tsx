@@ -31,6 +31,13 @@ import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import {
+  BandFirst,
+  BandOver,
+  useBandFitted,
+  useBandOver,
+  useKeptAsBandGoes,
+} from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
@@ -93,6 +100,8 @@ export interface StageFrameProps {
   barTop: number | null;
   /** Counts the times the page has become another stage's: each shows it from its top, or as far down as Send invitations needs to be in view. */
   fromTop: number;
+  /** Needed to go live: a draft that turns out unable to go live is shown from there, with its way on. */
+  neededRef: RefObject<ViewInstance | null>;
   children: ReactNode;
 }
 
@@ -110,6 +119,7 @@ export function StageFrame({
   bar,
   barTop,
   fromTop,
+  neededRef,
   children,
 }: StageFrameProps) {
   const { layout } = useShell();
@@ -136,7 +146,7 @@ export function StageFrame({
   const first = useRef<ViewInstance | null>(null);
   const line = useRef<ViewInstance | null>(null);
   const sized = useRef(false);
-  const placed = useRef(atEnd);
+  const placed = useRef(atEnd || fromTop > 0);
   const brought = useRef(true);
   const at = useRef(0);
   const [spot] = useState(placeKept);
@@ -146,11 +156,19 @@ export function StageFrame({
   const pinned = tall.line != null && lineIsHeld(tall.line, tall.page - (reach ?? FOOT_FADE));
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
+  const asOf = event.offlineAsOf;
+  const band = useBandOver(
+    asOf == null ? null : <OfflineBand asOf={asOf} side={side} onRetry={onRetry} />,
+    { foot: phone ? FOOT_FADE : 0 },
+  );
+  const goesPast = () => setPast(at.current > leaves.after + band.tall);
 
   if (kept.loads !== loads || kept.room !== held) setKept({ loads, room: held });
 
   useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
+  useReadOut(asOf == null ? null : offlineWords(asOf));
+  useKeptAsBandGoes(band, at, (y) => scroll.current?.scrollTo({ y, animated: false }));
   useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -162,35 +180,30 @@ export function StageFrame({
     return () => clearTimeout(later);
   }, [atEnd]);
 
-  useLayoutEffect(() => {
-    if (fromTop === 0) return;
-    brought.current = false;
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [fromTop]);
-
   /** How far down the page comes to show `row` with `head` still in view, every edge read by one measure as it stands with the page at its top, wherever that is now. */
   const downTo = async (row: ViewInstance, head: ViewInstance, scrollFor = entryScroll) => {
     const [top, start, foot, name] = [under.current, first.current, fade.current, line.current];
-    if (scroll.current == null || top == null || start == null || foot == null) return null;
-    if (named && name == null) return null;
+    if (scroll.current == null || top == null || start == null) return null;
+    if ((phone && foot == null) || (named && name == null)) return null;
     const [page, content, footFade, shown, button, card] = await Promise.all([
       edges(top),
       edges(start),
-      edges(foot),
+      foot == null ? null : edges(foot),
       edges(name ?? top),
       edges(row),
       edges(head),
     ]);
     if (button.bottom === button.top) return null;
     const up = page.top + PAGE_TOP - content.top;
+    const ends = footFade?.top ?? page.bottom;
 
     return scrollFor({
       bottom: button.bottom + up,
       heading: card.top + up,
-      fade: footFade.top,
+      fade: ends,
       ceiling: page.top,
       line:
-        named && lineIsHeld(shown.bottom, footFade.top)
+        named && lineIsHeld(shown.bottom, ends)
           ? { ...leaves, tall: shown.bottom - shown.top }
           : null,
     });
@@ -205,14 +218,25 @@ export function StageFrame({
     });
   };
   const bring = () => {
-    const row = invite.current;
-    if (!phone || brought.current || row == null) return;
-    void downTo(row, row, rowScroll).then((y) => {
+    const label = neededRef.current;
+    const row = label == null ? invite.current : (main.current ?? label);
+    if (brought.current || row == null || (label == null && !phone)) return;
+    void downTo(row, label ?? row, rowScroll).then((y) => {
       if (brought.current || y == null) return;
       brought.current = true;
       if (y > 0) scroll.current?.scrollTo({ y, animated: false });
     });
   };
+  const reveal = useRef(bring);
+  useLayoutEffect(() => {
+    reveal.current = bring;
+  });
+  useLayoutEffect(() => {
+    if (fromTop === 0) return;
+    brought.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (neededRef.current != null) reveal.current();
+  }, [fromTop, neededRef]);
   const onMain = {
     action: (node: ViewInstance | null) => {
       main.current = node;
@@ -223,6 +247,9 @@ export function StageFrame({
     },
     invite: (node: ViewInstance | null) => {
       invite.current = node;
+    },
+    needed: (node: ViewInstance | null) => {
+      neededRef.current = node;
     },
   };
 
@@ -250,68 +277,68 @@ export function StageFrame({
           testID="demo.overviewStages.area"
         />
       )}
-      {event.offlineAsOf != null && (
-        <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
-      )}
-      <PageTitleDrawn.Provider value={title.onDrawn}>
-        <TitleCap.Provider value={cap}>
-          <View
-            ref={under}
-            collapsable={false}
-            style={styles.grow}
-            onLayout={({ nativeEvent }) =>
-              setTall((was) => ({ ...was, page: nativeEvent.layout.height }))
-            }
-            testID="demo.overviewStages.under"
-          >
-            <ScrollView
-              ref={scroll}
+      <BandOver over={band}>
+        <PageTitleDrawn.Provider value={title.onDrawn}>
+          <TitleCap.Provider value={cap}>
+            <View
+              ref={under}
+              collapsable={false}
               style={styles.grow}
-              contentContainerStyle={{
-                paddingTop: PAGE_TOP,
-                paddingHorizontal: side,
-                paddingBottom: held,
-              }}
-              onScroll={({ nativeEvent }) => {
-                spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
-                at.current = nativeEvent.contentOffset.y;
-                setPast(at.current > leaves.after);
-              }}
               onLayout={({ nativeEvent }) =>
-                spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+                setTall((was) => ({ ...was, page: nativeEvent.layout.height }))
               }
-              onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
-              onTouchStart={() => {
-                spot.touched();
-                placed.current = true;
-                brought.current = true;
-              }}
-              onContentSizeChange={(_width, tall) => {
-                spot.grew(tall);
-                sized.current = true;
-                setPast(at.current > leaves.after);
-                place();
-                bring();
-              }}
-              scrollEventThrottle={16}
-              showsVerticalScrollIndicator={false}
-              testID="demo.overviewStages.page"
+              testID="demo.overviewStages.under"
             >
-              <View ref={first} collapsable={false} testID="demo.overviewStages.first">
-                <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
-              </View>
-            </ScrollView>
-            {named && (
-              <StageLine
-                ref={line}
-                event={event}
-                seen={past && pinned}
-                onTall={(height) => setTall((was) => ({ ...was, line: height }))}
-              />
-            )}
-          </View>
-        </TitleCap.Provider>
-      </PageTitleDrawn.Provider>
+              <ScrollView
+                ref={scroll}
+                style={styles.grow}
+                contentContainerStyle={{
+                  paddingTop: PAGE_TOP,
+                  paddingHorizontal: side,
+                  paddingBottom: held,
+                }}
+                onScroll={({ nativeEvent }) => {
+                  spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
+                  at.current = nativeEvent.contentOffset.y;
+                  goesPast();
+                }}
+                onLayout={({ nativeEvent }) =>
+                  spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+                }
+                onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
+                onTouchStart={() => {
+                  spot.touched();
+                  placed.current = true;
+                  brought.current = true;
+                }}
+                onContentSizeChange={(_width, tall) => {
+                  spot.grew(tall);
+                  sized.current = true;
+                  goesPast();
+                  place();
+                  bring();
+                }}
+                scrollEventThrottle={16}
+                showsVerticalScrollIndicator={false}
+                testID="demo.overviewStages.page"
+              >
+                <View ref={first} collapsable={false} testID="demo.overviewStages.first">
+                  <BandFirst band={band} above={PAGE_TOP} side={side} />
+                  <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
+                </View>
+              </ScrollView>
+              {named && (
+                <StageLine
+                  ref={line}
+                  event={event}
+                  seen={past && pinned}
+                  onTall={(height) => setTall((was) => ({ ...was, line: height }))}
+                />
+              )}
+            </View>
+          </TitleCap.Provider>
+        </PageTitleDrawn.Provider>
+      </BandOver>
       {reach != null ? (
         <View
           ref={fade}
@@ -497,20 +524,19 @@ function RoundButton({
   );
 }
 
+const offlineWords = (asOf: string) => `Offline · as of ${asOf}`;
+
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
-  const words = `Offline · as of ${asOf}`;
-
-  useReadOut(words);
-
   return (
     <OfflineBandBox
-      words={words}
+      words={offlineWords(asOf)}
       retry="Try again"
       start={side}
       end={side}
       pillPadding={tokens.spaceLg}
       least={48}
       style={styles.band}
+      onFitted={useBandFitted()}
       onRetry={onRetry}
       testID="demo.overviewStages.offline"
     />

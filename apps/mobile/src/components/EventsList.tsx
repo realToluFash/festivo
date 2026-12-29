@@ -1,7 +1,8 @@
 import { useContext, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { LIST_TABS, type ListTab, TAB_WORD, tabWidths, tabsFit } from '../kit/eventsList.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Cover } from './Cover.tsx';

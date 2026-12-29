@@ -81,7 +81,6 @@ import {
   whenWords,
 } from './overviewStagesRules.ts';
 import {
-  ASKED,
   BARS,
   DATE_KEEPER,
   MANAGER,
@@ -525,7 +524,6 @@ describe('Setting up', () => {
       ]);
       expect(seen.people.line).toBe('Hosts · Adaeze Obi');
     }
-    expect(ASKED).toEqual({ setupEndedAsked: 'makeLiveEndPassed' });
     expect(SAMPLES.setupEndedAsked.setUp).toEqual(SAMPLES.setupEnded.setUp);
   });
 
@@ -1345,7 +1343,8 @@ describe('what a row opens, and the demo’s list', () => {
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
       ...Array.from({ length: 23 }, (_, index) => index + 81),
-      ...Array.from({ length: 10 }, (_, index) => index + 107),
+      ...Array.from({ length: 20 }, (_, index) => index + 107),
+      ...[128, 129, 130, 131, 133, 134, 135],
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));

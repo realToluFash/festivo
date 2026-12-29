@@ -213,6 +213,23 @@ describe('the rail', () => {
     ]);
   });
 
+  it('puts the close of replies on its own day, before a send that comes after it', () => {
+    const order = railOf({ ...setup('timeline'), replyBy: '2026-11-03' }).map((entry) => {
+      if (entry.kind === 'send') return [entry.point.day, entry.point.message];
+
+      return entry.kind === 'marker' ? [entry.day, entry.marker] : [entry.why];
+    });
+
+    expect(order).toEqual([
+      ['2026-10-27', 'reminders'],
+      ['2026-10-31', 'reminders'],
+      ['2026-11-02', 'reminders'],
+      ['2026-11-03', 'repliesClose'],
+      ['2026-11-04', 'before'],
+      ['2026-11-05', 'event'],
+    ]);
+  });
+
   it('keeps a card with no send ahead, and says why (boards 12, 13, 15 and 19)', () => {
     expect(rail('turned-off')).toEqual([
       ['noUpcoming', 'reminders'],

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { OfflineBandGuardView } from '../../modules/offline-band-guard/index.ts';
 import {
   type Bounds,

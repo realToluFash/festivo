@@ -732,6 +732,27 @@ describe('at the accessibility sizes', () => {
     expect(get(`${SHEET}.name`).dataset.grows).toBe('true');
   });
 
+  it('keeps the field being typed in as it was when the text size changes, until it is left (AD-12)', () => {
+    const name = () => get(`${FORM}.name`);
+    const larger = (stacked: boolean) => {
+      shell.stacked = stacked;
+      draw('filled');
+    };
+    larger(true);
+    act(() => name().focus());
+    larger(false);
+    expect(name().dataset.grows).toBe('true');
+    expect(get(`${FORM}.greet`).dataset.grows).toBe('false');
+    act(() => name().blur());
+    expect(name().dataset.grows).toBe('false');
+
+    act(() => name().focus());
+    larger(true);
+    expect(name().dataset.grows).toBe('false');
+    act(() => name().blur());
+    expect(name().dataset.grows).toBe('true');
+  });
+
   it('says beside the box what one line of a placeholder would cut', () => {
     shell.stacked = true;
     draw('companionBlank');

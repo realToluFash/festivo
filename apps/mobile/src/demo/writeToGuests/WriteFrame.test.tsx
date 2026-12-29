@@ -55,6 +55,9 @@ vi.mock('../../components/useSystemBack.ts', () => ({
   },
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'tabletPortrait' }) }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));

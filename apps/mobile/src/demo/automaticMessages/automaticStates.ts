@@ -1,4 +1,7 @@
+import type { Opens, Saving } from '../replyBy/ReplyBySheet.tsx';
 import type { Channel } from '../writeToGuests/writeRules.ts';
+import type { EventFacts } from '../writeToGuests/writeSample.ts';
+import { LONG_NAME } from '../writeToGuests/writeStates.ts';
 import type { Live, Trouble } from './automaticPaid.ts';
 import type { Guest, Message, Paid, Setup, Switch, Went } from './automaticRules.ts';
 import {
@@ -7,6 +10,7 @@ import {
   FOLLOW_UP_DAY,
   GUESTS,
   PICKS_CLOSE,
+  REPLY_BY,
   SEEN,
   withChanges,
 } from './automaticSample.ts';
@@ -78,6 +82,15 @@ export const BOARD_OF = {
   'channels-not-allowed': null,
   'switch-event-state': null,
   'preview-in-french': null,
+  'reply-by': '194',
+  'reply-by-chosen': null,
+  'reply-by-refused': '195',
+  'reply-by-now': null,
+  'reply-by-not-saved': null,
+  'reply-by-discard': null,
+  'reply-by-saves-slowly': '196',
+  'reply-by-saved': '197',
+  'reply-by-long-name': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -86,6 +99,14 @@ export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> =
   draft: '52',
   'turning-off-before': '60',
   'turning-off-requested': '61',
+};
+
+/** What is drawn on Event forms' boards (sc-190515), not on these. */
+export const EVENT_FORMS_BOARD_OF: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> = {
+  'reply-by-chosen': '21',
+  'reply-by-now': '46',
+  'reply-by-not-saved': '26',
+  'reply-by-discard': '32',
 };
 
 export type StateKey = keyof typeof BOARD_OF;
@@ -107,6 +128,7 @@ export type Sheet =
       rules?: true;
     }
   | { kind: 'channels'; message: Message; kept?: Readonly<Partial<Record<Paid, Trouble>>> }
+  | { kind: 'replyBy'; opens?: Opens; saving?: Saving }
   | { kind: 'rules' };
 
 export interface Start {
@@ -120,6 +142,12 @@ export interface Start {
   saving?: Live['saving'];
   loses?: Live['loses'];
   saveMs?: number;
+  /** A reply-by date was saved just before. */
+  dated?: true;
+  /** An event with another name than the sample's. */
+  event?: EventFacts;
+  /** The first save of a reply-by date does not come through. */
+  losesDate?: true;
   /** Where Channels was closed from: a phone's timeline at its end, or no further than Before you come's own row. */
   place?: 'end' | 'row';
 }
@@ -152,6 +180,10 @@ const preview = (message: Message, more: Partial<Extract<Sheet, { kind: 'preview
   sheet: { kind: 'preview' as const, message, ...more },
 });
 const channels = (message: Message) => ({ sheet: { kind: 'channels' as const, message } });
+
+/** Reply by opened from a schedule with no date: with a day chosen in it, as each state has it. */
+const replyBy = (opens?: Opens, open: Partial<Omit<Start, 'setup'>> = {}): Start =>
+  at({ replyBy: null }, { sheet: { kind: 'replyBy', ...(opens && { opens }) }, ...open });
 
 const idsWhere = (keep: (guest: Guest) => boolean): string[] =>
   GUESTS.filter(keep).map((guest) => guest.id);
@@ -209,6 +241,9 @@ const EVENT_MORNING: With = {
     },
   ],
 };
+
+const FIRST_DAY = '2026-11-05';
+const YESTERDAY = '2026-10-23';
 
 const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
 const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
@@ -379,4 +414,17 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     at({ refuses: { before: 'eventState' } }, { troubles: { before: 'eventState' } }),
   'preview-in-french': () =>
     at({ changes: { 'abimbola-lawal': { language: 'fr' } } }, preview('reminders')),
+  'reply-by': () => replyBy(),
+  'reply-by-chosen': () => replyBy({ day: REPLY_BY }),
+  'reply-by-refused': () => replyBy({ day: FIRST_DAY, shows: 'refused' }),
+  'reply-by-now': () => replyBy({ day: YESTERDAY, shows: 'close' }),
+  'reply-by-not-saved': () =>
+    at(
+      { replyBy: null },
+      { sheet: { kind: 'replyBy', opens: { day: REPLY_BY }, saving: 'failed' } },
+    ),
+  'reply-by-discard': () => replyBy({ day: REPLY_BY, shows: 'discard' }),
+  'reply-by-saves-slowly': () => replyBy({ day: REPLY_BY }, { losesDate: true, saveMs: 4000 }),
+  'reply-by-saved': () => at({}, { dated: true }),
+  'reply-by-long-name': () => replyBy({ day: REPLY_BY }, { event: LONG_NAME }),
 };

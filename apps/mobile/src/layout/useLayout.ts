@@ -1,6 +1,6 @@
-import { useWindowDimensions } from 'react-native';
 import { useSafeAreaFrame } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from './useWindowDimensions.ts';
 import { classifyLayout, type LayoutKind, type ScreenWindow } from './classify.ts';
 import { SIDEBAR_WIDTH, atAccessibilitySizes, nameLines, sideListWidth } from './textSize.ts';
 

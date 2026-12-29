@@ -352,6 +352,10 @@ export const STATE_KEYS = [
   'noMatchFilter',
   'empty',
   'draft',
+  'draftAsked',
+  'draftAskedEnd',
+  'draftAsked200',
+  'draftAsked200End',
   'day',
   'offline',
   'offlineEarlier',
@@ -407,6 +411,8 @@ export interface Start {
   guest: string | null;
   companion: string | null;
   largerText: boolean;
+  /** Make live's question open, on a phone in a 360 by 640 window at twice the text where it is `small`. */
+  asks?: { atEnd: boolean; small: boolean };
 }
 
 const START: Start = {
@@ -458,6 +464,10 @@ export const STARTS: Record<StateKey, Start> = {
   noMatchFilter: { ...START, choice: 'walkIn' },
   empty: { ...START, empty: true },
   draft: { ...START, stage: 'draft' },
+  draftAsked: { ...START, stage: 'draft', asks: { atEnd: false, small: false } },
+  draftAskedEnd: { ...START, stage: 'draft', asks: { atEnd: true, small: false } },
+  draftAsked200: { ...START, stage: 'draft', asks: { atEnd: false, small: true } },
+  draftAsked200End: { ...START, stage: 'draft', asks: { atEnd: true, small: true } },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
   offlineEarlier: { ...START, offlineAsOf: '2026-10-23T23:58' },

@@ -5,10 +5,11 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Stack } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { clockOf } from '../kit/checkIn.ts';

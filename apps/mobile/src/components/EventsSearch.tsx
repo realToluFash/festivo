@@ -34,9 +34,9 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { endCut, endCuts } from '../layout/endCut.ts';
 import { countLineDrawn, countLineStarts } from '../layout/countLineFit.ts';
 import { keptWhole, rowDrawn, rowStarts } from '../layout/menuRowFit.ts';

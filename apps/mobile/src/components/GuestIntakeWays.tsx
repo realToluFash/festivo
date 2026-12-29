@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Amber, AmberLine } from './Amber.tsx';
 import { Glyph } from './Glyph.tsx';

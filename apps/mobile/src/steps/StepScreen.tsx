@@ -18,7 +18,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type ViewInstance,
@@ -26,6 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
 import {

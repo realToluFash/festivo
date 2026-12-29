@@ -19,12 +19,12 @@ import {
   Pressable,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { firstFew, type Taker, type Work, workOf } from '../kit/handover.ts';
 import { keyboardInWindow } from '../kit/keyboard.ts';
 import { SEARCH_ABOVE, startsAWord } from '../kit/orgSwitcher.ts';

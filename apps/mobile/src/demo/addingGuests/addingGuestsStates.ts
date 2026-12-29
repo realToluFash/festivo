@@ -1,4 +1,4 @@
-import type { PickedPerson } from '@soirely/domain';
+import { MOST_PICKED, type PickedPerson } from '@soirely/domain';
 
 import type { GuestDraft } from '../addGuest/guestFormRules.ts';
 import { KELECHI } from '../addGuest/guestFormSample.ts';
@@ -83,6 +83,14 @@ export const STATE_KEYS = [
   'undo-pasted',
   'undo-pasted-last',
   'many-fixed',
+  'many-late',
+  'many-unconfirmed',
+  'many-no-retry',
+  'leave-many-unconfirmed',
+  'leave-many-no-retry',
+  'leave-one-waiting',
+  'leave-none-waiting',
+  'leave-late',
   'rest',
   'rest-all-in',
   'next',
@@ -150,6 +158,8 @@ export interface ReviewStart {
   trouble: Trouble | null;
   saving: 'adding' | 'retry' | 'noRetry' | null;
   replies: readonly Reply[];
+  /** How long after nobody could confirm the first save its own answer comes, that it was made. */
+  late: number | null;
 }
 
 /** A save left without an answer, and what asking about it comes back with. */
@@ -223,6 +233,7 @@ const REVIEW: ReviewStart = {
   trouble: null,
   saving: null,
   replies: ['saved'],
+  late: null,
 };
 
 const BIMPE = 0;
@@ -236,6 +247,8 @@ const SADE = 5;
 
 const FIXED: ReviewStart = { ...REVIEW, people: SIX_FIXED };
 const NEXT: ReviewStart = { ...REVIEW, people: MANY_FIXED, from: 250 };
+const FIRST_OF_MANY: ReviewStart = { ...REVIEW, people: MANY_FIXED, saving: 'retry' };
+const LEAVING_MANY: ReviewStart = { ...FIRST_OF_MANY, over: 'leave' };
 const UNSURE: UnsureStart = {
   source: 'contacts',
   text: '',
@@ -351,6 +364,22 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'undo-pasted': reviewing({ ...PASTED, text: PASTED_SIX, removes: KOFI }),
   'undo-pasted-last': reviewing({ ...PASTED, text: PASTED_ONE, removes: 0 }),
   'many-fixed': reviewing({ ...REVIEW, people: MANY_FIXED }),
+  'many-late': reviewing({
+    ...REVIEW,
+    people: MANY_FIXED,
+    replies: ['lost', 'spent'],
+    late: 20_000,
+  }),
+  'many-unconfirmed': reviewing(FIRST_OF_MANY),
+  'many-no-retry': reviewing({ ...FIRST_OF_MANY, saving: 'noRetry' }),
+  'leave-many-unconfirmed': reviewing(LEAVING_MANY),
+  'leave-many-no-retry': reviewing({ ...LEAVING_MANY, saving: 'noRetry' }),
+  'leave-one-waiting': reviewing({
+    ...LEAVING_MANY,
+    people: MANY_FIXED.slice(0, MOST_PICKED + 1),
+  }),
+  'leave-none-waiting': reviewing({ ...LEAVING_MANY, people: MANY_FIXED.slice(0, MOST_PICKED) }),
+  'leave-late': reviewing({ ...LEAVING_MANY, late: 12_000 }),
   rest: { ...LIST, picked: { people: MANY_FIXED, from: 250 } },
   'rest-all-in': { ...LIST, picked: { people: MANY_NEW, from: 250 } },
   next: reviewing(NEXT),

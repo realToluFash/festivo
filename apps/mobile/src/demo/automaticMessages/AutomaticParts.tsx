@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode, Ref, RefCallback } from 'react';
 import {
   Platform,
   Pressable,
@@ -32,9 +32,11 @@ export const HEED = tokens.colorAttentionText;
 export type Way =
   | 'summary'
   | 'rules'
-  | `${Message}.${'card' | 'switch' | 'preview' | 'channels'}`
+  | 'saved'
+  | 'reminders.setDate'
+  | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
   | `${Paid}.unsaved`;
-export type Hold = (way: Way) => Ref<ViewInstance>;
+export type Hold = (way: Way) => RefCallback<ViewInstance>;
 
 /** A switch as wide as its row's target. The picture takes no press of its own, or it would turn before its question is answered. */
 export function SwitchPicture({ on, off = false }: { on: boolean; off?: boolean }) {

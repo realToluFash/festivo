@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ViewInstance } from 'react-native';
 
-import { readOut } from '../../components/ReadOut.tsx';
+import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
@@ -10,7 +10,7 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { type Act, type Flow, isInChannels, noticeOf } from './automaticFlow.ts';
-import { landedSaid, noticeWords, unsavedWords } from './automaticLines.ts';
+import { dateSavedWords, landedSaid, noticeWords, unsavedWords } from './automaticLines.ts';
 import { isMessage, messageOf, questionOf } from './automaticPaid.ts';
 import type { Hold, Way } from './AutomaticParts.tsx';
 import type { OffQuestion, Paid, Switch } from './automaticRules.ts';
@@ -60,7 +60,7 @@ export function useAutomaticPage(
     away?: boolean;
   },
 ): AutomaticPage {
-  const { t } = useWords();
+  const { t, language } = useWords();
   const title = useRef<TextHandle>(null);
   const rulesLink = useRef<ViewInstance>(null);
   const scroller = useRef<Scroller>(null);
@@ -107,8 +107,19 @@ export function useAutomaticPage(
   const untold = noticeOf(flow);
   const over = !rests && screen === 'timeline';
 
-  useSystemBack(covered || over, () => act({ do: 'back' }));
-  useReturns(flow, ways, title, away);
+  const own = layer?.kind === 'replyBy';
+  // Reply by asks before it lets a change go, so Back is the sheet's own while it is open.
+  useSystemBack(!own && (covered || over), () => act({ do: 'back' }));
+  useReturns(flow, ways, title, away, flow.dated ? dateSavedWords(language, live.setup) : null);
+  useEffect(() => {
+    if (!flow.dated) return undefined;
+    const wait = setTimeout(() => {
+      const notice = ways.current.get('saved');
+      if (notice != null) scroller.current?.shows(notice);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [flow.dated]);
   useEffect(() => {
     if (credits != null) act({ do: 'credits', credits });
   }, [credits, act]);
@@ -176,6 +187,7 @@ const wayOf = (key: Switch): Way =>
 function topOf({ live, layer, screen }: Flow): Way | Flow['screen'] {
   if (live.asking != null) return `${live.asking}.switch`;
   if (layer == null) return screen;
+  if (layer.kind === 'replyBy') return 'reminders.setDate';
 
   return layer.kind === 'rules' ? 'rules' : `${layer.message}.${layer.kind}`;
 }
@@ -188,6 +200,7 @@ function useReturns(
   ways: RefObject<ReadonlyMap<Way, ViewInstance>>,
   title: RefObject<TextHandle | null>,
   away: boolean,
+  saved: string | null,
 ): void {
   const top = topOf(flow);
   const was = useRef(top);
@@ -201,8 +214,15 @@ function useReturns(
       if (isScreen(before)) return page;
       const message = before.split('.')[0];
 
-      return ways.current.get(before) ?? ways.current.get(`${message}.preview` as Way) ?? page;
+      const way = ways.current.get(before);
+      // A date saved takes the button that opened the sheet away.
+      if (before === 'reminders.setDate')
+        return way ?? ways.current.get('reminders.heading') ?? page;
+
+      return way ?? ways.current.get(`${message}.preview` as Way) ?? page;
     };
+    if (before === 'reminders.setDate' && saved != null)
+      return moveThenSay(saved, () => moveScreenReaderFocus(target()));
     const wait = setTimeout(() => moveScreenReaderFocus(target()), SETTLED_MS);
 
     return () => clearTimeout(wait);
