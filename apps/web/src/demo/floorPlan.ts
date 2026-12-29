@@ -4,15 +4,13 @@ import { nameKey } from './seatingLayouts.ts';
 import {
   type Item,
   type Plan,
-  type Point,
   type Room,
   DEFAULTS,
   emptyChairs,
   lengthOf,
   overlap,
+  overlapsCorners,
   bounds,
-  extent,
-  isRound,
 } from './seating.ts';
 import type { Ui } from './seatingSeed.ts';
 
@@ -329,46 +327,11 @@ export function summary(rows: readonly FloorRow[]): string {
 
 export const isOpen = (row: FloorRow) => row.at === 'pending' || row.at === 'refused';
 
-const EDGE_GAP = 1;
-
-function tableEdge(item: Item): Point[] {
-  const [ex, ey] = extent(item);
-
-  return corners({
-    id: item.id,
-    kind: 'area',
-    name: '',
-    shape: isRound(item) ? 'oval' : 'rect',
-    x: item.x,
-    y: item.y,
-    w: ex * 2,
-    l: ey * 2,
-    rot: item.rot,
-  });
-}
-
-/** Both outlines are convex, so they are apart when one edge's normal separates them. */
-function outlinesMeet(a: readonly Point[], b: readonly Point[]): boolean {
-  return [a, b].every((outline) =>
-    outline.every(([x, y], index) => {
-      const [nx, ny] = outline[(index + 1) % outline.length]!;
-      const side = Math.hypot(nx - x, ny - y);
-      const along = ([px, py]: Point) => (px * (ny - y) - py * (nx - x)) / side;
-      const [ones, others] = [a.map(along), b.map(along)];
-
-      return (
-        Math.max(...ones) - EDGE_GAP > Math.min(...others) &&
-        Math.max(...others) - EDGE_GAP > Math.min(...ones)
-      );
-    }),
-  );
-}
-
 function tableUnder(plan: Plan, thing: Thing): Item | undefined {
   if (thing.what === 'table') return plan.items.find((item) => overlap(item, thing.item));
   const outline = corners(thing.feature);
 
-  return plan.items.find((item) => outlinesMeet(tableEdge(item), outline));
+  return plan.items.find((item) => overlapsCorners(item, outline));
 }
 
 function overlapWords(plan: Plan, thing: Thing, held: readonly string[]): string | null {
@@ -441,6 +404,7 @@ export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
     plan,
     undo: { plan: ui.plan, tray: ui.tray, floor: added.map((row) => row.id) },
     bar: { kind: 'undo', words, does: 'undo' },
+    save: 'saving',
     spoken: [words, ...refusals].join(' '),
   };
 }

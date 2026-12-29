@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, type Tell } from '../components/SettingsParts.tsx';
+import { focusWhenFree } from '../layers.ts';
 import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
 import { AW } from './assistantPanel.ts';
 import {
@@ -552,7 +553,7 @@ function ProposalCard({ floor }: { floor: Floor }) {
 }
 
 function focusInput(): void {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>('.ap .ap-input')?.focus());
+  focusWhenFree(() => document.querySelector<HTMLElement>('.ap .ap-input'));
 }
 
 /** Start again's question while an item is undecided (Decided, 29 Dec): what the proposal cost is its own charge, not today's price. */

@@ -148,6 +148,14 @@ describe('the room proposed from a floor plan (sc-3996)', () => {
     expect(exit(2200)).toBe('added');
   });
 
+  it('saves what an Accept added, and nothing when it was refused', () => {
+    const busy = colleagueAdds(proposed(), 'Table 12', 1680, 270);
+
+    expect(busy.save).toBe('saved');
+    expect(acceptThings(busy, ['p1']).save).toBe('saving');
+    expect(acceptThings(busy, ['p4']).save).toBe('saved');
+  });
+
   it('speaks the proposal as it arrives, and each Accept with what it refused', () => {
     expect(arrived(floorSeedOf('floorAsk'), GOOD).spoken).toBe(
       '9 tables, 68 seats and 5 features.',

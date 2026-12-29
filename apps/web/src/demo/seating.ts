@@ -817,13 +817,17 @@ function axesOf(rot: number): Point[] {
   return [turn([1, 0], rot), turn([0, 1], rot)];
 }
 
-/** An item with what overlap needs of it worked out once: its extent, and a box's turned corners and axes. */
-type Outline = { item: Item; extent: Point; corners: Point[]; axes: Point[] };
+/** What overlap needs of a shape, worked out once: a round one's circle, or a convex one's corners and unit axes. */
+type Outline = {
+  circle?: { at: Point; r: number };
+  corners: readonly Point[];
+  axes: readonly Point[];
+};
 
 function outlineOf(item: Item): Outline {
   const [ex, ey] = extent(item);
 
-  if (isRound(item)) return { item, extent: [ex, ey], corners: [], axes: [] };
+  if (isRound(item)) return { circle: { at: [item.x, item.y], r: ex }, corners: [], axes: [] };
   const corners = (
     [
       [-ex, -ey],
@@ -837,14 +841,14 @@ function outlineOf(item: Item): Outline {
     return [item.x + x, item.y + y];
   });
 
-  return { item, extent: [ex, ey], corners, axes: axesOf(item.rot) };
+  return { corners, axes: axesOf(item.rot) };
 }
 
 /** The outline of an item drawn at the origin, moved to x and y, as outlineOf would draw it there. */
 function outlineAt(origin: Outline, x: number, y: number): Outline {
   return {
     ...origin,
-    item: { ...origin.item, x, y },
+    ...(origin.circle && { circle: { ...origin.circle, at: [x, y] } }),
     corners: origin.corners.map(([cx, cy]): Point => [x + cx, y + cy]),
   };
 }
@@ -866,22 +870,45 @@ export function overlap(a: Item, b: Item): boolean {
   return outlinesOverlap(outlineOf(a), outlineOf(b));
 }
 
+/** Whether an item overlaps a convex outline given by its corners in order, as a room feature's are. */
+export function overlapsCorners(item: Item, corners: readonly Point[]): boolean {
+  const axes = corners.map(([x, y], index): Point => {
+    const [nx, ny] = corners[(index + 1) % corners.length]!;
+    const side = Math.hypot(nx - x, ny - y);
+
+    return [(ny - y) / side, (x - nx) / side];
+  });
+
+  return outlinesOverlap(outlineOf(item), { corners, axes });
+}
+
+function distanceTo(corners: readonly Point[], [px, py]: Point): number {
+  let inside = true;
+  let nearest = Infinity;
+
+  corners.forEach(([x, y], index) => {
+    const [nx, ny] = corners[(index + 1) % corners.length]!;
+    const [dx, dy] = [nx - x, ny - y];
+    const [ox, oy] = [px - x, py - y];
+    const along = Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy)));
+
+    if (dx * oy - dy * ox < 0) inside = false;
+    nearest = Math.min(nearest, Math.hypot(ox - along * dx, oy - along * dy));
+  });
+  return inside ? 0 : nearest;
+}
+
 function outlinesOverlap(a: Outline, b: Outline): boolean {
   const gap = 1;
 
-  if (a.axes.length === 0 && b.axes.length === 0) {
-    return Math.hypot(a.item.x - b.item.x, a.item.y - b.item.y) < a.extent[0] + b.extent[0] - gap;
-  }
-  if (a.axes.length === 0 || b.axes.length === 0) {
-    const circle = a.axes.length === 0 ? a : b;
-    const box = a.axes.length === 0 ? b : a;
-    const [ex, ey] = box.extent;
-    const [lx, ly] = turn([circle.item.x - box.item.x, circle.item.y - box.item.y], -box.item.rot);
-    const nx = Math.max(-ex, Math.min(ex, lx));
-    const ny = Math.max(-ey, Math.min(ey, ly));
+  if (a.circle != null && b.circle != null) {
+    const [ax, ay] = a.circle.at;
+    const [bx, by] = b.circle.at;
 
-    return Math.hypot(lx - nx, ly - ny) < circle.extent[0] - gap;
+    return Math.hypot(ax - bx, ay - by) < a.circle.r + b.circle.r - gap;
   }
+  if (a.circle != null) return distanceTo(b.corners, a.circle.at) < a.circle.r - gap;
+  if (b.circle != null) return distanceTo(a.corners, b.circle.at) < b.circle.r - gap;
 
   return [...a.axes, ...b.axes].every((axis) => {
     const [a0, a1] = project(a.corners, axis);
