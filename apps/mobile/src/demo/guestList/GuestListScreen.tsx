@@ -7,14 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  BackHandler,
-  Keyboard,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { readOut } from '../../components/ReadOut.tsx';
@@ -24,6 +17,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -287,16 +281,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
   }, [inHand]);
-  useEffect(() => {
-    if (inHand == null) return undefined;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [inHand, close]);
+  useSystemBack(inHand != null, close);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });

@@ -13,6 +13,7 @@ import { SpeechProvider } from './WriteSpeech.tsx';
 const app = vi.hoisted(() => ({
   went: [] as string[],
   held: false,
+  back: () => undefined as void,
   swipe: (_stopped: { repeat: () => void }) => undefined as void,
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
@@ -48,6 +49,11 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/useSystemBack.ts', () => ({
+  useSystemBack: (active: boolean, onBack: () => void) => {
+    if (active) app.back = onBack;
+  },
+}));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'tabletPortrait' }) }));
@@ -194,6 +200,21 @@ it('has the app’s band over the list and the message while offline, and no lon
   draw({ offlineAsOf: null });
 
   expect(band()).toBe(false);
+});
+
+it.each([
+  ['Events, asking first', { backToList: null }, 'Events'],
+  ['Messages, from a page opened over it', { backToList: go('Messages') }, 'Messages'],
+  ['the page that asked for the box', { backToList: null, leave: go('the guest') }, 'the guest'],
+] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, part, to) => {
+  const asked: (() => void)[] = [];
+  draw({ ...part, holds: true, ask: (one) => asked.push(one) });
+  act(app.back);
+  for (const one of asked) one();
+  press('demo.write.back');
+  for (const one of asked.slice(1)) one();
+
+  expect(app.went).toEqual([to, to]);
 });
 
 it('stops iOS’s swipe back for the same question, which lets it leave later', () => {

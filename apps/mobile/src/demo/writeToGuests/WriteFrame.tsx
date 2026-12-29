@@ -11,6 +11,7 @@ import {
   useShellLayout,
 } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -135,6 +136,7 @@ function Framed({
           said: t('outsideEvent.backTo', { name: word('messages') }),
           go: backToList,
         };
+  useSystemBack(true, behind.go);
 
   const page = (
     <View style={styles.page}>
