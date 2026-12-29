@@ -1,0 +1,8 @@
+/* Pricing's rows hold still when the prices load (sc-218500): no line's height depends on how wide an amount is. */
+.pr-steady .pr-feature-room {
+  display: grid;
+}
+
+.pr-steady .pr-after-price {
+  display: block;
+}
