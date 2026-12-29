@@ -214,13 +214,16 @@ const inPanel = (selector: string) => document.querySelector<HTMLElement>(`.ap $
 const input = () => inPanel('.ap-input');
 const cardStart = () => inPanel('.fp-card .ap-pill') ?? input();
 
-/** The next open item's Accept after this one, round to the first, or the question field once none is left. */
-function nextAccept(id: string): HTMLElement | null {
+/** The first open item's Accept from this one on, itself included as a refused item stays open, round to the first, or the question field once none is left. */
+function openAccept(id?: string): HTMLElement | null {
   const rows = [...document.querySelectorAll<HTMLElement>('.ap .fp-row')];
-  const after = rows.findIndex((row) => row.dataset.row === id) + 1;
+  const from = Math.max(
+    0,
+    rows.findIndex((row) => row.dataset.row === id),
+  );
 
   return (
-    [...rows.slice(after), ...rows.slice(0, after)]
+    [...rows.slice(from), ...rows.slice(0, from)]
       .map((row) => row.querySelector<HTMLElement>('[data-accept]'))
       .find((accept) => accept != null) ?? input()
   );
@@ -550,7 +553,7 @@ function ProposalCard({ floor }: { floor: Floor }) {
             className="ap-pill is-primary"
             onClick={() => {
               set((now) => acceptThings(now, null));
-              handOver(input);
+              handOver(() => openAccept());
             }}
           >
             {psay(FP.acceptAll, { n: open.length })}
@@ -575,11 +578,11 @@ function ProposalCard({ floor }: { floor: Floor }) {
               row={row}
               onAccept={() => {
                 set((now) => acceptThings(now, [row.id]));
-                handOver(() => nextAccept(row.id));
+                handOver(() => openAccept(row.id));
               }}
               onDiscard={() => {
                 set((now) => discardThings(now, row.id));
-                handOver(() => nextAccept(row.id));
+                handOver(() => openAccept(row.id));
               }}
               onBack={() => set((now) => broughtBack(now, row.id))}
             />

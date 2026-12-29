@@ -269,6 +269,24 @@ describe('focus after a press that takes its own button away (#8586)', () => {
     expect(document.activeElement).toBe(field());
   });
 
+  it('stays on the Accept of a row that was refused', SLOW, async () => {
+    await seating('floorPlay');
+    pressed('Accept Table 7');
+
+    expect(panel().textContent).toContain('Not added');
+    expect(document.activeElement).toBe(button('Accept Table 7'));
+    pressed('Discard Table 7');
+    expect(document.activeElement).toBe(button('Accept Table 8'));
+  });
+
+  it('goes to the row Accept all left refused', SLOW, async () => {
+    await seating('floorPlay');
+    pressed('Accept all 14');
+
+    expect(button('Accept all 1')).toBeTruthy();
+    expect(document.activeElement).toBe(button('Accept Table 7'));
+  });
+
   it('follows the upload, then goes to the field as the proposal arrives', SLOW, async () => {
     await seating('floorAsk');
     pressed('Choose a file');
