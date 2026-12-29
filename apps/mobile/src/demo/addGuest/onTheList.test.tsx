@@ -223,6 +223,7 @@ function list(): ListProps {
 
 const press = (testID: string) => act(() => get(testID).click());
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const spaced = (words: string) => words.replaceAll('\u00a0', ' ');
 const wordsOf = (testID: string) => get(testID).textContent?.replaceAll('\u00a0', ' ');
 const stands = () => ({ choice: list().view.choice, typed: list().view.typed });
 const plus = () => act(() => list().onElse(WORDS.add));
@@ -745,6 +746,25 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
     }
   });
 
+  it.each([
+    ['en', 'sent at 09:25.', 'sent at\u00a009:25.'],
+    ['es', 'Envío a las 09:25.', 'Envío a\u00a0las\u00a009:25.'],
+    ['fr', 'Envoi à 09:25.', 'Envoi à\u00a009:25.'],
+    ['pt', 'Envio às 09:25.', 'Envio às\u00a009:25.'],
+  ] as const)(
+    'never leaves the hour on a line alone but at the accessibility sizes, in %s',
+    (language, loose, kept) => {
+      drawList('unsure-guest-and-list-past', language);
+      const batch = () => [...host.querySelectorAll(`[data-testid="${UNSURE}"]`)][1]?.textContent;
+      expect(batch()).toContain(kept);
+      act(() => root.render(null));
+      shell.stacked = true;
+      drawList('unsure-guest-and-list-past', language);
+
+      expect(batch()).toContain(loose);
+    },
+  );
+
   it('is called by what its button does and which save that is', () => {
     drawList('unsure-guest-and-list');
     const waiting = actions().map((one) => one.getAttribute('aria-label'));
@@ -858,7 +878,7 @@ describe('Dismiss (99 to 106)', () => {
     expect(notices()).toEqual([left]);
     wait(TAP_OVER_MS);
 
-    expect(page.said).toEqual([
+    expect(page.said.map(spaced)).toEqual([
       left
         .replace(/Dismiss$/u, '')
         .replaceAll('.', '. ')
@@ -943,7 +963,7 @@ describe('the day after a save (99 to 106)', () => {
     expect(actions().map((one) => one.textContent)).toEqual(['Check now', 'Checking…']);
     wait(8_000);
     expect(notices()).toEqual([asks(NAMED), past(BEFORE_THAT)]);
-    expect(page.said).toEqual([
+    expect(page.said.map(spaced)).toEqual([
       'Soirely could not confirm this save. 5 guests from contacts, sent at 09:25. Check the guest list before adding anyone again.',
     ]);
     wait(OPENED_WAIT_MS - 8_000);

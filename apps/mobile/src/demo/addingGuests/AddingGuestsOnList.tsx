@@ -190,6 +190,11 @@ function dotsKept(line: string, named: boolean, whole: boolean): string {
     .join(' ');
 }
 
+/** An hour stays with the words that bring it in, rather than stand on a line alone. */
+function hourKept(line: string): string {
+  return line.replace(/(?<= )(at|a las|à|às) (?=\d)/gu, (words) => words.replaceAll(' ', '\u00a0'));
+}
+
 function NotConfirmed({
   one,
   said,
@@ -221,7 +226,9 @@ function NotConfirmed({
         lines:
           'sent' in one
             ? words.lines.map((line) => dotsKept(line, one.named, !stacked))
-            : words.lines,
+            : stacked
+              ? words.lines
+              : words.lines.map(hourKept),
       }}
       stands={one.stands}
       asked={one.checkedAt != null}

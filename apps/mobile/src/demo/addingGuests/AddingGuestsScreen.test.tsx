@@ -503,13 +503,15 @@ describe('a save left without an answer (AG-03)', () => {
     press('review.cancel');
     press(DISCARD);
     expect(get(UNSURE).textContent).toBe(
-      'Soirely could not confirm a save.5 guests from contacts, sent at 09:41.Check now',
+      'Soirely could not confirm a save.5 guests from contacts, sent at\u00a009:41.Check now',
     );
     press(ACT);
     press(ACT);
     expect([get(ACT).textContent, onList()]).toEqual(['Checking…', 1000]);
     answer();
-    expect(get(UNSURE).textContent).toMatch(/Checked at 09:41\. Still unconfirmed\.Check again$/u);
+    expect(get(UNSURE).textContent).toMatch(
+      /Checked at\u00a009:41\. Still unconfirmed\.Check again$/u,
+    );
     press(ACT);
     answer();
 
@@ -563,7 +565,7 @@ describe('a save left without an answer (AG-03)', () => {
     answer();
 
     expect(all()).toHaveLength(1);
-    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at 09:20/u);
+    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at\u00a009:20/u);
   });
 
   it('has a button for each that says which save it asks about (AG-12)', () => {
