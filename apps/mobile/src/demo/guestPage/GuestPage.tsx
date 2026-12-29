@@ -18,12 +18,14 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import { BandFirst, useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
+import { useLaid } from '../useLaid.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import {
   AtFirstLine,
@@ -79,6 +81,7 @@ const PAGE_TOP = 4;
 
 const EVENT_ID = 'demo.guestPage.named';
 const SAID_ID = 'demo.guestPage.done';
+type Part = 'bar' | 'name' | 'stands' | 'reply' | 'way';
 const NAME_ID = 'demo.guestPage.titled';
 const STATUS_ID = 'demo.guestPage.stands';
 const BODY_ID = 'demo.guestPage.body';
@@ -149,6 +152,18 @@ export function GuestPage({
   const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE));
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
+  const [laid, onLaid] = useLaid<Part>();
+  const { name: named, stands: under, reply, way } = laid;
+  const first = !read
+    ? way?.height
+    : named && under && reply && under.y + reply.y + reply.height - named.y;
+  const taken = open.pane ? (laid.bar?.height ?? 0) : upright ? 0 : FOOT_FADE;
+  const band = useBandPlace(
+    first == null || (open.pane && !open.alone) ? null : first + taken,
+    'over',
+  );
+  useKeptAsBandGoes(band, page.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
+  const passes = () => setPassed(page.offset.current > header.current + band.tall);
   const { said } = visit;
   const { language } = useSpeech();
   const room = useRoom();
@@ -177,17 +192,19 @@ export function GuestPage({
   return (
     <View style={styles.grow}>
       {open.pane && (
-        <PaneBar
-          alone={open.alone}
-          outside={open.outside}
-          guest={guest.fullName}
-          passed={read && passed}
-          side={open.side}
-          opener={refs.dots}
-          open={visit.over === 'menu'}
-          onClose={open.onClose}
-          onActions={read && menu.length > 0 ? () => onOver('menu', refs.dots.current) : null}
-        />
+        <View onLayout={onLaid('bar')} testID="demo.guestPage.bar">
+          <PaneBar
+            alone={open.alone}
+            outside={open.outside}
+            guest={guest.fullName}
+            passed={read && passed}
+            side={open.side}
+            opener={refs.dots}
+            open={visit.over === 'menu'}
+            onClose={open.onClose}
+            onActions={read && menu.length > 0 ? () => onOver('menu', refs.dots.current) : null}
+          />
+        </View>
       )}
       <ScrollView
         ref={scroll}
@@ -206,9 +223,14 @@ export function GuestPage({
         }}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           scrolling.onScroll(event);
-          setPassed(event.nativeEvent.contentOffset.y > header.current);
+          passes();
+        }}
+        onContentSizeChange={(width: number, height: number) => {
+          scrolling.onContentSizeChange(width, height);
+          passes();
         }}
       >
+        <BandFirst band={band} above={PAGE_TOP} side={open.side} />
         <View
           key={read ? 'read' : 'nobody'}
           experimental_accessibilityOrder={read ? READS : READS_NOBODY}
@@ -229,6 +251,7 @@ export function GuestPage({
                   gone={visit.read === 'gone'}
                   heading={refs.name}
                   onPress={visit.read === 'gone' ? open.onClose : onRetry}
+                  onWay={onLaid('way')}
                 />
               )}
             </View>
@@ -251,6 +274,7 @@ export function GuestPage({
                   phone={!open.pane && !upright}
                   upright={upright}
                   heading={refs.name}
+                  onLaid={onLaid}
                 />
               </View>
             </>
@@ -366,6 +390,7 @@ function Who({
   phone,
   upright,
   heading,
+  onLaid,
 }: {
   guest: GuestDetails;
   stands: Stands;
@@ -373,6 +398,7 @@ function Who({
   phone: boolean;
   upright: boolean;
   heading: RefObject<TextHandle | null>;
+  onLaid: (part: Part) => (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useSpeech();
   const reply = shownReply(guest);
@@ -390,7 +416,7 @@ function Who({
     <View style={over ? styles.whoUnder : [styles.who, { gap: room(14) }]}>
       <Avatar name={guest.fullName} {...(over ? SMALL : { size: avatar })} />
       <View style={over ? styles.underWords : [styles.whoWords, { minHeight: avatar }]}>
-        <View nativeID={NAME_ID}>
+        <View nativeID={NAME_ID} onLayout={onLaid('name')} testID="demo.guestPage.whose">
           <FittedWords
             ref={heading}
             size={upright ? 28 : 24}
@@ -407,11 +433,16 @@ function Who({
         <View
           nativeID={STATUS_ID}
           style={styles.standing}
+          onLayout={onLaid('stands')}
           accessible
           accessibilityLabel={place == null ? word : sentences([word, place])}
           testID="demo.guestPage.status"
         >
-          <View style={styles.status}>
+          <View
+            style={styles.status}
+            onLayout={onLaid('reply')}
+            testID="demo.guestPage.status.reply"
+          >
             <ReplyMark standing={markOf(reply)} size={18} />
             <PillWords size={16} line={1.25} weight="semibold" style={styles.shrink}>
               {word}

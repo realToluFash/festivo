@@ -25,8 +25,11 @@ export const shell = {
   room: 0,
   /** How tall a view says it is, by its test ID. */
   tall: {} as Record<string, number>,
+  /** How far down its parent a view says it is, by its test ID. */
+  down: {} as Record<string, number>,
   /** What a body has room for, and how tall what is in it is. */
   body: { room: 0, content: 0 },
+  wentTo: [] as number[],
   systemBack: [] as (() => boolean)[],
   /** The page comes in front again, from behind another. */
   toFront: () => fronts.forEach((again) => again()),
@@ -50,7 +53,9 @@ interface DrawnProps {
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onLayout?: (event: { nativeEvent: { layout: { width: number; height?: number } } }) => void;
+  onLayout?: (event: {
+    nativeEvent: { layout: { y?: number; width: number; height?: number } };
+  }) => void;
   testID?: string;
 }
 
@@ -86,12 +91,17 @@ export function Drawn({
 }: DrawnProps) {
   const { room } = shell;
   const height = shell.tall[props.testID ?? ''];
+  const y = shell.down[props.testID ?? ''];
   useEffect(() => {
     if (room > 0 || height != null)
-      onLayout?.({ nativeEvent: { layout: { width: room, ...(height != null && { height }) } } });
+      onLayout?.({
+        nativeEvent: {
+          layout: { width: room, ...(y != null && { y }), ...(height != null && { height }) },
+        },
+      });
     // The handler is new on every draw, and only another size is news.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, height]);
+  }, [room, height, y]);
 
   return (
     <div
@@ -158,12 +168,17 @@ interface ScrollsProps extends DrawnProps {
 function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: ScrollsProps) {
   const drawn = useRef<HTMLDivElement>(null);
   const { room, content } = shell.body;
+  const told = useRef(onScroll);
+  useEffect(() => {
+    told.current = onScroll;
+  });
   useEffect(() => {
     const view = drawn.current;
     if (view == null || room === 0) return undefined;
     onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
     onContentSizeChange?.(0, content);
-    const scrolled = () => onScroll?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+    const scrolled = () =>
+      told.current?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
     view.addEventListener('scroll', scrolled);
 
     return () => view.removeEventListener('scroll', scrolled);
@@ -172,7 +187,7 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
   }, [room, content]);
   useImperativeHandle(ref, () =>
     Object.assign(drawn.current as HTMLDivElement, {
-      scrollTo: () => undefined,
+      scrollTo: ({ y }: { y: number }) => shell.wentTo.push(y),
       getInnerViewRef: () => null,
       getNativeScrollRef: () => null,
     }),
