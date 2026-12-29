@@ -235,22 +235,28 @@ function lays(content: number) {
   });
 }
 
+/** `quick` is let go within 130 ms, which has `onPressOut` come after `onPress`. A longer press has it first. */
+type Press = 'quick' | 'held';
+const PRESSES: readonly Press[] = ['quick', 'held'];
+
 /** A finger, as React Native hears it: a button that is off as it goes down hears none of it. */
 function finger(id: string) {
   const heard = 'onPressIn' in given(id) && given(id).disabled !== true;
   if (heard) act(() => given(id).onPressIn());
 
   return {
-    lifts: () => {
-      if (heard && isThere(id))
-        act(() => {
-          given(id).onPress();
-          given(id).onPressOut();
-        });
+    lifts: (press: Press = 'quick') => {
+      if (!heard || !isThere(id)) return;
+      const event = { released: id };
+      const { onPress, onPressOut } = given(id);
+      act(() => {
+        for (const hears of press === 'held' ? [onPressOut, onPress] : [onPress, onPressOut])
+          hears(event);
+      });
     },
     drags: (by: number) =>
       act(() => {
-        if (heard) given(id).onPressOut();
+        if (heard) given(id).onPressOut({ cancelled: id });
         given(BODY).onScrollBeginDrag();
         drawn.offset += by;
         const event = { nativeEvent: { contentOffset: { y: drawn.offset } } };
@@ -260,10 +266,10 @@ function finger(id: string) {
       }),
   };
 }
-const tap = (id: string) => finger(id).lifts();
+const tap = (id: string, press?: Press) => finger(id).lifts(press);
 /** A key, or a screen reader's double tap on Android: no finger goes down. */
 const click = (id: string) => {
-  if (given(id).disabled !== true) act(() => given(id).onPress());
+  if (given(id).disabled !== true) act(() => given(id).onPress({ clicked: id }));
 };
 const asks = (content = 400) => {
   act(() => open());
@@ -385,16 +391,19 @@ describe('a press', () => {
     expect(isThere(CONFIRM)).toBe(true);
   });
 
-  it('begun before then starts nothing however late it is let go', async () => {
-    asks();
-    const early = finger(CONFIRM);
-    await settles();
-    early.lifts();
-    expect(await requests()).toBe(0);
+  it.each(PRESSES)(
+    '%s, begun before then starts nothing however late it is let go',
+    async (press) => {
+      asks();
+      const early = finger(CONFIRM);
+      await settles();
+      early.lifts(press);
+      expect(await requests()).toBe(0);
 
-    tap(CONFIRM);
-    expect(await requests()).toBe(1);
-  });
+      tap(CONFIRM, press);
+      expect(await requests()).toBe(1);
+    },
+  );
 
   it('on Not yet has to begin after then too', async () => {
     asks();
@@ -424,7 +433,7 @@ describe('a press', () => {
     expect(isThere('window')).toBe(false);
   });
 
-  it('held from one try to the next starts nothing', async () => {
+  it.each(PRESSES)('%s, held from one try to the next starts nothing', async (press) => {
     answers = ['failed'];
     asks();
     await settles();
@@ -432,7 +441,7 @@ describe('a press', () => {
     click(CONFIRM);
     expect(await requests()).toBe(1);
     await settles();
-    held.lifts();
+    held.lifts(press);
 
     expect(await requests()).toBe(1);
   });
@@ -458,16 +467,19 @@ describe('a press', () => {
 });
 
 describe('a button under the faded edge', () => {
-  it('takes no press: the question shows its end, and a new press on it whole starts one request', async () => {
-    asks(TALL);
-    await settles();
-    tap(CONFIRM);
-    expect(drawn.offset).toBe(TALL - ROOM);
-    expect(await requests()).toBe(0);
+  it.each(PRESSES)(
+    '%s, takes no press: the question shows its end, and a new press on it whole starts one request',
+    async (press) => {
+      asks(TALL);
+      await settles();
+      tap(CONFIRM, press);
+      expect(drawn.offset).toBe(TALL - ROOM);
+      expect(await requests()).toBe(0);
 
-    tap(CONFIRM);
-    expect(await requests()).toBe(1);
-  });
+      tap(CONFIRM, press);
+      expect(await requests()).toBe(1);
+    },
+  );
 
   it('takes no key and no double tap that comes to it unseen', async () => {
     asks(TALL);
@@ -477,13 +489,13 @@ describe('a button under the faded edge', () => {
     expect(await requests()).toBe(0);
   });
 
-  it('starts nothing where it came whole under the finger', async () => {
+  it.each(PRESSES)('%s, starts nothing where it came whole under the finger', async (press) => {
     asks(TALL);
     await settles();
     const down = finger(CONFIRM);
     act(() => given(KEEP).onFocus());
     expect(drawn.offset).toBe(TALL - ROOM);
-    down.lifts();
+    down.lifts(press);
 
     expect(await requests()).toBe(0);
   });
@@ -494,6 +506,16 @@ describe('a button under the faded edge', () => {
     finger(CONFIRM).drags(12);
     expect(drawn.offset).toBe(TALL - ROOM);
     expect(await requests()).toBe(0);
+  });
+
+  it('counts a key after a press that was cancelled there', async () => {
+    asks(TALL);
+    await settles();
+    finger(CONFIRM).drags(12);
+    expect(drawn.offset).toBe(TALL - ROOM);
+    click(CONFIRM);
+
+    expect(await requests()).toBe(1);
   });
 
   it('is left where a drag back up from it goes', async () => {
@@ -511,7 +533,7 @@ describe('a button under the faded edge', () => {
     await settles();
     act(() => {
       given(CONFIRM).onPressIn();
-      given(CONFIRM).onPressOut();
+      given(CONFIRM).onPressOut({ cancelled: CONFIRM });
       given(BODY).onTouchEnd();
     });
     finger(TITLE).drags(12);
@@ -597,6 +619,20 @@ describe('a try', () => {
     tap(CLOSE);
     expect(isThere('window')).toBe(false);
     expect(asked).toBe(1);
+  });
+
+  it('somebody else was before closes for a key, though a finger was down on Not yet as it went', async () => {
+    answers = ['madeByOther'];
+    asks();
+    await settles();
+    finger(KEEP);
+    click(CONFIRM);
+    await requests();
+    lays(300);
+    await settles();
+    click(CLOSE);
+
+    expect(isThere('window')).toBe(false);
   });
 
   it('that finds a draft unable to go live closes the question', async () => {

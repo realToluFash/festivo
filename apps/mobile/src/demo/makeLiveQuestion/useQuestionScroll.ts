@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -26,6 +27,13 @@ interface Refs extends Record<Answer, RefObject<ViewInstance | null>> {
   scroll: RefObject<ScrollViewInstance | null>;
 }
 
+/** A press as it began, and the event that let it go. React Native hands a held press's release to `onPressOut` and then to `onPress`. */
+interface Begun {
+  whole: boolean;
+  turn: number;
+  letGo: GestureResponderEvent | null;
+}
+
 const READER_LOOKS_MS = 250;
 const NOWHERE: Place = { y: 0, high: 0 };
 
@@ -40,7 +48,7 @@ export function useQuestionScroll(
   const seen = useRef<Seen>({ offset: 0, room: 0, content: 0 });
   const answers = useRef(0);
   const places = useRef<Record<Answer, Place>>({ confirm: NOWHERE, keep: NOWHERE });
-  const begun = useRef<{ whole: boolean; turn: number } | null>(null);
+  const begun = useRef<Record<Answer, Begun | null>>({ confirm: null, keep: null });
   const edge = useRef<number | null>(null);
   const dragged = useRef<number | null>(null);
   const fromEnd = useRef<number | null>(startsAtEnd ? 0 : null);
@@ -74,6 +82,7 @@ export function useQuestionScroll(
     if (at === 'asking' || at === 'changed') {
       if (arrived.current === turn) return;
       arrived.current = turn;
+      if (at === 'changed') begun.current = { confirm: null, keep: null };
       fromEnd.current = null;
       scroll.current?.scrollTo({ y: 0, animated: false });
     } else if (fromEnd.current === 0) scroll.current?.scrollToEnd({ animated: false });
@@ -110,16 +119,18 @@ export function useQuestionScroll(
       onFocus: () => bring(one, false),
       onPressIn: () => {
         const whole = isWhole(placeOf(one), seen.current);
-        begun.current = { whole, turn };
+        begun.current[one] = { whole, turn, letGo: null };
         edge.current = whole ? null : seen.current.offset;
       },
-      onPressOut: () => {
-        begun.current = null;
+      onPressOut: (event: GestureResponderEvent) => {
+        const press = begun.current[one];
+        if (press != null) press.letGo = event;
       },
-      onPress: () => {
-        const began = begun.current ?? { whole: true, turn };
-        if (began.turn !== turn) return;
-        if (!began.whole || !isWhole(placeOf(one), seen.current)) {
+      onPress: (event: GestureResponderEvent) => {
+        const finger = begun.current[one];
+        const began = finger?.letGo == null || finger.letGo === event ? finger : null;
+        if (began != null && began.turn !== turn) return;
+        if (began?.whole === false || !isWhole(placeOf(one), seen.current)) {
           bring(one, !reduced);
 
           return;

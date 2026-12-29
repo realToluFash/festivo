@@ -54,23 +54,27 @@ export interface Space {
 export const SIDE = 20;
 export const PAD = 20;
 const NARROWEST = 320;
+const NARROWEST_LARGER = 400;
 const STEP = 40;
 
-/** Where the width is looked for: from the widest word up to the window's own sides. On a phone larger text has the whole of it at once. */
+/** Where the width is looked for: from the widest word up to the window's own sides. Larger text starts wider, and on a phone has the whole of it at once. */
 export function widthsFor({
   across,
   word,
-  fills,
+  phone,
+  larger,
 }: {
   across: number;
   word: number;
-  fills: boolean;
+  phone: boolean;
+  larger: boolean;
 }): readonly number[] {
   const most = across - 2 * SIDE;
-  if (fills) return [most];
-  const wider = Math.max(0, Math.ceil((word + 2 * PAD - NARROWEST) / STEP));
+  if (phone && larger) return [most];
+  const least = larger ? NARROWEST_LARGER : NARROWEST;
+  const wider = Math.max(0, Math.ceil((word + 2 * PAD - least) / STEP));
   const widths: number[] = [];
-  for (let width = NARROWEST + wider * STEP; width < most; width += STEP) widths.push(width);
+  for (let width = least + wider * STEP; width < most; width += STEP) widths.push(width);
 
   return [...widths, most];
 }

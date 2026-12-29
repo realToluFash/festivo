@@ -194,7 +194,8 @@ function Question({
   const { word, measure } = useWidestWord(title, line, labels);
   const size = useQuestionSize({
     space,
-    fills: phone && stacked,
+    phone,
+    larger: stacked,
     word,
     says: [title, line, ...labels].join('\n'),
     still: making || at === 'failed',

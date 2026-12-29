@@ -14,19 +14,21 @@ import {
 /** How wide the question is, and where it ends: found by laying it out, wider while it does not fit. It is not shown until then, and `still` keeps its foot where it was. */
 export function useQuestionSize({
   space,
-  fills,
+  phone,
+  larger,
   word,
   says,
   still,
 }: {
   space: Space;
-  fills: boolean;
+  phone: boolean;
+  larger: boolean;
   /** Its widest word, or null until that has been measured. */
   word: number | null;
   says: string;
   still: boolean;
 }) {
-  const widths = widthsFor({ across: space.across, word: word ?? 0, fills });
+  const widths = widthsFor({ across: space.across, word: word ?? 0, phone, larger });
   const place = `${space.across}|${space.down}|${space.top}`;
   const key = `${place}|${widths.join()}|${says}`;
   const [found, setFound] = useState({ key, place, search: searchOf(widths) });

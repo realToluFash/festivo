@@ -60,24 +60,36 @@ describe('the question’s size', () => {
   };
 
   it('is 320 wide where all of it fits, and wider only as far as it needs', () => {
-    const side = widthsFor({ across: 1194, word: 200, fills: false });
+    const side = widthsFor({ across: 1194, word: 200, phone: false, larger: false });
 
     expect(found(side, 0).width).toBe(320);
     expect(found(side, 890).width).toBe(920);
-    expect(found(widthsFor({ across: 834, word: 200, fills: false }), 570).width).toBe(600);
+    expect(
+      found(widthsFor({ across: 834, word: 200, phone: false, larger: false }), 570).width,
+    ).toBe(600);
     expect(found(side, 9999).width).toBe(1154);
     expect(found(side, 890).looks).toBeLessThan(8);
   });
 
   it('starts from its widest word, and never comes nearer than 20 to the window’s sides', () => {
-    expect(widthsFor({ across: 834, word: 481, fills: false })[0]).toBe(560);
-    expect(widthsFor({ across: 375, word: 480, fills: false })).toEqual([335]);
-    expect(widthsFor({ across: 320, word: 100, fills: false })).toEqual([280]);
-    expect(widthsFor({ across: 393, word: 100, fills: true })).toEqual([353]);
+    expect(widthsFor({ across: 834, word: 481, phone: false, larger: false })[0]).toBe(560);
+    expect(widthsFor({ across: 375, word: 480, phone: false, larger: false })).toEqual([335]);
+    expect(widthsFor({ across: 320, word: 100, phone: false, larger: false })).toEqual([280]);
+    expect(widthsFor({ across: 393, word: 100, phone: true, larger: true })).toEqual([353]);
+  });
+
+  it('starts from 400 for larger text on a tablet, and grows from there', () => {
+    const side = widthsFor({ across: 1194, word: 200, phone: false, larger: true });
+    const upright = widthsFor({ across: 834, word: 200, phone: false, larger: true });
+
+    expect(found(side, 0).width).toBe(400);
+    expect(found(side, 890).width).toBe(920);
+    expect(found(upright, 570).width).toBe(600);
+    expect(widthsFor({ across: 400, word: 200, phone: false, larger: true })).toEqual([360]);
   });
 
   it('stays as wide as it is where a new name still fits there', () => {
-    const widths = widthsFor({ across: 834, word: 200, fills: false });
+    const widths = widthsFor({ across: 834, word: 200, phone: false, larger: false });
 
     expect(widthOf(tried(searchOf(widths, 600), true))).toBe(600);
     expect(widthOf(tried(searchOf(widths, 600), false))).toBeGreaterThan(600);
