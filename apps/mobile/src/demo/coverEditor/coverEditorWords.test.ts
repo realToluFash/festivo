@@ -13,6 +13,13 @@ describe('the cover sheet’s words', () => {
     ]);
   });
 
+  it('starts the sentence with the words that must be in view, in each language', () => {
+    for (const language of LANGUAGES) {
+      const { noViewer, loses } = coverWordsIn(language);
+      expect(noViewer.startsWith(loses)).toBe(true);
+    }
+  });
+
   it('finds every word it takes from the app’s catalogue', () => {
     for (const language of LANGUAGES) {
       for (const words of Object.values(coverWordsIn(language))) {

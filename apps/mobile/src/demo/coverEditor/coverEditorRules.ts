@@ -639,6 +639,26 @@ export interface WarningAt {
   mark: Span;
   /** The sentence's first two lines, or the whole notice at the accessibility sizes. */
   lines: Span;
+  /** Where the words a host must read end, once they are laid out. */
+  needsTo?: number | undefined;
+}
+
+/** Where the line that ends `words` ends, or null while the lines do not hold them all. */
+export function footOfWords(
+  lines: readonly { text: string; y: number; height: number }[],
+  words: string,
+): number | null {
+  const letters = (text: string) => text.replace(/\s/gu, '');
+  const sought = letters(words);
+  const from = lines
+    .map((line) => letters(line.text))
+    .join('')
+    .indexOf(sought);
+  if (from < 0) return null;
+  let left = from + sought.length;
+  const last = lines.find((line) => (left -= letters(line.text).length) <= 0);
+
+  return last == null ? null : last.y + last.height;
 }
 
 export const WARNING_GAP = 12;
@@ -668,6 +688,8 @@ export function warningRest(
 
     return Math.abs(rest - offset) < 1 ? null : rest;
   };
+  if (leads && offset <= at.lines.top && offset + room >= (at.needsTo ?? at.lines.foot))
+    return null;
   if (least > highest && leads)
     return held(Math.min(Math.max(least, at.mark.foot + LEAD_GAP), at.lines.top - LEAD_GAP));
   if (least > highest) return held(Math.min(least, at.lines.top - WARNING_GAP));

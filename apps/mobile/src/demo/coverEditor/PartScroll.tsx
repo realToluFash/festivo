@@ -35,6 +35,8 @@ export interface PartSight {
   preview: RefObject<ViewInstance | null>;
   mark: RefObject<ViewInstance | null>;
   sentence: RefObject<ViewInstance | null>;
+  /** How far down the sentence the words a host must read end, once a notice at the accessibility sizes is laid out. */
+  needed: RefObject<number | null>;
 }
 
 export function partSight(): PartSight {
@@ -42,6 +44,7 @@ export function partSight(): PartSight {
     preview: createRef<ViewInstance>(),
     mark: createRef<ViewInstance>(),
     sentence: createRef<ViewInstance>(),
+    needed: { current: null },
   };
 }
 
@@ -130,6 +133,9 @@ export function PartScroll({
       const { reduced, scale, stacked, foot } = latest.current;
       const owes = owed.current;
       if (owes == null || preview == null || mark == null || words == null || box === 0) return;
+      const needed = sight.needed.current;
+      // Not laid out yet: the page may be right where it is, so it waits for the settled look.
+      if (stacked && needed == null && !settled) return;
       const most = Math.max(0, content - box);
       const to = warningRest(
         {
@@ -138,6 +144,7 @@ export function PartScroll({
           lines: stacked
             ? { top: words.top - NOTICE_PAD, foot: words.foot + NOTICE_PAD }
             : { top: words.top, foot: Math.min(words.foot, words.top + 2 * NOTICE_ROW * scale) },
+          needsTo: needed == null ? undefined : words.top + needed,
         },
         {
           offset: Math.min(screen.offset.current, most),

@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -59,6 +59,7 @@ import {
   saveAnswered,
   PART_BAR,
   saveFails,
+  saysWhatGuestsLose,
   showsStale,
   startOf,
   uploadAnswer,
@@ -119,7 +120,25 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
-  const heading = useRef<TextHandle>(null);
+  const barTitle = useRef<TextHandle>(null);
+  const pageTitle = useRef<TextHandle>(null);
+  const warned = useRef<TextHandle>(null);
+  // At the accessibility sizes a phone's title is in the page, above the warning a link opens at: focus there would scroll the warning away.
+  const stacked = useStacked();
+  const [opensOn, setOpensOn] = useState(() =>
+    device === 'phone' && stacked && !atEnd && saysWhatGuestsLose(flow) && !notSaved(flow)
+      ? flow.shown
+      : null,
+  );
+  if (opensOn != null && (flow.shown !== opensOn || !saysWhatGuestsLose(flow))) setOpensOn(null);
+  const heading = useMemo<RefObject<TextHandle | null>>(
+    () => ({
+      get current() {
+        return warned.current ?? pageTitle.current ?? barTitle.current;
+      },
+    }),
+    [],
+  );
   const [titleInPage, setTitleInPage] = useState<number | null>(null);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
@@ -275,7 +294,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         bar={
           <EditorBar
             title={W.title}
-            titleRef={heading}
+            titleRef={barTitle}
             verb={{
               label: partVerb(flow) === 'use' ? W.use : W.save,
               on: changed,
@@ -347,7 +366,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
                 flow={flow}
                 title={
                   titleInPage != null && (
-                    <BarTitle ref={heading} size={titleInPage}>
+                    <BarTitle ref={pageTitle} size={titleInPage}>
                       {W.title}
                     </BarTitle>
                   )
@@ -357,6 +376,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
                 replaceRef={replaceRef}
                 adjustRef={adjustRef}
                 sight={sight}
+                opensOn={opensOn == null ? undefined : warned}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
               />
             </PartScroll>
