@@ -1,11 +1,13 @@
 import i18next from 'i18next';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { wholeMoney, wholeRange } from './budgetArea.ts';
 import { figureGroups } from './exactMoney.ts';
 import { figureBand, figurePieces } from './figurePieces.ts';
 
 const { t } = i18next;
+const FIGURE_CSS = stylesheet(import.meta.dirname, 'cardFigure.css');
 const NINE = { confirmed: '108639999.00', potential: '108734999.00' };
 const BREAKS = { confirmed: '1000000189999.00', potential: '1000000284999.00' };
 const HUGE = '999999999999.00';
@@ -62,5 +64,24 @@ describe('a card’s large amount (sc-215667)', () => {
       'is-over',
     ]);
     expect(figureBand([wholeMoney('1234.00', 'GBP', 'es-ES')])).toBe('is-12');
+  });
+
+  it('never breaks inside a piece’s groups, and keeps each piece whole where it fits', () => {
+    expect(cssRule('.bt-figure-group', FIGURE_CSS)).toContain('white-space: nowrap;');
+    expect(cssRule('.bt-figure-piece', FIGURE_CSS)).toContain('display: inline-block;');
+  });
+
+  it('is 24 px until its row has room for 26, and for 36 above 720 px', () => {
+    const lengths = Array.from({ length: 40 }, (_, at) => at + 1);
+    const bands = new Set(lengths.map((length) => figureBand(['x'.repeat(length)])));
+    expect(bands.delete('is-over')).toBe(true);
+    const wide = mediaBlock('(width > 720px)', FIGURE_CSS);
+
+    expect(cssRule('.bt-figure-size', FIGURE_CSS)).toContain('font: 700 24px/1.1');
+    for (const band of bands) {
+      expect(cssRule(`.bt-figure-size.${band}`, FIGURE_CSS), band).toContain('font-size: 26px;');
+      expect(cssRule(`.bt-figure-size.${band}`, wide), band).toContain('font-size: 36px;');
+    }
+    expect(FIGURE_CSS).not.toContain('is-over');
   });
 });
