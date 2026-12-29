@@ -63,7 +63,6 @@ import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { putKeysAway, useKeyboardTop, useKeysCover } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
-import { useScreenReaderOn } from '../screenReaderFocus.ts';
 import { useWindowOrigin } from '../Screen.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
@@ -92,6 +91,7 @@ import { ListColumnContext, RevealContext, useReveal } from './SeatingReveal.tsx
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
+import { useStopsTouch } from './stopsTouch.ts';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, TypedDraftsContext, useSeatingArrange } from './useSeatingArrange.ts';
 import { useSeatingKeyboard } from './useSeatingKeyboard.ts';
@@ -1014,7 +1014,7 @@ function RoomPlan({
   onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const stopsTouch = useScreenReaderOn() && Platform.OS === 'android';
+  const stopsTouch = useStopsTouch();
   const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
   const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
   const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
@@ -1250,9 +1250,15 @@ function choiceBeside(row: ListRow, view: RoomView, box: { w: number; h: number 
 /** One line that wraps, then Cancel and the confirming action, with no title and nothing dimmed behind it (sc-187723). */
 function ChoiceCard({ choice, at }: { choice: RoomChoice; at: object }) {
   const { t } = useTranslation();
+  const stopsTouch = useStopsTouch();
 
   return (
-    <View style={[styles.choice, at]} testID="seating.choice">
+    <View
+      style={[styles.choice, at]}
+      focusable={stopsTouch}
+      importantForAccessibility="no"
+      testID="seating.choice"
+    >
       <ReadOut
         words={choice.words}
         accessible

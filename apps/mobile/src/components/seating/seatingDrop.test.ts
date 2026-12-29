@@ -2167,6 +2167,25 @@ describe('a seating question open as the connection drops', () => {
   });
 
   it.each([
+    ['android', true, true],
+    ['android', false, false],
+    ['ios', true, false],
+  ])(
+    'on %s with a screen reader %s, stops touch at the room’s choice: %s (sc-219185)',
+    async (platform, reader, stops) => {
+      seen.platform = platform;
+      seen.reader = reader;
+      await openPicking('tabletLandscape');
+      await onFloor('onTapItem', 't1');
+
+      expect(drawn.get('seating.choice')).toMatchObject({
+        focusable: stops,
+        importantForAccessibility: 'no',
+      });
+    },
+  );
+
+  it.each([
     ['short', () => onFloor('onTapItem', 't1'), 'seating.listShortLine'],
     ['swap', () => onFloor('onTapChair', 't2', 1), 'seating.swapLine'],
   ] as const)(

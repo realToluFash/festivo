@@ -9,6 +9,7 @@ import { ReadOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
+import { useStopsTouch } from './stopsTouch.ts';
 
 const SHOWN_UP_TO = 5;
 const SHOWN_PAST = 4;
@@ -107,9 +108,15 @@ export function SeatingPeopleList({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const stopsTouch = useStopsTouch();
 
   return (
-    <View style={styles.list} testID="seating.peopleList">
+    <View
+      style={styles.list}
+      focusable={stopsTouch}
+      importantForAccessibility="no"
+      testID="seating.peopleList"
+    >
       <Text size={16} weight="bold" accessible accessibilityRole="header">
         {t('seating.onThisPlan')}
       </Text>
