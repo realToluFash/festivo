@@ -111,6 +111,60 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   'undo-pasted': ['A row of a pasted list removed', 'The same line (beside board 56)'],
   'undo-pasted-last': ['The last row of a pasted list removed', 'The same line (no board)'],
+  'many-fixed': [
+    '312 picked, the first 250 ready',
+    'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
+  ],
+  rest: [
+    'The first review saved',
+    'Review the next 62, straight after the count (boards 57 to 59, 76 to 78, 90 to 92 and 96 to 98)',
+  ],
+  'rest-all-in': [
+    'The first review saved, nobody left out',
+    'Only the 62 still to review (beside board 60)',
+  ],
+  next: ['The next 62', 'One line says which these are; the last review ends the pick (board 60)'],
+  'leave-next': [
+    'Leaving the next 62',
+    'The ones already added stay on the guest list (boards 71 and 84 to 89)',
+  ],
+  'pick-501': [
+    'The second review of 501 picked',
+    'Rows 251 to 500, with one contact to review after this (no board)',
+  ],
+  'no-room': [
+    'More people than the plan has room for',
+    'The limit leads the review, and Add says how many to make room for (boards 61 to 63, 79, 80, 82 and 83)',
+  ],
+  'not-added': [
+    'Add pressed with no room',
+    'Nobody is added and the rows are kept (boards 64, 94 and 95)',
+  ],
+  'room-fits': ['The seven fit', 'No room is left after these, and Add saves (boards 65 and 81)'],
+  unsure: [
+    'A save left without an answer',
+    'Check now finds nothing yet, and Check again finds it saved (boards 66 to 68)',
+  ],
+  'unsure-checked': ['Checked, and still not confirmed', 'When it was last checked (board 69)'],
+  'unsure-checking': [
+    'Checking',
+    'The answer comes after twelve seconds here, two elsewhere (beside board 69)',
+  ],
+  'unsure-saved': ['Found saved', 'Check now has the guests on the list, once (beside board 69)'],
+  'unsure-refused': [
+    'Found not saved',
+    'Review again opens the rows as they were sent (beside board 69)',
+  ],
+  'unsure-refused-gone': ['Found not saved, its rows gone', 'Add guest starts again (board 70a)'],
+  'unsure-pasted': ['A pasted list left without an answer', 'The same line (no board)'],
+  'unsure-two': [
+    'Two saves without an answer',
+    'Each has its own line, the last sent first (no board)',
+  ],
+  'unsure-empty': [
+    'A save without an answer, and no guests yet',
+    'The line stands over the empty list (no board)',
+  ],
 };
 
 export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({

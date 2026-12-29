@@ -3,8 +3,17 @@ import { describe, expect, it } from 'vitest';
 
 import { countsOf, totalsOf } from '../guestList/guestListRules.ts';
 import { SORTED, named } from '../guestList/guestListSample.ts';
-import { judged, listedOf, matchesOf, readContacts } from './addingGuestsRules.ts';
-import { CONTACTS, MANY, SIX, TICKED, withFunmi } from './addingGuestsSample.ts';
+import { judged, listedOf, matchesOf, readContacts, summaryOf } from './addingGuestsRules.ts';
+import {
+  CONTACTS,
+  MANY,
+  MANY_FIXED,
+  MANY_NEW,
+  SIX,
+  TICKED,
+  TWICE_AND_ONE,
+  withFunmi,
+} from './addingGuestsSample.ts';
 import { STARTS, STATE_KEYS, stateHref, stateKeyOf } from './addingGuestsStates.ts';
 
 const LISTED = listedOf(SORTED);
@@ -25,6 +34,37 @@ describe('the sample contacts', () => {
     const { rows } = readContacts(MANY.slice(6, 256), LISTED);
 
     expect(judged(rows, LISTED).filter((one) => one.fix)).toEqual([]);
+  });
+
+  it('has nobody to fix and one name on the list in the 312 a save goes through', () => {
+    const { rows } = readContacts(MANY_FIXED.slice(0, 250), LISTED);
+    const { fix, guests, listed } = summaryOf(judged(rows, LISTED));
+
+    expect([MANY_FIXED.length, fix, guests, listed]).toEqual([312, 0, 249, 1]);
+    expect(MANY_FIXED.slice(250, 258).map(({ name }) => name)).toEqual([
+      'Chinedu Obi',
+      'Funke Ajayi',
+      'Jean-Luc Fabre',
+      'Kelechi Uche',
+      'Lindiwe Dube',
+      'Marta Queiroz',
+      'Olumide Bankole',
+      'Zainab Sule',
+    ]);
+  });
+
+  it('has 312 that are all new, and 501, with no name twice', () => {
+    for (const [pick, many] of [
+      [MANY_NEW, 312],
+      [TWICE_AND_ONE, 501],
+    ] as const)
+      expect([pick.length, new Set(pick.map(({ name }) => nameKey(name))).size]).toEqual([
+        many,
+        many,
+      ]);
+    expect(
+      summaryOf(judged(readContacts(MANY_NEW.slice(0, 250), LISTED).rows, LISTED)),
+    ).toMatchObject({ fix: 0, guests: 250, listed: 0 });
   });
 
   it('opens Choose people with the six ticked', () => {

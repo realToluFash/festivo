@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Match, Summary } from './addingGuestsRules.ts';
+import type { Unsure } from './addingGuestsUnsure.ts';
 import {
   LANGUAGES,
   type Language,
@@ -9,13 +10,16 @@ import {
   entryOf,
   introOf,
   noticeOf,
+  partWords,
   peopleLine,
   placeOf,
   removeWords,
   removedWords,
+  restWords,
   speechIn,
   story,
   summaryLine,
+  unsureWords,
 } from './addingGuestsWords.ts';
 
 const NB = '\u00a0';
@@ -203,5 +207,111 @@ describe('whose a field is, in one column (AG-01)', () => {
 
   it('leaves out a name that is blank', () => {
     expect(placeOf(speechIn('en').t, ' ', 6, 6).said('Full name')).toBe('Full name, 6 of 6');
+  });
+});
+
+describe('a pick longer than one review (AG-04)', () => {
+  const people = Array.from({ length: 312 }, () => ({ name: '', numbers: [], email: null }));
+  const rest = { people, from: 250, added: 249, leftOut: 1 };
+
+  it('says who was added, who was left out and who is still to review', () => {
+    expect(
+      LANGUAGES.map((language) => {
+        const { title, action, line } = restWords(speechIn(language).t, rest);
+
+        return [title, action, line];
+      }),
+    ).toEqual([
+      [
+        '249 guests added',
+        'Review the next 62',
+        '1 reviewed row left out. 62 of the 312 you picked are still to review. You can review the rest while this event is open on this device.',
+      ],
+      [
+        '249 invitados añadidos',
+        'Revisar las 62 siguientes',
+        'Se ha omitido 1 fila revisada. Quedan por revisar 62 de las 312 personas que eligió. Puede revisar el resto mientras este evento siga abierto en este dispositivo.',
+      ],
+      [
+        '249 invités ajoutés',
+        'Vérifier les 62 suivantes',
+        '1 ligne vérifiée a été écartée. Il reste 62 personnes à vérifier sur les 312 choisies. Vous pouvez vérifier le reste tant que cet événement est ouvert sur cet appareil.',
+      ],
+      [
+        '249 convidados adicionados',
+        'Rever as 62 seguintes',
+        'Ficou de fora 1 linha revista. Faltam rever 62 das 312 pessoas que escolheu. Pode rever o resto enquanto este evento estiver aberto neste dispositivo.',
+      ],
+    ]);
+  });
+
+  it('leaves out a row left out where there is none', () => {
+    const { t } = speechIn('en');
+
+    expect(restWords(t, { ...rest, added: 250, leftOut: 0 }).line).toMatch(/^62 of the 312/u);
+  });
+
+  it('has nothing to say about a pick that one review holds, or its first review in a line', () => {
+    const { t } = speechIn('en');
+
+    expect(partWords(t, { people: people.slice(0, 250), from: 0 })).toBeNull();
+    expect(partWords(t, { people, from: 250 })).toEqual({
+      title: null,
+      line: 'The last 62 of the 312 you picked.',
+    });
+  });
+});
+
+describe('a save nobody confirmed (AG-03)', () => {
+  const rows = Array.from({ length: 5 }) as Unsure['batch']['rows'];
+  const lost: Unsure = {
+    batch: { key: 'a', rows },
+    source: 'contacts',
+    sentAt: '2026-10-24T08:32:00Z',
+    checkedAt: null,
+    stands: 'unsure',
+    draft: null,
+    answers: [],
+  };
+  const said = (one: Partial<Unsure>, language: Language = 'en') => {
+    const { title, lines, action } = unsureWords(speechIn(language).t, language, {
+      ...lost,
+      ...one,
+    });
+
+    return [title, ...lines, action];
+  };
+
+  it('says what was sent and when, and when it was last looked for', () => {
+    expect(said({})).toEqual([
+      'Soirely could not confirm a save.',
+      '5 guests from contacts, sent at 09:32.',
+      'Check now',
+    ]);
+    expect(said({ source: 'pasted', checkedAt: '2026-10-24T08:38:00Z' })).toEqual([
+      'Soirely could not confirm a save.',
+      '5 guests from a pasted list, sent at 09:32.',
+      'Checked at 09:38. Still unconfirmed.',
+      'Check again',
+    ]);
+    expect(said({ stands: 'checking' }).at(-1)).toBe('Checking…');
+  });
+
+  it('says nothing was saved, and offers the rows only while they are held', () => {
+    expect(said({ stands: 'notSaved' })).toEqual([
+      'Those 5 guests were not added.',
+      'From contacts, sent at 09:32. Nothing was saved.',
+      'Add guest',
+    ]);
+    expect(said({ stands: 'notSaved', draft: {} as Unsure['draft'] }).at(-1)).toBe('Review again');
+  });
+
+  it('gives the hour as each language writes it', () => {
+    expect(LANGUAGES.map((language) => said({}, language)[1])).toEqual([
+      '5 guests from contacts, sent at 09:32.',
+      '5 invitados de sus contactos. Envío a las 09:32.',
+      '5 invités issus des contacts. Envoi à 09:32.',
+      '5 convidados dos contactos. Envio às 09:32.',
+    ]);
   });
 });

@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+
+import { totalsOf } from '../guestList/guestListRules.ts';
+import { named } from '../guestList/guestListSample.ts';
+import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
+import { limitWords, notAddedWords, roomAfter, roomLine } from './addingGuestsRoom.ts';
+import { LANGUAGES, speechIn } from './addingGuestsWords.ts';
+
+const NB = '\u00a0';
+const ROOM = roomOf(namingAt().told.event, namingGuests());
+if (ROOM == null) throw new Error('The naming ceremony has a plan with a limit.');
+const EIGHT = { fix: 0, listed: 1, same: 0, guests: 6, places: 2, people: 8 };
+
+const at = (adding: number) => {
+  const after = roomAfter(ROOM, adding);
+  if (after == null) throw new Error(`${adding} more come near the limit.`);
+
+  return after;
+};
+
+describe('an event nearly as full as its plan allows (AG-06)', () => {
+  it('has the guests the boards count, and the one whose name was picked', () => {
+    expect(totalsOf(namingGuests())).toEqual({ guests: 86, people: 93, notYetInvited: 12 });
+    expect(named('Kwame Mensah', namingGuests())).toMatchObject({
+      reply: 'coming',
+      group: 'Family',
+    });
+    expect(new Set(namingGuests().map(({ id }) => id)).size).toBe(86);
+  });
+
+  it('says how many are too many, then that they fit exactly, then what is left', () => {
+    const { t } = speechIn('en');
+
+    expect([9, 8, 7, 6, 5].map((adding) => roomLine(t, at(adding)))).toEqual([
+      'Make room for 2 more to add these.',
+      'Make room for 1 more to add these.',
+      'No room left on your plan after these.',
+      'Room for 1 more on your plan',
+      'Room for 2 more on your plan',
+    ]);
+    expect(roomAfter({ ...ROOM, listed: 60 }, 8)).toBeNull();
+    expect(roomAfter(null, 8)).toBeNull();
+  });
+
+  it('leads with the limit and what would make room, in the app’s own words', () => {
+    const { title, lines } = limitWords(speechIn('en').t, ROOM, at(8));
+
+    expect([title, ...lines.map(({ words }) => words)]).toEqual([
+      'Your plan allows 100 people per event',
+      '101 of 100 people · companions count as people · Free plan',
+      'Morayo’s naming ceremony has 93 on its list. Make room for 1 more to add these:',
+      'Remove rows or places for companions here.',
+      'Remove a guest from the list, on the web.',
+    ]);
+  });
+
+  it('says who was not added, with companions only where there are some', () => {
+    const { t } = speechIn('en');
+
+    expect(notAddedWords(t, ROOM, at(8), EIGHT).line).toBe(
+      '6 people and 2 companions were not added. Morayo’s naming ceremony has 93 people on its list.',
+    );
+    expect(notAddedWords(t, ROOM, at(8), { ...EIGHT, guests: 8, places: 0 }).line).toBe(
+      '8 people were not added. Morayo’s naming ceremony has 93 people on its list.',
+    );
+  });
+
+  it('has the line at Add in each language', () => {
+    const lines = (adding: number) =>
+      LANGUAGES.map((language) => roomLine(speechIn(language).t, at(adding)));
+
+    expect(lines(8)).toEqual([
+      'Make room for 1 more to add these.',
+      'Libere 1 plaza para añadir a estas personas.',
+      'Libérez 1 place pour ajouter ces personnes.',
+      'Liberte 1 lugar para adicionar estas pessoas.',
+    ]);
+    expect(lines(7).slice(1)).toEqual([
+      'Si las añade, no quedarán plazas en su plan.',
+      'Après cet ajout, il ne restera aucune place dans votre forfait.',
+      'Se as adicionar, não ficarão lugares no seu plano.',
+    ]);
+    expect(
+      LANGUAGES.map((language) => limitWords(speechIn(language).t, ROOM, at(8)).title)[2],
+    ).not.toContain(`${NB}${NB}`);
+  });
+});

@@ -1,6 +1,8 @@
 import {
+  PLAN_NAMES,
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
+  MOST_PICKED,
   followNumberLocales,
   followPluralLocales,
   followValueStops,
@@ -14,9 +16,12 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
 import { FORM_WORDS } from '../addGuest/guestFormWords.ts';
+import { writtenTime } from '../clock.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
+import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
+import type { Unsure } from './addingGuestsUnsure.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -384,6 +389,17 @@ export const STORY_WORDS = STORY;
 
 const APP = { en, es, fr, pt } as const;
 
+function wordsOf(language: Language) {
+  const app = APP[language];
+
+  return {
+    ...app,
+    plan: { ...app.plan, name: PLAN_NAMES[language] },
+    adding: STORY[language],
+    form: FORM_WORDS[language],
+  };
+}
+
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
 export type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
@@ -413,10 +429,8 @@ export function speechIn(language: Language): Speech {
   void i18n.init({
     lng: language,
     resources: {
-      en: { translation: { ...en, adding: STORY.en, form: FORM_WORDS.en } },
-      [language]: {
-        translation: { ...APP[language], adding: STORY[language], form: FORM_WORDS[language] },
-      },
+      en: { translation: wordsOf('en') },
+      [language]: { translation: wordsOf(language) },
     },
     interpolation: { escapeValue: false },
     initAsync: false,
@@ -452,6 +466,84 @@ export function addLabel(t: Say, guests: number): string {
 
 export function nobodyLeft(t: Say, source: Source): string {
   return t(source === 'pasted' ? 'pastedGuests.allRemoved' : 'fromContacts.allRemoved');
+}
+
+/** Which of a longer pick a review holds: the first of it says how the rest will come, and a later one only where it stands. */
+export function partWords(t: Say, part: Part): { title: string | null; line: string } | null {
+  const { start, end, picked, after } = spanOf(part);
+  if (start === 1)
+    return after === 0
+      ? null
+      : {
+          title: story(t, 'atATime', { limit: MOST_PICKED }),
+          line: `${story(t, 'showing', { shown: end, picked, count: after })} ${story(t, 'whileOpen')}`,
+        };
+
+  return {
+    title: null,
+    line:
+      after === 0
+        ? story(t, 'last', { count: end - start + 1, picked })
+        : `${story(t, 'range', { start, end, picked })} ${story(t, 'afterThis', { left: after })}`,
+  };
+}
+
+export interface NoticeWords {
+  title: string;
+  action: string;
+}
+
+/** What one review of a longer pick came to, and who is left of it. */
+export function restWords(t: Say, rest: Rest): NoticeWords & { line: string } {
+  const { leftOut, added, people } = rest;
+
+  return {
+    title: t('fromContacts.added', { count: added }),
+    action: story(t, 'reviewNext', { count: nextIn(rest) }),
+    line: [
+      leftOut > 0 ? story(t, 'leftOut', { count: leftOut }) : null,
+      story(t, 'toReview', { count: waitingIn(rest), picked: people.length }),
+      story(t, 'whileOpen'),
+    ]
+      .filter((part) => part != null)
+      .join(' '),
+  };
+}
+
+const REGION: Readonly<Record<Language, string>> = {
+  en: 'en-GB',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  pt: 'pt-PT',
+};
+const WHERE = 'Europe/London';
+
+/** A save nobody confirmed: which it was, and what is known of it. */
+export function unsureWords(
+  t: Say,
+  language: Language,
+  { batch, source, sentAt, checkedAt, stands, draft }: Unsure,
+): NoticeWords & { lines: string[] } {
+  const timeOf = (at: string) => ({ time: writtenTime(at, REGION[language], WHERE) });
+  const count = batch.rows.length;
+  if (stands === 'notSaved')
+    return {
+      title: story(t, 'notAdded', { count }),
+      lines: [
+        story(t, source === 'pasted' ? 'pastedNotSaved' : 'contactsNotSaved', timeOf(sentAt)),
+      ],
+      action: draft == null ? t('guestList.addGuest') : story(t, 'reviewAgain'),
+    };
+  const action = checkedAt == null ? 'checkNow' : 'checkAgain';
+
+  return {
+    title: story(t, 'lost'),
+    lines: [
+      story(t, source === 'pasted' ? 'pastedSent' : 'contactsSent', { count, ...timeOf(sentAt) }),
+      ...(checkedAt == null ? [] : [story(t, 'checkedAt', timeOf(checkedAt))]),
+    ],
+    action: story(t, stands === 'checking' ? 'checking' : action),
+  };
 }
 
 export function introOf(t: Say, source: Source, rows: number, guests: number): string {

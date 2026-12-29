@@ -41,7 +41,6 @@ import {
   removed,
   rowEnd,
   sent,
-  stillToPick,
   summaryOf,
   visit,
 } from './addingGuestsRules.ts';
@@ -264,9 +263,9 @@ describe('what counts', () => {
   });
 
   it('reviews the first 250 of 312, and says how many are left', () => {
-    const { rows, picked } = readContacts(MANY, LISTED, PLACES);
+    const { rows } = readContacts(MANY, LISTED, PLACES);
 
-    expect([rows.length, picked, stillToPick(picked)]).toEqual([250, 312, 62]);
+    expect([rows.length, MANY.length]).toEqual([250, 312]);
     expect(summaryOf(judged(rows, LISTED))).toEqual({
       fix: 3,
       listed: 1,

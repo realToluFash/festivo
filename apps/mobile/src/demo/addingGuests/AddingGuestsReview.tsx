@@ -1,4 +1,3 @@
-import { MOST_PICKED } from '@soirely/domain';
 import {
   Fragment,
   type ReactNode,
@@ -25,15 +24,28 @@ import { moveFocusBack, moveScreenReaderFocus } from '../../components/screenRea
 import type { TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
+import { NoteLine } from '../automaticMessages/AutomaticParts.tsx';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
+import { FilledNotice } from './AddingGuestsFilled.tsx';
 import { RemovedStrip } from './AddingGuestsRemoved.tsx';
 import { ReviewRow, type RowActions, type RowHandle } from './AddingGuestsRow.tsx';
+import { NotAdded, type OwnersAsk } from './AddingGuestsNotAdded.tsx';
+import type { Part } from './addingGuestsRest.ts';
+import {
+  type EventRoom,
+  limitWords,
+  notAddedWords,
+  roomAfter,
+  roomLine,
+} from './addingGuestsRoom.ts';
 import {
   type Gone,
   type Judged,
@@ -45,7 +57,6 @@ import {
   removeSaid,
   rowEnd,
   sharedNames,
-  stillToPick,
   visit,
 } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
@@ -53,6 +64,7 @@ import {
   addLabel,
   introOf,
   nobodyLeft,
+  partWords,
   peopleLine,
   removedWords,
   story,
@@ -62,13 +74,18 @@ import {
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const FOOT_CLEAR = 36;
+/** The sample organisation has two. */
+const OWNERS = 2;
 
 export interface ReviewProps {
   source: Source;
   all: readonly Judged[];
   summary: Summary;
-  picked: number;
+  /** Which of a pick these are; a pasted list has none. */
+  part: Part | null;
   lastKept: string | null;
+  /** Null where the event's plan has no limit to come to. */
+  room: EventRoom | null;
   saving: Saving;
   /** Add was pressed with rows to fix: the count stays in the foot until none are left. */
   tried: boolean;
@@ -82,6 +99,7 @@ export interface ReviewProps {
   onNumbers: (key: string) => void;
   onTried: () => void;
   onAdd: () => void;
+  onBack: () => void;
   onCancel: () => void;
   onLeave: () => void;
   onPickAgain: () => void;
@@ -126,6 +144,17 @@ export function Review(props: ReviewProps) {
   if (left.some((key) => !needed.has(key))) setNeeded(new Set([...needed, ...left]));
   const answered =
     saving.at === 'unconfirmed' || (saving.at === 'review' && saving.trouble != null);
+  const after = roomAfter(props.room, summary.people);
+  const limit = props.room != null && after?.over === true ? { room: props.room, after } : null;
+  const refused = saving.at === 'review' && saving.trouble === 'noRoom';
+  const limitTitle = useRef<TextHandle>(null);
+  const { ask, onAsk, sentRef } = useOwnerAsk('ready');
+  const owners: OwnersAsk = {
+    asking: ask === 'asking',
+    sent: ask === 'sent' ? t('limitReached.askSent', { count: OWNERS }) : null,
+    sentRef,
+    onAsk,
+  };
   const [told, setTold] = useState({ answered, times: 0 });
   if (told.answered !== answered)
     setTold({ answered, times: answered ? told.times + 1 : told.times });
@@ -259,6 +288,7 @@ export function Review(props: ReviewProps) {
       summary={summary}
       saving={saving}
       tried={props.tried}
+      room={after == null ? null : { over: after.over, words: roomLine(t, after) }}
       column={column === true}
       countRef={count}
       buttonRef={button}
@@ -279,10 +309,26 @@ export function Review(props: ReviewProps) {
     />
   );
 
-  return (
+  const back = () => {
+    props.onBack();
+    requestAnimationFrame(() => moveScreenReaderFocus(limitTitle.current));
+  };
+  const skipButton = column && editable && (
+    <View style={sending && styles.dimmed} pointerEvents={sending ? 'none' : 'auto'}>
+      <WideButton
+        label={story(t, 'skip')}
+        kind="tint"
+        style={styles.jump}
+        onPress={skip}
+        testID="demo.addingGuests.review.skip"
+      />
+    </View>
+  );
+
+  const layer = (
     <Layer
       size="review"
-      covered={covered}
+      covered={covered || refused}
       arrives={props.arrives}
       onEscape={props.onCancel}
       testID="demo.addingGuests.review"
@@ -328,19 +374,12 @@ export function Review(props: ReviewProps) {
               dimmed={sending && !frozen}
               answer={told.times === 0 ? undefined : told.times}
               underNotice={column && frozen && foot}
+              skip={skipButton}
+              limit={limit && limitWords(t, limit.room, limit.after)}
+              limitRef={limitTitle}
+              owners={refused ? { ...owners, sentRef: null } : owners}
               onSummary={toFirst}
             />
-            {column && editable && (
-              <View style={sending && styles.dimmed} pointerEvents={sending ? 'none' : 'auto'}>
-                <WideButton
-                  label={story(t, 'skip')}
-                  kind="tint"
-                  style={styles.jump}
-                  onPress={skip}
-                  testID="demo.addingGuests.review.skip"
-                />
-              </View>
-            )}
             <View
               style={[styles.rows, sending && !frozen && styles.dimmed]}
               pointerEvents={sending ? 'none' : 'auto'}
@@ -373,6 +412,19 @@ export function Review(props: ReviewProps) {
       {!column && foot && <Foot>{foot}</Foot>}
     </Layer>
   );
+
+  return (
+    <>
+      {layer}
+      {refused && limit != null && (
+        <NotAdded
+          words={notAddedWords(t, limit.room, limit.after, summary)}
+          owners={owners}
+          onBack={back}
+        />
+      )}
+    </>
+  );
 }
 
 const OPENS_WITHIN_MS = 1500;
@@ -383,29 +435,42 @@ function Opening({
   source,
   all,
   summary,
-  picked,
+  part,
   lastKept,
   saving,
   frozen,
   dimmed,
   answer,
   underNotice,
+  skip,
+  limit,
+  limitRef,
+  owners,
   onSummary,
-}: ReviewProps & {
+}: Omit<ReviewProps, 'room'> & {
   frozen: boolean;
   dimmed: boolean;
   /** Changes with each answer a save gets, whose notice then takes focus. */
   answer: number | undefined;
   underNotice: ReactNode;
+  /** Over a notice about the batch or the plan, and otherwise over the first row. */
+  skip: ReactNode;
+  limit: ReturnType<typeof limitWords> | null;
+  limitRef: RefObject<TextHandle | null>;
+  owners: OwnersAsk;
   onSummary: () => void;
 }) {
   const { t } = useSpeech();
   const looks = summaryLine(t, summary);
-  const trouble = saving.at === 'review' ? saving.trouble : null;
-  const over = stillToPick(picked);
+  const trouble = saving.at === 'review' && saving.trouble !== 'noRoom' ? saving.trouble : null;
+  const held = part == null || frozen ? null : partWords(t, part);
   const retries = saving.at !== 'unconfirmed' || saving.replay;
 
-  const noticed = trouble != null || over > 0 || lastKept != null || frozen;
+  const last = frozen ? null : lastKept;
+  const wall = frozen ? null : limit;
+  const led = held != null || wall != null || last != null;
+  const noticed = trouble != null || led || frozen;
+  const leads = skip ? styles.afterNotice : styles.afterIntro;
 
   return (
     <View style={styles.opening}>
@@ -452,21 +517,53 @@ function Opening({
         />
       )}
       {underNotice}
-      {over > 0 && !frozen && (
-        <View style={styles.afterIntro}>
-          <Notice
+      {led && skip && <View style={styles.skipFirst}>{skip}</View>}
+      {wall != null && (
+        <View style={[leads, dimmed && styles.dimmed]}>
+          <FilledNotice
             kind="heed"
-            title={story(t, 'atATime', { limit: MOST_PICKED })}
-            words={`${story(t, 'showing', { shown: MOST_PICKED, picked, count: over })} ${story(t, 'whileOpen')}`}
-            testID="demo.addingGuests.review.over"
+            title={wall.title}
+            titleRef={limitRef}
+            lines={
+              owners.sent == null
+                ? wall.lines
+                : [...wall.lines, { words: owners.sent, as: 'apart', ref: owners.sentRef }]
+            }
+            action={
+              owners.sent == null
+                ? {
+                    label: t('limitReached.askOwner'),
+                    busy: owners.asking,
+                    onPress: owners.onAsk,
+                    testID: 'demo.addingGuests.review.limit.ask',
+                  }
+                : undefined
+            }
+            place="ends"
+            testID="demo.addingGuests.review.limit"
           />
         </View>
       )}
-      {lastKept != null && !frozen && (
+      {held != null && (
+        <View style={leads}>
+          {held.title == null ? (
+            <NoteLine testID="demo.addingGuests.review.part">{held.line}</NoteLine>
+          ) : (
+            <FilledNotice
+              kind="heed"
+              title={held.title}
+              lines={[{ words: held.line }]}
+              place="ends"
+              testID="demo.addingGuests.review.part"
+            />
+          )}
+        </View>
+      )}
+      {last != null && (
         <View style={styles.afterIntro}>
           <Notice
             kind="heed"
-            words={t('pastedGuests.only250', { name: lastKept })}
+            words={t('pastedGuests.only250', { name: last })}
             testID="demo.addingGuests.review.over"
           />
         </View>
@@ -479,6 +576,7 @@ function Opening({
           <SummaryCard words={looks} onPress={onSummary} />
         </View>
       )}
+      {!led && skip && <View style={styles.skipLast}>{skip}</View>}
     </View>
   );
 }
@@ -544,6 +642,7 @@ function ReviewFoot({
   summary,
   saving,
   tried,
+  room,
   column,
   countRef,
   buttonRef,
@@ -553,6 +652,8 @@ function ReviewFoot({
 }: Pick<ReviewProps, 'summary' | 'saving' | 'tried' | 'onAdd' | 'onLeave'> & {
   /** In one column it goes with the page: the count stays with the line on what to fix, and Next is in the rows. */
   column: boolean;
+  /** What the plan has left, or how many are too many. */
+  room: { over: boolean; words: string } | null;
   countRef: RefObject<TextHandle | null>;
   buttonRef: RefObject<ViewInstance | null>;
   onNext: () => void;
@@ -575,6 +676,7 @@ function ReviewFoot({
       />
     );
 
+  const left = under || (holding && !column) ? null : room;
   const counted = people != null && (column || !holding) && (
     <WholeLine
       ref={countRef}
@@ -582,7 +684,7 @@ function ReviewFoot({
       least={2 * 13}
       ink={tokens.colorInkSecondary}
       figures
-      style={column ? under && styles.countUnder : styles.people}
+      style={column ? under && styles.countUnder : [styles.people, left != null && styles.closer]}
     >
       {people}
     </WholeLine>
@@ -617,10 +719,47 @@ function ReviewFoot({
       ) : (
         <>
           {counted}
+          {left != null && <RoomLine {...left} style={!column && styles.people} />}
           {button}
         </>
       )}
     </>
+  );
+}
+
+/** One line at Add: marked while there are too many, and plain once they fit. */
+function RoomLine({
+  over,
+  words,
+  style,
+}: {
+  over: boolean;
+  words: string;
+  style: StyleProp<ViewStyle>;
+}) {
+  const mark = useMarkSize(14);
+  const ink = over ? JEWELS.topaz[0] : tokens.colorInk;
+
+  return (
+    <View style={style}>
+      <Words
+        size={13}
+        line={1.4}
+        weight="semibold"
+        ink={ink}
+        figures
+        accessible
+        accessibilityLabel={words}
+        testID="demo.addingGuests.review.room"
+      >
+        {over && (
+          <View style={{ width: mark + 6, height: mark }}>
+            <Mark name="warn" size={mark} ink={ink} weight={2.2} />
+          </View>
+        )}
+        {words}
+      </Words>
+    </View>
   );
 }
 
@@ -713,10 +852,13 @@ const styles = StyleSheet.create({
   columnButton: { paddingHorizontal: 12 },
   underNotice: { marginTop: 8, paddingHorizontal: 12 },
   countUnder: { paddingTop: 10, paddingBottom: 4 },
-  jump: { marginBottom: 8, paddingHorizontal: 12 },
+  jump: { paddingHorizontal: 12 },
+  skipFirst: { marginTop: 11 },
+  skipLast: { marginTop: 8 },
   nobody: { gap: 10, paddingTop: 8, paddingHorizontal: 4 },
   nobodyUnder: { gap: 12, paddingTop: 16 },
   people: { paddingHorizontal: 4, paddingBottom: 10 },
+  closer: { paddingBottom: 4 },
   fixRow: {
     flexDirection: 'row',
     alignItems: 'center',

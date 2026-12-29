@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusedField } from '../../components/focusedField.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
+import type { Landing, Lands } from '../guestList/useLanding.ts';
+import { LONG_LIST } from '../guestList/longList.ts';
 import { GuestListRoute } from '../guestList/Route.tsx';
 import { retried } from '../overviewStages/overviewStagesSample.ts';
 import {
@@ -18,6 +20,7 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { LayerBody } from './AddingGuestsLayer.tsx';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
+import type { Part } from './addingGuestsRest.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
@@ -25,6 +28,17 @@ import { shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
 
+const { LANDS, landings } = vi.hoisted(() => {
+  const landings: Landing[] = [];
+  const LANDS: Lands = (landing, then) => {
+    landings.push(landing);
+    then();
+
+    return () => undefined;
+  };
+
+  return { LANDS, landings };
+});
 const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -49,10 +63,20 @@ vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
-  Guests: ({ ways }: { ways: Readonly<Record<string, () => void>> }) =>
-    Object.entries(ways).map(([way, open]) => (
-      <button key={way} data-testid={way} onClick={open} />
-    )),
+  Guests: ({
+    ways,
+    notices,
+  }: {
+    ways: Readonly<Record<string, () => void>>;
+    notices: ((lands: Lands) => ReactNode) | null;
+  }) => (
+    <>
+      {Object.entries(ways).map(([way, open]) => (
+        <button key={way} data-testid={way} onClick={open} />
+      ))}
+      {notices?.(LANDS)}
+    </>
+  ),
   GuestsShell: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
@@ -69,6 +93,7 @@ vi.mock('./AddingGuestsPicks.tsx', () => ({
 vi.mock('./AddingGuestsReview.tsx', () => ({
   Review: (props: {
     all: readonly Judged[];
+    part: Part | null;
     saving: Saving;
     onRemove: (key: string) => void;
     onAdd: () => void;
@@ -76,6 +101,8 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
   }) => (
     <div
       data-testid="review"
+      data-from={props.part?.from}
+      data-rows={props.all.map(({ row }) => row.name).join('|')}
       data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
     >
       <button data-testid="review.cancel" onClick={props.onCancel} />
@@ -102,6 +129,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   shell.systemBack.length = 0;
   shell.bottom = 0;
+  landings.length = 0;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -331,5 +359,188 @@ describe('the end of a body with no foot under it', () => {
     );
 
     expect(get('body').dataset.foot).toBe(String(clear));
+  });
+});
+
+describe('a pick reviewed 250 at a time (AG-04)', () => {
+  const REST = 'demo.addingGuests.rest';
+  const LEAVE = 'demo.addingGuests.leave';
+  const KEEP = `${LEAVE}.keep`;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const inReview = () => {
+    const { from, rows = '' } = get('review').dataset;
+
+    return [Number(from), rows.split('|').length];
+  };
+  const add = () => {
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+  };
+  const pickAgain = () => {
+    press(WORDS.fromContacts);
+    press('picker.done');
+  };
+
+  it('brings the list to its count after a save, once, and goes on with the rest', () => {
+    draw('many-fixed');
+    expect(inReview()).toEqual([0, 250]);
+    add();
+
+    expect(onList()).toBe(1249);
+    expect(get(REST).textContent).toMatch(
+      /^249 guests addedReview the next 621 reviewed row left/u,
+    );
+    expect([find('demo.addingGuests.toast'), landings.length]).toEqual([null, 1]);
+    press(`${REST}.next`);
+    expect(inReview()).toEqual([250, 62]);
+    add();
+    expect([onList(), find(REST)]).toEqual([1311, null]);
+    expect(get('demo.addingGuests.toast').textContent).toBe('62 guests added');
+  });
+
+  it('asks before the rest is let go, keeps who is added, and leaves the review to go on with', () => {
+    draw('next');
+    press('review.cancel');
+    expect(get(LEAVE).textContent).toMatch(
+      /^Discard 62 picked people\?Guests already added stay on the guest list/u,
+    );
+    press(KEEP);
+    expect(inReview()).toEqual([250, 62]);
+    press('review.cancel');
+    press(DISCARD);
+
+    expect([onList(), find('review'), find(REST)]).toEqual([1249, null, null]);
+  });
+
+  it('counts the contacts still to come in the question, on the first review of them', () => {
+    draw('many-fixed');
+    press('review.cancel');
+
+    expect(get(LEAVE).textContent).toMatch(/^Discard 312 picked people\?/u);
+    expect(get(LEAVE).textContent).not.toMatch(/already added/u);
+  });
+
+  it('asks before a new pick takes the place of one still waiting', () => {
+    draw('rest');
+    pickAgain();
+    expect(find('review')).toBeNull();
+    press(KEEP);
+    expect(get(REST).textContent).toMatch(/62 of the 312/u);
+    pickAgain();
+    press(DISCARD);
+
+    expect(inReview()).toEqual([0, 6]);
+    press('review.cancel');
+    press(DISCARD);
+    expect(find(REST)).toBeNull();
+  });
+
+  it('keeps who is still to review while one guest is written', () => {
+    draw('rest');
+    press(WORDS.add);
+    press(`${FORM}.cancel`);
+
+    expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+    expect(landings).toHaveLength(1);
+  });
+
+  it('opens the second review of 501 with one contact after it', () => {
+    draw('pick-501');
+    expect(inReview()).toEqual([250, 250]);
+    add();
+
+    expect(get(`${REST}.next`).textContent).toBe('Review the next 1');
+    press(`${REST}.next`);
+    expect(inReview()).toEqual([500, 1]);
+  });
+});
+
+describe('a save left without an answer (AG-03)', () => {
+  const UNSURE = 'demo.addingGuests.unsure';
+  const ACT = `${UNSURE}.action`;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const answer = () => act(() => vi.advanceTimersByTime(2000));
+
+  it('stands on the list, sends nothing when it is asked about, and adds the guests once', () => {
+    draw('unconfirmed');
+    press('review.cancel');
+    press(DISCARD);
+    expect(get(UNSURE).textContent).toBe(
+      'Soirely could not confirm a save.5 guests from contacts, sent at 09:41.Check now',
+    );
+    press(ACT);
+    press(ACT);
+    expect([get(ACT).textContent, onList()]).toEqual(['Checking…', 1000]);
+    answer();
+    expect(get(UNSURE).textContent).toMatch(/Checked at 09:41\. Still unconfirmed\.Check again$/u);
+    press(ACT);
+    answer();
+
+    expect([find(UNSURE), onList()]).toEqual([null, 1005]);
+    expect(get('demo.addingGuests.toast').textContent).toBe('5 guests added');
+  });
+
+  it('opens its rows again once it is found not saved, and adds them once from there', () => {
+    draw('unsure-refused');
+    expect(get(UNSURE).textContent).toMatch(/^Those 5 guests were not added\./u);
+    press(ACT);
+    expect(find(UNSURE)).toBeNull();
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+    press('review.add');
+    answer();
+
+    expect(onList()).toBe(1005);
+  });
+
+  it('starts a guest by hand where its rows are gone', () => {
+    draw('unsure-refused-gone');
+    expect(get(ACT).textContent).toBe('Add guest');
+    press(ACT);
+
+    expect([formInSight(), find(UNSURE)]).toEqual([true, null]);
+  });
+
+  it('is asked about by itself where there are two', () => {
+    draw('unsure-two');
+    const all = () => [...host.querySelectorAll(`[data-testid="${UNSURE}.title"]`)];
+    expect(all()).toHaveLength(2);
+    press(ACT);
+    answer();
+    press(ACT);
+    answer();
+
+    expect(all()).toHaveLength(1);
+    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at 09:20/u);
+  });
+
+  it('is there on the empty list', () => {
+    draw('unsure-empty');
+
+    expect(find(UNSURE)).not.toBeNull();
+  });
+});
+
+describe('more people than the plan has room for (AG-06)', () => {
+  const NAMING_EVENT = 'naming-ceremony';
+  const people = () =>
+    guestsIn(visitNow(), NAMING_EVENT)?.reduce((sum, one) => sum + 1 + one.companions.length, 0);
+  const add = () => {
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+  };
+
+  it('adds nobody and keeps the rows', () => {
+    draw('no-room');
+    add();
+
+    expect([get('review').dataset.trouble, people()]).toEqual(['noRoom', 93]);
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+  });
+
+  it('adds the seven that fit, and the plan is then full', () => {
+    draw('room-fits');
+    add();
+
+    expect([find('review'), people()]).toEqual([null, 100]);
   });
 });

@@ -1,6 +1,8 @@
 import type { GuestDetails } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 
+import type { Rest } from '../addingGuests/addingGuestsRest.ts';
+import type { Unsure } from '../addingGuests/addingGuestsUnsure.ts';
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
 import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
@@ -50,6 +52,10 @@ export interface Visit {
   pages: Readonly<Record<string, Readonly<Record<string, GuestDetails>>>>;
   places: Readonly<Record<string, ListPlace>>;
   letters: Readonly<Record<string, Letters>>;
+  /** Picked contacts no review has reached yet, for as long as the event is open. */
+  rests: Readonly<Record<string, Rest | null>>;
+  /** Saves left before anybody could confirm them. */
+  unsure: Readonly<Record<string, readonly Unsure[]>>;
 }
 
 export const NO_VISIT: Visit = {
@@ -62,6 +68,8 @@ export const NO_VISIT: Visit = {
   pages: {},
   places: {},
   letters: {},
+  rests: {},
+  unsure: {},
 };
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };

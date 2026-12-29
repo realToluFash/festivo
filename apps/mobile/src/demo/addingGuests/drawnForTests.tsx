@@ -275,6 +275,7 @@ export const KIT = {
 export const EVENTS_SHELL = { EventsShell: ({ children }: { children: ReactNode }) => children };
 
 export const MARKS = {
+  AtFirstLine: Drawn,
   Chevron: () => null,
   Hairline: () => null,
   Mark: () => null,

@@ -81,23 +81,27 @@ export function LeaveAsk({
   leaving,
   source,
   count,
+  saved,
   onKeep,
   onLeave,
 }: {
   leaving: Extract<Leaving, 'discard' | 'unconfirmed'>;
   source: Source;
   count: number;
+  /** An earlier review of the same pick is on the guest list. */
+  saved: boolean;
   onKeep: () => void;
   onLeave: () => void;
 }) {
   const { t } = useSpeech();
   const discards = leaving === 'discard';
   const from = source === 'pasted' ? 'pastedGuests' : 'fromContacts';
+  const detail = saved ? story(t, 'discardRest') : t(`${from}.discardLine`);
 
   return (
     <Ask
       title={discards ? t(`${from}.discardTitle`, { count }) : story(t, 'leaveTitle')}
-      line={discards ? t(`${from}.discardLine`) : story(t, 'leaveLine')}
+      line={discards ? detail : story(t, 'leaveLine')}
       keep={{
         label: t('fromContacts.keepReviewing'),
         onPress: onKeep,

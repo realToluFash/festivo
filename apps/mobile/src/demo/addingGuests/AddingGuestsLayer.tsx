@@ -34,7 +34,7 @@ import {
   usePullToClose,
   useRise,
 } from '../layerHooks.ts';
-import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
+import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -437,6 +437,7 @@ function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
 }
 
 const EDGE = 37;
+const UNDER_STATUS = 12;
 export const DOCKED_FROM = 49;
 
 export function DockedSheet({
@@ -494,20 +495,32 @@ export function DockedSheet({
 export function SmallSheet({
   title,
   onClose,
+  cancels = true,
   children,
   testID,
 }: {
   title: string;
   onClose: () => void;
+  /** Without Cancel its one way out is at its end, and at the largest text the title scrolls with the rest. */
+  cancels?: boolean;
   children: ReactNode;
   testID: string;
 }) {
+  const stacked = useStacked();
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const titleRef = useArrival(false);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, true, onClose);
+  const scrolls = stacked && !cancels;
+  const heading = {
+    ref: titleRef,
+    size: 17,
+    weight: 'bold',
+    accessible: true,
+    accessibilityRole: 'header',
+  } as const;
 
   return (
     <View
@@ -524,17 +537,29 @@ export function SmallSheet({
         style={[
           styles.page,
           phone
-            ? [styles.small, { maxHeight: height - insets.top - EDGE }]
+            ? [
+                styles.small,
+                { maxHeight: height - insets.top - EDGE },
+                scrolls && [styles.whole, { height: height - insets.top - UNDER_STATUS }],
+              ]
             : [styles.sheet, styles.smallWide],
           { transform: [{ translateY: rise }] },
         ]}
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
-        <View {...pull}>
-          <View style={styles.handle} />
-          <Bar title={title} titleRef={titleRef} onCancel={onClose} small testID={testID} />
-        </View>
+        {!scrolls && (
+          <View {...pull}>
+            <View style={styles.handle} />
+            {cancels ? (
+              <Bar title={title} titleRef={titleRef} onCancel={onClose} small testID={testID} />
+            ) : (
+              <Words {...heading} style={styles.titleAlone}>
+                {title}
+              </Words>
+            )}
+          </View>
+        )}
         <ScrollView
           style={styles.shrink}
           bounces={false}
@@ -542,6 +567,11 @@ export function SmallSheet({
             paddingBottom: phone ? insets.bottom + tokens.spaceMd : 44,
           }}
         >
+          {scrolls && (
+            <Words {...heading} style={styles.titleInside}>
+              {title}
+            </Words>
+          )}
           {children}
         </ScrollView>
       </Animated.View>
@@ -569,6 +599,7 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.layer,
   },
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  whole: { maxHeight: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   smallWide: { width: 440, maxHeight: '86%' },
   over: { width: 520, height: 900 },
   // Clipped like the sheet it turns into: where only one of the two is, iOS moves what is inside and the field being typed in loses the keys.
@@ -596,6 +627,8 @@ const styles = StyleSheet.create({
   between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
   evens: { flexShrink: 1 },
   end: { flexShrink: 0, marginLeft: 'auto' },
+  titleAlone: { paddingVertical: 17, paddingHorizontal: GUTTER, textAlign: 'center' },
+  titleInside: { paddingTop: 12, paddingBottom: 6, paddingHorizontal: GUTTER },
   title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
   cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
   cancelWaits: { opacity: 0.55 },

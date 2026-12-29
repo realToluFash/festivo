@@ -7,6 +7,7 @@ import { SORTED } from '../guestList/guestListSample.ts';
 import type { BodyHandle } from './AddingGuestsLayer.tsx';
 import { Review } from './AddingGuestsReview.tsx';
 import { listedOf } from './addingGuestsRules.ts';
+import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
 import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import { SpeechProvider } from './AddingGuestsSpeech.tsx';
 import { useReview } from './useReview.ts';
@@ -56,6 +57,8 @@ vi.mock('react-native', () => ({
   View: Drawn,
 }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../../components/Title.tsx', async () => (await import('./drawnForTests.tsx')).TITLE);
+vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ NoteLine: Drawn }));
 vi.mock('../../components/Field.tsx', () => ({
   TextField: Typed,
   focusChecked: (field: { current: HTMLElement | null }) => {
@@ -88,6 +91,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   jewelled: () => ({}),
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  AtFirstLine: Drawn,
   Chevron: () => null,
   Mark: () => null,
   PillWords: Drawn,
@@ -96,11 +100,11 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => true,
   useTextScale: () => 3,
 }));
-vi.mock('../overviewStages/overviewStagesTokens.ts', () => ({ BOARD: {} }));
 vi.mock('./AddingGuestsLayer.tsx', () => ({
   Bar: ({ title }: { title: string | null }) => <div data-testid="bar">{title}</div>,
   Foot: ({ children }: { children: ReactNode }) => <div data-testid="foot">{children}</div>,
   Layer: Drawn,
+  SmallSheet: Drawn,
   LayerBody: ({ handle, children }: { handle: Ref<BodyHandle>; children: ReactNode }) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
@@ -124,11 +128,15 @@ const REVIEW = 'demo.addingGuests.review';
 const LISTED = listedOf(SORTED);
 const row = (place: number, part: string) => `demo.addingGuests.row.${place}.${part}`;
 
+const NAMING = roomOf(namingAt().told.event, namingGuests());
+
 function Reviewing({ state }: { state: StateKey }) {
-  const { review, onUse, openPicked, openPasted, close, ...rest } = useReview(
-    STARTS[state].review,
+  const { review: start, event } = STARTS[state];
+  const room = event === 'naming' ? NAMING : null;
+  const { review, onUse, openPicked, openPasted, openAgain, close, ...rest } = useReview(
+    start,
     LISTED,
-    () => 'saved',
+    () => (room == null ? 'saved' : 'noRoom'),
     () => undefined,
   );
   if (review == null) return null;
@@ -137,8 +145,9 @@ function Reviewing({ state }: { state: StateKey }) {
     <Review
       {...rest}
       source={review.source}
-      picked={review.reading.picked}
+      part={review.part}
       lastKept={review.reading.lastKept}
+      room={room}
       tried={review.tried}
       gone={review.gone}
       startAt={null}
@@ -402,4 +411,116 @@ describe('a removed row, and Undo (AG-08)', () => {
       expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
     },
   );
+});
+
+describe('a notice over the rows, in one column (AG-04, AG-06)', () => {
+  const PART = `${REVIEW}.part`;
+  const LIMIT = `${REVIEW}.limit`;
+  const SKIP = `${REVIEW}.skip`;
+  const inOrder = (...testIDs: string[]) =>
+    testIDs.every((testID, at) => at === 0 || isBefore(testIDs[at - 1] ?? '', testID));
+
+  it.each([
+    ['many-fixed', PART],
+    ['next', PART],
+    ['no-room', LIMIT],
+  ] as const)('comes after the way to the end, so Add is one press away: %s', (state, notice) => {
+    draw(state);
+
+    expect(inOrder(`${REVIEW}.intro`, SKIP, notice, 'demo.addingGuests.row.1')).toBe(true);
+  });
+
+  it('is what the way to the end follows where it is only what to look at', () => {
+    draw('review');
+
+    expect(inOrder(`${REVIEW}.intro`, `${REVIEW}.summary`, SKIP)).toBe(true);
+  });
+
+  it('says which of the pick these are, first with the rest to come and then in a line', () => {
+    draw('many-fixed');
+    expect(get(PART).textContent).toBe(
+      'You can add up to 250 at a time.Showing the first 250 of 312. Add these, then review the remaining 62. You can review the rest while this event is open on this device.',
+    );
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw('next');
+    expect(get(PART).textContent).toBe('The last 62 of the 312 you picked.');
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw('pick-501');
+
+    expect(get(PART).textContent).toBe(
+      'Reviewing 251–500 of 501. Next to review after this save: 1.',
+    );
+  });
+});
+
+describe('more people than the plan has room for (AG-06)', () => {
+  const LIMIT = `${REVIEW}.limit`;
+  const ASK = `${LIMIT}.ask`;
+  const ROOM = `${REVIEW}.room`;
+  const SHEET = 'demo.addingGuests.notAdded';
+  const answer = () => act(() => vi.advanceTimersByTime(2000));
+
+  it.each([true, false])(
+    'says it over the rows, and in a line at Add, until they fit',
+    (column) => {
+      seen.column = column;
+      draw('no-room');
+      expect(get(LIMIT).textContent).toMatch(/^Your plan allows 100 people per event101 of 100/u);
+      expect(get(ROOM).textContent).toBe('Make room for 1 more to add these.');
+      expect(isBefore(ROOM, `${REVIEW}.add`)).toBe(true);
+      press(row(1, 'open'));
+      press(row(1, 'fewer'));
+
+      expect(find(LIMIT)).toBeNull();
+      expect(get(ROOM).textContent).toBe('No room left on your plan after these.');
+      press(row(1, 'fewer'));
+      expect(get(ROOM).textContent).toBe('Room for 1 more on your plan');
+    },
+  );
+
+  it('answers Add with who was not added, and goes back to the limit over the same rows', () => {
+    draw('no-room');
+    press(`${REVIEW}.add`);
+    expect(find(SHEET)).toBeNull();
+    answer();
+    expect(get(SHEET).textContent).toMatch(
+      /^6 people and 2 companions were not added\. Morayo’s naming ceremony has 93 people/u,
+    );
+    expect(seen.went).toEqual(['start']);
+    press(`${SHEET}.back`);
+
+    expect(find(SHEET)).toBeNull();
+    expect(seen.read.at(-1)).toBe(get(`${LIMIT}.title`));
+    expect(find('demo.addingGuests.row.6')).not.toBeNull();
+  });
+
+  it('asks the owners once, answered in the notice and in Not added', () => {
+    draw('no-room');
+    press(ASK);
+    press(ASK);
+    answer();
+    expect(find(ASK)).toBeNull();
+    expect(get(LIMIT).textContent).toMatch(
+      /The owners have been sent the link to Compare plans\.$/u,
+    );
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(find(`${SHEET}.ask`)).toBeNull();
+    expect(get(SHEET).textContent).toMatch(/The owners have been sent the link/u);
+  });
+
+  it('leaves the line out while the rows to fix are counted there', () => {
+    seen.column = false;
+    draw('no-room');
+    press(row(4, 'include'));
+    press(row(6, 'open'));
+    type(row(6, 'name'), '');
+    press(`${REVIEW}.add`);
+
+    expect(find(`${REVIEW}.fix`)).not.toBeNull();
+    expect(find(ROOM)).toBeNull();
+  });
 });
