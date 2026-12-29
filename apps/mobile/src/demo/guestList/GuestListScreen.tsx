@@ -312,7 +312,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
 
       return;
     }
-    if (!view.rows.some((row) => row.guest === one)) {
+    if (!view.rows.some((row) => row.own && row.guest === one)) {
       setTyped('');
       choose('all');
     }

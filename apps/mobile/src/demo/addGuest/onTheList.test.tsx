@@ -380,6 +380,20 @@ describe('Show on guest list (AD-04)', () => {
     expect(list().pressed.get(mine?.id ?? '')).toBe(true);
   });
 
+  it('clears a search that finds only who comes with them', () => {
+    draw('addedTwo');
+    act(() => list().onTyped('obinna'));
+    const [mine] = called('Kelechi Nwosu');
+    const row = () => list().view.rows.find(({ guest }) => guest.id === mine?.id);
+    expect(row()?.own).toBe(false);
+    press(SHOW);
+
+    expect(stands()).toEqual({ choice: 'all', typed: '' });
+    expect(row()?.own).toBe(true);
+    expect(list().returned).toEqual({ guest: mine?.id, leads: true });
+    expect(list().pressed.get(mine?.id ?? '')).toBe(true);
+  });
+
   it('reads the list again and goes to its heading where the guest has gone since', () => {
     draw('addedTwo');
     const [mine] = called('Kelechi Nwosu');
@@ -556,6 +570,21 @@ describe('a save left before it was confirmed (AD-03)', () => {
 
       expect(wordsOf(UNSURE)).toContain(lines[at]);
     });
+  });
+
+  it('says in each language that a save could not be confirmed', () => {
+    const titles = LANGUAGES.map((language) => {
+      draw('left', language);
+
+      return wordsOf(UNSURE)?.split('Kelechi')[0];
+    });
+
+    expect(titles).toEqual([
+      'Soirely could not confirm a save.',
+      'Soirely no ha podido confirmar si se han guardado los datos.',
+      'Soirely n’a pas pu confirmer un ajout.',
+      'A Soirely não conseguiu confirmar se os dados foram guardados.',
+    ]);
   });
 
   it('keeps the time whole on its line, and lets it break at the accessibility sizes', () => {
