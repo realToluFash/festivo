@@ -2,6 +2,7 @@ import {
   type Groups,
   cityWords,
   creditsUseKey,
+  formatDay,
   formatEventClock,
   formatEventDate,
   hostsLine,
@@ -10,7 +11,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import { conditionWords } from '../../kit/whoWords.ts';
-import { hourOf } from '../guestList/guestListRules.ts';
+import { hourOf, onEarlierDay } from '../guestList/guestListRules.ts';
 import type { Message, Written } from './writeFlow.ts';
 import {
   type Channel,
@@ -83,20 +84,43 @@ export function guestCount(t: Say, count: number): string {
   return t('eventMessages.guests', { count });
 }
 
-/** How many an audience is, with the time it was last counted while it cannot be counted again. */
+type Read = Pick<Speech, 't' | 'locale'>;
+
+/** Keeps the day's number with its month, and the hour with its "at" or "à". */
+const heldTogether = (words: string): string =>
+  words.replace(/(\d) (?=\p{L})/gu, '$1\u00a0').replace(/ (at|à) (?=\d)/gu, ' $1\u00a0');
+
+/** How many an audience is, with when it was last counted while it cannot be counted again: the day too, unless it was today. */
 export function countLine(
-  t: Say,
+  { t, locale }: Read,
   count: number,
   asOf: string | null,
 ): { shown: readonly string[]; said: string } {
   const guests = guestCount(t, count);
   if (asOf == null) return { shown: [guests], said: guests };
   const values = { guestCount: guests, time: hourOf(asOf) };
+  if (!onEarlierDay(asOf))
+    return {
+      shown: story(t, 'countedAt', values).split(DOT),
+      said: story(t, 'countedAtSaid', values),
+    };
+  const [counted = '', ...on] = story(t, 'countedOn', {
+    ...values,
+    day: formatDay(asOf, locale),
+  }).split(DOT);
+  const day = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return {
-    shown: story(t, 'countedAt', values).split(DOT),
-    said: story(t, 'countedAtSaid', values),
+    shown: [counted, ...on.map(heldTogether)],
+    said: story(t, 'countedOnSaid', { ...values, day: day.format(new Date(asOf)) }),
   };
+}
+
+/** Facts that end in a day are too long to go to a line each, so they run on as one, the last dot held to what follows it. */
+export function runOn(facts: readonly string[], asOf: string | null): readonly string[] {
+  if (asOf == null || !onEarlierDay(asOf) || facts.length < 2) return facts;
+
+  return [`${facts.slice(0, -1).join(DOT)} ·\u00a0${facts.at(-1) ?? ''}`];
 }
 
 export function totalsLine(t: Say, totals: Totals): string {
@@ -144,7 +168,7 @@ export function toLine(t: Say, to: To, saved: readonly Saved[], one: string | nu
 
 /** Under the box's title while To is out of sight: short enough for a phone's bar. The count and its time are parts of their own, as it may take two lines. */
 export function barLine(
-  t: Say,
+  { t, locale }: Read,
   to: To,
   saved: readonly Saved[],
   count: number,
@@ -152,7 +176,7 @@ export function barLine(
   asOf: string | null = null,
 ): readonly string[] {
   if (one != null) return [toOne(t, one)];
-  const [guests = '', ...time] = countLine(t, count, asOf).shown;
+  const [guests = '', ...time] = countLine({ t, locale }, count, asOf).shown;
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
   if (to.kind === 'filter')
     return hasNoConditionYet(to)

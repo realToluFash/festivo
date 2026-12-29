@@ -20,6 +20,7 @@ const device = vi.hoisted(() => ({
   scroll: (_y: number) => undefined as void,
   sized: (_room: number) => undefined as void,
   shown: 0,
+  heard: [] as string[],
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -47,6 +48,8 @@ const { Drawn, Pressed } = vi.hoisted(() => {
         aria-hidden={rest.accessibilityElementsHidden}
         data-foot={flat(rest.style)['paddingBottom']}
         data-tall={flat(rest.style)['minHeight']}
+        data-basis={flat(rest.style)['flexBasis']}
+        data-wraps={flat(rest.style)['flexWrap']}
       >
         {children}
       </div>
@@ -87,6 +90,9 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../components/Field.tsx', () => ({ TextField: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => device.heard.push(words),
+}));
 vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
@@ -210,6 +216,7 @@ const flowOf = (state: StateKey, part: Partial<Flow['written']> = {}): Flow => {
 };
 const scrollTo = (y: number) => act(() => device.scroll(y));
 const WHO = 'demo.write.bar.who';
+const EARLIER = '2026-10-23T23:58';
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -221,6 +228,7 @@ beforeEach(() => {
     foot: 0,
     shown: 0,
     stacked: false,
+    heard: [],
   });
   done = [];
   host = document.createElement('div');
@@ -308,6 +316,7 @@ describe('the box of a scheduled message', () => {
 describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
   const COUNT = 'demo.write.count';
   const HELP = 'demo.write.recounts';
+  const NOT_COMING = { kind: 'preset', preset: 'notComing' } as const;
 
   it.each([
     [
@@ -355,6 +364,142 @@ describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
     );
 
     expect(speakers.map((one) => one.dataset.testid)).toEqual(['demo.write.to']);
+  });
+
+  it.each([
+    [
+      'en',
+      '64 guests · as of Friday 23 Oct at 23:58',
+      'To: Coming, 64 guests. Count as of Friday 23 October at 23:58.',
+    ],
+    [
+      'es',
+      '64 invitados · actualizado: viernes, 23 oct, 23:58',
+      'Para: Viene, 64 invitados. Recuento actualizado: viernes, 23 de octubre, 23:58.',
+    ],
+    [
+      'fr',
+      '64 invités · mis à jour le vendredi 23 oct. à 23:58',
+      'À: Vient, 64 invités. Décompte mis à jour le vendredi 23 octobre à 23:58.',
+    ],
+    [
+      'pt',
+      '64 convidados · atualizado: sexta-feira, 23/10, 23:58',
+      'Para: Vem, 64 convidados. Contagem atualizada: sexta-feira, 23 de outubro, 23:58.',
+    ],
+  ] as const)('has the day of a count made on an earlier one, %s', (language, count, to) => {
+    draw(flowOf('written'), language, EARLIER);
+
+    expect(find(COUNT)?.textContent.replaceAll('\u00a0', ' ')).toBe(count);
+    expect(said('demo.write.to')).toBe(to);
+  });
+
+  it('leaves To its line once it has a day to say, on a line of its own where it must', () => {
+    const laid = (asOf: string | null) => {
+      draw(flowOf('written'), 'en', asOf);
+
+      const beside = find(COUNT)?.parentElement;
+
+      return [beside?.dataset['basis'], beside?.parentElement?.dataset['wraps']];
+    };
+
+    expect(laid(EARLIER)).toEqual(['44%', 'wrap']);
+    expect(['09:36', null].map(laid)).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    device.stacked = true;
+    expect(laid(EARLIER)).toEqual([undefined, undefined]);
+  });
+
+  it.each(['09:36', EARLIER])('is drawn for the eye alone, its words in To’s name, %s', (asOf) => {
+    device.keysUp = true;
+    draw(flowOf('typing'), 'en', asOf);
+    scrollTo(200);
+
+    expect([COUNT, WHO].map((one) => find(one)?.getAttribute('aria-hidden'))).toEqual([
+      'true',
+      'true',
+    ]);
+  });
+
+  describe('once the guests are counted again', () => {
+    const settle = () => act(() => vi.runAllTimers());
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is said once, as it comes to stand, and not again for the keyboard or another audience', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('written'));
+      draw(flowOf('written', { to: NOT_COMING }));
+      settle();
+      expect(device.heard).toEqual([said('demo.write.to')]);
+      device.keysUp = true;
+      draw(flowOf('written', { to: NOT_COMING }));
+      device.keysUp = false;
+      draw(flowOf('written', { to: COMING }));
+      settle();
+
+      expect(device.heard).toHaveLength(1);
+    });
+
+    it.each([
+      ['guests chosen by name', { kind: 'chosen', ids: CHOSEN }],
+      ['a filter not begun', { kind: 'filter', conditions: [] }],
+    ] as const)('is not said for %s, offline or once back', (_, to) => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to }), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('written', { to }));
+      settle();
+
+      expect(device.heard).toEqual([]);
+    });
+
+    it('is said for an audience gone back to while still offline', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', EARLIER);
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written'));
+      settle();
+
+      expect(device.heard).toEqual([said('demo.write.to')]);
+    });
+
+    it('is said for a scheduled message being changed, unless its guests were ticked', () => {
+      draw(flowOf('edit'), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('edit'));
+      settle();
+      expect(device.heard).toEqual([said('demo.write.to.saved')]);
+      const ticked = flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } });
+      draw(ticked, 'en', EARLIER);
+      draw(ticked);
+      settle();
+
+      expect(device.heard).toHaveLength(1);
+    });
+
+    it('is not said after a read that failed, nor on a connection that never went', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written'), 'en', EARLIER);
+      settle();
+      act(() => root.unmount());
+      root = createRoot(host);
+      draw(flowOf('written'));
+      settle();
+
+      expect(device.heard).toEqual([]);
+    });
   });
 
   it('is the count alone on a connection, and for guests chosen one by one', () => {

@@ -8,7 +8,7 @@ export interface RepeatingListBoard {
 export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   {
     title: 'Hosted by · empty',
-    what: 'New event with no hosts: the card, its help line and Add a host as its only row; add one and it takes the keys',
+    what: 'New event with no hosts: the card, its help line and Add a host as its only row; add one and it takes the keys, remove it blank and the strip says Host removed.',
     href: '/demo/repeating-list?list=hosts&state=empty',
   },
   {
@@ -38,7 +38,7 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   },
   {
     title: 'Companions · three companions',
-    what: 'Three companions, one still nameless and called as the form calls them; reorder, swipe, remove and undo',
+    what: 'Three companions, one still nameless and called as the form calls them, with no handle; swipe, remove and undo',
     href: '/demo/repeating-list?list=companions&state=many',
   },
   {

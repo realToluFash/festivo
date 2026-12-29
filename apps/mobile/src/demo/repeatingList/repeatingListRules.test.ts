@@ -19,6 +19,7 @@ import {
   needsLine,
   nextKey,
   removedAt,
+  removedLine,
   settled,
   shiftOf,
   stateOf,
@@ -216,6 +217,13 @@ describe('the states and words', () => {
     expect(companionShown(companions[2]!, 'Nadia', blankNth(companions, 2))).toBe(
       'Nadia’s guest 2',
     );
+  });
+
+  it('confirms a removal by the full name as entered, or by what was removed', () => {
+    expect(removedLine('hosts', ' Chief Emeka Okafor ')).toBe('Chief Emeka Okafor removed.');
+    expect(removedLine('companions', 'Kunle Bello')).toBe('Kunle Bello removed.');
+    expect(removedLine('hosts', ' ')).toBe('Host removed.');
+    expect(removedLine('companions', '')).toBe('Companion removed.');
   });
 
   it('sums up needs on one line', () => {
