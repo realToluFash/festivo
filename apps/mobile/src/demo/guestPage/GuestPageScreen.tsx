@@ -164,6 +164,7 @@ export function Guests({
   ways: added,
   notices = null,
   page = null,
+  covered = false,
 }: {
   seen: Seen;
   list: Start;
@@ -172,6 +173,8 @@ export function Guests({
   ways?: Within['ways'];
   notices?: Within['notices'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
+  /** A demo's own page or sheet stands over the list. */
+  covered?: boolean;
 }) {
   const { layout, tell } = useShell();
   const { t, language } = useSpeech();
@@ -327,7 +330,7 @@ export function Guests({
   const growth = list.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
-  const covered = asking || showing('record');
+  const covers = asking || showing('record');
   useSystemBack(asking, () => {
     if (!sending) close();
   });
@@ -388,10 +391,11 @@ export function Guests({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <View style={styles.fill} {...hiddenBehind(covers)}>
         <GuestListPage
           seen={seen}
           filter={filter}
+          covered={covered || covers}
           within={{
             start: list,
             ways,
@@ -428,6 +432,7 @@ export function Guests({
               open={showing('record')}
               guest={guest}
               event={told.event}
+              started={stands.startedOn != null}
               sending={sending}
               refused={refused}
               theirs={theirs}

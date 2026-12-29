@@ -24,6 +24,7 @@ const drawn = vi.hoisted(() => ({
   tell: null as ComponentProps<typeof TellSheet> | null,
   ask: null as ComponentProps<typeof ReplaceAsk> | null,
   covered: [] as boolean[],
+  listCovered: null as boolean | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -77,7 +78,8 @@ vi.mock('../guestList/GuestListScreen.tsx', async () => {
     await import('../overviewStages/overviewStagesVisit.ts');
 
   return {
-    GuestListPage: ({ seen, within }: ComponentProps<typeof GuestListPage>) => {
+    GuestListPage: ({ seen, within, covered }: ComponentProps<typeof GuestListPage>) => {
+      drawn.listCovered = covered ?? false;
       const listed = seen == null ? null : guests(now(), seen.told.event.id);
       const guest = listed?.find(({ name }) => name === within?.start.guest);
       if (guest == null) throw new Error('Nobody’s page is open.');
@@ -255,6 +257,14 @@ describe('the page behind Record a reply (sc-190519)', () => {
     expect(drawn.covered.at(-1)).toBe(false);
   });
 
+  it('leaves Android’s Back to the form, and has it again once the form is closed', () => {
+    draw('record-reply');
+    expect(drawn.listCovered).toBe(true);
+    act(() => open('record').onClose());
+
+    expect(drawn.listCovered).toBe(false);
+  });
+
   it('opens the form anew each time, whatever a state began with', () => {
     draw('record-answer-needed');
     expect(open('record').starts).toEqual({ answer: 'coming' });
@@ -263,6 +273,20 @@ describe('the page behind Record a reply (sc-190519)', () => {
 
     expect(open('record').open).toBe(true);
     expect(open('record').starts).toBeUndefined();
+  });
+});
+
+describe('Record a reply on either side of the start (sc-190519)', () => {
+  it.each([
+    ['day-not-seated', true],
+    ['day-no-reply', true],
+    ['record-reply', false],
+    ['record-they-replied', false],
+  ] as const)('is told in %s whether the event has started', (state, started) => {
+    draw(state);
+    act(() => open('page').onAction('record', null));
+
+    expect(open('record')).toMatchObject({ open: true, started });
   });
 });
 

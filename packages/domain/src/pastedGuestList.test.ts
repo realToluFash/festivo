@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { rowProblems, savedAs } from './contactsReview.ts';
-import { parsePastedGuestList, pastedGuestReview, readPastedGuestRows } from './pastedGuestList.ts';
+import {
+  parsePastedGuestList,
+  pastedGuestReview,
+  readPastedGuestRows,
+  withoutHeader,
+  withoutLineStart,
+} from './pastedGuestList.ts';
 
 describe('pasted guest lists', () => {
   it('reads a short international number separately for web import review', () => {
@@ -83,6 +89,50 @@ describe('pasted guest lists', () => {
     expect(parsePastedGuestList('Ada (0803 123 4567)', 'NG')[0]?.numbers).toEqual([
       '+2348031234567',
     ]);
+  });
+
+  it.each([
+    '6/12/2027, 14:02:03 - Auntie: 1. Ada Obi +447911123456',
+    '  6/12/2027, 9:02:03 - Auntie: 1. Ada Obi +447911123456',
+    '31/1/2027, 0:00 - Auntie: Ada Obi +447911123456',
+    '1/31/2027, 23:59 - +44 7700 900123:   1. Ada Obi +447911123456',
+  ])('reads the message after an unbracketed header: %s', (line) => {
+    const ada = { name: 'Ada Obi', numbers: ['+447911123456'], email: null, companions: 0 };
+
+    expect(parsePastedGuestList(line, 'GB')).toEqual([ada]);
+    expect(readPastedGuestRows(line, 'GB')).toEqual([{ ...ada, row: 1, lines: [line] }]);
+  });
+
+  it('gives no row for an unbracketed header with only spaces after it', () => {
+    expect(parsePastedGuestList('12/06/2027, 14:02 - Auntie: ', 'GB')).toEqual([]);
+    expect(
+      parsePastedGuestList('12/06/2027, 14:02 - Auntie:   \nAda Obi', 'GB').map(({ name }) => name),
+    ).toEqual(['Ada Obi']);
+  });
+
+  it.each([
+    '12/06/2027, 14:02 - Table 4',
+    '12/06/2027, 14:02 - : Table 4',
+    '12/06/2027, 14:02 -  : Table 4',
+    '12/06/2027, 14:02 - Auntie:Table 4',
+    '12/06/2027, 14:02 - Auntie:Table 4: Ada Obi',
+    '12/06/2027, 14:02- Auntie: Table 4',
+    '12/06/2027, 14:02 -Auntie: Table 4',
+    '12/06/2027 14:02 - Auntie: Table 4',
+    '12/06/27, 14:02 - Auntie: Table 4',
+    '12/06/2027, 24:02 - Auntie: Table 4',
+    '12/06/2027, 14:60 - Auntie: Table 4',
+    '12/06/2027, 14:02:60 - Auntie: Table 4',
+    'Ada from 12/06/2027, 14:02 - Auntie: Table 4',
+  ])('leaves a line without a complete unbracketed header as it is: %s', (line) => {
+    expect(withoutHeader(line)).toBe(line);
+    expect(withoutLineStart(line)).toBe(line);
+  });
+
+  it('leaves every colon after the sender in the message', () => {
+    expect(withoutHeader('12/06/2027, 14:02 - Auntie: Table 4: Ada: Obi')).toBe(
+      'Table 4: Ada: Obi',
+    );
   });
 
   it('offers both numbers when a space separates two grouped phone numbers', () => {
