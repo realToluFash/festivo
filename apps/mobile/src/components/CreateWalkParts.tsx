@@ -8,10 +8,10 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { Glyph } from './Glyph.tsx';
 import { pressOnDoubleTap } from './screenReaderFocus.ts';
 import { useReadOut } from './ReadOut.tsx';

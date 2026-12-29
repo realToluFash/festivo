@@ -165,6 +165,7 @@ export function LinkButton({
   size = 15,
   weight = 'semibold',
   chevron = false,
+  off = false,
   onPress,
   onFocus,
   ref,
@@ -176,6 +177,7 @@ export function LinkButton({
   size?: number;
   weight?: 'regular' | 'semibold';
   chevron?: boolean;
+  off?: boolean;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -189,17 +191,19 @@ export function LinkButton({
       ref={ref}
       onPress={onPress}
       onFocus={onFocus}
+      disabled={off}
       hitSlop={6}
       style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityState={{ disabled: off }}
       testID={testID}
     >
       <PillWords
         size={size}
         line={1.25}
         weight={weight}
-        ink={tokens.colorAccent}
+        ink={off ? INK2 : tokens.colorAccent}
         style={styles.shrink}
       >
         {label}
@@ -335,6 +339,8 @@ export interface BarProps {
   under?: ReactNode;
   back: string;
   onBack: () => void;
+  /** No way back while a save is on its way. */
+  waits?: boolean;
   end?: ReactNode;
   stacked: boolean;
   gutter: number;
@@ -351,6 +357,7 @@ export function SheetBar({
   under,
   back,
   onBack,
+  waits = false,
   end,
   stacked,
   gutter,
@@ -421,6 +428,7 @@ export function SheetBar({
               label={back}
               size={17}
               weight="regular"
+              off={waits}
               onPress={onBack}
               testID={`${testID}.back`}
             />

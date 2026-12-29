@@ -5,9 +5,9 @@ import {
   StyleSheet,
   type TextInstance,
   type TextProps as RNTextProps,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { useBoldText } from '../theme/boldText.ts';
 import { type Family, WEIGHTS, faced, type WeightName } from '../theme/fonts.ts';
 import { capUnderTitle, textLineHeight } from '../layout/textSize.ts';

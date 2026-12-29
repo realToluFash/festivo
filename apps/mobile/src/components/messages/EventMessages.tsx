@@ -86,13 +86,13 @@ import {
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
@@ -3648,7 +3648,7 @@ export function EventMessages({
             </View>
           )}
           {needsItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.needsYou')} count={needsItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? NEEDS_ROWS_ID : undefined}
@@ -3656,10 +3656,10 @@ export function EventMessages({
               >
                 <RowList items={needsItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {scheduledItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.scheduled')} count={scheduledItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? SCHEDULED_ROWS_ID : undefined}
@@ -3667,10 +3667,10 @@ export function EventMessages({
               >
                 <RowList items={scheduledItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {list.kind === 'loaded' && doneItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.doneHeading')} />
               <View
                 nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
@@ -3678,7 +3678,7 @@ export function EventMessages({
               >
                 <RowList items={doneItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
         </>
       )}
@@ -4485,7 +4485,7 @@ export function EventMessages({
     const reachedLine =
       open.kind === 'reached' && shown != null ? reachedHeaderLine(t, shown, zone, locale) : line;
     const reachedHead = phone ? (
-      <View>
+      <View style={styles.reachedPhone}>
         <View style={styles.reachedTop}>
           <Back
             label={backLabel}
@@ -6156,6 +6156,7 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   reachedPane: { gap: tokens.spaceSm },

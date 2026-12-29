@@ -1,4 +1,12 @@
-import { Fragment, type ReactNode, type RefObject, useContext, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useContext,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -456,7 +464,7 @@ export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
   return (
     <StageCard testID="demo.overviewStages.setUp">
       <CardHeading glyph="clipboard" title="Set up" ref={place?.heading} />
-      <GroupLabel>Needed to go live</GroupLabel>
+      <GroupLabel ref={place?.needed}>Needed to go live</GroupLabel>
       {ready ? (
         <View style={styles.readyRow}>
           <View style={styles.box}>
@@ -497,11 +505,13 @@ export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
   );
 }
 
-function GroupLabel({ children }: { children: string }) {
+function GroupLabel({ ref, children }: { ref?: Ref<ViewInstance> | undefined; children: string }) {
   return (
-    <Words size={13} weight="semibold" ink={SECONDARY} accessible accessibilityRole="header">
-      {children}
-    </Words>
+    <View ref={ref} accessible accessibilityRole="header" accessibilityLabel={children}>
+      <Words size={13} weight="semibold" ink={SECONDARY}>
+        {children}
+      </Words>
+    </View>
   );
 }
 

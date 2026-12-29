@@ -8,10 +8,11 @@ import {
 import { type FloorItem, isRoundShape } from '@soirely/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { SeatingPlanHoldView } from '../../../modules/seating-plan-hold/index.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText, withOne } from '../../kit/seatingArrange.ts';

@@ -12,16 +12,10 @@ import {
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  type TextInputInstance,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { eventsSearchHref, searchRowHref } from '../kit/searchLinks.ts';

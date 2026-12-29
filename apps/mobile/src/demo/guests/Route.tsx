@@ -1,9 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { useLayout } from '../../layout/useLayout.ts';
+import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { startOf } from '../assistant/assistantModel.ts';
 import { EventScreen } from '../events/EventPage.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { CheckInRefused, CheckInScreen } from './CheckIn.tsx';
-import { doorStateOf, eventOf, guestsStateOf } from './GuestsModel.ts';
+import { doorStateOf, eventOf, guestReloadOf, guestsStateOf } from './GuestsModel.ts';
 import { seatingOf } from './DoorSeats.ts';
 import { useRefusedAsked } from './RefusedArrivals.tsx';
 import { ScannerScreen } from './Scanner.tsx';
@@ -20,8 +23,9 @@ import {
 export function GuestsRoute() {
   const params = useLocalSearchParams<{ state?: string; switcher?: string }>();
   const state = guestsStateOf(params.state);
-
-  return (
+  const phone = useLayout().kind === 'phone';
+  const reload = phone ? guestReloadOf(state) : null;
+  const page = (
     <EventsShell switcher={params.switcher}>
       <EventScreen
         key={state ?? ''}
@@ -31,6 +35,17 @@ export function GuestsRoute() {
         guests={state ?? 'inUse'}
       />
     </EventsShell>
+  );
+
+  return reload == null ? (
+    page
+  ) : (
+    <AssistantProvider
+      key={state ?? ''}
+      start={{ ...startOf('closed'), area: 'guests', titleIn: reload.locale }}
+    >
+      {page}
+    </AssistantProvider>
   );
 }
 

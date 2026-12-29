@@ -34,11 +34,11 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import {

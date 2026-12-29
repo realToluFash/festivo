@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -103,7 +103,15 @@ function Ghost({ under, faded }: { under: number; faded: boolean }) {
 }
 
 /** No plan yet. Somebody who may only look reads why where the button was. */
-export function NoPlanCard({ starts, onStart }: { starts: boolean; onStart: () => void }) {
+export function NoPlanCard({
+  starts,
+  onStart,
+  onFirst,
+}: {
+  starts: boolean;
+  onStart: () => void;
+  onFirst: (event: LayoutChangeEvent) => void;
+}) {
   const { t } = useSpeech();
   const mark = useMarkSize(14);
 
@@ -133,7 +141,7 @@ export function NoPlanCard({ starts, onStart }: { starts: boolean; onStart: () =
             >
               {t('seating.noPlanLine')}
             </Words>
-            <View style={styles.action}>
+            <View style={styles.action} onLayout={onFirst}>
               <WideAction
                 label={t('seating.startPlan')}
                 onPress={onStart}
@@ -142,7 +150,7 @@ export function NoPlanCard({ starts, onStart }: { starts: boolean; onStart: () =
             </View>
           </>
         ) : (
-          <View style={styles.locked}>
+          <View style={styles.locked} onLayout={onFirst}>
             <AtFirstLine on words={13} line={1.4} mark={mark}>
               <KitMark name="lock" size={mark} ink={INK2} />
             </AtFirstLine>

@@ -12,8 +12,8 @@ vi.mock('react', async (actual) => ({
   useMemo: <T>(make: () => T) => make(),
   useState: <T>(initial: T) => [initial, () => undefined],
 }));
-vi.mock('react-native', () => ({
-  View: 'View',
+vi.mock('react-native', () => ({ View: 'View' }));
+vi.mock('../layout/useWindowDimensions.ts', () => ({
   useWindowDimensions: () => ({ fontScale: screen.fontScale, width: screen.width }),
 }));
 vi.mock('react-i18next', () => ({

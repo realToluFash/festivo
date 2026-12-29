@@ -220,7 +220,15 @@ export function LeaveAsk({
   );
 }
 
-export function AddedToast({ words, onGone }: { words: string; onGone: () => void }) {
+export function AddedToast({
+  words,
+  onGone,
+  testID = 'demo.addingGuests.toast',
+}: {
+  words: string;
+  onGone: () => void;
+  testID?: string;
+}) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const [shown] = useState(() => new Animated.Value(0));
@@ -253,7 +261,7 @@ export function AddedToast({ words, onGone }: { words: string; onGone: () => voi
         },
       ]}
       pointerEvents="none"
-      testID="demo.addingGuests.toast"
+      testID={testID}
     >
       <View style={[styles.done, { width: mark, height: mark, borderRadius: mark / 2 }]}>
         <Glyph name="tick" size={Math.round(mark * 0.6)} ink={tokens.colorInkOnDark} weight={3.2} />

@@ -107,7 +107,9 @@ export function useAutomaticPage(
   const untold = noticeOf(flow);
   const over = !rests && screen === 'timeline';
 
-  useSystemBack(covered || over, () => act({ do: 'back' }));
+  const own = layer?.kind === 'replyBy';
+  // Reply by asks before it lets a change go, so Back is the sheet's own while it is open.
+  useSystemBack(!own && (covered || over), () => act({ do: 'back' }));
   useReturns(flow, ways, title, away);
   useEffect(() => {
     if (credits != null) act({ do: 'credits', credits });
@@ -176,6 +178,7 @@ const wayOf = (key: Switch): Way =>
 function topOf({ live, layer, screen }: Flow): Way | Flow['screen'] {
   if (live.asking != null) return `${live.asking}.switch`;
   if (layer == null) return screen;
+  if (layer.kind === 'replyBy') return 'reminders.setDate';
 
   return layer.kind === 'rules' ? 'rules' : `${layer.message}.${layer.kind}`;
 }
@@ -201,7 +204,12 @@ function useReturns(
       if (isScreen(before)) return page;
       const message = before.split('.')[0];
 
-      return ways.current.get(before) ?? ways.current.get(`${message}.preview` as Way) ?? page;
+      const way = ways.current.get(before);
+      // A date saved takes the button that opened the sheet away.
+      if (before === 'reminders.setDate')
+        return way ?? ways.current.get('reminders.heading') ?? page;
+
+      return way ?? ways.current.get(`${message}.preview` as Way) ?? page;
     };
     const wait = setTimeout(() => moveScreenReaderFocus(target()), SETTLED_MS);
 

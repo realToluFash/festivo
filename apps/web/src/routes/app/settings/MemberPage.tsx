@@ -10,7 +10,7 @@ import {
 import {
   PROOF_MINUTES,
   firstName,
-  formatDay,
+  formatEventShortDay,
   grantableRoles,
   historyLine,
   initials,
@@ -19,6 +19,7 @@ import {
   memberHeldNoRole,
   memberStanding,
   ownRoleLine,
+  readerZoneOf,
   roleName,
   withheldRoles,
 } from '@soirely/domain';
@@ -382,7 +383,10 @@ export function MemberPage({
           <ul className="desk-rows">
             {history.map((one, index) => (
               <li key={index} className="desk-row is-plain">
-                <RowWords title={one.what} lines={[formatDay(one.at, dateLocale())]} />
+                <RowWords
+                  title={one.what}
+                  lines={[formatEventShortDay(one.at, readerZoneOf(null), dateLocale(), true)]}
+                />
               </li>
             ))}
           </ul>

@@ -3,6 +3,7 @@ import { wallDay } from '@soirely/domain';
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
 import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
 import type { NoReply } from '../events/ReplyBy.ts';
+import type { AskOpen, Outcome } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
 import type { RoomStateName } from '../service/ServiceRoomModel.ts';
 import { refusedWords } from '../whosHere/WhosHereModel.ts';
 import {
@@ -184,6 +185,7 @@ export function isTheWedding({ id }: SampleEvent): boolean {
 }
 
 const ENDED = { startsAt: '2026-09-03T17:00:00Z', endsAt: '2026-09-05T14:00:00Z' };
+const RENAMED = { name: 'Adaeze & Tunde’s white wedding' };
 
 const TASKS: readonly Task[] = [
   {
@@ -519,6 +521,20 @@ export const TOLD: Record<StageState, Told> = {
   setupLongWord: { ...SETUP, event: LONG_WORD_DRAFT },
   setupNameKept: { ...SETUP, event: { ...DRAFT } },
   setupNameGoes: { ...SETUP, event: { ...DRAFT } },
+  makeLive: { ...SETUP, event: { ...DRAFT } },
+  makeLive200: { ...SETUP, event: { ...DRAFT } },
+  makeLiveLongWord: { ...SETUP, event: LONG_WORD_DRAFT },
+  makeLiveMaking200: { ...SETUP, event: { ...DRAFT } },
+  makeLiveFails: { ...SETUP, event: { ...DRAFT } },
+  makeLiveFailed200: { ...SETUP, event: { ...DRAFT } },
+  makeLiveRenames: { ...SETUP, event: { ...DRAFT } },
+  makeLiveRenamed200: { ...SETUP, event: { ...DRAFT, ...RENAMED } },
+  makeLiveTaken: { ...SETUP, event: { ...DRAFT } },
+  makeLiveByOther: wentLive({ ...SETUP, event: { ...DRAFT } }),
+  makeLiveByOther200: wentLive({ ...SETUP, event: { ...DRAFT } }),
+  makeLiveHostGoes: { ...SETUP, event: { ...DRAFT } },
+  makeLiveHostGone: { ...SETUP, event: { ...DRAFT, hosts: [] } },
+  makeLiveEnds: { ...SETUP, event: { ...DRAFT } },
   planning: PLANNING,
   planningInOrder: { ...PLANNING, replyBy: '2026-11-01' },
   planningStatic: { ...PLANNING, reader: DATE_KEEPER },
@@ -555,8 +571,50 @@ export const TOLD: Record<StageState, Told> = {
   partFailed: { ...PLANNING, waiting: null },
 };
 
-/** The states that open on the app's refusal, as Make live gives it from anywhere else once a draft's end has passed. */
-export const ASKED: Partial<Record<StageState, string>> = { setupEndedAsked: 'makeLiveEndPassed' };
+/** What somebody else does to the draft while its question stands open. Make live learns of it as it is answered. */
+export type Meanwhile = 'renamed' | 'madeLive' | 'hostGone' | 'ended';
+
+/** The states that open on Make live's question, or where it closed as the draft can no longer go live, and what its first answer brings. */
+export const ASKED: Partial<
+  Record<StageState, { opens: AskOpen['at'] | 'blocked'; brings?: Meanwhile | 'failure' }>
+> = {
+  setupEndedAsked: { opens: 'blocked' },
+  makeLive: { opens: 'asking' },
+  makeLive200: { opens: 'asking' },
+  makeLiveLongWord: { opens: 'asking' },
+  makeLiveMaking200: { opens: 'making' },
+  makeLiveFails: { opens: 'asking', brings: 'failure' },
+  makeLiveFailed200: { opens: 'failed' },
+  makeLiveRenames: { opens: 'asking', brings: 'renamed' },
+  makeLiveRenamed200: { opens: 'asking' },
+  makeLiveTaken: { opens: 'asking', brings: 'madeLive' },
+  makeLiveByOther: { opens: 'changed' },
+  makeLiveByOther200: { opens: 'changed' },
+  makeLiveHostGoes: { opens: 'asking', brings: 'hostGone' },
+  makeLiveHostGone: { opens: 'blocked' },
+  makeLiveEnds: { opens: 'asking', brings: 'ended' },
+};
+
+const MEANWHILE: Record<Meanwhile, (told: Told) => Told> = {
+  renamed: (told) => ({ ...told, event: { ...told.event, ...RENAMED } }),
+  madeLive: wentLive,
+  hostGone: (told) => ({ ...told, event: { ...told.event, hosts: [] } }),
+  ended: (told) => ({ ...told, event: { ...told.event, ...ENDED } }),
+};
+
+/** What Make live finds of a draft that was asked about as `told`, and the event as it is then. */
+export function answered(
+  told: Told,
+  brings: Meanwhile | 'failure' | null,
+): { outcome: Outcome; now: Told } {
+  if (brings === 'failure') return { outcome: 'failed', now: told };
+  const now = brings == null ? told : MEANWHILE[brings](told);
+  if (now.event.status === 'live') return { outcome: 'madeByOther', now };
+  if (staged(now).setUp?.step !== 'makeLive') return { outcome: 'blocked', now };
+  if (now.event.name !== told.event.name) return { outcome: 'renamed', now };
+
+  return { outcome: 'made', now: wentLive(now) };
+}
 
 export function retried(told: Told): Told {
   return {
@@ -619,11 +677,17 @@ export interface PhoneWindow {
 }
 
 const SHORT_WINDOW = { width: 360, top: 24, textScale: 2 } as const;
+export const SMALL_WINDOW = { ...SHORT_WINDOW, height: 640 } as const;
 
-/** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. The two are 2 points apart, as an iPhone and an Android phone measure the same name up to a point apart. */
+/** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. The two whose name is kept or goes are 2 points apart, as an iPhone and an Android phone measure the same name up to a point apart. */
 export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
   setupNameKept: { ...SHORT_WINDOW, height: 564 },
   setupNameGoes: { ...SHORT_WINDOW, height: 562 },
+  makeLive200: SMALL_WINDOW,
+  makeLiveMaking200: SMALL_WINDOW,
+  makeLiveFailed200: SMALL_WINDOW,
+  makeLiveRenamed200: SMALL_WINDOW,
+  makeLiveByOther200: SMALL_WINDOW,
 };
 
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
