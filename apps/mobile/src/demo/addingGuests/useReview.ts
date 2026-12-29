@@ -64,6 +64,8 @@ function savingAt(start: ReviewStart, batch: () => Batch): Saving {
 export function useReview(
   start: ReviewStart | null,
   listed: Listed,
+  /** What a save is answered where the link that opened the review names no answer. */
+  unasked: () => Reply,
   onSaved: (batch: Batch) => void,
 ) {
   const phone = useShellLayout() === 'phone';
@@ -101,7 +103,7 @@ export function useReview(
     const first = startsAdding && saving.batch.key === 'save.0';
     const answer = setTimeout(
       () => {
-        const reply = replies.current.shift() ?? 'saved';
+        const reply = replies.current.shift() ?? unasked();
         if (reply === 'saved') {
           setSaving(REVIEWING);
           setReview(null);
@@ -112,7 +114,7 @@ export function useReview(
     );
 
     return () => clearTimeout(answer);
-  }, [saving, startsAdding]);
+  }, [saving, startsAdding, unasked]);
 
   const open = (from: ReviewStart) => {
     batches.current += 1;

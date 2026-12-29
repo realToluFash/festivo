@@ -11,6 +11,8 @@ import {
 import type { Layout } from '../guestList/guestListRules.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
+const fronts = new Set<() => void>();
+
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
@@ -21,6 +23,8 @@ export const shell = {
   /** How wide each view says it is; at 0 none does. */
   room: 0,
   systemBack: [] as (() => boolean)[],
+  /** The page comes in front again, from behind another. */
+  toFront: () => fronts.forEach((again) => again()),
 };
 
 interface DrawnProps {
@@ -230,7 +234,20 @@ export const SAFE_AREA = {
 };
 
 export const ROUTER = {
-  useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]),
+  useFocusEffect: (run: () => undefined | (() => void)) =>
+    useEffect(() => {
+      let left = run();
+      const again = () => {
+        left?.();
+        left = run();
+      };
+      fronts.add(again);
+
+      return () => {
+        fronts.delete(again);
+        left?.();
+      };
+    }, [run]),
 };
 
 export const FIELD = {

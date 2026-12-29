@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
   eventOf,
   keepVisit,
+  kept,
   listGuests,
   listedIn,
   triedAgain,
@@ -92,6 +93,11 @@ vi.mock('../../components/Text.tsx', async () => {
   return { TitleCap: createContext(1) };
 });
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../addingGuests/AddingGuestsScreen.tsx', async () => {
+  const { Guests } = await import('../guestPage/GuestPageScreen.tsx');
+
+  return { AddingTo: (list: ComponentProps<typeof Guests>) => <Guests {...list} /> };
+});
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({
@@ -493,6 +499,17 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     act(() => page().onAction('reopenFirst', null));
     act(() => vi.runAllTimers());
     expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('is offline while the visit is, whichever page changed that', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING);
+    const offline = told();
+    act(() => keepVisit(kept(visitNow(), WEDDING, { told: retried(offline) })));
+    expect(seen().frame.offlineAsOf).toBeNull();
+    act(() => keepVisit(begun('dayOffline')));
+
+    expect(seen().frame.offlineAsOf).toBe(offline.offlineAsOf);
   });
 
   it('opens on the long list too, with a page of its own for each guest', () => {

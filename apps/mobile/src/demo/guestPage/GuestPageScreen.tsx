@@ -35,7 +35,6 @@ import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
-  backOnline,
   guestsIn,
   keepVisit,
   startVisit,
@@ -180,14 +179,7 @@ export function Guests({
         },
   );
   const [sending, setSending] = useState(false);
-  const [offline, setOffline] = useState(list.offlineAsOf != null);
-  const onOffline = useCallback(
-    (is: boolean) => {
-      setOffline(is);
-      if (!is) keepVisit(backOnline(visitNow(), event));
-    },
-    [event],
-  );
+  const offline = told.offlineAsOf != null;
   const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
   const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
@@ -358,7 +350,6 @@ export function Guests({
                   ? null
                   : (page?.first.companions[start.companion]?.id ?? null),
               gone,
-              onOffline,
               dots: barDots,
               draw: drawn,
             },
