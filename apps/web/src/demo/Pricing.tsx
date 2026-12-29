@@ -1,6 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import i18next from 'i18next';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -47,75 +47,11 @@ import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
-import './pricingSteady.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
+import { Bar, BarWritten, OfferAfter, Written } from '../routes/public/PriceWords.tsx';
+import { AMOUNT, FIGURES, PRICES, wordsUnder } from '../routes/public/pricing.ts';
 
 const COMPARE = 'planAndBilling.compare';
-const AMOUNT = '\u2063';
-const PRICES = '\u2064';
-
-/** A sentence of copy with its amount kept whole: the amount never breaks across two lines, the words around it may. */
-function Written({
-  text,
-  amount,
-  amountClass = 'pr-whole',
-  wordsClass,
-}: {
-  text: string;
-  amount: string;
-  amountClass?: string;
-  wordsClass?: string | undefined;
-}) {
-  const [before = '', ...after] = text.split(AMOUNT);
-  const rest = after.join('');
-
-  return (
-    <>
-      {before}
-      <span className={amountClass}>{amount}</span>
-      {wordsClass == null ? rest : <span className={wordsClass}>{rest}</span>}
-    </>
-  );
-}
-
-/** A price before tax sets its long words on a line of their own, under its amount. */
-const wordsUnder = (beforeTax: boolean) => (beforeTax ? 'pr-words-under' : undefined);
-
-/** What new contracts pay after the offer: each price on its own line, so its width moves no other word. */
-function OfferAfter({
-  lang,
-  date,
-  prices,
-  pending = false,
-}: {
-  lang: PricingLang;
-  date: string;
-  prices: readonly { text: string; amount: string; wordsClass: string | undefined }[];
-  pending?: boolean;
-}) {
-  const [lead = '', end = ''] = PRICING_WORDS[lang].offerAfter(AMOUNT, PRICES).split(PRICES);
-  const drawn = (words: ReactNode) => (pending ? <Bar text={words} /> : words);
-
-  return (
-    <>
-      {drawn(<Written text={lead} amount={date} />)}
-      {prices.map(({ text, amount, wordsClass }, i) => {
-        const last = i === prices.length - 1;
-        const price = { text: `${text}${last ? end : ' '}`, amount, wordsClass };
-
-        return (
-          <span key={text} className="pr-after-price">
-            {pending && wordsClass != null ? (
-              <BarWritten {...price} amountClass="pr-whole" />
-            ) : (
-              drawn(<Written {...price} />)
-            )}
-          </span>
-        );
-      })}
-    </>
-  );
-}
 
 /** /pricing (sc-131639): the four plans (sc-181851) in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
@@ -137,7 +73,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
   usePageTitle(pageTitle(t, [w.title]));
 
   return (
-    <div className="demo-page pr-page pr-steady" lang={lang}>
+    <div className="demo-page pr-page" lang={lang}>
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
@@ -391,7 +327,11 @@ function Plan({
               terms={<Written text={w.offerTerm(AMOUNT)} amount={date} />}
               after={
                 afterPrices.length === 0 ? null : (
-                  <OfferAfter lang={lang} date={date} prices={afterPrices} />
+                  <OfferAfter
+                    sentence={w.offerAfter(AMOUNT, PRICES)}
+                    date={date}
+                    prices={afterPrices}
+                  />
                 )
               }
             />
@@ -536,44 +476,6 @@ function FeatureValue({ shown, lang }: { shown: 'in' | 'out' | null; lang: Prici
 
 /** The countries whose prices show before tax, with the tax named, as the AC names them: the price's form the page knows before the prices arrive. */
 const TAX_ADDED_IN: Readonly<Record<string, string>> = { US: 'sales_tax', CA: 'gst' };
-const GAP = '\u00a0';
-const FIGURES = '\u2007'.repeat(7);
-
-/** Words the plan will show, drawn as grey bars of their own size, so each line wraps and stands as it will. */
-function Bar({ text = GAP, className = '' }: { text?: ReactNode; className?: string }) {
-  return <span className={`pr-ghost ${className}`}>{text}</span>;
-}
-
-/** A price line's words as bars, its amount a bar of an amount's width. */
-function BarWritten({
-  text,
-  amount = GAP,
-  amountClass,
-  wordsClass,
-}: {
-  text: string;
-  amount?: string;
-  amountClass: string;
-  wordsClass?: string | undefined;
-}) {
-  const [before = '', ...after] = text.split(AMOUNT);
-  const rest = after.join('');
-
-  return (
-    <>
-      {before !== '' && <Bar text={before} />}
-      <Bar text={amount} className={amountClass} />
-      {rest !== '' &&
-        (wordsClass == null ? (
-          <Bar text={rest} />
-        ) : (
-          <span className={wordsClass}>
-            <Bar text={rest} />
-          </span>
-        ))}
-    </>
-  );
-}
 
 /** The plan while the catalogue loads: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
 function LoadingPlan({
@@ -637,7 +539,7 @@ function LoadingPlan({
           terms={<Bar text={<Written text={w.offerTerm(AMOUNT)} amount={date} />} />}
           after={
             <OfferAfter
-              lang={lang}
+              sentence={w.offerAfter(AMOUNT, PRICES)}
               date={date}
               prices={[month, year].map((text) => ({
                 text,
