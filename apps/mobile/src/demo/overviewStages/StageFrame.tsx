@@ -93,6 +93,8 @@ export interface StageFrameProps {
   barTop: number | null;
   /** Counts the times the page has become another stage's: each shows it from its top, or as far down as Send invitations needs to be in view. */
   fromTop: number;
+  /** Needed to go live: a draft that turns out unable to go live is shown from there, with its way on. */
+  neededRef: RefObject<ViewInstance | null>;
   children: ReactNode;
 }
 
@@ -110,6 +112,7 @@ export function StageFrame({
   bar,
   barTop,
   fromTop,
+  neededRef,
   children,
 }: StageFrameProps) {
   const { layout } = useShell();
@@ -136,7 +139,7 @@ export function StageFrame({
   const first = useRef<ViewInstance | null>(null);
   const line = useRef<ViewInstance | null>(null);
   const sized = useRef(false);
-  const placed = useRef(atEnd);
+  const placed = useRef(atEnd || fromTop > 0);
   const brought = useRef(true);
   const at = useRef(0);
   const [spot] = useState(placeKept);
@@ -162,35 +165,30 @@ export function StageFrame({
     return () => clearTimeout(later);
   }, [atEnd]);
 
-  useLayoutEffect(() => {
-    if (fromTop === 0) return;
-    brought.current = false;
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [fromTop]);
-
   /** How far down the page comes to show `row` with `head` still in view, every edge read by one measure as it stands with the page at its top, wherever that is now. */
   const downTo = async (row: ViewInstance, head: ViewInstance, scrollFor = entryScroll) => {
     const [top, start, foot, name] = [under.current, first.current, fade.current, line.current];
-    if (scroll.current == null || top == null || start == null || foot == null) return null;
-    if (named && name == null) return null;
+    if (scroll.current == null || top == null || start == null) return null;
+    if ((phone && foot == null) || (named && name == null)) return null;
     const [page, content, footFade, shown, button, card] = await Promise.all([
       edges(top),
       edges(start),
-      edges(foot),
+      foot == null ? null : edges(foot),
       edges(name ?? top),
       edges(row),
       edges(head),
     ]);
     if (button.bottom === button.top) return null;
     const up = page.top + PAGE_TOP - content.top;
+    const ends = footFade?.top ?? page.bottom;
 
     return scrollFor({
       bottom: button.bottom + up,
       heading: card.top + up,
-      fade: footFade.top,
+      fade: ends,
       ceiling: page.top,
       line:
-        named && lineIsHeld(shown.bottom, footFade.top)
+        named && lineIsHeld(shown.bottom, ends)
           ? { ...leaves, tall: shown.bottom - shown.top }
           : null,
     });
@@ -205,14 +203,25 @@ export function StageFrame({
     });
   };
   const bring = () => {
-    const row = invite.current;
-    if (!phone || brought.current || row == null) return;
-    void downTo(row, row, rowScroll).then((y) => {
+    const label = neededRef.current;
+    const row = label == null ? invite.current : (main.current ?? label);
+    if (brought.current || row == null || (label == null && !phone)) return;
+    void downTo(row, label ?? row, rowScroll).then((y) => {
       if (brought.current || y == null) return;
       brought.current = true;
       if (y > 0) scroll.current?.scrollTo({ y, animated: false });
     });
   };
+  const reveal = useRef(bring);
+  useLayoutEffect(() => {
+    reveal.current = bring;
+  });
+  useLayoutEffect(() => {
+    if (fromTop === 0) return;
+    brought.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (neededRef.current != null) reveal.current();
+  }, [fromTop, neededRef]);
   const onMain = {
     action: (node: ViewInstance | null) => {
       main.current = node;
@@ -223,6 +232,9 @@ export function StageFrame({
     },
     invite: (node: ViewInstance | null) => {
       invite.current = node;
+    },
+    needed: (node: ViewInstance | null) => {
+      neededRef.current = node;
     },
   };
 

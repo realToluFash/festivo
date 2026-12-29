@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { type ComponentProps, type ReactNode, type Ref, act, useContext } from 'react';
+import type { ViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -146,10 +147,13 @@ function Cards({ live }: { live: boolean }) {
   ) : (
     <>
       <div ref={place?.heading as Ref<HTMLDivElement>} data-testid="heading" />
+      <div ref={place?.needed as Ref<HTMLDivElement>} data-testid="needed" />
       <div ref={place?.action as Ref<HTMLDivElement>} data-testid="row" />
     </>
   );
 }
+
+const needed = { current: null as ViewInstance | null };
 
 function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TOLD.setup) {
   const { fromTop = 0 } = change;
@@ -169,9 +173,10 @@ function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TO
         bar={null}
         barTop={null}
         fromTop={fromTop}
+        neededRef={needed}
         {...change}
       >
-        <Cards live={fromTop > 0} />
+        <Cards live={staged(told).stage === 'planning'} />
       </StageFrame>,
     ),
   );
@@ -385,6 +390,34 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     expect(phone.wentTo).toEqual([0]);
   });
 
+  it('brings Needed to go live into view, with its way on, for a draft that turns out unable to go live', async () => {
+    page(640, 75, [420, 460], [672, 780]);
+    phone.edges.needed = [470, 490];
+    draw();
+    await laidOut();
+    phone.wentTo = [];
+    expect(needed.current).toBe(host.querySelector('[data-testid="needed"]'));
+    draw({ fromTop: 1 }, TOLD.setupNoHost);
+    await act(() => Promise.resolve());
+    expect(phone.wentTo).toEqual([0, 260]);
+
+    phone.wentTo = [];
+    phone.edges.row = [972, 1080];
+    draw({ fromTop: 2 }, TOLD.setupNoHost);
+    await laidOut();
+    expect(phone.wentTo).toEqual([0, 315]);
+  });
+
+  it('opens there by a link, and brings it into view on an iPad too', async () => {
+    phone.layout = 'portrait';
+    page(640, 0, [420, 460], [672, 780]);
+    phone.edges.needed = [470, 490];
+    draw({ fromTop: 1 }, TOLD.setupNoHost);
+    await laidOut();
+
+    expect(phone.wentTo).toEqual([0, 148]);
+  });
+
   it.each([
     ['planningUnsent', { invite: expect.stringMatching(/^Send invitations/u) as string }],
     ['planningStatic', {}],
@@ -401,6 +434,7 @@ describe('where the page opens, and where it goes once the event is live (sc-190
             action: place('action'),
             heading: place('heading'),
             invite: place('invite'),
+            needed: place('needed'),
           }}
         >
           <NeedsCard

@@ -21,10 +21,11 @@ import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.t
 
 type Placed = (node: ViewInstance | null) => void;
 
-/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view, and where Send invitations is, so it can be brought into view once the event is live. */
-export const MainAction = createContext<Record<'action' | 'heading' | 'invite', Placed> | null>(
-  null,
-);
+/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view, where Send invitations is, so it can be brought into view once the event is live, and where Needed to go live is, for a draft that no longer can. */
+export const MainAction = createContext<Record<
+  'action' | 'heading' | 'invite' | 'needed',
+  Placed
+> | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);
