@@ -1,0 +1,87 @@
+# sc-3974: the app demo's Messages and Automatic messages card at each state the pass pairs, at ${ORIENT}; shots tagged ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=inUse
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 20000
+- takeScreenshot: messages-${LAYOUT}-live-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=closedDraft
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 20000
+- takeScreenshot: messages-${LAYOUT}-draft-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=noManage
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 20000
+- takeScreenshot: messages-${LAYOUT}-viewOnly-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=automaticSent
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 20000
+- takeScreenshot: messages-${LAYOUT}-automaticSent-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=automaticSentOpen
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 20000
+- takeScreenshot: messages-${LAYOUT}-automaticSentOpen-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 20000
+- takeScreenshot: automatic-${LAYOUT}-live-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=draft
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 20000
+- takeScreenshot: automatic-${LAYOUT}-draft-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=unavailable
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 20000
+- takeScreenshot: automatic-${LAYOUT}-unavailable-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=viewOnly
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 20000
+- takeScreenshot: automatic-${LAYOUT}-viewOnly-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=confirmReminders
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: 'auto.confirm'
+    timeout: 20000
+- takeScreenshot: automatic-${LAYOUT}-confirmReminders-demo

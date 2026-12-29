@@ -1,0 +1,19 @@
+# sc-34107 (qa6): the app's kitchen-station demo, scrolled to Heading here. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/kitchen-station
+- extendedWaitUntil:
+    visible:
+      text: 'As you face it.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 'Heading here.*'
+    direction: DOWN
+    centerElement: false
+    timeout: 10000
+- assertVisible: 'Heading here.*'
+- takeScreenshot: kitchen-demo-a
+- scroll
+- assertVisible: '.*Paused.*'
+- takeScreenshot: kitchen-demo

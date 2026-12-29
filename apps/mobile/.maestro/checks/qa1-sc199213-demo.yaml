@@ -1,0 +1,58 @@
+# sc-199213 (qa1): the app demo's STATE follow-up: the composer, Send's check, then Change it; a shot at each. TAG names the case.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 20000
+- runFlow:
+    when:
+      visible: '.*Parking.*'
+    commands:
+      - tapOn: '.*Parking.*'
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - assertVisible:
+          id: messages.mini
+      - takeScreenshot: demo-${TAG}-sent
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.body
+      notVisible: '.*\w.*17:00.*'
+    commands:
+      - tapOn:
+          id: messages.body
+      - inputText: See you all at 17:00
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 5000
+- takeScreenshot: demo-${TAG}-composer
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.change
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${TAG}-check
+- tapOn:
+    id: messages.check.change
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 5000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.go
+- takeScreenshot: demo-${TAG}-changeit

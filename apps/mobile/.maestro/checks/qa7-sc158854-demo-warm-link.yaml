@@ -1,0 +1,35 @@
+# sc-158854: the app's Design demo of the walk and Organisation details on a not-sold country, each opened by a link while the app is up on Today with no modal (ux #166917). Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- stopApp
+- openLink: ${METRO_URL}
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: walk-${LAYOUT}-search-demo-warm
+- stopApp
+- openLink: ${METRO_URL}
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryChange
+- extendedWaitUntil: { visible: '{{t:orgGeneral.editTitle}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: general-${LAYOUT}-change-demo
+- stopApp
+- openLink: ${METRO_URL}
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryNotAvailable
+- extendedWaitUntil: { visible: 'Soirely isn.t available in this country.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: general-${LAYOUT}-change-saved-demo
+- stopApp
+- openLink: ${METRO_URL}
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=countryKept
+- extendedWaitUntil: { visible: 'Cuba', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: general-${LAYOUT}-kept-demo

@@ -1,0 +1,17 @@
+# sc-169463: on the bare Overview held from outside, opened over OWN (a 40-character name) and alone, ‹ and Assistant share the top row and neither is cut. Vars: METRO_URL, EV, OWN.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${OWN}
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.button }
+- takeScreenshot: a-own
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: frame.back }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.button }
+- takeScreenshot: b-held-over-own
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { text: '{{t:assistant.summarise}}' }, timeout: 20000 }
+- takeScreenshot: c-sheet

@@ -1,0 +1,21 @@
+# sc-188919 (qa4): release build, signed in. Events > Drafts in ORIENT with ROW (a title regex) centred, for an outage recorded outside Maestro (airplane mode or the API stopped). Vars: ORIENT, ROW.
+appId: com.soirely.app
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: soirely://events
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'events.tab.drafts' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'events.tab.drafts' }
+- extendedWaitUntil: { visible: { text: '${ROW}' }, timeout: 10000, optional: true }
+- runFlow:
+    when: { notVisible: { text: '${ROW}' } }
+    commands:
+      - tapOn: { id: 'events.tab.drafts' }
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: UP, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: a-before

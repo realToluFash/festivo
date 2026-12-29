@@ -1,0 +1,25 @@
+# sc-145124: on a tablet in ${ORIENT} with no kept Seating view (clear AsyncStorage 'soirely:seating.view' first), ${GUEST}'s Change opens Seating on the Floor plan, the panel on Seat, ${GUESTNAME} picked. Vars: METRO_URL, ORIENT, EV, GUEST, GUESTNAME.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: card
+- tapOn: { id: 'guest\.seat\.change', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.pickOne}}'
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
+- assertNotVisible: { id: 'seating\.sheet\.close' }
+- takeScreenshot: picked

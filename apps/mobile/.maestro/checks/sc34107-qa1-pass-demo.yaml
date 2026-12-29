@@ -1,0 +1,35 @@
+# sc-34107 (qa): the app's kitchen-station demo switched to the Pass board, then its Yinka pauses Table 12 scenario, screenshotted as pass-demo-<part>. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/kitchen-station
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 20000 }
+- tapOn: { id: station.title }
+- waitForAnimationToEnd
+- assertVisible: 'Pass[,\n ].*'
+- takeScreenshot: pass-demo-list
+- tapOn: 'Pass[,\n ].*'
+- waitForAnimationToEnd
+- assertVisible: { id: station.title }
+- takeScreenshot: pass-demo-before
+- scrollUntilVisible: { element: { id: station.demo.pause }, direction: DOWN, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { text: 'Yinka pauses Table 12', retryTapIfNoChange: false, optional: true }
+- extendedWaitUntil: { visible: 'Yinka carries on with Table 12', timeout: 8000 }
+- assertVisible: { id: station.demo.pause }
+- takeScreenshot: pass-demo-after-tap
+- scrollUntilVisible: { element: { id: station.title }, direction: UP, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: station.title }
+- takeScreenshot: pass-demo-paused-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { text: '.*', optional: true }
+- takeScreenshot: pass-demo-paused-s1
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { text: '.*', optional: true }
+- takeScreenshot: pass-demo-paused-s2
+- scroll
+- waitForAnimationToEnd
+- assertVisible: { text: '.*', optional: true }
+- takeScreenshot: pass-demo-paused-s3

@@ -1,0 +1,25 @@
+# sc-180113 part 1: open New message and type, on iPad. Needs EV, KEYS (off|dismiss|up), REFUSED (yes|no), ORIENT (LANDSCAPE_LEFT|PORTRAIT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: messages.send }, timeout: 30000, optional: true }
+- runFlow:
+    when:
+      visible: { id: messages.mini }
+    commands:
+      - tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 10000 }
+- tapOn: { id: messages.body }
+- eraseText: 120
+- inputText: 'Doors open at six.'
+- runFlow:
+    when:
+      true: ${KEYS == 'dismiss'}
+    commands:
+      - tapOn: 'Hide keyboard'
+      - waitForAnimationToEnd
+      - assertNotVisible: 'Hide keyboard'
+- waitForAnimationToEnd
+- assertVisible: { id: messages.send }
+- takeScreenshot: typed

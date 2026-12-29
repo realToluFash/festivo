@@ -1,0 +1,23 @@
+# sc-197123: the phone Staff roster of a seeded event (EVENT), from the Roster heading down, for the shift day line. N names the shots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'staff.heading' }, direction: DOWN, timeout: 60000, centerElement: true }
+- scrollUntilVisible: { element: { id: 'staff.row.*' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'staff.row.*' }
+- takeScreenshot: ${N}-roster-1
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'staff.row.*' }
+- takeScreenshot: ${N}-roster-2
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'staff.row.*' }
+- takeScreenshot: ${N}-roster-3
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'staff.row.*' }
+- takeScreenshot: ${N}-roster-4

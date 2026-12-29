@@ -1,0 +1,12 @@
+# The tablet's organisation drop-down left open, in the release build (sc-102662). Needs ${EMAIL} and ${PASSWORD}.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: dropdown-open

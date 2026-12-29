@@ -1,0 +1,13 @@
+# sc-113614: the demo's held-back board (${Q}), for a pair beside the product. P names the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/held-back?${Q}
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      text: '${SEE}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}

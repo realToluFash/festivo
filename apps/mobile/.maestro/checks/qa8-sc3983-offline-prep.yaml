@@ -1,0 +1,26 @@
+# sc-3983: the sheet open from Guests with a question typed and the keys away, ready for the API to stop. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: 'Who is still to reply?'
+- tapOn:
+    id: assistant.aiLine
+- assertVisible:
+    id: assistant.ask
+    enabled: true
+- takeScreenshot: typed

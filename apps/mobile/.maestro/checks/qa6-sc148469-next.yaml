@@ -1,0 +1,11 @@
+# Needs ${METRO_URL}, ${EV}, ${S}, ${L}; as a can_work_floor waiter placed on the section, with no tray in hand.
+# sc-148469: the waiter's Next offers the table whose owed plate was held for a choice, once its replacement is chosen, ahead of a plate owed later (qa6).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 30000 }
+- tapOn: { id: service.tab.next }
+- extendedWaitUntil: { visible: { id: next.offer }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: next.offer }
+- takeScreenshot: next-${L}-${S}-product

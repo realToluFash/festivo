@@ -1,0 +1,15 @@
+{
+    "name": "The Civic Centre",
+    "address": {
+        "formatted": "Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria",
+        "line1": "Ozumba Mbadiwe Avenue",
+        "line2": "Victoria Island",
+        "city": "Lagos",
+        "region": "Lagos State",
+        "postalCode": "101241",
+        "countryCode": "NG",
+        "latitude": null,
+        "longitude": null,
+        "placeId": "ChIJ3589OzumbaMbadiwe"
+    }
+}

@@ -1,0 +1,17 @@
+# sc-34107 (qa3): Floor on ${EVENT_ID}, ${TABLE}'s view, its trays screenshotted. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: floor-${L}-table-product
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-table2-product
