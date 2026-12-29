@@ -84,7 +84,10 @@ function guestsOf(start: Start): readonly Guest[] {
 }
 
 function begin(list: Start): Seen {
-  return startVisit(longListAt(list.stage, list.member, list.offlineAsOf), guestsOf(list));
+  return startVisit(
+    longListAt(list.stage, list.member, list.offlineAsOf, list.returns),
+    guestsOf(list),
+  );
 }
 
 function LongList({ state, language }: { state: StateKey; language: Language }) {

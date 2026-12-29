@@ -10,7 +10,7 @@ import {
   openEvent,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { type Flow, reduce, shut, startFlow } from './writeFlow.ts';
+import { type Flow, type Guests, reduce, shut, startFlow } from './writeFlow.ts';
 import type { Person, To } from './writeRules.ts';
 import { BALANCE, type EventFacts, GROUPS, byName } from './writeSample.ts';
 
@@ -71,16 +71,24 @@ export function factsOf({ event, now }: Told, people: readonly Person[]): EventF
   };
 }
 
-/** The event's messages as they were left, with a blank one open where a reminder was asked for. Offline, Send and Schedule are refused as the box draws it, and what is written stays. */
+/** Offline, Send and Schedule are refused as the box draws it, and what is written stays. */
+function readIn(visit: Visit, id: string): Guests {
+  const added = (guestsIn(visit, id) ?? []).map((guest) => personOf(visit, id, guest));
+
+  return {
+    people: byName(added),
+    added,
+    refusals: visit.events[id]?.told.offlineAsOf == null ? 0 : Number.MAX_SAFE_INTEGER,
+  };
+}
+
+/** The event's messages as they were left, with a blank one open where a reminder was asked for. */
 export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
-  const people = (guestsIn(visit, id) ?? []).map((guest) => personOf(visit, id, guest));
   const flow = startFlow({
-    people: byName(people),
-    added: people,
+    ...readIn(visit, id),
     saved: [],
     balance: BALANCE,
     ...visit.letters[id],
-    refusals: visit.events[id]?.told.offlineAsOf == null ? 0 : Number.MAX_SAFE_INTEGER,
   });
   if (asked == null) return flow;
   const to: To =
@@ -100,6 +108,8 @@ export interface Box {
   facts: EventFacts;
   keep: (flow: Flow) => void;
   isPast: () => boolean;
+  /** Takes the guests as the visit now has them into the message that is open. */
+  read: () => Guests;
 }
 
 /** An event's box, for as long as its page is open. One opened over it keeps the event's messages from then on; this one is past, and is opened again when it is gone back to. */
@@ -111,7 +121,7 @@ export function openBox(event: string, asked: string | null): Box {
     guestsIn(visit, event),
     visit.pages[event],
   ];
-  const read = readFrom(visitNow());
+  let read = readFrom(visitNow());
   let mine: Visit['letters'][string] | null = null;
   const lost = () => mine != null && visitNow().letters[event] !== mine;
 
@@ -125,5 +135,10 @@ export function openBox(event: string, asked: string | null): Box {
       keepLetters(event, mine);
     },
     isPast: () => lost() || readFrom(visitNow()).some((one, at) => one !== read[at]),
+    read: () => {
+      read = readFrom(visitNow());
+
+      return readIn(visitNow(), event);
+    },
   };
 }

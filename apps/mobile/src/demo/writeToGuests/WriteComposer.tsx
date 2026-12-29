@@ -38,6 +38,7 @@ import {
   channelNames,
   channelWord,
   chipWord,
+  countLine,
   deliveryLine,
   guestCount,
   laterDate,
@@ -70,6 +71,7 @@ export type Openers = Readonly<
 export function Composer({
   flow,
   act,
+  asOf,
   typing,
   chipRef,
   toRef,
@@ -84,6 +86,8 @@ export function Composer({
 }: {
   flow: Flow;
   act: (one: Act) => void;
+  /** When its guests were last counted, while there is no connection to count them again. */
+  asOf: string | null;
   typing: boolean;
   toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
@@ -236,6 +240,7 @@ export function Composer({
             {scheduled == null ? (
               <ToRow
                 flow={flow}
+                asOf={asOf}
                 chipRef={chipRef}
                 onPress={() => open('to')}
                 onLine={(toLine) => placed({ toLine })}
@@ -359,11 +364,13 @@ function Row({ children }: { children: ReactNode }) {
 
 function ToRow({
   flow,
+  asOf,
   chipRef,
   onPress,
   onLine,
 }: {
   flow: Flow;
+  asOf: string | null;
   chipRef: RefObject<ViewInstance | null>;
   onPress: () => void;
   onLine: (ends: number) => void;
@@ -375,7 +382,8 @@ function ToRow({
   const count = writtenTo(flow).length;
   const open = flow.sheet === 'to';
   const word = chipWord(t, written.to, saved);
-  const counted = hasNoConditionYet(written.to) ? null : guestCount(t, count);
+  const stale = written.to.kind === 'chosen' ? null : asOf;
+  const counted = hasNoConditionYet(written.to) ? null : countLine(t, count, stale);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
 
   return (
@@ -386,7 +394,7 @@ function ToRow({
         }
         style={[styles.line, stacked && styles.lineStacked]}
       >
-        <Words size={15} line={1.3} ink={INK2}>
+        <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
           {t('eventMessages.to')}
         </Words>
         <Pressable
@@ -394,7 +402,7 @@ function ToRow({
           onPress={onPress}
           style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${t('eventMessages.to')}: ${[word, counted].filter(Boolean).join(', ')}`}
+          accessibilityLabel={`${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`}
           accessibilityState={{ expanded: open }}
           testID="demo.write.to"
         >
@@ -410,18 +418,30 @@ function ToRow({
           <KitMark name={open ? 'up' : 'down'} size={mark} ink={tokens.colorAccent} weight={2.4} />
         </Pressable>
         {counted != null && (
-          <Words
-            size={14}
-            line={1.3}
-            ink={INK2}
-            figures
-            style={styles.shrink}
-            testID="demo.write.count"
-          >
-            {counted}
-          </Words>
+          <View style={styles.shrink}>
+            <Facts
+              facts={counted.shown}
+              size={14}
+              line={1.3}
+              ink={INK2}
+              figures
+              testID="demo.write.count"
+            />
+          </View>
         )}
       </View>
+      {counted != null && stale != null && (
+        <Words
+          size={13}
+          line={1.4}
+          ink={INK2}
+          accessible
+          style={styles.recount}
+          testID="demo.write.recounts"
+        >
+          {story(t, 'recounts')}
+        </Words>
+      )}
       {all && (
         <Words size={13} line={1.4} ink={INK2} accessible style={styles.scope}>
           {story(t, 'allScope')}
@@ -641,6 +661,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gone: { display: 'none' },
   shrink: { flexShrink: 1, minWidth: 0 },
+  whole: { flexShrink: 0 },
   pressed: { opacity: tokens.opacityPressed },
   box: { flex: 1, minWidth: 0, backgroundColor: tokens.colorCard },
   rule: { height: 1, backgroundColor: RULE },
@@ -671,6 +692,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   scope: { marginTop: 8 },
+  recount: { marginTop: 10 },
   channel: {
     minHeight: 43,
     flexDirection: 'row',

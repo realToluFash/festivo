@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -31,7 +32,7 @@ import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
@@ -41,6 +42,7 @@ import {
   placeIn,
   relisted,
   startVisit,
+  triedAgain,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -98,6 +100,8 @@ export interface OpenGuest {
   pane: boolean;
   /** From the second accessibility size the list beside it would show nobody whole, so the page has its room. */
   alone: boolean;
+  /** Beside a list whose search or filter leaves them out. */
+  outside: boolean;
   side: number;
   foot: number;
   onClose: () => void;
@@ -137,7 +141,7 @@ export function GuestListPage(props: PageProps) {
 }
 
 function ListPage({ within, seen = null, filter = null }: PageProps) {
-  const { WORDS } = useListWords();
+  const { WORDS, offlineWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -145,7 +149,10 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [first] = useState(
     () =>
       seen ??
-      startVisit(longListAt(start.stage, start.member, start.offlineAsOf), within.guests ?? NOBODY),
+      startVisit(
+        longListAt(start.stage, start.member, start.offlineAsOf, start.returns),
+        within.guests ?? NOBODY,
+      ),
   );
   const { id } = first.told.event;
   const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
@@ -184,14 +191,15 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
       answer.current = setTimeout(() => {
+        keepVisit(triedAgain(visitNow(), id));
+        const still = visitNow().events[id]?.told.offlineAsOf;
         setRead('read');
         setRefreshing(false);
-        const asked = visitNow().events[id]?.told;
-        if (asked?.offlineAsOf != null) keepVisit(kept(visitNow(), id, { told: retried(asked) }));
-        then?.();
+        if (still == null) then?.();
+        else readOut(offlineWords(still));
       }, ANSWERS_MS);
     },
-    [id],
+    [id, offlineWords],
   );
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -229,7 +237,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
   const totals = useMemo(() => totalsOf(guests), [guests]);
   const counts = useMemo(() => countsOf(guests), [guests]);
-  const lines = useMemo(() => menuLines(counts), [counts]);
+  const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
@@ -318,10 +326,6 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
       narrow();
     },
     onChoice: choose,
-    onClear: () => {
-      setTyped('');
-      choose('all');
-    },
     onFold: (row: Found, opened: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, opened)),
     onOpen: (guest: Guest, companion: Companion | null) => {
@@ -342,6 +346,8 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const phone = layout === 'phone';
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
+  const outside =
+    open != null && pane && !alone && guests.includes(open) && rowOf(view, open.id) == null;
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;
   const besideAt =
     open == null
@@ -428,6 +434,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                 press: inHand ?? open,
                 pane,
                 alone,
+                outside,
                 side: sideOf(layout),
                 foot,
                 onClose: close,

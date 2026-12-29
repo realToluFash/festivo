@@ -40,11 +40,13 @@ export interface PillVerb {
 
 export function BarTitle({
   ref,
+  nativeID,
   size,
   centred = false,
   children,
 }: {
   ref?: RefObject<TextHandle | null> | undefined;
+  nativeID?: string;
   size: number;
   centred?: boolean;
   children: string;
@@ -52,6 +54,7 @@ export function BarTitle({
   return (
     <Words
       ref={ref}
+      nativeID={nativeID}
       size={size}
       weight="bold"
       allowFontScaling={false}
@@ -68,6 +71,7 @@ export function BarTitle({
 export function EditorBar({
   title: name,
   titleRef,
+  named,
   verb,
   waits = false,
   least,
@@ -78,6 +82,8 @@ export function EditorBar({
 }: {
   title: string;
   titleRef?: RefObject<TextHandle | null>;
+  /** Which event it is about, over the title and read after it. It goes with the title. */
+  named?: ((centred: boolean) => ReactNode) | undefined;
   verb: PillVerb;
   /** Cancel waits too, until a save that is out has its answer. */
   waits?: boolean;
@@ -126,6 +132,13 @@ export function EditorBar({
       ? HEADER_TEXT * fontScale
       : titleOnItsRow(scale, Math.max(...words), width) / grown;
 
+  const ids = {
+    cancel: `${testID}.cancels`,
+    title: `${testID}.titled`,
+    named: `${testID}.named`,
+    verb: `${testID}.finishes`,
+  };
+  const event = named != null && <View nativeID={ids.named}>{named(form === 'row')}</View>;
   const goes = form === 'stacked' ? onTitleGoes : undefined;
   useLayoutEffect(() => {
     goes?.(titleSize);
@@ -134,12 +147,13 @@ export function EditorBar({
   }, [goes, titleSize]);
 
   const title = (
-    <BarTitle ref={titleRef} size={titleSize} centred={form === 'row'}>
+    <BarTitle ref={titleRef} nativeID={ids.title} size={titleSize} centred={form === 'row'}>
       {name}
     </BarTitle>
   );
   const cancels = (
     <Pressable
+      nativeID={ids.cancel}
       onPress={onCancel}
       disabled={waits}
       style={({ pressed }) => [styles.cancel, side, pressed && styles.pressed]}
@@ -159,6 +173,7 @@ export function EditorBar({
   );
   const finishes = (
     <Pressable
+      nativeID={ids.verb}
       onPress={verb.onPress}
       disabled={!verb.on || turns}
       style={({ pressed }) => [styles.pillTarget, side, pressed && styles.pressed]}
@@ -195,13 +210,16 @@ export function EditorBar({
   );
   const forms: Record<HeaderForm, ReactNode> = {
     row: (
-      <View style={[styles.row, { minHeight: least }]}>
-        {cancels}
-        <View style={styles.slot} pointerEvents="none">
-          {title}
+      <>
+        {named != null && <View style={styles.over}>{event}</View>}
+        <View style={[styles.row, { minHeight: least }]}>
+          {cancels}
+          <View style={styles.slot} pointerEvents="none">
+            {title}
+          </View>
+          {finishes}
         </View>
-        {finishes}
-      </View>
+      </>
     ),
     under: (
       <>
@@ -210,6 +228,7 @@ export function EditorBar({
           {finishes}
         </View>
         <View style={styles.titleUnder} pointerEvents="none">
+          {event}
           {title}
         </View>
       </>
@@ -219,6 +238,7 @@ export function EditorBar({
         <View style={styles.row}>{cancels}</View>
         {goes == null ? (
           <View style={styles.titleBetween} pointerEvents="none">
+            {event}
             {title}
           </View>
         ) : (
@@ -232,6 +252,9 @@ export function EditorBar({
   return (
     <View
       style={styles.bar}
+      experimental_accessibilityOrder={
+        named == null || goes != null ? undefined : [ids.cancel, ids.title, ids.named, ids.verb]
+      }
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -266,6 +289,7 @@ const styles = StyleSheet.create({
   },
   apart: { justifyContent: 'space-between' },
   end: { justifyContent: 'flex-end' },
+  over: { paddingTop: tokens.spaceXxs, paddingHorizontal: SIDE, marginBottom: -tokens.spaceXxs },
   slot: { flex: 1, minWidth: 0, marginHorizontal: BESIDE, alignItems: 'center' },
   centred: { textAlign: 'center' },
   titleUnder: { paddingHorizontal: SIDE, paddingBottom: tokens.spaceLg },
