@@ -52,6 +52,7 @@ import {
   isRoundShape,
   keyStep,
   listFormat,
+  openFloorRows,
   rowExtent,
   shiftWithin,
   snapToGrid,
@@ -3407,7 +3408,12 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
+    const banner =
+      empty &&
+      !readOnly &&
+      placing == null &&
+      (bar ?? heldBar) == null &&
+      openFloorRows(floorCard).length === 0;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
       plan.roomName,

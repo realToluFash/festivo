@@ -44,7 +44,7 @@ import { Icon } from './SeatingGlyph.tsx';
 import './assistantPanel.css';
 import '../routes/app/events/seatAssist.css';
 import './seatAssist.css';
-import './floorPlan.css';
+import '../routes/app/events/floorPlan.css';
 
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent' });
 const f = (value: number) => Math.round(value * 10) / 10;
