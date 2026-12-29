@@ -16,7 +16,7 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import { useArrival } from '../layerHooks.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { useKeysAtFoot, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
+import { LayerBody, useKeysAtFoot, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { WhatsAppMark } from './GuestPageParts.tsx';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { story } from './guestPageWords.ts';
@@ -181,6 +181,7 @@ export function TellSheet({
     <View
       style={[
         styles.tellFoot,
+        !phone && styles.tellFootInCard,
         keysUp && !stacked && styles.tellFootRuled,
         stacked && styles.flush,
         { flexDirection: over ? 'column-reverse' : 'row' },
@@ -218,57 +219,55 @@ export function TellSheet({
     >
       <View style={[styles.shrinks, phone && { height: tall }]}>
         {!stacked && head}
-        <SheetScrollView
-          style={[styles.shrinks, phone && styles.grows]}
-          contentContainerStyle={styles.tellBody}
-          testID="demo.guestPage.tell.body"
-        >
-          {stacked && head}
-          <View style={styles.block}>
-            <Label>{t('tellGuests.sentBy')}</Label>
-            <View style={styles.pills}>
-              {email && (
-                <Sent words={t('tellGuests.chipEmail', { count: 1 })}>
-                  <Glyph name="mail" size={mark} ink={tokens.colorInk} weight={2.2} />
-                </Sent>
-              )}
-              {whatsApp && (
-                <Sent words={t('tellGuests.chipWhatsApp', { count: 1 })}>
-                  <WhatsAppMark size={mark} ink={tokens.colorInk} />
-                </Sent>
-              )}
-            </View>
-          </View>
-          <View style={styles.block}>
-            <Label>{t('tellGuests.message')}</Label>
-            <View style={styles.message} testID="demo.guestPage.tell.message">
-              <Words size={15} line={1.45} accessible>
-                {story(t, 'newLink', { event: event.name })}
-              </Words>
-            </View>
-            <Words size={13} line={1.4} ink={SECONDARY} accessible>
-              {story(t, 'ownLanguage')}
-            </Words>
-          </View>
-          <FieldBox>
+        <LayerBody foot={14} hugs={!phone} testID="demo.guestPage.tell.body">
+          <View style={styles.tellBody}>
+            {stacked && head}
             <View style={styles.block}>
-              <Label>{label}</Label>
-              <Words size={13} line={1.4} ink={SECONDARY} accessible>
-                {help}
-              </Words>
-              <TextField
-                value={note}
-                onChangeText={setNote}
-                multiline
-                style={styles.note}
-                accessibilityLabel={label}
-                accessibilityHint={help}
-                testID="demo.guestPage.tell.note"
-              />
+              <Label>{t('tellGuests.sentBy')}</Label>
+              <View style={styles.pills}>
+                {email && (
+                  <Sent words={t('tellGuests.chipEmail', { count: 1 })}>
+                    <Glyph name="mail" size={mark} ink={tokens.colorInk} weight={2.2} />
+                  </Sent>
+                )}
+                {whatsApp && (
+                  <Sent words={t('tellGuests.chipWhatsApp', { count: 1 })}>
+                    <WhatsAppMark size={mark} ink={tokens.colorInk} />
+                  </Sent>
+                )}
+              </View>
             </View>
-          </FieldBox>
-          {stacked && foot}
-        </SheetScrollView>
+            <View style={styles.block}>
+              <Label>{t('tellGuests.message')}</Label>
+              <View style={styles.message} testID="demo.guestPage.tell.message">
+                <Words size={15} line={1.45} accessible>
+                  {story(t, 'newLink', { event: event.name })}
+                </Words>
+              </View>
+              <Words size={13} line={1.4} ink={SECONDARY} accessible>
+                {story(t, 'ownLanguage')}
+              </Words>
+            </View>
+            <FieldBox>
+              <View style={styles.block}>
+                <Label>{label}</Label>
+                <Words size={13} line={1.4} ink={SECONDARY} accessible>
+                  {help}
+                </Words>
+                <TextField
+                  value={note}
+                  onChangeText={setNote}
+                  multiline
+                  style={styles.note}
+                  accessibilityLabel={label}
+                  accessibilityHint={help}
+                  testID="demo.guestPage.tell.note"
+                />
+              </View>
+            </FieldBox>
+            {stacked && foot}
+          </View>
+        </LayerBody>
         {!stacked && foot}
       </View>
     </Sheet>
@@ -351,10 +350,9 @@ const styles = StyleSheet.create({
   asked: { gap: 5 },
   sheet: { gap: 14, padding: tokens.spaceXxl },
   shrinks: { flexShrink: 1, minHeight: 0 },
-  grows: { flexGrow: 1 },
   tellHead: { paddingTop: 18, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   tellHeadUnderHandle: { paddingTop: 21 },
-  tellBody: { gap: 18, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
+  tellBody: { gap: 18, paddingHorizontal: tokens.spaceXxl },
   tellFoot: {
     gap: 10,
     paddingTop: 9,
@@ -364,6 +362,7 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorCard,
   },
   flush: { paddingHorizontal: 0, paddingBottom: 0 },
+  tellFootInCard: { paddingBottom: 20 },
   tellFootRuled: { borderTopColor: tokens.colorBorder },
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -381,5 +380,5 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   message: { padding: 14, borderRadius: 14, backgroundColor: tokens.colorInset },
-  note: { minHeight: 52, maxHeight: 120 },
+  note: { minHeight: 62, maxHeight: 120, marginTop: 5 },
 });

@@ -84,6 +84,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
 }));
 vi.mock('../../components/Sheet.tsx', () => ({ useFocusBack: () => undefined }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../guestList/GuestListParts.tsx', () => ({ ReplyMark: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('./GuestPageLayer.tsx', () => ({
   FORM_SIDE: 20,

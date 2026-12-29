@@ -36,9 +36,8 @@ vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => keys.up }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
-vi.mock('../../components/Sheet.tsx', async () => ({
+vi.mock('../../components/Sheet.tsx', () => ({
   Sheet: ({ open, children }: { open: boolean; children: ReactNode }) => open && children,
-  SheetScrollView: (await drawn()).Drawn,
 }));
 vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
   WideButton: ({
@@ -63,6 +62,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', async () => {
 vi.mock('../layerHooks.ts', () => ({ useArrival: () => ({ current: null }) }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
+  LayerBody: ({ children }: { children: ReactNode }) => <main>{children}</main>,
   useKeysAtFoot: () => 0,
   useWholeWindow: () => ({ width: 375, height: 812 }),
 }));

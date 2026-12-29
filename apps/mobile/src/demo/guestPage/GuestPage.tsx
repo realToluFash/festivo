@@ -362,7 +362,7 @@ function Who({
         >
           <View style={styles.status}>
             <ReplyMark standing={markOf(reply)} size={18} />
-            <PillWords size={17} line={1.25} weight="semibold" style={styles.shrink}>
+            <PillWords size={16} line={1.25} weight="semibold" style={styles.shrink}>
               {word}
             </PillWords>
           </View>
@@ -370,9 +370,9 @@ function Who({
             <View style={styles.missing} testID="demo.guestPage.seat.missing">
               <Mark name="failed" size={alert} ink={tokens.colorInkOnDark} weight={2.4} />
               <PillWords
-                size={14}
+                size={13}
                 line={1.25}
-                weight="semibold"
+                weight="bold"
                 ink={tokens.colorInkOnDark}
                 style={styles.shrink}
               >
@@ -383,7 +383,7 @@ function Who({
           {place != null && seated !== 'missing' && (
             <View style={styles.status} testID="demo.guestPage.seat.said">
               <Mark name="seat" size={mark} ink={tokens.colorInk} weight={2.2} />
-              <PillWords size={17} line={1.25} weight="semibold" figures style={styles.shrink}>
+              <PillWords size={16} line={1.25} weight="semibold" style={styles.shrink}>
                 {place}
               </PillWords>
             </View>

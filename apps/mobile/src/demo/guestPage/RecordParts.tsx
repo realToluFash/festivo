@@ -6,12 +6,18 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
-import { ReplyMark } from '../../components/ReplyMark.tsx';
+import { ReplyMark as HeldMark } from '../../components/ReplyMark.tsx';
 import { Text } from '../../components/Text.tsx';
-import { markOf } from '../../kit/guestRows.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { AtFirstLine, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { ReplyMark } from '../guestList/GuestListParts.tsx';
+import {
+  AtFirstLine,
+  Mark,
+  Words,
+  useMarkSize,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { FORM_SIDE } from './GuestPageLayer.tsx';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { heldPlaceLine } from './guestPageWords.ts';
@@ -55,6 +61,7 @@ export function Wrong({ words }: { words: string }) {
 export function Comers({ summary }: { summary: Summary }) {
   const mark = useMarkSize(18);
   const capped = { maxFontSizeMultiplier: COMERS_MOST };
+  const words = 15 * Math.min(1, COMERS_MOST / useTextScale());
 
   return (
     <View
@@ -63,11 +70,15 @@ export function Comers({ summary }: { summary: Summary }) {
       accessibilityLabel={summary.said}
       testID="demo.guestPage.record.comers"
     >
-      <AtFirstLine on words={15} mark={mark}>
-        <ReplyMark kind={summary.held ? 'held' : 'coming'} side={mark} />
+      <AtFirstLine on words={words} mark={mark}>
+        {summary.held ? (
+          <HeldMark kind="held" side={mark} />
+        ) : (
+          <ReplyMark standing="coming" size={18} />
+        )}
       </AtFirstLine>
       <View style={styles.comersWords}>
-        <Words size={15} weight="bold" {...capped}>
+        <Words size={15} weight="bold" figures {...capped}>
           {summary.line}
         </Words>
         {summary.waiting != null && (
@@ -107,7 +118,7 @@ export function AnswerRow({
       accessibilityHint={wrong}
       testID={`demo.guestPage.record.${answer}`}
     >
-      <ReplyMark kind={markOf(answer)} side={24} />
+      <ReplyMark standing={answer} size={24} />
       <Text
         size={17}
         weight="semibold"
@@ -144,7 +155,6 @@ export function Place({
   testID: string;
 }) {
   const { t } = useSpeech();
-  const mark = useMarkSize(18);
 
   return (
     <View style={styles.place} testID={testID}>
@@ -181,7 +191,7 @@ export function Place({
                 word={word}
                 said={`${words.said} ${word}`}
                 hint={at === 0 && wrong ? words.needed : undefined}
-                mark={<ReplyMark kind={markOf(one)} side={mark} />}
+                mark={<ReplyMark standing={one} size={18} />}
                 onPress={() => onChoose(one)}
                 testID={`${testID}.${one}`}
               />
@@ -350,7 +360,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 10,
     paddingLeft: FORM_SIDE,
-    paddingRight: 12,
+    paddingRight: 8,
   },
   comersWords: {
     flex: 1,

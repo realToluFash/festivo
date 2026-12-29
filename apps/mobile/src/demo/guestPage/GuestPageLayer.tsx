@@ -26,6 +26,7 @@ const PANEL = 420;
 const SHEET = 520;
 /** What fades at the foot of a form is not in sight. */
 const FADE = 64;
+const HUGGED_FOOT = 36;
 const UNSEEN = 'demo.guestPage.measured';
 
 export interface Verb {
@@ -118,9 +119,9 @@ export function FormLayer({
             end={!column && <BarVerb {...verb} />}
             testID={testID}
           />
-          <View style={styles.under}>{under}</View>
+          <View style={[styles.under, Boolean(under) && styles.underSaid]}>{under}</View>
           <LayerBody
-            foot={tokens.space6xl + (layout === 'portrait' ? 0 : insets.bottom)}
+            foot={layout === 'portrait' ? HUGGED_FOOT : tokens.space6xl + insets.bottom}
             hugs={layout === 'portrait'}
             onMore={setMore}
             testID={`${testID}.body`}
@@ -168,7 +169,8 @@ const styles = StyleSheet.create({
   page: { overflow: 'hidden', backgroundColor: LOOK.page },
   panel: { alignSelf: 'flex-end', width: PANEL, boxShadow: '-16px 0 48px rgba(13,13,18,0.22)' },
   card: { width: SHEET, borderRadius: LOOK.radiusLayer, boxShadow: LOOK.layer },
-  under: { borderBottomWidth: 1, borderBottomColor: BOARD.colorHairline },
+  under: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
+  underSaid: { borderBottomColor: BOARD.colorHairline },
   body: { gap: 20, paddingTop: tokens.spaceXl, paddingHorizontal: FORM_SIDE },
   fade: {
     position: 'absolute',

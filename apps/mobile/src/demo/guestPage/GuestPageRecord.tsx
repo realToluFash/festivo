@@ -38,7 +38,7 @@ import { FormLayer } from './GuestPageLayer.tsx';
 import type { Told } from './guestPageRules.ts';
 import { ZONE } from './guestPageSample.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
-import { AnswerRow, Comers, HowChips, Legend, Place, Tick } from './RecordParts.tsx';
+import { AnswerRow, Comers, HowChips, Legend, Place, Tick, Wrong } from './RecordParts.tsx';
 import {
   type PlaceAnswer,
   type PlaceAnswers,
@@ -250,7 +250,7 @@ function RecordForm({
       )}
       <View ref={placed('reply')} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={t('guestList.theirReply')} />
-        {needs('reply') && <AlertLine text={t('guestList.chooseReply')} />}
+        {needs('reply') && <Wrong words={t('guestList.chooseReply')} />}
         <View style={styles.answers}>
           {GUEST_ANSWERS.map((one, at) => (
             <AnswerRow
@@ -267,7 +267,7 @@ function RecordForm({
       {answer === 'coming' && household && (
         <View ref={placed('household')} style={styles.tight}>
           <Legend text={t('guestList.householdWhoComing')} />
-          {needs('household') && <AlertLine text={t('guestList.householdTickWho')} />}
+          {needs('household') && <Wrong words={t('guestList.householdTickWho')} />}
           <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
             {t('guestList.householdRecordPlaces', {
               count: coming + (holder ? 1 : 0),
@@ -315,6 +315,7 @@ function RecordForm({
                 size={13}
                 line={1.4}
                 weight="semibold"
+                figures
                 accessible
                 testID="demo.guestPage.record.places"
               >

@@ -133,7 +133,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   'record-household': [
     'Record a reply: a household',
-    'Its ticks are as before, the help under them (screen 38’s order)',
+    'Its ticks are as they were, and what a reply counts as is said after them',
   ],
   'record-they-replied': [
     'Record a reply: their own reply came first',
