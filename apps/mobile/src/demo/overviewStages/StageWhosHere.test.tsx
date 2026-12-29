@@ -386,6 +386,23 @@ describe('Cover from Who’s here on an iPad (sc-190512)', () => {
     expect(scroll?.contains(find('demo.overviewStages.cover.cancel'))).toBe(false);
   });
 
+  it('takes no press on the move while the fade is over any part of it', () => {
+    const [WINDOW, TALL] = [820, 110];
+    open('dayCoverOpen');
+    const around = find('demo.overviewStages.cover.move')?.parentElement as Held;
+    const frame = find('demo.overviewStages.cover.window') as Held;
+    act(() => {
+      around.laid?.({ nativeEvent: { layout: { height: TALL } } });
+      frame.laid?.({ nativeEvent: { layout: { height: WINDOW } } });
+    });
+    const takes = (bottom: number) =>
+      around.takes?.({ nativeEvent: { locationY: 5, pageY: bottom - TALL + 5 } });
+
+    expect(takes(WINDOW - 48)).toBe(false);
+    expect(takes(WINDOW - 47)).toBe(true);
+    expect(takes(WINDOW)).toBe(true);
+  });
+
   it('keeps the person and what the move would do with no connection, and sends nothing', () => {
     at.kind = 'tabletPortrait';
     open('dayNarrowCoverOffline');

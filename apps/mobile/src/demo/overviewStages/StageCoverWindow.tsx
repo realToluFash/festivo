@@ -35,6 +35,7 @@ import { type Candidate, type Change, PANEL_WORDS, type Standing } from './overv
 import { WORDS } from './overviewStagesRules.ts';
 import { BOARD, JEWELS, jewelFill } from './overviewStagesTokens.ts';
 import { useBeside } from './useBeside.ts';
+import { UnderFade, useFadedWindow, usePressClear } from './usePressClear.ts';
 import { useWhosWindow } from './useWhosWindow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -47,6 +48,7 @@ const STANDING_INK: Record<Standing, string> = {
 const RADIO = 22;
 const RADIO_GAP = 16;
 const SETTLES_MS = 700;
+const FADE = 28;
 
 /** Cover from Who's here on an iPad at the accessibility sizes: the whole window, whichever way up, with Cancel where the page's bar stood and everything else, the move last, in one scroll. */
 export function StageCoverWindow({
@@ -65,6 +67,8 @@ export function StageCoverWindow({
   const { across, edge } = useWhosWindow();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const fade = FADE + Math.max(insets.bottom, 20);
+  const foot = useFadedWindow(fade);
   const reduced = useReducedMotion();
   const heading = useRef<TextHandle | null>(null);
   const page = useRef<ScrollViewInstance | null>(null);
@@ -111,6 +115,7 @@ export function StageCoverWindow({
       <TitleCap.Provider value={capUnderName(fontScale)}>
         <View
           ref={read}
+          onLayout={foot.onLaid}
           style={[
             styles.window,
             { paddingTop: insets.top },
@@ -179,19 +184,18 @@ export function StageCoverWindow({
                   <Warned words={W.choose(panel.station)} ink={JEWELS.ruby[0]} />
                 </View>
               )}
-              <MoveButton
-                words={move}
-                connected={connected}
-                onPress={() => {
-                  if (chosen == null) setTried(true);
-                  else onMove();
-                }}
-              />
+              <UnderFade.Provider value={foot.covered}>
+                <MoveButton
+                  words={move}
+                  connected={connected}
+                  onPress={() => {
+                    if (chosen == null) setTried(true);
+                    else onMove();
+                  }}
+                />
+              </UnderFade.Provider>
             </ScrollView>
-            <View
-              style={[styles.fade, { height: FADE + Math.max(insets.bottom, 20) }]}
-              pointerEvents="none"
-            />
+            <View style={[styles.fade, { height: fade }]} pointerEvents="none" />
           </View>
         </View>
       </TitleCap.Provider>
@@ -211,33 +215,38 @@ function MoveButton({
   onPress: () => void;
 }) {
   const mark = useBeside(16)();
+  const clear = usePressClear();
 
   return (
     <>
-      <Pressable
-        onPress={onPress}
-        disabled={!connected}
-        style={({ pressed }) => [
-          styles.button,
-          connected ? jewelFill('violet') : styles.buttonOff,
-          pressed && styles.pressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={connected ? words : `${words}. ${WORDS.needsConnection}`}
-        accessibilityState={{ disabled: !connected }}
-        testID="demo.overviewStages.cover.move"
-      >
-        {!connected && <Glyph name="wifiOff" size={mark} ink={SECONDARY} weight={2.4} />}
-        <Words
-          size={16}
-          line={1.25}
-          weight="semibold"
-          ink={connected ? tokens.colorCard : SECONDARY}
-          style={[styles.fill, styles.centred]}
+      <View collapsable={false} style={styles.move} {...clear}>
+        <Pressable
+          onPress={onPress}
+          disabled={!connected}
+          style={({ pressed }) => [
+            styles.button,
+            connected ? jewelFill('violet') : styles.buttonOff,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={connected ? words : `${words}. ${WORDS.needsConnection}`}
+          accessibilityState={{ disabled: !connected }}
+          testID="demo.overviewStages.cover.move"
         >
-          {words}
-        </Words>
-      </Pressable>
+          <View style={styles.moveWords} pointerEvents="none">
+            {!connected && <Glyph name="wifiOff" size={mark} ink={SECONDARY} weight={2.4} />}
+            <Words
+              size={16}
+              line={1.25}
+              weight="semibold"
+              ink={connected ? tokens.colorCard : SECONDARY}
+              style={[styles.fill, styles.centred]}
+            >
+              {words}
+            </Words>
+          </View>
+        </Pressable>
+      </View>
       {!connected && (
         <Words
           size={15}
@@ -365,8 +374,6 @@ function ChangeRow({ change }: { change: Change }) {
   );
 }
 
-const FADE = 28;
-
 const styles = StyleSheet.create({
   window: { flex: 1, backgroundColor: BOARD.colorPage },
   narrowed: { alignSelf: 'center' },
@@ -405,12 +412,11 @@ const styles = StyleSheet.create({
   change: { paddingVertical: 11, gap: 2 },
   becomes: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   after: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  move: { marginTop: 16 },
+  moveWords: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   button: {
     minHeight: 48,
-    marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 20,
     borderRadius: 28,
