@@ -30,6 +30,8 @@ use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -37,6 +39,7 @@ use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 
 /** Its own versioned bucket: a prune deletes whatever no row in its database names, which in the shared one is every other test's files. */
@@ -285,6 +288,50 @@ final class PreparedExportPruneTest extends ApiTestCase
     }
 
     #[Test]
+    public function anArchiveStillPreparingInTheBackupAndUsedSinceStaysUsedThroughEachRestoreAndAnotherFinishes(): void
+    {
+        $other = self::service(OrganisationFounder::class)->found($this->owner, 'Zuri Weddings', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $used = $this->readyArchive();
+        $this->downloadArchive($used);
+        self::assertResponseStatusCodeSame(200);
+        $unrelated = new OrganisationExport($other, $this->owner, new DateTimeImmutable(self::AT));
+        self::em()->persist($unrelated);
+        self::em()->flush();
+        $usedId = $used->getId()->toRfc4122();
+        $unrelatedId = $unrelated->getId()->toRfc4122();
+
+        foreach (['2026-10-17T14:20:00+00:00', '2026-10-17T15:20:00+00:00'] as $restoredAt) {
+            self::mockTime(new DateTimeImmutable($restoredAt));
+            self::em()->getConnection()->executeStatement(
+                "UPDATE organisation_exports SET status = 'preparing', attempts = 1, attempted_at = :at, archive_key = NULL, ready_at = NULL, downloaded_at = NULL",
+                ['at' => '2026-10-17 13:20:00'],
+            );
+            self::em()->clear();
+
+            self::service(DeletionReplay::class)->run();
+
+            $this->download('/export/' . $usedId);
+            $this->assertRefused(ErrorCode::ExportUsed);
+            self::assertSame('used', $this->shownState());
+            $emailed = $this->exportMails();
+
+            self::assertSame(1, self::service(OrganisationExports::class)->prepareDue());
+
+            self::assertSame(['Your export of Zuri Weddings is ready'], Vec\values(Dict\drop($this->exportMails(), Iter\count($emailed))));
+            self::assertSame([], $this->store->keptUnder(OrganisationExports::PREFIX . $this->organisation->getId()->toRfc4122() . '/'));
+            $this->download('/export/' . $usedId);
+            $this->assertRefused(ErrorCode::ExportUsed);
+        }
+
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->organisationExports());
+        $this->download('/export/' . $unrelatedId, $other);
+        self::assertResponseStatusCodeSame(200);
+        $this->download('/export/' . $unrelatedId, $other);
+        $this->assertRefused(ErrorCode::ExportUsed);
+    }
+
+    #[Test]
     public function aLiveLinkWhoseFileIsGoneIsRefusedAsExpiredThoughAnOldVersionIsStillStored(): void
     {
         $archive = $this->readyArchive();
@@ -374,10 +421,32 @@ final class PreparedExportPruneTest extends ApiTestCase
         $this->download('/audit-log/exports/' . $export->getId()->toRfc4122());
     }
 
-    private function download(string $path): void
+    private function shownState(): mixed
+    {
+        $this->request('GET', $this->organisation, '/export');
+        self::assertResponseStatusCodeSame(200);
+        $page = Type\shape(['export' => Type\shape(['state' => Type\string()], true)], true);
+
+        return $page->coerce(Json\decode((string) $this->client->getResponse()->getContent()))['export']['state'];
+    }
+
+    /** @return list<string> */
+    private function exportMails(): array
+    {
+        $subjects = Vec\map(self::getMailerMessages(), static fn (object $message): string => $message instanceof Email ? (string) $message->getSubject() : '');
+
+        return Vec\filter($subjects, static fn (string $subject): bool => Str\starts_with($subject, 'Your export of'));
+    }
+
+    private function download(string $path, ?Organisation $organisation = null): void
+    {
+        $this->request('POST', $organisation ?? $this->organisation, $path . '/download');
+    }
+
+    private function request(string $method, Organisation $organisation, string $path): void
     {
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
-        $this->client->request('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . $path . '/download', server: [
+        $this->client->request($method, '/api/orgs/' . $organisation->getId()->toRfc4122() . $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($owner),
         ]);

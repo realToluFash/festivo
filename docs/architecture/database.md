@@ -152,7 +152,7 @@ Art. 5(1)(e)). `app:prune-prepared-exports` lists `audit-exports/` and
 `organisation-exports/` every minute and deletes each file that is not a live download or the
 latest try of an export still preparing, so what a refused deletion, a stopped try or a restore
 left behind goes too. A used archive is in the record of deletions, so a restored database has
-it used. A download under way when its file is deleted finishes because
+it used, even one the backup holds still preparing (sc-218237). A download under way when its file is deleted finishes because
 the private bucket is versioned; the old version is served by no route and expires in a day,
 as a **Their data** export's does under `guest-data-exports/`.
 
