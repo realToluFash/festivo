@@ -15,8 +15,7 @@ export interface EventRoom {
   raised: { planAllowed: number; endsAt: string } | null;
   /** The most any event can have, whatever its plan. */
   ceiling: number;
-  /** Whether the reader is one who can change the plan. */
-  billing: boolean;
+  mayChangePlan: boolean;
 }
 
 interface After extends NonNullable<ReturnType<typeof planRoom>> {
@@ -50,7 +49,7 @@ type PlanWay = 'ask' | 'inApp' | null;
 
 function limitOf(
   t: Say,
-  { plan, raised, billing }: EventRoom,
+  { plan, raised, mayChangePlan }: EventRoom,
   { by, after, allowed }: After,
 ): { title: string; raised: string | null; figure: string; way: PlanWay } {
   const until = raised && { ...raised, until: story(t, 'raisedUntil') };
@@ -58,7 +57,7 @@ function limitOf(
     by === 'ceiling'
       ? peopleCeilingWords(allowed, after, t)
       : peopleLimitWords({ plan, allowed, count: after, raised: until }, t);
-  const planWay = billing ? 'inApp' : 'ask';
+  const planWay = mayChangePlan ? 'inApp' : 'ask';
 
   return {
     ...words,

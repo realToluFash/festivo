@@ -9,8 +9,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { GuestNotFound } from '../../components/GuestNotFound.tsx';
 import { LinkReplacedRow } from '../../components/LinkReplacedRow.tsx';
-import { Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/Summary.tsx';
 import { recordOffered } from '../../kit/replyBy.ts';
 import {
@@ -169,7 +169,15 @@ export function GuestPage({
   conversation?: ConversationRow;
 }) {
   const shows = guestPageShows(phase, g != null);
-  if (shows === 'notFound') return <NotFound onBack={actions.onBack} word={actions.backWord} />;
+  if (shows === 'notFound')
+    return (
+      <GuestNotFound
+        title={W.notFound}
+        line={W.notFoundLine}
+        back={actions.backWord ?? W.backToGuests}
+        onBack={actions.onBack}
+      />
+    );
   if (shows === 'loading' || g == null) return <GuestLoading />;
 
   const owner = role === 'owner';
@@ -751,37 +759,6 @@ function GuestLoading() {
   );
 }
 
-function NotFound({
-  onBack,
-  word = W.backToGuests,
-}: {
-  onBack: () => void;
-  word?: string | undefined;
-}) {
-  useReadOut(`${W.notFound}. ${W.notFoundLine}`);
-
-  return (
-    <View style={styles.notFound} testID="guest.notFound">
-      <Text size={20} weight="bold" accessibilityRole="header" style={styles.notFoundTitle}>
-        {W.notFound}
-      </Text>
-      <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-        {W.notFoundLine}
-      </Text>
-      <View style={styles.backTo}>
-        <Pill
-          label={word}
-          kind="secondary"
-          height={tokens.sizeHit}
-          full={false}
-          onPress={onBack}
-          testID="guest.notFound.back"
-        />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   blocks: { gap: 18 },
   chose: { paddingLeft: 40, paddingBottom: 12 },
@@ -825,7 +802,4 @@ const styles = StyleSheet.create({
   bars: { flex: 1, gap: tokens.spaceSm },
   barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
   barThin: { height: 12, borderRadius: 6, backgroundColor: tokens.colorNeutralFill },
-  notFound: { paddingTop: 120, gap: 10 },
-  notFoundTitle: { lineHeight: 20 * 1.3 },
-  backTo: { alignItems: 'flex-start', paddingTop: tokens.spaceXs },
 });

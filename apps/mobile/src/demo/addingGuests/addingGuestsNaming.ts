@@ -90,7 +90,13 @@ function galaGuests(): readonly Guest[] {
 
 type Limits = Omit<EventRoom, 'event' | 'listed'>;
 
-const FREE: Limits = { plan: 'free', allowed: 100, raised: null, ceiling: 10_000, billing: false };
+const FREE: Limits = {
+  plan: 'free',
+  allowed: 100,
+  raised: null,
+  ceiling: 10_000,
+  mayChangePlan: false,
+};
 
 interface Full {
   event: { id: string } & Partial<Seen['told']['event']>;
@@ -106,7 +112,7 @@ const FULL: Readonly<Record<FullEvent, Full>> = {
   billing: {
     event: { ...NAMING, id: 'naming-ceremony-billing' },
     guests: () => namingGuests(5),
-    limits: { ...FREE, billing: true },
+    limits: { ...FREE, mayChangePlan: true },
   },
   raised: {
     event: { ...NAMING, id: 'naming-ceremony-raised' },
