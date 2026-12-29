@@ -63,6 +63,7 @@ import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { putKeysAway, useKeyboardTop, useKeysCover } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
+import { useScreenReaderOn } from '../screenReaderFocus.ts';
 import { useWindowOrigin } from '../Screen.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
@@ -961,6 +962,7 @@ function StripCaption({ plan, system }: { plan: SeatingPlan; system: Measurement
     <Text
       size={12.5}
       weight="semibold"
+      accessible
       accessibilityRole="header"
       accessibilityLabel={said}
       style={[styles.secondary, styles.stripLine]}
@@ -1012,6 +1014,7 @@ function RoomPlan({
   onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const stopsTouch = useScreenReaderOn() && Platform.OS === 'android';
   const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
   const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
   const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
@@ -1106,7 +1109,13 @@ function RoomPlan({
     />
   );
   const zoom = box != null && view != null && pct != null && (
-    <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
+    <View
+      style={styles.pill}
+      onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}
+      focusable={stopsTouch}
+      importantForAccessibility="no"
+      testID="seating.zoom"
+    >
       <RoundTool
         label={t('seating.zoomOut')}
         name="minus"
@@ -1116,8 +1125,11 @@ function RoomPlan({
       <Text
         size={14}
         weight="semibold"
+        // TalkBack stops on the whole room when it holds words that are no stop of their own.
+        accessible
         accessibilityLabel={t('seating.zoomIs', { share: pct / 100 })}
         style={[styles.pct, styles.figures]}
+        testID="seating.zoomShare"
       >
         {t('seating.zoomShown', { share: pct / 100 })}
       </Text>
@@ -1241,7 +1253,12 @@ function ChoiceCard({ choice, at }: { choice: RoomChoice; at: object }) {
 
   return (
     <View style={[styles.choice, at]} testID="seating.choice">
-      <ReadOut words={choice.words}>
+      <ReadOut
+        words={choice.words}
+        accessible
+        accessibilityLabel={choice.words}
+        testID="seating.choice.words"
+      >
         <Text size={15} weight="semibold" style={styles.choiceText}>
           {choice.words}
         </Text>

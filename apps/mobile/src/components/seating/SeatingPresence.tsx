@@ -110,17 +110,17 @@ export function SeatingPeopleList({
 
   return (
     <View style={styles.list} testID="seating.peopleList">
-      <Text size={16} weight="bold" accessibilityRole="header">
+      <Text size={16} weight="bold" accessible accessibilityRole="header">
         {t('seating.onThisPlan')}
       </Text>
       {people.map((person) => (
         <View key={person.userId} style={styles.personRow}>
           <Face person={person} side={28} />
-          <Text size={15} weight="semibold" style={styles.grow}>
+          <Text size={15} weight="semibold" accessible style={styles.grow}>
             {person.name}
           </Text>
           {!person.editor && (
-            <Text size={13} weight="medium" style={styles.secondary}>
+            <Text size={13} weight="medium" accessible style={styles.secondary}>
               {t('seating.canView')}
             </Text>
           )}
