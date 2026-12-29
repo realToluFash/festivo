@@ -830,6 +830,7 @@ export function AppFrame({
                 />
               )}
               <View
+                collapsable={false}
                 style={[
                   styles.column,
                   styles.besideRow,
