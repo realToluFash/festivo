@@ -18,6 +18,11 @@ import type { Read, Said } from './guestPageStates.ts';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { TitleCap: createContext(null) };
+});
 vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));

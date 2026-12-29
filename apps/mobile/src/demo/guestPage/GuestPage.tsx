@@ -14,7 +14,7 @@ import {
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import type { TextHandle } from '../../components/Text.tsx';
+import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -23,7 +23,14 @@ import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
-import { Mark, PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Mark,
+  PillWords,
+  Words,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
@@ -293,6 +300,9 @@ export function GuestPage({
   );
 }
 
+/** As tall as the kept words are drawn, so the page under them has the screen at the largest text. */
+const KEPT_MOST = 26;
+
 /** Whose page it is and which event's, still in sight once both have scrolled away. The page has already said them. */
 function WhoKept({ name, event, side }: { name: string; event: SampleEvent; side: number }) {
   const { language } = useSpeech();
@@ -304,10 +314,12 @@ function WhoKept({ name, event, side }: { name: string; event: SampleEvent; side
       {...hiddenBehind(true)}
       testID="demo.guestPage.kept"
     >
-      <Words size={15} weight="bold">
-        {name}
-      </Words>
-      <EventNamed event={event} language={language} testID="demo.guestPage.kept.event" />
+      <TitleCap.Provider value={KEPT_MOST}>
+        <Words size={15} weight="bold">
+          {name}
+        </Words>
+        <EventNamed event={event} language={language} testID="demo.guestPage.kept.event" />
+      </TitleCap.Provider>
     </View>
   );
 }
@@ -332,6 +344,7 @@ function Who({
   const avatar = room(upright ? 64 : 56);
   const mark = useMarkSize(18);
   const alert = useMarkSize(14);
+  const stacked = useStacked();
   const seated = seatSaidOf(guest, stands, seat);
   const place = seated == null ? null : seatWords(t, guest, seat).value;
 
@@ -367,8 +380,13 @@ function Who({
             </PillWords>
           </View>
           {place != null && seated === 'missing' && (
-            <View style={styles.missing} testID="demo.guestPage.seat.missing">
-              <Mark name="failed" size={alert} ink={tokens.colorInkOnDark} weight={2.4} />
+            <View
+              style={[styles.missing, stacked && styles.fromTop]}
+              testID="demo.guestPage.seat.missing"
+            >
+              <AtFirstLine on={stacked} words={13} line={1.25} mark={alert}>
+                <Mark name="failed" size={alert} ink={tokens.colorInkOnDark} weight={2.4} />
+              </AtFirstLine>
               <PillWords
                 size={13}
                 line={1.25}
@@ -381,8 +399,13 @@ function Who({
             </View>
           )}
           {place != null && seated !== 'missing' && (
-            <View style={styles.status} testID="demo.guestPage.seat.said">
-              <Mark name="seat" size={mark} ink={tokens.colorInk} weight={2.2} />
+            <View
+              style={[styles.status, stacked && styles.fromTop]}
+              testID="demo.guestPage.seat.said"
+            >
+              <AtFirstLine on={stacked} words={16} line={1.25} mark={mark}>
+                <Mark name="seat" size={mark} ink={tokens.colorInk} weight={2.2} />
+              </AtFirstLine>
               <PillWords size={16} line={1.25} weight="semibold" style={styles.shrink}>
                 {place}
               </PillWords>
@@ -552,6 +575,7 @@ const styles = StyleSheet.create({
   whoWords: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
   standing: { alignItems: 'flex-start', gap: 5 },
   status: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 7 },
+  fromTop: { alignItems: 'flex-start' },
   missing: {
     minHeight: 28,
     maxWidth: '100%',
