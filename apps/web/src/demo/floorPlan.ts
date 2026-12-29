@@ -470,7 +470,6 @@ export function undoneThings(ui: Ui): Ui {
   };
 }
 
-/** Start again: with an item undecided it asks first, and it is not offered while Undo is. */
 export function startedAgain(ui: Ui): Ui {
   if (undoOffered(ui)) return ui;
   return (ui.floor?.proposal?.rows ?? []).some(isOpen)
