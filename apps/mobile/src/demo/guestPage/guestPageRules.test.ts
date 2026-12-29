@@ -316,6 +316,7 @@ describe('on the day (sc-190519)', () => {
     );
 
     expect(seatSaidOf(away, STARTED, null)).toBeNull();
+    expect(sectionsOf(away, STARTED, { conversation: false })).not.toContain('seat');
   });
 });
 

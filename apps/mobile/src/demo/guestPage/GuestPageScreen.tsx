@@ -428,6 +428,7 @@ export function Guests({
               open={showing('record')}
               guest={guest}
               event={told.event}
+              started={stands.startedOn != null}
               sending={sending}
               refused={refused}
               theirs={theirs}

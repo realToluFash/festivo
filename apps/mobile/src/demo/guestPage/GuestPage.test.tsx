@@ -201,22 +201,49 @@ describe('whose page it is, further down (sc-190519)', () => {
     });
   };
 
-  beforeEach(() => Object.assign(shell.body, { room: 600, content: 2000 }));
-  afterEach(() => Object.assign(shell.body, { room: 0, content: 0 }));
+  const KEPT = 'demo.guestPage.kept';
+  const seen = () => at(KEPT)?.dataset.unseen === 'false';
+  const sized = (page: number, kept: number) => {
+    Object.assign(shell.body, { room: page, content: 2000 });
+    shell.tall = { [KEPT]: kept };
+  };
+
+  beforeEach(() => sized(600, 48));
+  afterEach(() => {
+    Object.assign(shell.body, { room: 0, content: 0 });
+    shell.tall = {};
+  });
 
   it.each([false, true])(
     'stays under the bar with the event, upright iPad or not: %s',
     (upright) => {
       draw({ name: INES, upright });
-      expect(at('demo.guestPage.kept')).toBeNull();
+      expect(seen()).toBe(false);
       scrolled(400);
 
-      expect(at('demo.guestPage.kept')?.textContent).toBe(`${INES}${eventNamed(WEDDING, 'en')}`);
+      expect(seen()).toBe(true);
+      expect(at(KEPT)?.textContent).toBe(`${INES}${eventNamed(WEDDING, 'en')}`);
       expect(at('demo.guestPage.kept')?.dataset.unheard).toBe('true');
       scrolled(0);
-      expect(at('demo.guestPage.kept')).toBeNull();
+      expect(seen()).toBe(false);
     },
   );
+
+  it.each([
+    ['a phone, over its fade', false, 112],
+    ['an upright iPad, which has none', true, 0],
+  ])('stays only while 240 points of the page are left to read on %s', (_, upright, fade) => {
+    sized(240 + fade + 90, 90);
+    draw({ name: INES, upright });
+    scrolled(400);
+    expect(seen()).toBe(true);
+
+    act(() => root.render(null));
+    sized(240 + fade + 90, 91);
+    draw({ name: INES, upright });
+    scrolled(400);
+    expect(seen()).toBe(false);
+  });
 
   it('is left to the pane’s own bar on an iPad on its side', () => {
     draw({ name: INES, pane: true });

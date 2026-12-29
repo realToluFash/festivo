@@ -191,7 +191,7 @@ export function sectionsOf(
   const present: Record<Section, boolean> = {
     needs: manages,
     companions: guest.companions.length > 0,
-    seat: stands.phase !== 'draft' && stands.unplanned !== true && guest.reply !== 'notComing',
+    seat: stands.phase !== 'draft' && stands.unplanned !== true && ownState(guest) !== 'notComing',
     conversation: manages && conversation,
     contact: manages,
     who: true,
@@ -212,7 +212,7 @@ export function seatSaidOf(
 ): SeatSaid | null {
   const state = ownState(guest);
   const row = sectionsOf(guest, stands, { conversation: false }).includes('seat');
-  if (stands.onDay !== true || !row || state === 'notComing') return null;
+  if (stands.onDay !== true || !row) return null;
   if (seat != null) return 'seated';
 
   return state === 'coming' ? 'missing' : 'waiting';

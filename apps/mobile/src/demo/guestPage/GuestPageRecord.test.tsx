@@ -10,6 +10,7 @@ import {
   ABIMBOLA,
   EMEKA,
   FEMI,
+  FOLASADE,
   INES,
   LISTED,
   SOPHIE,
@@ -176,6 +177,7 @@ const record = (part: Partial<ComponentProps<typeof RecordSheet>> = {}) =>
     <RecordSheet
       {...sheet}
       event={TOLD.planning.event}
+      started={false}
       onClose={closed}
       onSave={saved}
       {...part}
@@ -392,6 +394,37 @@ describe('Record a reply, saved with a question unanswered', () => {
   });
 });
 
+describe('Record a reply, refused offline (sc-190519)', () => {
+  it('is brought into sight, and gives way to a place left unanswered after it', () => {
+    record();
+    press('demo.guestPage.record.maybe');
+    press(PHONE);
+    press('save');
+    record({ sending: true });
+    record({ refused: true });
+    expect(seen.brought).toEqual(['You are offline. Nothing was saved.']);
+
+    press(COMING);
+    expect(seen.brought.at(-1)).toBe('Is Adanna Nwosu coming?');
+    expect(seen.focused).toEqual([]);
+    press('save');
+    expect(seen.brought).toHaveLength(3);
+    expect(seen.focused).toEqual([placeAt(0, 'coming')]);
+  });
+
+  it('is brought into sight again each time it is refused', () => {
+    record();
+    press('demo.guestPage.record.maybe');
+    press(PHONE);
+    for (const times of [1, 2]) {
+      press('save');
+      record({ sending: true });
+      record({ refused: true });
+      expect(seen.brought).toHaveLength(times);
+    }
+  });
+});
+
 describe('Record a reply, saved as Coming with nobody in the household ticked', () => {
   const HOLDER = 'demo.guestPage.record.holder';
 
@@ -466,12 +499,87 @@ describe('a reply of their own in Record a reply (sc-190519)', () => {
     );
   });
 
+  it('is not replaced while a place has no answer, though the reply changed under the question', () => {
+    record({ guest: named(FOLASADE) });
+    press('demo.guestPage.record.maybe');
+    press(PHONE);
+    press('save');
+    press(COMING);
+    press(REPLACE);
+
+    expect(saved).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
+    expect(seen.focused.at(-1)).toBe(placeAt(0, 'coming'));
+    press(placeAt(0, 'notComing'));
+    press(REPLACE);
+    expect(saved).toHaveBeenCalledExactlyOnceWith(
+      { answer: 'coming', how: 'phone', companions: new Set(), holder: true },
+      true,
+    );
+  });
+
+  it('is not replaced by a household with nobody ticked', () => {
+    record({ guest: household, theirs: true });
+    press(COMING);
+    press(PHONE);
+    for (const tick of host.querySelectorAll<HTMLElement>('[data-checked="true"]'))
+      if (/record\.(holder|companion)/u.test(tick.dataset.testid ?? '')) act(() => tick.click());
+    press(REPLACE);
+
+    expect(saved).not.toHaveBeenCalled();
+    expect(errors()).toHaveLength(1);
+    expect(seen.focused.at(-1)).toBe('demo.guestPage.record.holder');
+  });
+
+  it('brings nothing back as the replacement is sent, though an error was shown before', () => {
+    record({ guest: named(INES) });
+    press('demo.guestPage.record.notComing');
+    press('save');
+    expect(seen.focused).toEqual([PHONE]);
+    press(PHONE);
+    press('save');
+    Object.assign(seen, { brought: [], focused: [] });
+    press(REPLACE);
+    record({ guest: named(INES), sending: true });
+
+    expect(saved).toHaveBeenCalledOnce();
+    expect(seen.brought).toEqual([]);
+    expect(seen.focused).toEqual([]);
+  });
+
   it('is left as it is by Keep their reply', () => {
     record({ guest: repliesNotComing(guest), theirs: true });
     press(KEEP);
 
     expect(closed).toHaveBeenCalledOnce();
     expect(saved).not.toHaveBeenCalled();
+  });
+});
+
+describe('what Record a reply says of their link (sc-190519)', () => {
+  const CHANGE = 'can still change it from their link';
+  const FOOT = 'It counts in the numbers straight away and goes in the activity log.';
+  const REPLACES = 'Your answer takes the place of theirs, marked as recorded by you.';
+  const ask = () => {
+    press('demo.guestPage.record.notComing');
+    press(PHONE);
+    press('save');
+  };
+
+  it('is that they can still change it, until the event starts', () => {
+    record({ guest: named(INES) });
+    expect(page()).toContain(`${FOOT} Inês Duarte ${CHANGE}.`);
+    ask();
+    expect(page()).toContain(`${REPLACES} They ${CHANGE}.`);
+  });
+
+  it('is nothing once the event has started', () => {
+    record({ guest: named(INES), started: true });
+    expect(page()).toContain(FOOT);
+    expect(page()).not.toContain('their link');
+    ask();
+    expect(page()).toContain(REPLACES);
+    expect(page()).not.toContain('their link');
   });
 });
 

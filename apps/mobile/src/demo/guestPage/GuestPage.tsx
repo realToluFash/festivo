@@ -2,6 +2,7 @@ import type { GuestDetails } from '@soirely/api-client';
 import { REPLY_KEY, shownReply } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
@@ -19,6 +20,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
@@ -31,6 +33,7 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
+import { lineIsHeld } from '../overviewStages/overviewStagesFit.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
@@ -142,6 +145,8 @@ export function GuestPage({
   const sections = sectionsOf(guest, stands, { conversation: conversation != null });
   const menu = menuOf(guest, stands);
   const [passed, setPassed] = useState(false);
+  const [tall, setTall] = useState({ kept: 0, page: 0 });
+  const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE));
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
   const { said } = visit;
@@ -194,6 +199,11 @@ export function GuestPage({
         showsVerticalScrollIndicator={false}
         testID="demo.guestPage"
         {...scrolling}
+        onLayout={(event: LayoutChangeEvent) => {
+          scrolling.onLayout(event);
+          const { height } = event.nativeEvent.layout;
+          setTall((was) => ({ ...was, page: height }));
+        }}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           scrolling.onScroll(event);
           setPassed(event.nativeEvent.contentOffset.y > header.current);
@@ -293,8 +303,14 @@ export function GuestPage({
           </>
         )}
       </ScrollView>
-      {!open.pane && read && passed && (
-        <WhoKept name={guest.fullName} event={event} side={open.side} />
+      {!open.pane && read && (
+        <WhoKept
+          name={guest.fullName}
+          event={event}
+          side={open.side}
+          seen={passed && held}
+          onTall={(kept) => setTall((was) => ({ ...was, kept }))}
+        />
       )}
     </View>
   );
@@ -303,14 +319,27 @@ export function GuestPage({
 /** As tall as the kept words are drawn, so the page under them has the screen at the largest text. */
 const KEPT_MOST = 26;
 
-/** Whose page it is and which event's, still in sight once both have scrolled away. The page has already said them. */
-function WhoKept({ name, event, side }: { name: string; event: SampleEvent; side: number }) {
+/** Whose page it is and which event's, still in sight once both have scrolled away. The page has already said them. It is laid out before it is seen, so the page knows whether it leaves enough to read. */
+function WhoKept({
+  name,
+  event,
+  side,
+  seen,
+  onTall,
+}: {
+  name: string;
+  event: SampleEvent;
+  side: number;
+  seen: boolean;
+  onTall: (tall: number) => void;
+}) {
   const { language } = useSpeech();
 
   return (
     <View
-      style={[styles.kept, { paddingHorizontal: side }]}
+      style={[styles.kept, { paddingHorizontal: side }, !seen && styles.unseen]}
       pointerEvents="none"
+      onLayout={({ nativeEvent }) => onTall(nativeEvent.layout.height)}
       {...hiddenBehind(true)}
       testID="demo.guestPage.kept"
     >
@@ -599,6 +628,7 @@ const styles = StyleSheet.create({
     borderBottomColor: BOARD.colorHairline,
     backgroundColor: LOOK.page,
   },
+  unseen: { opacity: 0 },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

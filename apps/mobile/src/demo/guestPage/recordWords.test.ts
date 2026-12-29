@@ -12,6 +12,7 @@ import {
   comersWords,
   placeWords,
   placesHelp,
+  savedWords,
   sectionWords,
   summaryWords,
 } from './recordWords.ts';
@@ -107,6 +108,21 @@ describe('the words of Record a reply’s places (sc-202234)', () => {
       pt: 'Os lugares alteram-se em Editar.',
     });
   });
+});
+
+describe('what a Save does, before and after the start (sc-190519)', () => {
+  it.each(LANGUAGES)(
+    'drops only the last sentence of each line after the start in %s',
+    (language) => {
+      const before = savedWords(t(language), 'Inês Duarte', false);
+      const after = savedWords(t(language), 'Inês Duarte', true);
+
+      for (const line of ['foot', 'replaces'] as const) {
+        expect(before[line].startsWith(`${after[line]} `)).toBe(true);
+        expect(before[line].slice(after[line].length + 1)).toMatch(/^[^.]+\.$/u);
+      }
+    },
+  );
 });
 
 describe('the count over the places (sc-202234)', () => {

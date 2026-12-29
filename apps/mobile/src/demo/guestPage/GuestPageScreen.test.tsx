@@ -267,6 +267,20 @@ describe('the page behind Record a reply (sc-190519)', () => {
   });
 });
 
+describe('Record a reply on either side of the start (sc-190519)', () => {
+  it.each([
+    ['day-not-seated', true],
+    ['day-no-reply', true],
+    ['record-reply', false],
+    ['record-they-replied', false],
+  ] as const)('is told in %s whether the event has started', (state, started) => {
+    draw(state);
+    act(() => open('page').onAction('record', null));
+
+    expect(open('record')).toMatchObject({ open: true, started });
+  });
+});
+
 describe('a decline recorded for a guest who has a seat (sc-190519)', () => {
   it('gives the seat back, and it is not theirs again if they come after all', () => {
     draw('day-seated');

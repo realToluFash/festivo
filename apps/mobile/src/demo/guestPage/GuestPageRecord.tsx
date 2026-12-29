@@ -16,7 +16,7 @@ import {
   isHousehold,
   replyDate,
 } from '@soirely/domain';
-import { type ComponentProps, type RefObject, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type RefObject, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { AlertLine } from '../../components/AlertLine.tsx';
@@ -51,7 +51,7 @@ import {
   placeIn,
   startAnswers,
 } from './recordRules.ts';
-import { placeWords, placesHelp, sectionWords, summaryWords } from './recordWords.ts';
+import { placeWords, placesHelp, savedWords, sectionWords, summaryWords } from './recordWords.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -101,6 +101,7 @@ export function RecordSheet({
 function RecordForm({
   guest,
   event,
+  started,
   sending,
   refused,
   theirs = false,
@@ -110,6 +111,8 @@ function RecordForm({
 }: {
   guest: GuestDetails;
   event: SampleEvent;
+  /** The event has started, which closes the guest's link to replies. */
+  started: boolean;
   sending: boolean;
   /** Sent while offline. */
   refused: boolean;
@@ -137,6 +140,7 @@ function RecordForm({
   const replace = useRef<TextHandle>(null);
   const failure = useRef<ViewInstance>(null);
   const household = isHousehold(guest);
+  const words = savedWords(t, guest.fullName, started);
   const needed = neededOf(guest, { answer, how, answers, holder });
   const needs = (question: Question) =>
     tried && needed.some((one) => keyOf(one) === keyOf(question));
@@ -151,31 +155,30 @@ function RecordForm({
     tried && needed[0] != null ? refusalAt(needed[0]) : null,
   );
   const asking = (asked || theirs) && !sending;
-  const answered = useMemo<Refusal | null>(
-    () =>
-      asking
-        ? {
-            shown: ask,
-            keep: NOTHING,
-            settled: () => moveScreenReaderFocus(replace.current),
-          }
-        : refused
-          ? { shown: failure, keep: NOTHING, settled: NOWHERE }
-          : null,
-    [asking, refused],
-  );
+  const [stood, setStood] = useState({ asking: false, refused: false });
+  if (stood.asking !== asking || stood.refused !== refused) {
+    setStood({ asking, refused });
+    if (asking && !stood.asking)
+      setWanted({
+        shown: ask,
+        keep: NOTHING,
+        settled: () => moveScreenReaderFocus(replace.current),
+      });
+    else if (refused && !stood.refused)
+      setWanted({ shown: failure, keep: NOTHING, settled: NOWHERE });
+  }
   const { coming, pending, places } = attendanceOf(guest, answers);
 
-  const send = (replaces: boolean) => {
-    if (answer != null && how != null)
-      onSave({ answer, how, companions: comingIds(answers), holder }, replaces);
-  };
-  const save = () => {
+  const save = (replaces: boolean) => {
     setTried(true);
     const [next] = needed;
     if (next != null) setWanted(refusalAt(next));
-    else if (repliedThemselves(guest)) setAsked(true);
-    else send(false);
+    else if (!replaces && repliedThemselves(guest)) setAsked(true);
+    else if (answer != null && how != null) {
+      setAsked(false);
+      setWanted(null);
+      onSave({ answer, how, companions: comingIds(answers), holder }, replaces);
+    }
   };
   const reply = (one: GuestAnswer) => {
     setAnswer(one);
@@ -192,7 +195,7 @@ function RecordForm({
       verb={{
         label: t('guestList.save'),
         off: asking || sending,
-        onPress: save,
+        onPress: () => save(false),
         testID: 'demo.guestPage.record.save',
       }}
       waits={sending}
@@ -203,7 +206,7 @@ function RecordForm({
       }
       testID="demo.guestPage.record"
     >
-      <BringRefused refusal={answered ?? wanted} />
+      <BringRefused refusal={wanted} />
       <GuestRecordHeading
         name={guest.fullName}
         holderLabel={places > 0 ? t('guestList.invitationHolder') : undefined}
@@ -220,15 +223,12 @@ function RecordForm({
             readsTitle={false}
             testID="demo.guestPage.record.replace"
           >
-            <AmberLine text={t('guestList.replaceAskLine')} />
+            <AmberLine text={words.replaces} />
             <AmberChoices
               primary
               first={{
                 label: t('guestList.replaceTheirs'),
-                onPress: () => {
-                  setAsked(false);
-                  send(true);
-                },
+                onPress: () => save(true),
                 testID: 'demo.guestPage.record.replaceYes',
               }}
               second={{
@@ -356,7 +356,7 @@ function RecordForm({
       />
       {!asking && (
         <Text size={13} weight="medium" style={[styles.secondary, styles.small]}>
-          {t('guestList.recordFoot', { name: guest.fullName })}
+          {words.foot}
         </Text>
       )}
     </FormLayer>
