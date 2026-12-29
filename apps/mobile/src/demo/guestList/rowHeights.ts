@@ -17,6 +17,11 @@ export function guessedAt(usual: number, scale: number): number {
   return FIXED + (usual - FIXED) * scale;
 }
 
+/** A row as it is laid out closed, whether or not it is open now. */
+export function closedRow(key: string, { shape, guess }: Shape, scale: number): Shaped {
+  return { key, shape, guess: guessedAt(guess, scale) };
+}
+
 export interface RowLayout {
   index: number;
   length: number;

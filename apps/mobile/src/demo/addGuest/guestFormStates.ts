@@ -82,7 +82,7 @@ export const STARTS = {
   blank: {
     ...START,
     title: 'Blank',
-    what: 'Five cards, and Full name is the only field marked Required; From contacts and Paste a list follow Who',
+    what: 'Five cards, and Full name is the only field marked Required; From contacts and Paste a list follow Who. At the largest text only Cancel stays, and the event’s line leads the page (screen 19)',
     boards: [1, 2],
     draft: EMPTY_DRAFT,
   },

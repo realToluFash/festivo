@@ -889,7 +889,7 @@ export const STATES: Record<CoverState, StateStart> = {
   open: {
     board: '03',
     title: 'The editor, as it opens',
-    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows',
+    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23)',
     group: 'path',
     host: 'event',
     flow: inEditor(flowOf(NO_COVER), 'wide', FILLED),
@@ -964,7 +964,7 @@ export const STATES: Record<CoverState, StateStart> = {
   far: {
     board: '11',
     title: 'The editor, zoomed in too far',
-    what: 'Zoom 360% on a photo 4032 across: the line shows past 336% and clears back at it',
+    what: 'Zoom 360% on a photo 4032 across: the line shows past 336% and clears back at it, first under the photo on a phone at the accessibility sizes (screen 24)',
     group: 'more',
     host: 'event',
     flow: inEditor(flowOf(NO_COVER), 'wide', FAR),

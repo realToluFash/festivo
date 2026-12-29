@@ -27,7 +27,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
-import { useWholeWords } from '../../components/Title.tsx';
+import { useWholeWords, WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
@@ -157,6 +157,10 @@ export function PillButton({
 }) {
   const primary = kind === 'primary';
   const ink = primary ? tokens.colorInkOnDark : tokens.colorAccent;
+  const size = primary ? 16 : 15;
+  const scale = useTextScale();
+  const stacked = useStacked();
+  const placed = [styles.pillWords, glyph == null && styles.centred];
 
   return (
     <Pressable
@@ -177,15 +181,22 @@ export function PillButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={18} ink={ink} weight={primary ? 2.4 : 2.2} />}
-      <Words
-        size={primary ? 16 : 15}
-        line={1.2}
-        weight="semibold"
-        ink={ink}
-        style={[styles.pillWords, glyph == null && styles.centred]}
-      >
-        {label}
-      </Words>
+      {stacked ? (
+        <WholeWords
+          size={size}
+          start={size * scale}
+          line={1.2}
+          weight="semibold"
+          accessible={false}
+          style={[{ color: ink }, placed]}
+        >
+          {label}
+        </WholeWords>
+      ) : (
+        <Words {...{ size, ink }} line={1.2} weight="semibold" style={placed}>
+          {label}
+        </Words>
+      )}
     </Pressable>
   );
 }
@@ -580,9 +591,9 @@ export function DescribeField({
   return (
     <View style={styles.field}>
       <FieldBox>
-        <Words size={15} line={1.3} weight="semibold">
+        <Wording size={15} line={1.3} weight="semibold">
           {label}
-        </Words>
+        </Wording>
         <TextField
           ref={fieldRef}
           value={value}
@@ -598,7 +609,7 @@ export function DescribeField({
       </FieldBox>
       <View style={[styles.fieldFoot, stacked && styles.fieldFootStacked]}>
         <View style={!stacked && styles.shrink}>
-          <Helper>{help}</Helper>
+          <Helper whole>{help}</Helper>
         </View>
         <Words size={13} line={1.4} ink={tokens.colorInkSecondary} figures accessible>
           {counter}
@@ -626,10 +637,10 @@ export function SwitchRow({
   return (
     <View style={styles.switchRow}>
       <View style={styles.switchWords}>
-        <Words size={17} line={1.3}>
+        <Wording size={17} line={1.3}>
           {label}
-        </Words>
-        <Helper>{help}</Helper>
+        </Wording>
+        <Helper whole>{help}</Helper>
       </View>
       <Switch
         value={on}

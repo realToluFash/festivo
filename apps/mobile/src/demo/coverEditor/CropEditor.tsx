@@ -16,7 +16,11 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { hiddenBehind, useArrival } from '../layerHooks.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { PhotoArt } from './CoverArt.tsx';
 import { FootFade, KitMark, LOOK, type Sizes, StageLine, useBarFlash } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
@@ -100,6 +104,8 @@ const WAY_ACTION: Record<Way, PhotoAction> = {
 export interface CropEditorProps {
   device: Device;
   editor: Editor;
+  /** The event it is for: last in the column on a phone at the accessibility sizes, and heard with the title. Null while it has no name. */
+  event: SampleEvent | null;
   /** Thirds drawn before a finger is down, as a board shows them. */
   thirds: boolean;
   onFraming: (framing: Framing) => void;
@@ -141,6 +147,7 @@ export function CropEditor(props: CropEditorProps) {
 function Body({
   device,
   editor,
+  event,
   thirds,
   onFraming,
   onDone,
@@ -149,8 +156,11 @@ function Body({
   foot,
 }: CropEditorProps & { across: number; foot: number }) {
   const W = useCoverWords();
+  const language = useCoverLanguage();
   const phone = device === 'phone';
   const large = atAccessibilitySizes(useTextScale());
+  const named = phone && large ? event : null;
+  const heading = useArrival(editor.asking);
   const photo = PHOTOS[editor.photo];
   const resting = editorRests(editor);
   const sending = editor.sending != null;
@@ -223,6 +233,8 @@ function Body({
     <>
       <EditorBar
         title={W.editor}
+        titleRef={heading}
+        about={named == null ? undefined : eventNamed(named, language)}
         verb={{
           label: W.done,
           least: DONE_LEAST,
@@ -268,6 +280,11 @@ function Body({
           )}
           {large && help}
         </View>
+        {named != null && (
+          <View {...hiddenBehind(true)}>
+            <EventNamed event={named} language={language} testID="demo.coverEditor.editor.event" />
+          </View>
+        )}
       </UnderPhoto>
     </>
   );

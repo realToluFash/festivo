@@ -6,7 +6,6 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
-import { CappedWholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
@@ -69,31 +68,17 @@ export function GuestsTitle({
       <View style={end != null && styles.titleAndEnd}>
         <View style={phone ? undefined : styles.titleRow}>
           <View nativeID={TITLE_ID} style={phone ? undefined : styles.shrink}>
-            {grown ? (
-              <CappedWholeWords
-                ref={titleRef}
-                size={size}
-                line={1.2}
-                weight="bold"
-                accessible
-                accessibilityRole="header"
-                style={{ color: tokens.colorInk, letterSpacing: size * -0.02 }}
-              >
-                {WORDS.title}
-              </CappedWholeWords>
-            ) : (
-              <Words
-                ref={titleRef}
-                size={phone ? size : titleSize(size, scale) / scale}
-                line={1.2}
-                weight="bold"
-                tracking={-0.02}
-                accessible
-                accessibilityRole="header"
-              >
-                {WORDS.title}
-              </Words>
-            )}
+            <Words
+              ref={titleRef}
+              size={titleSize(size, scale) / scale}
+              line={1.2}
+              weight="bold"
+              tracking={-0.02}
+              accessible
+              accessibilityRole="header"
+            >
+              {WORDS.title}
+            </Words>
           </View>
           <View nativeID={REFRESHING_ID} style={phone && refreshing && styles.refreshingLine}>
             {refreshing && (

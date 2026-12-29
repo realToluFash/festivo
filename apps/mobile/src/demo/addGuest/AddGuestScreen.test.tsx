@@ -93,7 +93,7 @@ vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
 }));
 vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
   ...(await actual<typeof import('../addingGuests/AddingGuestsLayer.tsx')>()),
-  LayerBody: ({ handle, children, testID }: ComponentProps<typeof LayerBody>) => {
+  LayerBody: ({ handle, fades, children, testID }: ComponentProps<typeof LayerBody>) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
       land: (tops, _whole, toFoot = false) => {
@@ -103,7 +103,11 @@ vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
       toEnd: () => page.landed.push(['end']),
     }));
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div data-testid={testID} data-fades={fades === true}>
+        {children}
+      </div>
+    );
   },
 }));
 
@@ -676,6 +680,20 @@ describe('at the accessibility sizes', () => {
     press(`${SHEET}.done`);
 
     expect(find(SHEET)).toBeNull();
+  });
+
+  it('fades the form at its foot in one column, and not in a companion’s sheet', () => {
+    const fades = (testID: string) => get(`${testID}.body`).dataset.fades;
+    page.column = true;
+    draw('blank');
+    expect(fades(FORM)).toBe('true');
+
+    draw('companion');
+    expect([fades(FORM), fades(SHEET)]).toEqual(['true', 'false']);
+
+    page.column = false;
+    draw('blank');
+    expect(fades(FORM)).toBe('false');
   });
 
   it('keeps the words of a save on its way in view at the column’s end', () => {
