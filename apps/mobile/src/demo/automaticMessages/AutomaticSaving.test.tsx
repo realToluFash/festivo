@@ -15,14 +15,25 @@ vi.mock('react-native', () => ({
     children,
     testID,
     onLayout,
+    style,
   }: {
     children?: ReactNode;
     testID?: string;
     onLayout?: Laid;
+    style?: unknown;
   }) => {
     if (onLayout != null) device.laid.push(onLayout);
 
-    return <div data-testid={testID}>{children}</div>;
+    const least = [style]
+      .flat(3)
+      .map((part) => (part as { minHeight?: number } | undefined)?.minHeight)
+      .find((height) => height != null);
+
+    return (
+      <div data-testid={testID} data-least={least}>
+        {children}
+      </div>
+    );
   },
   useWindowDimensions: () => ({ fontScale: device.fontScale }),
 }));
@@ -30,6 +41,7 @@ vi.mock('../../components/Summary.tsx', () => ({ TurningMark: () => <hr /> }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Words: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   useMarkSize: (size: number) => size,
+  useTextScale: () => device.fontScale,
 }));
 vi.mock('./AutomaticParts.tsx', () => ({ INK2: 'grey' }));
 vi.mock('./AutomaticSpeech.tsx', () => ({ useWords: () => ({ t: () => 'Saving…' }) }));
@@ -37,11 +49,11 @@ vi.mock('./AutomaticSpeech.tsx', () => ({ useWords: () => ({ t: () => 'Saving…
 let host: HTMLElement;
 let root: Root;
 
-const draw = (saving: boolean) => {
+const draw = (saving: boolean, follows = false) => {
   device.laid = [];
   act(() =>
     root.render(
-      <SavingLine saving={saving} testID="saving">
+      <SavingLine saving={saving} follows={follows} testID="saving">
         About 21 credits
       </SavingLine>,
     ),
@@ -93,4 +105,15 @@ it('measures again once the text size changes', () => {
   expect(shown()).toBeNull();
   sized(250, 140, 126);
   expect(shown()).toEqual([true, '']);
+});
+
+it('keeps room for its tall word beside a switch, whether it says it or not', () => {
+  const least = () => host.querySelector('[data-least]')?.getAttribute('data-least');
+  device.fontScale = 4;
+  draw(false);
+  expect(least()).toBeUndefined();
+  draw(false, true);
+  expect(Number(least())).toBeCloseTo(70.2);
+  draw(true, true);
+  expect(Number(least())).toBeCloseTo(70.2);
 });
