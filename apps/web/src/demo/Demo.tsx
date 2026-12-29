@@ -69,6 +69,7 @@ import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
 import { OVERVIEW_PAGES } from './overviewAnswers.ts';
+import { FLOOR_PAGES } from './floorPlanSeed.ts';
 import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
@@ -1008,6 +1009,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             desktop, 1280 × 800
           </h3>
           <BoardPages pages={SEAT_PAGES} />
+          <BoardPages pages={FLOOR_PAGES} />
           <h3>
             The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
             desktop, 1280 × 800

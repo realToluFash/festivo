@@ -164,6 +164,7 @@ export function Guests({
   ways: added,
   notices = null,
   page = null,
+  covered = false,
 }: {
   seen: Seen;
   list: Start;
@@ -172,6 +173,8 @@ export function Guests({
   ways?: Within['ways'];
   notices?: Within['notices'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
+  /** A demo's own page or sheet stands over the list. */
+  covered?: boolean;
 }) {
   const { layout, tell } = useShell();
   const { t, language } = useSpeech();
@@ -392,6 +395,7 @@ export function Guests({
         <GuestListPage
           seen={seen}
           filter={filter}
+          covered={covered}
           within={{
             start: list,
             ways,

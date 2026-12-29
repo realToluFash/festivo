@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { startOf } from '../assistant/assistantModel.ts';
@@ -52,6 +53,8 @@ export interface FrameProps {
   offlineAsOf: string | null;
   /** The list behind a guest's page on a phone or an upright iPad: the bar's way back names it. */
   backToList: (() => void) | null;
+  /** Something stands over the whole list, and Android's Back is its own. */
+  covered: boolean;
   /** Add guest in the top bar of an iPad, for a member who may add. */
   onAdd: (() => void) | null;
   /** Add guest's shape in its place while the list is first read, on an iPad on its side. */
@@ -79,6 +82,7 @@ function Framed({
   now,
   offlineAsOf,
   backToList,
+  covered,
   onAdd,
   addSunk,
   onRetry,
@@ -95,6 +99,7 @@ function Framed({
   const landscape = layout === 'landscape';
   const side = sideOf(layout);
   useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
+  useSystemBack(!covered, backToList ?? toEvents);
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);

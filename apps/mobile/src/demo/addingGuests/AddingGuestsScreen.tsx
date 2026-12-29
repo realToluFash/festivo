@@ -482,6 +482,7 @@ function AddingPage({
   };
   const numbers = all.find((one) => one.row.key === review?.numbersOf)?.row ?? null;
   const noRoom = saving.at === 'review' && saving.trouble === 'noRoom';
+  const listCovered = at !== 'list' || picking || replacing != null;
   const covered = picking || asking || replacing != null || numbers != null;
   const back = () => {
     if (picking) setPicking(false);
@@ -522,13 +523,14 @@ function AddingPage({
 
   return (
     <View style={styles.fill}>
-      <Behind covered={at !== 'list' || picking || replacing != null} style={styles.fill}>
+      <Behind covered={listCovered} style={styles.fill}>
         <GuestSpeech language={language}>
           <Guests
             key={list.id}
             seen={first.seen}
             list={list.start}
             filter={list.filter}
+            covered={listCovered}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
