@@ -5,7 +5,7 @@ import { PillWords, Words, useTextScale } from '../overviewStages/StageMarks.tsx
 
 const DOT_ROOM = 0.5;
 
-/** Facts with a dot between them. One that has to go to a line of its own leaves its dot out. */
+/** Facts with a dot between them. One that has to go to a line of its own leaves its dot out. A screen reader hears them from what they stand by. */
 export function Facts({
   facts: [first, ...more],
   centred = false,
@@ -19,7 +19,12 @@ export function Facts({
   const room = Math.round(words.size * DOT_ROOM * useTextScale());
 
   return (
-    <View style={[styles.facts, centred && styles.centred]} testID={testID}>
+    <View
+      style={[styles.facts, centred && styles.centred]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID={testID}
+    >
       {first != null && (
         <PillWords {...words} style={[styles.fact, centred && styles.middle]}>
           {first}
