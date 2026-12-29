@@ -39,6 +39,7 @@ export interface NoticeAction {
   /** Pressed, and waiting for its answer. */
   busy?: boolean;
   onPress: () => void;
+  onFocus?: () => void;
   testID: string;
 }
 
@@ -91,6 +92,7 @@ export function FilledNotice({
     <Pressable
       ref={actionRef}
       onPress={action.busy ? undefined : action.onPress}
+      onFocus={action.onFocus}
       style={({ pressed }) => [
         styles.action,
         stacked && [styles.round, { paddingHorizontal: buttonSide }],
@@ -122,7 +124,7 @@ export function FilledNotice({
       testID={testID}
     >
       {stacked && measure}
-      <View style={[styles.mark, beside && styles.markLevel]}>
+      <View style={styles.mark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
       <View style={above ? styles.under : styles.words}>
@@ -193,7 +195,6 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
-  markLevel: { alignSelf: 'flex-start' },
   words: { flex: 1, minWidth: 0, minHeight: MARK, justifyContent: 'center' },
   under: { minWidth: 0 },
   grow: { flex: 1, minWidth: 0 },

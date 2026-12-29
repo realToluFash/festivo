@@ -64,7 +64,7 @@ describe('the states', () => {
 
     expect(screens).toEqual(all.filter((board) => board !== 31 && board !== 19));
     expect(new Set(drawn.filter((board) => typeof board === 'string'))).toEqual(
-      new Set(['35a', '35b']),
+      new Set(['35a', '35b', '101', '101a', '101b']),
     );
   });
 

@@ -66,14 +66,7 @@ export function turnedBy(all: readonly Unsure[], now: string): readonly Unsure[]
   return next.every((one, at) => one === all[at]) ? all : next;
 }
 
-/** What a list opened now has to say: a save whose day passed while no list was open is not brought up. */
-export function withinTheDay(all: readonly Unsure[], now: string): readonly Unsure[] {
-  const next = all.filter((one) => one.stands === 'expired' || !dayIsUp(one, now));
-
-  return next.length === all.length ? all : next;
-}
-
-/** A save past its day is only told of on the list it passed on, and goes as that list is left. */
+/** A save past its day is told of only on the list it passed on: a later visit to that list has none. */
 export function afterLeaving(all: readonly Unsure[]): readonly Unsure[] {
   const next = all.filter((one) => one.stands !== 'expired');
 
@@ -82,6 +75,20 @@ export function afterLeaving(all: readonly Unsure[]): readonly Unsure[] {
 
 export function without(all: readonly Unsure[], key: string): Unsure[] {
   return all.filter((one) => keyOf(one) !== key);
+}
+
+/** Whose notice is left where one was: the next moves up into its place, or it was the last of them. */
+export function leftAt(all: readonly Unsure[], gone: string): string | null {
+  const next = without(all, gone);
+  const left =
+    next[
+      Math.min(
+        all.findIndex((one) => keyOf(one) === gone),
+        next.length - 1,
+      )
+    ];
+
+  return left == null ? null : keyOf(left);
 }
 
 /** What came back, once: an answer to a save nobody is asking about changes nothing. */

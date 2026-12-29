@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { AddingGuestsScreen } from '../addingGuests/AddingGuestsScreen.tsx';
+import { laterOn } from '../addingGuests/addingGuestsKept.ts';
+import type { StateKey as ListState } from '../addingGuests/addingGuestsStates.ts';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { ListProps } from '../guestList/GuestListPhone.tsx';
@@ -27,7 +29,12 @@ import type { StateKey } from './guestFormStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const page = vi.hoisted(() => {
-  const now = { list: null as ListProps | null, landings: [] as Landing[], said: [] as string[] };
+  const now = {
+    list: null as ListProps | null,
+    landings: [] as Landing[],
+    revealed: [] as Landing[],
+    said: [] as string[],
+  };
 
   return Object.assign(now, {
     draws: (props: ListProps) => {
@@ -55,6 +62,14 @@ vi.mock('../../components/ReadOut.tsx', async () => {
 
   return {
     ...(await drawn()).READ_OUT,
+    moveThenSay: (words: string, move: () => void) => {
+      const wait = setTimeout(() => {
+        page.said.push(words);
+        move();
+      });
+
+      return () => clearTimeout(wait);
+    },
     useReadOut: (
       words: string | null,
       { quietAtMount = false, answer }: { quietAtMount?: boolean; answer?: unknown } = {},
@@ -135,7 +150,11 @@ function List({ props }: { props: ListProps }) {
 
           return () => undefined;
         },
-        () => () => undefined,
+        (landing) => {
+          page.revealed.push(landing);
+
+          return () => undefined;
+        },
       )}
     </div>
   );
@@ -163,7 +182,7 @@ beforeEach(() => {
   vi.mocked(moveScreenReaderFocus).mockClear();
   shell.systemBack.length = 0;
   Object.assign(shell, { layout: 'phone', stacked: false, room: 0 });
-  Object.assign(page, { list: null, landings: [], said: [] });
+  Object.assign(page, { list: null, landings: [], revealed: [], said: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -590,7 +609,7 @@ describe('a save left before it was confirmed (AD-03)', () => {
     ]);
   });
 
-  it('keeps the time whole on its line, and lets it break at the accessibility sizes', () => {
+  it('keeps the time whole on its line, and only the dot with its word at the accessibility sizes', () => {
     draw('leftLongest');
     expect(get(UNSURE).textContent).toContain(
       'Chief Mrs Folasade Okonkwo-Williams and 2 companions ·\u00a0Sent\u00a0at\u00a009:32',
@@ -598,7 +617,9 @@ describe('a save left before it was confirmed (AD-03)', () => {
     shell.stacked = true;
     draw('left');
 
-    expect(get(UNSURE).textContent).not.toContain('\u00a0');
+    expect(get(UNSURE).textContent).toContain(
+      'Kelechi Nwosu and 2 companions ·\u00a0Sent at 09:32',
+    );
   });
 });
 
@@ -648,5 +669,325 @@ describe('an event’s own list', () => {
     expect([find(UNSURE), find(ADDED)]).toEqual([null, null]);
     openList(WEDDING);
     expect([find(UNSURE) != null, find(ADDED)]).toEqual([true, null]);
+  });
+});
+
+const notices = () =>
+  [...host.querySelectorAll<HTMLElement>(`[data-testid="${UNSURE}"]`)].map((one) =>
+    one.textContent?.replaceAll('\u00a0', ' '),
+  );
+const actions = () => [...host.querySelectorAll<HTMLElement>(`[data-testid="${ACT}"]`)];
+const pressAt = (at: number) => act(() => actions()[at]?.click());
+const drawList = (state: ListState, language: Language = 'en', layout: Layout = 'phone') => {
+  shell.layout = layout;
+  act(() =>
+    root.render(
+      <AddingGuestsScreen key={`${state}.${language}`} state={state} language={language} />,
+    ),
+  );
+};
+const past = (summary: string) =>
+  `Soirely could not confirm this save.${summary}Check the guest list before adding anyone again.Dismiss`;
+const asks = (summary: string) => `Soirely could not confirm a save.${summary}Check now`;
+const PASTED = '12 guests from a pasted list, sent at 09:38.';
+const CONTACTS = '5 guests from contacts, sent at 09:32.';
+const BEFORE_THAT = '5 guests from contacts, sent at 09:25.';
+const NAMED = 'Kelechi Nwosu and 2 companions · Sent at 09:32';
+const NAMELESS = 'Add guest · 2 companions · Sent at 09:32';
+const TAP_OVER_MS = 500;
+
+describe('two saves nobody confirmed, on one list (99 to 106)', () => {
+  it.each([
+    ['unsure-past', [past(PASTED), past(CONTACTS)], 1000],
+    ['unsure-past-one', [past(CONTACTS)], 1000],
+    ['unsure-guest-and-list', [asks(NAMED), asks(BEFORE_THAT)], 999],
+    ['unsure-guest-and-list-past', [past(NAMELESS), past(BEFORE_THAT)], 999],
+    ['unsure-empty-guest-and-list', [asks(NAMED), asks(BEFORE_THAT)], 0],
+    ['unsure-empty-guest-and-list-past', [past(NAMELESS), past(BEFORE_THAT)], 0],
+    ['unsure-empty-past-one', [past(BEFORE_THAT)], 0],
+    ['unsure-next-day', [asks(NAMED), past(BEFORE_THAT)], 999],
+    ['unsure-past-offline', [past(PASTED), past(CONTACTS)], 1000],
+  ] as const)('has each as it is drawn: %s', (state, drawn, guests) => {
+    for (const layout of ['phone', 'portrait', 'landscape'] as const) {
+      drawList(state, 'en', layout);
+
+      expect(notices()).toEqual(drawn);
+      expect([list().totals.guests, list().empty]).toEqual([guests, guests === 0]);
+      expect(list().event?.name ?? null).toBe(layout === 'landscape' ? null : LONG_LIST.name);
+      act(() => root.render(null));
+    }
+  });
+
+  it('is called by what its button does and which save that is', () => {
+    drawList('unsure-guest-and-list');
+    const waiting = actions().map((one) => one.getAttribute('aria-label'));
+    drawList('unsure-guest-and-list-past');
+
+    expect(waiting).toEqual([
+      'Check now, Kelechi Nwosu and 2 companions, sent at 09:32',
+      'Check now, 5 guests from contacts, sent at 09:25',
+    ]);
+    expect(actions().map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Dismiss, Add guest, 2 companions, sent at 09:32',
+      'Dismiss, 5 guests from contacts, sent at 09:25',
+    ]);
+  });
+
+  it('checks one and leaves the other as it was', () => {
+    drawList('unsure-guest-and-list');
+    pressAt(1);
+    expect(actions().map((one) => one.textContent)).toEqual(['Check now', 'Checking…']);
+    wait(ANSWER_MS);
+
+    expect(notices()).toEqual([
+      asks(NAMED),
+      `Soirely could not confirm a save.${BEFORE_THAT}Checked at 09:41. Still unconfirmed.Check again`,
+    ]);
+    expect(actions()[1]?.getAttribute('aria-label')).toBe(
+      'Check again, 5 guests from contacts, sent at 09:25',
+    );
+  });
+
+  it('is on its own event and no other', () => {
+    drawList('unsure-guest-and-list-past');
+    openList(WEDDING);
+
+    expect(list().totals.guests).toBeGreaterThan(0);
+    expect(notices()).toEqual([]);
+  });
+});
+
+describe('Dismiss (99 to 106)', () => {
+  const heading = () => {
+    const title = { current: {} };
+    Object.assign(list().titleRef ?? {}, title);
+
+    return title.current;
+  };
+
+  it.each([
+    [
+      'the first, then the other',
+      0,
+      past(CONTACTS),
+      'Dismiss, 5 guests from contacts, sent at 09:32',
+    ],
+    [
+      'the last, then the other',
+      1,
+      past(PASTED),
+      'Dismiss, 12 guests from a pasted list, sent at 09:38',
+    ],
+  ])('takes its own away and goes to the one that is left: %s', (_order, at, left, name) => {
+    drawList('unsure-past');
+    pressAt(at);
+    expect(notices()).toEqual([left]);
+    wait(TAP_OVER_MS);
+
+    expect(page.said).toEqual([
+      left
+        .replace(/Dismiss$/u, '')
+        .replaceAll('.', '. ')
+        .trim(),
+    ]);
+    expect(actions()[0]?.getAttribute('aria-label')).toBe(name);
+    expect(moveScreenReaderFocus).toHaveBeenLastCalledWith(actions()[0]);
+    expect(page.revealed.map(({ through }) => through.current)).toEqual([actions()[0]]);
+
+    const title = heading();
+    pressAt(0);
+    wait(TAP_OVER_MS);
+    expect(notices()).toEqual([]);
+    expect(list().notices).toBeNull();
+    expect(moveScreenReaderFocus).toHaveBeenLastCalledWith(title);
+    expect(page.said).toHaveLength(1);
+  });
+
+  it('goes nowhere again when the list is drawn again', () => {
+    drawList('unsure-past');
+    pressAt(0);
+    wait(TAP_OVER_MS);
+    const [action] = actions();
+    vi.mocked(moveScreenReaderFocus).mockClear();
+    add('Ruth Example');
+    wait(TAP_OVER_MS);
+
+    expect(actions()[0]).not.toBe(action);
+    expect(page.said.slice(1)).toEqual(['Ruth Example added.']);
+    expect(moveScreenReaderFocus).not.toHaveBeenCalledWith(actions()[0]);
+  });
+
+  it('takes one away however fast it is pressed, and nothing under it is pressed either', () => {
+    drawList('unsure-past');
+    expect(list().tapGoesOn()).toBe(false);
+    pressAt(0);
+    for (let more = 0; more < 4; more += 1) {
+      wait(TAP_OVER_MS - 100);
+      pressAt(0);
+      expect(list().tapGoesOn()).toBe(true);
+    }
+    expect(notices()).toEqual([past(CONTACTS)]);
+
+    wait(TAP_OVER_MS);
+    expect(list().tapGoesOn()).toBe(false);
+    pressAt(0);
+    expect(notices()).toEqual([]);
+  });
+
+  it('does not start a check with the rest of the tap', () => {
+    drawList('unsure-next-day');
+    act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-24T08:26:30Z')));
+    pressAt(1);
+    pressAt(0);
+    expect(notices()).toEqual([asks(NAMED)]);
+
+    wait(TAP_OVER_MS);
+    pressAt(0);
+    expect(actions()[0]?.textContent).toBe('Checking…');
+  });
+
+  it('leaves the empty list as it was before any save', () => {
+    drawList('unsure-empty-guest-and-list-past');
+    pressAt(0);
+    wait(TAP_OVER_MS);
+    pressAt(0);
+
+    expect([list().empty, list().notices]).toEqual([true, null]);
+  });
+
+  it('comes whole into view where the focus reaches it', () => {
+    drawList('unsure-past-offline');
+    act(() => actions()[1]?.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+
+    expect(page.revealed.map(({ through }) => through.current)).toEqual([actions()[1]]);
+  });
+});
+
+describe('the day after a save (99 to 106)', () => {
+  it('turns each on its own minute while Guests is open, a check under way or not', () => {
+    drawList('unsure-day-passes');
+    expect(actions().map((one) => one.textContent)).toEqual(['Check now', 'Checking…']);
+    wait(8_000);
+    expect(notices()).toEqual([asks(NAMED), past(BEFORE_THAT)]);
+    expect(page.said).toEqual([
+      'Soirely could not confirm this save. 5 guests from contacts, sent at 09:25. Check the guest list before adding anyone again.',
+    ]);
+    wait(OPENED_WAIT_MS - 8_000);
+    expect(notices()).toEqual([asks(NAMED), past(BEFORE_THAT)]);
+
+    wait(20_000 - OPENED_WAIT_MS);
+    expect(notices()).toEqual([past(NAMELESS), past(BEFORE_THAT)]);
+    expect(host.innerHTML).not.toContain('Kelechi');
+    expect(page.said.at(-1)?.replaceAll('\u00a0', ' ')).toContain(NAMELESS);
+    expect(list().totals.guests).toBe(999);
+  });
+
+  it('is checked until its own day is up, and then not', () => {
+    drawList('unsure-next-day');
+    pressAt(0);
+    wait(ANSWER_MS);
+    expect(notices()[0]).toContain('Checked at 09:26. Still unconfirmed.Check again');
+
+    act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-24T08:32:00Z')));
+    expect(notices()).toEqual([past(NAMELESS), past(BEFORE_THAT)]);
+  });
+
+  it('has nothing left to say once Guests is left, and what can still be checked stays', () => {
+    drawList('unsure-next-day');
+    act(() => shell.toFront());
+
+    expect(notices()).toEqual([asks(NAMED)]);
+  });
+
+  it('is what the next link opens on, however the last list was left', () => {
+    drawList('unsure-past');
+    drawList('unsure-guest-and-list-past');
+
+    expect(notices()).toEqual([past(NAMELESS), past(BEFORE_THAT)]);
+  });
+});
+
+describe('Add guest after the app was opened again (101, 101a, 101b)', () => {
+  it.each([
+    [
+      'leftReopenedAlone',
+      [
+        'Add guest · No companions · Sent at 09:32',
+        'Añadir invitado · Sin acompañantes · Envío a las 09:32',
+        'Ajouter un invité · Sans accompagnant · Envoi à 09:32',
+        'Adicionar convidado · Sem acompanhantes · Hora de envio: 09:32',
+      ],
+    ],
+    [
+      'leftReopenedOne',
+      [
+        'Add guest · 1 companion · Sent at 09:32',
+        'Añadir invitado · 1 acompañante · Envío a las 09:32',
+        'Ajouter un invité · 1 accompagnant · Envoi à 09:32',
+        'Adicionar convidado · 1 acompanhante · Hora de envio: 09:32',
+      ],
+    ],
+    [
+      'leftReopened',
+      [
+        NAMELESS,
+        'Añadir invitado · 2 acompañantes · Envío a las 09:32',
+        'Ajouter un invité · 2 accompagnants · Envoi à 09:32',
+        'Adicionar convidado · 2 acompanhantes · Hora de envio: 09:32',
+      ],
+    ],
+  ] as const)('says what was sent and when, with no name: %s', (state, lines) => {
+    LANGUAGES.forEach((language, at) => {
+      draw(state, language);
+
+      expect(wordsOf(UNSURE)).toContain(lines[at]);
+      expect(host.innerHTML).not.toContain('Kelechi');
+    });
+  });
+
+  it('keeps each dot with the whole of what it introduces', () => {
+    draw('leftReopened');
+    expect(get(UNSURE).textContent).toContain(
+      'Add guest ·\u00a02\u00a0companions ·\u00a0Sent\u00a0at\u00a009:32',
+    );
+    shell.stacked = true;
+    draw('leftReopenedOne');
+
+    expect(get(UNSURE).textContent).toContain('Add guest ·\u00a01 companion ·\u00a0Sent at 09:32');
+  });
+
+  it('is asked about as any other, and is on the list by name once it is found', () => {
+    draw('leftReopened');
+    press(ACT);
+    expect(wordsOf(ACT)).toBe('Checking…');
+    wait(ANSWER_MS);
+    expect(wordsOf(UNSURE)).toMatch(
+      /Add guest · 2 companions · Sent at 09:32Checked at 09:41\. Still unconfirmed\.Check again$/u,
+    );
+    press(ACT);
+    wait(ANSWER_MS);
+
+    expect(find(UNSURE)).toBeNull();
+    expect(wordsOf(`${ADDED}.title`)).toBe('Added Kelechi Nwosu and 2 companions.');
+    expect(called('Kelechi Nwosu')).toHaveLength(1);
+  });
+
+  it('offers a fresh form where it was not added, still with no name', () => {
+    draw('leftReopenedUnknown');
+    press(ACT);
+    wait(ANSWER_MS);
+    expect(wordsOf(UNSURE)).toBe(
+      'The guest was not added.Add guest · 2 companions · Sent at 09:32Nothing was saved.Add guest',
+    );
+    press(ACT);
+
+    expect(find(UNSURE)).toBeNull();
+    expect((get(`${FORM}.name`) as HTMLInputElement).value).toBe('');
+  });
+
+  it('can only be dismissed once its day is up', () => {
+    draw('leftPast');
+
+    expect(notices()).toEqual([past(NAMELESS)]);
   });
 });

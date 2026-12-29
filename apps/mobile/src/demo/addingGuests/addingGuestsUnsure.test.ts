@@ -11,8 +11,8 @@ import {
   answeredAs,
   asked,
   keyOf,
+  leftAt,
   turnedBy,
-  withinTheDay,
   without,
 } from './addingGuestsUnsure.ts';
 
@@ -121,13 +121,27 @@ describe('the day a save can be looked up for (AG-11, AD-07)', () => {
     expect(turnedBy(refused, UP)).toEqual([{ ...refused[0], named: false }, refused[1]]);
   });
 
-  it('is told of on the list it ended on until that is left, and on no later one', () => {
+  it('is told of on the list it ended on, and on no later one', () => {
     const later = { ...guest('later'), sentAt: '2026-10-24T08:33:00Z' };
     const all = turnedBy([later, rows], UP);
 
-    expect(withinTheDay(all, UP)).toBe(all);
     expect(afterLeaving(all)).toEqual([later]);
-    expect(withinTheDay([later, rows], UP)).toEqual([later]);
-    expect(withinTheDay([later], UP)).toHaveLength(1);
+    expect(afterLeaving([later])).toHaveLength(1);
+  });
+});
+
+describe('whose notice is left once one is dismissed', () => {
+  const all = [guest('a'), batch('b'), guest('c')];
+
+  it.each([
+    ['a', 'b'],
+    ['b', 'c'],
+    ['c', 'b'],
+  ])('is the one that moves up, or the last: %s, then %s', (gone, left) => {
+    expect(leftAt(all, gone)).toBe(left);
+  });
+
+  it('is nobody’s after the only one', () => {
+    expect(leftAt([guest('a')], 'a')).toBeNull();
   });
 });

@@ -39,6 +39,9 @@ export const SIX_FIXED: readonly PickedPerson[] = [
   person('Nkechi Eze', [['+44 161 496 0233', 'mobile']]),
 ];
 
+/** The same without the one who is on the guest list already, so that they are five on an empty list too. */
+export const FIVE_NEW = SIX_FIXED.filter((one) => one !== KWAME);
+
 export const SAME_NAME: readonly PickedPerson[] = [
   person('Ifeoma Chukwu', [['+44 20 7946 0310', 'mobile']], 'ifeoma@chukwu.example'),
   person('Ifeoma Chukwu', [['+44 121 496 0684', 'mobile']]),
@@ -178,10 +181,33 @@ export const PASTED_FIVE = [
 
 export const PASTED_SIX = `${PASTED_FIVE}\n6. Sade Okonkwo +44 141 496 0745`;
 
-/** When the saves nobody confirmed were sent, and one of them last asked about: 09:32, 09:20 and 09:38 in London. */
+export const PASTED_TWELVE = [
+  PASTED_SIX,
+  '7. Lola Martins +44 113 496 0120',
+  '8. Chinedu Obi +44 20 7946 0611',
+  '9. Funke Ajayi +44 20 7946 0624',
+  '10. Lindiwe Dube +44 20 7946 0659',
+  '11. Marta Queiroz +44 20 7946 0662',
+  '12. Zainab Sule +44 20 7946 0683',
+].join('\n');
+
+/** When the saves nobody confirmed were sent, and one of them last asked about: 09:32, 09:20, 09:25 and 09:38 in London. */
 export const SENT_AT = '2026-10-24T08:32:00Z';
 export const SENT_FIRST_AT = '2026-10-24T08:20:00Z';
+export const SENT_BEFORE_AT = '2026-10-24T08:25:00Z';
 export const CHECKED_AT = '2026-10-24T08:38:00Z';
+/** The same minutes of the day before, so that their own day is up on the one the demo stands at. */
+export const PAST = {
+  pasted: '2026-10-23T08:38:00Z',
+  sent: '2026-10-23T08:32:00Z',
+  before: '2026-10-23T08:25:00Z',
+} as const;
+/** Either side of each of the last two's own day: 09:24, 09:26 and 09:33. */
+export const TURNS = {
+  first: '2026-10-24T08:24:00Z',
+  between: '2026-10-24T08:26:00Z',
+  after: '2026-10-24T08:33:00Z',
+} as const;
 
 export const PASTED_ONE = '1. Dr Kofi Asante +233 24 412 8890';
 

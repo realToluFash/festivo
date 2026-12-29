@@ -1,5 +1,5 @@
 import type { Reply } from '../addingGuests/addingGuestsRules.ts';
-import { CHECKED_AT, SENT_AT } from '../addingGuests/addingGuestsSample.ts';
+import { CHECKED_AT, PAST, SENT_AT } from '../addingGuests/addingGuestsSample.ts';
 import type { Asked } from '../addingGuests/addingGuestsUnsure.ts';
 import {
   type CompanionEdit,
@@ -40,6 +40,8 @@ export interface FormStart {
   added: 'told' | 'listed' | null;
   /** The form was left before anybody could say whether the guest was added. */
   left: Asked | null;
+  /** The app was opened again since, and holds no name. */
+  reopened: boolean;
   /** What each request is answered, in turn; every one after these is saved. */
   replies: readonly Reply[];
 }
@@ -54,6 +56,7 @@ const START = {
   save: null,
   added: null,
   left: null,
+  reopened: false,
   replies: [],
 } as const satisfies Omit<FormStart, 'title' | 'what'>;
 
@@ -322,6 +325,63 @@ export const STARTS = {
     boards: ['35b'],
     draft: bringing(0),
     left: LEFT,
+  },
+  leftReopened: {
+    ...START,
+    title: 'Left · the app opened again',
+    what: 'Add guest, how many come with them and when it was sent, with no name. Check now finds nothing yet, and Check again finds them added',
+    boards: ['101'],
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedOne: {
+    ...START,
+    title: 'Left · opened again, one companion',
+    what: 'The same line for one',
+    boards: ['101a'],
+    draft: bringing(1),
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedAlone: {
+    ...START,
+    title: 'Left · opened again, no companions',
+    what: 'It says there are none',
+    boards: ['101a'],
+    draft: bringing(0),
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedChecking: {
+    ...START,
+    title: 'Left · opened again, Checking',
+    what: 'The answer comes after twelve seconds here, two elsewhere',
+    boards: ['101b'],
+    left: { ...LEFT, stands: 'checking', answers: ['saved'] },
+    reopened: true,
+  },
+  leftReopenedUnknown: {
+    ...START,
+    title: 'Left · opened again, still not known',
+    what: 'Check again finds that the guest was not added',
+    boards: ['101b'],
+    left: { ...LEFT, checkedAt: CHECKED_AT, answers: ['notSaved'] },
+    reopened: true,
+  },
+  leftReopenedRefused: {
+    ...START,
+    title: 'Left · opened again, found not added',
+    what: 'The guest was not added. Add guest opens a fresh form',
+    boards: ['101b'],
+    left: { ...LEFT, stands: 'notSaved' },
+    reopened: true,
+  },
+  leftPast: {
+    ...START,
+    title: 'Left · the day is up',
+    what: 'No name and nothing to check: Dismiss takes it away',
+    boards: ['101b'],
+    left: { ...LEFT, sentAt: PAST.sent },
   },
   refused: {
     ...START,
