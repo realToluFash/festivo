@@ -30,6 +30,8 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import {
   Chevron,
   Words,
@@ -38,6 +40,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { EventKept, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
@@ -106,6 +109,8 @@ export interface InHand {
 }
 
 export interface ListProps {
+  /** Whose guests they are, or null on an iPad on its side, where the sidebar says it. */
+  event: SampleEvent | null;
   view: Shown;
   sections: readonly Section[] | null;
   totals: Totals;
@@ -584,6 +589,7 @@ type Item =
   | (Shaped & { kind: 'row'; section: number; row: Found; first: boolean; last: boolean });
 
 const LIST_TOP = tokens.spaceSm;
+const KEPT_ABOVE = 2;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
 
 function shapeOf(
@@ -652,12 +658,16 @@ function itemsOf(
 
 function PinnedLine({
   bar,
+  top,
+  shows,
   section,
   props,
   onSearch,
   onTall,
 }: {
   bar: RefObject<ViewInstance | null>;
+  top: number;
+  shows: boolean;
   section: Section | null;
   props: ListProps;
   onSearch: () => void;
@@ -680,7 +690,9 @@ function PinnedLine({
   return (
     <View
       ref={bar}
-      style={[styles.pinned, stacked && styles.pinnedStacked]}
+      style={[styles.pinned, { top }, stacked && styles.pinnedStacked, !shows && styles.unseen]}
+      pointerEvents={shows ? 'auto' : 'none'}
+      {...hiddenBehind(!shows)}
       onLayout={(event: LayoutChangeEvent) => {
         widthOf('bar')(event);
         onTall(event.nativeEvent.layout.height);
@@ -715,6 +727,7 @@ function PinnedLine({
           <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
         </RoundControl>
         <Filter
+          key={shows ? 'shows' : 'waits'}
           words={CHOICE[view.choice]}
           choice={view.choice}
           counts={counts}
@@ -757,6 +770,8 @@ export function PhoneList({
   const headings = useRef(new Map<number, ViewInstance>());
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
+  const [moved, setMoved] = useState(false);
+  const [controls, setControls] = useState(PINNED);
   const [asked, setAsked] = useState(0);
   const says = rowSaysReply(view, beside);
   const scale = useTextScale();
@@ -785,6 +800,15 @@ export function PhoneList({
   const offset = useRef(0);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
+  const kept = useEventKept(props.event, {
+    above: KEPT_ABOVE,
+    controls,
+    foot,
+    row: TALL.chips,
+  });
+  useEffect(() => {
+    if (!beside) room.current = kept.tall + controls;
+  }, [beside, controls, kept.tall]);
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
   const placing = useMemo(
@@ -865,16 +889,22 @@ export function PhoneList({
         refreshControl={<RefreshControl {...props.pull} />}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.emptyHead}>
-          <GuestsTitle phone size={28} refreshing={props.refreshing} titleRef={props.titleRef} />
-          {caps.adds && (
-            <PlusButton
-              size={48}
-              onPress={() => props.onElse(WORDS.add)}
-              testID="demo.guestList.plus"
-            />
-          )}
-        </View>
+        <GuestsTitle
+          phone
+          size={28}
+          refreshing={props.refreshing}
+          titleRef={props.titleRef}
+          event={props.event}
+          end={
+            caps.adds && (
+              <PlusButton
+                size={48}
+                onPress={() => props.onElse(WORDS.add)}
+                testID="demo.guestList.plus"
+              />
+            )
+          }
+        />
         <EmptyCard
           wide={false}
           adds={caps.adds}
@@ -902,6 +932,8 @@ export function PhoneList({
         size={28}
         refreshing={props.refreshing}
         titleRef={props.titleRef}
+        event={props.event}
+        onEvent={kept.onEvent}
       />
       <Summary
         totals={totals}
@@ -972,7 +1004,7 @@ export function PhoneList({
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View ref={frame} style={styles.grow}>
+      <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
         <FlatList
           ref={list}
           data={items}
@@ -1046,7 +1078,8 @@ export function PhoneList({
               const stands = at == null ? [] : items.slice(at, at + 2);
               props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
             }
-            setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
+            setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head - kept.tall);
+            setMoved(nativeEvent.contentOffset.y >= LIST_TOP - KEPT_ABOVE);
             settle();
           }}
           scrollEventThrottle={16}
@@ -1065,20 +1098,23 @@ export function PhoneList({
           windowSize={11}
           testID="demo.guestList.list"
         />
-        {past && items.length > 0 && (
+        {(past || (large && !beside)) && items.length > 0 && (
           <PinnedLine
             bar={bar}
+            top={kept.tall}
+            shows={past}
             section={sections?.[current] ?? null}
             props={props}
-            onTall={(tall) => {
-              room.current = tall;
-            }}
+            onTall={setControls}
             onSearch={() => {
               onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
               setTimeout(() => field.current?.focus(), 400);
             }}
           />
+        )}
+        {moved && kept.tall > 0 && (
+          <EventKept event={props.event} above={KEPT_ABOVE} side={tokens.spaceXxl} />
         )}
       </View>
     </View>
@@ -1169,7 +1205,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 0,
     minHeight: PINNED,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1203,12 +1238,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   pinnedControlsStacked: { alignSelf: 'flex-end' },
+  unseen: { opacity: 0 },
   emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
-  emptyHead: {
-    minHeight: 48,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
 });

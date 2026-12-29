@@ -191,10 +191,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     if (counted != null) act({ do: 'counted', guests: counted });
   }, [counted]);
   const named = start.event?.name;
-  const shown = useMemo(
-    () => shownSample(named == null ? told : { ...told, event: { ...told.event, name: named } }),
+  const ours = useMemo(
+    () => (named == null ? told.event : { ...told.event, name: named }),
     [told, named],
   );
+  const shown = useMemo(() => shownSample({ ...told, event: ours }), [told, ours]);
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
@@ -388,7 +389,13 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           onElse={onElse}
         >
           {area === 'guests' ? (
-            <GuestsTab people={flow.people} stage={start.stage} titleRef={title} onElse={onElse} />
+            <GuestsTab
+              event={ours}
+              people={flow.people}
+              stage={start.stage}
+              titleRef={title}
+              onElse={onElse}
+            />
           ) : (
             <View style={styles.columns}>
               <View

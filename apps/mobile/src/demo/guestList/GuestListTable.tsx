@@ -1,4 +1,4 @@
-import { type RefObject, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   type LayoutChangeEvent,
@@ -15,6 +15,7 @@ import { stacksOnTablet } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { EventKept, restsAt, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
@@ -56,6 +57,7 @@ const PIN_TOP = 8;
 const PIN_FOOT = 10;
 const PINNED = PIN_TOP + SEARCH + PIN_FOOT;
 const NAMES = 44;
+const KEPT_ABOVE = 2;
 const SIDE = tokens.space5xl;
 
 const BESIDE_PRESS = { pointerEvents: 'box-none' } as const;
@@ -316,7 +318,15 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   const makeLive = useRef<ViewInstance>(null);
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
+  const kept = useEventKept(props.event, {
+    above: KEPT_ABOVE,
+    controls: PINNED + NAMES,
+    row: TALL.row,
+  });
   const room = useRef(PINNED + NAMES);
+  useEffect(() => {
+    room.current = kept.tall + PINNED + NAMES;
+  }, [kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room);
   const { Cell: TurnedCell, back, field, onTouched, onSized } = placed;
@@ -337,6 +347,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           size={34}
           refreshing={props.refreshing}
           titleRef={props.titleRef}
+          event={props.event}
         />
         <EmptyCard
           wide
@@ -356,8 +367,9 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
       const top = nativeEvent.layout.y;
       setTops((was) => (was?.[part] === top ? was : { search: 0, names: 0, ...was, [part]: top }));
     };
-  const searchAt = Math.max(1, tops?.search ?? 0);
-  const namesAt = Math.max(PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
+  const under = kept.tall;
+  const searchAt = Math.max(under + 1, tops?.search ?? 0);
+  const namesAt = Math.max(under + PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
 
   const head = (
     <View
@@ -368,6 +380,8 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         size={34}
         refreshing={props.refreshing}
         titleRef={props.titleRef}
+        event={props.event}
+        onEvent={kept.onEvent}
       />
       <View style={styles.summary}>
         <Summary
@@ -420,7 +434,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   );
 
   return (
-    <View ref={frame} style={styles.grow}>
+    <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
       <Animated.FlatList
         key={props.resets}
         ref={list as never}
@@ -482,8 +496,8 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
               transform: [
                 {
                   translateY: y.interpolate({
-                    inputRange: [0, namesAt - PINNED],
-                    outputRange: [namesAt, PINNED],
+                    inputRange: [0, namesAt - PINNED - under],
+                    outputRange: [namesAt, PINNED + under],
                     extrapolateRight: 'clamp',
                   }),
                 },
@@ -503,8 +517,8 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
             transform: [
               {
                 translateY: y.interpolate({
-                  inputRange: [0, searchAt],
-                  outputRange: [searchAt, 0],
+                  inputRange: [0, searchAt - under],
+                  outputRange: [searchAt, under],
                   extrapolateRight: 'clamp',
                 }),
               },
@@ -526,6 +540,14 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           testID="demo.guestList.filter"
         />
       </Animated.View>
+      {under > 0 && (
+        <EventKept
+          event={props.event}
+          above={KEPT_ABOVE}
+          side={SIDE}
+          style={restsAt(y, LIST_TOP - KEPT_ABOVE)}
+        />
+      )}
     </View>
   );
 }
