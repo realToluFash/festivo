@@ -200,6 +200,10 @@ export const GUEST_STATES = [
   'conversationStopped',
   'conversationTold',
   'conversationMixed',
+  'guestAtRest',
+  'guestAtRestPt',
+  'guestRefreshing',
+  'guestRefreshingPt',
 ] as const;
 
 export const EDIT_STATES = [
@@ -2041,6 +2045,24 @@ export function draftNoticeOf(state: GuestsState | null): { locale: 'en' | 'fr' 
 /** Whether Refreshing… is held on screen, as a cold or warm reload of a loaded list shows it (sc-71821). */
 export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
+}
+
+/** A guest's page held at rest or with Refreshing… showing, and the language its Back row speaks (sc-215926). */
+export function guestReloadOf(
+  state: GuestsState | null,
+): { locale: 'en' | 'pt'; showing: boolean } | null {
+  switch (state) {
+    case 'guestAtRest':
+      return { locale: 'en', showing: false };
+    case 'guestAtRestPt':
+      return { locale: 'pt', showing: false };
+    case 'guestRefreshing':
+      return { locale: 'en', showing: true };
+    case 'guestRefreshingPt':
+      return { locale: 'pt', showing: true };
+    default:
+      return null;
+  }
 }
 
 export function areaStart(state: GuestsState | null): AreaStart {

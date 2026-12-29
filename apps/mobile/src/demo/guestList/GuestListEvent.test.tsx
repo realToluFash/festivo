@@ -183,10 +183,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   useScreenReaderOn: () => laid.reader,
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
-vi.mock('../events/MakeLiveAsk.tsx', () => ({
-  useMakeLive: () => ({ s: null }),
-  MakeLiveAsk: () => null,
-}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({ MakeLiveQuestion: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => ({
   ...(await drawn()).MARKS,
   Words: await measured(),
