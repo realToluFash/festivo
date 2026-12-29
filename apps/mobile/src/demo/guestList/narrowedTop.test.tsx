@@ -37,7 +37,7 @@ let root: Root;
 let narrows = () => {};
 
 /** A list scrolled to `offset`, its field standing `top` down the window. */
-function draw(focused: boolean, top: number, offset: number) {
+function draw(focused: boolean, top: number, offset: number, scrolls = true) {
   const list = { current: { scrollToOffset: sent } };
   const at = { current: offset };
   const field = {
@@ -48,7 +48,7 @@ function draw(focused: boolean, top: number, offset: number) {
     },
   };
   function List() {
-    narrows = useNarrowedTop(list, field, at);
+    narrows = useNarrowedTop(list, scrolls ? field : null, at);
 
     return null;
   }
@@ -78,6 +78,13 @@ describe('where a narrowed guest list goes (sc-190518)', () => {
     act(narrows);
     expect(wentTo()).toEqual([to]);
   });
+
+  it('is its top from deep in the list, where the field does not scroll with it', () => {
+    world.keys = 830;
+    draw(true, 100, 5000, false);
+    act(narrows);
+    expect(wentTo()).toEqual([0]);
+  });
 });
 
 describe('the field as the keyboard comes up on Android (sc-190518)', () => {
@@ -96,6 +103,14 @@ describe('the field as the keyboard comes up on Android (sc-190518)', () => {
   it('stays where it is when it is clear of it', () => {
     rises(200);
     expect(wentTo()).toEqual([40]);
+  });
+
+  it('stays where it is when it does not scroll with the list', () => {
+    world.os = 'android';
+    world.keys = 545;
+    draw(true, 560, 40, false);
+    act(() => world.rise?.(545));
+    expect(wentTo()).toEqual([]);
   });
 
   it('is left to iOS, which brings it up itself', () => {

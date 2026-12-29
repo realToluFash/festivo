@@ -234,7 +234,8 @@ export function useStartsAt(
   index: number | null,
   atEnd: boolean,
   resets: number,
-  field: RefObject<TextInputInstance | null>,
+  /** Find a guest, where it scrolls with the list. */
+  field: RefObject<TextInputInstance | null> | null,
 ) {
   const touched = useRef(false);
   const [start] = useState({ index, atEnd });
@@ -833,7 +834,14 @@ export function PhoneList({
       section: index == null ? 0 : (items[index]?.section ?? 0),
     };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets, field);
+  const starts = useStartsAt(
+    list,
+    placing,
+    opensAt.index,
+    props.startAtEnd,
+    props.resets,
+    beside ? null : field,
+  );
   const [current, setCurrent] = useState(opensAt.section);
   const { row: back, onTouched: backTouched } = useReturnsToRow(
     list,

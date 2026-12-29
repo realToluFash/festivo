@@ -20,6 +20,8 @@ const laid = vi.hoisted(() => ({
   tall: {} as Record<string, number>,
   frame: 0,
   movedTo: null as number | null,
+  keys: null as number | null,
+  fieldAt: 0,
 }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const measured = vi.hoisted(() => async () => {
@@ -63,7 +65,12 @@ vi.mock('react-native', async () => {
 
   return {
     ...REACT_NATIVE,
-    Animated: { ...REACT_NATIVE.Animated, FlatList: List, View: Laid },
+    Animated: {
+      ...REACT_NATIVE.Animated,
+      FlatList: List,
+      View: Laid,
+      event: (_mapping: unknown, { listener }: { listener: (event: unknown) => void }) => listener,
+    },
     FlatList: List,
     View: Laid,
   };
@@ -102,6 +109,7 @@ vi.mock('../../components/Title.tsx', async () => ({
 }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
+  keyboardTopNow: () => laid.keys,
   putKeysAway: () => undefined,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
@@ -146,11 +154,25 @@ beforeEach(() => {
   shell.textScale = 1;
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
+      if (this instanceof HTMLInputElement) {
+        measured(0, laid.fieldAt, 300, 48);
+
+        return;
+      }
       const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
       measured(0, row ? ROW_AT : 0, 375, 60);
     },
+    isFocused(this: HTMLElement) {
+      return document.activeElement === this;
+    },
   });
-  Object.assign(laid, { movedTo: null, frame: FRAME, tall: { [LINE]: 18, [PINNED]: 56 } });
+  Object.assign(laid, {
+    movedTo: null,
+    keys: null,
+    fieldAt: 0,
+    frame: FRAME,
+    tall: { [LINE]: 18, [PINNED]: 56 },
+  });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -182,10 +204,11 @@ const all = (testID: string) => [
   ...host.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`),
 ];
 const says = (testID: string) => all(testID).map((one) => one.textContent);
+/** Scrolls the list in front: beside an open guest the whole list stays drawn behind, ahead of it here. */
 const scrolledTo = (y: number) =>
   act(() => {
     const scroll = Object.assign(new Event('scroll'), { contentOffset: { y } });
-    all('list')[0]?.dispatchEvent(scroll);
+    all('list').at(-1)?.dispatchEvent(scroll);
   });
 describe('the event a guest list is about (sc-190518)', () => {
   it.each(LANGUAGES.flatMap((language) => TITLED.map((layout) => [language, layout] as const)))(
@@ -281,4 +304,50 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
     expect(all(KEPT)).toEqual([]);
     expect(says(LINE)).toHaveLength(1);
   });
+});
+
+describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
+  const types = (typed: string) => {
+    const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
+    if (field == null) throw new Error('no field to type in');
+    act(() => field.focus());
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
+  it.each([
+    ['top', 'portrait'],
+    ['top', 'landscape'],
+    ['guest', 'landscape'],
+  ] as const)(
+    'takes the matches to their top from deep in a list the field stands over, %s on %s',
+    (state, layout) => {
+      Object.assign(laid, { keys: 830, fieldAt: 100 });
+      draw(state, layout);
+      scrolledTo(5000);
+      laid.movedTo = null;
+      types('a');
+
+      expect(laid.movedTo).toBe(0);
+    },
+  );
+
+  it.each([
+    ['phone', 1],
+    ['portrait', LARGEST],
+  ] as const)(
+    'keeps a field that scrolls with the list above it, %s, text ×%d',
+    (layout, scale) => {
+      shell.textScale = scale;
+      Object.assign(laid, { keys: 830, fieldAt: 700 });
+      draw('top', layout);
+      scrolledTo(100);
+      laid.movedTo = null;
+      types('a');
+
+      expect(laid.movedTo).toBe(100 + 700 + 48 + 8 - 830);
+    },
+  );
 });

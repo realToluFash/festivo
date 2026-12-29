@@ -9,7 +9,8 @@ export const FIELD_GAP = 8;
 /** Sends a narrowed list to its top, or as near it as leaves the field being typed in above the keyboard. Android brings no field up as the keys come, so it is brought here. */
 export function useNarrowedTop(
   list: RefObject<Pick<FlatListInstance, 'scrollToOffset'> | null>,
-  field: RefObject<Pick<TextInputInstance, 'isFocused' | 'measureInWindow'> | null>,
+  /** Null where the field stands over the list or above it, so that no scroll would lift it. */
+  field: RefObject<Pick<TextInputInstance, 'isFocused' | 'measureInWindow'> | null> | null,
   offset: RefObject<number>,
 ) {
   const windowOrigin = useWindowOrigin();
@@ -21,7 +22,7 @@ export function useNarrowedTop(
   const above = useCallback(
     (least: () => number, otherwise: () => void) => {
       const keys = keyboardTopNow(origin.current);
-      if (keys == null || field.current?.isFocused() !== true) {
+      if (keys == null || field?.current?.isFocused() !== true) {
         otherwise();
 
         return;

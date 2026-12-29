@@ -335,7 +335,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     room.current = kept.tall + controls;
   }, [controls, kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room);
+    useTabletList(props, upright, shapeOf, room, false);
   const { Cell, back, field, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });

@@ -24,6 +24,8 @@ export function useTabletList(
   shapeOf: (row: Found, open: boolean, caps: Capabilities) => Shape,
   /** How much of the top is covered once the list is scrolled. */
   room: RefObject<number>,
+  /** Whether Find a guest stands over the list once it is scrolled. */
+  fieldPinned: boolean,
 ) {
   const { view, caps, pressed } = props;
   const list = useRef<FlatListInstance>(null);
@@ -73,7 +75,14 @@ export function useTabletList(
 
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets, field);
+  const starts = useStartsAt(
+    list,
+    placing,
+    opensAt.index,
+    props.startAtEnd,
+    props.resets,
+    fieldPinned ? null : field,
+  );
   const shaped = useMemo(
     () =>
       view.rows.map((row) => {

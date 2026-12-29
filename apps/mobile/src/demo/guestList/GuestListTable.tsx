@@ -328,7 +328,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
     room.current = kept.tall + PINNED + NAMES;
   }, [kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room);
+    useTabletList(props, upright, shapeOf, room, true);
   const { Cell: TurnedCell, back, field, onTouched, onSized } = placed;
   const drawnAnew = useRef(props.resets);
   useEffect(() => {
