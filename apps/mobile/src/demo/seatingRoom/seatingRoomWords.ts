@@ -21,6 +21,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { fieldText, metricUnit } from '../../kit/seatingArrange.ts';
 import { placeName, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import { PAD_ENGLISH } from './seatingPadWords.ts';
 import { type StoryKey, type StoryWords, TRANSLATED } from './seatingRoomLanguages.ts';
 import type { Preset, SavedNeed } from './seatingRoomRules.ts';
@@ -74,6 +75,7 @@ export const ENGLISH = {
   tableAdded: '{{name}} added.',
   noFit: 'This table does not fit. Try another shape.',
   noTables: 'No tables yet',
+  viewOnly: 'You have view-only access to this plan.',
   start: 'Start',
   retryOne: '{{name}} · {{place}}',
   retryParty_one: '{{name}} and {{count, number}} guest · {{place}}',
@@ -175,11 +177,10 @@ export function speechIn(language: Language): Speech {
   return speech;
 }
 
-const CLOCK_IN: Record<Language, string> = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
 const SEEN_AT = '2026-10-14T14:02:00Z';
 
 export function lastSeen({ t, language }: Speech): string {
-  return t('offline.asOf', { time: formatTimeOfDay(SEEN_AT, CLOCK_IN[language], 'UTC') });
+  return t('offline.asOf', { time: formatTimeOfDay(SEEN_AT, LOCALE[language], 'UTC') });
 }
 
 export function tableNamed(language: Language): (n: number) => string {

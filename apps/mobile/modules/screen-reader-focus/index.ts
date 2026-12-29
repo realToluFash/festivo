@@ -56,7 +56,7 @@ export const HeaderExitView: ComponentType<ViewProps> | null =
     ? requireNativeView('ScreenReaderFocus', 'HeaderExitView')
     : null;
 
-export const UnofferedFocusView: ComponentType<ViewProps> | null =
+export const UnofferedFocusView: ComponentType<ViewProps & { headId?: string | undefined }> | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasUnofferedFocusView === true
     ? requireNativeView('ScreenReaderFocus', 'UnofferedFocusView')
     : null;

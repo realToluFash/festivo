@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
-import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
+import { type Guest, type ListPlace, startFor, stateOf } from '../guestList/guestListRules.ts';
 import { type Seats, planFor, seatsAt, withGuests } from '../seatingRoom/eventPlan.ts';
 import { type Desk, deskOf } from '../seatingRoom/seatingRoomRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
@@ -18,7 +18,15 @@ import {
   type Told,
   notGuestsOf,
   owedOf,
+  retried,
 } from './overviewStagesSample.ts';
+
+/** How an event read offline comes back: by itself or when asked, after so many reads that fail, with one more reply by then. */
+export interface Return {
+  alone: boolean;
+  fails: number;
+  replied: string;
+}
 
 export interface Seen {
   state: StageState;
@@ -27,6 +35,7 @@ export interface Seen {
   allOpen: boolean;
   /** Guests is its only area drawn: counted in guests, not people, and with no Overview to open. */
   listOnly?: true;
+  returns?: Return | undefined;
 }
 
 /** An event's two switches: Guests can write is the event's own, and Mute this event is kept for each reader who set it. */
@@ -101,6 +110,11 @@ export function opened(visit: Visit, id: string): Visit {
   const first = listedIn(visit).find((one) => one.told.event.id === id);
 
   return first == null ? visit : { ...visit, events: { ...visit.events, [id]: first } };
+}
+
+/** What an event is begun as, and nothing done on it changes: another answer is another visit to it. */
+export function begunAs({ state, told }: Seen): string {
+  return `${state} ${startFor(told).member}`;
 }
 
 export function readerOf(visit: Visit): Reader | null {
@@ -250,6 +264,31 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
     lists: { ...first.lists, [id]: guests },
     ...(desk == null ? {} : { plans: { ...first.plans, [id]: desk } }),
   };
+}
+
+export function backOnline(visit: Visit, id: string): Visit {
+  const seen = visit.events[id];
+  if (seen == null || seen.told.offlineAsOf == null) return visit;
+  const online = kept(visit, id, { told: retried(seen.told), returns: undefined });
+  const guests = guestsIn(online, id);
+  const replied = guests?.find((one) => one.name === seen.returns?.replied);
+
+  return guests == null || replied == null
+    ? online
+    : relisted(
+        online,
+        id,
+        guests.map((one) => (one === replied ? { ...one, reply: 'coming' } : one)),
+      );
+}
+
+/** One try at reading an offline event again. A try that fails leaves everything as it was last read. */
+export function triedAgain(visit: Visit, id: string): Visit {
+  const returns = visit.events[id]?.returns;
+
+  return returns == null || returns.fails === 0
+    ? backOnline(visit, id)
+    : kept(visit, id, { returns: { ...returns, fails: returns.fails - 1 } });
 }
 
 export function placeIn(visit: Visit, id: string): ListPlace | null {

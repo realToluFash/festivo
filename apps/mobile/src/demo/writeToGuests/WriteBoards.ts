@@ -1,4 +1,4 @@
-import { BOARD_OF, type StateKey, STATE_KEYS, stateHref } from './writeStates.ts';
+import { BOARD_OF, DRAWN_AGAIN, type StateKey, STATE_KEYS, stateHref } from './writeStates.ts';
 
 const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
   messages: ['Messages', 'Write to guests on a phone, New on an iPad, over the conversations'],
@@ -48,6 +48,29 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'check-one': ['The check, one guest', 'To one selected guest'],
   'later-paid': ['When it goes, with SMS', 'Credits are worked out when it goes'],
   'scheduled-paid': ['Scheduled, with SMS', 'The same line on its page'],
+  edit: [
+    'Editing a scheduled message',
+    'Who and how stay as they are; Change when has its own tool',
+  ],
+  'edit-leaving': ['Leaving a changed edit', 'Save, Discard changes or Keep editing'],
+  'edit-not-saved': ['The change did not save', 'Still on the edit, with everything typed'],
+  'edit-saved': ['The change saved', 'The new words, going at the same time'],
+  typing: ['Typing, To out of sight', 'The title has who it goes to under it (a phone)'],
+  'typing-filter': ['Typing to a filter', 'How many match, under the title (a phone)'],
+  'send-now': ['Send now', 'The check says it was scheduled, and names the event'],
+  'cancel-asked': ['Cancel a scheduled message', 'One question, which names the event'],
+  'edit-moved': ['The send moved', 'The new time is saved; the typed words are not yet'],
+  'edit-moved-leaving': ['Leaving after the move', 'The question says the new time'],
+  'edit-moved-discarded': ['Discarded, the move kept', 'The saved words, going at the new time'],
+  'check-long-name': ['The longest check', 'All three channels, and an event with a long name'],
+  'check-long-name-end': ['The longest check, at its end', 'Send, Later and Change it together'],
+  'check-long-name-small': ['The same end, a small phone', 'At 375 by 667'],
+  'check-long-name-small-top': ['The longest check, a small phone', 'As it opens, at 375 by 667'],
+  'later-long-name': ['When it goes, a long name', 'The event’s name takes two lines, with SMS'],
+  'edit-offline': [
+    'Editing with no connection',
+    'The first Save is refused, and the next one goes (not drawn)',
+  ],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',
@@ -63,10 +86,12 @@ export interface WriteBoard {
 export const WRITE_BOARDS: readonly WriteBoard[] = STATE_KEYS.map((state) => {
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
+  const again = Object.entries(DRAWN_AGAIN).find(([key]) => key === state)?.[1];
+  const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
 
   return {
     title,
-    what: board == null ? what : `${what} (board ${Number(board)})`,
+    what: board == null ? what : `${what} (${drawn})`,
     href: stateHref(state),
   };
 });

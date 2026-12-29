@@ -5,6 +5,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import type { Language, Say } from '../writeToGuests/writeWords.ts';
 import { SEND_WORDS, type SendKey } from './automaticSends.ts';
 
@@ -264,12 +265,6 @@ const STORY = {
 export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = STORY;
 
 const APP = { en, es, fr, pt } as const;
-const REGION: Readonly<Record<Language, string>> = {
-  en: 'en-GB',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  pt: 'pt-PT',
-};
 
 type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
 export type StoryKey = Base<keyof (typeof STORY)['en']>;
@@ -317,7 +312,7 @@ export function speechIn(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: REGION[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
   };

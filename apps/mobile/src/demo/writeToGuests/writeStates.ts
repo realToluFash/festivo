@@ -7,8 +7,19 @@ import {
   sent,
   startFlow,
 } from './writeFlow.ts';
-import type { Condition, To } from './writeRules.ts';
-import { ADDED, BALANCE, CHOSEN, SAVED, TITLE, WALK_IN, WIRE, byName } from './writeSample.ts';
+import { type Condition, type To, EVERYONE } from './writeRules.ts';
+import {
+  type EventFacts,
+  ADDED,
+  BALANCE,
+  CHOSEN,
+  EVENT,
+  SAVED,
+  TITLE,
+  WALK_IN,
+  WIRE,
+  byName,
+} from './writeSample.ts';
 
 /** Each state's name in the link, with the number of its board. */
 export const BOARD_OF = {
@@ -56,7 +67,31 @@ export const BOARD_OF = {
   'check-one': '42',
   'later-paid': '43',
   'scheduled-paid': '44',
+  edit: '45',
+  'edit-leaving': '46',
+  'edit-not-saved': '47',
+  'edit-saved': '48',
+  typing: '49',
+  'typing-filter': '50',
+  'send-now': '53',
+  'cancel-asked': '54',
+  'edit-moved': '55',
+  'edit-moved-leaving': '56',
+  'edit-moved-discarded': '57',
+  'check-long-name': '59',
+  'check-long-name-end': '60',
+  'check-long-name-small': '61',
+  'check-long-name-small-top': '63',
+  'later-long-name': '62',
+  'edit-offline': null,
   'walk-in': null,
+} as const;
+/** Drawn again since: once the event was named on them, and once the credits said what they cover. */
+export const DRAWN_AGAIN = {
+  check: '51',
+  later: '52',
+  'check-filter': '58',
+  'check-few-credits': '64',
 } as const;
 export type StateKey = keyof typeof BOARD_OF;
 export const STATE_KEYS = Object.keys(BOARD_OF) as readonly StateKey[];
@@ -84,6 +119,10 @@ export interface Start {
   /** To opens at the guests to tick, with these words in its search. */
   choosing: string | null;
   goesAt: string;
+  /** In place of the sample's event. */
+  event?: EventFacts;
+  /** The check opens where it ends. */
+  atEnd?: boolean;
 }
 
 export const COMING: To = { kind: 'preset', preset: 'coming' };
@@ -153,6 +192,23 @@ const scheduled = (channels: Written['channels']): Message => ({
   written: { ...SHUTTLES, channels },
 });
 const GOES_LATER: Flow = { ...EMPTY, messages: [scheduled(['email'])] };
+const CHANGED: Written = {
+  ...SHUTTLES,
+  wire: WIRE.replace('17:15', '17:30').replace('17:40', '17:55'),
+};
+const MOVED: Message = { ...scheduled(['email']), goesAt: '2026-10-31T11:00:00Z' };
+const editing = (message: Message, written: Written, more: Partial<Flow> = {}): Flow => ({
+  ...EMPTY,
+  page: { kind: 'compose' },
+  written,
+  scheduled: message,
+  messages: [message],
+  ...more,
+});
+const LONG_NAME: EventFacts = {
+  ...EVENT,
+  name: 'Adaeze & Tunde’s traditional wedding and thanksgiving',
+};
 const TEXTED: Written = { ...SHUTTLES, channels: ['sms'] };
 const NO_CREDITS: Flow = { ...EMPTY, balance: 0 };
 const HELD = sent(NO_CREDITS, { ...BLANK, written: TEXTED }).message;
@@ -162,6 +218,12 @@ const UNFINISHED: Draft = {
 };
 const FIRST: Draft = { id: 'draft-1', written: SHUTTLES };
 const TICKED: To = { kind: 'chosen', ids: CHOSEN };
+
+const LONGEST: Start = {
+  ...BASE,
+  flow: checking({ channels: ['email', 'sms', 'whatsapp'] }),
+  event: LONG_NAME,
+};
 
 /** Built when it is opened, as each holds the whole event. */
 export const STARTS: Readonly<Record<StateKey, () => Start>> = {
@@ -261,6 +323,59 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     flow: checking({ channels: ['email', 'sms'] }, { sheet: 'when' }),
   }),
   'scheduled-paid': () => ({ ...BASE, flow: opened(scheduled(['email', 'sms'])) }),
+  edit: () => ({ ...BASE, flow: editing(scheduled(['email']), SHUTTLES) }),
+  'edit-leaving': () => ({
+    ...BASE,
+    flow: editing(scheduled(['email']), CHANGED, { sheet: 'leaving' }),
+  }),
+  'edit-not-saved': () => ({
+    ...BASE,
+    flow: editing(scheduled(['email']), CHANGED, { refused: true }),
+  }),
+  'edit-saved': () => ({
+    ...BASE,
+    flow: opened({ ...scheduled(['email']), written: CHANGED }),
+  }),
+  'edit-moved': () => ({ ...BASE, flow: editing(MOVED, CHANGED) }),
+  'edit-moved-leaving': () => ({
+    ...BASE,
+    flow: editing(MOVED, CHANGED, { sheet: 'leaving' }),
+  }),
+  'edit-moved-discarded': () => ({ ...BASE, flow: opened(MOVED) }),
+  'edit-offline': () => ({
+    ...BASE,
+    flow: editing(scheduled(['email']), CHANGED, { refusals: 1 }),
+  }),
+  typing: () => ({ ...BASE, flow: composing({ to: EVERYONE }), typing: true }),
+  'typing-filter': () => ({
+    ...BASE,
+    flow: composing({
+      to: { kind: 'filter', conditions: CONDITIONS },
+      channels: ['email', 'sms'],
+    }),
+    typing: true,
+  }),
+  'send-now': () => {
+    const message = scheduled(['email']);
+
+    return {
+      ...BASE,
+      flow: opened(message, { sheet: 'check', written: message.written, scheduled: message }),
+    };
+  },
+  'cancel-asked': () => ({
+    ...BASE,
+    flow: opened(scheduled(['email']), { sheet: 'cancelling' }),
+  }),
+  'check-long-name': () => LONGEST,
+  'check-long-name-end': () => ({ ...LONGEST, atEnd: true }),
+  'check-long-name-small': () => ({ ...LONGEST, atEnd: true }),
+  'check-long-name-small-top': () => LONGEST,
+  'later-long-name': () => ({
+    ...BASE,
+    flow: checking({ channels: ['email', 'sms'] }, { sheet: 'when' }),
+    event: LONG_NAME,
+  }),
   'walk-in': () => ({
     ...BASE,
     flow: composing(FRESH, {

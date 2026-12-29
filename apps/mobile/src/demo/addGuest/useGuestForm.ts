@@ -54,12 +54,14 @@ export function useGuestForm({
   start,
   event,
   guests,
+  unasked,
   onAdded,
   onLeft,
 }: {
   start: FormStart;
   event: string;
   guests: readonly Guest[];
+  unasked: () => Reply;
   onAdded: (sent: Sent) => void;
   onLeft: () => void;
 }) {
@@ -86,7 +88,7 @@ export function useGuestForm({
     const { sent } = save;
     const answer = setTimeout(
       () => {
-        const next = heard(save, sent.key, replies.current.shift() ?? 'saved');
+        const next = heard(save, sent.key, replies.current.shift() ?? unasked());
         setSave(next);
         if (next.at === 'saved') added.current(sent);
       },
@@ -94,7 +96,7 @@ export function useGuestForm({
     );
 
     return () => clearTimeout(answer);
-  }, [save, opensOn]);
+  }, [save, opensOn, unasked]);
 
   const wrong = (now: GuestDraft) => errorsOf(t, countryName, now);
   const latest = useRef(draft);

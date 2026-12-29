@@ -26,14 +26,12 @@ class HeaderExitView(context: Context, appContext: AppContext) : ExpoView(contex
 }
 
 private fun leaveScroll(header: ViewGroup, event: KeyEvent): Boolean {
-  if (event.keyCode != KeyEvent.KEYCODE_TAB || event.action != KeyEvent.ACTION_DOWN) return false
-  val backward = event.hasModifiers(KeyEvent.META_SHIFT_ON)
-  if (!backward && !event.hasNoModifiers()) return false
+  val direction = event.tabDirection() ?: return false
+  val backward = direction == View.FOCUS_BACKWARD
 
   val scroll = generateSequence(header.parent) { it.parent }.firstOrNull { it is ScrollView } as? ScrollView ?: return false
   val focused = (if (backward) header else scroll).findFocus() ?: return false
   val window = header.rootView as? ViewGroup ?: return false
-  val direction = if (backward) View.FOCUS_BACKWARD else View.FOCUS_FORWARD
   val next = FocusFinder.getInstance().findNextFocus(window, focused, direction) ?: return false
   if (next === focused || next.isInside(scroll)) return false
 

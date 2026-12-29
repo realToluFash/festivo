@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,9 +15,10 @@ import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
-import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { type AreaKey, type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Landscape } from '../settings/Frame.tsx';
@@ -25,7 +26,7 @@ import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
 import { CoverPartBody, type PartActions } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
-import { EditorBar } from './EditorBar.tsx';
+import { BarTitle, EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
@@ -59,32 +60,54 @@ import {
   saveAnswered,
   PART_BAR,
   saveFails,
+  saysWhatGuestsLose,
   showsStale,
   startOf,
   uploadAnswer,
   uploadAnswered,
 } from './coverEditorRules.ts';
-import { W } from './coverEditorWords.ts';
+import type { Language } from '../writeToGuests/writeWords.ts';
+import { CoverSpeech, useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 import { PartScroll, partSight } from './PartScroll.tsx';
 import { PartWindow } from './PartWindow.tsx';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
+const TITLE_ID = 'demo.coverEditor.page.titled';
+const NAMED_ID = 'demo.coverEditor.page.named';
 const NOT_HERE = 'This demo is of the cover photo. The rest of the page stands still.';
+
+function weddingOf(): SampleEvent {
+  const wedding = sampleEvent('evt-wed-4');
+  if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
+
+  return {
+    ...wedding,
+    name: 'Adaeze & Tunde’s wedding',
+    startsAt: '2026-11-05T18:00:00Z',
+    endsAt: '2026-11-07T15:00:00Z',
+    status: 'live',
+  };
+}
+
+const WEDDING = weddingOf();
 
 export interface CoverEditorProps {
   state: CoverState;
   atEnd: boolean;
   hands: PhotoKey;
   fails: Partial<Record<Step, number>>;
+  language: Language;
 }
 
 export function CoverEditorScreen(props: CoverEditorProps) {
-  const { state, atEnd, hands, fails } = props;
+  const { state, atEnd, hands, fails, language } = props;
 
   return (
     <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
-      <Demo {...props} />
+      <CoverSpeech language={language}>
+        <Demo {...props} />
+      </CoverSpeech>
     </EventsShell>
   );
 }
@@ -95,6 +118,8 @@ interface Shown {
 }
 
 function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
+  const W = useCoverWords();
+  const language = useCoverLanguage();
   const start = STATES[state];
   const shell = useShell();
   const device: Device =
@@ -114,7 +139,31 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
-  const heading = useRef<TextHandle>(null);
+  const barTitle = useRef<TextHandle>(null);
+  const pageTitle = useRef<TextHandle>(null);
+  const warned = useRef<TextHandle>(null);
+  // At the accessibility sizes a phone's title is in the page, above the warning a link opens at: focus there would scroll the warning away.
+  const stacked = useStacked();
+  const [opensOn, setOpensOn] = useState(() =>
+    device === 'phone' && stacked && !atEnd && saysWhatGuestsLose(flow) && !notSaved(flow)
+      ? flow.shown
+      : null,
+  );
+  if (opensOn != null && (flow.shown !== opensOn || !saysWhatGuestsLose(flow))) setOpensOn(null);
+  const heading = useMemo<RefObject<TextHandle | null>>(
+    () => ({
+      get current() {
+        return warned.current ?? pageTitle.current ?? barTitle.current;
+      },
+    }),
+    [],
+  );
+  const [titleInPage, setTitleInPage] = useState<number | null>(null);
+  // A save that failed brings the page to its title, with the event just over it, so the error is in sight.
+  const titleAt = useRef(0);
+  useLayoutEffect(() => {
+    if (titleInPage == null) titleAt.current = 0;
+  }, [titleInPage]);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -238,10 +287,23 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
 
   const changed = partChanged(flow);
+  const warning = guestWarning(flow);
   const cancelPart = () => {
     if (changed) setLeaving(true);
     else change(partCancelled);
   };
+  // On its side the iPad's sidebar names the event beside the sheet.
+  const named =
+    device === 'side'
+      ? undefined
+      : (centred: boolean) => (
+          <EventNamed
+            event={WEDDING}
+            language={language}
+            style={centred && styles.centred}
+            testID="demo.coverEditor.part.event"
+          />
+        );
   const hidesBody = editor != null && device !== 'phone';
 
   return (
@@ -268,12 +330,13 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         bar={
           <EditorBar
             title={W.title}
-            titleRef={heading}
+            titleRef={barTitle}
+            named={named}
             verb={{
               label: partVerb(flow) === 'use' ? W.use : W.save,
               on: changed,
               busy: flow.saving == null ? null : W.saving,
-              hint: guestWarning(flow) == null ? undefined : W.noViewer,
+              hint: warning == null ? undefined : W.noViewer,
               onPress: () => {
                 putKeysAway();
                 change(save);
@@ -283,6 +346,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             waits={flow.saving != null}
             least={PART_BAR}
             onCancel={cancelPart}
+            onTitleGoes={device === 'phone' ? setTitleInPage : undefined}
             testID="demo.coverEditor.part"
           />
         }
@@ -319,6 +383,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               }
         }
         toTop={flow.noticed}
+        topAt={titleAt}
         testID="demo.coverEditor.part"
       >
         {(body) =>
@@ -329,19 +394,38 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               body={body}
               phone={device === 'phone'}
               atEnd={atEnd && flow === asLinked}
-              warning={guestWarning(flow)}
+              warning={warning}
               broughtRef={brought}
               failed={notSaved(flow)}
               noticed={flow.noticed}
+              topAt={titleAt}
               sight={sight}
             >
               <CoverPartBody
                 flow={flow}
+                title={
+                  titleInPage != null && (
+                    <View experimental_accessibilityOrder={[TITLE_ID, NAMED_ID]}>
+                      <View
+                        nativeID={NAMED_ID}
+                        onLayout={({ nativeEvent }) => {
+                          titleAt.current = nativeEvent.layout.height + tokens.spaceXxs;
+                        }}
+                      >
+                        {named?.(false)}
+                      </View>
+                      <BarTitle ref={pageTitle} nativeID={TITLE_ID} size={titleInPage}>
+                        {W.title}
+                      </BarTitle>
+                    </View>
+                  )
+                }
                 actions={actions}
                 chooseRef={chooseRef}
                 replaceRef={replaceRef}
                 adjustRef={adjustRef}
                 sight={sight}
+                opensOn={opensOn == null ? undefined : warned}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
               />
             </PartScroll>
@@ -375,25 +459,12 @@ function EventPage({
   onCover: () => void;
   onElse: () => void;
 }) {
+  const W = useCoverWords();
   const shell = useShell();
   const insets = useSafeAreaInsets();
   const [toastTall, setToastTall] = useState(0);
   const now = useMemo(() => new Date(NOW), []);
-  const event = useMemo(() => {
-    const wedding = sampleEvent('evt-wed-4');
-    if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
-
-    return shownEvent(
-      {
-        ...wedding,
-        name: 'Adaeze & Tunde’s wedding',
-        startsAt: '2026-11-05T18:00:00Z',
-        endsAt: '2026-11-07T15:00:00Z',
-        status: 'live',
-      },
-      now,
-    );
-  }, [now]);
+  const event = useMemo(() => shownEvent(WEDDING, now), [now]);
   const toEvent = () => router.push(TO_EVENT as Href);
   const onArea = (area: AreaKey) => {
     if (area === 'overview') toEvent();
@@ -501,6 +572,7 @@ function FormHost({
 
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const W = useCoverWords();
   const heading = useRef<TextHandle>(null);
   const stacked = useStacked();
 
@@ -563,6 +635,7 @@ function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () =
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  centred: { textAlign: 'center' },
   page: { flex: 1, backgroundColor: LOOK.page },
   dimmed: { backgroundColor: tokens.scrimDialog },
   askScrim: {

@@ -23,6 +23,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import type { Language, Say } from '../addingGuests/addingGuestsWords.ts';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import {
   type Action,
   type Conversation,
@@ -54,6 +55,9 @@ const STORY = {
     listActions: 'Guest list actions',
     actions: 'Actions',
     guestActions: 'Actions for this guest',
+    actionsFor: 'Actions for {{name}}',
+    outside: 'Not in results',
+    outsideSaid: '{{name}} is not in the current results.',
     noNeeds: 'No allergies, dietary needs or accessibility needs recorded.',
     reopenFirst: 'Let them send their first reply',
     reopenChange: 'Let them change their reply',
@@ -91,6 +95,9 @@ const STORY = {
     listActions: 'Acciones de la lista de invitados',
     actions: 'Acciones',
     guestActions: 'Acciones para esta persona invitada',
+    actionsFor: 'Acciones para {{name}}',
+    outside: 'Fuera de los resultados',
+    outsideSaid: '{{name}} no aparece en los resultados actuales.',
     noNeeds: 'No constan alergias ni necesidades de alimentación o accesibilidad.',
     reopenFirst: 'Permitir una primera respuesta',
     reopenChange: 'Permitir cambiar la respuesta',
@@ -129,6 +136,9 @@ const STORY = {
     listActions: 'Actions de la liste des invités',
     actions: 'Actions',
     guestActions: 'Actions pour cette personne invitée',
+    actionsFor: 'Actions pour {{name}}',
+    outside: 'Hors résultats',
+    outsideSaid: '{{name}} ne figure pas dans les résultats actuels.',
     noNeeds:
       'Aucune information renseignée sur les allergies, l’alimentation ou les besoins d’accessibilité.',
     reopenFirst: 'Autoriser une première réponse',
@@ -168,6 +178,9 @@ const STORY = {
     listActions: 'Ações da lista de convidados',
     actions: 'Ações',
     guestActions: 'Ações para este convidado',
+    actionsFor: 'Ações para {{name}}',
+    outside: 'Fora dos resultados',
+    outsideSaid: '{{name}} não aparece nos resultados atuais.',
     noNeeds: 'Não há registo de alergias nem de necessidades alimentares ou de acessibilidade.',
     reopenFirst: 'Permitir uma primeira resposta',
     reopenChange: 'Permitir alterar a resposta',
@@ -194,7 +207,6 @@ const STORY = {
 export const STORY_WORDS = STORY;
 
 const APP = { en, es, fr, pt } as const;
-const REGION = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
 
 /** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
 export function story(
@@ -233,7 +245,7 @@ export function speechIn(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: REGION[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
   };

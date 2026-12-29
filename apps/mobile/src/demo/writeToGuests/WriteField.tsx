@@ -16,6 +16,8 @@ import {
 import { tokens } from '../../theme/tokens.ts';
 import type { Say } from './writeWords.ts';
 
+export const lineOf = (size: number) => size * 1.5;
+
 export function tokenNames(t: Say): TokenNames {
   return {
     greeting: t('eventMessages.token.greeting'),
@@ -108,7 +110,7 @@ export function MessageField({
         if (at !== start || to !== end) fieldRef.current?.setSelection(at, to);
         caretRef.current = { ...caretRef.current, at: to };
       }}
-      style={[styles.field, { fontSize: size, lineHeight: size * 1.5 }]}
+      style={[styles.field, { fontSize: size, lineHeight: lineOf(size) }]}
       testID="demo.write.body"
     >
       {piecesOf(text, names).map((piece, index) =>

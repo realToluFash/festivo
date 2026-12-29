@@ -7,3 +7,8 @@ export function goesInColumn(room: number, content: number, most: number, opened
 
   return content > shut && shut - most < BETWEEN_LEAST;
 }
+
+/** Whether a heading of `tall` stays over what scrolls, whose height now is `room`: the answer is the same wherever it stands. */
+export function staysOver(room: number, tall: number, held: boolean): boolean {
+  return (held ? room : room - tall) >= BETWEEN_LEAST;
+}

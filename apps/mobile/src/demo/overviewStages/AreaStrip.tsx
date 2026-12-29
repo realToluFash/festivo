@@ -28,6 +28,7 @@ export function AreaStrip({
     <View style={styles.strip}>
       <ScrollView
         horizontal
+        keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.stripRow}
         accessibilityRole="tablist"

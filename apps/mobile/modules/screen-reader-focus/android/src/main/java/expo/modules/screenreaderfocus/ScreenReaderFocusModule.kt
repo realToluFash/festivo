@@ -119,7 +119,9 @@ class ScreenReaderFocusModule : Module() {
 
     View(HeaderExitView::class) {}
 
-    View(UnofferedFocusView::class) {}
+    View(UnofferedFocusView::class) {
+      Prop("headId") { view: UnofferedFocusView, id: String? -> view.headId = id }
+    }
 
     View(SheetTurnFocusView::class) {
       Prop("headingId") { view: SheetTurnFocusView, id: String -> view.headingId = id }
