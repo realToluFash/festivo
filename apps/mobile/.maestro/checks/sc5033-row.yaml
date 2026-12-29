@@ -1,0 +1,21 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: row ${ROW} chosen shows its strip of seats. Vars: METRO_URL, EV, ORIENT, ROW.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${ROW}' }
+- extendedWaitUntil: { visible: { id: 'seating\.strip\.1' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: row-strip

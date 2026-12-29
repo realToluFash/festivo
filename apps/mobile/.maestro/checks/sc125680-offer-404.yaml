@@ -1,0 +1,38 @@
+# sc-125680: Make live's offer answered 404 in the app, at ${ORIENT}, screenshots named by ${LAYOUT}. Needs ${METRO_URL}, ${DRAFT} (a draft the signed-in member leads), ${ORG_ID}, ${MEMBERSHIP_ID} (the member's), ${EVENT_ID} (the same draft) and the owner's ${API_URL}, ${WEB_URL}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}. The member makes ${DRAFT} live; the owner then moves them to Member and off the event (scripts/member-demote-elsewhere.js); Send them (Send it) gets the 404. The refusal alert takes the offer's place: its reason, Close alone, no later line, no retry line. Close leaves the member on the event's page. The member goes back to Administrator when the flow ends, pass or fail.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../scripts/member-demote-elsewhere.js
+      env:
+        ACTION: admin
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil:
+    { visible: '({{t:eventLive.sendThem_one}}|{{t:eventLive.sendThem_other}})', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: offer-${LAYOUT}
+- runScript:
+    file: ../scripts/member-demote-elsewhere.js
+    env:
+      ACTION: demote
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.reason' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refused-${LAYOUT}
+- assertVisible: '{{t:eventMessages.failDeleted}}'
+- assertNotVisible: { id: 'events.makeLive.confirm' }
+- assertNotVisible: { id: 'events.makeLive.later' }
+- assertNotVisible: { id: 'events.makeLive.failed' }
+- assertNotVisible: '{{t:eventLive.notSent}}'
+- assertVisible: { id: 'events.makeLive.keep', text: '{{t:eventLive.close}}' }
+- tapOn: { id: 'events.makeLive.keep' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'events.makeLive.reason' }
+- assertVisible: { id: 'events.card' }
+- takeScreenshot: closed-${LAYOUT}

@@ -1,0 +1,27 @@
+# sc-147569: Settings > Your account, the time zone row under About you, Tokyo picked from the list, leaving Save on screen for a TalkBack pass.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible:
+    element:
+      id: 'account.zone'
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'account.zone'
+- extendedWaitUntil:
+    visible:
+      id: 'account.zone.field'
+    timeout: 15000
+- inputText: 'Tokyo'
+- extendedWaitUntil:
+    visible:
+      id: 'account.zone.Asia/Tokyo'
+    timeout: 10000
+- tapOn:
+    id: 'account.zone.Asia/Tokyo'
+- extendedWaitUntil:
+    visible:
+      id: 'account.zone.save'
+    timeout: 10000
+- takeScreenshot: ready

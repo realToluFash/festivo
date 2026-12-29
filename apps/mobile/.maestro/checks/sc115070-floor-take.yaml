@@ -1,0 +1,13 @@
+# sc-115070: right after the batch's reload, on Floor for ${EV}, ${TBL}'s first takeable request is taken with I'll do it at once; the strip never reads No connection and the take is sent, not refused.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.strip }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: 'floor\.request\.take\..*' }, timeout: 15000 }
+- assertNotVisible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' }
+- tapOn: { id: 'floor\.request\.take\..*', index: 0 }
+- extendedWaitUntil: { visible: { text: '(?:You’re on it|La atiende usted).*' }, timeout: 10000 }
+- assertNotVisible: { text: '.*(need a connection|Waiting to send|Not sent).*' }
+- takeScreenshot: taken

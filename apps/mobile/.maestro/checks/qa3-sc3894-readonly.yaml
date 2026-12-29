@@ -1,0 +1,14 @@
+# sc-3894 (qa3): signed in as a can_view member of EV (no run_of_show.manage), at ORIENT: the night shows, ITEM in Later can be chosen, and it offers no Move (P-readonly-night, P-readonly-chosen).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/night
+- extendedWaitUntil: { visible: { id: 'night.later' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-readonly-night
+- scrollUntilVisible:
+    { element: { id: 'night.later.${ITEM}' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'night.later.${ITEM}' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'night.chosen.move.${ITEM}' }
+- takeScreenshot: ${P}-readonly-chosen

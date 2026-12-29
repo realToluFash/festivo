@@ -1,0 +1,107 @@
+# sc-200735: counts cold-launch first taps on Assistant on a landscape iPad while `node scripts/qa-guest-list-proxy.mjs <api url> <port> <log file>` holds the guest list; start `ios --ipad` with QA_API_URL on the proxy. Needs N (trials, about 30 at most), K (the run's name), CTL (the proxy's URL) and PLAN: N trials joined by `;`, each `key|tap or hold|real, empty, fail or demo|list delay ms|route`. Assistant is tapped once, the moment it is enabled; a hold trial also needs ARM, the ms into its 3 s press when the list is let go. Then x and one settled tap. EMAIL and PASSWORD sign in first; without them the iPad is already signed in. Read TRIAL and TOTAL in the proxy's log: the flow always fails at its end, and an Assistant that is never enabled stops it there, with no TOTAL.
+appId: host.exp.Exponent
+---
+- evalScript: '${output.n = 0; output.hit = 0; output.miss = 0; output.settled = 0}'
+- setOrientation: LANDSCAPE_LEFT
+- runFlow:
+    when:
+      true: "${typeof EMAIL != 'undefined'}"
+    commands:
+      - openLink: ${METRO_URL}/--/sign-in
+      - runFlow:
+          when:
+            visible:
+              id: welcome.email
+          commands:
+            - tapOn:
+                id: welcome.email
+      - tapOn:
+          id: signIn.email
+      - eraseText: 60
+      - inputText: ${EMAIL}
+      - tapOn:
+          id: signIn.password
+      - eraseText: 60
+      - inputText: ${PASSWORD}
+      - tapOn:
+          id: signIn.submit
+      - extendedWaitUntil:
+          visible:
+            id: 'home\.openSettings|frame\.bell'
+          timeout: 30000
+      - takeScreenshot: signed-in
+- repeat:
+    times: ${N}
+    commands:
+      - evalScript: "${output.t = PLAN.split(';')[output.n].split('|'); output.n = output.n + 1; output.k = output.t[0]; output.mode = output.t[1]; output.result = output.t[2]; output.delay = output.t[3]; output.route = output.t[4]; output.settledId = output.result == 'demo' ? 'assistant\\.close':output.result == 'fail' ? 'guests\\.failed\\.retry':output.result == 'empty' ? 'guests\\.empty':'guests\\.group\\..*'; output.got = 'miss'; output.again = 'no'}"
+      - evalScript: "${http.get(CTL + '/ctl?result=' + output.result + '&delay=' + output.delay + '&hold=' + (output.mode == 'hold' ? '1':'0') + '&mark=' + output.k + '-start')}"
+      - stopApp
+      - openLink: ${METRO_URL}
+      - extendedWaitUntil:
+          visible:
+            id: 'home\.openSettings|frame\.bell'
+          timeout: 45000
+          optional: true
+      - openLink: ${METRO_URL}/--/${output.route}
+      - extendedWaitUntil:
+          visible:
+            id: assistant.button
+            enabled: true
+          timeout: 45000
+      - runFlow:
+          when:
+            true: ${output.mode == 'tap'}
+          commands:
+            - tapOn:
+                id: assistant.button
+                retryTapIfNoChange: false
+                waitToSettleTimeoutMs: 0
+      - runFlow:
+          when:
+            true: ${output.mode == 'hold'}
+          commands:
+            - evalScript: "${http.get(CTL + '/ctl?arm=' + ARM + '&mark=armed')}"
+            - longPressOn:
+                id: assistant.button
+                retryTapIfNoChange: false
+      - evalScript: "${http.get(CTL + '/ctl?mark=tapped')}"
+      - extendedWaitUntil:
+          visible:
+            id: assistant.close
+          timeout: 4000
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: ${output.settledId}
+          timeout: 9000
+          optional: true
+      - takeScreenshot: ${output.k}
+      - runFlow:
+          when:
+            visible:
+              id: assistant.close
+          commands:
+            - evalScript: "${output.got = 'hit'}"
+            - tapOn:
+                id: assistant.close
+            - extendedWaitUntil:
+                notVisible:
+                  id: assistant.close
+                timeout: 5000
+            - tapOn:
+                id: assistant.button
+                retryTapIfNoChange: false
+            - extendedWaitUntil:
+                visible:
+                  id: assistant.close
+                timeout: 4000
+                optional: true
+            - runFlow:
+                when:
+                  visible:
+                    id: assistant.close
+                commands:
+                  - evalScript: "${output.again = 'yes'; output.settled = output.settled + 1}"
+      - evalScript: "${output[output.got] = output[output.got] + 1; http.get(CTL + '/ctl?mark=TRIAL-' + output.k + '-' + output.got + '-settled-' + output.again)}"
+- evalScript: "${http.get(CTL + '/ctl?mark=TOTAL-' + K + '-hit' + output.hit + '-miss' + output.miss + '-settled' + output.settled)}"
+- assertTrue: ${output.hit == 'always fails, to keep the log'}

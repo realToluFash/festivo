@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+import { act, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { WriteScreen } from './WriteScreen.tsx';
+import type { Act, Flow, Message } from './writeFlow.ts';
+import type { StateKey } from './writeStates.ts';
+
+interface ScrollProps {
+  children?: ReactNode;
+  ref?: Ref<unknown>;
+  testID?: string;
+  onContentSizeChange?: (width: number, height: number) => void;
+  onTouchStart?: () => void;
+}
+
+const DETAIL = 'demo.write.detail';
+const seen = vi.hoisted(() => ({
+  toEnd: 0,
+  detail: null as ScrollProps | null,
+  window: { width: 375, height: 667, fontScale: 1 },
+}));
+
+const { Drawn, Scroller } = vi.hoisted(() => {
+  function Drawn({ children, testID }: { children?: ReactNode; testID?: string }) {
+    return <div data-testid={testID}>{children}</div>;
+  }
+  function Scroller({ ref, ...props }: ScrollProps) {
+    useLayoutEffect(() => {
+      if (props.testID === 'demo.write.detail') seen.detail = props;
+    });
+    useImperativeHandle(ref, () => ({
+      scrollToEnd: () => {
+        seen.toEnd += 1;
+      },
+      scrollTo: () => undefined,
+    }));
+
+    return <div data-testid={props.testID}>{props.children}</div>;
+  }
+
+  return { Drawn, Scroller };
+});
+
+vi.mock('react-native', () => ({
+  Animated: {
+    Value: class {
+      setValue() {}
+    },
+    View: Drawn,
+  },
+  Dimensions: { get: () => seen.window },
+  Keyboard: { isVisible: () => false },
+  Platform: { OS: 'ios' },
+  Pressable: Drawn,
+  ScrollView: Scroller,
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  TextInput: { State: { currentlyFocusedInput: () => null } },
+  View: Drawn,
+  useWindowDimensions: () => seen.window,
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
+vi.mock('../../components/Screen.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { SETTLED_MS: 0, ScreenScroll: createContext(null) };
+});
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  putKeysAway: () => undefined,
+  useKeysUp: () => false,
+  useWindowKeysCover: () => 0,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/settingsShell.ts', () => ({
+  useShell: () => ({ layout: 'phone', tell: () => undefined }),
+  useShellLayout: () => 'phone',
+}));
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { TitleCap: createContext(null) };
+});
+vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
+vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
+  AutomaticLayers: () => null,
+  AutomaticPane: () => null,
+}));
+vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: () => null }));
+vi.mock('../events/Route.tsx', () => ({ EventsShell: Drawn }));
+vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
+vi.mock('../layerHooks.ts', () => ({
+  TURNED_MS: 0,
+  hiddenBehind: () => ({}),
+  useLayerScroll: (_scroll: unknown, { onTouched }: { onTouched: () => void }) => ({
+    offset: { current: 0 },
+    screenScroll: null,
+    hold: () => undefined,
+    laidOut: () => undefined,
+    resized: () => undefined,
+    handlers: { onTouchStart: onTouched },
+  }),
+  usePullToClose: () => ({}),
+  useRise: () => 0,
+}));
+vi.mock('../overviewStages/StageMarks.tsx', () => ({ useStacked: () => false }));
+vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
+  TOLD: { setup: { now: 0 }, planning: { now: 0 } },
+  VIEWER_LOOKING: {},
+  shownSample: () => ({}),
+}));
+vi.mock('./WriteFrame.tsx', () => ({
+  WriteFrame: Drawn,
+  useFoot: () => 90,
+  useGutter: () => 20,
+}));
+vi.mock('./WriteCheck.tsx', () => ({
+  CheckSheet: ({ act: go }: { act: (one: Act) => void }) => (
+    <button
+      data-testid="send"
+      onClick={() => go({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null })}
+    />
+  ),
+}));
+vi.mock('./WriteMessage.tsx', () => ({
+  MessagePage: ({
+    message,
+    act: go,
+  }: {
+    message: Message;
+    flow: Flow;
+    act: (one: Act) => void;
+  }) => (
+    <>
+      <p data-testid="state">{`${message.state} ${message.waits.length}`}</p>
+      <button data-testid="sendNow" onClick={() => go({ do: 'sendNow', id: message.id })} />
+    </>
+  ),
+}));
+vi.mock('./WriteComposer.tsx', () => ({ Composer: () => null }));
+vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
+vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
+vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
+vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
+vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
+vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
+vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
+vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
+vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
+
+let host: HTMLElement;
+let root: Root;
+
+const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const press = (testID: string) => act(() => find(testID)?.click());
+const open = (state: StateKey) =>
+  act(() => root.render(<WriteScreen state={state} language="en" />));
+const touch = () => act(() => seen.detail?.onTouchStart?.());
+const laidOutAnew = () => {
+  const before = seen.toEnd;
+  act(() => seen.detail?.onContentSizeChange?.(375, 900));
+
+  return seen.toEnd - before;
+};
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  seen.toEnd = 0;
+  seen.detail = null;
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('a scheduled message sent with Send now', () => {
+  it('goes to its end as it counts down, and again with its texts waiting', () => {
+    open('scheduled-paid');
+    expect(find(DETAIL)).not.toBeNull();
+    expect([find('state')?.textContent, laidOutAnew(), seen.toEnd]).toEqual(['scheduled 0', 0, 0]);
+
+    touch();
+    press('sendNow');
+    press('send');
+    expect(find('state')?.textContent).toBe('counting 0');
+    expect(seen.toEnd).toBe(1);
+    expect(laidOutAnew()).toBe(1);
+
+    for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1000));
+    expect(find('state')?.textContent).toBe('sent 52');
+    expect(laidOutAnew()).toBe(1);
+  });
+
+  it('stays where it has been scrolled to by hand', () => {
+    open('scheduled-paid');
+    press('sendNow');
+    press('send');
+    touch();
+
+    expect(laidOutAnew()).toBe(0);
+  });
+});

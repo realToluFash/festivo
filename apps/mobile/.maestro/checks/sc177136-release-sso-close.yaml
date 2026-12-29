@@ -1,0 +1,37 @@
+# sc-177136, release build: on Single sign-on, taps Test sign-on (or Test again), waits for the provider page, closes the browser with Android's back, and screenshots where the app lands.
+appId: com.soirely.app
+---
+- openLink: soirely://settings/sign-in-rules
+- waitForAnimationToEnd
+- openLink: soirely://settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: sso.step
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: sso.testAgain
+          visibilityPercentage: 100
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
+- takeScreenshot: before-tap
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible: '.*signed in as name@example.com.*'
+    timeout: 20000
+- takeScreenshot: provider-page
+- back
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 5000
+- takeScreenshot: back

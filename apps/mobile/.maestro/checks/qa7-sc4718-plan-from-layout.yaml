@@ -1,0 +1,8 @@
+# sc-4718: a plan made from a layout, on a tablet, shows as any plan (sc-5033): the room. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: room

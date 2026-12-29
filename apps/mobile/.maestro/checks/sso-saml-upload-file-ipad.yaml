@@ -1,0 +1,70 @@
+# sc-107455: saving the SAML provider from an uploaded metadata3.xml in On My iPad; the iPad picker is a remote view, so point taps
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.protocol.saml
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: none-product
+- waitForAnimationToEnd
+- tapOn:
+    id: sso.protocol.saml
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: saml_form-product
+- scrollUntilVisible:
+    element:
+      id: sso.way.file
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.way.file
+- scrollUntilVisible:
+    element:
+      id: sso.file
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.file
+- waitForAnimationToEnd
+- tapOn:
+    point: 23%,47%
+- waitForAnimationToEnd
+- tapOn:
+    point: 52%,38%
+- extendedWaitUntil:
+    visible:
+      text: 'metadata3.xml'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: file-chosen
+- scrollUntilVisible:
+    element:
+      id: sso.field.name
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: sso.field.name
+- inputText: Okta
+- tapOn:
+    point: 97%,97%
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.save
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: saved-file-product

@@ -1,0 +1,33 @@
+# sc-163882: the bell lists a credits warning with only "{event} · sends on {date}" under its title, and opening it opens the event's Messages with its banner. Needs: a warned send on the signed-in account. Vars: METRO_URL, ITEM (the warning's bell item id, from GET /api/notifications).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 5000
+    optional: true
+- tapOn:
+    id: notifications.pushAsk.notNow
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${ITEM}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: bell-list
+- tapOn:
+    id: notifications.item.${ITEM}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: bell-opened-messages
