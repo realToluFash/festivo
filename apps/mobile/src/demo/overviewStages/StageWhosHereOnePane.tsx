@@ -18,10 +18,12 @@ import { W } from '../whosHere/WhosHereModel.ts';
 import { AtFirstLine, DottedParts, Hairline, Mark, Words } from './StageMarks.tsx';
 import {
   BAR_GAP,
+  SWITCH,
   TRACK,
   filterColumns,
   nameBeside,
   scrollClear,
+  shareRow,
   unitsKept,
 } from './overviewStagesFit.ts';
 import { type Destination, WORDS } from './overviewStagesRules.ts';
@@ -54,6 +56,7 @@ const LINE = 1.3;
 const FADE = 28;
 const ROOM = 28;
 const FOOT = 96;
+const SIDE_PAD = 6;
 const SETTLES_MS = 400;
 
 type OnCover = (station: string, from: ViewInstance | null) => void;
@@ -181,28 +184,7 @@ export function WhosHereOnePane({
             </View>
             {stale != null && <NotLive words={stale} />}
             <Search onPress={() => go('staffSearch')} />
-            <View style={styles.switch} accessibilityRole="tablist">
-              <Side
-                words={WHOS_WORDS.people}
-                heard={switchHeard('people', people.notHere.length)}
-                glyph="users"
-                on={view === 'people'}
-                count={people.notHere.length}
-                jewel="topaz"
-                mark="clock"
-                onPress={() => onView('people')}
-              />
-              <Side
-                words={WHOS_WORDS.stations}
-                heard={switchHeard('stations', nobody)}
-                glyph="pin"
-                on={view === 'stations'}
-                count={nobody}
-                jewel="ruby"
-                mark="userX"
-                onPress={() => onView('stations')}
-              />
-            </View>
+            <Switch view={view} onView={onView} notHere={people.notHere.length} nobody={nobody} />
             {view === 'people' && (
               <>
                 <Filters counts={filterCounts(people)} filter={filter} onFilter={onFilter} />
@@ -388,11 +370,70 @@ function Search({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** People or Stations, side by side while both words are whole there and one over the other where they are not. */
+function Switch({
+  view,
+  onView,
+  notHere,
+  nobody,
+}: {
+  view: WhosView;
+  onView: (view: WhosView) => void;
+  notHere: number;
+  nobody: number;
+}) {
+  const { widths, onWidth } = useWidths();
+  const { track = Infinity, ...drawn } = widths;
+  const beside = shareRow({ track, widest: Math.max(0, ...Object.values(drawn)), of: SWITCH });
+
+  return (
+    <View
+      style={[styles.switch, !beside && styles.switchUnder]}
+      accessibilityRole="tablist"
+      onLayout={onWidth('track')}
+      testID="demo.whosHere.switch"
+    >
+      <Unseen>
+        {[WHOS_WORDS.people, WHOS_WORDS.stations].map((words) => (
+          <View key={words} style={styles.sideWord} onLayout={onWidth(words)}>
+            <Words size={15} weight="semibold">
+              {words}
+            </Words>
+          </View>
+        ))}
+      </Unseen>
+      <Side
+        words={WHOS_WORDS.people}
+        heard={switchHeard('people', notHere)}
+        glyph="users"
+        on={view === 'people'}
+        shares={beside}
+        count={notHere}
+        jewel="topaz"
+        mark="clock"
+        onPress={() => onView('people')}
+      />
+      <Side
+        words={WHOS_WORDS.stations}
+        heard={switchHeard('stations', nobody)}
+        glyph="pin"
+        on={view === 'stations'}
+        shares={beside}
+        count={nobody}
+        jewel="ruby"
+        mark="userX"
+        onPress={() => onView('stations')}
+      />
+    </View>
+  );
+}
+
 function Side({
   words,
   heard,
   glyph,
   on,
+  shares,
   count,
   jewel,
   mark,
@@ -402,6 +443,7 @@ function Side({
   heard: string;
   glyph: GlyphName;
   on: boolean;
+  shares: boolean;
   count: number;
   jewel: Jewel;
   mark: GlyphName;
@@ -414,7 +456,7 @@ function Side({
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.side, on && styles.on]}
+      style={[styles.side, shares && styles.shares, on && styles.on]}
       accessibilityRole="tab"
       accessibilityState={{ selected: on }}
       accessibilityLabel={heard}
@@ -889,14 +931,13 @@ const styles = StyleSheet.create({
   },
   switch: {
     flexDirection: 'row',
-    gap: 2,
-    padding: 4,
+    gap: SWITCH.gap,
+    padding: SWITCH.pad,
     borderRadius: 26,
     backgroundColor: tokens.colorNeutralFill,
   },
+  switchUnder: { flexDirection: 'column' },
   side: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 44,
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -906,9 +947,10 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 2,
     paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingHorizontal: SIDE_PAD,
     borderRadius: 22,
   },
+  sideWord: { paddingHorizontal: SIDE_PAD },
   on: {
     backgroundColor: tokens.colorCard,
     boxShadow: '0 1px 2px rgba(20,22,28,0.10), 0 2px 8px rgba(20,22,28,0.06)',

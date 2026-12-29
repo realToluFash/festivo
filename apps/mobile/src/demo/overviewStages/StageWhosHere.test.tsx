@@ -179,6 +179,10 @@ const find = (testID: string) => host.querySelector<Held>(`[data-testid="${testI
 const press = (testID: string) => act(() => find(testID)?.click());
 const labelled = (label: string) => host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
 const page = () => find('demo.whosHere.onePane');
+const lay = (node: Held | null | undefined, width: number) =>
+  act(() => node?.laid?.({ nativeEvent: { layout: { width } } }));
+const measured = (words: string) =>
+  [...host.querySelectorAll<Held>('div')].find((one) => one.textContent === words);
 const pane = () =>
   ['people', 'stations'].filter(
     (view) => find(`demo.whosHere.view.${view}`)?.getAttribute('data-on') === 'true',
@@ -261,17 +265,25 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
     expect(within()).toEqual([true, true]);
   });
 
+  it('stands Stations under People in a window too narrow for the two words side by side', () => {
+    const stands = () => find('demo.whosHere.switch')?.style.flexDirection;
+    at.kind = 'phone';
+    open('day', 'stations');
+    lay(measured('Stations'), 177);
+
+    lay(find('demo.whosHere.switch'), 475);
+    expect(stands()).toBe('row');
+    lay(find('demo.whosHere.switch'), 336);
+    expect(stands()).toBe('column');
+    expect(pane()).toEqual(['stations']);
+  });
+
   it('moves the event’s name under Staff in a window too narrow for its longest word beside it', () => {
-    const lay = (node: Held | null | undefined, width: number) =>
-      act(() => node?.laid?.({ nativeEvent: { layout: { width } } }));
     const named = () => find('demo.whosHere.named')?.style.flexDirection;
     at.kind = 'phone';
     open('day');
     lay(find('demo.whosHere.back')?.parentElement, 180);
-    lay(
-      [...host.querySelectorAll<Held>('div')].find((one) => one.textContent === 'wedding'),
-      167,
-    );
+    lay(measured('wedding'), 167);
 
     lay(find('demo.whosHere.bar'), 507);
     expect(named()).toBe('row');

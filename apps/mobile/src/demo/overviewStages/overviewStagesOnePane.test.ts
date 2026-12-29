@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SWITCH,
   filterColumns,
   nameBeside,
   scrollClear,
+  shareRow,
   underFade,
   whosPage,
 } from './overviewStagesFit.ts';
@@ -41,6 +43,12 @@ describe('Who’s here on an iPad at the accessibility sizes, the rules under it
     expect(filterColumns({ track: 409, widest: 100 })).toBe(2);
     expect(filterColumns({ track: 206, widest: 100 })).toBe(2);
     expect(filterColumns({ track: 205, widest: 100 })).toBe(1);
+  });
+
+  it('puts Stations under People once either word would break in its half', () => {
+    const beside = (track: number) => shareRow({ track, widest: 176.2, of: SWITCH });
+
+    expect([475, 364, 363].map(beside)).toEqual([true, true, false]);
   });
 
   it('keeps the event’s name beside Staff until its longest word would break there', () => {

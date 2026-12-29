@@ -160,13 +160,33 @@ export function capUnderName(fontScale: number, drawn?: number): number | null {
   return drawn ?? titleSize(NAME_AS_TITLE, fontScale);
 }
 
-export const TRACK = { pad: 2, gap: 2 } as const;
+interface Track {
+  pad: number;
+  gap: number;
+}
+
+export const TRACK: Track = { pad: 2, gap: 2 };
+export const SWITCH: Track = { pad: 4, gap: 2 };
 export const BAR_GAP = 12;
+
+/** Whether so many parts of a track, two unless said, stand side by side with the widest whole in its share. */
+export function shareRow({
+  track,
+  widest,
+  of,
+  columns = 2,
+}: {
+  track: number;
+  widest: number;
+  of: Track;
+  columns?: number;
+}): boolean {
+  return Math.ceil(widest) <= (track - 2 * of.pad - (columns - 1) * of.gap) / columns;
+}
 
 /** How many of Who's here's filters share a row on an iPad: all four while the widest is whole in its share of the track, then two, then one. */
 export function filterColumns({ track, widest }: { track: number; widest: number }): 4 | 2 | 1 {
-  const fits = (columns: number) =>
-    Math.ceil(widest) <= (track - 2 * TRACK.pad - (columns - 1) * TRACK.gap) / columns;
+  const fits = (columns: number) => shareRow({ track, widest, of: TRACK, columns });
 
   return fits(4) ? 4 : fits(2) ? 2 : 1;
 }
