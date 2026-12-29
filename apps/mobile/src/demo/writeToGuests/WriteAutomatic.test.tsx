@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
+import type { GuestsTab } from './WriteGuestsTab.tsx';
 import type { MessagePage } from './WriteMessage.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
 import { BALANCE } from './writeSample.ts';
@@ -192,7 +193,11 @@ vi.mock('./WriteFrame.tsx', () => ({
     </>
   ),
 }));
-vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => <div data-testid="guestsTab" /> }));
+vi.mock('./WriteGuestsTab.tsx', () => ({
+  GuestsTab: ({ event }: ComponentProps<typeof GuestsTab>) => (
+    <div data-testid="guestsTab">{event.name}</div>
+  ),
+}));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: Drawn,
@@ -503,4 +508,14 @@ describe('the screen reader', () => {
 
     expect(heard()).toEqual([way]);
   });
+});
+
+it.each([
+  ['same-guests', 'Adaeze & Tunde’s wedding'],
+  ['later-long-name', 'Adaeze & Tunde’s traditional wedding and thanksgiving'],
+] as const)('Guests is about the event the messages are about, %s (sc-190518)', (state, name) => {
+  open(state);
+  press('guests');
+
+  expect(words('guestsTab')).toBe(name);
 });

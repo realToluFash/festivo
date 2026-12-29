@@ -58,7 +58,7 @@ const title = (phone: boolean, scale: number, language: 'en' | 'es' | 'pt' = 'es
   act(() =>
     root.render(
       <ListSpeech language={language}>
-        <GuestsTitle phone={phone} size={28} refreshing={false} titleRef={undefined} />
+        <GuestsTitle phone={phone} size={28} refreshing={false} titleRef={undefined} event={null} />
       </ListSpeech>,
     ),
   );

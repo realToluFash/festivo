@@ -302,6 +302,21 @@ describe('an event’s own list, opened and gone back to (sc-190518)', () => {
     },
   );
 
+  it.each([
+    ['phone', 'Winter charity gala', 'Adaeze & Tunde’s wedding'],
+    ['portrait', 'Winter charity gala', 'Adaeze & Tunde’s wedding'],
+    ['landscape', undefined, undefined],
+  ] as const)(
+    'names the event the list is of, but for the sidebar’s, %s',
+    (layout, gala, wedding) => {
+      drawn.layout = layout;
+      keepVisit(begun('day'));
+
+      expect(link(GALA).list.event?.name).toBe(gala);
+      expect(link(WEDDING).list.event?.name).toBe(wedding);
+    },
+  );
+
   it('forgets the place once the list is narrowed again, as it then stands at its top', () => {
     drawn.layout = 'phone';
     keepVisit(begun('day'));
@@ -410,6 +425,17 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     act(() => seen().list.onTyped(''));
     const other = opens((one) => stateOf(one) === 'noReply');
     expect(stands()).toEqual([other.id, false]);
+  });
+
+  it('is about the event the list is of', () => {
+    keepVisit(begun('day'));
+    drawn.layout = 'phone';
+    for (const event of [eventOf('dayLarge'), eventOf('day')]) {
+      link(event);
+      opens(() => true);
+      expect(page().event.id).toBe(event);
+      act(() => page().open.onClose());
+    }
   });
 
   it('is not marked where the page has the list’s room', () => {
