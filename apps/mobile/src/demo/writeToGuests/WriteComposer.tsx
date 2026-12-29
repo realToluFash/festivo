@@ -13,6 +13,7 @@ import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
+import { readOut } from '../../components/ReadOut.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -51,6 +52,7 @@ import {
   channelWord,
   chipWord,
   countLine,
+  runOn,
   deliveryLine,
   laterDate,
   laterTime,
@@ -132,7 +134,7 @@ export function Composer({
     act({ do: 'sheet', sheet: which });
   };
   const one = nameAlone(flow);
-  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length, one, asOf);
+  const who = barLine(speech, written.to, flow.saved, writtenTo(flow).length, one, asOf);
   const wideWho = one != null || (asOf != null && who.length > 1);
   const named = layout !== 'landscape';
   const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
@@ -237,7 +239,7 @@ export function Composer({
             </Words>
           ) : (
             <Facts
-              facts={who}
+              facts={runOn(who, asOf)}
               size={15}
               line={1.3}
               weight="semibold"
@@ -475,6 +477,23 @@ function ToOne({
   );
 }
 
+/** Says who it goes to and the new count, once, when guests who could not be counted are counted again. */
+function useCountedAgain(stale: boolean, said: string): void {
+  const owed = useRef(false);
+
+  useEffect(() => {
+    if (stale) owed.current = true;
+    if (stale || !owed.current) return undefined;
+    // The connection is back a render before its count is.
+    const wait = setTimeout(() => {
+      owed.current = false;
+      readOut(said);
+    }, 0);
+
+    return () => clearTimeout(wait);
+  }, [stale, said]);
+}
+
 function ToRow({
   flow,
   asOf,
@@ -488,7 +507,8 @@ function ToRow({
   onPress: () => void;
   onLine: (ends: number) => void;
 }) {
-  const { t } = useSpeech();
+  const speech = useSpeech();
+  const { t } = speech;
   const stacked = useStacked();
   const mark = useMarkSize(16);
   const { written, problem, saved } = flow;
@@ -496,8 +516,10 @@ function ToRow({
   const open = flow.sheet === 'to';
   const word = chipWord(t, written.to, saved);
   const stale = written.to.kind === 'chosen' ? null : asOf;
-  const counted = hasNoConditionYet(written.to) ? null : countLine(t, count, stale);
+  const counted = hasNoConditionYet(written.to) ? null : countLine(speech, count, stale);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
+  const said = `${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`;
+  useCountedAgain(counted != null && stale != null, said);
 
   return (
     <Row>
@@ -515,7 +537,7 @@ function ToRow({
           onPress={onPress}
           style={({ pressed }) => [styles.shrink, PRESS_ROUND, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`}
+          accessibilityLabel={said}
           accessibilityState={{ expanded: open }}
           testID="demo.write.to"
         >
@@ -540,7 +562,7 @@ function ToRow({
         {counted != null && (
           <View style={styles.shrink}>
             <Facts
-              facts={counted.shown}
+              facts={runOn(counted.shown, stale)}
               size={14}
               line={1.3}
               ink={INK2}
@@ -589,11 +611,12 @@ function SavedTo({
   asOf: string | null;
   onLine: (ends: number) => void;
 }) {
-  const { t } = useSpeech();
+  const speech = useSpeech();
+  const { t } = speech;
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
   const phrase = toLine(t, to, flow.saved, nameAlone(flow));
-  const count = countLine(t, writtenTo(flow).length, asOf);
+  const count = countLine(speech, writtenTo(flow).length, asOf);
   const word = chipWord(t, to, flow.saved);
   const filtered = to.kind === 'filter';
 
@@ -601,7 +624,10 @@ function SavedTo({
     <Row>
       <Fixed
         label={named ? t('eventMessages.to') : null}
-        facts={[named ? word : phrase.shown, ...(named || filtered ? count.shown : [])]}
+        facts={[
+          named ? word : phrase.shown,
+          ...(named || filtered ? runOn(count.shown, asOf) : []),
+        ]}
         said={
           named
             ? `${t('eventMessages.to')}: ${word}, ${count.said}`
