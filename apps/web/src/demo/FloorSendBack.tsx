@@ -105,7 +105,7 @@ function FloorAt({ state }: { state: FloorState }) {
         {said}
       </p>
       {shown == null ? (
-        <List tables={tables} undoLine={undoLine} onOpen={setOpen} />
+        <List tables={tables} undoLine={undoLine} heading={heading} onOpen={setOpen} />
       ) : (
         <TableView
           key={shown.id}
@@ -138,16 +138,20 @@ function FloorAt({ state }: { state: FloorState }) {
 function List({
   tables,
   undoLine,
+  heading,
   onOpen,
 }: {
   tables: readonly FloorTableRow[];
   undoLine: React.ReactNode;
+  heading: React.RefObject<HTMLHeadingElement | null>;
   onOpen: (id: string) => void;
 }) {
   return (
     <div className="flr-list">
       <div className="flr-head">
-        <h1>{FW.floor}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {FW.floor}
+        </h1>
         <p className="flr-quiet">{FW.line}</p>
       </div>
       {undoLine}

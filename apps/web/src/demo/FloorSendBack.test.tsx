@@ -29,6 +29,13 @@ function pressSendBack(): HTMLElement {
   return button;
 }
 
+function sendWrongDish() {
+  pressSendBack();
+  const sheet = within(screen.getByRole('dialog'));
+  fireEvent.click(sheet.getByRole('radio', { name: 'Wrong dish' }));
+  fireEvent.click(sheet.getByRole('button', { name: 'Send back' }));
+}
+
 describe('Floor stays put while Send back is open (sc-216357)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => {
@@ -85,10 +92,7 @@ describe('Floor stays put while Send back is open (sc-216357)', () => {
 
   it('keeps the Undo on the list and on another table', SLOW, async () => {
     await openTable();
-    pressSendBack();
-    const sheet = within(screen.getByRole('dialog'));
-    fireEvent.click(sheet.getByRole('radio', { name: 'Wrong dish' }));
-    fireEvent.click(sheet.getByRole('button', { name: 'Send back' }));
+    sendWrongDish();
 
     const undo = { name: /^Undo Sent back: Kemi Oke/ };
     fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
@@ -101,6 +105,13 @@ describe('Floor stays put while Send back is open (sc-216357)', () => {
     expect(screen.queryByRole('button', undo)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
-    expect(screen.getByRole('button', { name: /^Table 6.*8 of 8 served/ })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /^Table 6.*8 of 8 served/ }));
+    sendWrongDish();
+    fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
+    const onList = screen.getByRole('button', undo);
+    onList.focus();
+    fireEvent.click(onList);
+    expect(screen.queryByRole('button', undo)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Floor' }));
   });
 });
