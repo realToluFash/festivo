@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
+import { keepVisit, kept, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { type Dismissing, GuestListPage } from './GuestListScreen.tsx';
 import { type Layout, type StateKey, sectionsOf, startOf, viewOf } from './guestListRules.ts';
@@ -19,6 +20,7 @@ const FRAME = 640;
 const ROW_AT = 500;
 const NOTICE_AT = 900;
 const BAND_TALL = 290;
+const PINNED_TALL = 56;
 
 /** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -650,5 +652,23 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
     types(second.name);
     expect(all(`demo.guestList.row.${first.id}`)).toEqual([]);
     expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
+  });
+
+  it.each([
+    ['moves with it where it leaves no room', BAND_TALL + PINNED_TALL - 1, true],
+    ['stays over it where it does', BAND_TALL + PINNED_TALL, false],
+  ])('and over a list with nobody on it yet: %s', (_does, room, moves) => {
+    laid.frame = room;
+    draw('empty', 'phone', 'en', null, () => <p data-testid="notice" />);
+    expect(all('band')).toEqual([]);
+    act(() => {
+      const now = visitNow();
+      const told = now.events[WEDDING.id]?.told;
+      if (told == null) throw new Error('no event to be offline from');
+      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: '09:36' } }));
+    });
+
+    expect([all('band').length, inList()]).toEqual([1, moves]);
+    expect(all('notice')).toHaveLength(1);
   });
 });
