@@ -2733,6 +2733,20 @@ describe('somebody who has gone (sc-214973)', () => {
     },
   );
 
+  it.each([
+    ['en-US', 'Oct 6, 2025', 'Oct 14, 2026'],
+    ['en-GB', '6 Oct 2025', '14 Oct 2026'],
+  ])('dates each step with its year, in %s', async (region, first, last) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(region);
+    await onFormer();
+    await openPerson('Samuel Osei');
+
+    expect(steps()).toEqual([
+      `Joined with a join code${first}`,
+      `Removed by somebody no longer here${last}`,
+    ]);
+  });
+
   it('leaves out the history, its heading and the email where nothing is recorded', async () => {
     await onFormer();
     await openPerson('Elena Petrova');

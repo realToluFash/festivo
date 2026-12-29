@@ -101,10 +101,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus:
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
-vi.mock('../events/MakeLiveAsk.tsx', () => ({
-  useMakeLive: () => ({ s: null }),
-  MakeLiveAsk: () => null,
-}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({ MakeLiveQuestion: () => null }));
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { createContext } = await import('react');
