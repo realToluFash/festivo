@@ -871,31 +871,35 @@ export function PhoneList({
     };
   });
   const last = Math.max(0, (sections?.length ?? 1) - 1);
-  const settle = useCallback(() => {
-    const held = [...drawn.sections].filter(([, rows]) => rows > 0).map(([section]) => section);
-    let low = held.length > 0 ? Math.min(...held) : 0;
-    let high = held.length > 0 ? Math.max(...held) : last;
-    const between = () => setCurrent((was) => Math.max(0, Math.min(Math.max(was, low), high)));
-    const marks = [...headings.current];
-    if (bar.current == null || marks.length === 0) {
-      between();
+  const settle = useCallback(
+    (stands: number | null) => {
+      const held = [...drawn.sections].filter(([, rows]) => rows > 0).map(([section]) => section);
+      let low = held.length > 0 ? Math.min(...held) : 0;
+      let high = held.length > 0 ? Math.max(...held) : last;
+      const between = () =>
+        setCurrent((was) => Math.max(0, Math.min(Math.max(stands ?? was, low), high)));
+      const marks = [...headings.current];
+      if (bar.current == null || marks.length === 0) {
+        between();
 
-      return;
-    }
-    bar.current.measureInWindow((_barX, barTop, _width, tall) => {
-      let left = marks.length;
-      marks.forEach(([section, node]) =>
-        node.measureInWindow((_x, top) => {
-          if (top <= barTop + tall) low = Math.max(low, section);
-          else high = Math.min(high, section - 1);
-          left -= 1;
-          if (left === 0) between();
-        }),
-      );
-    });
-  }, [drawn, last]);
+        return;
+      }
+      bar.current.measureInWindow((_barX, barTop, _width, tall) => {
+        let left = marks.length;
+        marks.forEach(([section, node]) =>
+          node.measureInWindow((_x, top) => {
+            if (top <= barTop + tall) low = Math.max(low, section);
+            else high = Math.min(high, section - 1);
+            left -= 1;
+            if (left === 0) between();
+          }),
+        );
+      });
+    },
+    [drawn, last],
+  );
 
-  useEffect(settle, [settle, past]);
+  useEffect(() => settle(null), [settle, past]);
 
   if (props.empty)
     return (
@@ -1091,14 +1095,12 @@ export function PhoneList({
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();
-            if (!beside) {
-              const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
-              const stands = at == null ? [] : items.slice(at, at + 2);
-              props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
-            }
+            const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
+            const stands = at == null ? [] : items.slice(at, at + 2);
+            if (!beside) props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head - kept.tall);
             setMoved(nativeEvent.contentOffset.y >= LIST_TOP - KEPT_ABOVE);
-            settle();
+            settle(stands[0]?.section ?? null);
           }}
           scrollEventThrottle={16}
           onScrollBeginDrag={onTouched}

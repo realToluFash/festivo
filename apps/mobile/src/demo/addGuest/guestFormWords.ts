@@ -41,6 +41,13 @@ const FORM = {
     leaveLine: 'Soirely could not confirm whether {{name}} was added. You can stay to check again.',
     stay: 'Stay',
     leave: 'Leave',
+    leftAlone: '{{name}} · Sent at {{time}}',
+    leftWith_one: '{{name}} and {{count, number}} companion · Sent at {{time}}',
+    leftWith_other: '{{name}} and {{count, number}} companions · Sent at {{time}}',
+    notAdded: '{{name}} was not added.',
+    nothingSaved: 'Sent at {{time}}. Nothing was saved.',
+    show: 'Show on guest list',
+    showSaid: 'Show {{name}} on the guest list',
   },
   es: {
     nameEnough: 'Basta con el nombre completo.',
@@ -84,6 +91,14 @@ const FORM = {
       'Soirely no ha podido confirmar si se añadió a {{name}}. Puede quedarse para volver a comprobarlo.',
     stay: 'Quedarse',
     leave: 'Salir',
+    leftAlone: '{{name}} · Envío a las {{time}}',
+    leftWith_one: '{{name}} y {{count, number}} acompañante · Envío a las {{time}}',
+    leftWith_other: '{{name}} y {{count, number}} acompañantes · Envío a las {{time}}',
+    leftWith_many: '{{name}} y {{count, number}} de acompañantes · Envío a las {{time}}',
+    notAdded: 'No se ha añadido a {{name}}.',
+    nothingSaved: 'Envío a las {{time}}. No se ha guardado nada.',
+    show: 'Ver en la lista',
+    showSaid: 'Ver a {{name}} en la lista',
   },
   fr: {
     nameEnough: 'Le nom complet suffit.',
@@ -127,6 +142,14 @@ const FORM = {
       'Soirely n’a pas pu confirmer l’ajout pour {{name}}. Vous pouvez rester pour vérifier à nouveau.',
     stay: 'Rester',
     leave: 'Quitter',
+    leftAlone: '{{name}} · Envoi à {{time}}',
+    leftWith_one: '{{name}} et {{count, number}} accompagnant · Envoi à {{time}}',
+    leftWith_other: '{{name}} et {{count, number}} accompagnants · Envoi à {{time}}',
+    leftWith_many: '{{name}} et {{count, number}} d’accompagnants · Envoi à {{time}}',
+    notAdded: 'Ajout non effectué pour {{name}}.',
+    nothingSaved: 'Envoi à {{time}}. Rien n’a été enregistré.',
+    show: 'Voir dans la liste',
+    showSaid: 'Voir {{name}} dans la liste',
   },
   pt: {
     nameEnough: 'Basta o nome completo.',
@@ -170,6 +193,14 @@ const FORM = {
       'A Soirely não conseguiu confirmar a adição de {{name}}. Pode ficar para voltar a verificar.',
     stay: 'Ficar',
     leave: 'Sair',
+    leftAlone: '{{name}} · Envio às {{time}}',
+    leftWith_one: '{{name}} e {{count, number}} acompanhante · Envio às {{time}}',
+    leftWith_other: '{{name}} e {{count, number}} acompanhantes · Envio às {{time}}',
+    leftWith_many: '{{name}} e {{count, number}} de acompanhantes · Envio às {{time}}',
+    notAdded: 'Não foi possível adicionar {{name}}.',
+    nothingSaved: 'Envio às {{time}}. Nada foi guardado.',
+    show: 'Ver na lista',
+    showSaid: 'Ver {{name}} na lista',
   },
 } as const;
 
@@ -199,6 +230,13 @@ export function addedLine(t: Say, name: string, companions: number): string {
   return companions === 0
     ? t('guestList.justAdded', { name })
     : formSays(t, 'added', { name, count: companions });
+}
+
+/** Whose save nobody confirmed, and when it was sent. */
+export function sentLine(t: Say, name: string, companions: number, time: string): string {
+  return companions === 0
+    ? formSays(t, 'leftAlone', { name, time })
+    : formSays(t, 'leftWith', { name, count: companions, time });
 }
 
 export function removedLine(t: Say, name: string): string {

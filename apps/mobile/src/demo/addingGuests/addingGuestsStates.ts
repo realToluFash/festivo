@@ -25,7 +25,7 @@ import {
   SIX_FIXED,
   TWICE_AND_ONE,
 } from './addingGuestsSample.ts';
-import type { Unsure } from './addingGuestsUnsure.ts';
+import type { Asked } from './addingGuestsUnsure.ts';
 
 export const STATE_KEYS = [
   'top',
@@ -134,10 +134,8 @@ export interface ReviewStart {
 }
 
 /** A save left without an answer, and what asking about it comes back with. */
-export interface UnsureStart extends Pick<
-  Unsure,
-  'source' | 'sentAt' | 'checkedAt' | 'stands' | 'answers'
-> {
+export interface UnsureStart extends Asked {
+  source: Source;
   text: string;
   /** Whether the app still holds its rows. */
   held: boolean;

@@ -34,6 +34,8 @@ export interface NoticeLine {
 
 export interface NoticeAction {
   label: string;
+  /** Read out in place of the label, where that does not say whom it is for. */
+  said?: string;
   /** Pressed, and waiting for its answer. */
   busy?: boolean;
   onPress: () => void;
@@ -97,7 +99,7 @@ export function FilledNotice({
         pressed && !action.busy && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={action.label}
+      accessibilityLabel={action.said ?? action.label}
       accessibilityState={{ disabled: action.busy === true, busy: action.busy === true }}
       testID={action.testID}
     >

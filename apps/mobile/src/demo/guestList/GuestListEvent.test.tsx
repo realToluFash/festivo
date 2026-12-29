@@ -25,6 +25,8 @@ const laid = vi.hoisted(() => ({
   movedTo: null as number | null,
   keys: null as number | null,
   fieldAt: 0,
+  /** The last rows are drawn as well as the first, which a list always keeps. */
+  atEnd: false,
 }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const measured = vi.hoisted(() => async () => {
@@ -62,6 +64,10 @@ vi.mock('react-native', async () => {
     return (
       <div data-testid="list" onScroll={onScroll}>
         <REACT_NATIVE.FlatList {...list} />
+        {laid.atEnd &&
+          list.data
+            .slice(-3)
+            .map((item, index) => <div key={index}>{list.renderItem({ item, index })}</div>)}
       </div>
     );
   };
@@ -140,6 +146,7 @@ vi.mock('./GuestListFrame.tsx', () => ({
 const LINE = 'demo.guestList.event';
 const KEPT = 'demo.guestList.kept';
 const PINNED = 'demo.guestList.pinned';
+const HEADING = 'demo.guestList.pinned.heading';
 const WEDDING = longListAt('planning', 'manager').told.event;
 const LARGEST = 3.571;
 const FIRST = {
@@ -173,6 +180,7 @@ beforeEach(() => {
     movedTo: null,
     keys: null,
     fieldAt: 0,
+    atEnd: false,
     frame: FRAME,
     tall: { [LINE]: 18, [PINNED]: 56 },
   });
@@ -317,6 +325,16 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
       expect(laid.movedTo).toBe(NOTICE_AT - 8 - covered);
     },
   );
+
+  it('has the section the list stands in under it after a jump past every heading', () => {
+    draw('top', 'phone');
+    laid.atEnd = true;
+    scrolledTo(FRAME);
+    expect(says(HEADING)[0]).toContain('Coming');
+
+    scrolledTo(1_000_000);
+    expect(says(HEADING)[0]).toContain('Not yet invited');
+  });
 
   it('goes with the title on a phone where it would leave less than one closed row', () => {
     shell.textScale = LARGEST;

@@ -75,6 +75,7 @@ import { named } from './guestListSample.ts';
 import { ListSpeech, useListWords } from './GuestListSpeech.tsx';
 import { longListAt } from './longList.ts';
 import type { Returned } from './returnsToRow.ts';
+import type { Lands } from './useLanding.ts';
 
 const NOBODY: readonly Guest[] = [];
 const ROWS_ABOVE = 3;
@@ -90,6 +91,9 @@ const SENDS_NOTHING: Reach = {
   maySend: false,
   whatsApp: [],
 };
+
+/** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
+export type Shows = (guest: string) => void;
 
 export interface OpenGuest {
   guest: Guest;
@@ -113,7 +117,7 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
-  notices?: ListProps['notices'];
+  notices?: ((lands: Lands, shows: Shows) => ReactNode) | null;
   language: Language;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
@@ -300,6 +304,23 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     narrow();
   };
 
+  const shows: Shows = (guest) => {
+    Keyboard.dismiss();
+    const one = guests.find((each) => each.id === guest);
+    if (one == null) {
+      askAgain();
+
+      return;
+    }
+    if (!view.rows.some((row) => row.own && row.guest === one)) {
+      setTyped('');
+      choose('all');
+    }
+    if (one.companions.length > 0) setPressed((was) => new Map(was).set(guest, true));
+    setReturned({ guest, leads: true });
+  };
+  const { notices } = within;
+
   const phone = layout === 'phone';
   const event = layout === 'landscape' ? null : told.event;
   const props: ListProps = {
@@ -311,7 +332,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     lines,
     caps,
     stage,
-    empty: start.empty,
+    empty: start.empty && guests.length === 0,
     pressed,
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
@@ -324,7 +345,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     pull,
     titleRef: title,
     returned,
-    notices: within.notices ?? null,
+    notices: notices == null ? null : (lands) => notices(lands, shows),
     onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);

@@ -1,22 +1,39 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMPTY_DRAFT } from '../addGuest/guestFormRules.ts';
 import { NO_VISIT } from '../overviewStages/overviewStagesVisit.ts';
 import { restIn, unsureIn, withRest, withUnsure, withoutRests } from './addingGuestsKept.ts';
-import { type Unsure, answeredAs, asked, without } from './addingGuestsUnsure.ts';
+import {
+  type Asked,
+  type Unsure,
+  answeredAs,
+  asked,
+  keyOf,
+  without,
+} from './addingGuestsUnsure.ts';
 
 const AT = '2026-10-24T08:41:00Z';
-const one = (key: string, more: Partial<Unsure> = {}): Unsure => ({
-  batch: { key, rows: [] },
-  source: 'contacts',
+const ASKED: Asked = {
   sentAt: '2026-10-24T08:32:00Z',
   checkedAt: null,
   stands: 'unsure',
-  draft: null,
   answers: ['unknown', 'saved'],
-  ...more,
+};
+const batch = (key: string): Unsure => ({
+  ...ASKED,
+  batch: { key, rows: [] },
+  source: 'contacts',
+  draft: null,
+});
+const guest = (key: string): Unsure => ({
+  ...ASKED,
+  sent: { event: 'wedding', key, draft: EMPTY_DRAFT },
 });
 
-describe('a save nobody confirmed (AG-03)', () => {
+describe.each([
+  ['people saved together (AG-03)', batch],
+  ['one guest (AD-03)', guest],
+])('a save nobody confirmed: %s', (_whose, one) => {
   it('is looked up once however often it is asked about', () => {
     const all = asked([one('a'), one('b')], 'b');
 
@@ -33,7 +50,7 @@ describe('a save nobody confirmed (AG-03)', () => {
   it('goes once it is found saved, and only the one asked about', () => {
     const all = asked([one('a'), one('b')], 'a');
 
-    expect(answeredAs(all, 'a', 'saved', AT).map(({ batch }) => batch.key)).toEqual(['b']);
+    expect(answeredAs(all, 'a', 'saved', AT).map(keyOf)).toEqual(['b']);
     expect(answeredAs(all, 'b', 'saved', AT)).toBe(all);
   });
 

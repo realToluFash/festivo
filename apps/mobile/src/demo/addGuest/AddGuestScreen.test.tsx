@@ -60,7 +60,8 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     ways,
     list,
     filter,
-  }: Pick<Within, 'ways'> & { list: Start; filter: string | null }) => (
+    notices,
+  }: Pick<Within, 'ways' | 'notices'> & { list: Start; filter: string | null }) => (
     <div
       data-testid="list"
       data-list={`${list.stage} ${list.member} ${filter}`}
@@ -70,6 +71,10 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
+      {notices?.(
+        () => () => undefined,
+        () => undefined,
+      )}
     </div>
   ),
   GuestsShell: ({ children }: { children: ReactNode }) => children,
@@ -156,7 +161,7 @@ const type = (testID: string, words: string) =>
 const guests = () => guestsIn(visitNow(), LONG_LIST.id) ?? [];
 const totals = () => totalsOf(guests());
 const called = (name: string) => guests().filter((one) => one.name === name);
-const toast = () => find('demo.addingGuests.toast')?.textContent;
+const confirmed = () => find('demo.addingGuests.added.title')?.textContent;
 
 const BEFORE = { guests: 999, people: 1183, notYetInvited: 59 };
 const AFTER = { guests: 1000, people: 1186, notYetInvited: 60 };
@@ -164,11 +169,13 @@ const AFTER = { guests: 1000, people: 1186, notYetInvited: 60 };
 describe('each state a link opens', () => {
   it.each(STATE_KEYS)('%s', (state) => {
     draw(state);
-    const { added, save, open } = startOf(state);
+    const { added, left, save, open } = startOf(state);
     const held = save != null && save !== 'offline' && save !== 'refused';
+    const onList = added != null || left != null;
 
-    expect(find(FORM) == null).toBe(added != null);
-    expect(find(`${FORM}.cards`) != null).toBe(added == null && !held);
+    expect(find(FORM) == null).toBe(onList);
+    expect(find(`${FORM}.cards`) != null).toBe(!onList && !held);
+    expect(find('demo.addingGuests.unsure') != null).toBe(left != null);
     expect(find(SHEET) != null).toBe(open != null && typeof open === 'object');
     expect(find(ASK) != null).toBe(['duplicate', 'discard', 'leaving'].includes(String(open)));
     expect(totals().guests).toBe(added == null ? 999 : 1000);
@@ -196,7 +203,7 @@ describe('in each language', () => {
     press(`${FORM}.add`);
     expect(get(`${FORM}.add`).textContent).toBe('Ajout en cours…');
     wait(ONE_ANSWER_MS);
-    expect(toast()).toBe('Vous avez ajouté Kelechi Nwosu et 2 accompagnants.');
+    expect(confirmed()).toBe('Vous avez ajouté Kelechi Nwosu et 2 accompagnants.');
     draw('duplicate', 'es');
     expect(get(ASK).textContent).toContain('Dr Emeka Nwosu ya está en la lista');
     draw('discard', 'pt');
@@ -221,9 +228,9 @@ describe('Add', () => {
     expect(find(FORM)).toBeNull();
     expect(totals()).toEqual(AFTER);
     expect(called('Kelechi Nwosu')).toHaveLength(1);
-    expect(toast()).toBe('Added Kelechi Nwosu and 2 companions.');
+    expect(confirmed()).toBe('Added Kelechi Nwosu and 2 companions.');
     press(WORDS.add);
-    expect([valueOf(`${FORM}.name`), toast()]).toEqual(['', undefined]);
+    expect(valueOf(`${FORM}.name`)).toBe('');
   });
 
   it('takes another guest in the same visit, each once', () => {
@@ -254,7 +261,7 @@ describe('Add', () => {
     wait(ONE_ANSWER_MS);
 
     expect(called('Ruth Example')).toMatchObject([{ companions: [], invited: false }]);
-    expect(toast()).toBe('Ruth Example added.');
+    expect(confirmed()).toBe('Ruth Example added.');
   });
 
   it('asks about a name already on the list, and adds a second only when told to', () => {
@@ -692,6 +699,19 @@ describe('at the accessibility sizes', () => {
     expect(get(`${FORM}.body`).contains(get(`${FORM}.add`))).toBe(false);
   });
 
+  it('has each name whole, on as many lines as it takes, and no other field (AD-06)', () => {
+    const grow = () =>
+      ['name', 'greet', 'email', 'number'].map((field) => get(`${FORM}.${field}`).dataset.grows);
+    draw('filled');
+    expect(grow()).toEqual(['false', 'false', 'false', 'false']);
+    shell.stacked = true;
+    draw('nameEdited');
+    expect(grow()).toEqual(['true', 'true', 'false', 'false']);
+    draw('companion');
+
+    expect(get(`${SHEET}.name`).dataset.grows).toBe('true');
+  });
+
   it('says beside the box what one line of a placeholder would cut', () => {
     shell.stacked = true;
     draw('companionBlank');
@@ -729,7 +749,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
 
   beforeEach(() => keepVisit(begun('day')));
 
-  it('adds to that event and to no other, and opens again on everybody', () => {
+  it('adds to that event and to no other', () => {
     const other = listedIn(visitNow()).find((one) => one.told.event.id !== WEDDING);
     if (other == null) throw new Error('The visit has one event.');
     const { id } = other.told.event;
@@ -742,7 +762,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
     expect(named(WEDDING, 'Ama Rivers')).toBe(1);
     expect(guestsIn(visitNow(), WEDDING)).toHaveLength(before + 1);
     expect(visitNow().events[WEDDING]?.told.guests.invited).toBe(invited);
-    expect(toast()).toBe('Ama Rivers added.');
+    expect(confirmed()).toBe('Ama Rivers added.');
     expect(listOf()).toBe('day manager null');
 
     openList(id);
@@ -783,13 +803,13 @@ describe('the list an event’s own page opens (AD-01)', () => {
       expect(find(`${FORM}.notSaved`)).not.toBeNull();
       expect(valueOf(`${FORM}.name`)).toBe('Ama Rivers');
       expect(guestsIn(visitNow(), id)).toBe(before);
-      expect(toast()).toBeUndefined();
+      expect(confirmed()).toBeUndefined();
 
       online(id);
       press(`${FORM}.add`);
       wait(ONE_ANSWER_MS);
       expect(named(id, 'Ama Rivers')).toBe(1);
-      expect(toast()).toBe('Ama Rivers added.');
+      expect(confirmed()).toBe('Ama Rivers added.');
     },
   );
 
@@ -855,7 +875,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
         root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />),
       );
       add('Ama Rivers');
-      expect(toast()).toBe('Ama Rivers added.');
+      expect(confirmed()).toBe('Ama Rivers added.');
       expect(get('list').dataset.large).toBe('true');
     },
   );

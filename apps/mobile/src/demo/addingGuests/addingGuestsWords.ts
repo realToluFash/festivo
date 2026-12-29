@@ -15,13 +15,13 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
-import { FORM_WORDS } from '../addGuest/guestFormWords.ts';
+import { FORM_WORDS, formSays, sentLine } from '../addGuest/guestFormWords.ts';
 import { writtenTime } from '../clock.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
 import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
-import type { Unsure } from './addingGuestsUnsure.ts';
+import type { Unsure, UnsureBatch, UnsureGuest } from './addingGuestsUnsure.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -187,7 +187,7 @@ const STORY = {
     makeRoom_other: 'Libere {{count, number}} plazas para añadir a estas personas.',
     noRoomLeft: 'Si las añade, no quedarán plazas en su plan.',
     raisedUntil: 'viernes, 18 dic a las 23:59 GMT',
-    lost: 'Soirely no ha podido confirmar si se ha guardado una lista.',
+    lost: 'Soirely no ha podido confirmar si se han guardado los datos.',
     checkedAt: 'Comprobado a las {{time}}. El guardado sigue sin confirmarse.',
     checkNow: 'Comprobar ahora',
     checkAgain: 'Volver a comprobar',
@@ -369,7 +369,7 @@ const STORY = {
     makeRoom_other: 'Liberte {{count, number}} lugares para adicionar estas pessoas.',
     noRoomLeft: 'Se as adicionar, não ficarão lugares no seu plano.',
     raisedUntil: 'sexta-feira, 18/12 às 23:59 GMT',
-    lost: 'A Soirely não conseguiu confirmar se uma lista foi guardada.',
+    lost: 'A Soirely não conseguiu confirmar se os dados foram guardados.',
     checkedAt: 'Verificação às {{time}}. Ainda não há confirmação.',
     checkNow: 'Verificar agora',
     checkAgain: 'Voltar a verificar',
@@ -522,29 +522,57 @@ const REGION: Readonly<Record<Language, string>> = {
 };
 const WHERE = 'Europe/London';
 
+interface UnsureSaid {
+  /** What was sent, and when. */
+  sent: string;
+  refused: NoticeWords & { lines: string[] };
+}
+
+function batchSaid(t: Say, { batch, source, draft }: UnsureBatch, time: string): UnsureSaid {
+  const count = batch.rows.length;
+  const pasted = source === 'pasted';
+
+  return {
+    sent: story(t, pasted ? 'pastedSent' : 'contactsSent', { count, time }),
+    refused: {
+      title: story(t, 'notAdded', { count }),
+      lines: [story(t, pasted ? 'pastedNotSaved' : 'contactsNotSaved', { time })],
+      action: draft == null ? t('guestList.addGuest') : story(t, 'reviewAgain'),
+    },
+  };
+}
+
+function guestSaid(t: Say, { sent: { draft } }: UnsureGuest, time: string): UnsureSaid {
+  const name = draft.fullName.trim();
+
+  return {
+    sent: sentLine(t, name, draft.companions.items.length, time),
+    refused: {
+      title: formSays(t, 'notAdded', { name }),
+      lines: [formSays(t, 'nothingSaved', { time })],
+      action: t('guestList.addGuest'),
+    },
+  };
+}
+
 /** A save nobody confirmed: which it was, and what is known of it. */
 export function unsureWords(
   t: Say,
   language: Language,
-  { batch, source, sentAt, checkedAt, stands, draft }: Unsure,
+  one: Unsure,
 ): NoticeWords & { lines: string[] } {
-  const timeOf = (at: string) => ({ time: writtenTime(at, REGION[language], WHERE) });
-  const count = batch.rows.length;
-  if (stands === 'notSaved')
-    return {
-      title: story(t, 'notAdded', { count }),
-      lines: [
-        story(t, source === 'pasted' ? 'pastedNotSaved' : 'contactsNotSaved', timeOf(sentAt)),
-      ],
-      action: draft == null ? t('guestList.addGuest') : story(t, 'reviewAgain'),
-    };
+  const { sentAt, checkedAt, stands } = one;
+  const timeOf = (at: string) => writtenTime(at, REGION[language], WHERE);
+  const time = timeOf(sentAt);
+  const { sent, refused } = 'sent' in one ? guestSaid(t, one, time) : batchSaid(t, one, time);
+  if (stands === 'notSaved') return refused;
   const action = checkedAt == null ? 'checkNow' : 'checkAgain';
 
   return {
     title: story(t, 'lost'),
     lines: [
-      story(t, source === 'pasted' ? 'pastedSent' : 'contactsSent', { count, ...timeOf(sentAt) }),
-      ...(checkedAt == null ? [] : [story(t, 'checkedAt', timeOf(checkedAt))]),
+      sent,
+      ...(checkedAt == null ? [] : [story(t, 'checkedAt', { time: timeOf(checkedAt) })]),
     ],
     action: story(t, stands === 'checking' ? 'checking' : action),
   };

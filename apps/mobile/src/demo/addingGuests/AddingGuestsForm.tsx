@@ -46,7 +46,8 @@ interface FormProps {
   away: boolean;
   arrives: boolean;
   onAdded: (sent: Sent) => void;
-  onLeft: () => void;
+  /** With the save nobody confirmed, where that is what was left. */
+  onLeft: (unconfirmed: Sent | null) => void;
   onContacts: () => void;
   onPaste: () => void;
 }
