@@ -88,10 +88,8 @@ describe('a long amount on a budget card (sc-215667)', () => {
   it('links every state from the demo’s home', () => {
     const linked = LONG_PAGES.flatMap((page) => page.states.map(({ to }) => to.split('state=')[1]));
 
-    expect(linked.toSorted()).toEqual(
-      [LONG_PAYERS, LONG_BUDGET, LONG_COSTS, LONG_QUOTE]
-        .flatMap((one) => Object.keys(one))
-        .toSorted(),
+    expect(linked.sort()).toEqual(
+      [LONG_PAYERS, LONG_BUDGET, LONG_COSTS, LONG_QUOTE].flatMap((one) => Object.keys(one)).sort(),
     );
   });
 });
