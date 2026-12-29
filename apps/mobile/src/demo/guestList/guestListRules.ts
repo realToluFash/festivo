@@ -460,11 +460,11 @@ export const STARTS: Record<StateKey, Start> = {
   sameName: { ...START, typed: 'tunde bakare' },
 };
 
-/** An event's own list, for who the visit's reader is there and at the stage the event is in. */
 export function hourOf(asOf: string): string {
   return asOf.slice(-'09:36'.length);
 }
 
+/** An event's own list, for who the visit's reader is there and at the stage the event is in. */
 export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {
   const at = stageOf({ draft: event.status === 'draft', ...event }, now);
 

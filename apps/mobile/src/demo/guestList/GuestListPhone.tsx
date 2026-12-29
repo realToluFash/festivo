@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -822,7 +823,8 @@ export function PhoneList({
       item.kind === 'row' &&
       !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
   );
-  const [firstRow, setFirstRow] = useState({ scale, tall: closed?.guess ?? 0 });
+  const [, onClosedMeasured] = useReducer((times: number) => times + 1, 0);
+  const closedTall = closed == null ? 0 : heights.tall(closed, scale);
   const [tallest, setTallest] = useState({ scale, tall: controls });
   const onControls = useCallback(
     (tall: number) => {
@@ -831,8 +833,7 @@ export function PhoneList({
     },
     [scale],
   );
-  const row = firstRow.scale === scale ? firstRow.tall : (closed?.guess ?? 0);
-  const band = useBandPlace(beside ? null : tallest.tall + foot + row);
+  const band = useBandPlace(beside ? null : tallest.tall + foot + closedTall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
@@ -1059,7 +1060,7 @@ export function PhoneList({
               count={drawn.count}
               onLayout={({ nativeEvent: { layout } }) => {
                 heights.measured(item, layout.height, layout.width, scale);
-                if (item.key === closed?.key) setFirstRow({ scale, tall: layout.height });
+                if (item.key === closed?.key) onClosedMeasured();
               }}
             >
               {item.kind === 'heading' ? (
