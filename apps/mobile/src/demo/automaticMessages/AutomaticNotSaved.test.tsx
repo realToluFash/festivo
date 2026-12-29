@@ -26,6 +26,7 @@ interface Place {
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   still: false,
+  stacked: false,
   places: {} as Record<string, Place>,
   scrolls: [] as { y: number; animated: boolean }[],
   said: [] as string[],
@@ -157,7 +158,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
+  useStacked: () => device.stacked,
   useTextScale: () => 1,
 }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
@@ -195,9 +196,10 @@ vi.mock('./AutomaticNotice.tsx', () => ({
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => <div data-testid="preview" /> }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => <div data-testid="rules" /> }));
 vi.mock('./AutomaticSaving.tsx', () => ({
-  SavingLine: ({ saving, testID, children }: ComponentProps<typeof SavingLine>) => (
+  SavingLine: ({ saving, follows, testID, children }: ComponentProps<typeof SavingLine>) => (
     <>
       {children}
+      {follows && <i data-testid={`${testID}.follows`} />}
       {saving && <i data-testid={testID} />}
     </>
   ),
@@ -254,7 +256,14 @@ const open = (state: StateKey, layout: typeof device.layout = 'phone') => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(device, { still: false, places: {}, scrolls: [], said: [], focus: [] });
+  Object.assign(device, {
+    still: false,
+    stacked: false,
+    places: {},
+    scrolls: [],
+    said: [],
+    focus: [],
+  });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -317,6 +326,13 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
       await wait(6000);
       expect(now()).toEqual([false, false, ...(after ?? [unsaved, line])]);
     }
+  });
+
+  it('gives a switch under its words the room for Saving… only where a save has failed', () => {
+    device.stacked = true;
+    const roomy = (paid: string) => find(`${option(paid)}.saving.follows`) != null;
+    open('channels-not-saved');
+    expect([roomy('remindersSms'), roomy('remindersWhatsApp')]).toEqual([false, true]);
   });
 
   it('says nothing beside a switch that saves for the first time', () => {
