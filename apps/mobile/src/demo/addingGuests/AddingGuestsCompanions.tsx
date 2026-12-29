@@ -19,17 +19,10 @@ import { removedLine } from '../addGuest/guestFormWords.ts';
 import type { GuestForm } from '../addGuest/useGuestForm.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { AllergyChip, GroupChip } from '../guestList/GuestListParts.tsx';
-import {
-  Chevron,
-  Hairline,
-  Mark,
-  PillWords,
-  useMarkSize,
-  useStacked,
-} from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Chevron, Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
+import { RemovedStrip } from './AddingGuestsRemoved.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 const ADD = 'add';
@@ -46,7 +39,6 @@ export function CompanionsCard({
   const { items, removed } = form.draft.companions;
   const parts = useRef(new Map<number | typeof ADD, ViewInstance>());
   const strip = useRef<TextHandle>(null);
-  const stacked = useStacked();
   const keep = (key: number | typeof ADD, view: ViewInstance | null) => {
     if (view == null) parts.current.delete(key);
     else parts.current.set(key, view);
@@ -95,34 +87,17 @@ export function CompanionsCard({
         </View>
       </PlainCard>
       {removed != null && (
-        <View
-          style={[styles.strip, stacked && styles.stripStacked]}
-          testID="demo.addingGuests.form.companions.removed"
-        >
-          <Wording
-            ref={strip}
-            size={15}
-            line={1.35}
-            accessible
-            style={stacked ? null : styles.grow}
-          >
-            {removedLine(t, removed.name)}
-          </Wording>
-          <Pressable
-            onPress={() => {
-              form.undo();
-              heardNext(() => parts.current.get(removed.item.key));
-            }}
-            style={({ pressed }) => [styles.undo, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('toast.undo')}, ${removedLine(t, removed.name)}`}
-            testID="demo.addingGuests.form.companions.undo"
-          >
-            <PillWords size={15} line={1.2} weight="semibold" ink={tokens.colorAccent}>
-              {t('toast.undo')}
-            </PillWords>
-          </Pressable>
-        </View>
+        <RemovedStrip
+          words={removedLine(t, removed.name)}
+          wordsRef={strip}
+          undoSaid={`${t('toast.undo')}, ${removedLine(t, removed.name)}`}
+          onUndo={() => {
+            form.undo();
+            heardNext(() => parts.current.get(removed.item.key));
+          }}
+          style={styles.strip}
+          testID="demo.addingGuests.form.companions"
+        />
       )}
     </View>
   );
@@ -199,7 +174,7 @@ function Companion({
         <KitMark name="minusRound" size={remove} ink={tokens.colorInkSecondary} weight={2} />
       </Pressable>
       {stacked && chips.length > 0 && (
-        <Pressable accessible={false} onPress={onPress} style={styles.chipsUnder}>
+        <Pressable accessible={false} focusable={false} onPress={onPress} style={styles.chipsUnder}>
           <NeedChips chips={chips} />
         </Pressable>
       )}
@@ -262,16 +237,5 @@ const styles = StyleSheet.create({
   },
   add: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
   most: { paddingVertical: 14 },
-  strip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 8,
-    paddingVertical: 2,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    backgroundColor: BOARD.colorTrackStrip,
-  },
-  stripStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingTop: 10 },
-  undo: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  strip: { marginTop: 8 },
 });

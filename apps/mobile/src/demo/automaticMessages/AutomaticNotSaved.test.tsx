@@ -77,6 +77,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
   return { Drawn, Pressed };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(device.still) },
   Animated: { View: Drawn },
@@ -162,7 +163,6 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useTextScale: () => 1,
 }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
-  FOOT_FADE: 112,
   useFoot: () => 110,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList }: ComponentProps<typeof WriteFrame>) => (
@@ -194,6 +194,7 @@ vi.mock('./AutomaticNotice.tsx', () => ({
   ),
 }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => <div data-testid="preview" /> }));
+vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null, SetReplyBy: () => null }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => <div data-testid="rules" /> }));
 vi.mock('./AutomaticSaving.tsx', () => ({
   SavingLine: ({ saving, follows, testID, children }: ComponentProps<typeof SavingLine>) => (

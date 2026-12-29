@@ -3,6 +3,7 @@ import type { ViewInstance } from 'react-native';
 
 import type { TextHandle } from '../../components/Text.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { type ListProps, PhoneList } from '../guestList/GuestListPhone.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { GuestTable } from '../guestList/GuestListTable.tsx';
@@ -15,6 +16,7 @@ import {
   capabilitiesOf,
   countsOf,
   menuLines,
+  notRepliedOf,
   pressedAfterNarrowing,
   reminderCount,
   sectionsOf,
@@ -51,11 +53,13 @@ function asGuest(person: Person): Guest {
 
 /** Guests beside Messages, in the guest list's own rows; its guests and its reminder are that demo's. */
 export function GuestsTab({
+  event,
   people,
   stage,
   titleRef,
   onElse,
 }: {
+  event: SampleEvent;
   people: readonly Person[];
   stage: Stage;
   titleRef: RefObject<TextHandle | null>;
@@ -77,6 +81,7 @@ export function GuestsTab({
     setResets((times) => times + 1);
   };
   const props: ListProps = {
+    event: layout === 'landscape' ? null : event,
     view,
     sections: sectionsOf(view),
     totals: totalsOf(guests),
@@ -88,6 +93,7 @@ export function GuestsTab({
     pressed,
     inHand: null,
     reminder: reminderCount(view, counts, caps.sending),
+    notReplied: notRepliedOf(view, guests),
     resets,
     menuStartsOpen: false,
     startAt: null,
@@ -98,17 +104,13 @@ export function GuestsTab({
     titleRef,
     returned: null,
     onChangedAgain: null,
+    tapGoesOn: () => false,
     onTyped: (next) => {
       setTyped(next);
       narrow();
     },
     onChoice: (next) => {
       setChoice(next);
-      narrow();
-    },
-    onClear: () => {
-      setTyped('');
-      setChoice('all');
       narrow();
     },
     onFold: (row: Found, open: boolean) =>

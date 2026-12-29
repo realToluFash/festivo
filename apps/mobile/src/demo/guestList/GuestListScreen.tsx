@@ -7,31 +7,27 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  BackHandler,
-  Keyboard,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
-import type { Reach } from '../events/MakeLive.ts';
-import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
+import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
+import { useMakeLiveQuestion } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { SMALL_WINDOW, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
@@ -41,6 +37,7 @@ import {
   placeIn,
   relisted,
   startVisit,
+  triedAgain,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -62,6 +59,7 @@ import {
   menuLines,
   placeFor,
   pressedAfterNarrowing,
+  notRepliedOf,
   reminderCount,
   rowAt,
   rowOf,
@@ -72,22 +70,29 @@ import {
 import { named } from './guestListSample.ts';
 import { ListSpeech, useListWords } from './GuestListSpeech.tsx';
 import { longListAt } from './longList.ts';
+import { repeatedTap } from './repeatedTap.ts';
 import type { Returned } from './returnsToRow.ts';
+import type { Lands, Reveals } from './useLanding.ts';
 
 const NOBODY: readonly Guest[] = [];
 const ROWS_ABOVE = 3;
 /** How long a read takes here to answer, so its waiting can be seen. */
 const ANSWERS_MS = 1200;
+/** Long enough for a notice to have gone from the page. */
+const GOES_MS = 160;
 
-/** Making live sends nothing here: the offer to send invitations is Make live's own, and not this list's. */
-const SENDS_NOTHING: Reach = {
-  guests: 0,
-  unreachable: 0,
-  texts: [],
-  balance: 0,
-  maySend: false,
-  whatsApp: [],
-};
+/** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
+export type Shows = (guest: string) => void;
+
+/** What the list has for a notice that can be dismissed: the next moves up under the same finger. */
+export interface Dismissing {
+  reveals: Reveals;
+  /** The rest of a repeated tap reaches nothing on the list from here. */
+  onDismissed: () => void;
+  tapGoesOn: () => boolean;
+  /** Where the focus goes once no notice is left. */
+  toHeading: () => void;
+}
 
 export interface OpenGuest {
   guest: Guest;
@@ -98,6 +103,8 @@ export interface OpenGuest {
   pane: boolean;
   /** From the second accessibility size the list beside it would show nobody whole, so the page has its room. */
   alone: boolean;
+  /** Beside a list whose search or filter leaves them out. */
+  outside: boolean;
   side: number;
   foot: number;
   onClose: () => void;
@@ -109,7 +116,10 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
+  /** Told whether a guest's page has the list's place, which it has not beside it. */
+  onPageOver?: ((over: boolean) => void) | undefined;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -126,6 +136,7 @@ interface PageProps {
   seen?: Seen | null;
   /** The filter a link asked for: the list then opens on it, and not as it was left. */
   filter?: Choice | null;
+  covered?: boolean;
 }
 
 export function GuestListPage(props: PageProps) {
@@ -136,8 +147,8 @@ export function GuestListPage(props: PageProps) {
   );
 }
 
-function ListPage({ within, seen = null, filter = null }: PageProps) {
-  const { WORDS } = useListWords();
+function ListPage({ within, seen = null, filter = null, covered = false }: PageProps) {
+  const { WORDS, offlineWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -145,7 +156,10 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [first] = useState(
     () =>
       seen ??
-      startVisit(longListAt(start.stage, start.member, start.offlineAsOf), within.guests ?? NOBODY),
+      startVisit(
+        longListAt(start.stage, start.member, start.offlineAsOf, start.returns),
+        within.guests ?? NOBODY,
+      ),
   );
   const { id } = first.told.event;
   const [left] = useState(() => placeFor(seen == null ? null : placeIn(visitNow(), id), filter));
@@ -180,18 +194,26 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gone = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [tap] = useState(repeatedTap);
+  const [dismissed, setDismissed] = useState(0);
+  useEffect(() => {
+    // Until the list is drawn without the notice, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
+    if (dismissed > 0) tap.began();
+  }, [dismissed, tap]);
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
       answer.current = setTimeout(() => {
+        keepVisit(triedAgain(visitNow(), id));
+        const still = visitNow().events[id]?.told.offlineAsOf;
         setRead('read');
         setRefreshing(false);
-        const asked = visitNow().events[id]?.told;
-        if (asked?.offlineAsOf != null) keepVisit(kept(visitNow(), id, { told: retried(asked) }));
-        then?.();
+        if (still == null) then?.();
+        else readOut(offlineWords(still));
       }, ANSWERS_MS);
     },
-    [id],
+    [id, offlineWords],
   );
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -219,6 +241,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     () => () => {
       if (answer.current != null) clearTimeout(answer.current);
       if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
+      if (gone.current != null) clearTimeout(gone.current);
     },
     [],
   );
@@ -229,10 +252,11 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
   const totals = useMemo(() => totalsOf(guests), [guests]);
   const counts = useMemo(() => countsOf(guests), [guests]);
-  const lines = useMemo(() => menuLines(counts), [counts]);
+  const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
+  const notReplied = useMemo(() => notRepliedOf(view, guests), [view, guests]);
   const [startAt] = useState(() => (left == null ? rowAt(view, start.at) : rowOf(view, left.at)));
   const top = useRef(left?.at ?? null);
   const place = (at: string | null) => {
@@ -246,10 +270,12 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [besideStart, setBesideStart] = useState(startAt);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
-  const live = useMakeLive(null, SENDS_NOTHING, () => {
+  const live = useMakeLiveQuestion(start.asks == null ? CLOSED : opensAt('asking'), () => {
     setStage('planning');
     keepVisit(kept(visitNow(), id, { told: wentLive(told) }));
     tell(WORDS.madeLive);
+
+    return 'made';
   });
 
   const { ways } = within;
@@ -274,16 +300,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
   }, [inHand]);
-  useEffect(() => {
-    if (inHand == null) return undefined;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [inHand, close]);
+  useSystemBack(inHand != null && !covered, close);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });
@@ -291,7 +308,31 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     narrow();
   };
 
+  const shows: Shows = (guest) => {
+    Keyboard.dismiss();
+    const one = guests.find((each) => each.id === guest);
+    if (one == null) {
+      askAgain();
+
+      return;
+    }
+    if (!view.rows.some((row) => row.own && row.guest === one)) {
+      setTyped('');
+      choose('all');
+    }
+    if (one.companions.length > 0) setPressed((was) => new Map(was).set(guest, true));
+    setReturned({ guest, leads: true });
+  };
+  const toHeading = () => {
+    if (gone.current != null) clearTimeout(gone.current);
+    gone.current = setTimeout(() => moveScreenReaderFocus(title.current), GOES_MS);
+  };
+  const { notices } = within;
+
+  const phone = layout === 'phone';
+  const event = layout === 'landscape' ? null : told.event;
   const props: ListProps = {
+    event,
     view,
     sections,
     totals,
@@ -299,11 +340,12 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     lines,
     caps,
     stage,
-    empty: start.empty,
+    empty: start.empty && guests.length === 0,
     pressed,
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
     reminder,
+    notReplied,
     resets,
     menuStartsOpen: start.menuOpen,
     startAt,
@@ -312,16 +354,26 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     pull,
     titleRef: title,
     returned,
+    notices:
+      notices == null
+        ? null
+        : (lands, reveals) =>
+            notices(lands, shows, {
+              reveals,
+              onDismissed: () => {
+                tap.began();
+                setDismissed((times) => times + 1);
+              },
+              tapGoesOn: tap.goesOn,
+              toHeading,
+            }),
+    tapGoesOn: tap.goesOn,
     onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);
       narrow();
     },
     onChoice: choose,
-    onClear: () => {
-      setTyped('');
-      choose('all');
-    },
     onFold: (row: Found, opened: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, opened)),
     onOpen: (guest: Guest, companion: Companion | null) => {
@@ -333,15 +385,19 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
       opensOver(writeHref(id, NOT_REPLIED, within.language), opener.current),
     onMakeLive: (opener: RefObject<ViewInstance | null>) => {
       askOpener.current = opener.current;
-      live.open(false);
+      live.open();
     },
     onElse,
     onPlace: place,
   };
 
-  const phone = layout === 'phone';
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
+  const pageOver = open != null && (!pane || alone);
+  const { onPageOver } = within;
+  useEffect(() => onPageOver?.(pageOver), [onPageOver, pageOver]);
+  const outside =
+    open != null && pane && !alone && guests.includes(open) && rowOf(view, open.id) == null;
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;
   const besideAt =
     open == null
@@ -356,6 +412,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
         now={now}
         offlineAsOf={told.offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
+        covered={covered}
         onAdd={
           read === 'read' && caps.adds && !(open != null && layout === 'portrait')
             ? () => onElse(WORDS.add)
@@ -368,6 +425,13 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
       >
         <View
           style={open == null ? styles.grow : styles.behind}
+          // A tap between two notices is on nothing that answers, and is one of the repeated tap's all the same.
+          onStartShouldSetResponderCapture={() => {
+            tap.goesOn();
+
+            return false;
+          }}
+          testID="demo.guestList.behind"
           pointerEvents={open == null ? 'auto' : 'none'}
           accessibilityElementsHidden={open != null}
           importantForAccessibility={open == null ? 'auto' : 'no-hide-descendants'}
@@ -381,6 +445,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
               pull={pull}
               onRetry={askAgain}
               titleRef={title}
+              event={event}
             />
           ) : phone ? (
             <PhoneList props={props} beside={false} foot={foot} />
@@ -400,8 +465,10 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                     startAt: besideStart ?? besideAt,
                     startAtEnd: false,
                     reminder: null,
+                    notReplied: null,
                     titleRef: undefined,
                     returned: null,
+                    notices: null,
                   }}
                   beside
                   foot={foot}
@@ -428,6 +495,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                 press: inHand ?? open,
                 pane,
                 alone,
+                outside,
                 side: sideOf(layout),
                 foot,
                 onClose: close,
@@ -436,20 +504,15 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
           </View>
         )}
       </GuestListFrame>
-      <MakeLiveAsk
-        live={live.s}
-        reach={SENDS_NOTHING}
-        reminders={0}
-        missed={0}
-        whatsApp={{ reminders: 0, missed: 0 }}
+      <MakeLiveQuestion
+        ask={live.ask}
         name={shown.name}
-        hosts={shown.hosts}
+        language={within.language}
         opener={askOpener as RefObject<ScreenReaderTarget | null>}
+        atEnd={start.asks?.atEnd === true}
+        drawnIn={start.asks?.small && phone ? { ...SMALL_WINDOW, y: insets.top } : null}
         onKeep={live.keep}
         onConfirm={live.confirm}
-        onTyped={live.typed}
-        onSend={live.send}
-        onChangeDates={live.keep}
       />
     </Grown.Provider>
   );

@@ -1,16 +1,17 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { cardOf } from '../addGuest/guestFormRules.ts';
 import type { Marked } from '../addGuest/useShownErrors.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useFormColumn } from './AddingGuestsColumn.tsx';
 import { BarVerb } from './AddingGuestsFormParts.tsx';
-import { Bar, type BodyHandle, LayerBody } from './AddingGuestsLayer.tsx';
+import { Bar, type BodyHandle, LayerBody, PageTitle } from './AddingGuestsLayer.tsx';
 import { RefusedNotice } from './AddingGuestsNotices.tsx';
 import { WideButton } from './AddingGuestsParts.tsx';
 
@@ -30,6 +31,8 @@ const UNSEEN = 'demo.addingGuests.measured';
 export function FormPage({
   title,
   titleRef,
+  headRef,
+  event,
   onCancel,
   waits = false,
   verb,
@@ -42,6 +45,9 @@ export function FormPage({
 }: {
   title: string;
   titleRef: RefObject<TextHandle | null>;
+  /** Where the title is in the page, once it goes with it. */
+  headRef?: RefObject<ViewInstance | null>;
+  event?: SampleEvent;
   onCancel: () => void;
   waits?: boolean;
   /** None where a press in the page is what closes it. */
@@ -62,6 +68,7 @@ export function FormPage({
     <Bar
       title={title}
       titleRef={unseen}
+      event={event}
       onCancel={() => {}}
       end={verb && <BarVerb label={verb.label} onPress={() => {}} testID={UNSEEN} />}
       testID={UNSEEN}
@@ -81,6 +88,7 @@ export function FormPage({
       <Bar
         title={column ? null : title}
         titleRef={titleRef}
+        event={event}
         onCancel={onCancel}
         ruled={tablet || column}
         waits={waits}
@@ -88,12 +96,14 @@ export function FormPage({
         testID={testID}
       />
       {marked && <RefusedNotice marked={marked} pinned testID={testID} />}
-      <LayerBody handle={body} foot={foot} testID={`${testID}.body`}>
+      <LayerBody handle={body} foot={foot} fades={column && !docked} testID={`${testID}.body`}>
         <View style={styles.cards}>
           {column && (
-            <Wording ref={titleRef} size={17} line={1.35} weight="bold" accessible heading>
-              {title}
-            </Wording>
+            <PageTitle event={event} ref={headRef ?? null} testID={testID}>
+              <Wording ref={titleRef} size={17} line={1.35} weight="bold" accessible heading>
+                {title}
+              </Wording>
+            </PageTitle>
           )}
           {marked && <RefusedNotice marked={marked} testID={testID} />}
           {children}

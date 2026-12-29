@@ -2346,7 +2346,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=replyLands',
       },
       {
-        title: 'Events · Guests invited chosen',
+        title: 'Events · People invited chosen',
         what: 'The events with invited guests, and Clear',
         href: '/demo/events?state=tileInvited',
       },

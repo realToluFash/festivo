@@ -27,9 +27,9 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
@@ -91,6 +91,7 @@ import { ListColumnContext, RevealContext, useReveal } from './SeatingReveal.tsx
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
+import { useStopsTouch } from './stopsTouch.ts';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, TypedDraftsContext, useSeatingArrange } from './useSeatingArrange.ts';
 import { useSeatingKeyboard } from './useSeatingKeyboard.ts';
@@ -961,6 +962,7 @@ function StripCaption({ plan, system }: { plan: SeatingPlan; system: Measurement
     <Text
       size={12.5}
       weight="semibold"
+      accessible
       accessibilityRole="header"
       accessibilityLabel={said}
       style={[styles.secondary, styles.stripLine]}
@@ -1012,6 +1014,7 @@ function RoomPlan({
   onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const stopsTouch = useStopsTouch();
   const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
   const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
   const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
@@ -1106,7 +1109,13 @@ function RoomPlan({
     />
   );
   const zoom = box != null && view != null && pct != null && (
-    <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
+    <View
+      style={styles.pill}
+      onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}
+      focusable={stopsTouch}
+      importantForAccessibility="no"
+      testID="seating.zoom"
+    >
       <RoundTool
         label={t('seating.zoomOut')}
         name="minus"
@@ -1116,8 +1125,11 @@ function RoomPlan({
       <Text
         size={14}
         weight="semibold"
+        // TalkBack stops on the whole room when it holds words that are no stop of their own.
+        accessible
         accessibilityLabel={t('seating.zoomIs', { share: pct / 100 })}
         style={[styles.pct, styles.figures]}
+        testID="seating.zoomShare"
       >
         {t('seating.zoomShown', { share: pct / 100 })}
       </Text>
@@ -1238,10 +1250,21 @@ function choiceBeside(row: ListRow, view: RoomView, box: { w: number; h: number 
 /** One line that wraps, then Cancel and the confirming action, with no title and nothing dimmed behind it (sc-187723). */
 function ChoiceCard({ choice, at }: { choice: RoomChoice; at: object }) {
   const { t } = useTranslation();
+  const stopsTouch = useStopsTouch();
 
   return (
-    <View style={[styles.choice, at]} testID="seating.choice">
-      <ReadOut words={choice.words}>
+    <View
+      style={[styles.choice, at]}
+      focusable={stopsTouch}
+      importantForAccessibility="no"
+      testID="seating.choice"
+    >
+      <ReadOut
+        words={choice.words}
+        accessible
+        accessibilityLabel={choice.words}
+        testID="seating.choice.words"
+      >
         <Text size={15} weight="semibold" style={styles.choiceText}>
           {choice.words}
         </Text>

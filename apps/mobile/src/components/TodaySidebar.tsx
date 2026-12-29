@@ -12,14 +12,16 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { Brand } from './Brand.tsx';
 import {
   CARD_THUMB,
@@ -439,6 +441,9 @@ export function SidebarColumn({
   listing?: boolean;
   children: ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
+  // Outside the scroll view, so a control scrolled to for focus stops above Android's taskbar and not behind it (sc-218995).
+  const clear = { marginBottom: Platform.OS === 'android' ? insets.bottom : 0 };
   const [short, setShort] = useState(false);
   const sizes = useRef({ viewport: 0, content: 0 });
   const laid = useCallback((room: number, least: number) => {
@@ -463,13 +468,13 @@ export function SidebarColumn({
   if (listing && !short)
     return (
       <ListRoom.Provider value={room}>
-        <View style={[styles.column, styles.side]}>{children}</View>
+        <View style={[styles.column, styles.side, clear]}>{children}</View>
       </ListRoom.Provider>
     );
 
   return (
     <ScrollView
-      style={styles.column}
+      style={[styles.column, clear]}
       contentContainerStyle={styles.fills}
       onLayout={listing ? onViewport : undefined}
       showsVerticalScrollIndicator={false}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -7,6 +7,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -18,6 +19,13 @@ import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { story } from './addingGuestsWords.ts';
+import { useUnder } from './useUnder.ts';
+
+/** The empty end of the question, under its last button. */
+const ENDS = 17;
+const SIDE = 20;
+const WIDEST = 400;
+const UNDER_STATUS = 12;
 
 interface Way {
   label: string;
@@ -42,16 +50,36 @@ export function Ask({
   testID: string;
 }) {
   const heading = useArrival(false);
+  const stacked = useStacked();
+  const insets = useSafeAreaInsets();
+  const { width: across } = useWindowDimensions();
+  /** Its two ways on are under its lower edge until it is scrolled to them, and the edge says so. */
+  const { under, seen } = useUnder(stacked, ENDS);
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        styles.scrim,
+        stacked && [styles.scrimWhole, { paddingTop: insets.top + UNDER_STATUS }],
+      ]}
+    >
       <View
-        style={[styles.dialog, { width }]}
+        style={[
+          styles.dialog,
+          { width },
+          stacked && [styles.whole, { width: Math.min(WIDEST, across - 2 * SIDE) }],
+        ]}
         accessibilityViewIsModal
         onAccessibilityEscape={keep.onPress}
         testID={testID}
       >
-        <ScrollView bounces={false} contentContainerStyle={styles.inside}>
+        <ScrollView
+          bounces={false}
+          contentContainerStyle={styles.inside}
+          {...seen}
+          testID={`${testID}.body`}
+        >
           <Wording
             ref={heading}
             size={20}
@@ -71,6 +99,16 @@ export function Ask({
             <WideButton kind="tint" {...other} />
           </View>
         </ScrollView>
+        {stacked && (
+          <View
+            style={[StyleSheet.absoluteFill, !under && styles.inView]}
+            pointerEvents="none"
+            testID={`${testID}.under`}
+          >
+            <MoreFade on="card" shown />
+            <View style={styles.shade} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -81,23 +119,27 @@ export function LeaveAsk({
   leaving,
   source,
   count,
+  saved,
   onKeep,
   onLeave,
 }: {
   leaving: Extract<Leaving, 'discard' | 'unconfirmed'>;
   source: Source;
   count: number;
+  /** An earlier review of the same pick is on the guest list. */
+  saved: boolean;
   onKeep: () => void;
   onLeave: () => void;
 }) {
   const { t } = useSpeech();
   const discards = leaving === 'discard';
   const from = source === 'pasted' ? 'pastedGuests' : 'fromContacts';
+  const detail = saved ? story(t, 'discardRest') : t(`${from}.discardLine`);
 
   return (
     <Ask
       title={discards ? t(`${from}.discardTitle`, { count }) : story(t, 'leaveTitle')}
-      line={discards ? t(`${from}.discardLine`) : story(t, 'leaveLine')}
+      line={discards ? detail : story(t, 'leaveLine')}
       keep={{
         label: t('fromContacts.keepReviewing'),
         onPress: onKeep,
@@ -113,7 +155,15 @@ export function LeaveAsk({
   );
 }
 
-export function AddedToast({ words, onGone }: { words: string; onGone: () => void }) {
+export function AddedToast({
+  words,
+  onGone,
+  testID = 'demo.addingGuests.toast',
+}: {
+  words: string;
+  onGone: () => void;
+  testID?: string;
+}) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const [shown] = useState(() => new Animated.Value(0));
@@ -146,7 +196,7 @@ export function AddedToast({ words, onGone }: { words: string; onGone: () => voi
         },
       ]}
       pointerEvents="none"
-      testID="demo.addingGuests.toast"
+      testID={testID}
     >
       <View style={[styles.done, { width: mark, height: mark, borderRadius: mark / 2 }]}>
         <Glyph name="tick" size={Math.round(mark * 0.6)} ink={tokens.colorInkOnDark} weight={3.2} />
@@ -170,6 +220,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: tokens.spaceXxl,
     backgroundColor: tokens.scrimDialog,
+  },
+  scrimWhole: { paddingHorizontal: 0, paddingBottom: 20 },
+  whole: { maxHeight: '100%' },
+  inView: { opacity: 0 },
+  shade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 16,
+    backgroundImage: 'linear-gradient(180deg, rgba(13,13,18,0) 0%, rgba(13,13,18,0.18) 100%)',
   },
   dialog: {
     maxWidth: '100%',

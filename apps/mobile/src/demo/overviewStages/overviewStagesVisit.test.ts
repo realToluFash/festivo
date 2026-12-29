@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { type RoomTable, done, roomSeed, take } from '../service/ServiceRoomModel.ts';
-import { cover, undoCover } from './overviewStagesRules.ts';
-import { BARS, MANAGER, TOLD, staged, wentLive } from './overviewStagesSample.ts';
+import { STAGE_STATES, cover, undoCover } from './overviewStagesRules.ts';
+import { BARS, MANAGER, TOLD, VIEWER, staged, wentLive } from './overviewStagesSample.ts';
 import {
   NO_VISIT,
   arrived,
@@ -214,6 +214,56 @@ describe('a visit keeps its work, by event', () => {
     expect(tablesOf(visit, GALA)).toBeNull();
     expect(roomAsLeft(seed, tablesOf(arrived(visit, 'dayMeal', null).visit, WEDDING))).toBe(seed);
   });
+
+  it('keeps two weddings on one date apart as each is opened, left and opened again (sc-190512)', () => {
+    const TOBE = eventOf('setupTobe');
+    const both = ['Adaeze & Tunde’s wedding', 'Adaeze & Tobe’s wedding'];
+    const tunde = arrived(NO_VISIT, 'setup', null);
+    const tobe = arrived(tunde.visit, 'setup', TOBE);
+    const edited = kept(tobe.visit, TOBE, { told: wentLive(tobe.seen.told) });
+    const back = arrived(edited, 'setup', DRAFT);
+    const again = arrived(back.visit, 'setup', TOBE);
+
+    expect([tunde, tobe, back, again].map(({ seen }) => seen.told.event.name)).toEqual([
+      ...both,
+      ...both,
+    ]);
+    expect([names(tunde.visit), names(begun('setupTobe'))]).toEqual([both, both.toReversed()]);
+    expect([back, again].map(({ seen }) => seen.told.event.status)).toEqual(['draft', 'live']);
+    expect(
+      new Set([DRAFT, TOBE].map((id) => again.visit.events[id]?.told.event.startsAt)).size,
+    ).toBe(1);
+  });
+
+  it.each(STAGE_STATES)('keeps one reader on every event a visit from %s lists', (state) => {
+    const start = begun(state);
+    const { reader } = TOLD[state];
+
+    for (const { told } of listedIn(start)) {
+      const { seen, visit } = arrived(start, state, told.event.id);
+
+      expect(seen.told.reader).toBe(reader);
+      expect(listedIn(visit).map((one) => one.told.reader)).toEqual(
+        listedIn(visit).map(() => reader),
+      );
+    }
+  });
+
+  it.each(['setupEndedView', 'planningUnsentView'] as const)(
+    'gives a viewer from %s the other wedding’s draft to view, with nothing to press',
+    (state) => {
+      const { seen, visit } = arrived(begun(state), state, eventOf('setupTobe'));
+      const { stage, setUp } = staged(seen.told);
+
+      expect(names(visit)).toEqual(['Adaeze & Tunde’s wedding', 'Adaeze & Tobe’s wedding']);
+      expect(seen.told.reader).toBe(VIEWER);
+      expect([stage, setUp?.step]).toEqual(['setup', null]);
+      expect([...(setUp?.needed ?? []), ...(setUp?.canWait ?? [])].map(({ to }) => to)).toEqual([
+        null,
+        null,
+      ]);
+    },
+  );
 
   it('lists the visit’s events at its one minute, each as it was left', () => {
     const { told, bar } = coveredBar();

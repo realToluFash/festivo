@@ -13,10 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { eventHref } from '../overviewStages/overviewStagesRules.ts';
 import {
+  type Return,
   begun,
   eventOf,
   guestsIn,
   keepVisit,
+  kept as keptIn,
   relisted,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -24,6 +26,7 @@ import { WriteForEvent } from './Route.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import type { MessagesList } from './WriteList.tsx';
+import { writtenTo } from './writeFlow.ts';
 import { NOT_REPLIED, writeHref } from './writeForEvent.ts';
 
 interface Page {
@@ -83,6 +86,9 @@ vi.mock('expo-router', () => ({
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
+vi.mock('../guestList/guestListWords.ts', () => ({
+  listWords: () => ({ offlineWords: (time: string) => `Offline · as of ${time}` }),
+}));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: () => undefined }),
@@ -103,6 +109,7 @@ vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: 
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Whole }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   ScrollView: Whole,
   StyleSheet: { create: (styles: unknown) => styles },
@@ -112,8 +119,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./WriteCheck.tsx', () => ({ CheckSheet: () => null }));
 vi.mock('./WriteComposer.tsx', () => ({
-  Composer: ({ act: go, onClose }: ComponentProps<typeof Composer>) => {
-    seen(useContext(Here), { go, onClose });
+  Composer: ({ act: go, asOf, onClose }: ComponentProps<typeof Composer>) => {
+    seen(useContext(Here), { go, asOf, onClose });
 
     return null;
   },
@@ -130,7 +137,6 @@ vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({
-  FOOT_FADE: 0,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, ...frame }: ComponentProps<typeof WriteFrame>) => {
@@ -153,6 +159,7 @@ interface Drawn {
   flow: ComponentProps<typeof MessagesList>['flow'];
   onNew: () => void;
   go: ComponentProps<typeof Composer>['act'];
+  asOf: string | null;
   onClose: () => void;
   systemBack: () => void;
 }
@@ -349,3 +356,89 @@ it.each([
     expect(visitNow().letters[WEDDING]?.messages).toHaveLength(times);
   },
 );
+
+describe('a reminder prepared offline (sc-190518, GL-05)', () => {
+  const offline = (returns: Partial<Return> = {}) => {
+    const visit = begun('planning');
+    const wedding = visit.events[WEDDING];
+    const owed = guestsIn(visit, WEDDING)?.find((one) => one.reply === 'noReply' && one.invited);
+    if (wedding == null || owed == null) throw new Error('the wedding is not open');
+    keepVisit(
+      keptIn(visit, WEDDING, {
+        told: { ...wedding.told, offlineAsOf: '09:36' },
+        returns: { alone: false, fails: 0, replied: owed.name, ...returns },
+      }),
+    );
+    at(LIST, REMINDER);
+    act(() =>
+      box().go({
+        do: 'write',
+        part: { title: 'Please reply', wire: 'Can you come?', channels: ['email', 'sms'] },
+      }),
+    );
+  };
+  const written = () => box().flow.written;
+  const count = () => writtenTo(box().flow).length;
+  const waits = (time: number) => act(() => vi.advanceTimersByTime(time));
+  const tryAgain = () => {
+    act(() => box().frame.onRetry?.());
+    waits(1200);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['when asked', {}, () => tryAgain()],
+    ['by itself, as the connection comes back', { alone: true }, () => waits(5000)],
+  ])('counts again %s, keeps what was written and sends nothing', (_when, returns, reads) => {
+    offline(returns);
+    const before = count();
+    const was = written();
+    expect(box().asOf).toBe('09:36');
+    expect(box().frame.offlineAsOf).toBe('09:36');
+    reads();
+
+    expect(count()).toBe(before - 1);
+    expect([box().asOf, box().frame.offlineAsOf]).toEqual([null, null]);
+    expect(written()).toBe(was);
+    expect(box().flow.messages).toEqual([]);
+    act(() => box().go({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }));
+    expect(box().flow.messages).toHaveLength(1);
+  });
+
+  it('keeps the last count and its time after a read that fails, and says so again', () => {
+    offline({ fails: 1 });
+    const before = count();
+    tryAgain();
+    expect([count(), box().asOf]).toEqual([before, '09:36']);
+    expect(heard).toEqual(['Offline · as of 09:36']);
+    act(() => box().go({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }));
+    expect(box().flow.messages).toEqual([]);
+    tryAgain();
+
+    expect([count(), box().asOf]).toEqual([before - 1, null]);
+  });
+
+  it('keeps the words where nobody is left to write to, and says that on Send', () => {
+    offline();
+    act(() =>
+      keepVisit(
+        relisted(
+          visitNow(),
+          WEDDING,
+          (guestsIn(visitNow(), WEDDING) ?? []).map((one) => ({ ...one, reply: 'coming' })),
+        ),
+      ),
+    );
+    tryAgain();
+    act(() => box().go({ do: 'send' }));
+
+    expect([count(), box().flow.problem, box().flow.page.kind]).toEqual([0, 'nobody', 'compose']);
+    expect(written().title).toBe('Please reply');
+  });
+});

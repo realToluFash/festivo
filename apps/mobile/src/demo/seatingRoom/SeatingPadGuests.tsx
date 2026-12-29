@@ -2,9 +2,7 @@ import type { SeatingPlan } from '@soirely/api-client';
 import { pickedParty } from '@soirely/domain';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   FlatList,
-  Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -12,17 +10,14 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { tokens } from '../../theme/tokens.ts';
-import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { useArrival, usePullToClose, useRise } from '../layerHooks.ts';
-import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
+import { useArrival } from '../layerHooks.ts';
+import { Words } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
-import { hidden } from './SeatingPadDrawing.tsx';
 import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
+import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, trayItems } from './seatingRoomItems.ts';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
@@ -32,7 +27,7 @@ import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { TRAY } from './seatingRoomSight.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { GroupChip } from './SeatingRoomTray.tsx';
-import { story, tied } from './seatingRoomWords.ts';
+import { story } from './seatingRoomWords.ts';
 import type { GuestDrag } from './useGuestDrag.ts';
 import { usePlaceKept } from './usePlaceKept.ts';
 
@@ -49,6 +44,8 @@ interface GuestsProps {
   /** What the keyboard takes of the panel's foot while a name is typed in it. */
   keys: number;
   opensAtEnd: boolean;
+  /** The seats of a change that was refused stand over it. */
+  covered: boolean;
   style: StyleProp<ViewStyle>;
 }
 
@@ -62,15 +59,14 @@ export function SeatingPadGuests({
   upright,
   keys,
   opensAtEnd,
+  covered,
   style,
 }: GuestsProps) {
   const { t } = useSpeech();
   const { floor } = pad;
   const { filter, may, online, needs, picked } = floor;
-  const heading = useArrival(false);
-  const rise = useRise(upright ? TRAY : 0);
+  const heading = useArrival(covered);
   const close = useCallback(() => act({ act: 'tray', open: false }), [act]);
-  const pulled = usePullToClose(rise, upright, close);
   const tray = useMemo(() => trayOf(plan, filter, GROUP_ORDER), [plan, filter]);
   const items = useMemo(() => trayItems(plan, floor, tray), [plan, floor, tray]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
@@ -235,38 +231,15 @@ export function SeatingPadGuests({
   }, [seeks, list, toSearch]);
 
   const head = (
-    <View style={[styles.head, grown && styles.headGrown]}>
-      <Words
-        ref={heading}
-        size={20}
-        line={1.25}
-        weight="bold"
-        tracking={-0.01}
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={finding ? title : `${title}, ${total}`}
-        style={shared.grow}
-      >
-        {title}
-        {!finding && (
-          <Words size={17} ink={INK2} figures>
-            {tied(` · ${total}`)}
-          </Words>
-        )}
-      </Words>
+    <PanelHead
+      title={title}
+      count={finding ? null : total}
+      headingRef={heading}
+      onClose={close}
+      testID="demo.seatingPad.guests"
+    >
       {wide && <View style={styles.aside}>{unsure}</View>}
-      <AtFirstLine on={grown} words={20} line={1.25} mark={CLOSE}>
-        <Pressable
-          onPress={close}
-          style={({ pressed }) => [styles.close, pressed && shared.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('seating.close')}
-          testID="demo.seatingPad.guests.close"
-        >
-          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-        </Pressable>
-      </AtFirstLine>
-    </View>
+    </PanelHead>
   );
   const tools = (
     <View
@@ -346,18 +319,19 @@ export function SeatingPadGuests({
   );
 
   return (
-    <Animated.View
-      style={[styles.panel, style, { transform: [{ translateY: rise }] }]}
-      onAccessibilityEscape={close}
+    <PadPanel
+      upright={upright}
+      tall={TRAY}
+      head={!grown && head}
+      covered={covered}
+      style={style}
+      onClose={close}
       testID="demo.seatingPad.guests"
     >
-      <View collapsable={false} {...pulled}>
-        {upright && <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />}
-        {!grown && head}
-      </View>
       {!grown && tools}
       {!grown && (upright ? <Rule /> : !typing && undecided)}
       <FlatList
+        removeClippedSubviews={false}
         ref={list}
         {...kept}
         data={rows}
@@ -373,12 +347,11 @@ export function SeatingPadGuests({
         contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
         testID="demo.seatingPad.guests.list"
       />
-    </Animated.View>
+    </PadPanel>
   );
 }
 
 const FOOT = 12;
-const CLOSE = 44;
 const SEARCH_CLEAR = 8;
 const KEYS_UP_MS = 60;
 const RULE = 1;
@@ -388,34 +361,7 @@ const SEARCH_BESIDE = 260;
 const SEARCH_ALONE = 320;
 
 const styles = StyleSheet.create({
-  panel: {
-    position: 'absolute',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: LOOK.hair,
-    backgroundColor: tokens.colorCard,
-    boxShadow: LOOK.layer,
-  },
-  grab: {
-    alignSelf: 'center',
-    width: 36,
-    height: 5,
-    marginTop: 9,
-    borderRadius: 3,
-    backgroundColor: tokens.colorControlBorder,
-  },
-  grabGrown: { marginBottom: 9 },
-  head: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingLeft: 16,
-    paddingRight: 8,
-  },
   aside: { flexShrink: 1, marginRight: 8 },
-  headGrown: { alignItems: 'flex-start', paddingTop: 8, paddingBottom: 4 },
-  close: { width: CLOSE, height: CLOSE, alignItems: 'center', justifyContent: 'center' },
   tools: {
     flexDirection: 'row',
     alignItems: 'center',

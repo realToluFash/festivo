@@ -1,7 +1,7 @@
 import { guestOf, seatingName } from '@soirely/domain';
 
 import type { Pad } from './seatingPad.ts';
-import { type BarPress, PRESS_WORDS, barOf } from './seatingRoomBar.ts';
+import { type BarPress, barOf, pressWords } from './seatingRoomBar.ts';
 import { type Speech, placeCalled, shortLine } from './seatingRoomWords.ts';
 
 export type PadPress = BarPress | 'just' | 'centre' | 'stop';
@@ -31,7 +31,7 @@ function fits(words: string, press: string | undefined, { room, scale }: Across)
   return words.length * LETTER_WIDE * scale + ENDS + button <= room;
 }
 
-const ON_TOP = new Set(['seated', 'swapped', 'undone', 'undoRefused', 'unseated']);
+const ON_TOP = new Set(['seated', 'swapped', 'undone', 'unseated']);
 
 function belongsOnTop({ floor, chairFirst, view }: Pad): boolean {
   const { said, failed, chair, picked } = floor;
@@ -81,7 +81,7 @@ export function padBarOf(speech: Speech, pad: Pad, across: Across): PadBar | nul
   }
   const bar = barOf(speech, floor);
   if (bar == null) return null;
-  const presses = bar.presses.map((press) => ({ press, label: t(PRESS_WORDS[press]) }));
+  const presses = bar.presses.map((press) => ({ press, label: pressWords(t, press) }));
   const line = bar.detail == null && presses.length < 2;
 
   return {

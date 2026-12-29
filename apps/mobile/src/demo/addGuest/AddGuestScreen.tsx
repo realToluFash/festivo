@@ -6,10 +6,10 @@ import { type FormStart, type StateKey, startOf } from './guestFormStates.ts';
 
 const AT_KELECHI = { at: KELECHI.fullName, opened: [KELECHI.fullName] };
 
-function listOf({ added }: FormStart): AddingStart {
-  if (added == null) return LISTS.form;
+function listOf({ added, left }: FormStart): AddingStart {
+  if (added === 'listed') return { ...LISTS.top, listStart: AT_KELECHI };
 
-  return added === 'told' ? LISTS.top : { ...LISTS.top, listStart: AT_KELECHI };
+  return added == null && left == null ? LISTS.form : LISTS.top;
 }
 
 /** /demo/add-guest: the guest list before Kelechi Nwosu, with Add guest open on one of its states. */

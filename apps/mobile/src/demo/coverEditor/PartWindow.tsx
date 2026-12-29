@@ -53,6 +53,7 @@ export function PartWindow({
   ask,
   over,
   toTop,
+  topAt,
   children,
   testID,
 }: {
@@ -68,6 +69,7 @@ export function PartWindow({
   ask: AskProps | null;
   over: Layer | null;
   toTop: number;
+  topAt: RefObject<number>;
   children: (body: WindowBody) => ReactNode;
   testID: string;
 }) {
@@ -88,7 +90,7 @@ export function PartWindow({
     covered,
     arriving: reduced ? 0 : WINDOW_ARRIVES_MS,
   });
-  const { origin, body, scroll } = useWindowBody(toTop, reduced);
+  const { origin, body, scroll } = useWindowBody(toTop, reduced, topAt);
   useOpenSheet(open, close);
   useFocusBack(open, opener);
 

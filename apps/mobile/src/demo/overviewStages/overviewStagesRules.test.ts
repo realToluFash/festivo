@@ -19,11 +19,13 @@ import {
   NO_ROOM_KEPT,
   assistantKeepsWord,
   capUnderName,
+  coverName,
   entryScroll,
+  lineIsHeld,
   nameLeaves,
   onOneLine,
-  pinnedGrowth,
   roomKept,
+  rowScroll,
   stacks,
   unitsKept,
 } from './overviewStagesFit.ts';
@@ -79,7 +81,6 @@ import {
   whenWords,
 } from './overviewStagesRules.ts';
 import {
-  ASKED,
   BARS,
   DATE_KEEPER,
   MANAGER,
@@ -522,7 +523,6 @@ describe('Setting up', () => {
       ]);
       expect(seen.people.line).toBe('Hosts · Adaeze Obi');
     }
-    expect(ASKED).toEqual({ setupEndedAsked: 'makeLiveEndPassed' });
     expect(SAMPLES.setupEndedAsked.setUp).toEqual(SAMPLES.setupEnded.setUp);
   });
 
@@ -1340,6 +1340,8 @@ describe('what a row opens, and the demo’s list', () => {
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
       ...Array.from({ length: 23 }, (_, index) => index + 81),
+      ...Array.from({ length: 20 }, (_, index) => index + 107),
+      ...[128, 129, 130, 131, 133, 134, 135],
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));
@@ -1389,12 +1391,6 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect([1.786, 3.571].map((scale) => nameLeaves(scale).after)).toEqual([96, 96]);
     expect(source('StageFrame.tsx')).toContain('paddingTop: PAGE_TOP,');
     expect(source('StageCover.tsx')).toContain('phone: { paddingVertical: COVER_TOP,');
-    expect(source('StageCover.tsx')).toMatch(
-      /size=\{across \? 26 : COVER_NAME\.size\}\s+line=\{COVER_NAME\.line\}/,
-    );
-    expect(source('StageFrame.tsx')).toContain(
-      'setPast(nativeEvent.contentOffset.y > leaves.after);',
-    );
   });
 
   it('opens unscrolled where the main action and its heading do not fit at one position', () => {
@@ -1410,15 +1406,16 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(entryScroll({ heading: 215, bottom: 596, ...short })).toBe(100);
   });
 
-  it('reads every edge of the entry position from the page, by one measure', () => {
-    const frame = source('StageFrame.tsx');
+  it('comes down to a row that fits as far as shows its end, and to its start where it does not fit', () => {
+    const line = { ...nameLeaves(3.571), tall: 232 };
+    const large = { fade: 630, ceiling: 105, line };
 
-    expect(frame).not.toContain('screen: height');
-    expect(frame).toContain('[action, heading.current ?? action, foot, top].map(edges)');
-    expect(frame).toContain('if (!phone || placed.current || !sized.current) return;');
-    expect(frame).toContain(
-      'if (action == null || page == null || foot == null || top == null) return;',
-    );
+    expect(rowScroll({ heading: 400, bottom: 620, ...large })).toBe(0);
+    expect(rowScroll({ heading: 500, bottom: 760, ...large })).toBe(138);
+    expect(entryScroll({ heading: 600, bottom: 960, ...large })).toBe(0);
+    expect(rowScroll({ heading: 600, bottom: 960, ...large })).toBe(600 - 105 - 232);
+    expect(rowScroll({ heading: 600, bottom: 1200, ...large, line: null })).toBe(600 - 105);
+    expect(rowScroll({ heading: 420, bottom: 960, ...large })).toBe(line.from);
   });
 
   it('gives two things that shared a line a line each from the first accessibility size on', () => {
@@ -1447,11 +1444,19 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(toast).toContain('{onUndo == null && !good ? (');
   });
 
-  it('keeps the pinned line at its usual size from the accessibility sizes on, so the name stays whole', () => {
-    expect([1, 1.353, 1.786, 3.571].map((scale) => pinnedGrowth(scale, 1.35))).toEqual([
-      1.35, 1.35, 1, 1,
+  it('holds the name under the bar with 240 points left to scroll in view, and not with 239', () => {
+    const fadeIn = (height: number) => height - 112;
+    const foot = 24 + 56 + 131;
+
+    expect([240, 239].map((left) => lineIsHeld(foot, foot + left))).toEqual([true, false]);
+    expect([563, 562].map((height) => lineIsHeld(foot, fadeIn(height)))).toEqual([true, false]);
+    expect([239.6, 239.4].map((left) => lineIsHeld(foot, foot + left))).toEqual([true, false]);
+  });
+
+  it('draws the cover’s name as large where the page’s words are grown as where the device’s are', () => {
+    expect([1, 1.35, 1.786, 2].map((scale) => Math.round(coverName(scale) * scale))).toEqual([
+      24, 32, 38, 43,
     ]);
-    expect(source('StageFrame.tsx')).toContain('pinnedGrowth(useTextScale(), LARGER_TEXT)');
   });
 
   it('gives Cover’s panel and This event a line each at those sizes, with nothing held to a fixed height', () => {
@@ -1504,20 +1509,6 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(icon).toContain('label="Assistant"');
     expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
     expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');
-  });
-
-  it('shows Planning from its top once Make live is confirmed, and says so; Not yet moves nothing', () => {
-    const screen = readFileSync(join(import.meta.dirname, 'StageScreen.tsx'), 'utf8');
-    const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
-    const made = screen.slice(screen.indexOf('useMakeLive('), screen.indexOf('const phone'));
-
-    expect(made).toContain('setFromTop((times) => times + 1);');
-    expect(made).toContain('tell(WORDS.madeLive);');
-    expect(screen.match(/setFromTop\(/g)).toHaveLength(1);
-    expect(frame).toContain(
-      'if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });',
-    );
-    expect(staged(wentLive(TOLD.setup)).stage).toBe('planning');
   });
 
   it('keeps the room a message asked for until the page is dragged, left or loaded again', () => {

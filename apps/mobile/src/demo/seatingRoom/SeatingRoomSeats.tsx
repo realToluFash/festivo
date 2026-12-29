@@ -4,8 +4,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { ChairMark } from '../../components/seating/SeatingMarks.tsx';
-import { sheetChairs, unusableAt } from '../../kit/seatingActs.ts';
+import { unusableAt } from '../../kit/seatingActs.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { type ChairOffer, chairOffer } from '../../kit/seatingListOpen.ts';
 import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
@@ -20,6 +19,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { useResultRoom } from './SeatingRoomBar.tsx';
+import { chairsIn } from './seatingRoomChairs.ts';
 import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
 import {
   INK2,
@@ -34,7 +34,8 @@ import {
 import { sectionInk } from './SeatingRoomPlaces.tsx';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { asideWords, promptFor, story, tied } from './seatingRoomWords.ts';
+import { asideWords, promptFor, spaceWords, story, tied } from './seatingRoomWords.ts';
+import { SeatMark } from './SeatingSpaceMark.tsx';
 
 const BOARD_HEIGHT = 700;
 const NUMBER_WIDE = 58;
@@ -45,7 +46,7 @@ const SMALL_GAP = 8;
 const NAME_LETTER_WIDE = 10;
 const ACTS_OPEN_MS = 60;
 
-type Chair = ReturnType<typeof sheetChairs>[number];
+type Chair = ReturnType<typeof chairsIn>[number];
 
 export function SeatsSheet({
   floor,
@@ -71,7 +72,7 @@ export function SeatsSheet({
   const party = pickedParty(plan, picked);
   const body = useRef<BodyHandle>(null);
   const lit = useRef<ViewInstance>(null);
-  const chairs = sheetChairs(plan, row);
+  const chairs = chairsIn(plan, row.item);
   const unusable = unusableAt(row).length;
   const aside = asideWords(t, held, unusable);
   const isLit = ({ seat, guest }: Chair) =>
@@ -202,11 +203,10 @@ function ChairRow(props: RowProps) {
   const stacked = useStacked();
   const scale = useTextScale();
   const mark = useMarkSize(20);
-  const { seat, state, guest } = chair;
-  const words =
-    state === 'taken' && guest != null
-      ? seatingName(t, guest)
-      : t(STATE_WORD[state] ?? 'seating.empty');
+  const { seat, state, guest, space } = chair;
+  const name = state === 'taken' && guest != null ? seatingName(t, guest) : null;
+  const heard = spaceWords(t, space, name ?? t(STATE_WORD[state] ?? 'seating.empty'));
+  const words = name ?? heard;
   const number = Math.max(NUMBER_WIDE, letters * LETTER_WIDE) * scale;
   const gap = number > NUMBER_WIDE * scale ? SMALL_GAP : GAP;
   const offer = chairOffer({
@@ -216,7 +216,7 @@ function ChairRow(props: RowProps) {
     editable: changes && state !== 'held',
     chosen,
   });
-  const label = t('seating.seatSaid', { seat, state: words });
+  const label = t('seating.seatSaid', { seat, state: heard });
   const opens = offer.choosable && !off;
 
   return (
@@ -246,9 +246,9 @@ function ChairRow(props: RowProps) {
             <PillWords size={15} weight="semibold" figures>
               {t('seating.seatN', { n: seat })}
             </PillWords>
-            {stacked && <ChairMark state={state} side={mark} />}
+            {stacked && <SeatMark state={state} space={space} side={mark} />}
           </View>
-          {!stacked && <ChairMark state={state} side={mark} />}
+          {!stacked && <SeatMark state={state} space={space} side={mark} />}
           <Words
             size={17}
             weight={lit ? 'semibold' : 'regular'}

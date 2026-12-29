@@ -259,7 +259,7 @@ const SHAPE = StyleSheet.create({
   served: { borderRadius: 3, backgroundColor: tokens.colorAccent },
   onTray: { borderRadius: 7, backgroundColor: tokens.colorAccentTintBorder },
   kitchen: { borderRadius: 3, borderWidth: 1.5, borderColor: tokens.colorInkTertiary },
-  toServe: { borderRadius: 7, borderWidth: 2, borderColor: tokens.colorInkSecondary },
+  toServe: { borderRadius: 7, borderWidth: 2, borderColor: tokens.colorInk },
   choice: {},
 });
 

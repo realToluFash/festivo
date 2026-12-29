@@ -14286,7 +14286,7 @@
       },
       "hosts": {
         "title": "O que os anfitriões conservam",
-        "staff": "Se trabalhou num evento ou ajudou a gerir o seu programa, o anfitrião conserva um registo enquanto conservar o evento. O registo inclui o seu nome, o que fez e, quando aplicável, os seus turnos, horas e remuneração.",
+        "staff": "Se trabalhou num evento ou ajudou a gerir o seu programa, o anfitrião guarda um registo com o seu nome, o que fez e, quando aplicável, os seus turnos, horas e remuneração. Se o evento tiver hora de fim e for organizado por particulares para si próprios ou por uma empresa que nunca subscreveu o plano Enterprise, a Soirely apaga os dados que identificam a equipa na primeira eliminação semanal que ocorra pelo menos 365 dias após o fim do evento e que tenha sido comunicada ao anfitrião com uma semana de antecedência. Um período experimental do plano Enterprise não conta como subscrição. Nos restantes eventos, o anfitrião guarda o registo enquanto conservar o evento.",
         "contacts": "O seu número de telemóvel e o seu endereço de e-mail são retirados da lista da equipa 30 dias após o fim do evento, ou mais cedo se o anfitrião retirar o seu nome da lista. Se o anfitrião nunca publicar o evento ou nunca definir o seu fim, os contactos ficam na lista até à eliminação definitiva do evento, a menos que o anfitrião retire o seu nome da lista mais cedo.",
         "guest": "A eliminação da sua conta não apaga os dados que um anfitrião conserva sobre si enquanto convidado."
       },

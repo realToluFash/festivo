@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { NO_LIST, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { LONG_LIST, longListAt } from '../guestList/longList.ts';
 import { GuestListRoute } from '../guestList/Route.tsx';
+import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { TOLD, retried } from '../overviewStages/overviewStagesSample.ts';
 import {
   arrive,
@@ -30,6 +31,7 @@ import { formSays } from './guestFormWords.ts';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
@@ -49,6 +51,7 @@ vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).I
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
@@ -58,7 +61,8 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     ways,
     list,
     filter,
-  }: Pick<Within, 'ways'> & { list: Start; filter: string | null }) => (
+    notices,
+  }: Pick<Within, 'ways' | 'notices'> & { list: Start; filter: string | null }) => (
     <div
       data-testid="list"
       data-list={`${list.stage} ${list.member} ${filter}`}
@@ -68,6 +72,11 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
+      {notices?.(
+        () => () => undefined,
+        () => undefined,
+        NO_LIST,
+      )}
     </div>
   ),
   GuestsShell: ({ children }: { children: ReactNode }) => children,
@@ -84,7 +93,7 @@ vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
 }));
 vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
   ...(await actual<typeof import('../addingGuests/AddingGuestsLayer.tsx')>()),
-  LayerBody: ({ handle, children, testID }: ComponentProps<typeof LayerBody>) => {
+  LayerBody: ({ handle, fades, children, testID }: ComponentProps<typeof LayerBody>) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
       land: (tops, _whole, toFoot = false) => {
@@ -94,7 +103,11 @@ vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
       toEnd: () => page.landed.push(['end']),
     }));
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div data-testid={testID} data-fades={fades === true}>
+        {children}
+      </div>
+    );
   },
 }));
 
@@ -154,7 +167,7 @@ const type = (testID: string, words: string) =>
 const guests = () => guestsIn(visitNow(), LONG_LIST.id) ?? [];
 const totals = () => totalsOf(guests());
 const called = (name: string) => guests().filter((one) => one.name === name);
-const toast = () => find('demo.addingGuests.toast')?.textContent;
+const confirmed = () => find('demo.addingGuests.added.title')?.textContent;
 
 const BEFORE = { guests: 999, people: 1183, notYetInvited: 59 };
 const AFTER = { guests: 1000, people: 1186, notYetInvited: 60 };
@@ -162,11 +175,13 @@ const AFTER = { guests: 1000, people: 1186, notYetInvited: 60 };
 describe('each state a link opens', () => {
   it.each(STATE_KEYS)('%s', (state) => {
     draw(state);
-    const { added, save, open } = startOf(state);
+    const { added, left, save, open } = startOf(state);
     const held = save != null && save !== 'offline' && save !== 'refused';
+    const onList = added != null || left != null;
 
-    expect(find(FORM) == null).toBe(added != null);
-    expect(find(`${FORM}.cards`) != null).toBe(added == null && !held);
+    expect(find(FORM) == null).toBe(onList);
+    expect(find(`${FORM}.cards`) != null).toBe(!onList && !held);
+    expect(find('demo.addingGuests.unsure') != null).toBe(left != null);
     expect(find(SHEET) != null).toBe(open != null && typeof open === 'object');
     expect(find(ASK) != null).toBe(['duplicate', 'discard', 'leaving'].includes(String(open)));
     expect(totals().guests).toBe(added == null ? 999 : 1000);
@@ -194,7 +209,7 @@ describe('in each language', () => {
     press(`${FORM}.add`);
     expect(get(`${FORM}.add`).textContent).toBe('Ajout en cours…');
     wait(ONE_ANSWER_MS);
-    expect(toast()).toBe('Vous avez ajouté Kelechi Nwosu et 2 accompagnants.');
+    expect(confirmed()).toBe('Vous avez ajouté Kelechi Nwosu et 2 accompagnants.');
     draw('duplicate', 'es');
     expect(get(ASK).textContent).toContain('Dr Emeka Nwosu ya está en la lista');
     draw('discard', 'pt');
@@ -219,9 +234,9 @@ describe('Add', () => {
     expect(find(FORM)).toBeNull();
     expect(totals()).toEqual(AFTER);
     expect(called('Kelechi Nwosu')).toHaveLength(1);
-    expect(toast()).toBe('Added Kelechi Nwosu and 2 companions.');
+    expect(confirmed()).toBe('Added Kelechi Nwosu and 2 companions.');
     press(WORDS.add);
-    expect([valueOf(`${FORM}.name`), toast()]).toEqual(['', undefined]);
+    expect(valueOf(`${FORM}.name`)).toBe('');
   });
 
   it('takes another guest in the same visit, each once', () => {
@@ -252,7 +267,7 @@ describe('Add', () => {
     wait(ONE_ANSWER_MS);
 
     expect(called('Ruth Example')).toMatchObject([{ companions: [], invited: false }]);
-    expect(toast()).toBe('Ruth Example added.');
+    expect(confirmed()).toBe('Ruth Example added.');
   });
 
   it('asks about a name already on the list, and adds a second only when told to', () => {
@@ -606,6 +621,45 @@ describe('a refused press', () => {
   });
 });
 
+const EVENT = eventNamed(longListAt('planning', 'manager').told.event, 'en');
+
+describe('the event a guest is added to (AD-02)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'is said over the title and read after it, and leaves Cancel and Add their presses: %s',
+    (layout) => {
+      shell.layout = layout;
+      draw('filled');
+      const bar = get(`${FORM}.event`).closest<HTMLElement>('[data-order]');
+      expect(bar?.textContent).toBe(`${EVENT}CancelAdd guestAdd`);
+      const read = bar?.dataset.order?.split(' ').map((id) => document.getElementById(id));
+      expect(read?.map((part) => part?.textContent)).toEqual(['Cancel', 'Add guest', EVENT, 'Add']);
+      expect(get(`${FORM}.event`).closest('[data-pointers="none"]')).not.toBeNull();
+      press(`${FORM}.add`);
+
+      expect(get(`${FORM}.add`).textContent).toBe('Adding…');
+    },
+  );
+
+  it('is not said again over a companion', () => {
+    draw('filled');
+    press(`${FORM}.companion.1`);
+
+    expect(get(SHEET).textContent).not.toContain(EVENT);
+  });
+
+  it('stays over the title where both go with the page, and a failed save opens on the title', () => {
+    Object.assign(page, { column: true });
+    draw('offline');
+    expect(get(`${FORM}.cancel`).closest('[data-order]')).toBeNull();
+    press(`${FORM}.add`);
+    page.landed.length = 0;
+    wait(ONE_ANSWER_MS);
+
+    expect(find(`${FORM}.notSaved`)).not.toBeNull();
+    expect(page.landed).toEqual([['Add guest', false]]);
+  });
+});
+
 describe('at the accessibility sizes', () => {
   const isBefore = (one: string, other: string) =>
     (get(one).compareDocumentPosition(get(other)) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -616,7 +670,8 @@ describe('at the accessibility sizes', () => {
     const body = get(`${FORM}.body`);
 
     expect(body.contains(get(`${FORM}.cancel`))).toBe(false);
-    expect(body.textContent).toMatch(/^Add guestWho/u);
+    expect(body.textContent?.startsWith(`${EVENT}Add guestWho`)).toBe(true);
+    expect(get(FORM).querySelector('[data-order]')?.textContent).toBe(`${EVENT}Add guest`);
     expect(body.contains(get(`${FORM}.add`))).toBe(true);
     expect(isBefore(NOTE, `${FORM}.add`)).toBe(true);
     press(`${FORM}.companion.1`);
@@ -625,6 +680,20 @@ describe('at the accessibility sizes', () => {
     press(`${SHEET}.done`);
 
     expect(find(SHEET)).toBeNull();
+  });
+
+  it('fades the form at its foot in one column, and not in a companion’s sheet', () => {
+    const fades = (testID: string) => get(`${testID}.body`).dataset.fades;
+    page.column = true;
+    draw('blank');
+    expect(fades(FORM)).toBe('true');
+
+    draw('companion');
+    expect([fades(FORM), fades(SHEET)]).toEqual(['true', 'false']);
+
+    page.column = false;
+    draw('blank');
+    expect(fades(FORM)).toBe('false');
   });
 
   it('keeps the words of a save on its way in view at the column’s end', () => {
@@ -648,6 +717,40 @@ describe('at the accessibility sizes', () => {
     draw('filled');
 
     expect(get(`${FORM}.body`).contains(get(`${FORM}.add`))).toBe(false);
+  });
+
+  it('has each name whole, on as many lines as it takes, and no other field (AD-06)', () => {
+    const grow = () =>
+      ['name', 'greet', 'email', 'number'].map((field) => get(`${FORM}.${field}`).dataset.grows);
+    draw('filled');
+    expect(grow()).toEqual(['false', 'false', 'false', 'false']);
+    shell.stacked = true;
+    draw('nameEdited');
+    expect(grow()).toEqual(['true', 'true', 'false', 'false']);
+    draw('companion');
+
+    expect(get(`${SHEET}.name`).dataset.grows).toBe('true');
+  });
+
+  it('keeps the field being typed in as it was when the text size changes, until it is left (AD-12)', () => {
+    const name = () => get(`${FORM}.name`);
+    const larger = (stacked: boolean) => {
+      shell.stacked = stacked;
+      draw('filled');
+    };
+    larger(true);
+    act(() => name().focus());
+    larger(false);
+    expect(name().dataset.grows).toBe('true');
+    expect(get(`${FORM}.greet`).dataset.grows).toBe('false');
+    act(() => name().blur());
+    expect(name().dataset.grows).toBe('false');
+
+    act(() => name().focus());
+    larger(true);
+    expect(name().dataset.grows).toBe('false');
+    act(() => name().blur());
+    expect(name().dataset.grows).toBe('true');
   });
 
   it('says beside the box what one line of a placeholder would cut', () => {
@@ -687,7 +790,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
 
   beforeEach(() => keepVisit(begun('day')));
 
-  it('adds to that event and to no other, and opens again on everybody', () => {
+  it('adds to that event and to no other', () => {
     const other = listedIn(visitNow()).find((one) => one.told.event.id !== WEDDING);
     if (other == null) throw new Error('The visit has one event.');
     const { id } = other.told.event;
@@ -700,7 +803,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
     expect(named(WEDDING, 'Ama Rivers')).toBe(1);
     expect(guestsIn(visitNow(), WEDDING)).toHaveLength(before + 1);
     expect(visitNow().events[WEDDING]?.told.guests.invited).toBe(invited);
-    expect(toast()).toBe('Ama Rivers added.');
+    expect(confirmed()).toBe('Ama Rivers added.');
     expect(listOf()).toBe('day manager null');
 
     openList(id);
@@ -741,13 +844,13 @@ describe('the list an event’s own page opens (AD-01)', () => {
       expect(find(`${FORM}.notSaved`)).not.toBeNull();
       expect(valueOf(`${FORM}.name`)).toBe('Ama Rivers');
       expect(guestsIn(visitNow(), id)).toBe(before);
-      expect(toast()).toBeUndefined();
+      expect(confirmed()).toBeUndefined();
 
       online(id);
       press(`${FORM}.add`);
       wait(ONE_ANSWER_MS);
       expect(named(id, 'Ama Rivers')).toBe(1);
-      expect(toast()).toBe('Ama Rivers added.');
+      expect(confirmed()).toBe('Ama Rivers added.');
     },
   );
 
@@ -813,7 +916,7 @@ describe('the list an event’s own page opens (AD-01)', () => {
         root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />),
       );
       add('Ama Rivers');
-      expect(toast()).toBe('Ama Rivers added.');
+      expect(confirmed()).toBe('Ama Rivers added.');
       expect(get('list').dataset.large).toBe('true');
     },
   );

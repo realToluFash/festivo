@@ -75,6 +75,7 @@ function RulesPopover({
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
+        focusable={false}
         testID="demo.automatic.rulesTip.outside"
       />
       <Animated.View

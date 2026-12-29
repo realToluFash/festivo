@@ -14,6 +14,7 @@ import {
   seatsIn,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import type { Step } from './seatingPad.ts';
 import type { PadStart } from './seatingPadStates.ts';
 import type { Act, Floor } from './seatingRoomFlow.ts';
 import { table } from './seatingRoomSample.ts';
@@ -73,6 +74,7 @@ const page = {
   act: (_: Act) => undefined as void,
   toArea: (_: 'overview' | 'guests' | 'menu') => undefined as void,
   pad: null as PadStart | null,
+  step: (_: Step) => undefined as void,
 };
 
 function Phone() {
@@ -83,7 +85,8 @@ function Phone() {
 }
 
 function IPad() {
-  Object.assign(page, { pad: useSeatingPad(undefined, useSpeech()).start });
+  const { start, act: step } = useSeatingPad(undefined, useSpeech());
+  Object.assign(page, { pad: start, step });
 
   return null;
 }
@@ -200,6 +203,16 @@ it('opens on the room alone on an iPad, with the same guests', () => {
 
   expect([floor?.tray, page.pad?.pad.view, floor?.picked]).toEqual([false, 'room', null]);
   expect(floor?.plan?.guests.filter(({ seat: at }) => at != null)).toHaveLength(56);
+});
+
+it('keeps a wheelchair space for the visit, for a phone too', () => {
+  open(ID, <IPad />);
+  act(() => page.step({ pad: 'space', chair: { kind: 'table', id: table(8), seat: 2 } }));
+  answers();
+  act(() => root.render(null));
+  open();
+
+  expect(page.floor?.plan?.tables.find(({ id }) => id === table(8))?.wheelchairSpaces).toEqual([2]);
 });
 
 it('opens the wedding’s plan from its own link alone, in the viewer’s shell for a viewer', () => {

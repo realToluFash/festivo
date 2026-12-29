@@ -11,6 +11,7 @@ import {
   useShellLayout,
 } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -18,6 +19,9 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { FOOT_FADE } from '../guestList/footFade.ts';
+import { OfflineBand } from '../guestList/GuestListFrame.tsx';
+import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -26,7 +30,6 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 
-export const FOOT_FADE = 112;
 const PAGE_ACTIONS = 'Page actions';
 
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
@@ -45,6 +48,7 @@ export function useFoot(): number {
 }
 
 const NO_WAYS = {};
+const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
@@ -61,6 +65,8 @@ interface FrameProps {
   leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
   ways?: Readonly<Record<string, () => void>> | undefined;
+  offlineAsOf?: string | null;
+  onRetry?: (() => void) | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -86,13 +92,15 @@ function Framed({
   backToList,
   leave,
   ways = NO_WAYS,
+  offlineAsOf = null,
+  onRetry = NOWHERE,
   onArea,
   onElse,
   holds = false,
   ask = atOnce,
   children,
 }: FrameProps) {
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
@@ -128,6 +136,7 @@ function Framed({
           said: t('outsideEvent.backTo', { name: word('messages') }),
           go: backToList,
         };
+  useSystemBack(true, behind.go);
 
   const page = (
     <View style={styles.page}>
@@ -199,6 +208,15 @@ function Framed({
       <View style={layout !== 'portrait' && styles.gone}>
         <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
       </View>
+      {offlineAsOf != null && (
+        <ListSpeech language={language}>
+          <OfflineBand
+            asOf={offlineAsOf}
+            side={layout === 'portrait' ? tokens.space3xl : side}
+            onRetry={onRetry}
+          />
+        </ListSpeech>
+      )}
       <View style={styles.grow}>{children}</View>
       {phone && (
         <>

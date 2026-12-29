@@ -1,8 +1,9 @@
 import { type RefObject, createRef, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
 import { TabCycleView } from '../../modules/screen-reader-focus/index.ts';
 import {

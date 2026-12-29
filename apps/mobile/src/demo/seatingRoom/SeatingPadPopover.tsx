@@ -9,7 +9,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { ChairMark, SECTION_INK } from '../../components/seating/SeatingMarks.tsx';
+import { SECTION_INK } from '../../components/seating/SeatingMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import type { Size } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -22,6 +22,7 @@ import type { ChairHere } from './seatingPadSaid.ts';
 import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { INK2, shared } from './SeatingRoomParts.tsx';
 import { tied } from './seatingRoomWords.ts';
+import { SeatMark } from './SeatingSpaceMark.tsx';
 
 const WIDER_BY = 1.4;
 
@@ -181,8 +182,8 @@ export function ChairsStrip({ chairs, side }: { chairs: readonly ChairHere[]; si
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {chairs.map(({ seat, state }) => (
-        <ChairMark key={seat} state={state} side={side} />
+      {chairs.map(({ seat, state, space }) => (
+        <SeatMark key={seat} state={state} space={space} side={side} />
       ))}
     </View>
   );

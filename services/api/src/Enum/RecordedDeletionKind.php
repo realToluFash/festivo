@@ -18,4 +18,5 @@ enum RecordedDeletionKind: string
     case AccountClosing = 'account_closing';
     case Account = 'account';
     case OrganisationExport = 'organisation_export';
+    case GuestDataExport = 'guest_data_export';
 }

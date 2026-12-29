@@ -35,6 +35,7 @@ import {
   seatHelp,
   unmarkFailure,
 } from './guestPageRules.ts';
+import { RECORD_WORDS } from './recordWords.ts';
 
 /** sc-202234's Guest details copy, with newLink from the API's own. Everything else is read from the app's catalogue. */
 const STORY = {
@@ -55,6 +56,9 @@ const STORY = {
     listActions: 'Guest list actions',
     actions: 'Actions',
     guestActions: 'Actions for this guest',
+    actionsFor: 'Actions for {{name}}',
+    outside: 'Not in results',
+    outsideSaid: '{{name}} is not in the current results.',
     noNeeds: 'No allergies, dietary needs or accessibility needs recorded.',
     reopenFirst: 'Let them send their first reply',
     reopenChange: 'Let them change their reply',
@@ -74,6 +78,11 @@ const STORY = {
     byMessage: '{{date}} · via a Soirely message',
     whenReplied: '{{date}} · when they replied',
     newLink: 'Your hosts have sent you a new link for {{event}}. Your old link no longer works.',
+    notReplacedOffline:
+      'Link not replaced. The old link still works. Replace it when you are back online.',
+    noteFor: 'Note for {{name}}',
+    noteHelp: 'Shown on their page, in Messages. Never sent by email, text or WhatsApp.',
+    ownLanguage: 'The guest receives this message in their own language.',
   },
   es: {
     contactHeading: 'Contacto',
@@ -92,6 +101,9 @@ const STORY = {
     listActions: 'Acciones de la lista de invitados',
     actions: 'Acciones',
     guestActions: 'Acciones para esta persona invitada',
+    actionsFor: 'Acciones para {{name}}',
+    outside: 'Fuera de los resultados',
+    outsideSaid: '{{name}} no aparece en los resultados actuales.',
     noNeeds: 'No constan alergias ni necesidades de alimentación o accesibilidad.',
     reopenFirst: 'Permitir una primera respuesta',
     reopenChange: 'Permitir cambiar la respuesta',
@@ -112,6 +124,12 @@ const STORY = {
     whenReplied: '{{date}} · al responder',
     newLink:
       'Sus anfitriones le han enviado un nuevo enlace para {{event}}. El anterior ya no funciona.',
+    notReplacedOffline:
+      'El enlace no se ha sustituido. El anterior sigue funcionando. Sustitúyalo cuando vuelva a tener conexión.',
+    noteFor: 'Nota para {{name}}',
+    noteHelp:
+      'Se muestra en su página, en Mensajes. Nunca se envía por correo electrónico, SMS ni WhatsApp.',
+    ownLanguage: 'El mensaje se envía en el idioma de la persona invitada.',
   },
   fr: {
     contactHeading: 'Coordonnées',
@@ -130,6 +148,9 @@ const STORY = {
     listActions: 'Actions de la liste des invités',
     actions: 'Actions',
     guestActions: 'Actions pour cette personne invitée',
+    actionsFor: 'Actions pour {{name}}',
+    outside: 'Hors résultats',
+    outsideSaid: '{{name}} ne figure pas dans les résultats actuels.',
     noNeeds:
       'Aucune information renseignée sur les allergies, l’alimentation ou les besoins d’accessibilité.',
     reopenFirst: 'Autoriser une première réponse',
@@ -151,6 +172,11 @@ const STORY = {
     whenReplied: '{{date}} · lors de la réponse',
     newLink:
       'Vos hôtes vous ont envoyé un nouveau lien pour {{event}}. L’ancien lien ne fonctionne plus.',
+    notReplacedOffline:
+      'Le lien n’a pas été remplacé. L’ancien fonctionne toujours. Remplacez-le quand vous serez de nouveau en ligne.',
+    noteFor: 'Mot pour {{name}}',
+    noteHelp: 'Affiché sur sa page, dans Messages. Jamais envoyé par e-mail, SMS ni WhatsApp.',
+    ownLanguage: 'Ce message est envoyé dans la langue de la personne invitée.',
   },
   pt: {
     contactHeading: 'Contactos',
@@ -169,6 +195,9 @@ const STORY = {
     listActions: 'Ações da lista de convidados',
     actions: 'Ações',
     guestActions: 'Ações para este convidado',
+    actionsFor: 'Ações para {{name}}',
+    outside: 'Fora dos resultados',
+    outsideSaid: '{{name}} não aparece nos resultados atuais.',
     noNeeds: 'Não há registo de alergias nem de necessidades alimentares ou de acessibilidade.',
     reopenFirst: 'Permitir uma primeira resposta',
     reopenChange: 'Permitir alterar a resposta',
@@ -189,6 +218,11 @@ const STORY = {
     whenReplied: '{{date}} · com a resposta',
     newLink:
       'Os seus anfitriões enviaram-lhe uma nova ligação para {{event}}. A anterior já não funciona.',
+    notReplacedOffline:
+      'Não foi possível substituir a ligação. A anterior continua a funcionar. Substitua-a quando voltar a ter ligação à Internet.',
+    noteFor: 'Nota para {{name}}',
+    noteHelp: 'Aparece na sua página, em Mensagens. Nunca é enviada por e-mail, SMS nem WhatsApp.',
+    ownLanguage: 'A mensagem é enviada no idioma de quem a recebe.',
   },
 } as const;
 
@@ -222,8 +256,13 @@ export function speechIn(language: Language): Speech {
   void i18n.init({
     lng: language,
     resources: {
-      en: { translation: { ...en, guestPage: STORY.en } },
-      [language]: { translation: { ...APP[language], guestPage: STORY[language] } },
+      en: { translation: { ...en, guestPage: { ...STORY.en, ...RECORD_WORDS.en } } },
+      [language]: {
+        translation: {
+          ...APP[language],
+          guestPage: { ...STORY[language], ...RECORD_WORDS[language] },
+        },
+      },
     },
     interpolation: { escapeValue: false },
     initAsync: false,
@@ -255,6 +294,13 @@ export function sentenceAfterDot(sentence: string, dots = 1): string {
 
 export function heldLine(t: Say): string {
   return sentenceAfterDot(t('guestList.heldLine'));
+}
+
+/** The whole of it, for a place that has nobody's state beside it. */
+export function heldPlaceLine(t: Say): string {
+  const [held] = t('guestList.heldLine').split(' · ');
+
+  return `${held} · ${heldLine(t)}`;
 }
 
 const ACTION: Readonly<Record<Action, { app: string } | { own: keyof (typeof STORY)['en'] }>> = {
@@ -420,6 +466,20 @@ function invitedValue(speech: Speech, guest: GuestDetails, zone: string): string
     : story(t, 'datedBy', { date, name: invitation.by, how });
 }
 
+type Replaced = NonNullable<GuestDetails['linkReplacement']>;
+
+function newLinkWords(t: Say, { notice }: Replaced): string {
+  return t(`guestList.linkReplacementNotice.${notice}`);
+}
+
+/** Once the way to send the new link is left: what was done, and that nobody has it yet while that is so. */
+export function linkReplacedWords(t: Say, link: GuestDetails['linkReplacement']): Notice {
+  return {
+    title: story(t, 'linkReplaced'),
+    ...(link?.notice === 'unsent' ? { line: newLinkWords(t, link) } : {}),
+  };
+}
+
 export interface InvitationWords {
   rows: Row[];
   note: string | null;
@@ -453,7 +513,7 @@ export function invitationWords(
               key: 'replaced',
               label: story(t, 'linkReplaced'),
               value: replyDate(replaced.at, zone, locale),
-              help: story(t, 'oldLink'),
+              help: `${story(t, 'oldLink')} ${newLinkWords(t, replaced)}`,
             },
           ]
         : []),

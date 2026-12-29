@@ -14,11 +14,11 @@ import {
   Pressable,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { focusChecked, focusRefused } from './Field.tsx';
 import { putKeysAway, raiseKeysOn, useKeysUp, useWindowKeysCover } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';

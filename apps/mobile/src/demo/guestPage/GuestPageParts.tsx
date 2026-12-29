@@ -24,6 +24,7 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import type { Action } from './guestPageRules.ts';
@@ -65,7 +66,7 @@ export function Card({
   };
 
   return (
-    <View style={[styles.card, grown]} testID={testID}>
+    <View collapsable={false} style={[styles.card, grown]} testID={testID}>
       {children}
     </View>
   );
@@ -286,6 +287,9 @@ const NOTICE = {
 } as const;
 export type NoticeLook = keyof typeof NOTICE;
 
+/** Narrower than this a notice's sentence would stand a word or two to a line. */
+const SAID_LEAST = 112;
+
 export function NoticeCard({
   look,
   title,
@@ -298,6 +302,7 @@ export function NoticeCard({
   title: string;
   line?: string | undefined;
   fix?: { label: string; onPress: Press; testID: string } | null;
+  /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
   testID: string;
 }) {
@@ -307,11 +312,12 @@ export function NoticeCard({
   const mark = useMarkSize(20);
   const stacked = useStacked();
   const across = beside && !stacked;
+  const least = SAID_LEAST * useTextScale();
   const button = fix != null && (
     <Pressable
       ref={own}
       onPress={() => fix.onPress(own.current)}
-      style={({ pressed }) => [styles.fix, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.fix, across && styles.fixAcross, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={fix.label}
       testID={fix.testID}
@@ -321,18 +327,21 @@ export function NoticeCard({
       </PillWords>
     </Pressable>
   );
-  const under = fix != null && !across;
 
   return (
     <View style={[styles.notice, fill]} testID={testID}>
-      <View style={[styles.noticeTile, { width: tile, height: tile }]}>
+      <View style={[styles.noticeTile, { width: tile, height: tile }, across && styles.tileAcross]}>
         <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
       </View>
-      <View style={styles.noticeWords}>
+      <View style={[styles.noticeWords, across && styles.across]}>
         <View
           accessible
           accessibilityLabel={said([title, line])}
-          style={[styles.noticeSaid, { minHeight: tile }]}
+          style={[
+            styles.noticeSaid,
+            { minHeight: tile },
+            across && [styles.saidAcross, { minWidth: least }],
+          ]}
         >
           <Words
             size={15}
@@ -348,9 +357,8 @@ export function NoticeCard({
             </Words>
           )}
         </View>
-        {under && button}
+        {button}
       </View>
-      {!under && button !== false && <View style={styles.beside}>{button}</View>}
     </View>
   );
 }
@@ -452,7 +460,11 @@ const styles = StyleSheet.create({
     backgroundColor: BOARD.colorCoverPill,
   },
   noticeWords: { flex: 1, minWidth: 0, gap: 10 },
-  beside: { alignSelf: 'center' },
+  across: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  saidAcross: { flex: 1 },
+  // On the middle of a button 44 high.
+  tileAcross: { marginTop: 4 },
+  fixAcross: { alignSelf: 'center' },
   noticeSaid: { gap: 2, justifyContent: 'center' },
   fix: {
     alignSelf: 'flex-start',

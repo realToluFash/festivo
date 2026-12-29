@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type Ref,
   type RefObject,
   useEffect,
   useImperativeHandle,
@@ -26,18 +27,16 @@ import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import {
-  hiddenBehind,
-  useArrival,
-  useLayerScroll,
-  usePullToClose,
-  useRise,
-} from '../layerHooks.ts';
-import { PillWords, useStacked } from '../overviewStages/StageMarks.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { useArrival, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
+import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { useUnder } from './useUnder.ts';
 
 const ABOVE_ROW = 8;
 const GUTTER = 20;
@@ -74,6 +73,8 @@ interface BarProps {
   /** Null where the title goes with the page. */
   title: string | null;
   titleRef: RefObject<TextHandle | null>;
+  /** Which event it is about, over the title and read after it. It goes with the title. */
+  event?: SampleEvent | undefined;
   onCancel: () => void;
   end?: ReactNode;
   ruled?: boolean;
@@ -86,6 +87,7 @@ interface BarProps {
 export function Bar({
   title,
   titleRef,
+  event,
   onCancel,
   end,
   ruled = false,
@@ -95,21 +97,42 @@ export function Bar({
 }: BarProps) {
   const gutter = useGutter();
   const inSheet = useShellLayout() !== 'phone' && !small;
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
   const stacked = useStacked();
   const [cancelled, setCancelled] = useState(0);
   const [ended, setEnded] = useState(0);
+  const ids = {
+    cancel: `${testID}.cancels`,
+    title: `${testID}.titled`,
+    event: `${testID}.named`,
+    end: `${testID}.ends`,
+  };
+  const named = title != null && event != null && (
+    <View nativeID={ids.event} style={!stacked && styles.barNamed}>
+      <EventNamed
+        event={event}
+        language={language}
+        style={!stacked && styles.barCentred}
+        testID={`${testID}.event`}
+      />
+    </View>
+  );
 
   return (
     <View
+      experimental_accessibilityOrder={
+        named === false ? undefined : [ids.cancel, ids.title, ids.event, ids.end]
+      }
       style={[
         small ? styles.barSmall : gutter,
         stacked && inSheet && styles.barStacked,
         ruled && styles.barRuled,
       ]}
     >
+      {!stacked && named}
       <View style={[styles.barRow, stacked && styles.barWraps]}>
         <Pressable
+          nativeID={ids.cancel}
           onPress={onCancel}
           disabled={waits}
           onLayout={(event) => setCancelled(event.nativeEvent.layout.width)}
@@ -132,6 +155,7 @@ export function Bar({
             <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
             <PillWords
               ref={titleRef}
+              nativeID={ids.title}
               size={17}
               weight="bold"
               accessible
@@ -144,15 +168,54 @@ export function Bar({
             <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
           </View>
         )}
-        <View style={styles.end} onLayout={(event) => setEnded(event.nativeEvent.layout.width)}>
+        <View
+          nativeID={ids.end}
+          style={styles.end}
+          onLayout={(event) => setEnded(event.nativeEvent.layout.width)}
+        >
           {end}
         </View>
       </View>
+      {stacked && named}
       {title != null && stacked && (
-        <WholeLine ref={titleRef} size={17} weight="bold" heading>
-          {title}
-        </WholeLine>
+        <View nativeID={ids.title}>
+          <WholeLine ref={titleRef} size={17} weight="bold" heading>
+            {title}
+          </WholeLine>
+        </View>
       )}
+    </View>
+  );
+}
+
+/** A title that goes with its page, under the event it is about and read before it. `ref` is the title's own place, where a page comes back to. */
+export function PageTitle({
+  event,
+  ref,
+  children,
+  testID,
+}: {
+  event: SampleEvent | undefined;
+  ref: Ref<ViewInstance>;
+  children: ReactNode;
+  testID: string;
+}) {
+  const { language } = useSpeech();
+  const ids = { title: `${testID}.titled`, event: `${testID}.named` };
+
+  return (
+    <View
+      experimental_accessibilityOrder={event && [ids.title, ids.event]}
+      style={styles.pageTitle}
+    >
+      {event != null && (
+        <View nativeID={ids.event} style={styles.pageNamed}>
+          <EventNamed event={event} language={language} testID={`${testID}.event`} />
+        </View>
+      )}
+      <View ref={ref} nativeID={ids.title}>
+        {children}
+      </View>
     </View>
   );
 }
@@ -219,6 +282,7 @@ export function LayerBody({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
+  const keysUp = useKeysUp();
   const gutter = useGutter();
   const { bottom } = useSafeAreaInsets();
   const { height: tall } = useWindowDimensions();
@@ -309,7 +373,10 @@ export function LayerBody({
       >
         <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
       </ScrollView>
-      {fades && more && <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />}
+      {/* Over the keys the edge is where the field being typed in, or its reason, comes to rest. */}
+      {fades && more && !keysUp && (
+        <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />
+      )}
     </>
   );
 }
@@ -385,10 +452,10 @@ export function Layer({
   };
 
   return (
-    <View
+    <Behind
+      covered={covered || away}
       style={[StyleSheet.absoluteFill, !phone && styles.scrim, away && styles.away]}
       pointerEvents={away ? 'none' : 'auto'}
-      {...hiddenBehind(covered || away)}
     >
       <UnderKeys />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -412,7 +479,7 @@ export function Layer({
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </Behind>
   );
 }
 
@@ -428,15 +495,16 @@ function UnderKeys() {
 function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
   return (
     <>
-      <View style={styles.fill} {...hiddenBehind(ask != null)}>
+      <Behind covered={ask != null} style={styles.fill}>
         {children}
-      </View>
+      </Behind>
       {ask}
     </>
   );
 }
 
 const EDGE = 37;
+const UNDER_STATUS = 12;
 export const DOCKED_FROM = 49;
 
 export function DockedSheet({
@@ -494,20 +562,34 @@ export function DockedSheet({
 export function SmallSheet({
   title,
   onClose,
+  cancels = true,
   children,
   testID,
 }: {
   title: string;
   onClose: () => void;
+  /** Without Cancel its one way out is at its end, and at the largest text the title scrolls with the rest. */
+  cancels?: boolean;
   children: ReactNode;
   testID: string;
 }) {
+  const stacked = useStacked();
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const titleRef = useArrival(false);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, true, onClose);
+  const scrolls = stacked && !cancels;
+  const ends = phone ? insets.bottom + tokens.spaceMd : 44;
+  const { under, seen } = useUnder(scrolls, ends);
+  const heading = {
+    ref: titleRef,
+    size: 17,
+    weight: 'bold',
+    accessible: true,
+    accessibilityRole: 'header',
+  } as const;
 
   return (
     <View
@@ -518,32 +600,57 @@ export function SmallSheet({
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
+        focusable={false}
         testID={`${testID}.outside`}
       />
       <Animated.View
         style={[
           styles.page,
           phone
-            ? [styles.small, { maxHeight: height - insets.top - EDGE }]
+            ? [
+                styles.small,
+                { maxHeight: height - insets.top - EDGE },
+                scrolls && [styles.whole, { height: height - insets.top - UNDER_STATUS }],
+              ]
             : [styles.sheet, styles.smallWide],
           { transform: [{ translateY: rise }] },
         ]}
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
-        <View {...pull}>
-          <View style={styles.handle} />
-          <Bar title={title} titleRef={titleRef} onCancel={onClose} small testID={testID} />
-        </View>
+        {!scrolls && (
+          <View {...pull}>
+            <View style={styles.handle} />
+            {cancels ? (
+              <Bar title={title} titleRef={titleRef} onCancel={onClose} small testID={testID} />
+            ) : (
+              <Words {...heading} style={styles.titleAlone}>
+                {title}
+              </Words>
+            )}
+          </View>
+        )}
         <ScrollView
           style={styles.shrink}
           bounces={false}
-          contentContainerStyle={{
-            paddingBottom: phone ? insets.bottom + tokens.spaceMd : 44,
-          }}
+          contentContainerStyle={{ paddingBottom: ends }}
+          {...seen}
+          testID={`${testID}.body`}
         >
+          {scrolls && (
+            <Words {...heading} style={styles.titleInside}>
+              {title}
+            </Words>
+          )}
           {children}
         </ScrollView>
+        {scrolls && (
+          <View
+            style={[styles.fade, styles.fadeEnd, !under && styles.away]}
+            pointerEvents="none"
+            testID={`${testID}.under`}
+          />
+        )}
       </Animated.View>
     </View>
   );
@@ -569,6 +676,7 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.layer,
   },
   small: { overflow: 'hidden', borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  whole: { maxHeight: '100%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   smallWide: { width: 440, maxHeight: '86%' },
   over: { width: 520, height: 900 },
   // Clipped like the sheet it turns into: where only one of the two is, iOS moves what is inside and the field being typed in loses the keys.
@@ -591,11 +699,17 @@ const styles = StyleSheet.create({
   barSmall: { paddingHorizontal: GUTTER },
   barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
+  barNamed: { paddingTop: tokens.spaceXxs, marginBottom: -tokens.spaceXxs },
+  barCentred: { textAlign: 'center' },
+  pageTitle: { gap: ABOVE_ROW },
+  pageNamed: { paddingTop: tokens.spaceXxs },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barWraps: { flexWrap: 'wrap', rowGap: 0 },
   between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
   evens: { flexShrink: 1 },
   end: { flexShrink: 0, marginLeft: 'auto' },
+  titleAlone: { paddingVertical: 17, paddingHorizontal: GUTTER, textAlign: 'center' },
+  titleInside: { paddingTop: 12, paddingBottom: 6, paddingHorizontal: GUTTER },
   title: { flexShrink: 0, maxWidth: '100%', textAlign: 'center' },
   cancel: { flexShrink: 0, minHeight: 44, minWidth: 44, justifyContent: 'center' },
   cancelWaits: { opacity: 0.55 },

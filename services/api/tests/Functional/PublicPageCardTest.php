@@ -8,6 +8,8 @@ use App\Tests\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Html;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The heads the front page (sc-182343) and Pricing (sc-216911) answer a chat app with, as the web's nginx asks for them. */
 final class PublicPageCardTest extends ApiTestCase
@@ -23,10 +25,10 @@ final class PublicPageCardTest extends ApiTestCase
             'pt' => ['A sua lista de convidados em dia', 'Os convidados respondem na sua própria página, sem que tenha de voltar a escrever as respostas.'],
         ],
         self::PRICING => [
-            'en' => ['Soirely pricing', 'Choose your country to see plan prices and how VAT applies.'],
-            'es' => ['Precios de Soirely', 'Elija su país para consultar los precios de los planes y saber cómo se aplica el IVA.'],
-            'fr' => ['Tarifs de Soirely', 'Choisissez votre pays pour connaître le prix des forfaits et savoir comment la TVA s’applique.'],
-            'pt' => ['Preços da Soirely', 'Escolha o seu país para consultar os preços dos planos e saber como se aplica o IVA.'],
+            'en' => ['Soirely pricing', null],
+            'es' => ['Precios de Soirely', null],
+            'fr' => ['Tarifs de Soirely', null],
+            'pt' => ['Preços da Soirely', null],
         ],
     ];
 
@@ -56,6 +58,9 @@ final class PublicPageCardTest extends ApiTestCase
     public function answersTheApprovedPairInTheAskedLanguage(string $path, ?string $acceptLanguage, string $shown): void
     {
         [$title, $description] = self::COPY[$path][$shown];
+        $description ??= Html\encode_special_characters(
+            self::service(TranslatorInterface::class)->trans('pricing_card.description', [], 'messages', $shown),
+        );
 
         self::assertSame(
             '<title>Soirely</title>'

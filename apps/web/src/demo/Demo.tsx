@@ -69,6 +69,7 @@ import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
 import { OVERVIEW_PAGES } from './overviewAnswers.ts';
+import { FLOOR_PAGES } from './floorPlanSeed.ts';
 import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
@@ -240,6 +241,7 @@ import { SWITCHER_PAGES } from './switcher.ts';
 import { QUOTES_PAGES, forgetBudget } from './quotes.ts';
 import { BUDGET_PAGES } from './budgetPages.ts';
 import { DECIDE_PAGES } from './decide.ts';
+import { LONG_PAGES } from './longAmounts.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
@@ -916,6 +918,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PLAN_PAGES} />
           <h3>What it costs, on the event’s Reports (sc-106) · desktop</h3>
           <BoardPages pages={COSTS_PAGES} />
+          <h3>Long amounts on Budget’s cards (sc-215667) · desktop, reflowed to 320 px</h3>
+          <BoardPages pages={LONG_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
           <BoardPages pages={TEMPLATE_LIST_PAGES} />
@@ -1005,6 +1009,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             desktop, 1280 × 800
           </h3>
           <BoardPages pages={SEAT_PAGES} />
+          <BoardPages pages={FLOOR_PAGES} />
           <h3>
             The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
             desktop, 1280 × 800

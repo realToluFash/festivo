@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   type StyleProp,
@@ -10,6 +11,7 @@ import {
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
@@ -30,6 +32,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
@@ -41,7 +44,9 @@ import {
   REPLIES,
   type Standing,
   type Totals,
+  type View as Shown,
   allergicCompanions,
+  clearsOf,
   initialsOf,
   standingOf,
   stateOf,
@@ -108,7 +113,15 @@ export function RowPress({
   );
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({
+  name,
+  size = 36,
+  letters = Math.round(size * 0.36),
+}: {
+  name: string;
+  size?: number;
+  letters?: number;
+}) {
   return (
     <View
       style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
@@ -116,7 +129,7 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       <Words
-        size={Math.round(size * 0.36)}
+        size={letters}
         line={1}
         weight="bold"
         ink={tokens.colorInkOnDark}
@@ -417,7 +430,7 @@ export function SearchField({
       style={[
         styles.search,
         focused && styles.searchFocused,
-        fits != null && { flexBasis: fits, minHeight: 17 * scale * 1.3 + 12 },
+        fits != null && { minWidth: fits, minHeight: 17 * scale * 1.3 + 12 },
       ]}
       accessibilityRole="search"
       testID="demo.guestList.search"
@@ -459,10 +472,12 @@ export function SearchField({
 export function PlusButton({
   size,
   onPress,
+  focusable = true,
   testID,
 }: {
   size: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
 }) {
   const { WORDS } = useListWords();
@@ -474,6 +489,8 @@ export function PlusButton({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={WORDS.add}
       testID={testID}
@@ -488,6 +505,7 @@ export function FilterPill({
   said,
   open,
   onPress,
+  focusable = true,
   opener,
   grows = false,
   testID,
@@ -496,6 +514,7 @@ export function FilterPill({
   said: string;
   open: boolean;
   onPress: () => void;
+  focusable?: boolean | undefined;
   opener: RefObject<ViewInstance | null>;
   /** Its words take a second line before they leave the screen. */
   grows?: boolean;
@@ -514,6 +533,8 @@ export function FilterPill({
         open && styles.pillOpen,
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={`${WORDS.show}: ${said}`}
       accessibilityState={{ expanded: open }}
@@ -525,6 +546,10 @@ export function FilterPill({
   );
 }
 
+const MENU_BELOW = 6;
+const MENU_FADE = 40;
+
+/** Opens with the chosen filter in sight, where the lines are too many for the room at the largest text. */
 export function FilterMenu({
   at,
   opener,
@@ -543,19 +568,30 @@ export function FilterMenu({
   onClose: () => void;
 }) {
   const { CHOICE, figure } = useListWords();
-  const first = useRef<ViewInstance>(null);
+  const chosenLine = useRef<ViewInstance>(null);
   const stacked = useStacked();
-  const width = menuWidth(useTextScale(), useWindowDimensions().width);
+  const frame = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const width = menuWidth(useTextScale(), frame.width);
+  const [bringTo, setBringTo] = useState<{ y: number } | null>(null);
+  const [scrolled, setScrolled] = useState(0);
+  const foot = frame.height - Math.max(insets.bottom, tokens.spaceLg) - MENU_FADE;
+  const bring = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const bottom = (at?.y ?? 0) + MENU_BELOW + layout.y + layout.height;
+    setBringTo({ y: bottom > foot ? layout.y - MENU_FADE : 0 });
+  };
 
   return (
     <AnchoredMenu
       at={at}
       opener={opener as RefObject<ScreenReaderTarget | null>}
-      first={first as RefObject<ScreenReaderTarget | null>}
+      first={chosenLine as RefObject<ScreenReaderTarget | null>}
       onClose={onClose}
       width={width}
       align={align}
-      below={6}
+      below={MENU_BELOW}
+      bringTo={bringTo}
+      onOffset={setScrolled}
       testID="demo.guestList.menu"
     >
       {lines.map((line, index) => {
@@ -563,9 +599,9 @@ export function FilterMenu({
         const weight = on ? 'semibold' : 'regular';
 
         return (
-          <View key={line.choice}>
+          <View key={line.choice} onLayout={on ? bring : undefined}>
             <Pressable
-              ref={index === 0 ? first : undefined}
+              ref={on ? chosenLine : undefined}
               onPress={() => {
                 onClose();
                 onChoose(line.choice);
@@ -606,39 +642,54 @@ export function FilterMenu({
           </View>
         );
       })}
+      {scrolled > 0 && <View style={[styles.menuFade, { top: scrolled }]} pointerEvents="none" />}
     </AnchoredMenu>
   );
 }
 
+export function ShownCount({ shown, guests }: { shown: number; guests: number }) {
+  const { shownWords } = useListWords();
+  return (
+    <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
+      {shownWords(shown, guests)}
+    </Words>
+  );
+}
+
+export function ClearFilter({ onPress }: { onPress: () => void }) {
+  const { WORDS } = useListWords();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={12}
+      style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={WORDS.clearFilter}
+      testID="demo.guestList.clearFilter"
+    >
+      <Words size={15} weight="semibold" ink={tokens.colorAccent}>
+        {WORDS.clearFilter}
+      </Words>
+    </Pressable>
+  );
+}
+
+/** An iPad's count, with Clear filter after it. */
 export function CountLine({
-  shown,
+  view,
   guests,
   wraps = false,
-  onClear,
+  onChoice,
 }: {
-  shown: number;
+  view: Shown;
   guests: number;
   wraps?: boolean;
-  onClear: () => void;
+  onChoice: (choice: Choice) => void;
 }) {
-  const { shownWords, WORDS } = useListWords();
   return (
     <View style={[styles.countLine, wraps && styles.countWraps]}>
-      <Words size={15} ink={SECONDARY} figures accessible testID="demo.guestList.shown">
-        {shownWords(shown, guests)}
-      </Words>
-      <Pressable
-        onPress={onClear}
-        hitSlop={12}
-        style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={WORDS.clear}
-        testID="demo.guestList.clear"
-      >
-        <Words size={15} weight="semibold" ink={tokens.colorAccent}>
-          {WORDS.clear}
-        </Words>
-      </Pressable>
+      <ShownCount shown={view.shown} guests={guests} />
+      {clearsOf(view).filter && <ClearFilter onPress={() => onChoice('all')} />}
     </View>
   );
 }
@@ -648,6 +699,7 @@ export function FilledButton({
   said = label,
   glyph,
   height = 48,
+  grows = false,
   full,
   onPress,
   opener,
@@ -657,12 +709,16 @@ export function FilledButton({
   said?: string;
   glyph?: GlyphName;
   height?: number;
+  /** Its ends stay round as its words grow. */
+  grows?: boolean;
   full: boolean;
   onPress: () => void;
   opener?: RefObject<ViewInstance | null>;
   testID: string;
 }) {
   const mark = useMarkSize(18);
+  const words = Math.ceil(16 * 1.25 * useTextScale());
+  const tall = grows ? Math.max(height, words + 20) : height;
 
   return (
     <Pressable
@@ -670,7 +726,7 @@ export function FilledButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.filled,
-        { minHeight: height, borderRadius: height / 2 },
+        { minHeight: tall, borderRadius: tall / 2 },
         !full && styles.asWideAsWords,
         pressed && styles.pressed,
       ]}
@@ -703,6 +759,7 @@ export function ReminderButton({
       label={reminderWords(count)}
       said={reminderSaid(count)}
       glyph="bell"
+      grows
       full={full}
       onPress={onPress}
       opener={opener}
@@ -744,27 +801,69 @@ export function DraftCard({
   );
 }
 
-export function NoMatch({ onClear }: { onClear: () => void }) {
-  const { WORDS } = useListWords();
-  return (
+/** The widths the drawn sentences take. They grow with the text, so that a line holds as many words. */
+const EMPTY_TITLE = 320;
+const EMPTY_MEASURE = 300;
+const EMPTY_ACTIONS = 360;
+
+/** At the accessibility sizes the action stands before the sentence, so it is reached without a scroll. */
+export function NoMatch({
+  view,
+  onTyped,
+  onChoice,
+}: {
+  view: Shown;
+  onTyped: (typed: string) => void;
+  onChoice: (choice: Choice) => void;
+}) {
+  const { WORDS, noMatchLine } = useListWords();
+  const stacked = useStacked();
+  const measure = { maxWidth: EMPTY_MEASURE * Math.max(1, useTextScale()) };
+  const searched = clearsOf(view).card === 'search';
+  const heading = (
+    <Words size={17} weight="semibold" style={styles.centred} accessibilityRole="header">
+      {WORDS.noMatch}
+    </Words>
+  );
+  const sentence = (
+    <Words
+      size={15}
+      line={1.45}
+      ink={SECONDARY}
+      style={[styles.centred, !stacked && measure]}
+      testID="demo.guestList.noMatch.line"
+    >
+      {noMatchLine(view)}
+    </Words>
+  );
+  const action = (
+    <View style={styles.noMatchAction}>
+      <FilledButton
+        label={searched ? WORDS.clearTyped : WORDS.clearFilter}
+        grows
+        full={false}
+        onPress={() => (searched ? onTyped('') : onChoice('all'))}
+        testID="demo.guestList.noMatch.clear"
+      />
+    </View>
+  );
+
+  return stacked ? (
+    <View style={[styles.noMatch, styles.noMatchStacked]} testID="demo.guestList.noMatch">
+      {heading}
+      {action}
+      {sentence}
+    </View>
+  ) : (
     <View style={styles.noMatch} testID="demo.guestList.noMatch">
       <View style={styles.noMatchDisc}>
         <Glyph name="search" size={26} ink={tokens.colorAccent} weight={2.2} />
       </View>
-      <Words size={17} weight="semibold" style={styles.centred} accessibilityRole="header">
-        {WORDS.noMatch}
-      </Words>
-      <Words size={15} line={1.4} ink={SECONDARY} style={styles.centred}>
-        {WORDS.noMatchLine}
-      </Words>
-      <View style={styles.noMatchAction}>
-        <FilledButton
-          label={WORDS.clear}
-          full={false}
-          onPress={onClear}
-          testID="demo.guestList.noMatch.clear"
-        />
+      <View style={styles.noMatchWords}>
+        {heading}
+        {sentence}
       </View>
+      {action}
     </View>
   );
 }
@@ -867,18 +966,16 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
   );
 }
 
-/** The widths the empty list's words are drawn in. They grow with the text, so that a line holds as many words. */
-const EMPTY_TITLE = 320;
-const EMPTY_MEASURE = 300;
-const EMPTY_ACTIONS = 360;
-
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
+  compact = false,
   adds,
   onWay,
 }: {
   wide: boolean;
+  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
@@ -887,13 +984,14 @@ export function EmptyCard({
   const small = useMarkSize(14);
   const scale = Math.max(1, useTextScale());
   const measure = { maxWidth: EMPTY_MEASURE * scale };
-  const stacked = useStacked() || (!wide && scale > 1);
+  const largest = useStacked();
+  const stacked = largest || (!wide && scale > 1);
   const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
-        <GuestsPicture width={wide ? 195 : 166} />
+        <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
         <Words
           size={20}
           line={1.25}
@@ -904,14 +1002,26 @@ export function EmptyCard({
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words
-          size={15}
-          line={1.45}
-          ink={SECONDARY}
-          style={[styles.centred, styles.emptyLine, measure]}
-        >
-          {WORDS.emptyLine}
-        </Words>
+        {largest ? (
+          <WholeLine
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            centred
+            style={[styles.emptyLine, styles.emptyLineWhole]}
+          >
+            {WORDS.emptyLine}
+          </WholeLine>
+        ) : (
+          <Words
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            style={[styles.centred, styles.emptyLine, measure]}
+          >
+            {WORDS.emptyLine}
+          </Words>
+        )}
         {adds && (
           <View
             style={[
@@ -985,12 +1095,14 @@ export function RoundControl({
   label,
   size = 44,
   onPress,
+  focusable = true,
   testID,
   children,
 }: {
   label: string;
   size?: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
   children: ReactNode;
 }) {
@@ -1002,6 +1114,8 @@ export function RoundControl({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
@@ -1164,8 +1278,15 @@ const styles = StyleSheet.create({
   menuWords: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   menuWraps: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 0 },
   menuRule: { height: 1, backgroundColor: tokens.colorBorder },
+  menuFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: MENU_FADE,
+    backgroundImage: 'linear-gradient(0deg, rgba(255,255,255,0) 0px, #FFFFFF 32px)',
+  },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
-  countWraps: { flexWrap: 'wrap' },
+  countWraps: { flexWrap: 'wrap', columnGap: 16, rowGap: 2 },
   clear: { minHeight: 44, justifyContent: 'center' },
   filled: {
     flexDirection: 'row',
@@ -1188,17 +1309,18 @@ const styles = StyleSheet.create({
   },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   draftLine: { marginTop: 2 },
-  noMatch: { alignItems: 'center', paddingTop: 56, paddingHorizontal: 24 },
+  noMatch: { alignItems: 'center', gap: 16, paddingVertical: 48, paddingHorizontal: 16 },
+  noMatchStacked: { paddingTop: 24, paddingBottom: 16, paddingHorizontal: 0 },
+  noMatchWords: { alignItems: 'center', gap: 6 },
   noMatchDisc: {
     width: 64,
     height: 64,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
     borderRadius: 32,
     backgroundColor: tokens.colorAccentTint,
   },
-  noMatchAction: { marginTop: 18 },
+  noMatchAction: { maxWidth: '100%' },
   empty: { alignSelf: 'stretch', paddingTop: 12, paddingBottom: 24 },
   emptyWide: { alignSelf: 'center', width: 600, maxWidth: '100%' },
   emptyCard: {
@@ -1214,6 +1336,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
+  emptyLineWhole: { alignSelf: 'stretch' },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
   emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },

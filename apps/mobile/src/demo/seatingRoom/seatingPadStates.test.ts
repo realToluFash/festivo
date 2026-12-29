@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { Pad } from './seatingPad.ts';
 import { padBarOf } from './seatingPadBar.ts';
-import { PAD_KEYS, type PadKey, padKeyOf, padLooksOnly, padStartOf } from './seatingPadStates.ts';
+import {
+  PAD_KEYS,
+  type PadKey,
+  padKeyOf,
+  padLooksOnly,
+  padPlayed,
+  padStartOf,
+} from './seatingPadStates.ts';
 import { countsOf, findGuests, placeAt } from './seatingRoomRules.ts';
 import { ROW, SINGLE, TOP, guestId, table } from './seatingRoomSample.ts';
 import { phoneHas } from './seatingRoomStates.ts';
@@ -21,6 +28,7 @@ const planAt = (state: PadKey) => {
 function standing({ floor, open, settings, ask, chosen }: Pad): string[] {
   return [
     floor.sheet?.kind === 'start' ? 'the form' : null,
+    floor.sheet?.kind === 'current' ? 'current' : null,
     settings == null ? null : 'settings',
     ask == null ? null : `asks ${ask.kind}`,
     floor.swap == null ? null : 'asks swap',
@@ -65,6 +73,12 @@ describe('what stands open on each board', () => {
     ['offline', []],
     ['empty', []],
     ['start', ['the form']],
+    ['table-small', [`item ${table(2)}`]],
+    ['undo-refused', []],
+    ['current-seats', ['current']],
+    ['current-shown', ['current']],
+    ['space-made', [`chair ${table(3)} 10`]],
+    ['space-room', []],
   ])('%s', (state, open) => {
     expect(standing(padAt(state))).toEqual(open);
   });
@@ -78,6 +92,28 @@ describe('what each board holds', () => {
     expect(pair('swapped')).toEqual([`${table(5)} 1`, `${table(3)} 4`]);
     expect(pair('undone')).toEqual([`${table(3)} 4`, `${table(5)} 1`]);
     expect(pair('undo-refused')).toEqual([`${table(5)} 9`, `${table(3)} 4`]);
+  });
+
+  it('refuses the Undo pressed after a colleague has moved one of them', () => {
+    const { floor } = padPlayed(padAt('undo-late'), { act: 'undo' });
+
+    expect(floor.said?.kind).toBe('undoRefused');
+    expect(seatOf(floor.plan!, 'Marta Silva')).toBe(`${table(5)} 9`);
+  });
+
+  it('rings the chair of the one whose seat is shown', () => {
+    const { marks } = padAt('current-shown').floor;
+
+    expect(marks.map(({ id, seat }) => `${id} ${seat}`)).toEqual([`${table(5)} 9`]);
+  });
+
+  it('has a wheelchair space at a table that keeps its ten seats', () => {
+    for (const state of ['space-made', 'space-room'] as const) {
+      expect(placeAt(planAt(state), table(3))?.one).toMatchObject({
+        seats: 10,
+        wheelchairSpaces: [10],
+      });
+    }
   });
 
   it.each<[PadKey, number]>([

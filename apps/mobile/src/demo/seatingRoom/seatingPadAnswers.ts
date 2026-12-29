@@ -1,5 +1,5 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { overlappingIds } from '@soirely/domain';
+import { guestOf, overlappingIds } from '@soirely/domain';
 
 import { type Pad, type PadSave, near, padOf } from './seatingPad.ts';
 import { EVERYWHERE, placesShown, sectionChoices } from './seatingRoomFilter.ts';
@@ -40,12 +40,21 @@ function floorAnswered(pad: Pad, names: Names): Pad {
   if (sending.save.kind === 'start' && floor.plan != null)
     return { ...next, view: 'room', mode: 'arrange', sight: WHOLE };
   if (sending.save.kind === 'undo' && was.said?.kind === 'swapped') {
-    const at = was.said.moves.flatMap(({ to }) => (to == null ? [] : [to.id]));
+    const refused = floor.said?.kind === 'undoRefused';
+    const at = refused
+      ? floor.marks.map(({ id }) => id)
+      : was.said.moves.flatMap(({ to }) => (to == null ? [] : [to.id]));
 
-    return at.length < 2 ? next : { ...next, view: 'room', sight: near(...new Set(at)) };
+    return at.length < (refused ? 1 : 2)
+      ? next
+      : { ...next, view: 'room', sight: near(...new Set(at)) };
   }
 
   return next;
+}
+
+function turnsSpace(save: Change): boolean {
+  return save.kind === 'table' && save.changes.wheelchairSpaces != null;
 }
 
 /** Where no space was free it stands over something, so it is not said to have found one. */
@@ -81,6 +90,8 @@ function landed(
     case 'table':
     case 'row':
     case 'seat':
+      if (turnsSpace(save)) return pad;
+
       return pad.open?.kind === 'item'
         ? { ...pad, open: { kind: 'item', page: 'actions', problem: null } }
         : { ...pad, open: null };
@@ -192,7 +203,9 @@ function refused(pad: Pad, save: Change, answer: Refusal): Pad {
     open?.kind === 'item'
   )
     return { ...pad, open: { ...open, problem: answer } };
-  if (answer.kind === 'inUse') return { ...pad, open: null, floor: { ...floor, said: answer } };
+  const held = answer.kind === 'inUse' && guestOf(floor.plan!, answer.guestId)?.fullName == null;
+  if (answer.kind === 'inUse' && !(turnsSpace(save) && held))
+    return { ...pad, open: null, floor: { ...floor, said: answer } };
   if (answer.kind === 'outside' && 'id' in save)
     return {
       ...pad,

@@ -5,6 +5,8 @@ import { viewerOf } from './budgetSample.ts';
 import { DECIDE_STATES } from './decide.ts';
 import { DecidePage } from './Decide.tsx';
 import { type SampleEvent } from './events.ts';
+import { LongAmountsPage } from './LongAmounts.tsx';
+import { LONG_STATES } from './longAmounts.ts';
 import { PAYERS_ERASED_STATES, PAYERS_STATES } from './payers.ts';
 import { PayersErasedPage } from './PayersErased.tsx';
 import { PayersPage } from './Payers.tsx';
@@ -31,6 +33,7 @@ export function BudgetEntry({ event }: { event: SampleEvent }) {
   if (state === 'not_found' || !viewerOf(params.get('as')).seesBudget)
     return <NotAvailablePage key={key} event={event} />;
 
+  if (LONG_STATES.includes(state)) return <LongAmountsPage key={key} event={event} state={state} />;
   if (PAYERS_STATES.includes(state)) return <PayersPage key={key} event={event} state={state} />;
   if (PAYERS_ERASED_STATES.includes(state))
     return <PayersErasedPage key={key} event={event} state={state} />;

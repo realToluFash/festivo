@@ -14,6 +14,7 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import { type Sent, waits } from '../addGuest/guestFormRules.ts';
 import type { FormStart } from '../addGuest/guestFormStates.ts';
 import { type GuestForm, useGuestForm } from '../addGuest/useGuestForm.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Guest } from '../guestList/guestListRules.ts';
 import type { Reply } from './addingGuestsRules.ts';
 import { CompanionSheet } from './AddingGuestsCompanion.tsx';
@@ -34,6 +35,8 @@ const EDGE = 72;
 interface FormProps {
   start: FormStart;
   event: string;
+  /** The same event, for the line over the title. The open form covers it in an iPad's sidebar too. */
+  named: SampleEvent;
   guests: readonly Guest[];
   /** What a save is answered where the link that opened the form names no answer. */
   unasked: () => Reply;
@@ -43,7 +46,8 @@ interface FormProps {
   away: boolean;
   arrives: boolean;
   onAdded: (sent: Sent) => void;
-  onLeft: () => void;
+  /** With the save nobody confirmed, where that is what was left. */
+  onLeft: (unconfirmed: Sent | null) => void;
   onContacts: () => void;
   onPaste: () => void;
 }
@@ -80,6 +84,7 @@ function FormSheet({
   title,
   onFrom,
   ask,
+  named,
   refused,
   covered,
   away,
@@ -102,11 +107,16 @@ function FormSheet({
   const sending = save.at === 'sending';
   const trouble = save.at === 'form' ? save.trouble : null;
   const body = useRef<BodyHandle>(null);
+  const head = useRef<ViewInstance>(null);
   const shows = unanswered == null ? trouble : 'sent';
   const showed = useRef(shows);
 
   useEffect(() => {
-    if (showed.current !== shows && shows != null) body.current?.toRow(0, false);
+    // In one column the event is over the title: from the title on, what the save came to is in sight.
+    if (showed.current !== shows && shows != null) {
+      if (head.current == null) body.current?.toRow(0, false);
+      else body.current?.land([head.current], head.current);
+    }
     showed.current = shows;
   }, [shows]);
   useEffect(() => {
@@ -130,6 +140,8 @@ function FormSheet({
       <FormPage
         title={t('guestList.addGuest')}
         titleRef={title}
+        headRef={head}
+        event={named}
         onCancel={form.cancel}
         waits={waits(save)}
         verb={{

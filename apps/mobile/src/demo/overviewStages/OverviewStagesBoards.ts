@@ -18,7 +18,7 @@ const DOORS: readonly Door[] = ['people', 'about', 'settings'];
 export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   {
     title: 'Setting up',
-    what: 'A draft with nothing missing: Ready to go live, what can wait, and Make live, which moves this draft to Planning (boards 1, 6 and 10)',
+    what: 'A draft with nothing missing: Ready to go live, what can wait, and Make live, which moves this draft to Planning; its name is held under the bar while 240 points of the page still scroll in view (boards 1, 6, 10, 111 and 115)',
     href: stagesHref('setup'),
   },
   {
@@ -42,9 +42,109 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('setupEndedView'),
   },
   {
-    title: 'Setting up, the end has passed: Make live refused',
-    what: 'The app’s refusal, as Make live gives it anywhere else once a draft’s end has passed; Change dates opens the dates of this same draft',
+    title: 'Make live, the end passed meanwhile',
+    what: 'The question has closed on Setting up as it is now, with Needed to go live in view and focused, the app’s sentence and Change dates (board 135)',
     href: stagesHref('setupEndedAsked'),
+  },
+  {
+    title: 'Setting up, a second wedding on the same dates',
+    what: 'Adaeze & Tobe’s draft; Events lists Adaeze & Tunde’s beside it, so each can be opened, left and opened again',
+    href: stagesHref('setupTobe'),
+  },
+  {
+    title: 'Setting up, a name with a word wider than its line',
+    what: 'A made-up name. At the largest text a tall phone holds the line, and the long word alone breaks inside (board 116)',
+    href: stagesHref('setupLongWord'),
+  },
+  {
+    title: 'Setting up, the name kept while 240 points are left',
+    what: 'In a window 360 by 564, at 200% text on a phone left at its ordinary size: 240 points of the page, or one more, are left under the name, so it is held as the page scrolls (board 108)',
+    href: stagesHref('setupNameKept'),
+  },
+  {
+    title: 'Setting up, the name let go below 240 points',
+    what: 'In a window 2 points shorter: 238 or 239 would be left, so the name scrolls away with the cover and is read again at the top (boards 109 and 110)',
+    href: stagesHref('setupNameGoes'),
+  },
+  {
+    title: 'Make live, the question',
+    what: 'Make live filled and first, Not yet under it; no press counts until the question has settled with focus on its title. At the largest text it scrolls on a phone and widens on an iPad until all of it is in view (boards 117, 118, 119, 120, 123 and 124)',
+    href: stagesHref('makeLive'),
+  },
+  {
+    title: 'Make live, the question at its end',
+    what: 'At the largest text on a small iPhone: both buttons whole and the shade gone (board 121)',
+    href: stagesHref('makeLive', true),
+  },
+  {
+    title: 'Make live, at 200% on a 360 by 640 phone',
+    what: 'On a phone, in a window of that size: Make live is under the faded edge, and a press or a drag there shows the end and starts nothing (board 122)',
+    href: stagesHref('makeLive200'),
+  },
+  {
+    title: 'Make live, at 200%, at its end',
+    what: 'Both buttons whole; a new press makes the event live (board 131)',
+    href: stagesHref('makeLive200', true),
+  },
+  {
+    title: 'Make live, a word wider than the line',
+    what: 'At the largest text the title steps down to keep the word whole; the sentence keeps the chosen size (board 128)',
+    href: stagesHref('makeLiveLongWord'),
+  },
+  {
+    title: 'Make live, being made live',
+    what: 'The turning mark where Make live was, nothing moved; no button, Back or Escape answers. It stays for eight seconds, then the event is live (board 125)',
+    href: stagesHref('makeLiveMaking200'),
+  },
+  {
+    title: 'Make live, a first try that fails',
+    what: 'Press Make live: the app’s line comes over the buttons, which stay where they were. A new press makes the event live',
+    href: stagesHref('makeLiveFails'),
+  },
+  {
+    title: 'Make live, not made live',
+    what: 'At 200% on a 360 by 640 phone, as a failed try leaves it (board 126)',
+    href: stagesHref('makeLiveFailed200'),
+  },
+  {
+    title: 'Make live, renamed while it is asked',
+    what: 'Press Make live: it stays a draft, and the question is back at its top with the new name. A new press makes it live',
+    href: stagesHref('makeLiveRenames'),
+  },
+  {
+    title: 'Make live, renamed meanwhile',
+    what: 'At 200% on a 360 by 640 phone, back at its top with the new name (board 133)',
+    href: stagesHref('makeLiveRenamed200'),
+  },
+  {
+    title: 'Make live, made live by somebody else while it is asked',
+    what: 'Press Make live: the app’s message comes in its place, with Close alone, over the live page',
+    href: stagesHref('makeLiveTaken'),
+  },
+  {
+    title: 'Make live, made live by somebody else',
+    what: 'The app’s message over the live page; Close shows it (board 129)',
+    href: stagesHref('makeLiveByOther'),
+  },
+  {
+    title: 'Make live, made live by somebody else, at 200%',
+    what: 'The same message on a 360 by 640 phone (board 130)',
+    href: stagesHref('makeLiveByOther200'),
+  },
+  {
+    title: 'Make live, its last host removed while it is asked',
+    what: 'Press Make live: the question closes on Setting up as it is now, with Needed to go live in view and focused and nothing more said',
+    href: stagesHref('makeLiveHostGoes'),
+  },
+  {
+    title: 'Make live, the last host removed meanwhile',
+    what: 'Setting up as the question leaves it: No hosts yet, and Add a host (board 134)',
+    href: stagesHref('makeLiveHostGone'),
+  },
+  {
+    title: 'Make live, its end passes while it is asked',
+    what: 'Press Make live: the question closes on Setting up as it is now, with the app’s sentence and Change dates',
+    href: stagesHref('makeLiveEnds'),
   },
   {
     title: 'Planning',
@@ -53,7 +153,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'Planning, scrolled to the end',
-    what: 'On a phone the cover’s one line stays under the bar; This event is the last card (board 3)',
+    what: 'On a phone the event’s name and where it stands stay under the bar; This event is the last card (board 3)',
     href: stagesHref('planning', true),
   },
   {
@@ -243,12 +343,12 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'A long name, with larger text',
-    what: 'Text at 135% or your own size if larger; the whole name, and the figures as rows (boards 19, 35 and 51)',
+    what: 'Text at 135% or your own size if larger; the whole name, and the figures as rows (boards 19, 35, 51, 107, 112, 113 and 114)',
     href: stagesHref('longName'),
   },
   {
     title: 'A long name, with larger text, at the end',
-    what: 'One line of the cover stays under the bar; This event is the last card (boards 60 and 61)',
+    what: 'On a phone the whole name stays under the bar where it leaves room; This event is the last card (boards 60 and 61)',
     href: stagesHref('longName', true),
   },
   {

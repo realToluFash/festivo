@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\NotificationWorker;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -17,10 +16,12 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\Actor;
+use App\Enum\MailEventKind;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -42,6 +43,7 @@ final class MessagesStopTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use ReportsMail;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -160,7 +162,7 @@ final class MessagesStopTest extends ApiTestCase
         $this->changeMobile($emeka, '+2348031234567');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryIds($id)[0]]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryIds($id)[0], 'emeka@example.test');
         $this->stop();
         $before = $this->creditsFree();
 

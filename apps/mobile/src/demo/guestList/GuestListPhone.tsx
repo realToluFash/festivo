@@ -13,7 +13,6 @@ import {
   type LayoutChangeEvent,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -22,6 +21,7 @@ import {
 } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import {
   type Anchor,
   anchorUnder,
@@ -30,13 +30,24 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { hiddenBehind } from '../layerHooks.ts';
+import {
+  Chevron,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
+import { EventKept, useEventKept } from './EventKept.tsx';
+import { FOOT_FADE } from './footFade.ts';
 import {
   AllergyChip,
   Avatar,
+  ClearFilter,
   CompanionLines,
-  CountLine,
   DraftCard,
   EmptyCard,
   FilledButton,
@@ -53,6 +64,7 @@ import {
   RoundControl,
   RowPress,
   SearchField,
+  ShownCount,
   StatusWord,
   Summary,
   hasFilledFold,
@@ -67,11 +79,13 @@ import {
   type Guest,
   type GuestState,
   type MenuLine,
+  type NotReplied,
   STATES,
   type Section,
   type Stage,
   type Totals,
   type View as Shown,
+  clearsOf,
   companionStandings,
   foldOpen,
   rowSaysReply,
@@ -79,10 +93,15 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
+import { useNarrowedTop } from './narrowedTop.ts';
+import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Lands, type Reveals, useLanding } from './useLanding.ts';
+import { useRowTall } from './useRowTall.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -98,6 +117,8 @@ export interface InHand {
 }
 
 export interface ListProps {
+  /** Whose guests they are, or null on an iPad on its side, where the sidebar says it. */
+  event: SampleEvent | null;
   view: Shown;
   sections: readonly Section[] | null;
   totals: Totals;
@@ -109,6 +130,7 @@ export interface ListProps {
   pressed: ReadonlyMap<string, boolean>;
   inHand: InHand | null;
   reminder: number | null;
+  notReplied: NotReplied | null;
   /** Counts the times the list was narrowed or cleared: each shows it from its top. */
   resets: number;
   menuStartsOpen: boolean;
@@ -120,9 +142,12 @@ export interface ListProps {
   titleRef: RefObject<TextHandle | null> | undefined;
   returned: Returned | null;
   onChangedAgain: (() => void) | null;
+  /** What was added to the list or could not be, over its rows. */
+  notices?: ((lands: Lands, reveals: Reveals) => ReactNode) | null | undefined;
+  /** Whether a press is the rest of a repeated tap whose first dismissed a notice: nothing on the list takes it. */
+  tapGoesOn: () => boolean;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
-  onClear: () => void;
   onFold: (row: Found, open: boolean) => void;
   onOpen: (guest: Guest, companion: Companion | null) => void;
   onReminder: (opener: RefObject<ViewInstance | null>) => void;
@@ -141,6 +166,7 @@ export function Filter({
   grows = false,
   startsOpen,
   asked,
+  focusable,
   onChoice,
   testID,
 }: {
@@ -153,6 +179,7 @@ export function Filter({
   startsOpen: boolean;
   /** Counts the times something else asked for the menu: the totals and the bar open it too. */
   asked: number;
+  focusable?: boolean;
   onChoice: (choice: Choice) => void;
   testID: string;
 }) {
@@ -184,6 +211,7 @@ export function Filter({
         onPress={open}
         opener={opener}
         grows={grows}
+        focusable={focusable}
         testID={testID}
       />
       <FilterMenu
@@ -221,17 +249,20 @@ export function useStartsAt(
   index: number | null,
   atEnd: boolean,
   resets: number,
+  /** Find a guest, where it scrolls with the list. */
+  field: RefObject<TextInputInstance | null> | null,
 ) {
   const touched = useRef(false);
   const [start] = useState({ index, atEnd });
   const was = useRef(resets);
+  const toTop = useNarrowedTop(list, field, placing.offset);
 
   useEffect(() => {
     if (was.current === resets) return;
     was.current = resets;
     touched.current = true;
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [list, resets]);
+    toTop();
+  }, [toTop, resets]);
   useEffect(() => {
     const at = start.index;
     if (at == null || at < 0) return undefined;
@@ -431,7 +462,9 @@ export function GuestRow({
   const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
+  const under = useStacked();
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
+  const besideName = folds && !filled && !under;
   const fold = folds && (
     <Fold
       guest={guest}
@@ -462,12 +495,13 @@ export function GuestRow({
             <View {...OVER_PRESS}>
               <Avatar name={guest.name} />
             </View>
-            <View style={styles.rowWords} pointerEvents="box-none">
+            <View style={[styles.rowWords, under && styles.rowUnder]} pointerEvents="box-none">
               <View {...OVER_PRESS}>
-                <NameWords size={17} beside={folds && !filled ? foldWidth + 8 : 0}>
+                <NameWords size={17} beside={besideName ? foldWidth + 8 : 0}>
                   {guest.name}
                 </NameWords>
               </View>
+              {under && folds && <View style={styles.foldLine}>{fold}</View>}
               {rich && (
                 <View {...OVER_PRESS} style={styles.chips}>
                   {says && <StatusWord standing={stateOf(guest)} />}
@@ -477,8 +511,8 @@ export function GuestRow({
                   {guest.group != null && <GroupChip word={guest.group} />}
                 </View>
               )}
-              {filled && <View style={styles.foldLine}>{fold}</View>}
-              {folds && !filled && (
+              {filled && !under && <View style={styles.foldLine}>{fold}</View>}
+              {besideName && (
                 <View
                   style={styles.foldBeside}
                   onLayout={({ nativeEvent }: LayoutChangeEvent) =>
@@ -550,11 +584,13 @@ function Drawn({
   section,
   count,
   onLayout,
+  takesPress,
   children,
 }: {
   section: number;
   count: (section: number, by: number) => void;
   onLayout: (event: LayoutChangeEvent) => void;
+  takesPress: TakesPress;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -563,17 +599,29 @@ function Drawn({
     return () => count(section, -1);
   }, [count, section]);
 
-  return <View onLayout={onLayout}>{children}</View>;
+  return (
+    <View onLayout={onLayout} onStartShouldSetResponderCapture={takesPress}>
+      {children}
+    </View>
+  );
 }
 
 type Item =
   | (Shaped & { kind: 'heading'; section: number })
   | (Shaped & { kind: 'row'; section: number; row: Found; first: boolean; last: boolean });
 
+const NO_ITEMS: readonly Item[] = [];
 const LIST_TOP = tokens.spaceSm;
+const KEPT_ABOVE = 2;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
 
-function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
+function shapeOf(
+  row: Found,
+  says: boolean,
+  open: boolean,
+  caps: Capabilities,
+  under: boolean,
+): Shape {
   const { guest } = row;
   const standings = companionStandings(row);
   if (!row.own)
@@ -582,7 +630,8 @@ function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): 
       guess: standings.length * TALL.alone,
     };
   const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
-  const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
+  const folds = caps.folds && guest.companions.length > 0;
+  const fold = folds && (under || hasFilledFold(guest, caps.readsNeeds));
 
   return {
     shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${standings.join(' ')}` : ''}`,
@@ -632,12 +681,16 @@ function itemsOf(
 
 function PinnedLine({
   bar,
+  top,
+  shows,
   section,
   props,
   onSearch,
   onTall,
 }: {
   bar: RefObject<ViewInstance | null>;
+  top: number;
+  shows: boolean;
   section: Section | null;
   props: ListProps;
   onSearch: () => void;
@@ -660,7 +713,9 @@ function PinnedLine({
   return (
     <View
       ref={bar}
-      style={[styles.pinned, stacked && styles.pinnedStacked]}
+      style={[styles.pinned, { top }, stacked && styles.pinnedStacked, !shows && styles.unseen]}
+      pointerEvents={shows ? 'auto' : 'none'}
+      {...hiddenBehind(!shows)}
       onLayout={(event: LayoutChangeEvent) => {
         widthOf('bar')(event);
         onTall(event.nativeEvent.layout.height);
@@ -670,7 +725,7 @@ function PinnedLine({
       <View
         style={[styles.pinnedHeading, stacked && styles.pinnedHeadingStacked]}
         onLayout={widthOf('heading')}
-        accessible
+        accessible={shows}
         accessibilityRole="header"
         accessibilityLabel={
           heading != null
@@ -691,10 +746,16 @@ function PinnedLine({
         style={[styles.pinnedControls, stacked && styles.pinnedControlsStacked]}
         onLayout={widthOf('controls')}
       >
-        <RoundControl label={WORDS.find} onPress={onSearch} testID="demo.guestList.pinned.search">
+        <RoundControl
+          label={WORDS.find}
+          onPress={onSearch}
+          focusable={shows}
+          testID="demo.guestList.pinned.search"
+        >
           <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
         </RoundControl>
         <Filter
+          key={shows ? 'shows' : 'waits'}
           words={CHOICE[view.choice]}
           choice={view.choice}
           counts={counts}
@@ -702,6 +763,7 @@ function PinnedLine({
           align="end"
           startsOpen={false}
           asked={0}
+          focusable={shows}
           onChoice={props.onChoice}
           testID="demo.guestList.pinned.filter"
         />
@@ -709,6 +771,7 @@ function PinnedLine({
           <PlusButton
             size={44}
             onPress={() => props.onElse(WORDS.add)}
+            focusable={shows}
             testID="demo.guestList.pinned.add"
           />
         )}
@@ -737,8 +800,10 @@ export function PhoneList({
   const headings = useRef(new Map<number, ViewInstance>());
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
+  const [moved, setMoved] = useState(false);
+  const [controls, setControls] = useState(PINNED);
   const [asked, setAsked] = useState(0);
-  const says = beside || rowSaysReply(view);
+  const says = rowSaysReply(view, beside);
   const scale = useTextScale();
   const large = atAccessibilitySizes(useWindowDimensions().fontScale);
   const inHandGuest = inHand?.guest ?? null;
@@ -753,18 +818,60 @@ export function PhoneList({
             says,
             foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
             caps,
+            large,
           ),
         scale,
       ),
-    [view, sections, says, pressed, inHandGuest, caps, scale],
+    [view, sections, says, pressed, inHandGuest, caps, scale, large],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
+  useEffect(() => {
+    offset.current = 0;
+  }, [props.empty]);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
+  const rows = items.filter((item) => item.kind === 'row');
+  const first =
+    rows.find(({ row }) => !foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id)) ??
+    rows[0];
+  const firstRow = useRowTall(
+    heights,
+    first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
+    scale,
+  );
+  const reader = useScreenReaderOn();
+  // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
+  const namedOver = !beside && reader ? null : props.event;
+  const kept = useEventKept(namedOver, {
+    above: KEPT_ABOVE,
+    controls,
+    foot: Math.max(foot, FOOT_FADE),
+    row: firstRow.tall,
+  });
+  useEffect(() => {
+    if (!beside) room.current = kept.tall + controls;
+  }, [beside, controls, kept.tall]);
+  const press = usePressEnds(frame, !beside, props.tapGoesOn);
+  const ends = { marginBottom: press.endsOver };
+  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
+  const [tallest, setTallest] = useState({ scale, tall: controls });
+  const onControls = useCallback(
+    (tall: number) => {
+      setControls(tall);
+      setTallest((was) => (was.scale === scale && was.tall >= tall ? was : { scale, tall }));
+    },
+    [scale],
+  );
+  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
+  const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
+  useKeptAsBandGoes(band, offset, (y) => {
+    scrolls.asked();
+    list.current?.scrollToOffset({ offset: y, animated: false });
+  });
   const [returning] = useState(holdingOf);
   const placing = useMemo(
     () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
@@ -785,7 +892,14 @@ export function PhoneList({
       section: index == null ? 0 : (items[index]?.section ?? 0),
     };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const starts = useStartsAt(
+    list,
+    placing,
+    opensAt.index,
+    props.startAtEnd,
+    props.resets,
+    beside ? null : field,
+  );
   const [current, setCurrent] = useState(opensAt.section);
   const { row: back, onTouched: backTouched } = useReturnsToRow(
     list,
@@ -793,10 +907,13 @@ export function PhoneList({
     props,
     starts.onTouched,
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
+    field,
   );
+  const landing = useLanding(list, placing, () => kept.tall, beside ? 0 : FOOT_FADE);
   const onTouched = () => {
     starts.onTouched();
     backTouched();
+    landing.onTouched();
   };
 
   const [drawn] = useState(() => {
@@ -809,62 +926,96 @@ export function PhoneList({
     };
   });
   const last = Math.max(0, (sections?.length ?? 1) - 1);
-  const settle = useCallback(() => {
-    const held = [...drawn.sections].filter(([, rows]) => rows > 0).map(([section]) => section);
-    let low = held.length > 0 ? Math.min(...held) : 0;
-    let high = held.length > 0 ? Math.max(...held) : last;
-    const between = () => setCurrent((was) => Math.max(0, Math.min(Math.max(was, low), high)));
-    const marks = [...headings.current];
-    if (bar.current == null || marks.length === 0) {
-      between();
+  const settle = useCallback(
+    (stands: number | null) => {
+      const held = [...drawn.sections].filter(([, rows]) => rows > 0).map(([section]) => section);
+      let low = held.length > 0 ? Math.min(...held) : 0;
+      let high = held.length > 0 ? Math.max(...held) : last;
+      const between = () =>
+        setCurrent((was) => Math.max(0, Math.min(Math.max(stands ?? was, low), high)));
+      const marks = [...headings.current];
+      if (bar.current == null || marks.length === 0) {
+        between();
 
-      return;
-    }
-    bar.current.measureInWindow((_barX, barTop, _width, tall) => {
-      let left = marks.length;
-      marks.forEach(([section, node]) =>
-        node.measureInWindow((_x, top) => {
-          if (top <= barTop + tall) low = Math.max(low, section);
-          else high = Math.min(high, section - 1);
-          left -= 1;
-          if (left === 0) between();
-        }),
-      );
-    });
-  }, [drawn, last]);
+        return;
+      }
+      bar.current.measureInWindow((_barX, barTop, _width, tall) => {
+        let left = marks.length;
+        marks.forEach(([section, node]) =>
+          node.measureInWindow((_x, top) => {
+            if (top <= barTop + tall) low = Math.max(low, section);
+            else high = Math.min(high, section - 1);
+            left -= 1;
+            if (left === 0) between();
+          }),
+        );
+      });
+    },
+    [drawn, last],
+  );
 
-  useEffect(settle, [settle, past]);
+  useEffect(() => settle(null), [settle, past]);
 
   if (props.empty)
     return (
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
-        refreshControl={<RefreshControl {...props.pull} />}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.emptyHead}>
-          <GuestsTitle phone size={28} refreshing={props.refreshing} titleRef={props.titleRef} />
-          {caps.adds && (
-            <PlusButton
-              size={48}
-              onPress={() => props.onElse(WORDS.add)}
-              testID="demo.guestList.plus"
-            />
-          )}
-        </View>
-        <EmptyCard
-          wide={false}
-          adds={caps.adds}
-          onWay={(way) =>
-            props.onElse(
-              way === 'add' ? WORDS.add : way === 'contacts' ? WORDS.fromContacts : WORDS.paste,
-            )
+      <View key="nobody" ref={frame} style={styles.grow} onLayout={press.onLaid}>
+        <FlatList
+          ref={list}
+          data={NO_ITEMS}
+          renderItem={() => null}
+          ListHeaderComponent={
+            <View onStartShouldSetResponderCapture={press.takesPress}>
+              {moving}
+              <GuestsTitle
+                phone
+                size={28}
+                refreshing={props.refreshing}
+                titleRef={props.titleRef}
+                event={props.event}
+                end={
+                  caps.adds && (
+                    <PlusButton
+                      size={48}
+                      onPress={() => props.onElse(WORDS.add)}
+                      testID="demo.guestList.plus"
+                    />
+                  )
+                }
+              />
+              {props.notices?.(landing.lands, landing.reveals)}
+              <EmptyCard
+                wide={false}
+                compact={props.notices != null}
+                adds={caps.adds}
+                onWay={(way) =>
+                  props.onElse(
+                    way === 'add'
+                      ? WORDS.add
+                      : way === 'contacts'
+                        ? WORDS.fromContacts
+                        : WORDS.paste,
+                  )
+                }
+              />
+            </View>
           }
+          style={ends}
+          contentContainerStyle={[styles.emptyPage, under]}
+          refreshControl={<RefreshControl {...props.pull} />}
+          onScroll={({ nativeEvent }) => {
+            offset.current = nativeEvent.contentOffset.y;
+            if (scrolls.heard()) onTouched();
+          }}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onTouched}
+          showsVerticalScrollIndicator={false}
+          testID="demo.guestList.nobody"
         />
-      </ScrollView>
+      </View>
     );
 
+  const clears = clearsOf(view);
+  const count = view.narrowed && <ShownCount shown={view.shown} guests={totals.guests} />;
   const top = (
     <View
       style={styles.head}
@@ -872,12 +1023,16 @@ export function PhoneList({
         setHead(nativeEvent.layout.height);
         if (!beside) heights.headed(nativeEvent.layout.height);
       }}
+      onStartShouldSetResponderCapture={press.takesPress}
     >
+      {moving}
       <GuestsTitle
         phone={!beside}
         size={28}
         refreshing={props.refreshing}
         titleRef={props.titleRef}
+        event={props.event}
+        onEvent={kept.onEvent}
       />
       <Summary
         totals={totals}
@@ -908,16 +1063,11 @@ export function PhoneList({
           onChoice={props.onChoice}
           testID="demo.guestList.filter"
         />
-        {view.narrowed && (
-          <CountLine
-            shown={view.shown}
-            guests={totals.guests}
-            wraps={large}
-            onClear={props.onClear}
-          />
-        )}
+        {clears.filter ? <ClearFilter onPress={() => props.onChoice('all')} /> : count}
       </View>
+      {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
+      {props.notices?.(landing.lands, landing.reveals)}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard
@@ -925,6 +1075,11 @@ export function PhoneList({
             onMakeLive={() => props.onMakeLive(makeLive)}
             opener={makeLive}
           />
+        </View>
+      )}
+      {props.notReplied != null && (
+        <View style={styles.notReplied}>
+          <NotRepliedLine notReplied={props.notReplied} size={15} />
         </View>
       )}
       {props.reminder != null && (
@@ -954,8 +1109,16 @@ export function PhoneList({
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View ref={frame} style={styles.grow}>
+      <View
+        ref={frame}
+        style={styles.grow}
+        onLayout={(event) => {
+          kept.onFrame(event);
+          press.onLaid();
+        }}
+      >
         <FlatList
+          removeClippedSubviews={false}
           ref={list}
           data={items}
           keyExtractor={(item) => item.key}
@@ -965,9 +1128,11 @@ export function PhoneList({
               key={scale}
               section={item.section}
               count={drawn.count}
-              onLayout={({ nativeEvent: { layout } }) =>
-                heights.measured(item, layout.height, layout.width, scale)
-              }
+              takesPress={press.takesPress}
+              onLayout={({ nativeEvent: { layout } }) => {
+                heights.measured(item, layout.height, layout.width, scale);
+                firstRow.onMeasured();
+              }}
             >
               {item.kind === 'heading' ? (
                 <View
@@ -1013,18 +1178,24 @@ export function PhoneList({
           )}
           refreshControl={<RefreshControl {...props.pull} />}
           ListHeaderComponent={beside ? undefined : top}
-          ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
-          contentContainerStyle={[styles.content, { paddingBottom: foot }]}
+          ListEmptyComponent={
+            view.narrowed ? (
+              <View onStartShouldSetResponderCapture={press.takesPress}>
+                <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+              </View>
+            ) : undefined
+          }
+          style={ends}
+          contentContainerStyle={[styles.content, under]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();
-            if (!beside) {
-              const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
-              const stands = at == null ? [] : items.slice(at, at + 2);
-              props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
-            }
-            setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head);
-            settle();
+            const at = heights.at(items, nativeEvent.contentOffset.y + room.current);
+            const stands = at == null ? [] : items.slice(at, at + 2);
+            if (!beside) props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
+            setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head - kept.tall);
+            setMoved(nativeEvent.contentOffset.y >= band.tall + LIST_TOP - KEPT_ABOVE);
+            settle(stands[0]?.section ?? null);
           }}
           scrollEventThrottle={16}
           onScrollBeginDrag={onTouched}
@@ -1035,6 +1206,7 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -1042,20 +1214,23 @@ export function PhoneList({
           windowSize={11}
           testID="demo.guestList.list"
         />
-        {past && items.length > 0 && (
+        {(past || (large && !beside)) && items.length > 0 && (
           <PinnedLine
             bar={bar}
+            top={kept.tall}
+            shows={past}
             section={sections?.[current] ?? null}
             props={props}
-            onTall={(tall) => {
-              room.current = tall;
-            }}
+            onTall={onControls}
             onSearch={() => {
               onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
               setTimeout(() => field.current?.focus(), 400);
             }}
           />
+        )}
+        {moved && kept.tall > 0 && (
+          <EventKept event={namedOver} above={KEPT_ABOVE} side={tokens.spaceXxl} />
         )}
       </View>
     </View>
@@ -1078,12 +1253,15 @@ const styles = StyleSheet.create({
   filterRow: {
     minHeight: 44,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: tokens.spaceSm,
+    columnGap: 10,
     marginTop: tokens.spaceSm,
   },
-  filterWraps: { flexWrap: 'wrap', justifyContent: 'flex-start' },
+  filterWraps: { justifyContent: 'flex-start', columnGap: 12, rowGap: 6 },
+  countUnder: { paddingBottom: tokens.spaceXxs },
+  notReplied: { marginTop: tokens.spaceXs },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -1118,6 +1296,7 @@ const styles = StyleSheet.create({
   rowRich: { minHeight: 63, paddingVertical: 8 },
   rowWords: { flex: 1, minWidth: 0, gap: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  rowUnder: { gap: 6 },
   foldLine: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 2 },
   foldBeside: { position: 'absolute', right: 0, top: -3 },
   block: {
@@ -1143,7 +1322,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 0,
     minHeight: PINNED,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1177,12 +1355,11 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   pinnedControlsStacked: { alignSelf: 'flex-end' },
-  emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
-  emptyHead: {
-    minHeight: 48,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  unseen: { opacity: 0 },
+  movingBand: {
+    marginTop: -LIST_TOP,
+    marginHorizontal: -tokens.spaceXxl,
+    marginBottom: LIST_TOP,
   },
+  emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
 });

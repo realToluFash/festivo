@@ -98,7 +98,21 @@ final readonly class PreparedFiles
     }
 
     /**
-     * Anyone but the person who asked is told it isn't there, and nothing is given before the file is ready.
+     * Anyone but the person who asked is told it isn't there.
+     *
+     * @template T of PreparedFile
+     *
+     * @param T|null $file
+     *
+     * @return T
+     */
+    public function asked(?PreparedFile $file, User $by): PreparedFile
+    {
+        return null !== $file && $file->isAskedBy($by) ? $file : throw ApiException::notFound('access.not_found');
+    }
+
+    /**
+     * The file asked() finds, and nothing is given before it is ready.
      *
      * @template T of PreparedFile
      *
@@ -108,9 +122,7 @@ final readonly class PreparedFiles
      */
     public function ready(?PreparedFile $file, User $by): PreparedFile
     {
-        if (null === $file || !$file->isAskedBy($by)) {
-            throw ApiException::notFound('access.not_found');
-        }
+        $file = $this->asked($file, $by);
 
         if (!$file->isReady() || null === $file->getFileKey() || null === $file->expiresAt()) {
             throw new ApiException(ErrorCode::ExportNotReady, 'organisation.export_not_ready');

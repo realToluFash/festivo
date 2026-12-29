@@ -1,6 +1,7 @@
 import type { SeatingChair, SeatingPlan } from '@soirely/api-client';
-import { seatingName } from '@soirely/domain';
+import { type FloorItem, seatingName } from '@soirely/domain';
 
+import { useReadOut } from '../../components/ReadOut.tsx';
 import type { ListRow } from '../../kit/seatingList.ts';
 import type { Size } from '../../kit/seatingRoom.ts';
 import { placeName } from '../../kit/seatingWords.ts';
@@ -11,22 +12,22 @@ import { ActRow, Hair, PopHead, Popover, usePopoverWide } from './SeatingPadPopo
 import { type ChairHere, STATE_WORD } from './seatingPadSaid.ts';
 import { chairsIn } from './seatingRoomChairs.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { story } from './seatingRoomWords.ts';
+import { type Say, spaceWords, story } from './seatingRoomWords.ts';
 
 const WIDE = { taken: 248, empty: 264, unusable: 264, held: 200 } as const;
 
 interface ActsProps {
   pad: Pad;
   chair: SeatingChair;
+  item: FloorItem;
   here: ChairHere;
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }
 
 /** What can be done with one chair, for somebody who manages seating. A held one has nothing: its guest's companion has no name yet. */
-export function ChairActs({ pad, chair, here, act, onElse }: ActsProps) {
+export function ChairActs({ pad, chair, item, here, act }: ActsProps) {
   const { t } = useSpeech();
-  const { state, guest } = here;
+  const { state, guest, space } = here;
   const off = !canChange(pad);
   const mark = (
     <ActRow
@@ -35,6 +36,14 @@ export function ChairActs({ pad, chair, here, act, onElse }: ActsProps) {
       off={off}
       onPress={() => act({ pad: 'mark', chair })}
       testID="demo.seatingPad.chair.mark"
+    />
+  );
+  const converts = item.kind === 'table' && item.one.shape !== 'cocktail' && (
+    <ActRow
+      label={story(t, space ? 'chairBack' : 'makeSpace')}
+      off={off}
+      onPress={() => act({ pad: 'space', chair })}
+      testID="demo.seatingPad.chair.space"
     />
   );
   if (state === 'unusable') return mark;
@@ -49,14 +58,7 @@ export function ChairActs({ pad, chair, here, act, onElse }: ActsProps) {
           onPress={() => act({ pad: 'seatAGuest', chair })}
           testID="demo.seatingPad.chair.seat"
         />
-        {chair.kind === 'table' && (
-          <ActRow
-            label={story(t, 'makeSpace')}
-            off={off}
-            onPress={() => onElse(story(t, 'makeSpace'))}
-            testID="demo.seatingPad.chair.space"
-          />
-        )}
+        {converts}
         {mark}
       </>
     );
@@ -88,7 +90,18 @@ export function ChairActs({ pad, chair, here, act, onElse }: ActsProps) {
         onPress={() => act({ act: 'move', guestId: guest.id })}
         testID="demo.seatingPad.chair.swap"
       />
+      {converts}
     </>
+  );
+}
+
+function lineOf(t: Say, { state, guest, space }: ChairHere): string {
+  return spaceWords(
+    t,
+    space,
+    state === 'taken' && guest != null
+      ? t('seating.takenBy', { name: seatingName(t, guest) })
+      : t(STATE_WORD[state]),
   );
 }
 
@@ -100,7 +113,6 @@ export function ChairPopover({
   place,
   waits,
   act,
-  onElse,
 }: {
   pad: Pad;
   plan: SeatingPlan;
@@ -109,14 +121,14 @@ export function ChairPopover({
   place: (size: Size) => Beside | null;
   waits: boolean;
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }) {
   const { t } = useSpeech();
   const heading = useArrival(false);
   const here = chairsIn(plan, row.item).find(({ seat }) => seat === chair.seat);
   const wide = usePopoverWide(WIDE[here?.state ?? 'empty']);
+  const line = here == null ? null : lineOf(t, here);
+  useReadOut(line, { quietAtMount: true });
   if (here == null) return null;
-  const { state, guest } = here;
   const title =
     row.item.kind === 'seat'
       ? placeName(t, row)
@@ -130,19 +142,11 @@ export function ChairPopover({
       onShut={() => act({ pad: 'shut' })}
       testID="demo.seatingPad.chairMenu"
     >
-      <PopHead
-        titleRef={heading}
-        title={title}
-        line={
-          state === 'taken' && guest != null
-            ? t('seating.takenBy', { name: seatingName(t, guest) })
-            : t(STATE_WORD[state])
-        }
-      />
-      {pad.floor.may.manageSeating && state !== 'held' && (
+      <PopHead titleRef={heading} title={title} line={line} />
+      {pad.floor.may.manageSeating && here.state !== 'held' && (
         <>
           <Hair />
-          <ChairActs pad={pad} chair={chair} here={here} act={act} onElse={onElse} />
+          <ChairActs pad={pad} chair={chair} item={row.item} here={here} act={act} />
         </>
       )}
     </Popover>

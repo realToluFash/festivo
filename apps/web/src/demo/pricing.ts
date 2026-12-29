@@ -517,6 +517,13 @@ export const PRICING_STATES: readonly PricingState[] = [
     today: Date.UTC(2027, 3, 16),
   },
   { key: 'loading', name: 'Loading, the Country picker usable', browser: 'en-GB', load: 'loading' },
+  {
+    key: 'loading-after',
+    name: 'Loading on 16 Apr 2027 at 00:00 UTC: the standard Enterprise card, no offer',
+    browser: 'en-GB',
+    load: 'loading',
+    today: Date.UTC(2027, 3, 16),
+  },
   { key: 'failed', name: 'The plans did not load', browser: 'en-GB', load: 'failed' },
   {
     key: 'failed-offer',
@@ -542,6 +549,16 @@ export function pricingStateOf(key: string | null): PricingState {
 export const PRICING_PATH = '/demo/pricing';
 export const FRONT_PATH = '/demo/front-pricing';
 
+/** Each loading frame and the loaded one it becomes, for the same country, language and offer (sc-218500). */
+export const STEADY_PAIRS = [
+  { offer: 'Offer active', loading: 'loading', loaded: 'gb' },
+  { offer: 'Offer ended', loading: 'loading-after', loaded: 'after-offer' },
+] as const;
+
+export function steadyPath(state: string, lang: PricingLang): string {
+  return `${PRICING_PATH}?state=${state}&browser=${lang}-GB`;
+}
+
 export const PRICING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'The front page’s header with Pricing',
@@ -559,5 +576,14 @@ export const PRICING_PAGES: readonly { name: string; states: readonly DemoLink[]
       to: `${PRICING_PATH}?state=${key}`,
       name,
     })),
+  },
+  {
+    name: 'Pricing, loading and loaded in the United Kingdom: every row holds still (sc-218500)',
+    states: STEADY_PAIRS.flatMap(({ offer, loading, loaded }) =>
+      PAGE_LANGS.flatMap((lang) => [
+        { to: steadyPath(loading, lang), name: `${offer}, ${lang}: loading` },
+        { to: steadyPath(loaded, lang), name: `${offer}, ${lang}: loaded` },
+      ]),
+    ),
   },
 ];

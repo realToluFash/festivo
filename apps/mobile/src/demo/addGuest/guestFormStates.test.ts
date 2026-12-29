@@ -58,10 +58,14 @@ describe('the states', () => {
   });
 
   it('draws every approved board but the option not taken and the larger text, each once', () => {
-    const drawn = STATE_KEYS.flatMap((key) => [...STARTS[key].boards]).sort((a, b) => a - b);
-    const all = Array.from({ length: 32 }, (_, at) => at + 1);
+    const drawn = STATE_KEYS.flatMap((key): (number | string)[] => [...STARTS[key].boards]);
+    const all = Array.from({ length: 42 }, (_, at) => at + 1);
+    const screens = drawn.filter((board) => typeof board === 'number').sort((a, b) => a - b);
 
-    expect(drawn).toEqual(all.filter((board) => board !== 31 && board !== 19));
+    expect(screens).toEqual(all.filter((board) => board !== 31 && board !== 19));
+    expect(new Set(drawn.filter((board) => typeof board === 'string'))).toEqual(
+      new Set(['35a', '35b', '101', '101a', '101b']),
+    );
   });
 
   it('opens a refused form in the first field that is refused, and no other on one', () => {

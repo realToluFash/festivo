@@ -7,13 +7,13 @@ import {
   TextInput,
   type TextInputInstance,
   type TextInputProps,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { FocusEdge, useHeld, useRevealed } from '../components/Field.tsx';
 import {
   fieldFocused,

@@ -17,6 +17,7 @@ import {
   EVERYONE,
   audienceOf,
   checkOf,
+  chosenAlone,
   isBlank,
   sameTo,
 } from './writeRules.ts';
@@ -83,12 +84,16 @@ export interface Flow {
   made: number;
 }
 
+/** The event's guests as they were last read, and whether anything can be sent to them. */
+export type Guests = Pick<Flow, 'people' | 'added' | 'refusals'>;
+
 export type Act =
   | { do: 'new' | 'close' | 'list' | 'waiting' | 'send' | 'edit' | 'keep' | 'tick' }
   | { do: 'write'; part: Partial<Written> }
   | { do: 'sheet'; sheet: Sheet | null }
   | { do: 'preview'; on: boolean }
   | { do: 'previewAs'; id: string }
+  | { do: 'counted'; guests: Guests }
   | { do: 'openDraft' | 'openMessage' | 'cancel' | 'drop' | 'change' | 'sendNow'; id: string }
   | { do: 'confirm'; at: string; without: readonly Channel[] | null }
   | { do: 'schedule' | 'move'; goesAt: string }
@@ -136,6 +141,11 @@ export function maySend(written: Written): boolean {
 
 export function writtenTo(flow: Flow, written: Written = flow.written): readonly Person[] {
   return audienceOf(flow.people, written.to, flow.saved);
+}
+
+/** The full name of the one guest it is to, where a host ticked that guest and nobody else. */
+export function nameAlone({ people, written }: Flow): string | null {
+  return chosenAlone(people, written.to)?.name ?? null;
 }
 
 export function checkFor(flow: Flow, written: Written = flow.written): Check {
@@ -369,6 +379,8 @@ export function reduce(flow: Flow, act: Act): Flow {
 
       return { ...flow, written, problem: settled, refused: false };
     }
+    case 'counted':
+      return { ...flow, ...act.guests, refused: false };
     case 'sheet':
       return { ...flow, sheet: act.sheet, refused: false };
     case 'preview':

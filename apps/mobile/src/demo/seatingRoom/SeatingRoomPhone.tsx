@@ -20,18 +20,28 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { fitting } from '../../kit/seatingActs.ts';
 import { type ListTab, tabRows } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useLayerScroll } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import type { Act, Floor } from './seatingRoomFlow.ts';
+import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
-import { type Item, type List, listOf } from './seatingRoomItems.ts';
+import {
+  ACTION,
+  FOLDED,
+  type Item,
+  type List,
+  firstOf,
+  keyOf,
+  listOf,
+} from './seatingRoomItems.ts';
 import { NoPlanCard } from './SeatingRoomNoPlan.tsx';
 import { Segments, shared } from './SeatingRoomParts.tsx';
 import { RoomPicture } from './SeatingRoomPicture.tsx';
 import { useResultRoom } from './SeatingRoomBar.tsx';
 import { AddTableRow, NoTables, PlaceRow, TabEmpty } from './SeatingRoomPlaces.tsx';
-import { accessCues, countsOf, firstWithRoom } from './seatingRoomRules.ts';
+import { countsOf, firstWithRoom } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import type { Start } from './seatingRoomStates.ts';
 import { Loading, Summary, Title } from './SeatingRoomTop.tsx';
@@ -44,8 +54,9 @@ import {
   ResultHeading,
   TrayHead,
 } from './SeatingRoomTray.tsx';
+import { useFirstUnderBand } from './useFirstUnderBand.ts';
 import { type Sizes, story, tied } from './seatingRoomWords.ts';
-import { EDGE_FADE, useListPlaces, useOpensAt } from './useListPlaces.ts';
+import { EDGE_FADE, TABS_SPACE, useListPlaces, useOpensAt } from './useListPlaces.ts';
 
 const TABS: readonly (readonly [ListTab, string])[] = [
   ['space', 'seating.listWithSpace'],
@@ -53,6 +64,8 @@ const TABS: readonly (readonly [ListTab, string])[] = [
   ['all', 'seating.listAll'],
 ];
 const ROWS_FIRST = 14;
+const PAGE_TOP = 4;
+const PAGE_GAP = 12;
 const PULLS_MS = 900;
 
 interface PageProps {
@@ -71,21 +84,41 @@ interface PageProps {
   titleRef: RefObject<TextHandle | null>;
   /** What opened a sheet, for focus to come back to. */
   onOpened: (by: ViewInstance | null) => void;
+  /** Whether what the picked party needs is out of sight. */
+  onNeedsAway: (away: boolean) => void;
 }
 
 export function SeatingRoomPhone(props: PageProps) {
-  const { floor, act, titleRef } = props;
+  const { reading, plan } = props.floor;
+
+  return reading === 'ready' && plan != null ? (
+    <PlanPage {...props} plan={plan} />
+  ) : (
+    <NoPlanPage {...props} />
+  );
+}
+
+function NoPlanPage({ floor, act, titleRef }: PageProps) {
   const { t } = useSpeech();
   const foot = useOverTabs();
-  const { reading, plan } = floor;
-  if (reading === 'ready' && plan != null) return <PlanPage {...props} plan={plan} />;
+  const { reading } = floor;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const { band, onRow } = useFirstUnderBand(ACTION, offset);
+  useKeptAsBandGoes(band, offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
 
   return (
     <>
       <ScrollView
+        ref={scroll}
+        onScroll={({ nativeEvent }) => {
+          offset.current = nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={[styles.page, { paddingBottom: foot + tokens.spaceXxl }]}
         testID="demo.seatingRoom.page"
       >
+        <BandFirst band={band} above={PAGE_TOP} side={tokens.spaceXxl} gap={PAGE_GAP} />
         {reading === 'loading' ? (
           <Loading />
         ) : (
@@ -108,6 +141,7 @@ export function SeatingRoomPhone(props: PageProps) {
               <NoPlanCard
                 starts={floor.may.manageSeating}
                 onStart={() => act({ act: 'startPlan' })}
+                onFirst={onRow(ACTION)}
               />
             )}
           </>
@@ -150,16 +184,14 @@ function PlanPage({
   onRoom,
   titleRef,
   onOpened,
+  onNeedsAway,
 }: PageProps & { plan: SeatingPlan }) {
   const { t } = useSpeech();
-  const { may, online, picked, chair, tab, filter, sending, needs } = floor;
+  const { may, online, picked, chair, tab, filter, sending } = floor;
   const list = useMemo(() => listOf(plan, floor), [plan, floor]);
   const counts = useMemo(() => countsOf(plan), [plan]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
-  const cues = useMemo(
-    () => (party == null ? [] : accessCues(party, needs, may)),
-    [party, needs, may],
-  );
+  const cues = useMemo(() => pickedNeeds(floor), [floor]);
   const pickedNow = useMemo(
     () =>
       party == null
@@ -178,9 +210,17 @@ function PlanPage({
     afterTyping: filter.search,
   });
 
-  const body = useLayerScroll(scroll, { onTouched: () => letGo() });
+  const body = useLayerScroll(scroll, {
+    onTouched: () => letGo(),
+    onScrolled: () => {
+      looks();
+      scrolled();
+    },
+  });
+  const { band, onRow, scrolled } = useFirstUnderBand(firstOf(list.items, floor), body.offset);
+  useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
-  const { frame, hold, viewOf, onPick, bring } = places;
+  const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
   const bringsTable = useCallback(
     (guestId: string, rows: List['rows']) => {
       const target = pickedParty(plan, guestId);
@@ -191,7 +231,16 @@ function PlanPage({
   );
   const letGo = useOpensAt(places, scroll, body.offset, start.opensAt, () => {
     if (picked != null && start.opensAt === 'tray') bringsTable(picked, list.rows);
+    if (stays && start.opensAt === 'tabs') toTables('whole');
+    if (start.opensAt === 'past') toTables('past');
   });
+
+  const asks = cues.length > 0;
+  const looks = useCallback(() => {
+    if (asks) isAway('needs', onNeedsAway);
+    else onNeedsAway(false);
+  }, [asks, isAway, onNeedsAway]);
+  useEffect(looks, [looks]);
 
   const choosesFor = chair == null ? null : `${chair.id}.${chair.seat}`;
   const chosenFor = useRef(choosesFor);
@@ -208,10 +257,10 @@ function PlanPage({
   const moves = party?.lead.seat != null;
   useEffect(() => {
     if (!moves) return undefined;
-    const wait = setTimeout(() => bring('tabs', 'below'), PICK_SETTLES_MS);
+    const wait = setTimeout(() => toTables('ifBelow'), PICK_SETTLES_MS);
 
     return () => clearTimeout(wait);
-  }, [moves, bring]);
+  }, [moves, toTables]);
 
   const latest = useRef({ rows: list.rows, bringsTable });
   useEffect(() => {
@@ -277,6 +326,7 @@ function PlanPage({
             party={item.party}
             picked={mine}
             cues={mine ? cues : NO_CUES}
+            needsRef={hold('needs')}
             last={item.last}
             still={still}
             onPick={pick}
@@ -338,6 +388,7 @@ function PlanPage({
             <NoTables
               ref={hold('add')}
               onAdd={may.manageSeating ? () => opens('add', { act: 'openAdd' }) : null}
+              onFirst={onRow(ACTION)}
             />
           </View>
         );
@@ -349,20 +400,25 @@ function PlanPage({
     <View ref={frame} collapsable={false} style={shared.fill} onLayout={onRoom}>
       <ScreenScroll.Provider value={body.screenScroll}>
         <FlatList
+          removeClippedSubviews={false}
           renderScrollComponent={(props) => <HeldScroll {...props} held={scroll} />}
           data={list.items}
-          keyExtractor={(item) => `${item.kind}.${item.key}`}
-          renderItem={render}
+          keyExtractor={keyOf}
+          renderItem={(row) => <View onLayout={onRow(keyOf(row.item))}>{render(row)}</View>}
           initialNumToRender={opensDeep ? list.tabsAt + ROWS_FIRST : ROWS_FIRST}
           maxToRenderPerBatch={ROWS_FIRST}
           windowSize={11}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           scrollEventThrottle={16}
-          onContentSizeChange={body.laidOut}
+          onContentSizeChange={() => {
+            body.laidOut();
+            looks();
+          }}
           onLayout={() => {
             body.laidOut();
             body.resized();
+            looks();
           }}
           {...body.handlers}
           refreshControl={
@@ -383,33 +439,40 @@ function PlanPage({
             paddingBottom: stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl + room,
           }}
           ListHeaderComponent={
-            <View style={styles.header}>
-              <View style={styles.heading}>
-                <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
-                <Summary plan={plan} counts={counts} views={views} />
+            <>
+              <BandFirst band={band} above={0} side={tokens.spaceXxl} />
+              <View style={styles.header}>
+                <View style={styles.heading}>
+                  <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
+                  <Summary plan={plan} counts={counts} views={views} />
+                </View>
+                <RoomPicture plan={plan} fits={lit} sizes={sizes} />
+                <View
+                  ref={hold('tray')}
+                  collapsable={false}
+                  onLayout={onRow(floor.tray ? 'head' : FOLDED)}
+                >
+                  {floor.tray ? (
+                    <TrayHead
+                      tray={list.tray}
+                      search={filter.search}
+                      unsure={filter.unsure}
+                      onFold={() => act({ act: 'tray', open: false })}
+                      onSearch={(search) => act({ act: 'filter', filter: { search } })}
+                      onUnsure={(unsure) => act({ act: 'filter', filter: { unsure } })}
+                      onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
+                      onSearching={() => {
+                        letGo();
+                        bring('search');
+                      }}
+                      searchRef={hold('search')}
+                    />
+                  ) : (
+                    <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />
+                  )}
+                </View>
               </View>
-              <RoomPicture plan={plan} fits={lit} sizes={sizes} />
-              <View ref={hold('tray')} collapsable={false}>
-                {floor.tray ? (
-                  <TrayHead
-                    tray={list.tray}
-                    search={filter.search}
-                    unsure={filter.unsure}
-                    onFold={() => act({ act: 'tray', open: false })}
-                    onSearch={(search) => act({ act: 'filter', filter: { search } })}
-                    onUnsure={(unsure) => act({ act: 'filter', filter: { unsure } })}
-                    onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
-                    onSearching={() => {
-                      letGo();
-                      bring('search');
-                    }}
-                    searchRef={hold('search')}
-                  />
-                ) : (
-                  <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />
-                )}
-              </View>
-            </View>
+            </>
           }
           testID="demo.seatingRoom.page"
         />
@@ -435,10 +498,10 @@ const PICK_SETTLES_MS = 350;
 const NO_CUES: readonly never[] = [];
 
 const styles = StyleSheet.create({
-  page: { gap: 12, paddingTop: 4, paddingHorizontal: tokens.spaceXxl },
+  page: { gap: PAGE_GAP, paddingTop: PAGE_TOP, paddingHorizontal: tokens.spaceXxl },
   header: { gap: 12, paddingTop: 4 },
   heading: { gap: 4 },
-  tabs: { paddingVertical: 12 },
+  tabs: { paddingVertical: TABS_SPACE },
   afterTray: { paddingTop: 12 },
   edge: {
     position: 'absolute',
@@ -453,7 +516,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 112,
+    height: FOOT_FADE,
     backgroundImage: BOARD.footFade,
   },
 });

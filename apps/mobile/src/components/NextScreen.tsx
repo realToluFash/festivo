@@ -1,3 +1,4 @@
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { ServiceTapStep } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
@@ -27,7 +28,7 @@ import {
 import { type TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';

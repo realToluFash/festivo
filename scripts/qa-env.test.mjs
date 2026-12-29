@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { X509Certificate } from 'node:crypto';
+import { createVerify, X509Certificate } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +25,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   servicesAfterMigrations,
   deliveredReport,
-  mailDeliveredReport,
-  outstandingEmailsSql,
+  mailEvent,
+  mailReceived,
+  reportableEmailsSql,
+  snsPost,
   talkbackConsoleRotation,
   talkbackSaid,
   talkbackPlan,
@@ -7640,38 +7642,85 @@ describe('deliveredReport', () => {
   });
 });
 
-describe('mailDeliveredReport', () => {
-  it("is Postmark's Delivery report, naming the delivery the email carried (sc-184098)", () => {
-    expect(JSON.parse(mailDeliveredReport('d-1', 'guest@example.com'))).toEqual({
-      RecordType: 'Delivery',
-      Recipient: 'guest@example.com',
-      Metadata: { delivery: 'd-1' },
-    });
-  });
+describe('snsPost', () => {
+  it("is signed as SNS signs, with the key a local stack's API trusts (sc-218916)", () => {
+    const pem = (name) =>
+      readFileSync(new URL(`../services/api/config/sns-stand-in/${name}.pem`, import.meta.url));
+    const post = JSON.parse(snsPost({ eventType: 'Delivery' }, 'mail-events', pem('key')));
+    const signed = ['Message', 'MessageId', 'Timestamp', 'TopicArn', 'Type']
+      .map((name) => `${name}\n${post[name]}\n`)
+      .join('');
 
-  it('leaves the address out when the delivery kept none', () => {
-    expect(JSON.parse(mailDeliveredReport('d-1', ''))).toEqual({
-      RecordType: 'Delivery',
-      Metadata: { delivery: 'd-1' },
-    });
+    expect(post.TopicArn).toBe('arn:aws:sns:eu-west-1:000000000000:mail-events');
+    expect(
+      createVerify('RSA-SHA256')
+        .update(signed)
+        .verify(pem('certificate'), post.Signature, 'base64'),
+    ).toBe(true);
   });
 });
 
-describe('outstandingEmailsSql', () => {
+describe('mailEvent', () => {
+  const email = { delivery: 'd-1', address: 'guest@example.com' };
+
+  it("is SES's event, tagged with the delivery the email carried", () => {
+    expect(mailEvent('delivered', email)).toEqual({
+      eventType: 'Delivery',
+      delivery: { smtpResponse: '250 ok' },
+      mail: {
+        destination: ['guest@example.com'],
+        tags: { delivery: ['d-1'] },
+      },
+    });
+  });
+
+  it("tells a hard bounce from a refusal by SES's own list", () => {
+    expect(mailEvent('bounced', email).bounce.bounceSubType).toBe('General');
+    expect(mailEvent('blocked', email).bounce.bounceSubType).toBe('Suppressed');
+  });
+
+  it('refuses an event it does not know', () => {
+    expect(() => mailEvent('opened', email)).toThrow(/none of delivered, bounced/);
+  });
+});
+
+describe('mailReceived', () => {
+  it("carries the guest's mail inside, with the verdict asked for", () => {
+    const received = mailReceived({
+      from: 'ada@example.com',
+      to: 'reply+0a@reply.example.com',
+      text: 'Est-ce qu’il y a un parking ?',
+      id: 'm-1',
+      spam: 'FAIL',
+    });
+    const [head, body] = Buffer.from(received.content, 'base64').toString().split('\r\n\r\n');
+
+    expect(head).toContain('From: ada@example.com');
+    expect(Buffer.from(body, 'base64').toString()).toBe('Est-ce qu’il y a un parking ?');
+    expect(received.receipt.recipients).toEqual(['reply+0a@reply.example.com']);
+    expect(received.receipt.spamVerdict.status).toBe('FAIL');
+  });
+});
+
+describe('reportableEmailsSql', () => {
   const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 
   it('picks the sent emails no report has reached yet', () => {
-    expect(outstandingEmailsSql()).toMatch(
-      /channel = 'email' AND status = 'sent' AND provider_report IS NULL/,
+    expect(reportableEmailsSql()).toMatch(
+      /d\.channel = 'email' AND d\.status = 'sent' AND d\.provider_report IS NULL/,
     );
   });
 
+  it('takes a delivered email too for a bounce or a complaint', () => {
+    expect(reportableEmailsSql(id, 'complained')).not.toContain('provider_report');
+  });
+
   it("narrows to one message's emails", () => {
-    expect(outstandingEmailsSql(id)).toContain(`source_id = '${id}'`);
+    expect(reportableEmailsSql(id)).toContain(`d.source_id = '${id}'`);
   });
 
   it('refuses a message that is not an id, which goes into the statement', () => {
-    expect(() => outstandingEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
+    expect(() => reportableEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
   });
 });
 

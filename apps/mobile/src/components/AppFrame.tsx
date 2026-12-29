@@ -31,7 +31,6 @@ import {
   type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -40,6 +39,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { askToDelete } from '../deletionAsked.ts';
 import { api } from '../api.ts';
 import { useTermsInForce } from '../termsInForce.ts';
@@ -830,6 +830,7 @@ export function AppFrame({
                 />
               )}
               <View
+                collapsable={false}
                 style={[
                   styles.column,
                   styles.besideRow,

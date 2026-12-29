@@ -1,7 +1,10 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import { guestOf, seatingName } from '@soirely/domain';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveTabletKeys } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -17,6 +20,7 @@ import { chairPlace, placeCalled, story, tied } from './seatingRoomWords.ts';
 export function Ask({
   title,
   line,
+  warning,
   go,
   busy,
   saving,
@@ -26,6 +30,8 @@ export function Ask({
 }: {
   title: string;
   line: string;
+  /** What cannot be put back afterwards: the way on is then in ink, and the keyboard starts on Cancel. */
+  warning?: string | undefined;
   go: string;
   busy: boolean;
   saving: boolean;
@@ -34,6 +40,14 @@ export function Ask({
   testID: string;
 }) {
   const { t } = useSpeech();
+  const keep = useRef<ViewInstance>(null);
+  const warns = warning != null;
+  useEffect(() => {
+    if (!warns) return undefined;
+    const move = setTimeout(() => moveTabletKeys(keep.current), SETTLED_MS);
+
+    return () => clearTimeout(move);
+  }, [warns]);
   const heading = useArrival(false);
   const phone = useShellLayout() === 'phone';
 
@@ -61,8 +75,14 @@ export function Ask({
           <Words size={15} line={1.45} ink={INK2} maxFontSizeMultiplier={TWICE} accessible>
             {tied(line)}
           </Words>
+          {warns && (
+            <Words size={15} line={1.45} weight="semibold" maxFontSizeMultiplier={TWICE} accessible>
+              {warning}
+            </Words>
+          )}
           <View style={styles.actions}>
             <WideAction
+              kind={warns ? 'ink' : 'filled'}
               label={go}
               most={TWICE}
               busy={busy}
@@ -70,6 +90,7 @@ export function Ask({
               testID={`${testID}.go`}
             />
             <WideAction
+              ref={keep}
               kind="tint"
               most={TWICE}
               label={t('seating.cancel')}

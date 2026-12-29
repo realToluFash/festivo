@@ -33,6 +33,7 @@ import { useSpeech } from './AddingGuestsSpeech.tsx';
 
 export const QUIET = '#D7D7DF';
 
+/** Kept a view of its own: with its background beside what it holds, Android's Tab reads the whole card as one row. */
 export function Card({
   children,
   wrong = false,
@@ -47,7 +48,12 @@ export function Card({
   testID?: string;
 }) {
   return (
-    <View ref={ref} style={[styles.card, wrong && styles.cardWrong, style]} testID={testID}>
+    <View
+      ref={ref}
+      collapsable={false}
+      style={[styles.card, wrong && styles.cardWrong, style]}
+      testID={testID}
+    >
       {children}
     </View>
   );
@@ -132,6 +138,7 @@ export function LinkButton({
   label,
   spoken = label,
   glyph,
+  busy = false,
   onPress,
   style,
   testID,
@@ -139,6 +146,7 @@ export function LinkButton({
   label: string;
   spoken?: string;
   glyph?: StageGlyph;
+  busy?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   testID: string;
@@ -148,10 +156,17 @@ export function LinkButton({
   return (
     <Pressable
       onPress={onPress}
+      disabled={busy}
       hitSlop={8}
-      style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.link,
+        busy && styles.sending,
+        style,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <PillWords size={15} weight="semibold" ink={tokens.colorAccent}>
@@ -371,11 +386,18 @@ export function Counter({ words }: { words: string }) {
   );
 }
 
+/** As tall as its lines, all of them in sight, and Return still ends it. */
+const WRAPS = { grows: true, scrollEnabled: false, submitBehavior: 'blurAndSubmit' } as const;
+
 export function Box({
   label,
   required = false,
   error = null,
+  isName = false,
   fieldRef,
+  onChangeText,
+  onFocus,
+  onBlur,
   testID,
   ...rest
 }: Pick<
@@ -393,6 +415,8 @@ export function Box({
   label: string;
   required?: boolean;
   error?: string | null;
+  /** Read whole at the accessibility sizes, however many lines it takes. */
+  isName?: boolean;
   fieldRef?: RefObject<TextInputInstance | null>;
   testID: string;
 }) {
@@ -402,11 +426,25 @@ export function Box({
   // With its label and its reason a field can be taller than the room over the keys, and the reason's end would then be kept in view, not what is typed.
   const watch = useFocusedFieldWatch(box);
   const stacked = useStacked();
+  const [typing, setTyping] = useState(false);
+  const [wraps, setWraps] = useState(stacked);
+  // An iPhone's field for one line is another view than its field for many: as the text size changes, the one being typed in stays until it is left.
+  if (!typing && wraps !== stacked) setWraps(stacked);
 
   return (
     <View ref={box} {...watch} {...(!stacked && UNWATCHED)}>
       <TextField
         {...rest}
+        {...(isName && wraps && WRAPS)}
+        onFocus={(event) => {
+          setTyping(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setTyping(false);
+          onBlur?.(event);
+        }}
+        onChangeText={(typed) => onChangeText?.(isName ? typed.replace(/[\r\n]+/gu, ' ') : typed)}
         ref={fieldRef}
         wrong={error != null}
         placeholderTextColor={tokens.colorInkSecondary}

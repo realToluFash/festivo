@@ -9,6 +9,7 @@ import {
   formSays,
   problemLine,
   removedLine,
+  sentLine,
   toFixWords,
 } from './guestFormWords.ts';
 
@@ -19,7 +20,8 @@ const { t } = speechIn('en');
 describe('the words of the form', () => {
   it('has every line in all four languages, with the third plural outside English', () => {
     const inEnglish = Object.keys(SETTLED.en);
-    const keys = [...inEnglish, 'missing_many', 'added_many'].sort();
+    const counted = inEnglish.filter((key) => key.endsWith('_other'));
+    const keys = [...inEnglish, ...counted.map((key) => `${base(key)}_many`)].sort();
 
     for (const language of ['es', 'fr', 'pt'] as const)
       expect(Object.keys(SETTLED[language]).sort()).toEqual(keys);
@@ -32,6 +34,8 @@ describe('the words of the form', () => {
           count: 2,
           nth: 2,
           name: 'Ada',
+          time: '09:32',
+          action: 'Check now',
           fields: ['Email'],
         }),
       ))
@@ -47,6 +51,50 @@ describe('the words of the form', () => {
       'Volver a guardar',
       'Réessayer l’enregistrement',
       'Voltar a guardar',
+    ]);
+  });
+
+  it('says what a save was with nobody named, and that it was not made', () => {
+    const line = (companions: number) =>
+      inEach((say) => sentLine(say, { name: null, companions, time: '01:05' })).map((words) =>
+        words.replaceAll(/[\u00a0\u202f]/gu, ' '),
+      );
+
+    expect([0, 1, 2, 1_000_000].map(line)).toEqual([
+      [
+        'Add guest · No companions · Sent at 01:05',
+        'Añadir invitado · Sin acompañantes · Envío a las 01:05',
+        'Ajouter un invité · Sans accompagnant · Envoi à 01:05',
+        'Adicionar convidado · Sem acompanhantes · Hora de envio: 01:05',
+      ],
+      [
+        'Add guest · 1 companion · Sent at 01:05',
+        'Añadir invitado · 1 acompañante · Envío a las 01:05',
+        'Ajouter un invité · 1 accompagnant · Envoi à 01:05',
+        'Adicionar convidado · 1 acompanhante · Hora de envio: 01:05',
+      ],
+      [
+        'Add guest · 2 companions · Sent at 01:05',
+        'Añadir invitado · 2 acompañantes · Envío a las 01:05',
+        'Ajouter un invité · 2 accompagnants · Envoi à 01:05',
+        'Adicionar convidado · 2 acompanhantes · Hora de envio: 01:05',
+      ],
+      [
+        'Add guest · 1,000,000 companions · Sent at 01:05',
+        'Añadir invitado · 1.000.000 de acompañantes · Envío a las 01:05',
+        'Ajouter un invité · 1 000 000 d’accompagnants · Envoi à 01:05',
+        'Adicionar convidado · 1 000 000 de acompanhantes · Hora de envio: 01:05',
+      ],
+    ]);
+    expect(
+      inEach((say) =>
+        [formSays(say, 'namelessNotAdded'), formSays(say, 'namelessNothingSaved')].join(' '),
+      ),
+    ).toEqual([
+      'The guest was not added. Nothing was saved.',
+      'No se ha añadido a nadie. No se ha guardado nada.',
+      'L’ajout n’a pas abouti. Rien n’a été enregistré.',
+      'Não foi adicionado ninguém. Nada foi guardado.',
     ]);
   });
 

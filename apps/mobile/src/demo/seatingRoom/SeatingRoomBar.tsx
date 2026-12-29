@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useStepsAsideForKeys } from '../underKeys.ts';
-import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
+import { type Bar, type BarPress, pressWaits, pressWords } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { tied } from './seatingRoomWords.ts';
 import { usePassing } from './usePassing.ts';
@@ -29,15 +29,18 @@ interface BodyProps {
   busy: boolean;
   /** A save on its way cannot be called back, so Cancel waits for its answer too. */
   saving: boolean;
-  onPress: (press: BarPress) => void;
+  /** `by` is the button of what opens a sheet, for focus to come back to. */
+  onPress: (press: BarPress, by: ViewInstance | null) => void;
   onTall: (height: number) => void;
 }
 
 function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
   const { t } = useSpeech();
   const { words, detail, presses } = bar;
-  const under = useStacked() || detail != null;
-  const waits = (press: BarPress) => (press === 'cancel' ? saving : busy);
+  const several = detail == null && presses.length > 1;
+  const under = useStacked() || detail != null || several;
+  const needs = useRef<ViewInstance>(null);
+  const waits = (press: BarPress) => pressWaits(press, { busy, saving });
   useReadOut([words, detail].filter((part) => part != null).join(' '));
 
   return (
@@ -45,6 +48,7 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
       style={[
         styles.bar,
         under && styles.barUnder,
+        several && styles.barSeveral,
         presses.length === 0 && (under ? styles.barAloneUnder : styles.barAlone),
       ]}
       onLayout={({ nativeEvent }) => onTall(nativeEvent.layout.height)}
@@ -72,11 +76,12 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
           {presses.map((press) => (
             <Pressable
               key={press}
-              onPress={() => onPress(press)}
+              ref={press === 'needs' ? needs : null}
+              onPress={() => onPress(press, press === 'needs' ? needs.current : null)}
               disabled={waits(press)}
               style={({ pressed }) => [styles.target, (pressed || waits(press)) && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={t(PRESS_WORDS[press])}
+              accessibilityLabel={pressWords(t, press)}
               accessibilityState={{ disabled: waits(press) }}
               testID={`demo.seatingRoom.bar.${press}`}
             >
@@ -88,7 +93,7 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
                   ink={tokens.colorInkOnDark}
                   maxFontSizeMultiplier={TWICE}
                 >
-                  {t(PRESS_WORDS[press])}
+                  {pressWords(t, press)}
                 </PillWords>
               </View>
             </Pressable>
@@ -145,9 +150,10 @@ const styles = StyleSheet.create({
     boxShadow: BOARD.shadowCard,
   },
   barUnder: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingTop: 12 },
+  barSeveral: { gap: 4 },
   barAlone: { paddingRight: 16 },
   barAloneUnder: { paddingRight: 16, paddingBottom: 12 },
-  words: { flex: 1, minWidth: 0, gap: 4, paddingVertical: 8 },
+  words: { flex: 1, minWidth: 0, gap: 4, paddingVertical: 4 },
   wordsUnder: { flex: 0, paddingVertical: 0, paddingRight: 10 },
   presses: { flexShrink: 0, flexDirection: 'row' },
   pressesUnder: { flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },

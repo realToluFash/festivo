@@ -1,4 +1,6 @@
 import type { Reply } from '../addingGuests/addingGuestsRules.ts';
+import { CHECKED_AT, PAST, SENT_AT } from '../addingGuests/addingGuestsSample.ts';
+import type { Asked } from '../addingGuests/addingGuestsUnsure.ts';
 import {
   type CompanionEdit,
   EMPTY_DRAFT,
@@ -12,6 +14,7 @@ import {
   BLANK_ACCESS,
   EMEKA,
   KELECHI,
+  LONGEST,
   NO_NAME,
   OTHER_ALLERGY,
   TEN,
@@ -24,7 +27,7 @@ export interface FormStart {
   title: string;
   what: string;
   /** The approved boards that draw it; none where only the story asks for it. */
-  boards: readonly number[];
+  boards: readonly (number | string)[];
   draft: GuestDraft;
   /** Add has been pressed, so what is wrong is marked. */
   refused: boolean;
@@ -35,6 +38,10 @@ export interface FormStart {
   save: 'offline' | 'refused' | 'checking' | 'retrying' | 'unknown' | 'unknownNoRetry' | null;
   /** The guest is on the list already, with the message still up or gone. */
   added: 'told' | 'listed' | null;
+  /** The form was left before anybody could say whether the guest was added. */
+  left: Asked | null;
+  /** The app was opened again since, and holds no name. */
+  reopened: boolean;
   /** What each request is answered, in turn; every one after these is saved. */
   replies: readonly Reply[];
 }
@@ -48,8 +55,17 @@ const START = {
   card: null,
   save: null,
   added: null,
+  left: null,
+  reopened: false,
   replies: [],
 } as const satisfies Omit<FormStart, 'title' | 'what'>;
+
+const LEFT: Asked = {
+  sentAt: SENT_AT,
+  checkedAt: null,
+  stands: 'unsure',
+  answers: ['unknown', 'saved'],
+};
 
 function without(at: number): GuestDraft {
   return { ...KELECHI, companions: companionRemoved(KELECHI.companions, at) };
@@ -66,7 +82,7 @@ export const STARTS = {
   blank: {
     ...START,
     title: 'Blank',
-    what: 'Five cards, and Full name is the only field marked Required; From contacts and Paste a list follow Who',
+    what: 'Five cards, and Full name is the only field marked Required; From contacts and Paste a list follow Who. At the largest text only Cancel stays, and the event’s line leads the page (screen 19)',
     boards: [1, 2],
     draft: EMPTY_DRAFT,
   },
@@ -80,8 +96,15 @@ export const STARTS = {
   filled: {
     ...START,
     title: 'Filled',
-    what: 'Kelechi Nwosu with three needs noted, a private note that is not counted, one named companion and one with no name yet',
-    boards: [3, 4, 5, 20, 21],
+    what: 'Kelechi Nwosu with three needs noted, a private note that is not counted, one named companion and one with no name yet. At the largest text the whole name stands in Full name',
+    boards: [3, 4, 5, 20, 21, 40],
+  },
+  nameEdited: {
+    ...START,
+    title: 'The name while it is edited',
+    what: 'The cursor in Full name. At the largest text the field stays as tall as the name, with the keys up',
+    boards: [41],
+    cursor: 'fullName',
   },
   allAllergens: {
     ...START,
@@ -127,8 +150,8 @@ export const STARTS = {
   companion: {
     ...START,
     title: 'A companion’s sheet',
-    what: 'Obinna Eze’s own sheet: change something, turn the iPad, raise the keys; Cancel asks before it loses a change',
-    boards: [9],
+    what: 'Obinna Eze’s own sheet: change something, turn the iPad, raise the keys; Cancel asks before it loses a change. At the largest text his whole name stands in Name',
+    boards: [9, 42],
     open: { companion: 0 },
   },
   companionBlank: {
@@ -245,11 +268,120 @@ export const STARTS = {
   leaving: {
     ...START,
     title: 'Leaving before it is confirmed',
-    what: 'Stay goes back to the same place; Leave closes the form and sends nothing',
+    what: 'Stay goes back to the same place; Leave closes the form, sends nothing and leaves a notice on the list',
     boards: [28],
     save: 'unknown',
     open: 'leaving',
     replies: ['running'],
+  },
+  left: {
+    ...START,
+    title: 'Left before it was confirmed',
+    what: 'Who it was for, how many come with them and when it was sent, ahead of the rows. Check now finds nothing yet, and Check again finds them added',
+    boards: [33, 34, 35],
+    left: LEFT,
+  },
+  leftChecking: {
+    ...START,
+    title: 'Left · Checking',
+    what: 'The answer comes after twelve seconds here, two elsewhere: Kelechi Nwosu is on the list, once',
+    boards: ['35a'],
+    left: { ...LEFT, stands: 'checking', answers: ['saved'] },
+  },
+  leftUnknown: {
+    ...START,
+    title: 'Left · checked, and still not known',
+    what: 'When it was sent and when it was last checked. Check again finds that the guest was not added',
+    boards: ['35a'],
+    left: { ...LEFT, checkedAt: CHECKED_AT, answers: ['notSaved'] },
+  },
+  leftRefused: {
+    ...START,
+    title: 'Left · found not added',
+    what: 'Add guest opens a fresh form',
+    boards: ['35a'],
+    left: { ...LEFT, stands: 'notSaved' },
+  },
+  leftLongest: {
+    ...START,
+    title: 'Left · the longest name',
+    what: 'The line wraps at 375 points, with the dot and the time together on the last line',
+    boards: ['35b'],
+    draft: LONGEST,
+    left: LEFT,
+  },
+  leftOne: {
+    ...START,
+    title: 'Left · one companion',
+    what: 'A companion with no name yet is counted',
+    boards: ['35b'],
+    draft: bringing(1),
+    left: LEFT,
+  },
+  leftAlone: {
+    ...START,
+    title: 'Left · no companions',
+    what: 'The guest alone, and when it was sent',
+    boards: ['35b'],
+    draft: bringing(0),
+    left: LEFT,
+  },
+  leftReopened: {
+    ...START,
+    title: 'Left · the app opened again',
+    what: 'Add guest, how many come with them and when it was sent, with no name. Check now finds nothing yet, and Check again finds them added',
+    boards: ['101'],
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedOne: {
+    ...START,
+    title: 'Left · opened again, one companion',
+    what: 'The same line for one',
+    boards: ['101a'],
+    draft: bringing(1),
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedAlone: {
+    ...START,
+    title: 'Left · opened again, no companions',
+    what: 'It says there are none',
+    boards: ['101a'],
+    draft: bringing(0),
+    left: LEFT,
+    reopened: true,
+  },
+  leftReopenedChecking: {
+    ...START,
+    title: 'Left · opened again, Checking',
+    what: 'The answer comes after twelve seconds here, two elsewhere',
+    boards: ['101b'],
+    left: { ...LEFT, stands: 'checking', answers: ['saved'] },
+    reopened: true,
+  },
+  leftReopenedUnknown: {
+    ...START,
+    title: 'Left · opened again, still not known',
+    what: 'Check again finds that the guest was not added',
+    boards: ['101b'],
+    left: { ...LEFT, checkedAt: CHECKED_AT, answers: ['notSaved'] },
+    reopened: true,
+  },
+  leftReopenedRefused: {
+    ...START,
+    title: 'Left · opened again, found not added',
+    what: 'The guest was not added. Add guest opens a fresh form',
+    boards: ['101b'],
+    left: { ...LEFT, stands: 'notSaved' },
+    reopened: true,
+  },
+  leftPast: {
+    ...START,
+    title: 'Left · the day is up',
+    what: 'No name and nothing to check: Dismiss takes it away',
+    boards: ['101b'],
+    left: { ...LEFT, sentAt: PAST.sent },
   },
   refused: {
     ...START,
@@ -271,7 +403,7 @@ export const STARTS = {
   added: {
     ...START,
     title: 'Added · no companions',
-    what: 'The message names the guest alone',
+    what: 'The notice names the guest alone',
     draft: { ...EMPTY_DRAFT, fullName: KELECHI.fullName },
     added: 'told',
   },
@@ -285,15 +417,15 @@ export const STARTS = {
   addedTwo: {
     ...START,
     title: 'Added · two companions',
-    what: 'The message counts both, and the list’s own counts have moved with it',
-    boards: [17],
+    what: 'Ahead of the rows, with no time on it: it counts both, and the list’s own counts have moved with it. Show on guest list opens the row',
+    boards: [17, 36, 38, 39],
     added: 'told',
   },
   listed: {
     ...START,
     title: 'The new guest on the list',
-    what: 'Under Not yet invited, since adding sends nothing, with the companions and their allergy',
-    boards: [18],
+    what: 'Under Not yet invited, since adding sends nothing, with the companions and their allergy, as Show on guest list leaves it',
+    boards: [18, 37],
     added: 'listed',
   },
 } satisfies Record<string, FormStart>;

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { W } from '../whosHere/WhosHereModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
-import { stationFit } from './overviewStagesFit.ts';
+import { countsStack, stationFit } from './overviewStagesFit.ts';
 import { coverPanelOf } from './overviewStagesPanel.ts';
 import {
   DESTINATIONS,
@@ -18,6 +18,7 @@ import {
 } from './overviewStagesRules.ts';
 import { TOLD } from './overviewStagesSample.ts';
 import {
+  STANDINGS,
   WHOS_STATES,
   holdsRoster,
   padGroups,
@@ -379,6 +380,29 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       countUnder: false,
       coverUnder: false,
     });
+  });
+
+  it('puts the four counts one under another once their longest word is wider than its quarter', () => {
+    const PAGE = 40;
+    const UNSTAFFED = { 1: 60, 1.118: 67, 1.235: 74, 1.353: 81.5 } as const;
+    const under = (screen: number) =>
+      ([1, 1.118, 1.235, 1.353] as const).map((scale) =>
+        countsStack({ card: screen - PAGE, word: UNSTAFFED[scale], counts: STANDINGS.length }),
+      );
+
+    expect(under(360)).toEqual([false, true, true, true]);
+    expect(under(375)).toEqual([false, false, true, true]);
+    expect(under(393)).toEqual([false, false, true, true]);
+    expect(countsStack({ card: 0, word: 60, counts: STANDINGS.length })).toBe(false);
+
+    const page = source('StageWhosHere.tsx');
+
+    expect(page).toContain('const countsUnder = stacked || fit.under;');
+    expect(page).toContain(
+      '<MeasuredWords words={fit.words} size={13} weight="medium" onWidth={fit.onWidth} />',
+    );
+    expect(page).toContain('style={[styles.counts, countsUnder && styles.countsStacked]}');
+    expect(page).toContain('onLayout={fit.onCard}');
   });
 
   it('hands over what no board draws to the page that says what the product opens', () => {

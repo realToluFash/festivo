@@ -69,7 +69,7 @@ describe('an iPad turned keeps what is open and typed on a guest’s page (sc-19
   const drawn = readdirSync(FOLDER).filter((file) => file.endsWith('.tsx'));
 
   it('lays every sheet beside the list, whose frame changes when the iPad is turned', () => {
-    const list = screen.search(/<GuestListPage\b[^]*?\/>\s*<\/View>/u);
+    const list = screen.search(/<GuestListPage\b[^]*?\/>\s*<\/Behind>/u);
     const sheets = [
       'GuestMenu',
       'RecordSheet',

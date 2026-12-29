@@ -9,8 +9,8 @@ import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { SeatingPadPage } from './SeatingPadPage.tsx';
@@ -20,7 +20,10 @@ import { ShortAsk, SwapAsk } from './SeatingRoomAsk.tsx';
 import { type BarPress, barOf } from './seatingRoomBar.ts';
 import { PassingBar, StayingBar } from './SeatingRoomBar.tsx';
 import { SeatingRoomFrame, useOverTabs } from './SeatingRoomFrame.tsx';
+import { CurrentSeats } from './SeatingRoomCurrent.tsx';
 import { heldChairs } from './seatingRoomItems.ts';
+import { PickedNeeds } from './SeatingRoomNeeds.tsx';
+import { pickedNeeds } from './seatingRoomFlow.ts';
 import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
 import { rowOf } from './seatingRoomRows.ts';
 import { SeatsSheet } from './SeatingRoomSeats.tsx';
@@ -86,7 +89,8 @@ function PhonePage({ state }: { state: StateKey }) {
   const { start, floor, act } = useSeatingDesk(state, speech.language);
   const { plan, sheet, swap, short, said, failed, picked, chair, asked } = floor;
   const sizes = useMemo(() => sizesIn(speech, floor.system), [speech, floor.system]);
-  const bar = useMemo(() => barOf(speech, floor), [speech, floor]);
+  const [needsAway, setNeedsAway] = useState(false);
+  const bar = useMemo(() => barOf(speech, floor, needsAway), [speech, floor, needsAway]);
   const [barTall, setBarTall] = useState(ONE_LINE);
   const titleRef = useRef<TextHandle>(null);
   const openedBy = useRef<ViewInstance>(null);
@@ -109,7 +113,10 @@ function PhonePage({ state }: { state: StateKey }) {
       busy,
       saving,
       bottom,
-      onPress: (press: BarPress) => act({ act: press }),
+      onPress: (press: BarPress, by: ViewInstance | null) => {
+        if ((press === 'review' && !covered) || press === 'needs') onOpened(by);
+        act({ act: press });
+      },
       onTall: setBarTall,
     };
 
@@ -130,7 +137,7 @@ function PhonePage({ state }: { state: StateKey }) {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered || short != null)}>
+      <Behind covered={covered || short != null} style={styles.fill}>
         <SeatingRoomFrame
           offline={!floor.online && floor.reading === 'ready'}
           named={held}
@@ -149,10 +156,11 @@ function PhonePage({ state }: { state: StateKey }) {
             onRoom={onRoom}
             titleRef={titleRef}
             onOpened={onOpened}
+            onNeedsAway={setNeedsAway}
           />
           {overPage && stays && barAt(overTabs)}
         </SeatingRoomFrame>
-      </View>
+      </Behind>
       {sheet?.kind === 'start' && (
         <StartSheet start={start} floor={floor} sheet={sheet} sizes={sizes} act={act} />
       )}
@@ -170,6 +178,10 @@ function PhonePage({ state }: { state: StateKey }) {
           act={act}
         />
       )}
+      {sheet?.kind === 'current' && plan != null && (
+        <CurrentSeats plan={plan} people={sheet.people} act={act} />
+      )}
+      {sheet?.kind === 'needs' && <PickedNeeds cues={pickedNeeds(floor)} act={act} />}
       {overPage && !stays && barAt(overTabs)}
       {swap != null && plan != null && (
         <SwapAsk

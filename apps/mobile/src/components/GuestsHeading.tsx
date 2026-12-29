@@ -14,9 +14,9 @@ import {
   type TextLayoutEvent,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { type LayoutKind } from '../layout/classify.ts';
 import { titleSize } from '../layout/textSize.ts';
 import {

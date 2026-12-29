@@ -234,7 +234,9 @@ describe('Reports’ What it costs (sc-106)', () => {
     serve(plan(), budget({ confirmed: '2300.00', potential: '2300.40' }));
 
     const shown = await card();
-    expect(within(shown).getByText('£2,300', { selector: '.bt-figure' })).toBeTruthy();
+    expect(
+      within(shown).getByText('£2,300', { selector: '.bt-figure > .desk-unseen' }),
+    ).toBeTruthy();
     expect(within(shown).queryByText(/£2,300 to £2,300/)).toBeNull();
     expect(within(shown).getByText('Replies do not change this.')).toBeTruthy();
     expect(

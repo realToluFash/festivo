@@ -522,6 +522,14 @@ it('uses secondary small text for service metadata (sc-59384)', () => {
   expect(metadata).toContain('font: var(--typeSmall);');
 });
 
+describe('How it’s going, a refused request’s notice (sc-215200)', () => {
+  it('keeps the icon its own size, however long the words beside it', () => {
+    expect(cssRule('.hg-refused > svg', stylesheet(import.meta.dirname, 'going.css'))).toContain(
+      'flex: none;',
+    );
+  });
+});
+
 describe('How it’s going in a narrow desk window (sc-156471)', () => {
   const sheet = stylesheet(import.meta.dirname, 'going.css');
   const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);

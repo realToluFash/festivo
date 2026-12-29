@@ -31,6 +31,40 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
+  it('sends or schedules a draft once, however quickly it is pressed again', () => {
+    for (const press of [
+      between('const send = (written', 'const cancelUnconfirmed ='),
+      between('const scheduleNew = (at', 'const editWrite ='),
+    ]) {
+      const taken = press.indexOf(
+        'if (beingScheduled(draft) || !takesPress(takenDraft, draft)) return;',
+      );
+
+      expect(taken).toBeGreaterThan(-1);
+      expect(taken).toBeLessThan(press.indexOf('sendKey('));
+      expect(taken).toBeLessThan(press.indexOf('messageRequest('));
+    }
+    expect(between('const openLater = (', 'const laterRefused =')).toContain(
+      '(takenDraft.current === draft || beingScheduled(draft))',
+    );
+    expect(page).toMatch(
+      /currentDraft\.current = draft;\s*takenDraft\.current = null;\s*\}, \[draft\]\);/u,
+    );
+  });
+
+  it('holds a draft from the press on Schedule until that request is answered', () => {
+    const schedule = between('const scheduleNew = (at', 'const editWrite =');
+    const held = schedule.indexOf('schedulesOut.current.add(requestKey.key);');
+
+    expect(held).toBeGreaterThan(-1);
+    expect(held).toBeLessThan(schedule.indexOf('.attempt()'));
+    expect(schedule).toContain('answeredWithin(request.attempt(), () => new NotReached())');
+    expect(schedule).toContain('.finally(() => schedulesOut.current.delete(requestKey.key))');
+    expect(between('const beingScheduled =', 'const send = (written')).toContain(
+      'schedulesOut.current.has(one.request.key)',
+    );
+  });
+
   it('says the first status behind the move to Check status, in the app and the demo', () => {
     expect(read('./useUnconfirmedSend.ts')).toMatch(
       /moment === 'appeared'\s*\? moveThenSay\(unsureLine\(unsure, t\), toStatus\)/u,

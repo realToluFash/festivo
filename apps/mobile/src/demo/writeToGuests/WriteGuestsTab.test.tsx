@@ -3,6 +3,8 @@ import { type ReactNode, type Ref, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { eventNamed } from '../overviewStages/eventNamed.ts';
+import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import type { Person } from './writeRules.ts';
@@ -95,16 +97,21 @@ vi.mock('../../components/Text.tsx', async () => ({
 }));
 vi.mock('../../components/Title.tsx', () => ({ CappedWholeWords: Drawn }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
+vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => shell.layout }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({ useFoot: () => 0 }));
 
+const WEDDING = TOLD.planning.event;
 const RUTH: Person = {
   id: 'ruth',
   name: 'Ruth Example',
@@ -142,13 +149,14 @@ it.each([
   ['an iPad upright', 'portrait', 1, 'pt', 'Convidados'],
   ['an iPad at the largest text', 'portrait', 3.1, 'es', 'Invitados'],
 ] as const)(
-  'draws the guest list’s own rows on %s (%s, text ×%d) in %s',
+  'draws the guest list’s own rows on %s (%s, text ×%d) in %s, and names the event where no sidebar does',
   (_on, layout, scale, language, title) => {
     Object.assign(shell, { layout, scale });
     act(() =>
       root.render(
         <SpeechProvider language={language}>
           <GuestsTab
+            event={WEDDING}
             people={[RUTH]}
             stage="planning"
             titleRef={{ current: null }}
@@ -160,5 +168,6 @@ it.each([
 
     expect(host.textContent).toContain(title);
     expect(host.textContent).toContain('Ruth Example');
+    expect(host.textContent?.includes(eventNamed(WEDDING, language))).toBe(layout !== 'landscape');
   },
 );

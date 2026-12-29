@@ -50,8 +50,8 @@ export function useTitleTakesFocus({
   return { read, hidden };
 }
 
-/** FocusedScreen's own scroll, for a demo that stands up a window of its own. Each time `toTop` changes, it goes back to its top. */
-export function useWindowBody(toTop: number, reduced: boolean) {
+/** FocusedScreen's own scroll, for a demo that stands up a window of its own. Each time `toTop` changes, it goes back to its top, or to what `topAt` says stands for it. */
+export function useWindowBody(toTop: number, reduced: boolean, topAt?: RefObject<number>) {
   const ref = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
@@ -84,8 +84,8 @@ export function useWindowBody(toTop: number, reduced: boolean) {
     if (toTop === went.current) return;
     went.current = toTop;
     hold();
-    ref.current?.scrollTo({ y: 0, animated: !reduced });
-  }, [toTop, reduced, hold]);
+    ref.current?.scrollTo({ y: topAt?.current ?? 0, animated: !reduced });
+  }, [toTop, reduced, hold, topAt]);
 
   return { origin, body, scroll };
 }

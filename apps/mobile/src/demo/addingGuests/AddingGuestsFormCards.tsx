@@ -81,6 +81,7 @@ export function WhoCard({
         <Box
           label={t('account.fullName')}
           required
+          isName
           value={draft.fullName}
           error={marked.lineOf('fullName')}
           fieldRef={marked.refs.fullName}
@@ -100,6 +101,7 @@ export function WhoCard({
       >
         <Box
           label={t('guestList.greetAs')}
+          isName
           value={draft.greetAs}
           error={marked.lineOf('greetAs')}
           fieldRef={marked.refs.greetAs}

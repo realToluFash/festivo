@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
+  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -20,7 +21,7 @@ import {
   Words,
   useMarkSize,
 } from '../overviewStages/StageMarks.tsx';
-import type { CheckRow } from './writeLines.ts';
+import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
 const INK2 = tokens.colorInkSecondary;
@@ -35,11 +36,20 @@ export function Card({
   testID?: string;
 }) {
   return (
-    <View style={[styles.card, style]} testID={testID}>
+    <View collapsable={false} style={[styles.card, style]} testID={testID}>
       {children}
     </View>
   );
 }
+
+/** What a pill needs over and under it to be 44 points to press, or 48 on Android. Its row grows by none of it. */
+export function pressRound(pill: number, os: typeof Platform.OS) {
+  const more = ((os === 'android' ? 48 : 44) - pill) / 2;
+
+  return { paddingVertical: more, marginVertical: -more };
+}
+
+export const PRESS_ROUND = pressRound(36, Platform.OS);
 
 const BUTTON = {
   main: tokens.colorInkOnDark,
@@ -107,7 +117,7 @@ export function WideButton({
         ink={ink}
         style={styles.buttonWords}
       >
-        {label}
+        {unbroken(label)}
       </PillWords>
     </Pressable>
   );
@@ -129,25 +139,22 @@ export function BarPill({
     <Pressable
       onPress={onPress}
       disabled={off}
-      hitSlop={{ top: 4, bottom: 4 }}
-      style={({ pressed }) => [
-        styles.barPill,
-        off ? styles.buttonOff : jewelled('violet', 10),
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      <PillWords
-        size={15}
-        line={1.25}
-        weight="semibold"
-        ink={off ? tokens.colorInkTertiary : tokens.colorInkOnDark}
-      >
-        {label}
-      </PillWords>
+      <View style={[styles.barPill, off ? styles.buttonOff : jewelled('violet', 10)]}>
+        <PillWords
+          size={15}
+          line={1.25}
+          weight="semibold"
+          ink={off ? tokens.colorInkTertiary : tokens.colorInkOnDark}
+        >
+          {label}
+        </PillWords>
+      </View>
     </Pressable>
   );
 }
@@ -158,6 +165,7 @@ export function LinkButton({
   size = 15,
   weight = 'semibold',
   chevron = false,
+  off = false,
   onPress,
   onFocus,
   ref,
@@ -169,6 +177,7 @@ export function LinkButton({
   size?: number;
   weight?: 'regular' | 'semibold';
   chevron?: boolean;
+  off?: boolean;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -182,17 +191,19 @@ export function LinkButton({
       ref={ref}
       onPress={onPress}
       onFocus={onFocus}
+      disabled={off}
       hitSlop={6}
       style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityState={{ disabled: off }}
       testID={testID}
     >
       <PillWords
         size={size}
         line={1.25}
         weight={weight}
-        ink={tokens.colorAccent}
+        ink={off ? INK2 : tokens.colorAccent}
         style={styles.shrink}
       >
         {label}
@@ -323,10 +334,13 @@ export interface BarProps {
   titled?: boolean;
   /** For a title a host wrote, which its own field has whole. */
   titleLines?: number;
+  event?: ReactNode;
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
   back: string;
   onBack: () => void;
+  /** No way back while a save is on its way. */
+  waits?: boolean;
   end?: ReactNode;
   stacked: boolean;
   gutter: number;
@@ -339,9 +353,11 @@ export function SheetBar({
   titleRef,
   titled = true,
   titleLines,
+  event,
   under,
   back,
   onBack,
+  waits = false,
   end,
   stacked,
   gutter,
@@ -351,9 +367,17 @@ export function SheetBar({
   const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
   const close = under != null && !stacked;
+  const ids = {
+    back: `${testID}.backs`,
+    title: `${testID}.titled`,
+    event: `${testID}.named`,
+    end: `${testID}.ends`,
+  };
+  const named = event != null && event !== false;
   const words = (
     <PillWords
       ref={titleRef}
+      nativeID={ids.title}
       size={17}
       line={close ? 1.2 : 1.3}
       weight="bold"
@@ -370,7 +394,14 @@ export function SheetBar({
     under === undefined ? (
       words
     ) : (
-      <View style={[styles.shrink, !stacked && styles.barTitles, close && styles.barClose]}>
+      <View
+        style={[
+          styles.shrink,
+          !stacked && styles.barTitles,
+          close && styles.barClose,
+          named && styles.barUnderEvent,
+        ]}
+      >
         {words}
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {under}
@@ -379,21 +410,32 @@ export function SheetBar({
     );
 
   return (
-    <View style={{ paddingHorizontal: gutter }}>
+    <View
+      experimental_accessibilityOrder={
+        named ? [ids.back, ids.title, ids.event, ids.end] : undefined
+      }
+      style={{ paddingHorizontal: gutter }}
+    >
+      {named && (
+        <View nativeID={ids.event} style={styles.barNamed} pointerEvents="none">
+          {event}
+        </View>
+      )}
       <View style={[styles.barRow, stacked && styles.barWraps]}>
-        <View style={[styles.side, even]}>
+        <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
             <LinkButton
               label={back}
               size={17}
               weight="regular"
+              off={waits}
               onPress={onBack}
               testID={`${testID}.back`}
             />
           </View>
         </View>
         {titled && !stacked && heading}
-        <View style={[styles.side, styles.sideEnd, even]}>
+        <View nativeID={ids.end} style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
         </View>
       </View>
@@ -438,6 +480,7 @@ const styles = StyleSheet.create({
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  round: PRESS_ROUND,
   barPill: {
     minHeight: 36,
     justifyContent: 'center',
@@ -465,13 +508,15 @@ const styles = StyleSheet.create({
   tickOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccent },
   help: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   section: { paddingLeft: 4 },
+  barNamed: { marginBottom: -8 },
+  barUnderEvent: { marginVertical: 8 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },
   barClose: { marginVertical: 4 },
   /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
-  barTitleCut: { paddingHorizontal: 6 },
+  barTitleCut: { paddingHorizontal: Platform.OS === 'android' ? 6 : 0 },
   barUnder: { paddingBottom: 12 },
   side: { flexGrow: 1, flexShrink: 0, alignItems: 'flex-start' },
   sideEven: { flexBasis: 0 },

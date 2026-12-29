@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -170,5 +171,16 @@ describe('A course fired during service (sc-4009)', () => {
     );
     expect(screen.queryByRole('combobox', { name: 'Served from, Rice, Main' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Served from, Ice cream, Dessert' })).toBeTruthy();
+  });
+});
+
+describe('Stations at 400% zoom (sc-213934)', () => {
+  it('drops Add a place under its text when the two do not fit, as the product does', async () => {
+    await open('populated');
+    expect(button('Add a place')?.closest('.sn .sn-card-top > .desk-text')).toBeTruthy();
+
+    const narrow = mediaBlock('(width <= 720px)', stylesheet(import.meta.dirname, 'stations.css'));
+    expect(cssRule('.sn .sn-card-top', narrow)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn .sn-card-top > .sn-card-names', narrow)).toContain('flex-basis: 12rem;');
   });
 });

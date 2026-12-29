@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type Choice,
   type Companion,
   type Guest,
   type Reply,
@@ -11,6 +12,7 @@ import {
   byName,
   capabilitiesOf,
   choiceOf,
+  clearsOf,
   companionStandings,
   countsOf,
   foldOpen,
@@ -18,6 +20,7 @@ import {
   initialsOf,
   isHeldMatch,
   menuLines,
+  notRepliedOf,
   pressedAfterNarrowing,
   reminderCount,
   rowAtLine,
@@ -30,6 +33,7 @@ import {
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
+import { SORTED } from './guestListSample.ts';
 
 function companion(id: string, name: string | null = null, allergies: string[] = []): Companion {
   return { id, name, allergies };
@@ -212,13 +216,35 @@ describe('the filter', () => {
   });
 
   it('reads an unknown choice as All', () => {
-    expect(choiceOf('walkIn')).toBeNull();
+    expect(choiceOf('nobody')).toBeNull();
     expect(choiceOf('held')).toBe('held');
     expect(['coming', 'noreply', 'notcoming'].map(choiceOf)).toEqual([
       'coming',
       'noReply',
       'notComing',
     ]);
+  });
+
+  it('lists Walk-in only while it is chosen or somebody is in it, before the rule Held stands after', () => {
+    const counts = countsOf(FIVE);
+    const chosen = menuLines(counts, 'walkIn');
+
+    expect(menuLines(counts).map((line) => line.choice)).not.toContain('walkIn');
+    expect(chosen.slice(-2).map(({ choice, count, ruled }) => [choice, count, ruled])).toEqual([
+      ['walkIn', 0, true],
+      ['held', 1, false],
+    ]);
+    expect(chosen.find((line) => line.choice === 'notYetInvited')?.ruled).toBe(false);
+  });
+
+  it('offers one way to clear each of them, and only what is there to clear', () => {
+    const cleared = (choice: Choice, typed: string) =>
+      clearsOf(viewOf(byName(FIVE), choice, typed));
+
+    expect(cleared('coming', '')).toEqual({ filter: true, card: 'filter' });
+    expect(cleared('walkIn', '')).toEqual({ filter: false, card: 'filter' });
+    expect(cleared('coming', 'nobody at all')).toEqual({ filter: true, card: 'search' });
+    expect(cleared('all', 'nobody at all')).toEqual({ filter: false, card: 'search' });
   });
 
   it('is narrowed by a filter or by a search, not by All alone', () => {
@@ -266,6 +292,8 @@ describe('a phone’s sections', () => {
     expect(rowSaysReply(viewOf(guests, 'noReply', ''))).toBe(false);
     expect(rowSaysReply(viewOf(guests, 'all', 'a'))).toBe(true);
     expect(rowSaysReply(viewOf(guests, 'all', ''))).toBe(false);
+    expect(rowSaysReply(viewOf(guests, 'all', ''), true)).toBe(true);
+    expect(rowSaysReply(viewOf(guests, 'noReply', ''), true)).toBe(false);
   });
 });
 
@@ -344,6 +372,42 @@ describe('Prepare reminder', () => {
     expect(capabilitiesOf('viewer', 'planning').sending.member).toBe(false);
     expect(capabilitiesOf('manager', 'draft').sending.event).toBe(false);
     expect(capabilitiesOf('manager', 'day').sending.event).toBe(true);
+  });
+});
+
+describe('whom the No reply group is waiting for', () => {
+  const asked = (guests: readonly Guest[], typed = '') =>
+    notRepliedOf(viewOf(guests, 'noReply', typed), guests);
+
+  it('counts the companions held behind those guests, and nobody else’s', () => {
+    const away = { ...companion('c'), away: true as const };
+    const guests = [
+      guest('Ada', 'noReply', [companion('a'), companion('b')]),
+      guest('Bola', 'noReply', [away]),
+      guest('Chi', 'maybe', [companion('d')]),
+      guest('Dayo', 'noReply', [companion('e')], { invited: false }),
+    ];
+
+    expect(asked(guests)).toEqual({ havent: 4, haventGuests: 2, haventCompanions: 2 });
+  });
+
+  it('takes a guest and the companions they hold from the figures once they reply', () => {
+    const one = SORTED.find((each) => stateOf(each) === 'noReply' && each.companions.length === 1);
+    const replied = SORTED.map((each) =>
+      each === one ? { ...each, reply: 'coming' as const } : each,
+    );
+
+    expect(asked(SORTED)).toEqual({ havent: 230, haventGuests: 214, haventCompanions: 16 });
+    expect(asked(replied)).toEqual({ havent: 228, haventGuests: 213, haventCompanions: 15 });
+    expect(reminderCount(viewOf(replied, 'noReply', ''), countsOf(replied), CAN_SEND)).toBe(213);
+  });
+
+  it('is said of nobody with a search, another filter, or everybody’s answer in', () => {
+    const replied = SORTED.filter((one) => stateOf(one) !== 'noReply');
+
+    expect(asked(SORTED, 'a')).toBeNull();
+    expect(notRepliedOf(viewOf(SORTED, 'all', ''), SORTED)).toBeNull();
+    expect(asked(replied)).toBeNull();
   });
 });
 

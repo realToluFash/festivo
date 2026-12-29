@@ -1,6 +1,8 @@
 import type { GuestDetails } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 
+import type { Rest } from '../addingGuests/addingGuestsRest.ts';
+import type { Unsure } from '../addingGuests/addingGuestsUnsure.ts';
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
 import { type Guest, type ListPlace, startFor, stateOf } from '../guestList/guestListRules.ts';
@@ -18,7 +20,15 @@ import {
   type Told,
   notGuestsOf,
   owedOf,
+  retried,
 } from './overviewStagesSample.ts';
+
+/** How an event read offline comes back: by itself or when asked, after so many reads that fail, with one more reply by then. */
+export interface Return {
+  alone: boolean;
+  fails: number;
+  replied: string;
+}
 
 export interface Seen {
   state: StageState;
@@ -27,6 +37,7 @@ export interface Seen {
   allOpen: boolean;
   /** Guests is its only area drawn: counted in guests, not people, and with no Overview to open. */
   listOnly?: true;
+  returns?: Return | undefined;
 }
 
 /** An event's two switches: Guests can write is the event's own, and Mute this event is kept for each reader who set it. */
@@ -50,6 +61,10 @@ export interface Visit {
   pages: Readonly<Record<string, Readonly<Record<string, GuestDetails>>>>;
   places: Readonly<Record<string, ListPlace>>;
   letters: Readonly<Record<string, Letters>>;
+  /** Picked contacts no review has reached yet, for as long as the event is open. */
+  rests: Readonly<Record<string, Rest | null>>;
+  /** Saves left before anybody could confirm them. */
+  unsure: Readonly<Record<string, readonly Unsure[]>>;
 }
 
 export const NO_VISIT: Visit = {
@@ -62,6 +77,8 @@ export const NO_VISIT: Visit = {
   pages: {},
   places: {},
   letters: {},
+  rests: {},
+  unsure: {},
 };
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };
@@ -87,11 +104,16 @@ export function begunAt(seen: Seen): Visit {
   return { ...NO_VISIT, now: seen.told.now, events: { [seen.told.event.id]: seen } };
 }
 
-/** The visit's list of events: the ones seen, as they were left, then the sample's other events whose own page stands at the visit's minute. */
+/** The visit's list of events: the ones seen, as they were left, then the sample's other events whose own page stands at the visit's minute. One visit has one reader, so those are read by whoever reads the first. */
 export function listedIn(visit: Visit): readonly Seen[] {
-  const others = LISTED.map(sampleOf).filter(
-    (one) => one.told.now === visit.now && visit.events[one.told.event.id] == null,
-  );
+  const reader = readerOf(visit);
+  const others = LISTED.map(sampleOf)
+    .filter((one) => one.told.now === visit.now && visit.events[one.told.event.id] == null)
+    .map((one) =>
+      reader == null || one.told.reader === reader
+        ? one
+        : { ...one, told: { ...one.told, reader } },
+    );
 
   return [...Object.values(visit.events), ...others];
 }
@@ -255,6 +277,31 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
     lists: { ...first.lists, [id]: guests },
     ...(desk == null ? {} : { plans: { ...first.plans, [id]: desk } }),
   };
+}
+
+export function backOnline(visit: Visit, id: string): Visit {
+  const seen = visit.events[id];
+  if (seen == null || seen.told.offlineAsOf == null) return visit;
+  const online = kept(visit, id, { told: retried(seen.told), returns: undefined });
+  const guests = guestsIn(online, id);
+  const replied = guests?.find((one) => one.name === seen.returns?.replied);
+
+  return guests == null || replied == null
+    ? online
+    : relisted(
+        online,
+        id,
+        guests.map((one) => (one === replied ? { ...one, reply: 'coming' } : one)),
+      );
+}
+
+/** One try at reading an offline event again. A try that fails leaves everything as it was last read. */
+export function triedAgain(visit: Visit, id: string): Visit {
+  const returns = visit.events[id]?.returns;
+
+  return returns == null || returns.fails === 0
+    ? backOnline(visit, id)
+    : kept(visit, id, { returns: { ...returns, fails: returns.fails - 1 } });
 }
 
 export function placeIn(visit: Visit, id: string): ListPlace | null {

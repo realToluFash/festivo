@@ -109,8 +109,8 @@ function PhotoControls({
         )}
       </View>
       <View style={styles.hint}>
-        <Helper>{W.hint}</Helper>
-        {saysWebsiteUnderChange(flow) && <Helper>{W.onWeb}</Helper>}
+        <Helper whole>{W.hint}</Helper>
+        {saysWebsiteUnderChange(flow) && <Helper whole>{W.onWeb}</Helper>}
       </View>
       <DescribeField
         label={W.describe}
@@ -143,7 +143,9 @@ function PhotoControls({
           onPress={actions.onRemove}
           testID="demo.coverEditor.part.remove"
         />
-        <Helper>{W.removeLine}</Helper>
+        <View style={styles.across}>
+          <Helper whole>{W.removeLine}</Helper>
+        </View>
       </View>
     </>
   );
@@ -189,6 +191,7 @@ export function CoverPartBody({
         <Notice
           kind="fail"
           words={W[flow.line]}
+          whole
           answer={answer}
           quiet={lineHeard(flow)}
           testID="demo.coverEditor.part.line"
@@ -199,6 +202,7 @@ export function CoverPartBody({
           kind="heed"
           title={W.staleTitle}
           words={`${W.stale} ${W.onWeb}`}
+          whole
           actions={[
             {
               label: W.replace,
@@ -235,7 +239,9 @@ export function CoverPartBody({
           </View>
         )}
       </Measured>
-      {notOpened && <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />}
+      {notOpened && (
+        <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
+      )}
       {loses && (
         <Notice
           kind="heed"
@@ -283,7 +289,9 @@ export function CoverPartBody({
                 onPress={actions.onUpload}
                 testID="demo.coverEditor.part.upload"
               />
-              <Helper>{W.hint}</Helper>
+              <View style={styles.across}>
+                <Helper whole>{W.hint}</Helper>
+              </View>
             </View>
           </>
         )}
@@ -307,7 +315,7 @@ export function NewEventCover({
       <>
         {flow.line === 'notOpened' && (
           <View style={styles.formLine}>
-            <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />
+            <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
           </View>
         )}
         <View style={[styles.formTop, stacked && styles.formTopStacked]}>
@@ -330,7 +338,9 @@ export function NewEventCover({
             onPress={actions.onUpload}
             testID="demo.coverEditor.part.upload"
           />
-          <Helper>{W.hint}</Helper>
+          <View style={styles.across}>
+            <Helper whole>{W.hint}</Helper>
+          </View>
         </View>
       </>
     );
@@ -363,6 +373,7 @@ export function NewEventCover({
 
 const styles = StyleSheet.create({
   shrink: { flex: 1, minWidth: 0 },
+  across: { alignSelf: 'stretch' },
   changeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   hint: { gap: 2, paddingTop: 8, paddingBottom: 4 },
   removeRow: { alignItems: 'flex-start', gap: 6, paddingTop: 12, paddingBottom: 8 },

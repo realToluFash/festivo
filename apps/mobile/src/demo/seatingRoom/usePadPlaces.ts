@@ -115,12 +115,13 @@ export function useStartsOver(
 /** Focus goes back to what opened a menu, a popover, the guests or a sheet, once it has gone. */
 export function useFocusBack(pad: Pad, openers: Openers, boxes: Boxes): void {
   const { open, chosen, settings, view } = pad;
-  const guests = pad.floor.tray && view === 'room';
+  const { sheet, tray } = pad.floor;
+  const beside = sheet?.kind === 'current' || (tray && view === 'room');
   const now =
     settings != null
       ? 'settings'
       : open == null
-        ? guests
+        ? beside
           ? 'count'
           : null
         : open.kind === 'item'

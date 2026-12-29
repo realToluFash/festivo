@@ -13,6 +13,7 @@ use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\MemberNotices\MemberEmailFailureReason;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
+use App\Domain\User\Mail\UserMailer;
 use App\Entity\Consultation;
 use App\Entity\Enquiry;
 use App\Entity\Membership;
@@ -20,18 +21,22 @@ use App\Entity\ScheduledPayment;
 use App\Entity\User;
 use App\Entity\Vendor;
 use App\Entity\VendorEngagement;
+use App\Enum\AccountMail;
 use App\Enum\ConsultationHow;
+use App\Enum\MailEventKind;
 use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Enum\VendorCategory;
-use App\Tests\Double\Messaging\PostmarkApiMailer;
 use App\Tests\Double\Messaging\RefusingMailer;
+use App\Tests\Double\Messaging\SesMailer;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\DependencyFactory;
 use Doctrine\Migrations\Version\Version;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\File;
 use Psl\Iter;
 use Psl\Str;
@@ -41,13 +46,13 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 final class MemberFailureReasonTest extends MessagingTestCase
 {
     use ClockSensitiveTrait;
+    use ReportsMail;
 
     private const string NOW = '2027-03-01 09:00:00';
 
@@ -109,6 +114,8 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
     private User $leader;
 
+    private SesMailer $ses;
+
     protected function setUp(): void
     {
         self::mockTime(new DateTimeImmutable(self::NOW));
@@ -120,7 +127,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
     public static function refusals(): iterable
     {
         foreach ([PaymentReminder::NAME, ConsultationReminder::NAME, ConsultationNotice::NAME] as $type) {
-            yield $type . ', a recognised code' => [$type, 406, 'provider 406'];
+            yield $type . ', a recognised code' => [$type, 429, 'provider 429'];
             yield $type . ', an unknown code' => [$type, 599, 'delivery failed'];
             yield $type . ', no code' => [$type, 0, 'delivery failed'];
         }
@@ -146,15 +153,15 @@ final class MemberFailureReasonTest extends MessagingTestCase
     }
 
     #[Test]
-    public function anInactiveRecipientOnPostmarksApiIsRetriedAndEndsFailed(): void
+    public function aRefusalFromSesIsRetriedAndEndsFailed(): void
     {
         $this->queue(PaymentReminder::NAME);
-        $this->onPostmarksApi(Vec\fill(5, PostmarkApiMailer::inactive()));
+        $this->onSes(Vec\fill(5, SesMailer::refused('TooManyRequestsException', 429)));
 
         for ($attempt = 1; $attempt <= 5; ++$attempt) {
             self::makeDue();
             self::runUntilIdle();
-            self::assertSame([[5 === $attempt ? 'failed' : 'pending', $attempt, 'provider 406']], $this->leadersEmail(PaymentReminder::NAME));
+            self::assertSame([[5 === $attempt ? 'failed' : 'pending', $attempt, 'provider 429']], $this->leadersEmail(PaymentReminder::NAME));
         }
 
         self::makeDue();
@@ -165,16 +172,16 @@ final class MemberFailureReasonTest extends MessagingTestCase
     /** @return iterable<string, array{MockResponse, string}> */
     public static function passingRefusals(): iterable
     {
-        yield 'an inactive recipient' => [PostmarkApiMailer::inactive(), 'provider 406'];
-        yield 'a timeout' => [PostmarkApiMailer::timedOut(), 'delivery failed'];
+        yield 'too many at once' => [SesMailer::refused('TooManyRequestsException', 429), 'provider 429'];
+        yield 'a timeout' => [SesMailer::timedOut(), 'delivery failed'];
     }
 
     #[Test]
     #[DataProvider('passingRefusals')]
-    public function aRetryPostmarksApiAcceptsIsSentAndNeverTriedAgain(MockResponse $refusal, string $kept): void
+    public function aRetrySesAcceptsIsSentAndNeverTriedAgain(MockResponse $refusal, string $kept): void
     {
         $this->queue(PaymentReminder::NAME);
-        $this->onPostmarksApi([$refusal, PostmarkApiMailer::accepted()]);
+        $this->onSes([$refusal]);
 
         self::runUntilIdle();
         self::assertSame([['pending', 1, $kept]], $this->leadersEmail(PaymentReminder::NAME));
@@ -186,6 +193,28 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
         self::assertSame('sent', $this->leadersEmail(PaymentReminder::NAME)[0][0]);
         self::assertSame(2, self::sender()->calls);
+    }
+
+    #[Test]
+    #[TestWith([MailEventKind::HardBounce])]
+    #[TestWith([MailEventKind::Complaint])]
+    public function aNoticeThatBouncesOrIsReportedStopsLaterNoticesAndNoSignInCode(MailEventKind $kind): void
+    {
+        $address = $this->leader->getPrimaryEmailAddress()?->getAddress() ?? self::fail('no address');
+        $this->queue(ConsultationNotice::NAME);
+        $this->onSes([]);
+        self::runUntilIdle();
+        self::assertSame('sent', $this->leadersEmail(ConsultationNotice::NAME)[0][0]);
+        $delivery = Type\string()->coerce(self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE type = :type AND recipient_id = :leader AND channel = 'email'", ['type' => ConsultationNotice::NAME, 'leader' => $this->leader->getId()->toRfc4122()]));
+
+        self::reportMail($kind, $delivery, $address);
+        $this->queue(PaymentReminder::NAME);
+        self::queueCode($address);
+        self::runUntilIdle();
+
+        self::assertSame(['cancelled', 'address suppressed'], [$this->leadersEmail(PaymentReminder::NAME)[0][0], $this->leadersEmail(PaymentReminder::NAME)[0][2]]);
+        $toLeader = Vec\filter($this->ses->sent, static fn (array $sent): bool => [$address] === $sent['to']);
+        self::assertSame(['notifications', 'account'], Vec\map($toLeader, static fn (array $sent): ?string => $sent['set']));
     }
 
     #[Test]
@@ -294,11 +323,12 @@ final class MemberFailureReasonTest extends MessagingTestCase
     }
 
     /** @param list<MockResponse> $answers the leader's email alone is sent, so each is one attempt at it */
-    private function onPostmarksApi(array $answers): void
+    private function onSes(array $answers): void
     {
         self::worker()->step();
         self::connection()->executeStatement('DELETE FROM notification_deliveries WHERE recipient_id <> :leader', ['leader' => $this->leader->getId()->toRfc4122()]);
-        self::sender()->through = new EmailSender(new PostmarkApiMailer(self::serviceById('event_dispatcher', EventDispatcherInterface::class), $answers), 'notices@soirely.test', self::service(MemberEmailHtml::class));
+        $this->ses = new SesMailer($answers);
+        self::sender()->through = new EmailSender($this->ses, 'notices@soirely.test', self::service(MemberEmailHtml::class));
     }
 
     private function queue(string $type): void
@@ -343,6 +373,11 @@ final class MemberFailureReasonTest extends MessagingTestCase
     private static function reason(string $type, string $reason): void
     {
         self::connection()->executeStatement("UPDATE notification_deliveries SET last_error = :reason WHERE type = :type AND channel = 'email'", ['reason' => $reason, 'type' => $type]);
+    }
+
+    private static function queueCode(string $address): void
+    {
+        self::connection()->transactional(static fn () => self::service(UserMailer::class)->send(AccountMail::VerificationCode, $address, 'en', 'newDevice.subject', ['123456']));
     }
 
     private static function makeDue(): void

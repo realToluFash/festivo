@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
+import type { GuestsTab } from './WriteGuestsTab.tsx';
 import type { MessagePage } from './WriteMessage.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
 import { BALANCE } from './writeSample.ts';
@@ -59,6 +60,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
   return { Drawn, Pressed };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Platform: { OS: 'ios' },
@@ -145,6 +147,10 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
 vi.mock('../automaticMessages/AutomaticPreview.tsx', () => ({
   PreviewSheet: () => <div data-testid="preview" />,
 }));
+vi.mock('../automaticMessages/AutomaticReplyBy.tsx', () => ({
+  ReplyBySaved: () => null,
+  SetReplyBy: () => null,
+}));
 vi.mock('../automaticMessages/AutomaticRules.tsx', () => ({
   DeliveryRules: () => <div data-testid="rules" />,
 }));
@@ -180,7 +186,6 @@ vi.mock('./WriteComposer.tsx', () => ({
 }));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
-  FOOT_FADE: 0,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList, onArea }: ComponentProps<typeof WriteFrame>) => (
@@ -192,7 +197,11 @@ vi.mock('./WriteFrame.tsx', () => ({
     </>
   ),
 }));
-vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => <div data-testid="guestsTab" /> }));
+vi.mock('./WriteGuestsTab.tsx', () => ({
+  GuestsTab: ({ event }: ComponentProps<typeof GuestsTab>) => (
+    <div data-testid="guestsTab">{event.name}</div>
+  ),
+}));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: Drawn,
@@ -503,4 +512,14 @@ describe('the screen reader', () => {
 
     expect(heard()).toEqual([way]);
   });
+});
+
+it.each([
+  ['same-guests', 'Adaeze & Tunde’s wedding'],
+  ['later-long-name', 'Adaeze & Tunde’s traditional wedding and thanksgiving'],
+] as const)('Guests is about the event the messages are about, %s (sc-190518)', (state, name) => {
+  open(state);
+  press('guests');
+
+  expect(words('guestsTab')).toBe(name);
 });

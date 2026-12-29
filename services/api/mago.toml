@@ -133,6 +133,7 @@ external = [
     "BaconQrCode\\**",
     "Doctrine\\**",
     "Elao\\**",
+    "EmailReplyParser\\**",
     "Lcobucci\\**",
     "Lexik\\**",
     "libphonenumber\\**",
@@ -143,6 +144,7 @@ external = [
     "Psr\\**",
     "Sentry\\**",
     "Symfony\\**",
+    "ZBateson\\**",
 ]
 
 # The vocabulary every module reads. Entities are the persisted shape and enums
@@ -852,6 +854,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Sentry\\"
 permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**", "App\\Domain\\Billing\\Interfaces\\OwnerAlertSenderInterface"]
+
+# Amazon SES (sc-218916). It sees messaging's ports, and nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Ses\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_messaging", "App\\Integrations\\Ses\\**"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Google\\"

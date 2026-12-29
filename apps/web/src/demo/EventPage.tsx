@@ -96,6 +96,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { LongCosts } from './LongAmounts.tsx';
+import { LONG_COSTS } from './longAmounts.ts';
 import { WhatItCosts } from './WhatItCosts.tsx';
 import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
@@ -580,6 +582,7 @@ function EventView({
 }) {
   useTranslation();
   const [params] = useSearchParams();
+  const longCost = LONG_COSTS[params.get('state') ?? ''];
   const navigate = useNavigate();
   const now = clock ?? clockOf(state);
   const area = fixedArea ?? areaOf(params.get('area'));
@@ -883,7 +886,11 @@ function EventView({
                     area === 'reports' &&
                     event.id === BUDGET_EVENT &&
                     showsCard(params.get('as')) ? (
-                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                      longCost == null ? (
+                        <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                      ) : (
+                        <LongCosts event={event} cost={longCost} />
+                      )
                     ) : null
                   }
                 />

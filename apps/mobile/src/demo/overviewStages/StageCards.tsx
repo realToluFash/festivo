@@ -1,4 +1,12 @@
-import { Fragment, type ReactNode, type RefObject, useContext, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useContext,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -215,12 +223,14 @@ export function NeedsCard({
   const shown = shownNeeds(stage, needs.rows, all);
   const tone = needsTone(needs.rows);
   const partFailed = needs.failed != null;
+  const count = shown.showAll == null && (needs.count ?? 0) > 0 ? needs.count : null;
 
   return (
     <StageCard foot={4} testID="demo.overviewStages.needs">
       <CardHeading
         glyph="inbox"
         title="Needs you"
+        said={count == null ? undefined : `Needs you, ${count}`}
         end={
           shown.showAll != null ? (
             <ShowAll
@@ -233,24 +243,18 @@ export function NeedsCard({
               }}
             />
           ) : (
-            needs.count != null &&
-            needs.count > 0 && (
+            count != null && (
               <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
                 style={[
                   styles.count,
                   { minWidth: badge, minHeight: badge, borderRadius: tokens.radiusPill },
                   jewelFill(tone),
                 ]}
               >
-                <Words
-                  size={12.5}
-                  line={1.2}
-                  weight="bold"
-                  ink={tokens.colorInkOnDark}
-                  figures
-                  accessible
-                >
-                  {String(needs.count)}
+                <Words size={12.5} line={1.2} weight="bold" ink={tokens.colorInkOnDark} figures>
+                  {String(count)}
                 </Words>
               </View>
             )
@@ -329,6 +333,7 @@ function NeedLine({
   onCover: (station: string) => void;
   coverRef: RefObject<ViewInstance | null>;
 }) {
+  const place = useContext(MainAction);
   const under = useStacked();
   const indent = useMarkSize(28) + tokens.spaceLg;
   const arrow = useMarkSize(15);
@@ -367,6 +372,8 @@ function NeedLine({
   if (to == null)
     return (
       <View
+        ref={row.key === 'invite' ? place?.invite : undefined}
+        collapsable={false}
         style={[styles.need, under && styles.needStacked]}
         accessible
         accessibilityLabel={heardNeed(row)}
@@ -457,7 +464,7 @@ export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
   return (
     <StageCard testID="demo.overviewStages.setUp">
       <CardHeading glyph="clipboard" title="Set up" ref={place?.heading} />
-      <GroupLabel>Needed to go live</GroupLabel>
+      <GroupLabel ref={place?.needed}>Needed to go live</GroupLabel>
       {ready ? (
         <View style={styles.readyRow}>
           <View style={styles.box}>
@@ -498,11 +505,13 @@ export function SetUpCard({ setUp, open }: { setUp: SetUp; open: Open }) {
   );
 }
 
-function GroupLabel({ children }: { children: string }) {
+function GroupLabel({ ref, children }: { ref?: Ref<ViewInstance> | undefined; children: string }) {
   return (
-    <Words size={13} weight="semibold" ink={SECONDARY} accessible accessibilityRole="header">
-      {children}
-    </Words>
+    <View ref={ref} accessible accessibilityRole="header" accessibilityLabel={children}>
+      <Words size={13} weight="semibold" ink={SECONDARY}>
+        {children}
+      </Words>
+    </View>
   );
 }
 

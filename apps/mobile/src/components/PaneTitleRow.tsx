@@ -7,9 +7,9 @@ import {
   View,
   type ViewInstance,
   type ViewStyle,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { actionsUnder } from '../layout/titleFit.ts';
 import { titleSize as drawnSize } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';

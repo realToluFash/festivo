@@ -86,13 +86,13 @@ import {
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
@@ -144,6 +144,7 @@ import {
   messageRequest,
   sendFailed,
   sendProblem,
+  takesPress,
   refusalWords,
   answering,
   WAITING,
@@ -712,9 +713,11 @@ export function EventMessages({
   }, [open]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const currentDraft = useRef(draft);
-  const confirmedFollowUp = useRef<Draft | null>(null);
+  const takenDraft = useRef<Draft | null>(null);
+  const schedulesOut = useRef(new Set<string>());
   useLayoutEffect(() => {
     currentDraft.current = draft;
+    takenDraft.current = null;
   }, [draft]);
   const [reminder, setReminder] = useState<Reminder>(null);
   const [remindedOf, setRemindedOf] = useState<string | null>(null);
@@ -2113,10 +2116,15 @@ export function EventMessages({
       .finally(() => lookingUp.current.delete(request.key));
   };
 
+  const beingScheduled = (one: Draft) =>
+    one.request != null && schedulesOut.current.has(one.request.key);
+
   const send = (written: Written, without: GuestMessageChannel[] = []) => {
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
     if (follows != null && followRecipients === 0) return;
+    if (beingScheduled(draft) || !takesPress(takenDraft, draft)) return;
+    setLater((was) => (was?.for === 'new' ? null : was));
 
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
@@ -2620,13 +2628,20 @@ export function EventMessages({
     editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;
   const shown = conversation == null ? null : asShown(conversation);
 
-  const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
+  const openLater = (forWhat: 'new' | 'edit', at: string | null) => {
+    if (
+      forWhat === 'new' &&
+      draft != null &&
+      (takenDraft.current === draft || beingScheduled(draft))
+    )
+      return;
     setLater({
       for: forWhat,
       at: at ?? laterFirst(endsAt, serverClock.now().getTime()),
       refused: null,
       busy: false,
     });
+  };
 
   const laterRefused = (error: unknown): boolean => {
     const said =
@@ -2650,6 +2665,7 @@ export function EventMessages({
 
       return;
     }
+    if (beingScheduled(draft) || !takesPress(takenDraft, draft)) return;
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
       draft.request ?? (follows == null ? null : key.current),
@@ -2664,59 +2680,65 @@ export function EventMessages({
     change((was) => ({ ...was, request: requestKey, scheduling: true }));
     setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
-    request.attempt().then(
-      (answer) => {
-        if (key.current === requestKey) key.current = null;
-        if (follows == null) setReminder((was) => reminderWent(was, answer.id));
-        if (follows == null)
-          setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
-        if (
-          (cancelledChecks.current.get(follows ?? '') ?? 0) === beforeSend &&
-          currentDraft.current?.request === requestKey
-        ) {
-          if (follows != null) restored.current.delete(follows);
-          setLater(null);
-          setDraft((was) => (was?.request === requestKey ? null : was));
-          if (follows == null && visible.current?.kind === 'new')
-            setOpen({ kind: 'message', id: answer.id });
-        }
-        readOut(t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)), {
-          afterMs: SAID_AFTER_FOCUS_MS,
-        });
-        again();
-      },
-      (error: unknown) => {
-        if (refuseFollowUp(error, follows, written.message)) {
-          setLater(null);
-          return;
-        }
-        if ((cancelledChecks.current.get(follows ?? '') ?? 0) !== beforeSend) {
-          if (follows != null) keepFailed(request, written, error);
-          return;
-        }
-        if (currentDraft.current?.request !== requestKey) return;
-        change((was) => ({ ...was, scheduling: false }));
-        if (laterRefused(error)) return;
-        setLater(null);
-        if (refusedByStop(error)) {
-          change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
-          refuseForStop();
+    schedulesOut.current.add(requestKey.key);
+    answeredWithin(request.attempt(), () => new NotReached())
+      .then(
+        (answer) => {
+          if (key.current === requestKey) key.current = null;
+          if (follows == null) setReminder((was) => reminderWent(was, answer.id));
+          if (follows == null)
+            setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
+          if (
+            (cancelledChecks.current.get(follows ?? '') ?? 0) === beforeSend &&
+            currentDraft.current?.request === requestKey
+          ) {
+            if (follows != null) restored.current.delete(follows);
+            setLater(null);
+            setDraft((was) => (was?.request === requestKey ? null : was));
+            if (follows == null && visible.current?.kind === 'new')
+              setOpen({ kind: 'message', id: answer.id });
+          }
+          readOut(
+            t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)),
+            {
+              afterMs: SAID_AFTER_FOCUS_MS,
+            },
+          );
           again();
+        },
+        (error: unknown) => {
+          if (refuseFollowUp(error, follows, written.message)) {
+            setLater(null);
+            return;
+          }
+          if ((cancelledChecks.current.get(follows ?? '') ?? 0) !== beforeSend) {
+            if (follows != null) keepFailed(request, written, error);
+            return;
+          }
+          if (currentDraft.current?.request !== requestKey) return;
+          change((was) => ({ ...was, scheduling: false }));
+          if (laterRefused(error)) return;
+          setLater(null);
+          if (refusedByStop(error)) {
+            change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
+            refuseForStop();
+            again();
 
-          return;
-        }
-        const problem = sendProblem(error);
+            return;
+          }
+          const problem = sendProblem(error);
 
-        if (problem.kind === 'lost')
-          refuseSend({
-            step: { kind: 'write' },
-            line: { words: t('eventMessages.lost') },
-            cancelled: false,
-          });
-        else if (problem.kind === 'nobody') nobody(written.to);
-        else refuse(problem);
-      },
-    );
+          if (problem.kind === 'lost')
+            refuseSend({
+              step: { kind: 'write' },
+              line: { words: t('eventMessages.lost') },
+              cancelled: false,
+            });
+          else if (problem.kind === 'nobody') nobody(written.to);
+          else refuse(problem);
+        },
+      )
+      .finally(() => schedulesOut.current.delete(requestKey.key));
   };
 
   const editWrite = (next: Partial<Written>) =>
@@ -3626,7 +3648,7 @@ export function EventMessages({
             </View>
           )}
           {needsItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.needsYou')} count={needsItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? NEEDS_ROWS_ID : undefined}
@@ -3634,10 +3656,10 @@ export function EventMessages({
               >
                 <RowList items={needsItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {scheduledItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.scheduled')} count={scheduledItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? SCHEDULED_ROWS_ID : undefined}
@@ -3645,10 +3667,10 @@ export function EventMessages({
               >
                 <RowList items={scheduledItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {list.kind === 'loaded' && doneItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.doneHeading')} />
               <View
                 nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
@@ -3656,7 +3678,7 @@ export function EventMessages({
               >
                 <RowList items={doneItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
         </>
       )}
@@ -4118,7 +4140,7 @@ export function EventMessages({
               .time,
           }
         : { line: sentLine(one, now, event.timeZone), onPage: true };
-    const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);
+    const confirmFollowUp = () => confirmCheckedFollowUp(draft, send);
     const followStream = (
       <>
         {[
@@ -4463,7 +4485,7 @@ export function EventMessages({
     const reachedLine =
       open.kind === 'reached' && shown != null ? reachedHeaderLine(t, shown, zone, locale) : line;
     const reachedHead = phone ? (
-      <View>
+      <View style={styles.reachedPhone}>
         <View style={styles.reachedTop}>
           <Back
             label={backLabel}
@@ -6134,6 +6156,7 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   reachedPane: { gap: tokens.spaceSm },

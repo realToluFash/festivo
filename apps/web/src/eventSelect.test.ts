@@ -16,6 +16,7 @@ describe('An event form’s dropdown (sc-215666)', () => {
 
   it('keeps to its box and ends a longer choice in an ellipsis', () => {
     expect(SELECT).toContain('min-width: 0');
+    expect(SELECT).toContain('overflow: hidden');
     expect(SELECT).toContain('text-overflow: ellipsis');
   });
 });

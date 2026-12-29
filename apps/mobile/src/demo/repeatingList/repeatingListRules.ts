@@ -76,7 +76,13 @@ export function undone<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   };
 }
 
-export const removedLine = (name: string): string => `${name} removed. It stays until you save.`;
+const UNNAMED_REMOVED: Record<ListKind, string> = {
+  hosts: 'Host removed.',
+  companions: 'Companion removed.',
+};
+
+export const removedLine = (kind: ListKind, name: string): string =>
+  name.trim() === '' ? UNNAMED_REMOVED[kind] : `${name.trim()} removed.`;
 
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,

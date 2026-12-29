@@ -1,5 +1,5 @@
 import type { GuestDetails } from '@soirely/api-client';
-import { shownReply } from '@soirely/domain';
+import { ownState, shownReply } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
@@ -16,6 +16,7 @@ import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { sideOf } from '../guestList/GuestListFrame.tsx';
@@ -29,7 +30,6 @@ import {
 } from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
 import { longListAt } from '../guestList/longList.ts';
-import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
@@ -50,8 +50,10 @@ import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
 import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
 import {
   type Action,
+  type Told,
   agreed,
   invited,
+  linkSent,
   menuOf,
   notInvited,
   offers,
@@ -59,7 +61,7 @@ import {
   relinked,
   reopened,
 } from './guestPageRules.ts';
-import { AFTER_CLOSE, HOST, LISTED, TODAY } from './guestPageSample.ts';
+import { HOST, LISTED } from './guestPageSample.ts';
 import { ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
 import { SpeechProvider, useSpeech } from './GuestPageSpeech.tsx';
 import {
@@ -67,6 +69,7 @@ import {
   type PageStart,
   STARTS,
   type StateKey,
+  clockOf,
   listStartOf,
   standsOf,
 } from './guestPageStates.ts';
@@ -159,14 +162,21 @@ export function Guests({
   list,
   filter,
   ways: added,
+  notices = null,
+  onPageOver,
   page = null,
+  covered = false,
 }: {
   seen: Seen;
   list: Start;
   filter: Choice | null;
   /** A demo's own ways to add to the list, beside the event's. */
   ways?: Within['ways'];
+  notices?: Within['notices'];
+  onPageOver?: Within['onPageOver'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
+  /** A demo's own page or sheet stands over the list. */
+  covered?: boolean;
 }) {
   const { layout, tell } = useShell();
   const { t, language } = useSpeech();
@@ -184,7 +194,7 @@ export function Guests({
     () => (start == null ? standsIn(told, seen.listOnly) : standsOf(start)),
     [start, told, seen.listOnly],
   );
-  const now = start == null ? told.now : start.closed ? AFTER_CLOSE : TODAY;
+  const now = start == null ? told.now : clockOf(start);
   const [reported, setReported] = useState<ReadonlySet<string>>(
     () => new Set(page?.start.reported ? [page.first.id] : []),
   );
@@ -199,6 +209,10 @@ export function Guests({
         },
   );
   const [sending, setSending] = useState(false);
+  /** Whose seat a decline gave back. */
+  const [freed, setFreed] = useState<ReadonlySet<string>>(new Set());
+  const arrives = useRef(start?.arrives ?? null);
+  const [theirs, setTheirs] = useState(false);
   const offline = told.offlineAsOf != null;
   const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
@@ -245,6 +259,8 @@ export function Guests({
     setVisit((was) => (was.guest === id ? { ...was, ...part } : was));
   const change = (id: string, to: (guest: GuestDetails) => GuestDetails) =>
     keepVisit(changedIn(visitNow(), event, id, to));
+  const seatOf = (one: Guest) =>
+    freed.has(one.id) ? null : (start?.seat ?? seatIn(all, event, one));
   const onLeft = useCallback((id: string) => {
     setToast(null);
     setVisit((was) => (was.guest === id ? visiting('') : was));
@@ -254,6 +270,7 @@ export function Guests({
       opener.current = from ?? name.current;
       setRound((times) => times + 1);
       setRefused(false);
+      setTheirs(false);
     }
     put(id, { over });
   };
@@ -294,9 +311,28 @@ export function Guests({
     landed(at, { over: null, ...part });
   };
   const stays = () => setRefused(true);
+  const record = (heard: Told, replaces = false) =>
+    answers(() => {
+      const { current: theirReply } = arrives;
+      arrives.current = null;
+      if (theirReply != null && !replaces) {
+        change(at, theirReply);
+        setTheirs(true);
+
+        return;
+      }
+      change(at, (was) => {
+        const next = recorded(was, heard, HOST, now);
+        if (ownState(next) === 'notComing') setFreed((others) => new Set([...others, at]));
+
+        return next;
+      });
+      done({ said: 'recorded' });
+    }, stays);
   const growth = list.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
+  const covers = asking || showing('record');
   useSystemBack(asking, () => {
     if (!sending) close();
   });
@@ -333,10 +369,11 @@ export function Guests({
     return (
       <TitleCap.Provider key={id} value={cap}>
         <GuestPage
+          event={told.event}
           open={open}
           upright={layout === 'portrait'}
           guest={details}
-          seat={seatIn(all, event, open.guest)}
+          seat={seatOf(open.guest)}
           stands={stands}
           reported={reported.has(id)}
           visit={visitOf(id)}
@@ -356,13 +393,16 @@ export function Guests({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(asking)}>
+      <Behind covered={covers} style={styles.fill}>
         <GuestListPage
           seen={seen}
           filter={filter}
+          covered={covered || covers}
           within={{
             start: list,
             ways,
+            notices,
+            onPageOver,
             language,
             page: {
               from:
@@ -375,7 +415,7 @@ export function Guests({
             },
           }}
         />
-      </View>
+      </Behind>
       {guest != null && (
         <Grown.Provider value={growth}>
           <TitleCap.Provider value={cap}>
@@ -394,16 +434,15 @@ export function Guests({
               key={`record.${at}.${round}`}
               open={showing('record')}
               guest={guest}
+              event={told.event}
+              started={stands.startedOn != null}
               sending={sending}
               refused={refused}
+              theirs={theirs}
+              {...(start != null && round === 0 && { starts: start.record })}
               opener={opener}
               onClose={close}
-              onSave={(told) =>
-                answers(() => {
-                  change(at, (was) => recorded(was, told, HOST, now));
-                  done({ said: 'recorded' });
-                }, stays)
-              }
+              onSave={record}
             />
             <AgreeSheet
               key={`agree.${at}.${round}`}
@@ -438,7 +477,7 @@ export function Guests({
               key={`tell.${at}.${round}`}
               open={showing('tell')}
               name={guest.fullName}
-              event={told.event.name}
+              event={told.event}
               email={guest.email != null && guest.optOuts?.email == null}
               whatsApp={guest.whatsAppConsent != null}
               sending={sending}
@@ -446,6 +485,7 @@ export function Guests({
               onSend={() =>
                 answers(
                   () => {
+                    change(at, linkSent);
                     done({});
                     setToast({
                       words: t('tellGuests.sendingToName', { name: guest.fullName }),
@@ -455,7 +495,7 @@ export function Guests({
                   () => landed(at, { over: null, said: 'offline' }),
                 )
               }
-              onClose={close}
+              onClose={() => done({ said: 'linkReplaced' })}
             />
             <StandInSheet
               open={showing('edit') || showing('seat') || showing('conversation')}
@@ -472,6 +512,7 @@ export function Guests({
             {asking && (
               <ReplaceAsk
                 name={guest.fullName}
+                event={told.event}
                 sending={sending}
                 onKeep={close}
                 onReplace={() =>
@@ -481,7 +522,7 @@ export function Guests({
                       setReported((was) => new Set([...was].filter((id) => id !== at)));
                       show(at, 'tell', dots.current);
                     },
-                    () => landed(at, { over: null, said: 'notReplaced' }),
+                    () => landed(at, { over: null, said: 'notReplacedOffline' }),
                   )
                 }
               />

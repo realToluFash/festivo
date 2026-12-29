@@ -32,7 +32,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   review: [
     'Six people in review',
-    'Three to fix and one whose name is on the list; every row opens, and nothing is added until Add (board 12)',
+    'Three to fix and one whose name is on the list; every row opens, and nothing is added until Add (board 12). At the largest text only Cancel stays, and the event’s line leads the page (screen 13)',
   ],
   opened: ['A row open', 'Dr Kofi Asante, with three numbers to choose from (board 13)'],
   number: [
@@ -95,6 +95,139 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'pasted-to-fix': [
     'A pasted list with three rows to fix',
     'At the largest text sizes a fixed row keeps Next while it is open and others wait (no board)',
+  ],
+  undo: [
+    'A row removed',
+    'One line where Dr Kofi Asante stood; Undo puts him back as he was (boards 53 to 55 and 72 to 74)',
+  ],
+  'undo-last': [
+    'The last row removed',
+    'The line over the empty review; Undo brings the review back (boards 56 and 93)',
+  ],
+  'undo-row': ['A row with no name removed', 'Its place says which (beside board 56)'],
+  'undo-same-name': [
+    'One of two rows with a name removed',
+    'Its name and its place say which (beside board 56)',
+  ],
+  'undo-pasted': ['A row of a pasted list removed', 'The same line (beside board 56)'],
+  'undo-pasted-last': ['The last row of a pasted list removed', 'The same line (not drawn)'],
+  'many-fixed': [
+    '312 picked, the first 250 ready',
+    'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
+  ],
+  rest: [
+    'The first review saved',
+    'Review the next 62, straight after the count (boards 57 to 59, 76 to 78, 90 to 92 and 96 to 98)',
+  ],
+  'rest-all-in': [
+    'The first review saved, nobody left out',
+    'Only the 62 still to review (beside board 60)',
+  ],
+  next: ['The next 62', 'One line says which these are; the last review ends the pick (board 60)'],
+  'leave-next': [
+    'Leaving the next 62',
+    'The ones already added stay on the guest list (boards 71 and 84 to 89)',
+  ],
+  'pick-501': [
+    'The second review of 501 picked',
+    'Rows 251 to 500, with one contact to review after this (no board)',
+  ],
+  'no-room': [
+    'More people than the plan has room for',
+    'The limit leads the review, and Add says how many to make room for (boards 61 to 63, 79, 80, 82 and 83)',
+  ],
+  'not-added': [
+    'Add pressed with no room',
+    'Nobody is added and the rows are kept (boards 64, 94 and 95)',
+  ],
+  'room-fits': ['The seven fit', 'No room is left after these, and Add saves (boards 65 and 81)'],
+  'no-room-billing': [
+    'No room, for a member who can change the plan',
+    'That the plan cannot be changed in the app, said in place of Ask an owner; Add says it too (no board)',
+  ],
+  'no-room-raised': [
+    'No room, on a limit Soirely support raised',
+    '143 people, raised to 150 until 18 Dec; Add says until when too (no board)',
+  ],
+  'no-room-ceiling': [
+    'No room at the 10,000 an event can have',
+    '9,993 people on a plan with no limit, so no owner to ask; seven fit, with no line about the plan (no board)',
+  ],
+  'room-taken': [
+    'The last place taken before Add',
+    'The seven fit until Add is pressed; somebody else has added a guest, so nobody is added and the rows are kept (no board)',
+  ],
+  unsure: [
+    'A save left without an answer',
+    'Check now finds nothing yet, and Check again finds it saved (boards 66 to 68)',
+  ],
+  'unsure-checked': ['Checked, and still not confirmed', 'When it was last checked (board 69)'],
+  'unsure-checking': [
+    'Checking',
+    'The answer comes after twelve seconds here, two elsewhere (beside board 69)',
+  ],
+  'unsure-saved': ['Found saved', 'Check now has the guests on the list, once (beside board 69)'],
+  'unsure-refused': [
+    'Found not saved',
+    'Review again opens the rows as they were sent (beside board 69)',
+  ],
+  'unsure-refused-gone': ['Found not saved, its rows gone', 'Add guest starts again (board 70a)'],
+  'unsure-pasted': ['A pasted list left without an answer', 'The same line (not drawn)'],
+  'unsure-two': [
+    'Two saves without an answer',
+    'Each has its own line, the last sent first (not drawn)',
+  ],
+  'unsure-empty': [
+    'A save without an answer, and no guests yet',
+    'The line stands over the empty list (not drawn)',
+  ],
+  'unsure-past': [
+    'Two saves whose day is up',
+    'Each keeps what it was and when it was sent, with its own Dismiss (board 99)',
+  ],
+  'unsure-past-one': [
+    'Two saves whose day is up, one dismissed',
+    'The other is as it was (board 100)',
+  ],
+  'unsure-guest-and-list': [
+    'One guest and a list, neither confirmed',
+    'The guest is named, and each has a Check now of its own (board 102)',
+  ],
+  'unsure-guest-and-list-past': [
+    'One guest and a list whose day is up',
+    'The guest’s name has gone (board 103)',
+  ],
+  'unsure-empty-guest-and-list': [
+    'One guest and a list, and no guests yet',
+    'Both over the empty list, whose picture is smaller on a phone (board 104)',
+  ],
+  'unsure-empty-guest-and-list-past': [
+    'Both whose day is up, and no guests yet',
+    'Dismiss either; on a phone nothing is pressed under the tab bar (board 105)',
+  ],
+  'unsure-empty-past-one': [
+    'One dismissed, and no guests yet',
+    'The empty list is as it was once the last goes (board 106)',
+  ],
+  'unsure-next-day': [
+    '09:26 the day after',
+    'The list sent at 09:25 can no longer be checked, and the guest sent at 09:32 can (no board)',
+  ],
+  'unsure-day-passes': [
+    'The day passes while Guests is open',
+    'The list turns after eight seconds with its check still running, and the guest after twenty (no board)',
+  ],
+  'unsure-matching': [
+    'Two lists of five, sent in the same minute',
+    'Each button is read out with which of the two it is; Check now on one, and neither is (no board)',
+  ],
+  'unsure-matching-past': [
+    'Both whose day is up',
+    'Dismiss one, and the other is read out without a number (no board)',
+  ],
+  'unsure-past-offline': [
+    'Two saves whose day is up, offline',
+    'The band stands over both (no board)',
   ],
 };
 

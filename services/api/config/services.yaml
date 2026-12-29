@@ -228,16 +228,9 @@ services:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
             $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
-    # Basic-auth credentials as user:password, and the provider's published ranges, comma-separated (sc-4332).
-    App\Domain\Messaging\Controller\MailWebhookController:
-        arguments:
-            $secret: '%env(MAIL_WEBHOOK_SECRET)%'
-    App\Domain\Messaging\Webhook\MailProviderGate:
-        arguments:
-            $allowedRanges: '%env(MAIL_WEBHOOK_ALLOWED_RANGES)%'
-    App\Domain\Messaging\Controller\MailInboundController:
-        arguments:
-            $secret: '%env(MAIL_INBOUND_SECRET)%'
+    # Mail's provider, Amazon SES (sc-218916): its SNS topics and the mail it receives.
+    App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\SnsEndpoint'
+    App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Integrations\Ses\SesInboundMail'
     # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
     App\Integrations\Paddle\PaddleApi:
         arguments:
@@ -438,6 +431,12 @@ when@dev:
     parameters:
         env(SSO_SANDBOX_ORIGINS): ''
     services:
+        # Mail events signed with the repository's own key, so SES's webhooks work without AWS (sc-218916).
+        App\Integrations\Ses\StandInSnsEndpoint:
+            arguments:
+                $real: '@App\Integrations\Ses\SnsEndpoint'
+                $certificateFile: '%kernel.project_dir%/config/sns-stand-in/certificate.pem'
+        App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\StandInSnsEndpoint'
         # The QA stack's identity provider (compose's `oidc`), connected from the form like a real one (sc-610).
         App\Domain\Organisation\SingleSignOn\SignOnSandbox:
             arguments:
@@ -467,6 +466,12 @@ when@dev:
 
 when@test:
     services:
+        # Mail events signed with the repository's own key, so SES's webhooks work without AWS (sc-218916).
+        App\Integrations\Ses\StandInSnsEndpoint:
+            arguments:
+                $real: '@App\Integrations\Ses\SnsEndpoint'
+                $certificateFile: '%kernel.project_dir%/config/sns-stand-in/certificate.pem'
+        App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\StandInSnsEndpoint'
         App\Tests\Double\Billing\ScriptedEuroRates:
             public: true
         App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Tests\Double\Billing\ScriptedEuroRates'
@@ -500,6 +505,9 @@ when@test:
                 $mailer: '@Symfony\Component\Mailer\MailerInterface'
                 $mailFrom: '%env(MAIL_FROM)%'
                 $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
+        App\Tests\Double\Messaging\HeldInboundMail:
+            public: true
+        App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Tests\Double\Messaging\HeldInboundMail'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true

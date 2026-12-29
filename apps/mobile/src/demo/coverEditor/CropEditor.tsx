@@ -16,7 +16,11 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { hiddenBehind, useArrival } from '../layerHooks.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { PhotoArt } from './CoverArt.tsx';
 import { FootFade, KitMark, LOOK, type Sizes, StageLine, useBarFlash } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
@@ -50,14 +54,13 @@ import {
   shifted,
   stageLeast,
   zoomAtShare,
-  zoomValue,
   zoomSpokenOf,
   zoomed,
   zoomsIn,
   zoomsOut,
 } from './coverEditorRules.ts';
-import { ACTION_LABEL, BLUR_LINE, EDITOR_LINE } from './coverEditorWords.ts';
-import { useCoverWords } from './CoverSpeech.tsx';
+import { zoomValue } from './coverEditorWords.ts';
+import { useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 
 const SIDE = 20;
 const LAYER_CLEAR = 30;
@@ -101,6 +104,8 @@ const WAY_ACTION: Record<Way, PhotoAction> = {
 export interface CropEditorProps {
   device: Device;
   editor: Editor;
+  /** The event it is for: last in the column on a phone at the accessibility sizes, and heard with the title. Null while it has no name. */
+  event: SampleEvent | null;
   /** Thirds drawn before a finger is down, as a board shows them. */
   thirds: boolean;
   onFraming: (framing: Framing) => void;
@@ -142,6 +147,7 @@ export function CropEditor(props: CropEditorProps) {
 function Body({
   device,
   editor,
+  event,
   thirds,
   onFraming,
   onDone,
@@ -150,8 +156,11 @@ function Body({
   foot,
 }: CropEditorProps & { across: number; foot: number }) {
   const W = useCoverWords();
+  const language = useCoverLanguage();
   const phone = device === 'phone';
   const large = atAccessibilitySizes(useTextScale());
+  const named = phone && large ? event : null;
+  const heading = useArrival(editor.asking);
   const photo = PHOTOS[editor.photo];
   const resting = editorRests(editor);
   const sending = editor.sending != null;
@@ -162,9 +171,9 @@ function Body({
   const line = sending
     ? ({ kind: 'busy', words: W.uploading } as const)
     : editor.line != null
-      ? ({ kind: 'fail', words: EDITOR_LINE[editor.line] } as const)
+      ? ({ kind: 'fail', words: W[editor.line] } as const)
       : blur != null && !editor.opening
-        ? ({ kind: 'heed', words: BLUR_LINE[blur] } as const)
+        ? ({ kind: 'heed', words: W[blur] } as const)
         : null;
 
   useReadOut(line?.words ?? null);
@@ -176,7 +185,7 @@ function Body({
         <RoundButton
           key={way}
           glyph={WAY_GLYPH[way]}
-          label={ACTION_LABEL[WAY_ACTION[way]]}
+          label={W[WAY_ACTION[way]]}
           live={can[way] && !resting}
           onPress={() => act(WAY_ACTION[way])}
           testID={`demo.coverEditor.editor.${way}`}
@@ -224,6 +233,8 @@ function Body({
     <>
       <EditorBar
         title={W.editor}
+        titleRef={heading}
+        about={named == null ? undefined : eventNamed(named, language)}
         verb={{
           label: W.done,
           least: DONE_LEAST,
@@ -269,6 +280,11 @@ function Body({
           )}
           {large && help}
         </View>
+        {named != null && (
+          <View {...hiddenBehind(true)}>
+            <EventNamed event={named} language={language} testID="demo.coverEditor.editor.event" />
+          </View>
+        )}
       </UnderPhoto>
     </>
   );
@@ -459,6 +475,7 @@ function Stage({
   hidden: boolean;
 }) {
   const W = useCoverWords();
+  const language = useCoverLanguage();
   const [box, setBox] = useState({ across: 0, down: 0 });
   const [down, setDown] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -545,7 +562,7 @@ function Stage({
         focusable={!resting}
         accessibilityRole="adjustable"
         accessibilityLabel={W.photo}
-        accessibilityValue={{ text: zoomValue(editor.framing.zoom) }}
+        accessibilityValue={{ text: zoomValue(language, editor.framing.zoom) }}
         accessibilityState={{ disabled: resting }}
         accessibilityElementsHidden={hidden}
         importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'}
@@ -554,7 +571,7 @@ function Stage({
             ? { name: 'increment' }
             : name === 'zoomOut'
               ? { name: 'decrement' }
-              : { name, label: ACTION_LABEL[name] },
+              : { name, label: W[name] },
         )}
         onAccessibilityAction={(event) => {
           const { actionName } = event.nativeEvent;

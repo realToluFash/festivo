@@ -27,10 +27,12 @@ import { fullWindow } from '../../components/messages/conversationScrollRules.ts
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
+import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
+import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
 
 export const SHEET_TOP = 6;
@@ -345,7 +347,10 @@ function useStand(
   const room = large ? foot - under : Math.min(most, foot - under);
   const across = large ? Math.max(POPOVER, width - at.x - EDGE) : POPOVER;
 
-  return [styles.floating, { width: across, left: at.x, top: under, maxHeight: room }];
+  return [
+    styles.floating,
+    { width: across, left: popoverLeft(at.x, across, width - EDGE), top: under, maxHeight: room },
+  ];
 }
 
 /** What slides holds its size while the keys move: iOS eases every size the keys change, and would put a sheet still rising back where it began. */
@@ -395,15 +400,16 @@ export function Over({
   const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
 
   return (
-    <View
+    <Behind
+      covered={covered}
       style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
-      {...hiddenBehind(covered)}
       testID={testID}
     >
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
+        focusable={false}
         testID={`${testID}.outside`}
       />
       <Riser rise={rise}>
@@ -429,7 +435,7 @@ export function Over({
           </View>
         </View>
       </Riser>
-    </View>
+    </Behind>
   );
 }
 

@@ -14286,7 +14286,7 @@
       },
       "hosts": {
         "title": "Ce que les hôtes gardent",
-        "staff": "Si vous avez travaillé lors d’un événement ou aidé à gérer son programme, l’hôte en garde une trace tant qu’il conserve l’événement. Il garde votre nom, ce que vous avez fait et, le cas échéant, vos créneaux de travail, vos heures et votre rémunération.",
+        "staff": "Si vous avez travaillé lors d’un événement ou aidé à gérer son programme, l’hôte garde une trace de votre nom, de ce que vous avez fait et, le cas échéant, de vos créneaux de travail, de vos heures et de votre rémunération. Si l’événement a une heure de fin et qu’il est organisé par des particuliers pour eux-mêmes ou par une entreprise qui n’a jamais souscrit au forfait Enterprise, Soirely efface les données qui permettent d’identifier le personnel lors du premier effacement hebdomadaire prévu au moins 365 jours après la fin de l’événement et annoncé à l’hôte une semaine à l’avance. Un essai d’Enterprise ne compte pas comme un abonnement. Pour les autres événements, l’hôte garde ces données tant qu’il conserve l’événement.",
         "contacts": "Votre numéro de portable et votre adresse e-mail sont retirés de la liste du personnel 30 jours après la fin de l’événement, ou plus tôt si l’hôte vous retire de la liste. Si l’hôte ne publie jamais l’événement ou ne fixe jamais sa fin, ces coordonnées restent sur la liste jusqu’à la suppression définitive de l’événement, sauf si l’hôte vous en retire plus tôt.",
         "guest": "La suppression de votre compte n’efface pas les données qu’un hôte garde à votre sujet en tant que personne invitée."
       },

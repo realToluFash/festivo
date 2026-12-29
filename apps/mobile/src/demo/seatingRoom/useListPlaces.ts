@@ -3,7 +3,7 @@ import type { ScrollViewInstance, ViewInstance } from 'react-native';
 
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
-import { type Band, scrollForPick } from './seatingRoomRules.ts';
+import { type Band, restsClear, scrollForPick } from './seatingRoomRules.ts';
 import type { OpensAt } from './seatingRoomStates.ts';
 
 const TRAY_ABOVE = 4;
@@ -13,12 +13,43 @@ const TRIES = 25;
 const AGAIN_MS = 120;
 /** The list goes on under this much of its lower edge while the prompt stays. */
 export const EDGE_FADE = 28;
+/** The room over and under the List's filters. */
+export const TABS_SPACE = 12;
 
 type Views = Map<string, ViewInstance>;
 
 function bandOf(view: ViewInstance | null | undefined, then: (band: Band | null) => void): void {
   if (view == null) then(null);
   else view.measureInWindow((_x, top, _width, height) => then({ top, bottom: top + height }));
+}
+
+/** What a table's row offers, which no soft edge may lie over where the List comes to rest. */
+const ACTIONS = /^(?:act|seats)\.(?<row>.+)$/u;
+
+/** The band of each row's actions together, by row. */
+function actionBands(
+  views: readonly (readonly [key: string, view: ViewInstance])[],
+  then: (bands: readonly Band[]) => void,
+  known: Map<string, Band> = new Map(),
+): void {
+  const [next, ...rest] = views;
+  if (next == null) {
+    then([...known.values()]);
+
+    return;
+  }
+  const row = ACTIONS.exec(next[0])?.groups?.row;
+  if (row == null) actionBands(rest, then, known);
+  else
+    bandOf(next[1], (band) => {
+      const { top, bottom } = known.get(row) ?? { top: Infinity, bottom: -Infinity };
+      if (band != null)
+        known.set(row, {
+          top: Math.min(top, band.top),
+          bottom: Math.max(bottom, band.bottom),
+        });
+      actionBands(rest, then, known);
+    });
 }
 
 /** Where the list's rows stand, so a state can open part-way down and a pick can bring its first table into sight. */
@@ -42,6 +73,25 @@ export function useListPlaces(
     return holder;
   }, []);
   const viewOf = useCallback((key: string) => views.current.get(key) ?? null, []);
+  const rests = useCallback(
+    (seen: Band, y: number, most: number) =>
+      actionBands([...views.current], (bands) => {
+        const foot = seen.bottom - seen.top;
+        const to = restsClear({
+          y,
+          most,
+          clear: foot - EDGE_FADE,
+          foot,
+          actions: bands.map(({ top, bottom }) => ({
+            top: top - seen.top + offset.current,
+            bottom: bottom - seen.top + offset.current,
+          })),
+        });
+        if (Math.abs(to - offset.current) >= 1)
+          scroll.current?.scrollTo({ y: to, animated: !reduced });
+      }),
+    [scroll, offset, reduced],
+  );
   const onPick = useCallback(
     (pickedKey: string, targetKey: string | null) => {
       if (targetKey == null) return;
@@ -59,20 +109,19 @@ export function useListPlaces(
               picked: inList(picked),
               target: inList(target),
             });
-            if (y != null) scroll.current?.scrollTo({ y, animated: !reduced });
+            rests(seen, y ?? offset.current, inList(picked).top);
           }),
         ),
       );
     },
-    [scroll, offset, reduced],
+    [offset, rests],
   );
 
   const bring = useCallback(
-    (key: 'tray' | 'tabs' | 'search', when: 'always' | 'below' = 'always') =>
+    (key: 'tray' | 'search') =>
       bandOf(frame.current, (seen) =>
         bandOf(views.current.get(key), (target) => {
           if (seen == null || target == null) return;
-          if (when === 'below' && target.bottom <= seen.bottom) return;
           const y = Math.max(0, offset.current + target.top - seen.top - (ABOVE[key] ?? 0));
           scroll.current?.scrollTo({ y, animated: !reduced });
         }),
@@ -80,7 +129,34 @@ export function useListPlaces(
     [scroll, offset, reduced],
   );
 
-  return { frame, hold, viewOf, onPick, bring };
+  /** To the tables, under their filters while those have room to stay whole, or on past them. */
+  const toTables = useCallback(
+    (how: 'whole' | 'ifBelow' | 'past') =>
+      bandOf(frame.current, (seen) =>
+        bandOf(views.current.get('tabs'), (tabs) => {
+          if (seen == null || tabs == null) return;
+          if (how === 'ifBelow' && tabs.bottom <= seen.bottom) return;
+          const y = Math.max(0, offset.current + tabs.top - seen.top + TABS_SPACE);
+          rests(seen, y, how === 'past' ? Infinity : y);
+        }),
+      ),
+    [offset, rests],
+  );
+  /** Whether something is out of sight, all of it or a part: past an edge, or not drawn that far from what is. */
+  const isAway = useCallback(
+    (key: string, then: (away: boolean) => void) =>
+      bandOf(frame.current, (seen) =>
+        bandOf(views.current.get(key), (band) => {
+          if (seen == null) return;
+          then(
+            band == null || band.top < seen.top - 1 || band.bottom > seen.bottom - EDGE_FADE + 1,
+          );
+        }),
+      ),
+    [],
+  );
+
+  return { frame, hold, viewOf, onPick, bring, toTables, isAway };
 }
 
 /** Rows above are still being measured as a page opens part-way down, so it is asked again until it stands, and never once the list is touched. */
@@ -117,7 +193,7 @@ export function useOpensAt(
         return;
       }
       bandOf(frame.current, (seen) =>
-        bandOf(viewOf(at), (target) => {
+        bandOf(viewOf(at === 'past' ? 'tabs' : at), (target) => {
           if (touched.current) return;
           const by =
             seen == null || target == null ? null : target.top - seen.top - (ABOVE[at] ?? 0);

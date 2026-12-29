@@ -13352,7 +13352,7 @@
       },
       "hosts": {
         "title": "What hosts keep",
-        "staff": "If you worked at an event, or helped run its schedule, its host keeps a record of it for as long as it keeps the event: your name, what you did, and any shifts, hours and pay.",
+        "staff": "If you worked at an event or helped run its schedule, the host keeps a record of your name, what you did and any shifts, hours and pay. For events with an end time, a 365-day rule applies if people organise the event for themselves or if the business running it has never subscribed to Enterprise. An Enterprise trial does not count as a subscription. Soirely erases identifying staff details in the first weekly run at least 365 days after the event ends for which the host has had a week’s notice. At other events, the host keeps the record while it keeps the event.",
         "contacts": "Your mobile number and email address come off an event’s staff list 30 days after the event finishes, or sooner if the host takes you off the list. If the host never publishes the event or never sets an end for it, they stay until the event is permanently deleted, unless the host takes you off the list sooner.",
         "guest": "Deleting your account does not delete what a host holds about you as a guest."
       },

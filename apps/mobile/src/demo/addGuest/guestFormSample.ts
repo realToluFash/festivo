@@ -2,6 +2,7 @@ import { NO_NEEDS, type NeedsTyped } from '@soirely/domain';
 
 import type { Guest } from '../guestList/guestListRules.ts';
 import { GROUPS, SORTED } from '../guestList/guestListSample.ts';
+import { FOLASADE } from '../guestPage/guestPageSample.ts';
 import { draftOf } from '../repeatingList/repeatingListRules.ts';
 import { type CompanionDraft, EMPTY_DRAFT, type GuestDraft } from './guestFormRules.ts';
 
@@ -84,6 +85,13 @@ export const WRONG: GuestDraft = {
   ...KELECHI,
   email: 'kelechi.nwosu@example',
   number: '7700 90',
+};
+
+/** The longest name in the sample, with two coming with her. */
+export const LONGEST: GuestDraft = {
+  ...EMPTY_DRAFT,
+  fullName: FOLASADE,
+  companions: companions({}, {}),
 };
 
 /** Already on the list, with the title he is listed by. */

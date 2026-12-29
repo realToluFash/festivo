@@ -4,8 +4,10 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-import { ChosenFrame, RoomGround } from './SeatingPadDrawing.tsx';
+import { ChosenFrame, ItemPicture, RoomGround } from './SeatingPadDrawing.tsx';
 import { padStartOf } from './seatingPadStates.ts';
+import { placeAt } from './seatingRoomRules.ts';
+import { WEDDING, table as tableId } from './seatingRoomSample.ts';
 
 const laid = vi.hoisted((): Record<string, unknown>[] => []);
 
@@ -20,8 +22,9 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('react-native-svg', () => {
   const Mark = ({ children }: { children?: ReactNode }) => <i>{children}</i>;
+  const Rect = () => <b />;
 
-  return { default: Mark, Circle: Mark, G: Mark, Path: Mark, Rect: Mark, Text: Mark };
+  return { default: Mark, Circle: Mark, G: Mark, Path: Mark, Rect, Text: Mark };
 });
 vi.mock('../../components/seating/SeatingRoomLayers.tsx', () => ({
   AtScale: ({ children }: { children: ReactNode }) => children,
@@ -39,7 +42,7 @@ it('draws inside views of 1 by 1 that turn about their corner, as iOS cuts what 
   await act(async () =>
     root.render(
       <>
-        <ChosenFrame item={table} s={0.4} corners turns />
+        <ChosenFrame item={table} s={0.4} handles={[0, 1, 2, 3, 'turn']} />
         <RoomGround plan={plan} view={{ s: 0.4, ox: 0, oy: 0 }} language="en" scale={1} />
       </>,
     ),
@@ -50,6 +53,30 @@ it('draws inside views of 1 by 1 that turn about their corner, as iOS cuts what 
   expect(frame).toMatchObject({ ...small, transform: [{ rotate: expect.any(String) }] });
   expect(chips.length).toBeGreaterThan(0);
   for (const chip of chips) expect(chip).toMatchObject(small);
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+it('draws a wheelchair space as a square among a table’s round chairs (sc-190524)', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const squares = (spaces: readonly number[]) => {
+    act(() =>
+      root.render(
+        <ItemPicture
+          item={placeAt(WEDDING, tableId(3))!}
+          s={1}
+          box={{ left: 0, top: 0, width: 300, height: 300 }}
+          look={{ ink: '', chairs: [], spaces, initials: null, faded: false }}
+        />,
+      ),
+    );
+
+    return host.querySelectorAll('b').length;
+  };
+
+  expect([squares([]), squares([9, 10])]).toEqual([0, 2]);
   act(() => root.unmount());
   vi.unstubAllGlobals();
 });

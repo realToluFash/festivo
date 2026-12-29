@@ -106,3 +106,16 @@ export function listOf(plan: SeatingPlan, floor: Floor): List {
     tabsAt: above.length,
   };
 }
+
+export const keyOf = (item: Item) => `${item.kind}.${item.key}`;
+
+export const FOLDED = 'tray';
+export const ACTION = 'action';
+
+/** The first row or card of the list, by its key: with nobody's row out, the folded tray. A plan with no table has what can be done about it. */
+export function firstOf(items: readonly Item[], { tray }: Floor): string {
+  const first = items.find(({ kind }) => kind !== 'result' && kind !== 'tabs' && kind !== 'add');
+  if (first == null || first.kind === 'noTables') return ACTION;
+
+  return tray ? keyOf(first) : FOLDED;
+}

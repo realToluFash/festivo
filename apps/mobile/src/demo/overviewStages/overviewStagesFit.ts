@@ -14,9 +14,11 @@ export function stacks(textScale: number): boolean {
   return atAccessibilitySizes(textScale);
 }
 
-/** The line pinned under the top bar repeats a name the cover already gives at the reader's size. From the accessibility sizes on it keeps its usual size, so the name stays whole; below them it grows as far as the bar does. */
-export function pinnedGrowth(textScale: number, most: number): number {
-  return stacks(textScale) ? 1 : most;
+const PAGE_KEPT_IN_VIEW = 240;
+
+/** Whether the event's name is held under the bar: only while the page still scrolls in view for 240 points, from the foot of the line as it wrapped to where the fade starts. To the nearest point, as a screen lays each edge on its own pixels. */
+export function lineIsHeld(foot: number, fade: number): boolean {
+  return Math.round(fade - foot) >= PAGE_KEPT_IN_VIEW;
 }
 
 /** A number stays on the line of its unit, so 1 h 12 min parts only between the two, and a time on the line of its "at". */
@@ -72,6 +74,23 @@ export function stationFit({
   };
 }
 
+export const COUNT_CELL = { left: 10, right: 6, rule: 1 } as const;
+
+export function countsStack({
+  card,
+  word,
+  counts,
+}: {
+  card: number;
+  word: number;
+  counts: number;
+}): boolean {
+  const { left, right, rule } = COUNT_CELL;
+  const taken = counts * (left + right) + (counts - 1) * rule;
+
+  return card > 0 && Math.ceil(word) > (card - taken) / counts;
+}
+
 export const PAGE_TOP = tokens.spaceSm;
 export const COVER_TOP = tokens.spaceXl;
 export const COVER_NAME = { size: 24, line: 1.15 } as const;
@@ -115,8 +134,24 @@ export function entryScroll({
   return heading - cut >= top ? cut : 0;
 }
 
+/** How far the page comes down to bring a row into view: as `entryScroll`, and to the row's start where the whole of it does not fit. */
+export function rowScroll(row: Parameters<typeof entryScroll>[0]): number {
+  const { bottom, heading, fade, ceiling, line } = row;
+  const whole = entryScroll(row);
+  if (whole > 0 || bottom + ACTION_CLEAR <= fade) return whole;
+  const start = Math.floor(heading - ceiling - (line?.tall ?? 0));
+  if (line != null && start <= line.after) return line.from;
+
+  return Math.max(0, start);
+}
+
 /** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */
 export const NAME_AS_TITLE = 26;
+
+/** The size the cover's name is asked for where the page's own words are grown rather than the device's: from the accessibility sizes on, what makes it that title's size. */
+export function coverName(textScale: number): number {
+  return stacks(textScale) ? titleSize(NAME_AS_TITLE, textScale) / textScale : COVER_NAME.size;
+}
 
 /** From the accessibility sizes on no text on the page draws larger than its name: the size the name drew at or, until it says, the app's step for it. Below those sizes there is no cap. */
 export function capUnderName(fontScale: number, drawn?: number): number | null {

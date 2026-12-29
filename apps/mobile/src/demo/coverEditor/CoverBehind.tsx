@@ -300,6 +300,7 @@ export function AboutPage({
       />
     </PageCard>
   );
+  const coverLine = coverRowLine(saved);
   const nameCover = (
     <PageCard>
       <Heading glyph="camera" title="Name and cover" />
@@ -316,7 +317,7 @@ export function AboutPage({
         glyph="photo"
         label="Cover"
         value={saved.cover.kind === 'default' ? W.defaultCover : W.yourPhoto}
-        help={coverRowLine(saved)}
+        help={coverLine && W[coverLine]}
         trail={<CoverThumb cover={saved.cover} />}
         onPress={onCover}
         testID="demo.coverEditor.about.cover"

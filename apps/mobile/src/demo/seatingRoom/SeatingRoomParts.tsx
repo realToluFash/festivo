@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
   Switch,
@@ -37,6 +38,7 @@ export const MARKED = {
 
 const PILL_INK = {
   filled: tokens.colorInkOnDark,
+  ink: tokens.colorInkOnDark,
   outline: tokens.colorInk,
   tint: tokens.colorAccent,
 } as const;
@@ -55,7 +57,7 @@ export function Pill({
 }: {
   label: string;
   said?: string;
-  kind?: keyof typeof PILL_INK;
+  kind?: Exclude<keyof typeof PILL_INK, 'ink'>;
   size?: number;
   /** Takes what its row leaves. */
   grows?: boolean;
@@ -110,17 +112,19 @@ export function WideAction({
   busy = false,
   most,
   onPress,
+  onLayout,
   ref,
   testID,
 }: {
   label: string;
   glyph?: KitGlyph;
-  kind?: 'filled' | 'tint';
+  kind?: 'filled' | 'ink' | 'tint';
   hugs?: boolean;
   busy?: boolean;
   /** How many times its size the label may grow. */
   most?: number;
   onPress: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
@@ -131,11 +135,12 @@ export function WideAction({
     <Pressable
       ref={ref}
       onPress={onPress}
+      onLayout={onLayout}
       disabled={busy}
       style={({ pressed }) => [
         styles.wide,
         hugs && styles.wideHugs,
-        kind === 'filled' ? jewelled('violet', 18) : styles.pillTint,
+        kind === 'tint' ? styles.pillTint : jewelled(kind === 'ink' ? 'slate' : 'violet', 18),
         (pressed || busy) && styles.pressed,
       ]}
       accessibilityRole="button"

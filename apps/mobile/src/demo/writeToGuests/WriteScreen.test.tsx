@@ -43,6 +43,7 @@ const { Drawn, Scroller } = vi.hoisted(() => {
   return { Drawn, Scroller };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: {
     Value: class {
@@ -114,7 +115,6 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   shownSample: () => ({}),
 }));
 vi.mock('./WriteFrame.tsx', () => ({
-  FOOT_FADE: 90,
   WriteFrame: Drawn,
   useFoot: () => 90,
   useGutter: () => 20,

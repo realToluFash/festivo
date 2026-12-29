@@ -399,12 +399,6 @@ describe('Service room', () => {
     expect(screen.getByLabelText('Loading the room').getAttribute('aria-busy')).toBe('true');
   });
 
-  it('keeps a table’s name and its Behind chip on one line in List', () => {
-    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', ROOM_CSS)).toMatch(
-      /white-space: nowrap/u,
-    );
-  });
-
   it('remembers List and sorts Wait longest first', () => {
     render(<ServiceRoomView eventId="e1" phase="on" />);
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
@@ -514,6 +508,28 @@ function openTable2(): () => void {
 
   return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
 }
+
+describe('Service room, the panel’s foot (sc-215199)', () => {
+  it.each([
+    ['en', 'On it'],
+    ['es', 'Personal de la mesa'],
+    ['fr', 'Équipe de la table'],
+    ['pt', 'Equipa da mesa'],
+  ])('sets who is on it apart in bold, its line unchanged, in %s', async (lng, word) => {
+    await i18next.changeLanguage(lng);
+    try {
+      render(<ServiceRoomView eventId="e1" phase="on" />);
+      fireEvent.click(document.querySelectorAll('.sr-tile')[1]!);
+      const foot = panel().querySelector('.sr-on-it')!;
+      expect(foot.querySelector('strong')?.textContent).toBe(word);
+      expect(foot.textContent).toBe(
+        i18next.t('service.floor.onIt', { section: 'Section B', people: 'Bisi Lawal' }),
+      );
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+});
 
 describe('Service room, each state’s shape', () => {
   it('gives each word in the Key its own shape, and room.css draws every one', () => {
@@ -1125,6 +1141,10 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
 
   it('keeps the notice’s warning icon its own size, however long the words beside it (sc-215200)', () => {
     expect(cssRule('.sr-notice > svg', ROOM_CSS)).toContain('flex: none;');
+  });
+
+  it('keeps the offline banner’s icon its own size too (sc-215200)', () => {
+    expect(cssRule('.rk-refused > svg', ROOM_CSS)).toContain('flex: none;');
   });
 });
 

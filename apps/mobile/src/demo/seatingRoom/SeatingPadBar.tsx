@@ -12,12 +12,15 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { PadBar, PadPress } from './seatingPadBar.ts';
+import { pressWaits } from './seatingRoomBar.ts';
 import { DETAIL_INK, TWICE } from './SeatingRoomBar.tsx';
 import { PadFacts, usePadGrown } from './SeatingPadWords.tsx';
 import { tied } from './seatingRoomWords.ts';
 import { usePassing } from './usePassing.ts';
 
 const FOOT_WIDE = 500;
+/** With **Review seats** beside its line. */
+const REVIEW_WIDE = 520;
 
 /** What just happened, or what the next press does. A line with one press is a pill; anything longer has its presses under it. */
 export function SeatingPadBar({
@@ -41,7 +44,7 @@ export function SeatingPadBar({
   const grown = usePadGrown();
   const passing = usePassing(onGone, stays);
   const under = detail != null || presses.length > 1;
-  const waits = (press: PadPress) => (press === 'cancel' ? saving : busy);
+  const waits = (press: PadPress) => pressWaits(press, { busy, saving });
   useReadOut([words, detail].filter((part) => part != null).join(' '));
   const buttons = presses.map(({ press, label }) => (
     <Pressable
@@ -74,6 +77,7 @@ export function SeatingPadBar({
         style={[
           styles.bar,
           at === 'top' ? styles.top : styles.foot,
+          presses.some(({ press }) => press === 'review') && styles.review,
           under && styles.under,
           presses.length === 0 && (at === 'top' ? styles.topAlone : styles.footAlone),
           passing.style,
@@ -137,6 +141,7 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     borderRadius: 22,
   },
+  review: { maxWidth: REVIEW_WIDE },
   footAlone: { paddingVertical: 14, paddingRight: 18 },
   under: {
     width: '100%',

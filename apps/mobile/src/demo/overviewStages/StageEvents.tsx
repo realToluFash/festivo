@@ -1,12 +1,14 @@
-import { type Href, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 
+import { withoutRests } from '../addingGuests/addingGuestsKept.ts';
 import { EventsList, type ListFeed } from '../events/EventsList.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { choiceOf } from '../guestList/guestListRules.ts';
 import { rowHref } from './overviewStagesLinks.ts';
 import { MANAGER, VIEWER, VIEWER_LOOKING } from './overviewStagesSample.ts';
 import {
+  keepVisit,
   listGuests,
   listedIn,
   readerOf,
@@ -25,6 +27,7 @@ function openFrom(id: string, query?: Readonly<Record<string, string>>): void {
 export function StageEventsScreen() {
   useState(() => visitOr('day'));
   const visit = useVisit();
+  useFocusEffect(useCallback(() => keepVisit(withoutRests(visitNow())), []));
   const reader = readerOf(visit) ?? MANAGER;
   const feed = useMemo<ListFeed>(() => {
     const listed = listedIn(visit);

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type Shell, ShellContext } from '../../components/settingsShell.ts';
 import type { EventSidebar } from '../events/EventFrame.tsx';
+import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import type { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { WriteFrame } from './WriteFrame.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
@@ -12,6 +13,7 @@ import { SpeechProvider } from './WriteSpeech.tsx';
 const app = vi.hoisted(() => ({
   went: [] as string[],
   held: false,
+  back: () => undefined as void,
   swipe: (_stopped: { repeat: () => void }) => undefined as void,
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
@@ -47,6 +49,15 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/useSystemBack.ts', () => ({
+  useSystemBack: (active: boolean, onBack: () => void) => {
+    if (active) app.back = onBack;
+  },
+}));
+vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'tabletPortrait' }) }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));
@@ -67,6 +78,14 @@ vi.mock('../events/EventFrame.tsx', () => ({
   },
   MoreSheet: () => null,
   useFrameWord: () => (key: string) => key,
+}));
+vi.mock('../OfflineBandBox.tsx', () => ({
+  OfflineBandBox: ({ words, testID, onRetry }: ComponentProps<typeof OfflineBandBox>) => (
+    <>
+      {words}
+      <button data-testid={`${testID}.retry`} onClick={onRetry} />
+    </>
+  ),
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({
   AreaStrip: ({ onArea }: ComponentProps<typeof AreaStrip>) => (
@@ -173,6 +192,32 @@ it('hands the way a drawn area of the event is opened to the question too', () =
   asked[0]?.();
 
   expect(app.went).toEqual(['Seating']);
+});
+
+it('has the app’s band over the list and the message while offline, and no longer', () => {
+  const band = () => host.textContent.includes('Offline · as of 09:36');
+  draw({ offlineAsOf: '09:36', onRetry: go('Try again') });
+  expect(band()).toBe(true);
+  press('demo.guestList.offline.retry');
+  expect(app.went).toEqual(['Try again']);
+  draw({ offlineAsOf: null });
+
+  expect(band()).toBe(false);
+});
+
+it.each([
+  ['Events, asking first', { backToList: null }, 'Events'],
+  ['Messages, from a page opened over it', { backToList: go('Messages') }, 'Messages'],
+  ['the page that asked for the box', { backToList: null, leave: go('the guest') }, 'the guest'],
+] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, part, to) => {
+  const asked: (() => void)[] = [];
+  draw({ ...part, holds: true, ask: (one) => asked.push(one) });
+  act(app.back);
+  for (const one of asked) one();
+  press('demo.write.back');
+  for (const one of asked.slice(1)) one();
+
+  expect(app.went).toEqual([to, to]);
 });
 
 it('stops iOS’s swipe back for the same question, which lets it leave later', () => {

@@ -47,7 +47,7 @@ import {
   shownSample,
 } from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
-import { hiddenBehind } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
@@ -68,6 +68,7 @@ import { automaticOf } from './writeAutomatic.ts';
 import {
   type Act,
   type Flow,
+  type Guests,
   type Sheet,
   goesBack,
   maySend,
@@ -93,6 +94,9 @@ const NARROW = 0.72;
 /** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. Back leaves for the page it was opened from, and Guests for the event's list. */
 export interface About {
   told: Told;
+  /** Its guests, once they have been read again with a message open. */
+  counted: Guests | null;
+  tryAgain: () => void;
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
@@ -182,11 +186,16 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
+  const counted = about?.counted;
+  useEffect(() => {
+    if (counted != null) act({ do: 'counted', guests: counted });
+  }, [counted]);
   const named = start.event?.name;
-  const shown = useMemo(
-    () => shownSample(named == null ? told : { ...told, event: { ...told.event, name: named } }),
+  const ours = useMemo(
+    () => (named == null ? told.event : { ...told.event, name: named }),
     [told, named],
   );
+  const shown = useMemo(() => shownSample({ ...told, event: ours }), [told, ours]);
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
@@ -335,6 +344,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       key={box.opened}
       flow={flow}
       act={go}
+      asOf={told.offlineAsOf}
       typing={box.typing}
       chipRef={chipRef}
       toRef={toRef}
@@ -352,7 +362,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <Behind covered={covered} style={styles.fill}>
         <WriteFrame
           area={area}
           shown={shown}
@@ -366,6 +376,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           leave={about?.leave}
           ways={about?.ways}
+          offlineAsOf={told.offlineAsOf}
+          onRetry={about?.tryAgain}
           holds={holds}
           ask={ask}
           onArea={(next) => {
@@ -377,17 +389,23 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           onElse={onElse}
         >
           {area === 'guests' ? (
-            <GuestsTab people={flow.people} stage={start.stage} titleRef={title} onElse={onElse} />
+            <GuestsTab
+              event={ours}
+              people={flow.people}
+              stage={start.stage}
+              titleRef={title}
+              onElse={onElse}
+            />
           ) : (
             <View style={styles.columns}>
-              <View
+              <Behind
+                covered={overList}
                 style={[
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
                   overList && styles.behind,
                 ]}
                 pointerEvents={overList ? 'none' : 'auto'}
-                {...hiddenBehind(overList)}
               >
                 <TitleCap.Provider value={listCap}>
                   <MessagesList
@@ -419,7 +437,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                     newRef={newButton}
                   />
                 </TitleCap.Provider>
-              </View>
+              </Behind>
               {(!phone || overList) && (
                 <View style={[styles.fill, !phone && styles.pane]}>
                   {timeline ? (
@@ -452,7 +470,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
             </View>
           )}
         </WriteFrame>
-      </View>
+      </Behind>
       {phone && composing && (
         <Over
           form="page"

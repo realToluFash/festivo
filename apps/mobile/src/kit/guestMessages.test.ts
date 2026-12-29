@@ -55,6 +55,7 @@ import {
   messageRequest,
   sendProblem,
   sentMessageTime,
+  takesPress,
   answering,
   WAITING,
   toWords,
@@ -1448,4 +1449,22 @@ describe('retrying a follow-up after Cancel replaced its check', () => {
       );
     },
   );
+});
+
+describe('a press on a draft that has not been drawn again (sc-203546)', () => {
+  it('takes the first of two quick presses and no other', () => {
+    const taken = { current: null };
+    const draft = { written: BLANK };
+
+    expect([1, 2, 3].map(() => takesPress(taken, draft))).toEqual([true, false, false]);
+  });
+
+  it('takes the next press once the draft has changed', () => {
+    const taken = { current: null };
+    const draft = { written: BLANK };
+
+    takesPress(taken, draft);
+
+    expect(takesPress(taken, { ...draft })).toBe(true);
+  });
 });

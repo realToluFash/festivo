@@ -1,16 +1,28 @@
 import { type Href, router } from 'expo-router';
-import { type RefObject, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { EditPart } from '../events/EventsModel.ts';
-import { reachOf } from '../events/MakeLive.ts';
-import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { EventsShell } from '../events/Route.tsx';
+import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
+import { useMakeLiveQuestion } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
 import {
   ComingUpCard,
   FiguresCard,
@@ -45,10 +57,11 @@ import {
   type StageSample,
   VIEWER,
   VIEWER_LOOKING,
+  WINDOWS,
+  answered,
   retried,
   shownSample,
   staged,
-  wentLive,
 } from './overviewStagesSample.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { useToMessages } from './useEventWays.ts';
@@ -66,7 +79,9 @@ export function OverviewStagesScreen({
   atEnd: boolean;
   event: string | null;
 }) {
-  return <Arrived key={`${state}:${event ?? ''}`} state={state} atEnd={atEnd} event={event} />;
+  const link = `${state}:${event ?? ''}:${atEnd}`;
+
+  return <Arrived key={link} state={state} atEnd={atEnd} event={event} />;
 }
 
 function Arrived({
@@ -79,12 +94,39 @@ function Arrived({
   event: string | null;
 }) {
   const [{ seen, fresh }] = useState(() => arrive(state, event));
-  const page = <Page seen={seen} fresh={fresh} atEnd={atEnd} />;
+  const page = (
+    <InWindow state={seen.state}>
+      <Page seen={seen} fresh={fresh} atEnd={atEnd} />
+    </InWindow>
+  );
 
   return seen.told.reader === VIEWER ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
+  );
+}
+
+function useStageWindow(state: StageState) {
+  return useShell().layout === 'phone' ? WINDOWS[state] : undefined;
+}
+
+/** How far down the screen a state's own window stands. */
+const WindowTop = createContext(0);
+
+function InWindow({ state, children }: { state: StageState; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const box = useStageWindow(state);
+  if (box == null) return children;
+
+  return (
+    <SafeAreaInsetsContext.Provider value={{ top: box.top, bottom: 0, left: 0, right: 0 }}>
+      <View style={[styles.outside, { paddingTop: insets.top }]}>
+        <View style={[styles.window, { width: box.width, height: box.height }]}>
+          <WindowTop.Provider value={insets.top}>{children}</WindowTop.Provider>
+        </View>
+      </View>
+    </SafeAreaInsetsContext.Provider>
   );
 }
 
@@ -96,11 +138,17 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
+  const box = useStageWindow(state);
+  const windowTop = useContext(WindowTop);
+  const asked = fresh ? ASKED[state] : undefined;
+  const brings = useRef(asked?.brings ?? null);
+  const needed = useRef<ViewInstance | null>(null);
   const askOpener = useRef<ViewInstance | null>(null);
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const [barHeight, setBarHeight] = useState<number | null>(null);
   const [loads, setLoads] = useState(0);
-  const [fromTop, setFromTop] = useState(0);
+  const [blocked, setBlocked] = useState(asked?.opens === 'blocked' ? 1 : 0);
+  const [fromTop, setFromTop] = useState(blocked);
   const covering = useCovering({
     told,
     setTold,
@@ -114,14 +162,27 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
-  const reach = reachOf(null, told.event);
-  const live = useMakeLive(fresh ? (ASKED[state] ?? null) : null, reach, (host) => {
-    setTold((draft) =>
-      wentLive(host == null ? draft : { ...draft, event: { ...draft.event, hosts: [host] } }),
-    );
+  const opens = asked == null || asked.opens === 'blocked' ? CLOSED : opensAt(asked.opens);
+  const live = useMakeLiveQuestion(opens, () => {
+    const { outcome, now: found } = answered(told, brings.current);
+    brings.current = null;
+    setTold(() => found);
+    if (outcome === 'failed' || outcome === 'renamed') return outcome;
     setFromTop((times) => times + 1);
-    tell(WORDS.madeLive);
+    if (outcome === 'made') tell(WORDS.madeLive);
+    if (outcome === 'blocked') {
+      askOpener.current = null;
+      setBlocked((times) => times + 1);
+    }
+
+    return outcome;
   });
+  useEffect(() => {
+    if (blocked === 0) return undefined;
+    const settled = setTimeout(() => moveKeysBack(needed.current), SETTLED_MS);
+
+    return () => clearTimeout(settled);
+  }, [blocked]);
   const phone = layout === 'phone';
   const loaded = told.load === 'loaded';
 
@@ -130,7 +191,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     if (part != null) openForm(part, from);
     else if (to === 'makeLive') {
       askOpener.current = from;
-      live.open(told.event.hosts.length === 0);
+      live.open();
     } else {
       const view = whosHereView(to, phone, told);
       router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
@@ -146,12 +207,16 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     : Math.max(insets.bottom, tokens.space3xl);
 
   return (
-    <Grown.Provider value={told.largerText ? largerTextGrowth(fontScale) : 1}>
+    <Grown.Provider
+      value={
+        box != null ? box.textScale / fontScale : told.largerText ? largerTextGrowth(fontScale) : 1
+      }
+    >
       <StageFrame
         event={event}
         shown={shown}
         now={now}
-        atEnd={atEnd}
+        atEnd={atEnd && live.ask.at === 'closed'}
         loading={!loaded}
         loads={loads}
         covered={loaded}
@@ -160,6 +225,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         onMessages={toMessages}
         barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
         fromTop={fromTop}
+        neededRef={needed}
         bar={
           bar != null && (
             <StageToast
@@ -192,26 +258,14 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         )}
       </StageFrame>
       {forms}
-      <MakeLiveAsk
-        live={live.s}
-        reach={reach}
-        reminders={0}
-        missed={0}
-        whatsApp={{ reminders: 0, missed: 0 }}
+      <MakeLiveQuestion
+        ask={live.ask}
         name={told.event.name}
-        hosts={told.event.hosts}
         opener={askOpener}
+        atEnd={atEnd}
+        drawnIn={box == null ? null : { ...box, y: windowTop }}
         onKeep={live.keep}
         onConfirm={live.confirm}
-        onTyped={live.typed}
-        onSend={live.send}
-        onChangeDates={() => {
-          // The question gives way to the form, so only the form hands focus back, to what opened the question.
-          const from = askOpener.current;
-          askOpener.current = null;
-          live.keep();
-          openForm('dates', from);
-        }}
       />
       {covering.panel}
     </Grown.Provider>
@@ -415,6 +469,8 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
+  window: { overflow: 'hidden' },
   cards: { gap: BOARD.gapCards },
   top: { gap: BOARD.gapTop },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXxl },

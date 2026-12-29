@@ -1,14 +1,15 @@
-import type { Ref } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { type LayoutChangeEvent, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
-import { CappedWholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { LOOK } from './GuestListParts.tsx';
@@ -23,54 +24,70 @@ export interface Pull {
   onRefresh: () => void;
 }
 
-/** Guests, with Refreshing… on its row on an iPad and on a line of its own on a phone, as the app places it. */
+const TITLE_ID = 'demo.guestList.titled';
+const EVENT_ID = 'demo.guestList.named';
+const REFRESHING_ID = 'demo.guestList.reads';
+const END_ID = 'demo.guestList.titleEnd';
+/** iOS takes these views once, as the title is first drawn, so each stands whatever it holds. */
+const READS = [TITLE_ID, EVENT_ID, REFRESHING_ID, END_ID];
+
+/** Guests, with its event over it, and Refreshing… on its row on an iPad and on a line of its own on a phone, as the app places it. */
 export function GuestsTitle({
   phone,
   size,
   refreshing,
   titleRef,
+  event,
+  onEvent,
+  end,
 }: {
   phone: boolean;
   size: number;
   refreshing: boolean;
   titleRef: Ref<TextHandle> | undefined;
+  event: SampleEvent | null;
+  onEvent?: (laid: LayoutChangeEvent) => void;
+  end?: ReactNode;
 }) {
-  const { WORDS } = useListWords();
+  const { WORDS, language } = useListWords();
   const scale = useTextScale();
+  const grown = phone && atAccessibilitySizes(scale);
 
   return (
-    <View style={phone ? undefined : styles.titleRow}>
-      {phone && atAccessibilitySizes(scale) ? (
-        <CappedWholeWords
-          ref={titleRef}
-          size={size}
-          line={1.2}
-          weight="bold"
-          accessible
-          accessibilityRole="header"
-          style={{ color: tokens.colorInk, letterSpacing: size * -0.02 }}
-        >
-          {WORDS.title}
-        </CappedWholeWords>
-      ) : (
-        <Words
-          ref={titleRef}
-          size={phone ? size : titleSize(size, scale) / scale}
-          line={1.2}
-          weight="bold"
-          tracking={-0.02}
-          accessible
-          accessibilityRole="header"
-          style={phone ? undefined : styles.shrink}
-        >
-          {WORDS.title}
-        </Words>
-      )}
-      {refreshing && (
-        <View style={phone && styles.refreshingLine}>
-          <Refreshing testID="demo.guestList.refreshing" words={WORDS.refreshing} wraps />
+    <View experimental_accessibilityOrder={READS}>
+      <View nativeID={EVENT_ID} style={grown && styles.eventGrown}>
+        {event != null && (
+          <EventNamed
+            event={event}
+            language={language}
+            onLayout={onEvent}
+            testID="demo.guestList.event"
+          />
+        )}
+      </View>
+      <View style={end != null && styles.titleAndEnd}>
+        <View style={phone ? undefined : styles.titleRow}>
+          <View nativeID={TITLE_ID} style={phone ? undefined : styles.shrink}>
+            <Words
+              ref={titleRef}
+              size={titleSize(size, scale) / scale}
+              line={1.2}
+              weight="bold"
+              tracking={-0.02}
+              accessible
+              accessibilityRole="header"
+            >
+              {WORDS.title}
+            </Words>
+          </View>
+          <View nativeID={REFRESHING_ID} style={phone && refreshing && styles.refreshingLine}>
+            {refreshing && (
+              <Refreshing testID="demo.guestList.refreshing" words={WORDS.refreshing} wraps />
+            )}
+          </View>
         </View>
-      )}
+        <View nativeID={END_ID}>{end}</View>
+      </View>
     </View>
   );
 }
@@ -131,6 +148,7 @@ export function NotRead({
   pull,
   onRetry,
   titleRef,
+  event,
 }: {
   failed: boolean;
   phone: boolean;
@@ -139,6 +157,7 @@ export function NotRead({
   pull: Pull;
   onRetry: () => void;
   titleRef: Ref<TextHandle> | undefined;
+  event: SampleEvent | null;
 }) {
   return (
     <ScrollView
@@ -148,7 +167,13 @@ export function NotRead({
       showsVerticalScrollIndicator={false}
       testID="demo.guestList.notRead"
     >
-      <GuestsTitle phone={phone} size={phone ? 28 : 34} refreshing={false} titleRef={titleRef} />
+      <GuestsTitle
+        phone={phone}
+        size={phone ? 28 : 34}
+        refreshing={false}
+        titleRef={titleRef}
+        event={event}
+      />
       {failed ? <Failed onRetry={onRetry} /> : <Loading phone={phone} />}
     </ScrollView>
   );
@@ -206,6 +231,14 @@ export function ChangedFailed({ onRetry }: { onRetry: () => void }) {
 
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
+  eventGrown: { paddingBottom: 6 },
+  titleAndEnd: {
+    minHeight: 48,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   titleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

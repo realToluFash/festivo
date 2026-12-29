@@ -29,8 +29,10 @@ import {
 } from './seatingRoomSample.ts';
 import { type Language, sizesIn, speechIn, tableNamed } from './seatingRoomWords.ts';
 import { rowsOf } from './seatingRoomRows.ts';
+import { changeTable } from './seatingRoomTables.ts';
 
-export type OpensAt = 'top' | 'tray' | 'tabs' | 'end';
+/** `past`: at the tables, on past their filters. */
+export type OpensAt = 'top' | 'tray' | 'tabs' | 'past' | 'end';
 
 export interface Start {
   floor: Floor;
@@ -154,19 +156,27 @@ const ADDS: Act = { act: 'openAdd' };
 const ROUND: Act = { act: 'add', shape: 'round' };
 const TRAY: Act = { act: 'tray', open: true };
 const OFF: Act = { act: 'online', online: false };
+const HEARD: Act = { act: 'heard' };
 
 const wedding = () => floorOf(WEDDING);
 const withTray = () => played(wedding(), TRAY);
-const amakaIn = () => played(withTray(), pick(AMAKA), seatHere(3), { act: 'heard' });
+const amakaIn = () => played(withTray(), pick(AMAKA), seatHere(3), HEARD);
 const found = (floor: Floor, name: string) => played(floor, TRAY, search(name));
 const swapping = () => played(amakaIn(), { act: 'move', guestId: guestId(HALIMA) }, seats(3));
 const swapped = () =>
   played(swapping(), { act: 'askSwap', otherId: guestId(MARTA) }, { act: 'swap' });
-const refusedUndo = () =>
-  played(
-    elsewhere(swapped(), (plan) => putIn(MARTA, [table(5), 9])(plan)),
-    { act: 'undo' },
-  );
+const swappedLate = () => elsewhere(swapped(), putIn(MARTA, [table(5), 9]));
+const refusedUndo = () => played(swappedLate(), { act: 'undo' });
+const reviewed = (change?: (plan: SeatingPlan) => SeatingPlan) =>
+  played(change == null ? refusedUndo() : elsewhere(refusedUndo(), change), { act: 'review' });
+const needsPicked = (may = ALL_RIGHTS) =>
+  played(floorOf(WEDDING, { may }), TRAY, search('Williams', true), pick(NEEDS_LEAD));
+
+function withSpace(plan: SeatingPlan): SeatingPlan {
+  const made = changeTable(plan, table(3), { wheelchairSpaces: [10] });
+
+  return made.kind === 'done' ? made.plan : plan;
+}
 const party = () => played(amakaIn(), pick(PARTY), seatHere(5), { act: 'tab', tab: 'full' });
 const raced = (floor: Floor) => elsewhere(floor, putIn(ADAORA, [table(3), 9]));
 const onFull = () => played(found(wedding(), 'Marta'), { act: 'tab', tab: 'full' });
@@ -185,6 +195,9 @@ function apart(): Floor {
     tab: 'full',
   });
 }
+
+/** The board a state was drawn on, and its screen there, or its screens. */
+export type Board = readonly [name: string, screen: number | string] | null;
 
 const DRAWN = {
   'no-plan': [['SeatingPhone', 1], () => floorOf(null)],
@@ -245,7 +258,8 @@ const DRAWN = {
       ),
   ],
   picked: [['SeatingPhone', 18], () => played(withTray(), pick(AMAKA)), 'tray'],
-  'seat-here': [['SeatingPhone', 19], () => played(withTray(), pick(AMAKA)), 'tabs'],
+  plan: [['SeatingOpenPointsMore', 19], wedding],
+  'seat-here': [['SeatingOpenPointsMore', 20], () => played(withTray(), pick(AMAKA)), 'tabs'],
   seated: [['SeatingPhone', 20], () => played(withTray(), pick(AMAKA), seatHere(3)), 'tabs'],
   seats: [
     ['SeatingPhone', 21],
@@ -257,10 +271,12 @@ const DRAWN = {
     () => played(floorOf(WEDDING, { may: VIEW_ONLY }), { act: 'tab', tab: 'all' }),
   ],
   offline: [['SeatingPhone', 23], () => raced(played(wedding(), OFF)), 'end'],
-  needs: [
-    ['SeatingMore', 14],
-    () => played(withTray(), search('Williams', true), pick(NEEDS_LEAD)),
-    'tray',
+  needs: [['SeatingMore', 14], () => needsPicked(), 'tray'],
+  'needs-away': [['SeatingOpenPointsMore', 16], () => needsPicked(), 'past'],
+  'needs-shown': [
+    ['SeatingOpenPointsMore', 17],
+    () => played(needsPicked(), { act: 'needs' }),
+    'past',
   ],
   'party-short': [['SeatingMore', 15], () => played(amakaIn(), pick(PARTY)), 'tabs'],
   'party-seated': [['SeatingMore', 16], party, 'tabs'],
@@ -292,17 +308,8 @@ const DRAWN = {
     'tray',
   ],
   'everyone-seated': [['SeatingMore', 24], () => floorOf(EVERYONE_SEATED)],
-  'needs-hidden': [
-    ['SeatingRefinedPhone', 1],
-    () =>
-      played(
-        floorOf(WEDDING, { may: SEATING_ONLY }),
-        TRAY,
-        search('Williams', true),
-        pick(NEEDS_LEAD),
-      ),
-    'tray',
-  ],
+  'needs-hidden': [['SeatingRefinedPhone', 1], () => needsPicked(SEATING_ONLY), 'tray'],
+  'needs-hidden-tables': [['SeatingOpenPointsMore', 18], () => needsPicked(SEATING_ONLY), 'tabs'],
   'size-words': [
     ['SeatingRefinedPhone', 2],
     (language) => played(floorOf(null), STARTS, typed('wide', '15'), start(language)),
@@ -379,7 +386,25 @@ const DRAWN = {
     'tabs',
   ],
   undone: [['SeatingRefinedPhone', 20], () => played(swapped(), { act: 'undo' }), 'tabs'],
-  'undo-refused': [['SeatingRefinedPhone', 21], refusedUndo, 'tabs'],
+  'undo-late': [null, swappedLate, 'tabs'],
+  'undo-refused': [['SeatingOpenPoints', 6], refusedUndo, 'tabs'],
+  'current-seats': [['SeatingOpenPoints', 7], () => reviewed(), 'tabs'],
+  'current-shown': [
+    ['SeatingOpenPoints', 8],
+    () => played(reviewed(), { act: 'showSeat', guestId: guestId(MARTA) }),
+    'tabs',
+  ],
+  'current-removed': [['SeatingOpenPoints', '8a'], () => reviewed(without(HALIMA)), 'tabs'],
+  'current-unseated': [['SeatingOpenPoints', '8a'], () => reviewed(leaves(MARTA)), 'tabs'],
+  'current-moved': [null, () => elsewhere(reviewed(), putIn(MARTA, [table(8), 1])), 'tabs'],
+  'space-seats': [
+    ['SeatingOpenPoints', 12],
+    () => ({
+      ...played(floorOf(withSpace(WEDDING)), TRAY, pick(AMAKA), seatHere(3), HEARD, seats(3)),
+      marks: [],
+    }),
+    'tabs',
+  ],
   loading: [['SeatingRefinedPhone', 22], () => floorOf(WEDDING, { reading: 'loading' })],
   'not-loaded': [['SeatingRefinedPhone', 23], () => floorOf(WEDDING, { reading: 'failed' })],
   'undone-other': [
@@ -414,14 +439,7 @@ const DRAWN = {
   'crowd-500': [null, () => floorOf(crowd(500))],
   'crowd-1000': [null, () => floorOf(crowd(1000))],
 } as const satisfies Readonly<
-  Record<
-    string,
-    readonly [
-      board: readonly [name: string, screen: number] | null,
-      floor: (language: Language) => Floor,
-      opensAt?: OpensAt,
-    ]
-  >
+  Record<string, readonly [board: Board, floor: (language: Language) => Floor, opensAt?: OpensAt]>
 >;
 
 export type StateKey = keyof typeof DRAWN;
@@ -439,7 +457,7 @@ export function stateHref(state: string): string {
   return `/demo/seating-room?state=${state}`;
 }
 
-export function boardOf(state: StateKey): readonly [name: string, screen: number] | null {
+export function boardOf(state: StateKey): Board {
   return DRAWN[state][0];
 }
 

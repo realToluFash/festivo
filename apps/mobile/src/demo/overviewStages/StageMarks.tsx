@@ -21,8 +21,11 @@ import { BOARD, type Jewel, jewelFill, tileFill } from './overviewStagesTokens.t
 
 type Placed = (node: ViewInstance | null) => void;
 
-/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view. */
-export const MainAction = createContext<{ action: Placed; heading: Placed } | null>(null);
+/** Where a stage's main action and its card's heading tell the page they are, so the page can open with both in view, where Send invitations is, so it can be brought into view once the event is live, and where Needed to go live is, for a draft that no longer can. */
+export const MainAction = createContext<Record<
+  'action' | 'heading' | 'invite' | 'needed',
+  Placed
+> | null>(null);
 
 /** How much a state grows the page's words over the device's own text size; 1 leaves them to the device. */
 export const Grown = createContext(1);
@@ -325,11 +328,14 @@ export function StageCard({
 export function CardHeading({
   glyph,
   title,
+  said,
   end,
   ref,
 }: {
   glyph: StageGlyph;
   title: string;
+  /** The title aloud, with what its end shows. */
+  said?: string | undefined;
   end?: ReactNode;
   ref?: Placed | undefined;
 }) {
@@ -346,6 +352,7 @@ export function CardHeading({
         tracking={-0.01}
         accessible
         accessibilityRole="header"
+        accessibilityLabel={said}
         style={styles.grow}
       >
         {title}

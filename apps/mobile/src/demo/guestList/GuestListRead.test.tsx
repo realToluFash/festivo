@@ -10,7 +10,6 @@ import { ListSpeech } from './GuestListSpeech.tsx';
 const drawn = vi.hoisted(() => ({
   scale: 1,
   plain: [] as Record<string, unknown>[],
-  whole: [] as Record<string, unknown>[],
 }));
 
 vi.mock('react-native', () => ({
@@ -27,13 +26,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => false,
   useTextScale: () => drawn.scale,
 }));
-vi.mock('../../components/Title.tsx', () => ({
-  CappedWholeWords: (props: Record<string, unknown>) => {
-    drawn.whole.push(props);
-
-    return null;
-  },
-}));
+vi.mock('../../components/Title.tsx', () => ({ CappedWholeWords: () => null }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Refreshing.tsx', () => ({ Refreshing: () => null }));
@@ -44,7 +37,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(drawn, { scale: 1, plain: [], whole: [] });
+  Object.assign(drawn, { scale: 1, plain: [] });
   root = createRoot(document.createElement('div'));
 });
 
@@ -53,40 +46,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const title = (phone: boolean, scale: number, language: 'en' | 'es' | 'pt' = 'es') => {
+const title = (phone: boolean, scale: number) => {
   drawn.scale = scale;
   act(() =>
     root.render(
-      <ListSpeech language={language}>
-        <GuestsTitle phone={phone} size={28} refreshing={false} titleRef={undefined} />
+      <ListSpeech language="es">
+        <GuestsTitle phone={phone} size={28} refreshing={false} titleRef={undefined} event={null} />
       </ListSpeech>,
     ),
   );
 };
 
 describe("the list's title", () => {
-  it.each([
-    ['es', 'Invitados'],
-    ['pt', 'Convidados'],
-  ] as const)(
-    'keeps its one word whole on a phone at the largest text, in %s',
-    (language, word) => {
-      title(true, 3.571, language);
+  it.each([true, false])(
+    'keeps to the app’s steps for a title from the accessibility sizes, on a phone: %s',
+    (phone) => {
+      for (const [scale, drawnAt] of [
+        [1.353, 28 * 1.353],
+        [1.786, 38],
+        [3.571, 43],
+      ] as const) {
+        title(phone, scale);
+        const { size, children, accessibilityRole } = drawn.plain.at(-1) ?? {};
 
-      expect(drawn.plain).toHaveLength(0);
-      expect(drawn.whole[0]).toMatchObject({
-        children: word,
-        size: 28,
-        accessibilityRole: 'header',
-      });
+        expect([children, accessibilityRole]).toEqual(['Invitados', 'header']);
+        expect(Number(size) * scale).toBeCloseTo(drawnAt);
+      }
     },
   );
-
-  it('is as it was below the accessibility sizes, and on an iPad at any', () => {
-    title(true, 1.353);
-    title(false, 3.571);
-
-    expect(drawn.whole).toHaveLength(0);
-    expect(drawn.plain.map(({ children }) => children)).toEqual(['Invitados', 'Invitados']);
-  });
 });

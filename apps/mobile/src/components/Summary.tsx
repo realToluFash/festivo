@@ -19,11 +19,11 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { moreChip } from '@soirely/domain';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { Initials } from './Initials.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { AnswerHeading } from './AnswerHeading.tsx';

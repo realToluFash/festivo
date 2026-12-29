@@ -482,6 +482,10 @@
   font: var(--typeSmallStrong);
 }
 
+.hg-refused > svg {
+  flex: none;
+}
+
 .hg-dialog {
   gap: var(--spaceMd);
 }

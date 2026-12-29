@@ -3,8 +3,9 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { tokens } from '../../theme/tokens.ts';
 import { CoverEditorScreen } from './CoverEditorScreen.tsx';
-import type { CropOpeners, PartActions } from './CoverPart.tsx';
+import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
 import {
   type CoverState,
   type Editor,
@@ -30,6 +31,20 @@ interface PartProps {
   over: { layer: ReactNode } | null;
   bar: ReactNode;
   heading: { current: HTMLElement | null };
+  topAt: { current: number };
+}
+
+interface Laid {
+  children?: ReactNode;
+  testID?: string;
+  nativeID?: string;
+  onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void;
+}
+
+interface Bar {
+  titleRef: unknown;
+  named?: (centred: boolean) => ReactNode;
+  onTitleGoes?: (size: number | null) => void;
 }
 
 interface Said {
@@ -41,6 +56,7 @@ interface Said {
 
 interface Crop {
   editor: Editor;
+  event: { name: string } | null;
   onFraming: (framing: Framing) => void;
   onDone: () => void;
   onCancel: () => void;
@@ -53,8 +69,13 @@ const drawn = vi.hoisted(() => ({
   focused: null as string | null,
   crop: null as Crop | null,
   stacked: false,
+  helpers: {} as Record<string, boolean>,
   heading: null as { current: HTMLElement | null } | null,
   quiet: false,
+  topAt: null as { current: number } | null,
+  titleGoes: undefined as ((size: number | null) => void) | undefined,
+  named: undefined as Bar['named'],
+  laid: {} as Record<string, Laid['onLayout']>,
 }));
 
 vi.mock('react-native', () => ({
@@ -71,9 +92,11 @@ vi.mock('react-native', () => ({
   },
   ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  View: ({ children, testID }: { children: ReactNode; testID?: string }) => (
-    <div data-testid={testID}>{children}</div>
-  ),
+  View: ({ children, testID, nativeID, onLayout }: Laid) => {
+    if (nativeID != null) drawn.laid[nativeID] = onLayout;
+
+    return <div data-testid={testID}>{children}</div>;
+  },
 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -149,7 +172,11 @@ vi.mock('./CoverEditorKit.tsx', () => {
     Card: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     DescribeField: () => null,
     Hair: () => null,
-    Helper: () => null,
+    Helper: ({ whole = false, children }: { whole?: boolean; children: string }) => {
+      drawn.helpers[children] = whole;
+
+      return null;
+    },
     Notice: ({ actions = [], readRef, quiet = false, testID }: Said) => {
       if (testID === 'demo.coverEditor.part.loses') drawn.quiet = quiet;
 
@@ -174,9 +201,12 @@ vi.mock('./CropEditor.tsx', () => ({
   },
 }));
 vi.mock('./EditorBar.tsx', () => ({
-  EditorBar: ({ titleRef }: { titleRef: unknown }) => (
-    <h1 ref={titleRef as never} data-testid="title" />
-  ),
+  EditorBar: ({ titleRef, named, onTitleGoes }: Bar) => {
+    drawn.titleGoes = onTitleGoes;
+    drawn.named = named;
+
+    return <h1 ref={titleRef as never} data-testid="title" />;
+  },
   BarTitle: () => null,
 }));
 vi.mock('./PartScroll.tsx', () => ({
@@ -184,8 +214,9 @@ vi.mock('./PartScroll.tsx', () => ({
   partSight: () => ({}),
 }));
 vi.mock('./PartWindow.tsx', () => ({
-  PartWindow: ({ children, over, bar, heading }: PartProps) => {
+  PartWindow: ({ children, over, bar, heading, topAt }: PartProps) => {
     drawn.heading = heading;
+    drawn.topAt = topAt;
 
     return (
       <>
@@ -208,6 +239,9 @@ beforeEach(() => {
   drawn.backs = [];
   drawn.focused = null;
   drawn.stacked = false;
+  drawn.helpers = {};
+  drawn.form = null;
+  drawn.named = undefined;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -235,7 +269,7 @@ const back = () => {
 
   return taken;
 };
-const on = (part: 'crop' | 'demo.coverEditor.ask') =>
+const on = (part: 'crop' | 'title' | 'demo.coverEditor.ask') =>
   host.querySelector(`[data-testid="${part}"]`) != null;
 const form = () => {
   if (drawn.form == null) throw new Error('New event was not drawn.');
@@ -360,5 +394,54 @@ describe('where a screen reader starts on Cover photo (sc-190510)', () => {
     drawn.stacked = true;
     draw('cardRemovedNotSaved', 'phone');
     expect(starts()).toBe('title');
+  });
+});
+
+describe('the event’s name on Cover photo (sc-190510)', () => {
+  it.each(['phone', 'portrait'])('is given to the bar, %s', (layout) => {
+    draw('cardRemoved', layout);
+    expect(drawn.named?.(false)).toMatchObject({
+      props: { testID: 'demo.coverEditor.part.event' },
+    });
+  });
+
+  it('is left to the sidebar on an iPad on its side', () => {
+    draw('cardRemoved', 'landscape');
+    expect(on('title')).toBe(true);
+    expect(drawn.named).toBeUndefined();
+  });
+});
+
+describe('the event Crop photo is for (sc-190510)', () => {
+  it('is the one Cover photo is about, and none while a new event has no name', () => {
+    draw('far', 'phone');
+    expect(crop().event?.name).toBe('Adaeze & Tunde’s wedding');
+    draw('newDone', 'phone');
+    adjust();
+    expect(crop().event).toBeNull();
+  });
+});
+
+describe('where a failed save takes the page (sc-190510)', () => {
+  it('is the title, under the event’s name, while the title is in the page', () => {
+    draw('cardNotSaved', 'phone');
+    expect(drawn.topAt?.current).toBe(0);
+    act(() => drawn.titleGoes?.(28));
+    act(() =>
+      drawn.laid['demo.coverEditor.page.named']?.({ nativeEvent: { layout: { height: 60 } } }),
+    );
+    expect(drawn.topAt?.current).toBe(60 + tokens.spaceXxs);
+    act(() => drawn.titleGoes?.(null));
+    expect(drawn.topAt?.current).toBe(0);
+  });
+});
+
+describe('the lines under Cover photo’s buttons (sc-190510)', () => {
+  it.each(['card', 'none', 'newNone', 'newDone'] as const)('keep every word whole, %s', (state) => {
+    draw(state, 'phone');
+    if (drawn.form != null) act(() => root.render(<NewEventCover {...form()} />));
+
+    expect(Object.keys(drawn.helpers)).toContain('Large landscape photos work best.');
+    expect(Object.values(drawn.helpers).every((whole) => whole)).toBe(true);
   });
 });

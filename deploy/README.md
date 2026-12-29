@@ -98,12 +98,12 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **`SUPPORT_EMAIL`**: the address the "nobody can confirm this" screen names (sc-509),
   and the web client's own pages. Set explicitly in every environment, even when it is
   the default `support@soirely.com`.
-- **`MAIL_WEBHOOK_SECRET` and `MAIL_WEBHOOK_ALLOWED_RANGES`** (sc-4332): the
-  provider's published ranges, set beside the secret. The pre-flight refuses an item it
-  cannot read as an address or range, and any range, IPv4 or IPv6, that reaches an
-  address no internet caller comes from (sc-87247). A refused bounce never reaches the rate check,
-  so the rate alert cannot catch a wrong value: **after each deploy, send a test webhook
-  from the provider and confirm it is recorded.**
+- **`MAIL_EVENTS_TOPIC_ARN`, `MAIL_INBOUND_TOPIC_ARN` and
+  `MAIL_INBOUND_BUCKET`** (sc-218916): the SNS topics Amazon SES's reports
+  and guests' replies come from, and the bucket the replies wait in. None is a secret. The
+  pre-flight refuses a topic outside eu-west-1, but cannot tell a wrong topic from the right one, and a
+  refused bounce never reaches the rate check: **after each deploy that changes one, send to SES's
+  mailbox simulator and confirm the bounce is recorded** (`docs/ops/mail-credentials.md`).
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
   `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
   Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
@@ -133,8 +133,8 @@ port and `REDIS_PASSWORD`; this path does not set it.
 `DEPLOY_KIND=qa` in `deploy/.env` marks a deploy as QA (sc-127942); empty, the default, is
 production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
-- **may leave these empty, which turns them off**: the mail webhook
-  (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
+- **may leave these empty, which turns them off**: the mail provider
+  (both `MAIL_…_TOPIC_ARN` and `MAIL_INBOUND_BUCKET`), storage, SMS, WhatsApp, Google
   sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
   all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
   It also may leave `ADDRESS_API_KEY` (no address suggestions) and
@@ -385,6 +385,7 @@ logged by its key at error level, and the rest are discarded as usual. It covers
 | A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
 | A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
 | An **Export all data** archive once downloaded (sc-209171)         | `deletions/`         | `app:replay-deletions`         |
+| A guest's **Export their data** ZIP once downloaded (sc-218116)    | `deletions/`         | `app:replay-deletions`         |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
 | An event's staffing, service or door names (sc-210692)             | `staffing-erasures/` | `app:replay-staffing-erasures` |
 
@@ -393,6 +394,10 @@ organisation, an event or a guest is deleted again at its original time, so its 
 deadline, its purge and its erasure are the ones it had. One that support restored, or a host
 put back with Undo, stays put back, which is why the replay runs before any prune. An entry
 for something the backup does not hold is skipped.
+
+`app:replay-guest-erasures` also ends every **Export their data** ZIP covering a guest it erases
+(sc-218116), so its link is refused before the API reopens. Its file goes at the next
+`app:prune-prepared-exports`.
 
 A deletion reaches the bucket as soon as it has been answered. One the bucket refused waits in
 `unsent_deletions`, and the scheduler tries it again every five minutes

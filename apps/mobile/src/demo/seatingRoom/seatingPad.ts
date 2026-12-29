@@ -89,6 +89,7 @@ export type PadAct =
   | { pad: 'tapFloor' }
   | { pad: 'seatAGuest'; chair: SeatingChair }
   | { pad: 'mark'; chair: SeatingChair }
+  | { pad: 'space'; chair: SeatingChair }
   | { pad: 'page'; page: ItemPage }
   | { pad: 'add'; what: TableShape | 'row' | 'seat' }
   | { pad: 'putAt'; at: Spot | null }
@@ -204,7 +205,10 @@ function inTheRoom(pad: Pad, was: Floor, act: Act): Pad {
   const { sheet, said } = floor;
   if (sheet?.kind !== 'seats') return pad;
   const lost = said?.kind === 'seatGone' && was.said !== said;
-  const next = { ...pad, floor: { ...floor, sheet: null } };
+  const next = {
+    ...pad,
+    floor: { ...floor, sheet: was.sheet?.kind === 'current' ? was.sheet : null },
+  };
   if (act.act !== 'showSeat' && !lost) return next;
 
   return {
@@ -276,6 +280,17 @@ function marksChair(pad: Pad, { id, seat }: SeatingChair): Pad {
     id,
     changes: { unusableSeats: toggledUnusable(row, seat) },
   });
+}
+
+function turnsSpace(pad: Pad, { id, seat }: SeatingChair): Pad {
+  const table = pad.floor.plan?.tables.find((one) => one.id === id);
+  if (table == null) return pad;
+  const spaces = table.wheelchairSpaces;
+  const wheelchairSpaces = spaces.includes(seat)
+    ? spaces.filter((one) => one !== seat)
+    : [...spaces, seat];
+
+  return saves(pad, { kind: 'table', id, changes: { wheelchairSpaces } });
 }
 
 function saves(pad: Pad, save: PadSave): Pad {
@@ -441,6 +456,8 @@ function onPad(pad: Pad, act: PadAct): Pad {
       return chairFirst(pad, act.chair);
     case 'mark':
       return marksChair(pad, act.chair);
+    case 'space':
+      return turnsSpace(pad, act.chair);
     case 'tapFloor':
       return {
         ...pad,

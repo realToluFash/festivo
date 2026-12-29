@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { FRESH, reduce, startFlow } from './writeFlow.ts';
-import type { Person } from './writeRules.ts';
+import type { Person, To } from './writeRules.ts';
 
 interface ScrollProps {
   children?: ReactNode;
@@ -73,6 +73,7 @@ const { Drawn, Scroller } = vi.hoisted(() => {
   return { Drawn, Scroller };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: {
     Value: class {
@@ -169,7 +170,11 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useMarkSize: (size: number) => size,
   useStacked: () => window.stacked,
 }));
-vi.mock('./WriteChoose.tsx', () => ({ ChooseGuests: () => null }));
+vi.mock('./WriteChoose.tsx', () => ({
+  ChooseGuests: ({ chosen }: { chosen: readonly string[] }) => (
+    <p data-testid="ticked">{chosen.join()}</p>
+  ),
+}));
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Drawn,
   Between: () => null,
@@ -202,14 +207,20 @@ let host: HTMLElement;
 let root: Root;
 let openNames = 0;
 
-function Picker() {
+function Picker({
+  to = { kind: 'filter', conditions: [{ type: 'coming' }] },
+  at = 0,
+}: {
+  to?: To;
+  at?: number;
+}) {
   const [flow, move] = useReducer(
     reduce,
     startFlow({
-      people: [RUTH],
+      people: [RUTH, { ...RUTH, id: 'other' }],
       added: [],
       saved: [],
-      written: { ...FRESH, to: { kind: 'filter', conditions: [{ type: 'coming' }] } },
+      written: { ...FRESH, to },
     }),
   );
 
@@ -218,7 +229,7 @@ function Picker() {
       <ToPicker
         flow={flow}
         act={move}
-        at={{ x: 0, y: 0, width: 100, height: 40 }}
+        at={{ x: at, y: 0, width: 100, height: 40 }}
         choosing={null}
       />
     </SpeechProvider>
@@ -412,5 +423,22 @@ describe('See who with few names', () => {
 
     expect(open).toBe(true);
     expect(inList(SAVE_THIS)).toBe(open);
+  });
+});
+
+describe('Change, for a message to one guest', () => {
+  const opened = (to: To) => {
+    act(() => root.render(<Picker key={JSON.stringify(to)} to={to} />));
+
+    return find('ticked')?.textContent ?? null;
+  };
+
+  it('opens at the guests to tick, with that guest ticked', () => {
+    expect(opened({ kind: 'chosen', ids: ['other'] })).toBe('other');
+  });
+
+  it('opens at the audiences for two guests, and for a filter that matches one', () => {
+    expect(opened({ kind: 'chosen', ids: ['ruth', 'other'] })).toBeNull();
+    expect(opened({ kind: 'preset', preset: 'coming' })).toBeNull();
   });
 });

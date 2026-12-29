@@ -17,6 +17,11 @@ export function guessedAt(usual: number, scale: number): number {
   return FIXED + (usual - FIXED) * scale;
 }
 
+/** A row as it is laid out closed, whether or not it is open now. */
+export function closedRow(key: string, { shape, guess }: Shape, scale: number): Shaped {
+  return { key, shape, guess: guessedAt(guess, scale) };
+}
+
 export interface RowLayout {
   index: number;
   length: number;
@@ -26,6 +31,8 @@ export interface RowLayout {
 export interface RowHeights {
   headed: (tall: number) => void;
   measured: (row: Shaped, tall: number, across: number, scale: number) => void;
+  /** How tall one row is at a text size, drawn or not. */
+  tall: (row: Shaped, scale: number) => number;
   layout: (rows: readonly Shaped[], index: number) => RowLayout;
   /** The row a line across the list's content falls on, or null above the first. */
   at: (rows: readonly Shaped[], line: number) => number | null;
@@ -73,6 +80,7 @@ export function rowHeightsOf(top: number): RowHeights {
       if (!typical.has(row.shape)) typical.set(row.shape, tall);
       of = null;
     },
+    tall: (row, scale) => (scale === sized ? tallOf(row) : row.guess),
     layout: (rows, index) => {
       lay(rows);
       const row = rows[index];

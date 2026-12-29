@@ -143,12 +143,14 @@ final readonly class OrganisationExports
     public function download(Organisation $organisation, string $exportId, User $by): DownloadedArchive
     {
         $export = $this->organisationExportRepository->findOneIn($organisation, $exportId);
-        $export = $this->preparedFiles->ready(null !== $export && $this->ownerCheck->holds($organisation, $by) ? $export : null, $by);
+        $export = $this->preparedFiles->asked(null !== $export && $this->ownerCheck->holds($organisation, $by) ? $export : null, $by);
 
+        // Before ready(): a restore may leave a used export with no file key (OrganisationExportRepository::markUsed).
         if (null !== $export->getDownloadedAt()) {
             throw new ApiException(ErrorCode::ExportUsed, 'organisation.export_used');
         }
 
+        $this->preparedFiles->ready($export, $by);
         $this->preparedFiles->unexpired($export, 'organisation.export_expired');
         $file = $this->preparedFiles->fetched($export, 'organisation.export_expired');
 

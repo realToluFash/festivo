@@ -115,7 +115,7 @@ describe('one event says one count, wherever it is drawn (sc-190518)', () => {
   });
 
   it('has every event drawn in more than one place to compare', () => {
-    expect(new Set(EVERY.map(({ name }) => name)).size).toBe(4);
+    expect(new Set(EVERY.map(({ name }) => name)).size).toBe(7);
     expect(EVERY.filter(({ visit, seen }) => onEvents(visit, seen) != null).length).toBeGreaterThan(
       20,
     );

@@ -3,7 +3,7 @@ import { seatingName } from '@soirely/domain';
 import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { ChairMark, ShapeTile } from '../../components/seating/SeatingMarks.tsx';
+import { ShapeTile } from '../../components/seating/SeatingMarks.tsx';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { listSeatedWords } from '../../kit/seatingListOpen.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
@@ -21,7 +21,8 @@ import { placesShown } from './seatingRoomFilter.ts';
 import { heldChairs } from './seatingRoomItems.ts';
 import { INK2, MARKED, SELECTED, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { asideWords, tied } from './seatingRoomWords.ts';
+import { asideWords, spaceWords, tied } from './seatingRoomWords.ts';
+import { SeatMark } from './SeatingSpaceMark.tsx';
 
 /** Name, Section, Seats and Seated's shares of the List's width. */
 export type Shares = readonly [number, number, number, number];
@@ -83,6 +84,7 @@ export function SeatingPadList({
 
   return (
     <FlatList
+      removeClippedSubviews={false}
       ref={list}
       onContentSizeChange={toEnd}
       onScrollBeginDrag={() => {
@@ -376,8 +378,8 @@ const SeatLine = memo(function SeatLine({
   const { t } = useSpeech();
   const mark = useMarkSize(18);
   const inset = NAMES_AT + useMarkSize(18) + useMarkSize(32);
-  const { seat, state, guest } = chair;
-  const word = t(STATE_WORD[state]);
+  const { seat, state, guest, space } = chair;
+  const word = spaceWords(t, space, t(STATE_WORD[state]));
   const name = state === 'taken' && guest != null ? seatingName(t, guest) : null;
   const number = t('seating.seatN', { n: seat });
   const heard = [number, word, name].filter((part) => part != null).join(', ');
@@ -393,7 +395,7 @@ const SeatLine = memo(function SeatLine({
           <Words size={15} line={1.3} weight="semibold" figures>
             {tied(number)}
           </Words>
-          <ChairMark state={state} side={mark} />
+          <SeatMark state={state} space={space} side={mark} />
         </View>
         <PadWords
           size={17}
@@ -422,7 +424,7 @@ const SeatLine = memo(function SeatLine({
           name == null ? shared.grow : cells[2],
         ]}
       >
-        <ChairMark state={state} side={mark} />
+        <SeatMark state={state} space={space} side={mark} />
         <Words size={15} line={1.35} style={shared.grow}>
           {word}
         </Words>

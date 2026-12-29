@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -25,6 +26,8 @@ import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { UnderBand, useBandFitted } from '../BandPlace.tsx';
+import { useBrokenAtDot } from '../OfflineBandBox.tsx';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
@@ -57,6 +60,10 @@ export function SeatingRoomFrame(props: FrameProps) {
   );
 }
 
+function toEvents(): void {
+  router.dismissTo(EVENTS_HREF as Href);
+}
+
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
 export function PageBar({
   goesBack = true,
@@ -68,11 +75,12 @@ export function PageBar({
   const { t } = useSpeech();
   const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
+  useSystemBack(true, toEvents);
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       <Pressable
-        onPress={() => router.dismissTo(EVENTS_HREF as Href)}
+        onPress={toEvents}
         onLayout={widthOf('back')}
         style={({ pressed }) => [styles.back, !goesBack && styles.gone, pressed && styles.pressed]}
         accessibilityRole="button"
@@ -133,24 +141,27 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   const reader = useContext(SeatingInEvent)?.told.reader;
   const toArea = useToArea(onElse);
   const { event } = useTold();
-  const { language } = useSpeech();
+  const speech = useSpeech();
+  const { heard } = offlineWords(speech);
+  useReadOut(offline ? heard : null);
 
   return (
     <View style={styles.page}>
       <View style={{ paddingTop: insets.top, paddingHorizontal: tokens.spaceXxl }}>
         <PageBar onElse={onElse} />
       </View>
-      {offline && <OfflineBand />}
-      {named && (
-        <EventNamed
-          event={event}
-          language={language}
-          style={styles.named}
-          onLayout={onNamed}
-          testID="demo.seatingRoom.event"
-        />
-      )}
-      <View style={styles.grow}>{children}</View>
+      <UnderBand band={offline ? <OfflineBand /> : null} covered={false}>
+        {named && (
+          <EventNamed
+            event={event}
+            language={speech.language}
+            style={styles.named}
+            onLayout={onNamed}
+            testID="demo.seatingRoom.event"
+          />
+        )}
+        <View style={styles.grow}>{children}</View>
+      </UnderBand>
       <EventBar
         bottom={tabBarFoot(insets.bottom)}
         at={W.more}
@@ -168,36 +179,36 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   );
 }
 
+function offlineWords(speech: ReturnType<typeof useSpeech>) {
+  const since = lastSeen(speech);
+  const line = speech.t('seating.changesNeedConnection');
+
+  return { since, line, heard: `${since}. ${line}` };
+}
+
 function OfflineBand() {
-  const speech = useSpeech();
-  const { t } = speech;
+  const { since, line, heard } = offlineWords(useSpeech());
   const mark = useMarkSize(16);
   const scale = useTextScale();
-  const since = lastSeen(speech);
-  const line = t('seating.changesNeedConnection');
-  useReadOut(`${since}. ${line}`);
+  const onFitted = useBandFitted();
+  const { fitted, drawn } = useBrokenAtDot({ words: since, maxFontSizeMultiplier: TWICE });
 
   return (
     <View
+      key={fitted ? 'fitted' : 'unmeasured'}
+      onLayout={({ nativeEvent }) => {
+        if (fitted) onFitted(nativeEvent.layout.height);
+      }}
       style={[styles.band, jewelled('topaz', 0)]}
       accessible
-      accessibilityLabel={`${since}. ${line}`}
+      accessibilityLabel={heard}
       testID="demo.seatingRoom.offline"
     >
       <View style={styles.bandLine}>
         <AtFirstLine on words={14 * Math.min(1, TWICE / scale)} mark={mark}>
           <Mark name="wifiOff" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
         </AtFirstLine>
-        <Words
-          size={14}
-          weight="semibold"
-          ink={tokens.colorInkOnDark}
-          figures
-          maxFontSizeMultiplier={TWICE}
-          style={styles.words}
-        >
-          {since}
-        </Words>
+        {drawn}
       </View>
       <Words
         size={13}
@@ -218,7 +229,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minHeight: 0 },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
-  words: { flexShrink: 1 },
   bar: {
     height: 56,
     flexDirection: 'row',

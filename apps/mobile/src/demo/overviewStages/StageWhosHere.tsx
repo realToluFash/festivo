@@ -30,7 +30,7 @@ import {
   useStacked,
 } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
-import { STATION_ROW, capUnderName } from './overviewStagesFit.ts';
+import { COUNT_CELL, STATION_ROW, capUnderName } from './overviewStagesFit.ts';
 import {
   type Destination,
   type StageState,
@@ -57,6 +57,7 @@ import {
   stationRows,
   switchHeard,
 } from './overviewStagesWhosHere.ts';
+import { useCountsFit } from './useCountsFit.ts';
 import { useStationFit } from './useStationFit.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -373,6 +374,8 @@ function Phone({
   const stacked = useStacked();
   const [opened, setOpened] = useState<string | null>(null);
   const counts = standingCounts(rows);
+  const fit = useCountsFit();
+  const countsUnder = stacked || fit.under;
   const groups = STANDINGS.map((standing) => ({
     standing,
     rows: rows.filter((row) => row.standing === standing),
@@ -396,7 +399,7 @@ function Phone({
         style={styles.grow}
         contentContainerStyle={[styles.phonePage, { paddingBottom: foot + NAV + FADE }]}
       >
-        <View style={[styles.phoneHead, stacked && styles.column]}>
+        <View style={styles.phoneHead}>
           <Title
             size={TITLE}
             line={1.2}
@@ -410,14 +413,19 @@ function Phone({
           {live != null && <Status words={live} strong />}
         </View>
         {notice}
-        <View style={[styles.counts, stacked && styles.countsStacked]} accessibilityRole="summary">
+        <View
+          style={[styles.counts, countsUnder && styles.countsStacked]}
+          onLayout={fit.onCard}
+          accessibilityRole="summary"
+        >
+          <MeasuredWords words={fit.words} size={13} weight="medium" onWidth={fit.onWidth} />
           {STANDINGS.map((standing, index) => (
             <Pressable
               key={standing}
               onPress={() => page.current?.scrollTo({ y: tops.current[standing] ?? 0 })}
               style={({ pressed }) => [
                 styles.count,
-                index > 0 && (stacked ? styles.countUnder : styles.countBeside),
+                index > 0 && (countsUnder ? styles.countUnder : styles.countBeside),
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
@@ -434,7 +442,7 @@ function Phone({
               >
                 {String(counts[standing])}
               </Words>
-              {(stacked
+              {(countsUnder
                 ? [STANDING_WORDS[standing].count.join(' ')]
                 : STANDING_WORDS[standing].count
               ).map((word) => (
@@ -1197,9 +1205,10 @@ const styles = StyleSheet.create({
   phonePage: { paddingTop: 4, paddingHorizontal: 20 },
   phoneHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: 10,
+    columnGap: 10,
     marginBottom: 10,
   },
   counts: {
@@ -1211,8 +1220,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   countsStacked: { flexDirection: 'column' },
-  count: { flex: 1, minHeight: 75, paddingVertical: 7, paddingLeft: 10, paddingRight: 6 },
-  countBeside: { borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
+  count: {
+    flex: 1,
+    minHeight: 75,
+    paddingVertical: 7,
+    paddingLeft: COUNT_CELL.left,
+    paddingRight: COUNT_CELL.right,
+  },
+  countBeside: { borderLeftWidth: COUNT_CELL.rule, borderLeftColor: tokens.colorBorder },
   countUnder: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   group: { marginBottom: 16, gap: 8 },
   groupWord: { minHeight: 24, paddingHorizontal: 4, justifyContent: 'center' },

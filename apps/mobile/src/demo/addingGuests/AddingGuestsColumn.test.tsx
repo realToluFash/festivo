@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import { type ReactNode, type Ref, act, useEffect, useImperativeHandle } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
-import type { BodyHandle } from './AddingGuestsLayer.tsx';
+import type { BodyHandle, PageTitle } from './AddingGuestsLayer.tsx';
 import { Review } from './AddingGuestsReview.tsx';
-import { listedOf } from './addingGuestsRules.ts';
+import { type Reply, listedOf } from './addingGuestsRules.ts';
+import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import { SpeechProvider } from './AddingGuestsSpeech.tsx';
 import { useReview } from './useReview.ts';
@@ -23,6 +25,10 @@ const seen = vi.hoisted(() => ({
   column: true as boolean | null,
   went: [] as string[],
   read: [] as (HTMLElement | null)[],
+  said: [] as string[],
+  aloud: [] as string[],
+  /** What the phone's own Back does to Not added. */
+  back: (() => undefined) as () => void,
 }));
 
 const { Drawn, Typed } = vi.hoisted(() => ({
@@ -36,12 +42,14 @@ const { Drawn, Typed } = vi.hoisted(() => ({
     value: string;
     onChangeText: (typed: string) => void;
     accessibilityLabel: string;
+    grows?: number | true;
     testID: string;
   }) => (
     <input
       ref={props.ref}
       data-testid={props.testID}
       aria-label={props.accessibilityLabel}
+      data-grows={props.grows === true}
       value={props.value}
       onChange={(event) => props.onChangeText(event.target.value)}
     />
@@ -55,6 +63,8 @@ vi.mock('react-native', () => ({
   View: Drawn,
 }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../../components/Title.tsx', async () => (await import('./drawnForTests.tsx')).TITLE);
+vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ NoteLine: Drawn }));
 vi.mock('../../components/Field.tsx', () => ({
   TextField: Typed,
   focusChecked: (field: { current: HTMLElement | null }) => {
@@ -63,8 +73,25 @@ vi.mock('../../components/Field.tsx', () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', () => ({ ReadOut: Drawn, useReadOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    ReadOut: Drawn,
+    moveThenSay: (words: string, move: () => void) => {
+      seen.said.push(words);
+      setTimeout(move);
+
+      return () => undefined;
+    },
+    useReadOut: (words: string | null) =>
+      useEffect(() => {
+        if (words != null) seen.aloud.push(words);
+      }, [words]),
+  };
+});
 vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveFocusBack: (view: HTMLElement | null) => seen.read.push(view),
   moveScreenReaderFocus: (view: HTMLElement | null) => seen.read.push(view),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
@@ -77,6 +104,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   jewelled: () => ({}),
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  AtFirstLine: Drawn,
   Chevron: () => null,
   Mark: () => null,
   PillWords: Drawn,
@@ -86,13 +114,29 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useTextScale: () => 3,
 }));
 vi.mock('./AddingGuestsLayer.tsx', () => ({
-  Bar: ({ title }: { title: string | null }) => <div data-testid="bar">{title}</div>,
+  Bar: ({ title, event }: { title: string | null; event?: SampleEvent }) => (
+    <div data-testid="bar" data-event={event?.name}>
+      {title}
+    </div>
+  ),
   Foot: ({ children }: { children: ReactNode }) => <div data-testid="foot">{children}</div>,
   Layer: Drawn,
+  PageTitle: ({ event, ref, children }: Omit<Parameters<typeof PageTitle>[0], 'testID'>) => (
+    <div ref={ref as Ref<HTMLDivElement>} data-testid="pageTitle" data-event={event?.name}>
+      {children}
+    </div>
+  ),
+  SmallSheet: Drawn,
   LayerBody: ({ handle, children }: { handle: Ref<BodyHandle>; children: ReactNode }) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
-      land: (tops) => seen.went.push(`land ${tops.filter((top) => top != null).length}`),
+      land: (tops, whole) => {
+        const at = tops.filter((top) => top != null) as unknown as HTMLElement[];
+        const said = (whole as unknown as HTMLElement | null)?.textContent;
+        seen.went.push(
+          at[0]?.dataset.testid === 'pageTitle' ? `title, with ${said}` : `land ${at.length}`,
+        );
+      },
       toStart: () => seen.went.push('start'),
       toEnd: () => seen.went.push('end'),
     }));
@@ -112,22 +156,39 @@ const REVIEW = 'demo.addingGuests.review';
 const LISTED = listedOf(SORTED);
 const row = (place: number, part: string) => `demo.addingGuests.row.${place}.${part}`;
 
-function Reviewing({ state }: { state: StateKey }) {
-  const { review, onUse, openPicked, openPasted, close, ...rest } = useReview(
-    STARTS[state].review,
+function Reviewing({ state, replies }: { state: StateKey; replies?: readonly Reply[] }) {
+  const { review, event } = STARTS[state];
+  const start = review && replies ? { ...review, replies } : review;
+  const room = event === 'wedding' ? null : roomOf(fullAt(event).told.event, fullGuests(event));
+  const {
+    review: now,
+    onUse,
+    openPicked,
+    openPasted,
+    openAgain,
+    close,
+    ...rest
+  } = useReview(
+    start,
     LISTED,
-    () => 'saved',
+    () => (room == null ? 'saved' : 'noRoom'),
     () => undefined,
   );
-  if (review == null) return null;
+  useEffect(() => {
+    seen.back = rest.onBack;
+  });
+  if (now == null) return null;
 
   return (
     <Review
       {...rest}
-      source={review.source}
-      picked={review.reading.picked}
-      lastKept={review.reading.lastKept}
-      tried={review.tried}
+      source={now.source}
+      event={fullAt('naming').told.event}
+      part={now.part}
+      lastKept={now.reading.lastKept}
+      room={room}
+      tried={now.tried}
+      gone={now.gone}
       startAt={null}
       covered={false}
       arrives={false}
@@ -144,7 +205,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { column: true, went: [], read: [] });
+  Object.assign(seen, { column: true, went: [], read: [], said: [], aloud: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -156,11 +217,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draw = (state: StateKey) =>
+const draw = (state: StateKey, replies?: readonly Reply[]) =>
   act(() =>
     root.render(
       <SpeechProvider language="en">
-        <Reviewing state={state} />
+        <Reviewing state={state} {...(replies && { replies })} />
       </SpeechProvider>,
     ),
   );
@@ -210,6 +271,17 @@ describe('the review as one column (AG-01)', () => {
     expect(get('foot').contains(get(`${REVIEW}.add`))).toBe(true);
     expect([find(`${REVIEW}.skip`), ends()]).toEqual([null, []]);
     expect(get(row(3, 'number')).getAttribute('aria-label')).toBe('Mobile number');
+  });
+
+  it('names the event wherever its title is', () => {
+    draw('review');
+    expect(get('pageTitle').dataset.event).toBe('Morayo’s naming ceremony');
+    expect(get('body').contains(get('pageTitle'))).toBe(true);
+    seen.column = false;
+    draw('review');
+
+    expect(find('pageTitle')).toBeNull();
+    expect(get('bar').dataset.event).toBe('Morayo’s naming ceremony');
   });
 
   it('says in each field’s name whose it is, and follows a removal', () => {
@@ -313,6 +385,295 @@ describe('the review as one column (AG-01)', () => {
     expect(seen.went).toEqual([]);
     act(() => vi.advanceTimersByTime(2000));
 
-    expect(seen.went).toEqual(['start']);
+    expect(seen.went).toEqual(['title, with From contacts']);
+  });
+});
+
+describe('a save that is refused, in one column', () => {
+  it('shows what it says, from the title where both fit', () => {
+    draw('included', ['refused']);
+    press(`${REVIEW}.add`);
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(get(`${REVIEW}.trouble`)).not.toBeNull();
+    expect(seen.went).toEqual([
+      expect.stringMatching(/^title, with .*Everyone stays on this list/u),
+    ]);
+  });
+});
+
+describe('a removed row, and Undo (AG-08)', () => {
+  const GONE = `${REVIEW}.removed`;
+  const UNDO = `${REVIEW}.undo`;
+  const heard = () => seen.read.at(-1)?.getAttribute('aria-label');
+
+  it.each([true, false])('stands where the row stood, is said once and rests on Undo', (column) => {
+    seen.column = column;
+    draw('review');
+    press(row(1, 'open'));
+    press(row(3, 'remove'));
+
+    expect(get(GONE).textContent).toBe('Hannah Weber removed.Undo');
+    expect(isBefore(row(2, 'open'), GONE)).toBe(true);
+    expect(isBefore(GONE, 'demo.addingGuests.row.3')).toBe(true);
+    expect(seen.said).toEqual(['Hannah Weber removed.']);
+    expect(heard()).toBe('Undo removing Hannah Weber');
+    expect(get('body').textContent).toMatch(/^From contacts5 people|^5 people/u);
+  });
+
+  it('puts the row back as it was, and moves to it', () => {
+    draw('review');
+    type(row(3, 'number'), '151 496 0151');
+    press(row(3, 'more'));
+    press(row(3, 'remove'));
+    press(UNDO);
+
+    expect(find(GONE)).toBeNull();
+    expect((get(row(3, 'number')) as HTMLInputElement).value).toBe('151 496 0151');
+    expect(get('body').textContent).toMatch(/8 people: 5 guests and 3 places/u);
+    expect(heard()).toMatch(/^Hannah Weber, 3 of 6/u);
+  });
+
+  it('gives way to the next removal, and stays through a press on Add that finds a row to fix', () => {
+    draw('review');
+    press(row(3, 'remove'));
+    press(`${REVIEW}.add`);
+    expect(get(GONE).textContent).toMatch(/^Hannah Weber/u);
+    press(row(5, 'remove'));
+
+    expect(host.querySelectorAll(`[data-testid="${GONE}"]`)).toHaveLength(1);
+    expect(get(GONE).textContent).toMatch(/^Row 5 removed/u);
+    expect(isBefore('demo.addingGuests.row.4', GONE)).toBe(true);
+    expect(heard()).toBe('Undo removing row 5');
+  });
+
+  it('goes as a save is sent, and is not back after a refusal', () => {
+    draw('failed');
+    press(row(4, 'remove'));
+    expect(find(GONE)).not.toBeNull();
+    press(`${REVIEW}.add`);
+
+    expect(find(GONE)).toBeNull();
+  });
+
+  it.each([
+    ['undo-last', 'Kwame Mensah removed. Everyone you picked has been removed. Nobody was added.'],
+    ['undo-pasted-last', 'Dr Kofi Asante removed. Every row has been removed. Nobody was added.'],
+  ] as const)(
+    'brings the review back from nobody left, and says both together: %s',
+    (state, said) => {
+      draw(state);
+      expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
+      press(UNDO);
+      expect(find(`${REVIEW}.nobodyLeft`)).toBeNull();
+      expect(heard()).toMatch(/, 1 of 1/u);
+      if (find(row(1, 'remove')) == null) press(row(1, 'open'));
+      press(row(1, 'remove'));
+
+      expect(seen.said).toEqual([said]);
+      expect(isBefore(GONE, `${REVIEW}.nobodyLeft`)).toBe(true);
+    },
+  );
+});
+
+it('has each guest’s name whole before a number is cleared or a row removed (AG-10)', () => {
+  draw('to-fix');
+  const grows = (field: string) =>
+    [...host.querySelectorAll<HTMLElement>(`[data-testid$=".${field}"][data-grows]`)].map(
+      (one) => one.dataset.grows,
+    );
+  const names = grows('name');
+
+  expect(names.length).toBeGreaterThan(1);
+  expect(new Set(names)).toEqual(new Set(['true']));
+  expect(grows('email').every((one) => one === 'false')).toBe(true);
+});
+
+describe('a notice over the rows, in one column (AG-04, AG-06)', () => {
+  const PART = `${REVIEW}.part`;
+  const LIMIT = `${REVIEW}.limit`;
+  const SKIP = `${REVIEW}.skip`;
+  const inOrder = (...testIDs: string[]) =>
+    testIDs.every((testID, at) => at === 0 || isBefore(testIDs[at - 1] ?? '', testID));
+
+  it.each([
+    ['many-fixed', PART],
+    ['next', PART],
+    ['no-room', LIMIT],
+  ] as const)('comes after the way to the end, so Add is one press away: %s', (state, notice) => {
+    draw(state);
+
+    expect(inOrder(`${REVIEW}.intro`, SKIP, notice, 'demo.addingGuests.row.1')).toBe(true);
+  });
+
+  it('is what the way to the end follows where it is only what to look at', () => {
+    draw('review');
+
+    expect(inOrder(`${REVIEW}.intro`, `${REVIEW}.summary`, SKIP)).toBe(true);
+  });
+
+  it('says which of the pick these are, first with the rest to come and then in a line', () => {
+    draw('many-fixed');
+    expect(get(PART).textContent).toBe(
+      'You can add up to 250 at a time.Showing the first 250 of 312. Add these, then review the remaining 62. You can review the rest while this event is open on this device.',
+    );
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw('next');
+    expect(get(PART).textContent).toBe('The last 62 of the 312 you picked.');
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw('pick-501');
+
+    expect(get(PART).textContent).toBe(
+      'Reviewing 251–500 of 501. Next to review after this save: 1.',
+    );
+  });
+});
+
+describe('more people than the plan has room for (AG-06)', () => {
+  const LIMIT = `${REVIEW}.limit`;
+  const ASK = `${LIMIT}.ask`;
+  const ROOM = `${REVIEW}.room`;
+  const SHEET = 'demo.addingGuests.notAdded';
+  const answer = () => act(() => vi.advanceTimersByTime(2000));
+
+  it.each([true, false])(
+    'says it over the rows, and in a line at Add, until they fit',
+    (column) => {
+      seen.column = column;
+      draw('no-room');
+      expect(get(LIMIT).textContent).toMatch(/^Your plan allows 100 people per event101 of 100/u);
+      expect(get(ROOM).textContent).toBe('Make room for 1 more to add these.');
+      expect(isBefore(ROOM, `${REVIEW}.add`)).toBe(true);
+      press(row(1, 'open'));
+      press(row(1, 'fewer'));
+
+      expect(find(LIMIT)).toBeNull();
+      expect(get(ROOM).textContent).toBe('No room left on your plan after these.');
+      press(row(1, 'fewer'));
+      expect(get(ROOM).textContent).toBe('Room for 1 more on your plan');
+    },
+  );
+
+  it.each([true, false])('reads the shortfall out once each time they stop fitting', (column) => {
+    seen.column = column;
+    draw('no-room');
+    const short = 'Make room for 1 more to add these.';
+    const shortfalls = () => seen.aloud.filter((words) => words.startsWith('Make room for'));
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'open'));
+    press(row(1, 'more'));
+    expect(get(ROOM).textContent).toBe('Make room for 2 more to add these.');
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'fewer'));
+    press(row(1, 'fewer'));
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'more'));
+
+    expect(shortfalls()).toEqual([short, short]);
+  });
+
+  it.each([
+    ['Back to the list', () => press(`${SHEET}.back`)],
+    [
+      'the phone’s own Back',
+      () => {
+        act(() => seen.back());
+        act(() => vi.advanceTimersByTime(50));
+      },
+    ],
+  ])('reads the limit out next, however Not added is closed: %s', (_way, close) => {
+    draw('not-added');
+    close();
+
+    expect(find(SHEET)).toBeNull();
+    expect(seen.read.at(-1)).toBe(get(`${LIMIT}.title`));
+  });
+
+  it.each([
+    ['no-room-billing', /The plan cannot be changed in the app\./u],
+    ['no-room-ceiling', /^An event can have up to 10,000 people/u],
+  ] as const)('has no owner to ask, over the rows or in Not added: %s', (state, words) => {
+    draw(state);
+    expect(find(ASK)).toBeNull();
+    expect(get(LIMIT).textContent).toMatch(words);
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(find(`${SHEET}.ask`)).toBeNull();
+    expect(find(`${SHEET}.back`)).not.toBeNull();
+  });
+
+  it.each([
+    ['no-room', true],
+    ['no-room-billing', true],
+    ['no-room-raised', false],
+    ['no-room-ceiling', false],
+  ] as const)(
+    'names the plan with room only where it is the plan that is full: %s',
+    (state, named) => {
+      const line = 'Solo has no limit on people per event.';
+      draw(state);
+      expect(get(LIMIT).textContent.includes(line)).toBe(named);
+      press(`${REVIEW}.add`);
+      answer();
+
+      expect(get(SHEET).textContent.includes(line)).toBe(named);
+    },
+  );
+
+  it('says until when a raised limit lasts, in Not added too', () => {
+    draw('no-room-raised');
+    expect(find(ASK)).not.toBeNull();
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(get(SHEET).textContent).toMatch(/The raised limit lasts until Friday 18 Dec/u);
+    expect(find(`${SHEET}.ask`)).not.toBeNull();
+  });
+
+  it('answers Add with who was not added, and goes back to the limit over the same rows', () => {
+    draw('no-room');
+    press(`${REVIEW}.add`);
+    expect(find(SHEET)).toBeNull();
+    answer();
+    expect(get(SHEET).textContent).toMatch(
+      /^6 people and 2 companions were not added\. Morayo’s naming ceremony has 93 people/u,
+    );
+    expect(seen.went).toEqual(['title, with From contacts']);
+    press(`${SHEET}.back`);
+
+    expect(find(SHEET)).toBeNull();
+    expect(seen.read.at(-1)).toBe(get(`${LIMIT}.title`));
+    expect(find('demo.addingGuests.row.6')).not.toBeNull();
+  });
+
+  it('asks the owners once, answered in the notice and in Not added', () => {
+    draw('no-room');
+    press(ASK);
+    press(ASK);
+    answer();
+    expect(find(ASK)).toBeNull();
+    expect(get(LIMIT).textContent).toMatch(
+      /The owners have been sent the link to Compare plans\.$/u,
+    );
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(find(`${SHEET}.ask`)).toBeNull();
+    expect(get(SHEET).textContent).toMatch(/The owners have been sent the link/u);
+  });
+
+  it('leaves the line out while the rows to fix are counted there', () => {
+    seen.column = false;
+    draw('no-room');
+    press(row(4, 'include'));
+    press(row(6, 'open'));
+    type(row(6, 'name'), '');
+    press(`${REVIEW}.add`);
+
+    expect(find(`${REVIEW}.fix`)).not.toBeNull();
+    expect(find(ROOM)).toBeNull();
   });
 });

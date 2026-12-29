@@ -1076,6 +1076,48 @@ describe('the caption and the message bar in the room’s column under the strip
       expect(drawn.get('seating.placing')?.focusable).toBe(stops);
     },
   );
+
+  it.each([
+    ['the strip', true],
+    ['floating controls', false],
+  ])('gives the zoom share its own stop, not the room, with %s (sc-219185)', async (_, large) => {
+    seen.largeText = large;
+    await open('tabletLandscape', plan);
+
+    expect(shown('seating.zoom')?.contains(shown('seating.zoomShare'))).toBe(true);
+    expect(drawn.get('seating.zoomShare')).toMatchObject({
+      accessible: true,
+      accessibilityLabel: 'seating.zoomIs',
+    });
+  });
+
+  it('gives the caption over the strip its own stop, not the room (sc-219185)', async () => {
+    seen.largeText = true;
+    await open('tabletPortrait', plan);
+
+    expect(drawn.get('seating.roomCaption')).toMatchObject({
+      accessible: true,
+      accessibilityRole: 'header',
+    });
+  });
+
+  it.each([
+    ['android', true, true],
+    ['android', false, false],
+    ['ios', true, false],
+  ])(
+    'on %s with a screen reader %s, stops touch at the zoom: %s (sc-219185)',
+    async (platform, reader, stops) => {
+      seen.platform = platform;
+      seen.reader = reader;
+      await open('tabletLandscape', plan);
+
+      expect(drawn.get('seating.zoom')).toMatchObject({
+        focusable: stops,
+        importantForAccessibility: 'no',
+      });
+    },
+  );
 });
 
 describe('the sharing card under the pinned strip on a tablet on its side (sc-209795)', () => {
@@ -2125,6 +2167,25 @@ describe('a seating question open as the connection drops', () => {
   });
 
   it.each([
+    ['android', true, true],
+    ['android', false, false],
+    ['ios', true, false],
+  ])(
+    'on %s with a screen reader %s, stops touch at the room’s choice: %s (sc-219185)',
+    async (platform, reader, stops) => {
+      seen.platform = platform;
+      seen.reader = reader;
+      await openPicking('tabletLandscape');
+      await onFloor('onTapItem', 't1');
+
+      expect(drawn.get('seating.choice')).toMatchObject({
+        focusable: stops,
+        importantForAccessibility: 'no',
+      });
+    },
+  );
+
+  it.each([
     ['short', () => onFloor('onTapItem', 't1'), 'seating.listShortLine'],
     ['swap', () => onFloor('onTapChair', 't2', 1), 'seating.swapLine'],
   ] as const)(
@@ -2134,6 +2195,10 @@ describe('a seating question open as the connection drops', () => {
       await tap();
       expect(shown('seating.sheet')).toBeNull();
       expect(shown('seating.choice')?.textContent).toContain(words);
+      expect(drawn.get('seating.choice.words')).toMatchObject({
+        accessible: true,
+        accessibilityLabel: shown('seating.choice.words')?.textContent,
+      });
       expect(shown('seating.bar')).not.toBeNull();
 
       await call('seating.choice.cancel', 'onPress');

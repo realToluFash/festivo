@@ -12,10 +12,15 @@ import type { Language } from './writeWords.ts';
 
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
+  stacked: false,
   keysUp: false,
+  reader: false,
+  keys: 0,
+  foot: 0,
   scroll: (_y: number) => undefined as void,
   sized: (_room: number) => undefined as void,
   shown: 0,
+  heard: [] as string[],
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -25,7 +30,15 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     accessibilityLabel?: string;
     accessibilityElementsHidden?: boolean;
     onPress?: () => void;
+    style?: unknown;
   }
+  const flat = (style: unknown): Record<string, number> =>
+    Object.assign(
+      {},
+      ...[typeof style === 'function' ? style({ pressed: false }) : style]
+        .flat(Infinity)
+        .filter(Boolean),
+    );
 
   return {
     Drawn: ({ children, testID, ...rest }: DrawnProps) => (
@@ -33,12 +46,21 @@ const { Drawn, Pressed } = vi.hoisted(() => {
         data-testid={testID}
         aria-label={rest.accessibilityLabel}
         aria-hidden={rest.accessibilityElementsHidden}
+        data-foot={flat(rest.style)['paddingBottom']}
+        data-tall={flat(rest.style)['minHeight']}
+        data-basis={flat(rest.style)['flexBasis']}
+        data-wraps={flat(rest.style)['flexWrap']}
       >
         {children}
       </div>
     ),
-    Pressed: ({ children, testID, label, accessibilityLabel, onPress }: DrawnProps) => (
-      <button data-testid={testID} aria-label={accessibilityLabel} onClick={onPress}>
+    Pressed: ({ children, testID, label, accessibilityLabel, onPress, style }: DrawnProps) => (
+      <button
+        data-testid={testID}
+        aria-label={accessibilityLabel}
+        data-room={`${flat(style)['paddingVertical']} ${flat(style)['marginVertical']}`}
+        onClick={onPress}
+      >
         {label ?? children}
       </button>
     ),
@@ -64,14 +86,20 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, bottom: device.foot }),
 }));
 vi.mock('../../components/Field.tsx', () => ({ TextField: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => device.heard.push(words),
+}));
 vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => device.keysUp,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  useScreenReaderOn: () => device.reader,
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => device.layout }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
@@ -81,13 +109,14 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
     <p data-testid={testID}>{words}</p>
   ),
 }));
+vi.mock('../WholeLine.tsx', () => ({ Wording: Drawn }));
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: Drawn,
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
+  useStacked: () => device.stacked,
   useTextScale: () => 1,
 }));
 vi.mock('./WriteField.tsx', () => ({
@@ -115,16 +144,24 @@ vi.mock('./WriteLayer.tsx', () => ({
 
     return children;
   },
-  useKeysAtFoot: () => 0,
+  useKeysAtFoot: () => device.keys,
   useWholeWindow: () => ({ width: 375, height: 667 }),
 }));
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Pressed,
   ErrorLine: () => null,
   HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
+  LinkButton: Pressed,
+  PRESS_ROUND: { paddingVertical: 4, marginVertical: -4 },
   RULE: '',
-  SheetBar: ({ title, under, end }: { title: string; under: ReactNode; end: ReactNode }) => (
+  SheetBar: ({
+    title,
+    event,
+    under,
+    end,
+  }: Record<'event' | 'under' | 'end', ReactNode> & { title: string }) => (
     <div>
+      {event && <div data-testid="event">{event}</div>}
       <p data-testid="title">{title}</p>
       {under}
       {end}
@@ -138,7 +175,7 @@ let host: HTMLElement;
 let root: Root;
 let done: Act[];
 
-function Box({ flow }: { flow: Flow }) {
+function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
   const none = useRef(null);
   const caret = useRef({ at: 0, next: null });
 
@@ -146,6 +183,7 @@ function Box({ flow }: { flow: Flow }) {
     <Composer
       flow={flow}
       act={(one) => done.push(one)}
+      asOf={asOf}
       typing={false}
       chipRef={none}
       toRef={none}
@@ -163,11 +201,11 @@ function Box({ flow }: { flow: Flow }) {
 
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
 const said = (testID: string) => find(testID)?.getAttribute('aria-label');
-const draw = (flow: Flow, language: Language = 'en') =>
+const draw = (flow: Flow, language: Language = 'en', asOf: string | null = null) =>
   act(() =>
     root.render(
       <SpeechProvider language={language}>
-        <Box flow={flow} />
+        <Box flow={flow} asOf={asOf} />
       </SpeechProvider>,
     ),
   );
@@ -178,10 +216,20 @@ const flowOf = (state: StateKey, part: Partial<Flow['written']> = {}): Flow => {
 };
 const scrollTo = (y: number) => act(() => device.scroll(y));
 const WHO = 'demo.write.bar.who';
+const EARLIER = '2026-10-23T23:58';
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(device, { layout: 'phone', keysUp: false, shown: 0 });
+  Object.assign(device, {
+    layout: 'phone',
+    keysUp: false,
+    reader: false,
+    keys: 0,
+    foot: 0,
+    shown: 0,
+    stacked: false,
+    heard: [],
+  });
   done = [];
   host = document.createElement('div');
   root = createRoot(host);
@@ -265,14 +313,212 @@ describe('the box of a scheduled message', () => {
   });
 });
 
+describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
+  const COUNT = 'demo.write.count';
+  const HELP = 'demo.write.recounts';
+  const NOT_COMING = { kind: 'preset', preset: 'notComing' } as const;
+
+  it.each([
+    [
+      'en',
+      '64 guests·as of 09:36',
+      'To: Coming, 64 guests. Count as of 09:36.',
+      'The count updates when you reconnect.',
+    ],
+    [
+      'es',
+      '64 invitados·actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+      'El recuento se actualiza al recuperar la conexión.',
+    ],
+    [
+      'fr',
+      '64 invités·mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+      'Le décompte s’actualise au retour de la connexion.',
+    ],
+    [
+      'pt',
+      '64 convidados·atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+      'A contagem é atualizada quando a ligação é restabelecida.',
+    ],
+  ] as const)(
+    'has the time of its count and says it will change, %s',
+    (language, count, to, help) => {
+      draw(flowOf('written'), language, '09:36');
+
+      expect(find(COUNT)?.textContent).toBe(count);
+      expect(said('demo.write.to')).toBe(to);
+      expect(find(HELP)?.textContent).toBe(help);
+    },
+  );
+
+  it.each([
+    ['offline', '09:36', 'Count as of 09:36'],
+    ['on a connection', null, '64 guests'],
+  ] as const)('is read out once, by the button, %s', (_when, asOf, words) => {
+    draw(flowOf('written'), 'en', asOf);
+    const speakers = [...host.querySelectorAll<HTMLElement>('[aria-label]')].filter((one) =>
+      one.getAttribute('aria-label')?.includes(words),
+    );
+
+    expect(speakers.map((one) => one.dataset.testid)).toEqual(['demo.write.to']);
+  });
+
+  it.each([
+    [
+      'en',
+      '64 guests · as of Friday 23 Oct at 23:58',
+      'To: Coming, 64 guests. Count as of Friday 23 October at 23:58.',
+    ],
+    [
+      'es',
+      '64 invitados · actualizado: viernes, 23 oct, 23:58',
+      'Para: Viene, 64 invitados. Recuento actualizado: viernes, 23 de octubre, 23:58.',
+    ],
+    [
+      'fr',
+      '64 invités · mis à jour le vendredi 23 oct. à 23:58',
+      'À: Vient, 64 invités. Décompte mis à jour le vendredi 23 octobre à 23:58.',
+    ],
+    [
+      'pt',
+      '64 convidados · atualizado: sexta-feira, 23/10, 23:58',
+      'Para: Vem, 64 convidados. Contagem atualizada: sexta-feira, 23 de outubro, 23:58.',
+    ],
+  ] as const)('has the day of a count made on an earlier one, %s', (language, count, to) => {
+    draw(flowOf('written'), language, EARLIER);
+
+    expect(find(COUNT)?.textContent.replaceAll('\u00a0', ' ')).toBe(count);
+    expect(said('demo.write.to')).toBe(to);
+  });
+
+  it('leaves To its line once it has a day to say, on a line of its own where it must', () => {
+    const laid = (asOf: string | null) => {
+      draw(flowOf('written'), 'en', asOf);
+
+      const beside = find(COUNT)?.parentElement;
+
+      return [beside?.dataset['basis'], beside?.parentElement?.dataset['wraps']];
+    };
+
+    expect(laid(EARLIER)).toEqual(['44%', 'wrap']);
+    expect(['09:36', null].map(laid)).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    device.stacked = true;
+    expect(laid(EARLIER)).toEqual([undefined, undefined]);
+  });
+
+  it.each(['09:36', EARLIER])('is drawn for the eye alone, its words in To’s name, %s', (asOf) => {
+    device.keysUp = true;
+    draw(flowOf('typing'), 'en', asOf);
+    scrollTo(200);
+
+    expect([COUNT, WHO].map((one) => find(one)?.getAttribute('aria-hidden'))).toEqual([
+      'true',
+      'true',
+    ]);
+  });
+
+  describe('once the guests are counted again', () => {
+    const settle = () => act(() => vi.runAllTimers());
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is said once, as it comes to stand, and not again for the keyboard or another audience', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('written'));
+      draw(flowOf('written', { to: NOT_COMING }));
+      settle();
+      expect(device.heard).toEqual([said('demo.write.to')]);
+      device.keysUp = true;
+      draw(flowOf('written', { to: NOT_COMING }));
+      device.keysUp = false;
+      draw(flowOf('written', { to: COMING }));
+      settle();
+
+      expect(device.heard).toHaveLength(1);
+    });
+
+    it.each([
+      ['guests chosen by name', { kind: 'chosen', ids: CHOSEN }],
+      ['a filter not begun', { kind: 'filter', conditions: [] }],
+    ] as const)('is not said for %s, offline or once back', (_, to) => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to }), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('written', { to }));
+      settle();
+
+      expect(device.heard).toEqual([]);
+    });
+
+    it('is said for an audience gone back to while still offline', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', EARLIER);
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written'));
+      settle();
+
+      expect(device.heard).toEqual([said('demo.write.to')]);
+    });
+
+    it('is said for a scheduled message being changed, unless its guests were ticked', () => {
+      draw(flowOf('edit'), 'en', EARLIER);
+      settle();
+      expect(device.heard).toEqual([]);
+      draw(flowOf('edit'));
+      settle();
+      expect(device.heard).toEqual([said('demo.write.to.saved')]);
+      const ticked = flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } });
+      draw(ticked, 'en', EARLIER);
+      draw(ticked);
+      settle();
+
+      expect(device.heard).toHaveLength(1);
+    });
+
+    it('is not said after a read that failed, nor on a connection that never went', () => {
+      draw(flowOf('written'), 'en', EARLIER);
+      draw(flowOf('written'), 'en', EARLIER);
+      settle();
+      act(() => root.unmount());
+      root = createRoot(host);
+      draw(flowOf('written'));
+      settle();
+
+      expect(device.heard).toEqual([]);
+    });
+  });
+
+  it('is the count alone on a connection, and for guests chosen one by one', () => {
+    draw(flowOf('written'));
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['64 guests', null]);
+    draw(flowOf('written', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['3 guests', null]);
+  });
+});
+
 describe('who it goes to, under the title', () => {
   it('shows while the keys are up and To’s line is out of sight, and no longer', () => {
     device.keysUp = true;
     draw(flowOf('typing'));
     expect(find(WHO)).toBeNull();
-    scrollTo(48);
+    scrollTo(46);
     expect(find(WHO)).toBeNull();
-    scrollTo(49);
+    scrollTo(47);
     expect(find(WHO)?.textContent).toContain('105 guests');
     scrollTo(20);
     expect(find(WHO)).toBeNull();
@@ -282,6 +528,20 @@ describe('who it goes to, under the title', () => {
     draw(flowOf('typing'));
 
     expect(find(WHO)).toBeNull();
+  });
+
+  it('stands from the first while a screen reader is on, for the page never to move under it', () => {
+    device.reader = true;
+    draw(flowOf('typing'));
+    expect(find(WHO)).toBeNull();
+
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    scrollTo(200);
+    scrollTo(0);
+
+    expect(find(WHO)).not.toBeNull();
   });
 
   it('stands aside where it would leave less than two lines of the message in sight', () => {
@@ -299,6 +559,56 @@ describe('who it goes to, under the title', () => {
     expect(find(WHO)).not.toBeNull();
   });
 
+  it('has the time of the count until the guests are counted again', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'), 'en', '09:36');
+    scrollTo(200);
+    expect(find(WHO)?.textContent).toContain('as of 09:36');
+    expect(find(WHO)?.closest('[aria-hidden="true"]')).not.toBeNull();
+    draw(flowOf('typing'));
+
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    expect(find(WHO)?.textContent).not.toContain('as of');
+  });
+
+  it.each([
+    ['en', 'To Coming · 64 guests · as of 09:36', 'To: Coming, 64 guests. Count as of 09:36.'],
+    [
+      'es',
+      'Para: Viene · 64 invitados · actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+    ],
+    [
+      'fr',
+      'À\u00a0: Vient · 64 invités · mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+    ],
+    [
+      'pt',
+      'Para: Vem · 64 convidados · atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+    ],
+  ] as const)(
+    'has the same time in an edit as To, which says it aloud, %s',
+    (language, bar, to) => {
+      device.keysUp = true;
+      draw(flowOf('edit'), language, '09:36');
+      scrollTo(200);
+
+      expect(find(WHO)?.textContent).toBe(bar.replaceAll(' · ', '·'));
+      expect(said('demo.write.to.saved')).toBe(to);
+    },
+  );
+
+  it('has the time in an edit to a filter’s guests, and none for guests who were ticked', () => {
+    const filter = { kind: 'filter', conditions: [{ type: 'hasMobile' }] } as const;
+    draw(flowOf('edit', { to: filter }), 'en', '09:36');
+    expect(said('demo.write.to.saved')).toMatch(/ guests\. Count as of 09:36\.$/);
+    draw(flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect(said('demo.write.to.saved')).toBe('To 3 selected guests');
+  });
+
   it('is there in an edit too, and never on an iPad', () => {
     device.keysUp = true;
     draw(flowOf('edit'));
@@ -308,5 +618,162 @@ describe('who it goes to, under the title', () => {
     draw(flowOf('edit'));
 
     expect(find(WHO)).toBeNull();
+  });
+});
+
+describe('to one guest who was ticked (GP-03)', () => {
+  const ABIMBOLA = 'abimbola-lawal';
+  const ONE = 'demo.write.to.one';
+  const CHANGE = 'demo.write.to.change';
+  const chosen = (...ids: readonly string[]): Partial<Flow['written']> => ({
+    to: { kind: 'chosen', ids },
+  });
+  const words = () => [
+    said(ONE) ?? null,
+    said('demo.write.to') ?? null,
+    find(WHO)?.textContent ?? null,
+    find('demo.write.delivery')?.textContent,
+  ];
+  const typing = () => {
+    device.keysUp = true;
+    act(() => device.scroll(200));
+  };
+
+  it('names them in To and in the bar, with Change, and speaks of their page', () => {
+    draw(flowOf('one-guest'));
+    typing();
+
+    expect(words()).toEqual([
+      'To Abimbola Lawal',
+      null,
+      'To Abimbola Lawal',
+      'The message appears on their page, with a notice by email.',
+    ]);
+    expect(find(ONE)?.textContent).toBe('ToAbimbola Lawal');
+    expect(find('demo.write.count')).toBeNull();
+    act(() => find(CHANGE)?.click());
+    expect(done).toEqual([{ do: 'sheet', sheet: 'to' }]);
+  });
+
+  it.each([
+    ['es', 'Para', 'A', 'Cambiar'],
+    ['fr', 'À', 'À', 'Modifier'],
+    ['pt', 'Para', 'Para', 'Alterar'],
+  ] as const)('says it as the app does, %s', (language, label, to, change) => {
+    draw(flowOf('one-guest'), language);
+
+    expect([find(ONE)?.textContent, said(ONE), find(CHANGE)?.textContent]).toEqual([
+      `${label}Abimbola Lawal`,
+      `${to} Abimbola Lawal`,
+      change,
+    ]);
+  });
+
+  it('keeps the bar’s copy of the name from the screen reader', () => {
+    draw(flowOf('one-guest'));
+    typing();
+
+    expect(find(WHO)?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(find(ONE)?.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('takes the new name, or the count, as the choice changes, and keeps no old name', () => {
+    draw(flowOf('one-guest'));
+    typing();
+    draw(flowOf('one-guest', chosen('abena-owusu')));
+    expect(words().slice(0, 3)).toEqual(['To Abena Owusu', null, 'To Abena Owusu']);
+    draw(flowOf('one-guest', chosen('abena-owusu', ABIMBOLA)));
+
+    expect(words()).toEqual([
+      null,
+      'To: Choose guests, 2 guests',
+      'To 2 selected guests',
+      'The message appears on each guest’s page, with a notice by email.',
+    ]);
+    expect(find(CHANGE)).toBeNull();
+  });
+
+  it('goes by who was ticked, not by a name two guests share', () => {
+    const { flow } = STARTS['one-guest']();
+    const [first, ...rest] = flow.people;
+    const twins = [{ ...first!, name: 'Abimbola Lawal', companions: 4 }, ...rest];
+    draw({ ...flow, people: twins });
+    expect(said(ONE)).toBe('To Abimbola Lawal');
+    const renamed = twins.map((one) => (one.id === ABIMBOLA ? { ...one, name: 'Bim Lawal' } : one));
+    draw({ ...flow, people: renamed });
+    expect(said(ONE)).toBe('To Bim Lawal');
+    draw({ ...flow, people: twins.filter((one) => one.id !== ABIMBOLA) });
+
+    expect(find(ONE)).toBeNull();
+  });
+
+  it('leaves a filter or a group that matches one guest in its own words', () => {
+    const { flow } = STARTS['one-guest']();
+    const people = flow.people.filter((one) => one.id === ABIMBOLA);
+    for (const to of [
+      { kind: 'preset', preset: 'noReply' },
+      { kind: 'filter', conditions: [{ type: 'notReplied' }] },
+    ] as const) {
+      draw({ ...flow, people, written: { ...flow.written, to } });
+
+      expect(find('demo.write.count')?.textContent).toBe('1 guest');
+      expect([find(ONE), find(CHANGE)]).toEqual([null, null]);
+      expect(find('demo.write.delivery')?.textContent).toContain('each guest’s page');
+    }
+  });
+});
+
+describe('the head and the foot of the box', () => {
+  const NAMED = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
+
+  it('names the event over the title on a phone and an upright iPad, not on its side', () => {
+    const named = (layout: typeof device.layout) => {
+      device.layout = layout;
+      draw(flowOf('one-guest'));
+
+      return find('event')?.textContent;
+    };
+
+    expect((['phone', 'portrait', 'landscape'] as const).map(named)).toEqual([
+      NAMED,
+      NAMED,
+      undefined,
+    ]);
+  });
+
+  it('puts the event with what scrolls at larger text, where the bar has no room for it', () => {
+    device.stacked = true;
+    draw(flowOf('one-guest'));
+
+    expect(find('event')).toBeNull();
+    expect(host.textContent.split(NAMED)).toHaveLength(2);
+    device.layout = 'landscape';
+    draw(flowOf('one-guest'));
+    expect(host.textContent).not.toContain(NAMED);
+  });
+
+  it('keeps an iPad’s own room under Insert and Preview, and gives it up only to the keys', () => {
+    const under = (layout: typeof device.layout, foot: number, keys: number) => {
+      Object.assign(device, { layout, foot, keys });
+      draw(flowOf('one-guest'));
+
+      return find('demo.write.tools')?.dataset['foot'];
+    };
+    for (const layout of ['portrait', 'landscape'] as const)
+      expect([0, 12, 400].map((keys) => under(layout, 20, keys))).toEqual(['20', '8', '0']);
+
+    expect([under('portrait', 0, 0), under('phone', 34, 0), under('phone', 34, 300)]).toEqual([
+      '4',
+      '20',
+      '0',
+    ]);
+  });
+
+  it('gives the 36 high pill of To four more to press over and under it, in the same row', () => {
+    draw(flowOf('two-guests'));
+    const pill = find('demo.write.to');
+
+    expect(pill?.dataset['room']).toBe('4 -4');
+    expect(pill?.querySelector<HTMLElement>('[data-tall]')?.dataset['tall']).toBe('36');
   });
 });

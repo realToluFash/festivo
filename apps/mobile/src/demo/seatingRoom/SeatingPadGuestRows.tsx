@@ -13,10 +13,11 @@ import { PillWords, Words, useMarkSize } from '../overviewStages/StageMarks.tsx'
 import { hidden } from './SeatingPadDrawing.tsx';
 import { PadFacts, PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { INK2, MARKED, Rule, TickDisc, shared } from './SeatingRoomParts.tsx';
+import { seatNow } from './seatingRoomCurrent.ts';
 import { type AccessCue, countsOf } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { Needs } from './SeatingRoomTray.tsx';
-import { chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWords.ts';
+import { story, tied } from './seatingRoomWords.ts';
 import { type GuestDrag, useGrip, useHeldRow } from './useGuestDrag.ts';
 
 const NAMES_AT = 64;
@@ -154,53 +155,44 @@ export const GuestRow = memo(function GuestRow({
   );
 });
 
-export const FoundRow = memo(function FoundRow({
-  plan,
-  guest,
-  ends,
-  wide,
-  grown,
-  onShow,
-}: {
+interface WhereProps {
   plan: SeatingPlan;
   guest: SeatingGuest;
-  ends: boolean;
   /** Room for the seat and its section on lines of their own, with the way to them at the end. */
   wide: boolean;
   grown: boolean;
   onShow: (guestId: string) => void;
-}) {
+}
+
+/** Somebody, where they sit, and the way to their chair. */
+export function WhereTheySit({ plan, guest, wide, grown, onShow }: WhereProps) {
   const { t } = useSpeech();
-  const { seat } = guest;
-  const name = seatingName(t, guest);
-  if (seat == null) return null;
-  const place = chairPlace(t, plan, seat);
-  const section = sectionOf(t, plan, seat.id);
+  const { name, place, section, said, seated } = seatNow(t, plan, guest);
   const apart = wide || grown;
 
   return (
-    <>
-      <View style={[styles.found, wide && styles.foundWide]}>
-        <View
-          style={[styles.foundWho, wide && styles.foundWhoWide]}
-          accessible
-          accessibilityLabel={foundSaid(t, plan, name, seat)}
-        >
-          {!grown && <Avatar name={name} />}
-          <View style={styles.names}>
-            <PadWords size={17} line={1.3}>
-              {name}
+    <View style={[styles.found, wide && styles.foundWide]}>
+      <View
+        style={[styles.foundWho, wide && styles.foundWhoWide]}
+        accessible
+        accessibilityLabel={said}
+      >
+        {!grown && <Avatar name={name} />}
+        <View style={styles.names}>
+          <PadWords size={17} line={1.3}>
+            {name}
+          </PadWords>
+          <PadWords size={13} line={1.3} ink={INK2} figures>
+            {apart || section == null ? tied(place) : `${place} · ${section}`}
+          </PadWords>
+          {apart && section != null && (
+            <PadWords size={13} line={1.3} ink={INK2}>
+              {section}
             </PadWords>
-            <PadWords size={13} line={1.3} ink={INK2} figures>
-              {apart ? tied(place) : `${place} · ${section}`}
-            </PadWords>
-            {apart && (
-              <PadWords size={13} line={1.3} ink={INK2}>
-                {section}
-              </PadWords>
-            )}
-          </View>
+          )}
         </View>
+      </View>
+      {seated && (
         <Pressable
           onPress={() => onShow(guest.id)}
           style={({ pressed }) => [
@@ -210,7 +202,7 @@ export const FoundRow = memo(function FoundRow({
             pressed && shared.pressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
+          accessibilityLabel={story(t, 'showSeatOf', { name })}
           testID={`demo.seatingPad.show.${guest.id}`}
         >
           <KitMark name="pin" size={18} ink={tokens.colorAccent} weight={2.2} />
@@ -218,8 +210,16 @@ export const FoundRow = memo(function FoundRow({
             {story(t, 'showSeat')}
           </PillWords>
         </Pressable>
-      </View>
-      <Rule inset={ends ? 0 : grown ? FROM_EDGE : NAMES_AT} />
+      )}
+    </View>
+  );
+}
+
+export const FoundRow = memo(function FoundRow({ ends, ...where }: WhereProps & { ends: boolean }) {
+  return (
+    <>
+      <WhereTheySit {...where} />
+      <Rule inset={ends ? 0 : where.grown ? FROM_EDGE : NAMES_AT} />
     </>
   );
 });

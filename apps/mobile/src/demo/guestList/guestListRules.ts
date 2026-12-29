@@ -2,6 +2,7 @@ import { compareGuestNames, nameKey } from '@soirely/domain';
 
 import { stageOf } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
+import type { Return } from '../overviewStages/overviewStagesVisit.ts';
 
 export type Reply = 'coming' | 'maybe' | 'noReply' | 'notComing';
 export type GuestState = Reply | 'notYetInvited';
@@ -44,6 +45,7 @@ export const CHOICES = [
   'noReply',
   'notComing',
   'notYetInvited',
+  'walkIn',
   'held',
 ] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -118,14 +120,17 @@ export interface MenuLine {
   ruled: boolean;
 }
 
-const RULED: readonly Choice[] = ['changed', 'invited', 'notYetInvited'];
+/** The app lists Changed since you looked and Walk-in only while there is somebody in them, or while chosen. */
+export function menuLines(counts: Counts, chosen: Choice = 'all'): MenuLine[] {
+  const listed = CHOICES.filter(
+    (choice) =>
+      (choice !== 'changed' && choice !== 'walkIn') || counts[choice] > 0 || choice === chosen,
+  );
 
-/** The app lists Changed since you looked only while something has changed. */
-export function menuLines(counts: Counts): MenuLine[] {
-  return CHOICES.filter((choice) => choice !== 'changed' || counts.changed > 0).map((choice) => ({
+  return listed.map((choice, at) => ({
     choice,
     count: counts[choice],
-    ruled: RULED.includes(choice),
+    ruled: choice === 'changed' || choice === 'invited' || listed[at + 1] === 'held',
   }));
 }
 
@@ -178,6 +183,23 @@ export function viewOf(sorted: readonly Guest[], choice: Choice, typed: string):
   };
 }
 
+export interface Clears {
+  /** Clear filter beside the count. */
+  filter: boolean;
+  /** What the card clears where nobody matches. */
+  card: 'search' | 'filter';
+}
+
+/** Each clears what it names and nothing else. With a filter alone and nobody in it, only the card clears it. */
+export function clearsOf(view: View): Clears {
+  const searched = view.typed.trim() !== '';
+
+  return {
+    filter: view.choice !== 'all' && (searched || view.shown > 0),
+    card: searched ? 'search' : 'filter',
+  };
+}
+
 export interface Section {
   state: GuestState;
   count: number;
@@ -197,8 +219,9 @@ export function sectionsOf(view: View): Section[] | null {
   }).filter((section) => section.rows.length > 0);
 }
 
-export function rowSaysReply(view: View): boolean {
-  return sectionsOf(view) == null && !STATES.some((state) => state === view.choice);
+/** Beside an open guest the list has no sections to say it. */
+export function rowSaysReply(view: View, beside = false): boolean {
+  return (beside || sectionsOf(view) == null) && !STATES.some((state) => state === view.choice);
 }
 
 export function foldBase(row: Found, choice: Choice): boolean {
@@ -237,6 +260,30 @@ export function reminderCount(view: View, counts: Counts, sending: Sending): num
     sending.event;
 
   return offered ? counts.noReply : null;
+}
+
+export interface NotReplied {
+  havent: number;
+  haventGuests: number;
+  haventCompanions: number;
+}
+
+/** Everybody the No reply group is waiting for, a companion held behind such a guest included. The reminder goes to the guests alone. */
+export function notRepliedOf(view: View, guests: readonly Guest[]): NotReplied | null {
+  if (view.choice !== 'noReply' || view.typed.trim() !== '') return null;
+  const waiting = guests.filter((guest) => inChoice(guest, 'noReply'));
+  if (waiting.length === 0) return null;
+  const haventCompanions = waiting.reduce(
+    (sum, guest) =>
+      sum + guest.companions.filter((one) => standingOf(guest, one) === 'held').length,
+    0,
+  );
+
+  return {
+    havent: waiting.length + haventCompanions,
+    haventGuests: waiting.length,
+    haventCompanions,
+  };
 }
 
 export function allergicCompanions(guest: Guest): number {
@@ -289,20 +336,32 @@ export function withAllInvited(guests: readonly Guest[]): Guest[] {
 export const STATE_KEYS = [
   'top',
   'scrolled',
+  'scrolledClosed',
   'end',
   'between',
   'found',
   'companion',
   'filter',
+  'filterChosen',
   'held',
   'noReply',
   'noReplyPlain',
   'noReplySearch',
   'noMatch',
+  'noMatchBoth',
+  'noMatchFilter',
   'empty',
   'draft',
+  'draftAsked',
+  'draftAskedEnd',
+  'draftAsked200',
+  'draftAsked200End',
   'day',
   'offline',
+  'offlineEarlier',
+  'remindOffline',
+  'remindReturns',
+  'remindFails',
   'loading',
   'refreshing',
   'readFailed',
@@ -312,6 +371,9 @@ export const STATE_KEYS = [
   'large',
   'largeLater',
   'guest',
+  'guestFiltered',
+  'guestSearched',
+  'guestNobody',
   'fromCompanion',
   'allInvited',
   'sameName',
@@ -341,6 +403,7 @@ export interface Start {
   /** How many reads of what changed fail, the one already made included. */
   changedFails: number;
   offlineAsOf: string | null;
+  returns?: Return;
   menuOpen: boolean;
   at: string | null;
   atEnd: boolean;
@@ -348,6 +411,8 @@ export interface Start {
   guest: string | null;
   companion: string | null;
   largerText: boolean;
+  /** Make live's question open, on a phone in a 360 by 640 window at twice the text where it is `small`. */
+  asks?: { atEnd: boolean; small: boolean };
 }
 
 const START: Start = {
@@ -370,9 +435,16 @@ const START: Start = {
   largerText: false,
 };
 
+function remindedOffline(alone: boolean, fails: number): Start {
+  const returns = { alone, fails, replied: 'Habib Rahman' };
+
+  return { ...START, choice: 'noReply', offlineAsOf: '09:36', returns };
+}
+
 export const STARTS: Record<StateKey, Start> = {
   top: START,
   scrolled: { ...START, at: 'Ifeanyi Obi', opened: ['Inês Duarte', 'Jamal Idris'] },
+  scrolledClosed: { ...START, at: 'Adebayo Ogunlesi' },
   end: { ...START, atEnd: true },
   between: {
     ...START,
@@ -382,15 +454,26 @@ export const STARTS: Record<StateKey, Start> = {
   found: { ...START, typed: 'nwosu' },
   companion: { ...START, typed: 'adanna' },
   filter: { ...START, menuOpen: true },
+  filterChosen: { ...START, choice: 'noReply', menuOpen: true },
   held: { ...START, choice: 'held' },
   noReply: { ...START, choice: 'noReply' },
   noReplyPlain: { ...START, choice: 'noReply', member: 'noMessages' },
   noReplySearch: { ...START, choice: 'noReply', typed: 'nwosu' },
   noMatch: { ...START, typed: 'okonkwo-smith' },
+  noMatchBoth: { ...START, choice: 'noReply', typed: 'okonkwo-smith' },
+  noMatchFilter: { ...START, choice: 'walkIn' },
   empty: { ...START, empty: true },
   draft: { ...START, stage: 'draft' },
+  draftAsked: { ...START, stage: 'draft', asks: { atEnd: false, small: false } },
+  draftAskedEnd: { ...START, stage: 'draft', asks: { atEnd: true, small: false } },
+  draftAsked200: { ...START, stage: 'draft', asks: { atEnd: false, small: true } },
+  draftAsked200End: { ...START, stage: 'draft', asks: { atEnd: true, small: true } },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
+  offlineEarlier: { ...START, offlineAsOf: '2026-10-23T23:58' },
+  remindOffline: remindedOffline(false, 0),
+  remindReturns: remindedOffline(true, 0),
+  remindFails: remindedOffline(false, 1),
   loading: { ...START, read: 'loading' },
   refreshing: { ...START, refreshing: true },
   readFailed: { ...START, read: 'failed' },
@@ -405,10 +488,20 @@ export const STARTS: Record<StateKey, Start> = {
     guest: 'Inês Duarte',
     opened: ['Inês Duarte', 'Jamal Idris'],
   },
+  guestFiltered: { ...START, guest: 'Inês Duarte', choice: 'noReply' },
+  guestSearched: { ...START, guest: 'Inês Duarte', typed: 'nwosu' },
+  guestNobody: { ...START, guest: 'Inês Duarte', typed: 'okonkwo-smith' },
   fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },
 };
+
+/** A read made today has its hour alone. */
+export const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
+
+export function hourOf(asOf: string): string {
+  return asOf.slice(-'09:36'.length);
+}
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */
 export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {
@@ -449,6 +542,7 @@ const ON_TABLET: Partial<Record<StateKey, Start>> = {
   view: { ...STARTS.view, opened: FIRST_FOLD },
   large: { ...STARTS.large, opened: FIRST_FOLD },
   scrolled: { ...STARTS.scrolled, opened: ['Inês Duarte'] },
+  scrolledClosed: { ...STARTS.scrolledClosed, at: 'Adaora Nnamdi', opened: FIRST_FOLD },
   guest: { ...STARTS.guest, opened: [] },
 };
 

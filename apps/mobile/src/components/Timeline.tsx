@@ -13,9 +13,10 @@ import {
 } from '@soirely/domain';
 import { type EventStatus, type OrganisationEvent } from '@soirely/api-client';
 import { type RefObject, useEffect, useState } from 'react';
-import { PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { SMALL_LINE, TITLE_LINE, rowsFloor } from '../layout/textSize.ts';

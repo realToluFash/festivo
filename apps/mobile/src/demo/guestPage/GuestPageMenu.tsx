@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type Anchor,
@@ -10,9 +11,9 @@ import {
 } from '../../components/SummaryOverlays.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ToGuests } from '../guestList/GuestListParts.tsx';
-import { BarWords, Dots, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { ActionMark, CARD_SIDE, useRoom } from './GuestPageParts.tsx';
+import { BarWords, Dots, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { ActionMark, CARD_SIDE, FittedWords, useRoom } from './GuestPageParts.tsx';
 import type { Action, Menu } from './guestPageRules.ts';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { actionWords, story } from './guestPageWords.ts';
@@ -45,9 +46,37 @@ export function BarDots({
   );
 }
 
+/** On the page beside a list whose search or filter leaves its guest out. */
+function OutsideMark({ name }: { name: string }) {
+  const { t } = useSpeech();
+  const said = story(t, 'outsideSaid', { name });
+  const icon = useMarkSize(16);
+  const room = useRoom();
+  useReadOut(said);
+
+  return (
+    <View
+      style={[
+        styles.outside,
+        { minHeight: room(32), paddingLeft: room(10), paddingRight: room(12) },
+      ]}
+      accessible
+      accessibilityLabel={said}
+      testID="demo.guestPage.outside"
+    >
+      <Mark name="info" size={icon} ink={tokens.colorInkOnDark} weight={2.4} />
+      <FittedWords size={14} line={1.25} weight="semibold" ink={tokens.colorInkOnDark}>
+        {story(t, 'outside')}
+      </FittedWords>
+    </View>
+  );
+}
+
 export function PaneBar({
   alone,
-  name,
+  outside,
+  guest,
+  passed,
   side,
   opener,
   open,
@@ -55,7 +84,10 @@ export function PaneBar({
   onActions,
 }: {
   alone: boolean;
-  name: string | null;
+  outside: boolean;
+  guest: string;
+  /** Its own name has scrolled under the bar, which then says it. */
+  passed: boolean;
   side: number;
   opener: RefObject<ViewInstance | null>;
   open: boolean;
@@ -68,19 +100,21 @@ export function PaneBar({
   return (
     <View style={[styles.pane, { paddingHorizontal: side }]}>
       {alone && <ToGuests onPress={onClose} />}
-      <View style={styles.grow}>
-        {name != null && (
+      <View style={[styles.grow, styles.start]}>
+        {passed && (
           <BarWords
             size={17}
             weight="bold"
             tracking={-0.01}
+            style={styles.shrink}
             accessibilityElementsHidden
             importantForAccessibility="no"
             testID="demo.guestPage.bar.name"
           >
-            {name}
+            {guest}
           </BarWords>
         )}
+        {outside && <OutsideMark name={guest} />}
       </View>
       {!alone && (
         <Pressable
@@ -106,7 +140,9 @@ export function PaneBar({
             pressed && styles.pressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={story(t, 'guestActions')}
+          accessibilityLabel={
+            alone ? story(t, 'guestActions') : story(t, 'actionsFor', { name: guest })
+          }
           accessibilityState={{ expanded: open }}
           testID="demo.guestPage.actions"
         >
@@ -244,6 +280,16 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   open: { backgroundColor: tokens.colorAccentTint },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  start: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  outside: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    borderRadius: 22,
+    ...jewelFill('topaz'),
+  },
   pane: {
     flexDirection: 'row',
     alignItems: 'center',
