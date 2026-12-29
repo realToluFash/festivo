@@ -17,8 +17,10 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords } from '../overviewStages/StageMarks.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
@@ -55,6 +57,16 @@ import {
 import { usePlaceOnPage } from './usePlaceOnPage.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
+const PAGE_TOP = 4;
+
+const EVENT_ID = 'demo.guestPage.named';
+const SAID_ID = 'demo.guestPage.done';
+const NAME_ID = 'demo.guestPage.titled';
+const STATUS_ID = 'demo.guestPage.stands';
+const BODY_ID = 'demo.guestPage.body';
+/** iOS takes these views once, as they are first drawn, so each stands whatever it holds. */
+const READS = [SAID_ID, NAME_ID, EVENT_ID, STATUS_ID];
+const READS_NOBODY = [BODY_ID, EVENT_ID];
 
 export interface Visit {
   guest: string;
@@ -71,6 +83,7 @@ export interface PageRefs {
 }
 
 export function GuestPage({
+  event,
   open,
   upright,
   guest,
@@ -85,6 +98,7 @@ export function GuestPage({
   onRetry,
   onLeft,
 }: {
+  event: SampleEvent;
   open: OpenGuest;
   upright: boolean;
   guest: GuestDetails;
@@ -116,6 +130,7 @@ export function GuestPage({
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
   const { said } = visit;
+  const { language } = useSpeech();
   const room = useRoom();
   const gap = room(17);
 
@@ -144,7 +159,9 @@ export function GuestPage({
       {open.pane && (
         <PaneBar
           alone={open.alone}
-          name={read && passed ? guest.fullName : null}
+          outside={open.outside}
+          guest={guest.fullName}
+          passed={read && passed}
           side={open.side}
           opener={refs.dots}
           open={visit.over === 'menu'}
@@ -157,7 +174,6 @@ export function GuestPage({
         style={styles.grow}
         contentContainerStyle={[
           styles.page,
-          open.pane && styles.pagePane,
           { paddingHorizontal: open.side, paddingBottom: open.foot },
         ]}
         showsVerticalScrollIndicator={false}
@@ -168,25 +184,46 @@ export function GuestPage({
           setPassed(event.nativeEvent.contentOffset.y > header.current);
         }}
       >
-        {visit.read === 'loading' && <LoadingGuest upright={upright} />}
-        {(visit.read === 'failed' || visit.read === 'gone') && (
-          <NoGuest
-            gone={visit.read === 'gone'}
-            heading={refs.name}
-            onPress={visit.read === 'gone' ? open.onClose : onRetry}
-          />
-        )}
+        <View
+          key={read ? 'read' : 'nobody'}
+          experimental_accessibilityOrder={read ? READS : READS_NOBODY}
+        >
+          <View nativeID={EVENT_ID} style={!open.pane && styles.event}>
+            {!open.pane && (
+              <EventNamed event={event} language={language} testID="demo.guestPage.event" />
+            )}
+          </View>
+          {!read && (
+            <View nativeID={BODY_ID}>
+              {visit.read === 'loading' ? (
+                <LoadingGuest upright={upright} />
+              ) : (
+                <NoGuest
+                  gone={visit.read === 'gone'}
+                  heading={refs.name}
+                  onPress={visit.read === 'gone' ? open.onClose : onRetry}
+                />
+              )}
+            </View>
+          )}
+          {read && (
+            <>
+              <View nativeID={SAID_ID}>
+                <SaidDone said={said} />
+              </View>
+              <View
+                onLayout={({ nativeEvent }) => {
+                  const { y, height } = nativeEvent.layout;
+                  header.current = PAGE_TOP + y + height * 0.6;
+                }}
+              >
+                <Who guest={guest} upright={upright} heading={refs.name} />
+              </View>
+            </>
+          )}
+        </View>
         {read && (
           <>
-            <SaidDone said={said} />
-            <View
-              onLayout={(event) => {
-                const { y, height } = event.nativeEvent.layout;
-                header.current = y + height * 0.6;
-              }}
-            >
-              <Who guest={guest} upright={upright} heading={refs.name} />
-            </View>
             <Chips guest={guest} stands={stands} />
             <Notices
               guest={guest}
@@ -258,19 +295,22 @@ function Who({
     <View style={[styles.who, { gap: room(14) }]}>
       <Avatar name={guest.fullName} size={avatar} />
       <View style={[styles.whoWords, { minHeight: avatar }]}>
-        <FittedWords
-          ref={heading}
-          size={upright ? 28 : 24}
-          line={1.15}
-          weight="bold"
-          tracking={-0.02}
-          accessible
-          accessibilityRole="header"
-          testID="demo.guestPage.name"
-        >
-          {guest.fullName}
-        </FittedWords>
+        <View nativeID={NAME_ID}>
+          <FittedWords
+            ref={heading}
+            size={upright ? 28 : 24}
+            line={1.15}
+            weight="bold"
+            tracking={-0.02}
+            accessible
+            accessibilityRole="header"
+            testID="demo.guestPage.name"
+          >
+            {guest.fullName}
+          </FittedWords>
+        </View>
         <View
+          nativeID={STATUS_ID}
           style={styles.status}
           accessible
           accessibilityLabel={word}
@@ -430,8 +470,8 @@ function Notices({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  page: { paddingTop: 8 },
-  pagePane: { paddingTop: 4 },
+  page: { paddingTop: PAGE_TOP },
+  event: { paddingBottom: 14 },
   saidDone: { marginBottom: 16 },
   who: { flexDirection: 'row', alignItems: 'flex-start' },
   whoWords: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },

@@ -4,7 +4,7 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 
 type Language = 'en' | 'es' | 'fr' | 'pt';
 
-const LOCALE: Readonly<Record<Language, string>> = {
+export const LOCALE: Readonly<Record<Language, string>> = {
   en: 'en-GB',
   es: 'es-ES',
   fr: 'fr-FR',
@@ -28,6 +28,6 @@ export function eventNamed(
 }
 
 /** Whether the event may stay under the bar: a row of the list still has to fit under it (sc-190512, #217007). */
-export function staysUnderBar(line: number, room: number, scale: number): boolean {
-  return room - line >= ROW_TALL * scale;
+export function staysUnderBar(line: number, room: number, scale: number, row = ROW_TALL): boolean {
+  return room - line >= row * scale;
 }

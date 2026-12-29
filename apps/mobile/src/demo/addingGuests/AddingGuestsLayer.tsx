@@ -41,6 +41,7 @@ import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { useUnder } from './useUnder.ts';
 
 const ABOVE_ROW = 8;
 const GUTTER = 20;
@@ -581,6 +582,8 @@ export function SmallSheet({
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, true, onClose);
   const scrolls = stacked && !cancels;
+  const ends = phone ? insets.bottom + tokens.spaceMd : 44;
+  const { under, seen } = useUnder(scrolls, ends);
   const heading = {
     ref: titleRef,
     size: 17,
@@ -630,9 +633,9 @@ export function SmallSheet({
         <ScrollView
           style={styles.shrink}
           bounces={false}
-          contentContainerStyle={{
-            paddingBottom: phone ? insets.bottom + tokens.spaceMd : 44,
-          }}
+          contentContainerStyle={{ paddingBottom: ends }}
+          {...seen}
+          testID={`${testID}.body`}
         >
           {scrolls && (
             <Words {...heading} style={styles.titleInside}>
@@ -641,6 +644,13 @@ export function SmallSheet({
           )}
           {children}
         </ScrollView>
+        {scrolls && (
+          <View
+            style={[styles.fade, styles.fadeEnd, !under && styles.away]}
+            pointerEvents="none"
+            testID={`${testID}.under`}
+          />
+        )}
       </Animated.View>
     </View>
   );

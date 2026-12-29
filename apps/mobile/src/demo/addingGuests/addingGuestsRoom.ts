@@ -26,7 +26,7 @@ export function missing({ after, allowed }: After): number {
 function limitOf(t: Say, { plan }: EventRoom, { after, allowed }: After) {
   const { title, figure } = peopleLimitWords({ plan, allowed, count: after }, t);
 
-  return { title, figure };
+  return { title, figure: figure.replaceAll(' ·', '\u00a0·') };
 }
 
 export function limitWords(
@@ -58,6 +58,26 @@ export function roomLine(t: Say, after: After): string {
   return after.room === 0
     ? story(t, 'noRoomLeft')
     : t('fromContacts.roomFor', { count: after.room });
+}
+
+export interface AtAdd {
+  over: boolean;
+  words: string;
+}
+
+/** Each line Add can have over it while from nobody up to `most` people are added, at its longest: the most left, none left, and the most too many. */
+export function roomLinesWithin(t: Say, room: EventRoom | null, most: number): AtAdd[] {
+  const all = Array.from({ length: most + 1 }, (_unused, adding) => roomAfter(room, adding)).filter(
+    (after) => after != null,
+  );
+  const longest = [
+    all.find(({ over }) => !over),
+    all.find((after) => after.room === 0),
+    all.findLast(({ over }) => over),
+  ].filter((after) => after != null);
+  const lines = longest.map((after) => ({ over: after.over, words: roomLine(t, after) }));
+
+  return [...new Map(lines.map((line) => [line.words, line])).values()];
 }
 
 export function notAddedWords(

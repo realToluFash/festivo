@@ -15,6 +15,7 @@ const FRAME = { top: 60, tall: 700 };
 const PINNED = 56;
 const FOOT = 100;
 const ROW = 80;
+const FIELD = { current: null };
 
 type Measured = (found: (x: number, y: number, wide: number, tall: number) => void) => void;
 
@@ -64,6 +65,7 @@ function Listed({ of, returned }: { of: ReturnType<typeof listWith>; returned: R
     { returned, resets: 0, inHand: null },
     () => undefined,
     () => 7,
+    FIELD,
   );
   useImperativeHandle(row, () => of.row);
 

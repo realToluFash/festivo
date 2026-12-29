@@ -4,13 +4,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
+  begunAt,
   eventOf,
   keepVisit,
+  kept,
   listGuests,
   listedIn,
+  triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import type { GuestPage } from '../guestPage/GuestPage.tsx';
@@ -35,7 +38,10 @@ const drawn = vi.hoisted(() => ({
   record: null as ComponentProps<typeof RecordSheet> | null,
   fontScale: 1,
   beside: 0,
+  toFront: null as (() => void) | null,
 }));
+
+const aloud = vi.hoisted((): string[] => []);
 
 vi.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
@@ -44,15 +50,24 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
-vi.mock('expo-router', () => ({
-  router: { push: (href: string) => (drawn.href = href) },
-  useFocusEffect: () => undefined,
-  useNavigation: () => ({}),
-}));
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    router: { push: (href: string) => (drawn.href = href) },
+    useFocusEffect: (run: () => void) =>
+      useEffect(() => {
+        drawn.toFront = run;
+        run();
+      }, [run]),
+    useNavigation: () => ({}),
+  };
+});
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => aloud.push(words) }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: drawn.layout, tell: () => undefined }),
@@ -287,6 +302,21 @@ describe('an event’s own list, opened and gone back to (sc-190518)', () => {
     },
   );
 
+  it.each([
+    ['phone', 'Winter charity gala', 'Adaeze & Tunde’s wedding'],
+    ['portrait', 'Winter charity gala', 'Adaeze & Tunde’s wedding'],
+    ['landscape', undefined, undefined],
+  ] as const)(
+    'names the event the list is of, but for the sidebar’s, %s',
+    (layout, gala, wedding) => {
+      drawn.layout = layout;
+      keepVisit(begun('day'));
+
+      expect(link(GALA).list.event?.name).toBe(gala);
+      expect(link(WEDDING).list.event?.name).toBe(wedding);
+    },
+  );
+
   it('forgets the place once the list is narrowed again, as it then stands at its top', () => {
     drawn.layout = 'phone';
     keepVisit(begun('day'));
@@ -375,6 +405,55 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     expect(seen().list.returned).toEqual({ guest: row.guest.id });
   });
 
+  it('stays open beside a list whose search or filter leaves the guest out, marked until they are back', () => {
+    keepVisit(begun('planning'));
+    drawn.layout = 'landscape';
+    link(WEDDING);
+    const guest = opens((one) => stateOf(one) === 'coming');
+    const stands = () => [page().open.guest.id, page().open.outside];
+    expect(stands()).toEqual([guest.id, false]);
+    act(() => seen().list.onChoice('noReply'));
+    expect(stands()).toEqual([guest.id, true]);
+    act(() => seen().list.onChoice('all'));
+    expect(stands()).toEqual([guest.id, false]);
+    act(() => seen().list.onTyped('okonkwo-smith'));
+    expect(stands()).toEqual([guest.id, true]);
+    act(() => seen().list.onTyped(guest.name));
+    expect(stands()).toEqual([guest.id, false]);
+
+    act(() => seen().list.onChoice('noReply'));
+    act(() => seen().list.onTyped(''));
+    const other = opens((one) => stateOf(one) === 'noReply');
+    expect(stands()).toEqual([other.id, false]);
+  });
+
+  it('is about the event the list is of', () => {
+    keepVisit(begun('day'));
+    drawn.layout = 'phone';
+    for (const event of [eventOf('dayLarge'), eventOf('day')]) {
+      link(event);
+      opens(() => true);
+      expect(page().event.id).toBe(event);
+      act(() => page().open.onClose());
+    }
+  });
+
+  it('is not marked where the page has the list’s room', () => {
+    keepVisit(begun('planning'));
+    for (const [layout, fontScale] of [
+      ['phone', 1],
+      ['portrait', 1],
+      ['landscape', 2.14],
+    ] as const) {
+      Object.assign(drawn, { layout, fontScale });
+      link(WEDDING, 'coming');
+      opens(() => true);
+      act(() => seen().list.onChoice('noReply'));
+      expect(page().open.outside).toBe(false);
+      act(() => page().open.onClose());
+    }
+  });
+
   it.each(['phone', 'portrait', 'landscape'] as const)(
     'records a reply there, and the list, the Overview and Events all count it, %s',
     (layout) => {
@@ -456,6 +535,47 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     act(() => page().onAction('reopenFirst', null));
     act(() => vi.runAllTimers());
     expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('is offline while the visit is, whichever page changed that', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING);
+    const offline = told();
+    act(() => keepVisit(kept(visitNow(), WEDDING, { told: retried(offline) })));
+    expect(seen().frame.offlineAsOf).toBeNull();
+    act(() => keepVisit(begun('dayOffline')));
+
+    expect(seen().frame.offlineAsOf).toBe(offline.offlineAsOf);
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads again from its own offline link, once another demo has begun the visit elsewhere, %s',
+    (layout) => {
+      drawn.layout = layout;
+      act(() => root.render(<GuestPageScreen state="offline" language="en" />));
+      const { id } = page().open.guest;
+      expect(seen().frame.offlineAsOf).toBe('09:36');
+      act(() => keepVisit(begun('dayLarge')));
+      expect(visitNow().events[LONG_LIST.id]).toBeUndefined();
+
+      act(() => drawn.toFront?.());
+      expect([page().open.guest.id, seen().frame.offlineAsOf]).toEqual([id, '09:36']);
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+      expect(seen().frame.offlineAsOf).toBeNull();
+      expect(visitNow().events[LONG_LIST.id]?.told.offlineAsOf).toBeNull();
+
+      act(() => drawn.toFront?.());
+      expect(seen().frame.offlineAsOf).toBeNull();
+    },
+  );
+
+  it('opens again as its own state, once another link has begun its event as another', () => {
+    act(() => root.render(<GuestPageScreen state="draft" language="en" />));
+    act(() => keepVisit(begunAt(longListAt('planning', 'manager'))));
+    act(() => drawn.toFront?.());
+
+    expect(seen().frame.shown.status).toBe('draft');
   });
 
   it('opens on the long list too, with a page of its own for each guest', () => {
@@ -566,6 +686,41 @@ describe('a reminder prepared offline (sc-190522)', () => {
       act(() => vi.runAllTimers());
       expect(seen().frame.offlineAsOf).toBeNull();
       expect(sent(NOT_REPLIED)).toEqual(SENT);
+    },
+  );
+
+  it('is read again in the message, and the list behind it is then up to date too', () => {
+    draw('remindOffline', 'phone');
+    const reminder = () => seen().list.reminder;
+    expect([seen().frame.offlineAsOf, reminder()]).toEqual(['09:36', 214]);
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+
+    expect([seen().frame.offlineAsOf, reminder()]).toEqual([null, 213]);
+  });
+
+  it('stays offline after a try that fails, and takes the next', () => {
+    draw('remindFails', 'phone');
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+    expect(seen().frame.offlineAsOf).toBe('09:36');
+    act(() => keepVisit(triedAgain(visitNow(), LONG_LIST.id)));
+
+    expect(seen().frame.offlineAsOf).toBeNull();
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'keeps the last good time and count when Try again on the list fails, and takes the next, %s',
+    (layout) => {
+      draw('remindFails', layout);
+      const tries = () => {
+        aloud.length = 0;
+        act(() => seen().frame.onRetry());
+        act(() => vi.runAllTimers());
+
+        return [seen().frame.offlineAsOf, seen().list.reminder, ...aloud];
+      };
+
+      expect(tries()).toEqual(['09:36', 214, 'Offline · as of 09:36']);
+      expect(tries()).toEqual([null, 213]);
     },
   );
 

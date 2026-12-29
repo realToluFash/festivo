@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import type { Layout } from '../guestList/guestListRules.ts';
+import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
 const fronts = new Set<() => void>();
 
@@ -18,6 +19,7 @@ export const shell = {
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
+  textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
   /** What a body has room for, and how tall what is in it is. */
@@ -89,12 +91,13 @@ export function Drawn({
       ref={ref}
       id={props.nativeID}
       data-testid={props.testID}
-      data-order={props.experimental_accessibilityOrder?.join(' ')}
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
+      data-named={props.nativeID}
+      data-order={props.experimental_accessibilityOrder?.join(' ')}
       data-checked={accessibilityState?.checked}
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
@@ -190,15 +193,61 @@ function Notice({
   );
 }
 
+/** The words a screen reader meets, in turn, where one part of a page gives it an order. iOS never looks again for a place that was not there, so that is an error. */
+export function heardInOrder(host: HTMLElement): string[] {
+  const [ordered, ...others] = [...host.querySelectorAll<HTMLElement>('[data-order]')];
+  if (ordered == null || others.length > 0)
+    throw new Error('Not one part of the page has an order.');
+
+  return (ordered.dataset.order ?? '').split(' ').flatMap((id) => {
+    const place = ordered.querySelector(`[data-named="${id}"]`);
+    if (place == null) throw new Error(`${id} is not on the page.`);
+
+    return place.textContent === '' ? [] : [place.textContent];
+  });
+}
+
 const nothing = () => undefined;
+const ROWS = 3;
+
+/** A long list draws its top, its first rows, or what stands in their place when it has none. */
+function List({
+  data,
+  renderItem,
+  ListHeaderComponent,
+  ListEmptyComponent,
+}: {
+  data: readonly unknown[];
+  renderItem: (row: { item: unknown; index: number }) => ReactNode;
+  ListHeaderComponent?: ReactNode;
+  ListEmptyComponent?: ReactNode;
+}) {
+  return (
+    <div>
+      {ListHeaderComponent}
+      {data.length === 0 && ListEmptyComponent}
+      {data.slice(0, ROWS).map((item, index) => (
+        <div key={index}>{renderItem({ item, index })}</div>
+      ))}
+    </div>
+  );
+}
 
 export const REACT_NATIVE = {
   Animated: {
     Value: class {
       interpolate = nothing;
+      setValue = nothing;
+      addListener = nothing;
+      removeListener = nothing;
     },
+    FlatList: List,
     View: Drawn,
+    event: () => nothing,
   },
+  Dimensions: { get: () => ({ width: 375, height: 812 }) },
+  FlatList: List,
+  RefreshControl: () => null,
   BackHandler: {
     addEventListener: (_name: string, heard: () => boolean) => {
       shell.systemBack.push(heard);
@@ -219,7 +268,7 @@ export const REACT_NATIVE = {
   ScrollView: Scrolls,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: Drawn,
-  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: 1 }),
+  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: shell.textScale }),
 };
 
 export const SAFE_AREA = {
@@ -303,7 +352,10 @@ export const EVENTS_SHELL = { EventsShell: ({ children }: { children: ReactNode 
 
 export const MARKS = {
   AtFirstLine: Drawn,
+  BarWords: Drawn,
   Chevron: () => null,
+  Dots: () => null,
+  Grown: createContext(1),
   Hairline: () => null,
   Mark: () => null,
   PillWords: Drawn,
@@ -311,8 +363,8 @@ export const MARKS = {
   TintDisc: () => null,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => shell.stacked,
-  useTextScale: () => 1,
+  useStacked: () => shell.stacked || stacks(shell.textScale),
+  useTextScale: () => shell.textScale,
 };
 
 const Chip = ({ word }: { word: string }) => <span>{word}</span>;

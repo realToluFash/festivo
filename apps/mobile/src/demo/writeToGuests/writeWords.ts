@@ -5,6 +5,7 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import { EVENT, type EventFacts } from './writeSample.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
@@ -42,6 +43,9 @@ const STORY = {
     people_other: '{{count, number}} people',
     counting: 'To {{audience}} · {{guestCount}} · Not sent yet',
     countingSaid: 'To {{audience}}. {{guestCount}}. Not sent yet.',
+    countedAt: '{{guestCount}} · as of {{time}}',
+    countedAtSaid: '{{guestCount}}. Count as of {{time}}.',
+    recounts: 'The count updates when you reconnect.',
     checksAgain: 'Soirely checks who matches again when the message goes.',
     toSelected_one: 'To {{count, number}} selected guest',
     toSelected_other: 'To {{count, number}} selected guests',
@@ -101,6 +105,9 @@ const STORY = {
     people_many: '{{count, number}} de personas',
     counting: 'Para: {{audience}} · {{guestCount}} · Aún sin enviar',
     countingSaid: 'Para: {{audience}}. {{guestCount}}. Aún sin enviar.',
+    countedAt: '{{guestCount}} · actualizado: {{time}}',
+    countedAtSaid: '{{guestCount}}. Recuento actualizado a las {{time}}.',
+    recounts: 'El recuento se actualiza al recuperar la conexión.',
     checksAgain: 'En el momento del envío, Soirely vuelve a comprobar quién cumple los criterios.',
     toSelected_one: 'Para {{count, number}} invitado seleccionado',
     toSelected_other: 'Para {{count, number}} invitados seleccionados',
@@ -167,6 +174,9 @@ const STORY = {
     people_many: '{{count, number}} de personnes',
     counting: 'À\u00a0: {{audience}} · {{guestCount}} · Pas encore envoyé',
     countingSaid: 'À\u00a0: {{audience}}. {{guestCount}}. Pas encore envoyé.',
+    countedAt: '{{guestCount}} · mis à jour à {{time}}',
+    countedAtSaid: '{{guestCount}}. Décompte mis à jour à {{time}}.',
+    recounts: 'Le décompte s’actualise au retour de la connexion.',
     checksAgain:
       'Au moment de l’envoi, Soirely vérifie à nouveau quels invités correspondent aux critères.',
     toSelected_one: 'À {{count, number}} invité sélectionné',
@@ -233,6 +243,9 @@ const STORY = {
     people_many: '{{count, number}} de pessoas',
     counting: 'Para: {{audience}} · {{guestCount}} · Ainda por enviar',
     countingSaid: 'Para: {{audience}}. {{guestCount}}. Ainda por enviar.',
+    countedAt: '{{guestCount}} · atualizado: {{time}}',
+    countedAtSaid: '{{guestCount}}. Contagem atualizada às {{time}}.',
+    recounts: 'A contagem é atualizada quando a ligação é restabelecida.',
     checksAgain: 'No momento do envio, a Soirely volta a verificar quem cumpre os critérios.',
     toSelected_one: 'Para {{count, number}} convidado selecionado',
     toSelected_other: 'Para {{count, number}} convidados selecionados',
@@ -301,12 +314,6 @@ export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, stri
 export const NOTICE_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = NOTICE;
 
 const APP = { en, es, fr, pt };
-const LOCALES: Readonly<Record<Language, string>> = {
-  en: 'en-GB',
-  es: 'es-ES',
-  fr: 'fr-FR',
-  pt: 'pt-PT',
-};
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
@@ -363,7 +370,7 @@ function begun(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: LOCALES[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
     event: EVENT,

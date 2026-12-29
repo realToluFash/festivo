@@ -29,6 +29,7 @@ import { shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
 
+const heard = vi.hoisted(() => [] as (string | null)[]);
 const { LANDS, landings } = vi.hoisted(() => {
   const landings: Landing[] = [];
   const LANDS: Lands = (landing, then) => {
@@ -50,7 +51,19 @@ vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    ...(await drawn()).READ_OUT,
+    useReadOut: (words: string | null, { quietAtMount = false } = {}) =>
+      useEffect(() => {
+        if (!quietAtMount) heard.push(words);
+        // Only what is read as it comes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []),
+  };
+});
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
@@ -134,6 +147,7 @@ beforeEach(() => {
   shell.systemBack.length = 0;
   Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
   landings.length = 0;
+  heard.length = 0;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -497,6 +511,22 @@ describe('a save left without an answer (AG-03)', () => {
 
     expect([find(UNSURE), onList()]).toEqual([null, 1005]);
     expect(get('demo.addingGuests.toast').textContent).toBe('5 guests added');
+  });
+
+  it('is read out as its review is left, and not again when the list opens again', () => {
+    draw('unconfirmed');
+    press('review.cancel');
+    press(DISCARD);
+    const unsaid = () => heard.filter((words) => words?.startsWith('Soirely could not confirm'));
+    expect(unsaid()).toHaveLength(1);
+    press(WORDS.add);
+    type(NAME, 'Ruth Example');
+    press(`${FORM}.add`);
+    answer();
+
+    expect(onList()).toBe(1001);
+    expect(find(UNSURE)).not.toBeNull();
+    expect(unsaid()).toHaveLength(1);
   });
 
   it('opens its rows again once it is found not saved, and adds them once from there', () => {

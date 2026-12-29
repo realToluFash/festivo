@@ -1,5 +1,6 @@
 import type { GuestDetails } from '@soirely/api-client';
 import { shownReply } from '@soirely/domain';
+import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,12 +33,12 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { VIEWER_LOOKING, retried } from '../overviewStages/overviewStagesSample.ts';
+import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
+  begunAs,
   guestsIn,
   keepVisit,
-  kept,
   startVisit,
   useVisit,
   visitNow,
@@ -103,7 +104,7 @@ export function GuestsShell({
 
 function PageState({ start }: { start: PageStart }) {
   const { layout } = useShell();
-  const [opened] = useState(() => {
+  const open = () => {
     const listed = start.phase === 'draft' ? asDraft(LISTED) : LISTED;
     const first = named(start.guest, listed);
     if (first == null) throw new Error(`${start.guest} is not on the list`);
@@ -117,9 +118,27 @@ function PageState({ start }: { start: PageStart }) {
     );
 
     return { seen, list, page: { start, first, gone } };
+  };
+  const [opened, setOpened] = useState(() => ({ round: 0, ...open() }));
+  const reopen = useRef(open);
+  useEffect(() => {
+    reopen.current = open;
   });
+  const { seen } = opened;
+  useFocusEffect(
+    useCallback(() => {
+      const left = visitNow().events[seen.told.event.id];
+      if (left == null || begunAs(left) !== begunAs(seen)) {
+        const again = reopen.current();
+        setOpened((was) => ({ round: was.round + 1, ...again }));
+      }
+      // A link begins a visit as it is drawn and tells nobody, so the page is told here.
+      keepVisit({ ...visitNow() });
+    }, [seen]),
+  );
+  const { round, ...page } = opened;
 
-  return <Guests {...opened} filter={null} />;
+  return <Guests key={round} {...page} filter={null} />;
 }
 
 const OPENS = {
@@ -182,16 +201,7 @@ export function Guests({
         },
   );
   const [sending, setSending] = useState(false);
-  const [offline, setOffline] = useState(list.offlineAsOf != null);
-  const onOffline = useCallback(
-    (is: boolean) => {
-      setOffline(is);
-      const left = visitNow().events[event]?.told;
-      if (!is && left?.offlineAsOf != null)
-        keepVisit(kept(visitNow(), event, { told: retried(left) }));
-    },
-    [event],
-  );
+  const offline = told.offlineAsOf != null;
   const [refused, setRefused] = useState(false);
   const [round, setRound] = useState(0);
   const [toast, setToast] = useState<{ words: string; marks: string | null } | null>(null);
@@ -325,6 +335,7 @@ export function Guests({
     return (
       <TitleCap.Provider key={id} value={cap}>
         <GuestPage
+          event={told.event}
           open={open}
           upright={layout === 'portrait'}
           guest={details}
@@ -363,7 +374,6 @@ export function Guests({
                   ? null
                   : (page?.first.companions[start.companion]?.id ?? null),
               gone,
-              onOffline,
               dots: barDots,
               draw: drawn,
             },

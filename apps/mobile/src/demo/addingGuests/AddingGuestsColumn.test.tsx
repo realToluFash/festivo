@@ -26,6 +26,7 @@ const seen = vi.hoisted(() => ({
   went: [] as string[],
   read: [] as (HTMLElement | null)[],
   said: [] as string[],
+  aloud: [] as string[],
 }));
 
 const { Drawn, Typed } = vi.hoisted(() => ({
@@ -68,16 +69,23 @@ vi.mock('../../components/Field.tsx', () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', () => ({
-  ReadOut: Drawn,
-  moveThenSay: (words: string, move: () => void) => {
-    seen.said.push(words);
-    setTimeout(move);
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
 
-    return () => undefined;
-  },
-  useReadOut: () => undefined,
-}));
+  return {
+    ReadOut: Drawn,
+    moveThenSay: (words: string, move: () => void) => {
+      seen.said.push(words);
+      setTimeout(move);
+
+      return () => undefined;
+    },
+    useReadOut: (words: string | null) =>
+      useEffect(() => {
+        if (words != null) seen.aloud.push(words);
+      }, [words]),
+  };
+});
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveFocusBack: (view: HTMLElement | null) => seen.read.push(view),
   moveScreenReaderFocus: (view: HTMLElement | null) => seen.read.push(view),
@@ -192,7 +200,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { column: true, went: [], read: [], said: [] });
+  Object.assign(seen, { column: true, went: [], read: [], said: [], aloud: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -529,6 +537,24 @@ describe('more people than the plan has room for (AG-06)', () => {
       expect(get(ROOM).textContent).toBe('Room for 1 more on your plan');
     },
   );
+
+  it.each([true, false])('reads the shortfall out once each time they stop fitting', (column) => {
+    seen.column = column;
+    draw('no-room');
+    const short = 'Make room for 1 more to add these.';
+    const shortfalls = () => seen.aloud.filter((words) => words.startsWith('Make room for'));
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'open'));
+    press(row(1, 'more'));
+    expect(get(ROOM).textContent).toBe('Make room for 2 more to add these.');
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'fewer'));
+    press(row(1, 'fewer'));
+    expect(shortfalls()).toEqual([short]);
+    press(row(1, 'more'));
+
+    expect(shortfalls()).toEqual([short, short]);
+  });
 
   it('answers Add with who was not added, and goes back to the limit over the same rows', () => {
     draw('no-room');

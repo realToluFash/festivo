@@ -110,7 +110,7 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Its name and its place say which (beside board 56)',
   ],
   'undo-pasted': ['A row of a pasted list removed', 'The same line (beside board 56)'],
-  'undo-pasted-last': ['The last row of a pasted list removed', 'The same line (no board)'],
+  'undo-pasted-last': ['The last row of a pasted list removed', 'The same line (not drawn)'],
   'many-fixed': [
     '312 picked, the first 250 ready',
     'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
@@ -156,14 +156,14 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Review again opens the rows as they were sent (beside board 69)',
   ],
   'unsure-refused-gone': ['Found not saved, its rows gone', 'Add guest starts again (board 70a)'],
-  'unsure-pasted': ['A pasted list left without an answer', 'The same line (no board)'],
+  'unsure-pasted': ['A pasted list left without an answer', 'The same line (not drawn)'],
   'unsure-two': [
     'Two saves without an answer',
-    'Each has its own line, the last sent first (no board)',
+    'Each has its own line, the last sent first (not drawn)',
   ],
   'unsure-empty': [
     'A save without an answer, and no guests yet',
-    'The line stands over the empty list (no board)',
+    'The line stands over the empty list (not drawn)',
   ],
 };
 

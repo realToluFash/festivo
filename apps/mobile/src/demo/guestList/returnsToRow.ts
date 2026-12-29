@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useRef } from 'react';
-import type { FlatListInstance, ViewInstance } from 'react-native';
+import type { FlatListInstance, TextInputInstance, ViewInstance } from 'react-native';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { InHand, Placing } from './GuestListPhone.tsx';
@@ -27,6 +27,8 @@ export function useReturnsToRow(
   }: { returned: Returned | null; resets: number; inHand: InHand | null },
   onReturning: () => void,
   indexOf: (guest: string) => number,
+  /** Find a guest, which takes the focus where the list no longer has the guest. */
+  field: RefObject<TextInputInstance | null>,
 ): { row: RefObject<ViewInstance | null>; onTouched: () => void } {
   const row = useRef<ViewInstance | null>(null);
   const seen = useRef(returned);
@@ -46,7 +48,11 @@ export function useReturnsToRow(
     if (returned == null || returned === seen.current) return undefined;
     seen.current = returned;
     const index = find.current(returned.guest);
-    if (index < 0) return undefined;
+    if (index < 0) {
+      const wait = setTimeout(() => moveScreenReaderFocus(field.current), DRAWS_MS);
+
+      return () => clearTimeout(wait);
+    }
     returning.current();
     placing.returning.holds(index);
     placing.scrolls.rests();
@@ -108,7 +114,7 @@ export function useReturnsToRow(
     return () => {
       if (wait != null) clearTimeout(wait);
     };
-  }, [list, placing, returned]);
+  }, [field, list, placing, returned]);
 
   return { row, onTouched };
 }

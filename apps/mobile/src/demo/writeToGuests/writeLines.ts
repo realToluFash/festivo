@@ -82,6 +82,22 @@ export function guestCount(t: Say, count: number): string {
   return t('eventMessages.guests', { count });
 }
 
+/** How many an audience is, with the time it was last counted while it cannot be counted again. */
+export function countLine(
+  t: Say,
+  count: number,
+  asOf: string | null,
+): { shown: readonly string[]; said: string } {
+  const guests = guestCount(t, count);
+  if (asOf == null) return { shown: [guests], said: guests };
+  const values = { guestCount: guests, time: asOf };
+
+  return {
+    shown: story(t, 'countedAt', values).split(DOT),
+    said: story(t, 'countedAtSaid', values),
+  };
+}
+
 export function totalsLine(t: Say, totals: Totals): string {
   return `${guestCount(t, totals.guests)}, ${story(t, 'people', { count: totals.people })}`;
 }

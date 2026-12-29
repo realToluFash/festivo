@@ -10,6 +10,7 @@ export type StoryWords = Record<Key, string> & Partial<Record<Plural<StoryKey>, 
 export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
   es: {
     ...PAD_TRANSLATED.es,
+    viewOnly: 'Su acceso a este plano es de solo lectura.',
     findGuest: 'Buscar un invitado',
     seatedGroup: 'Sentados · {{count, number}}',
     notSeatedGroup: 'Aún sin asiento · {{count, number}}',
@@ -75,6 +76,7 @@ export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
   },
   fr: {
     ...PAD_TRANSLATED.fr,
+    viewOnly: 'Vous avez accès à ce plan en lecture seule.',
     findGuest: 'Chercher un invité',
     seatedGroup: 'Placés · {{count, number}}',
     notSeatedGroup: 'En attente d’une place · {{count, number}}',
@@ -141,6 +143,7 @@ export const TRANSLATED: Record<Exclude<Language, 'en'>, StoryWords> = {
   },
   pt: {
     ...PAD_TRANSLATED.pt,
+    viewOnly: 'O seu acesso a este plano é só de leitura.',
     findGuest: 'Procurar um convidado',
     seatedGroup: 'Sentados · {{count, number}}',
     notSeatedGroup: 'Ainda sem lugar · {{count, number}}',

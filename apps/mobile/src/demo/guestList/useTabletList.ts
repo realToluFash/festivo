@@ -1,5 +1,10 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, type FlatListInstance, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  type FlatListInstance,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
@@ -22,9 +27,12 @@ export function useTabletList(
   room: RefObject<number>,
   /** As much of it as is there already while the list's own head is. */
   headed: () => number,
+  /** Whether Find a guest stands over the list once it is scrolled. */
+  fieldPinned: boolean,
 ) {
   const { view, caps, pressed } = props;
   const list = useRef<FlatListInstance>(null);
+  const field = useRef<TextInputInstance>(null);
   const [y] = useState(() => new Animated.Value(0));
   const scale = useTextScale();
   const frame = useRef<ViewInstance>(null);
@@ -70,7 +78,14 @@ export function useTabletList(
 
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const starts = useStartsAt(
+    list,
+    placing,
+    opensAt.index,
+    props.startAtEnd,
+    props.resets,
+    fieldPinned ? null : field,
+  );
   const shaped = useMemo(
     () =>
       view.rows.map((row) => {
@@ -95,6 +110,7 @@ export function useTabletList(
       turnTouched();
     },
     (guest) => view.rows.findIndex((row) => row.guest.id === guest),
+    field,
   );
   const landing = useLanding(list, placing, headed);
   const onTouched = () => {
@@ -116,12 +132,12 @@ export function useTabletList(
   useEffect(() => {
     if (narrowedAt.current === props.resets) return;
     narrowedAt.current = props.resets;
-    scrolled.atTop();
     turnTouched();
-  }, [scrolled, props.resets, turnTouched]);
+  }, [props.resets, turnTouched]);
 
   return {
     list,
+    field,
     y,
     scale,
     frame,

@@ -152,6 +152,8 @@ function StillToReview({
 interface UnsureWays {
   /** The save just left, which is read out as it comes. */
   left: string | null;
+  /** It has come, and is not new when the list draws it again. */
+  onLeftRead: () => void;
   onCheck: (one: Unsure) => void;
   onAnswer: (one: Unsure) => void;
   onAgain: (one: UnsureBatch) => void;
@@ -170,6 +172,7 @@ function NotConfirmed({
   left,
   lands,
   onLanded,
+  onLeftRead,
   onCheck,
   onAnswer,
   onAgain,
@@ -178,7 +181,10 @@ function NotConfirmed({
   const { t, language } = useSpeech();
   const stacked = useStacked();
   const words = unsureWords(t, language, one);
-  const isNew = left === keyOf(one);
+  const [isNew] = useState(left === keyOf(one));
+  useEffect(() => {
+    if (isNew) onLeftRead();
+  }, [isNew, onLeftRead]);
 
   return (
     <UnsureNotice

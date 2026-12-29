@@ -9,6 +9,7 @@ import {
 import {
   Animated,
   Dimensions,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -272,6 +273,11 @@ export function LayerBody({
           onSized?.(room, seen.current.content);
         }}
         {...body.handlers}
+        // Dragged by hand it stays where it was left until something is typed: a line that comes or goes over it would bring the cursor back. Not with the keys down: nothing would let the hold go as they rise, and they would cover the field.
+        onScrollBeginDrag={() => {
+          body.handlers.onScrollBeginDrag();
+          if (Keyboard.isVisible()) body.hold();
+        }}
         testID={testID}
       >
         <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>

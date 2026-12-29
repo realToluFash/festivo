@@ -68,6 +68,7 @@ import { automaticOf } from './writeAutomatic.ts';
 import {
   type Act,
   type Flow,
+  type Guests,
   type Sheet,
   goesBack,
   maySend,
@@ -93,6 +94,9 @@ const NARROW = 0.72;
 /** One event's own guests in the box, in place of the sample's: what is written goes back to whoever opened it. Back leaves for the page it was opened from, and Guests for the event's list. */
 export interface About {
   told: Told;
+  /** Its guests, once they have been read again with a message open. */
+  counted: Guests | null;
+  tryAgain: () => void;
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
@@ -182,11 +186,16 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
+  const counted = about?.counted;
+  useEffect(() => {
+    if (counted != null) act({ do: 'counted', guests: counted });
+  }, [counted]);
   const named = start.event?.name;
-  const shown = useMemo(
-    () => shownSample(named == null ? told : { ...told, event: { ...told.event, name: named } }),
+  const ours = useMemo(
+    () => (named == null ? told.event : { ...told.event, name: named }),
     [told, named],
   );
+  const shown = useMemo(() => shownSample({ ...told, event: ours }), [told, ours]);
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
@@ -335,6 +344,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       key={box.opened}
       flow={flow}
       act={go}
+      asOf={told.offlineAsOf}
       typing={box.typing}
       chipRef={chipRef}
       toRef={toRef}
@@ -366,6 +376,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           leave={about?.leave}
           ways={about?.ways}
+          offlineAsOf={told.offlineAsOf}
+          onRetry={about?.tryAgain}
           holds={holds}
           ask={ask}
           onArea={(next) => {
@@ -377,7 +389,13 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           onElse={onElse}
         >
           {area === 'guests' ? (
-            <GuestsTab people={flow.people} stage={start.stage} titleRef={title} onElse={onElse} />
+            <GuestsTab
+              event={ours}
+              people={flow.people}
+              stage={start.stage}
+              titleRef={title}
+              onElse={onElse}
+            />
           ) : (
             <View style={styles.columns}>
               <View

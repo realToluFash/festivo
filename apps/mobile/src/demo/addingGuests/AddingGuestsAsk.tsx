@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { story } from './addingGuestsWords.ts';
+import { useUnder } from './useUnder.ts';
 
 /** The empty end of the question, under its last button. */
 const ENDS = 17;
@@ -52,14 +53,8 @@ export function Ask({
   const stacked = useStacked();
   const insets = useSafeAreaInsets();
   const { width: across } = useWindowDimensions();
-  const at = useRef({ offset: 0, room: 0, content: 0 });
-  const [under, setUnder] = useState(false);
   /** Its two ways on are under its lower edge until it is scrolled to them, and the edge says so. */
-  const see = (next: Partial<typeof at.current>) => {
-    Object.assign(at.current, next);
-    const { offset, room, content } = at.current;
-    setUnder(stacked && offset + room + ENDS < content);
-  };
+  const { under, seen } = useUnder(stacked, ENDS);
 
   return (
     <View
@@ -82,10 +77,7 @@ export function Ask({
         <ScrollView
           bounces={false}
           contentContainerStyle={styles.inside}
-          scrollEventThrottle={16}
-          onScroll={({ nativeEvent }) => see({ offset: nativeEvent.contentOffset.y })}
-          onLayout={({ nativeEvent }) => see({ room: nativeEvent.layout.height })}
-          onContentSizeChange={(_width, content) => see({ content })}
+          {...seen}
           testID={`${testID}.body`}
         >
           <Wording

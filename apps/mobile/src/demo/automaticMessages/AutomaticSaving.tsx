@@ -2,11 +2,13 @@ import { type ReactNode, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { INK2 } from './AutomaticParts.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 
 const GAP = 12;
+const SIZE = 13;
+const LINE = 1.35;
 /** What large words need over and under a line no taller than a switch. */
 const SPILL = 24;
 const UNMEASURED = { line: 0, content: 0, word: 0 };
@@ -19,14 +21,15 @@ export function SavingLine({
   testID,
 }: {
   saving: boolean;
-  /** Straight after what the line holds, and not at the line's end. */
+  /** Straight after what the line holds, with room of its own over and under, and not at the line's end. */
   follows?: boolean;
   children: ReactNode;
   testID: string;
 }) {
   const { t } = useWords();
   const { fontScale } = useWindowDimensions();
-  const side = useMarkSize(13);
+  const side = useMarkSize(SIZE);
+  const tall = SIZE * LINE * useTextScale();
   const [sized, setSized] = useState({ ...UNMEASURED, scale: fontScale });
   const { line, content, word } = sized.scale === fontScale ? sized : UNMEASURED;
   const measured = line > 0 && content > 0 && word > 0;
@@ -42,13 +45,16 @@ export function SavingLine({
       }));
     };
   const saysSaving = (
-    <Words size={13} line={1.35} weight="semibold" ink={INK2} numberOfLines={1}>
+    <Words size={SIZE} line={LINE} weight="semibold" ink={INK2} numberOfLines={1}>
       {t('eventEdit.saving')}
     </Words>
   );
 
   return (
-    <View style={styles.line} onLayout={widthOf('line')}>
+    <View
+      style={[styles.line, follows && [styles.roomy, { minHeight: tall }]]}
+      onLayout={widthOf('line')}
+    >
       <View style={styles.content} onLayout={widthOf('content')}>
         {children}
       </View>
@@ -75,6 +81,7 @@ export function SavingLine({
 
 const styles = StyleSheet.create({
   line: { alignSelf: 'stretch', flexDirection: 'row' },
+  roomy: { alignItems: 'center' },
   content: { flexShrink: 1, minWidth: 0 },
   over: {
     position: 'absolute',

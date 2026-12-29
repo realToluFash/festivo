@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type Choice,
   type Companion,
   type Guest,
   type Reply,
@@ -11,6 +12,7 @@ import {
   byName,
   capabilitiesOf,
   choiceOf,
+  clearsOf,
   companionStandings,
   countsOf,
   foldOpen,
@@ -212,13 +214,35 @@ describe('the filter', () => {
   });
 
   it('reads an unknown choice as All', () => {
-    expect(choiceOf('walkIn')).toBeNull();
+    expect(choiceOf('nobody')).toBeNull();
     expect(choiceOf('held')).toBe('held');
     expect(['coming', 'noreply', 'notcoming'].map(choiceOf)).toEqual([
       'coming',
       'noReply',
       'notComing',
     ]);
+  });
+
+  it('lists Walk-in only while it is chosen or somebody is in it, before the rule Held stands after', () => {
+    const counts = countsOf(FIVE);
+    const chosen = menuLines(counts, 'walkIn');
+
+    expect(menuLines(counts).map((line) => line.choice)).not.toContain('walkIn');
+    expect(chosen.slice(-2).map(({ choice, count, ruled }) => [choice, count, ruled])).toEqual([
+      ['walkIn', 0, true],
+      ['held', 1, false],
+    ]);
+    expect(chosen.find((line) => line.choice === 'notYetInvited')?.ruled).toBe(false);
+  });
+
+  it('offers one way to clear each of them, and only what is there to clear', () => {
+    const cleared = (choice: Choice, typed: string) =>
+      clearsOf(viewOf(byName(FIVE), choice, typed));
+
+    expect(cleared('coming', '')).toEqual({ filter: true, card: 'filter' });
+    expect(cleared('walkIn', '')).toEqual({ filter: false, card: 'filter' });
+    expect(cleared('coming', 'nobody at all')).toEqual({ filter: true, card: 'search' });
+    expect(cleared('all', 'nobody at all')).toEqual({ filter: false, card: 'search' });
   });
 
   it('is narrowed by a filter or by a search, not by All alone', () => {
@@ -266,6 +290,8 @@ describe('a phone’s sections', () => {
     expect(rowSaysReply(viewOf(guests, 'noReply', ''))).toBe(false);
     expect(rowSaysReply(viewOf(guests, 'all', 'a'))).toBe(true);
     expect(rowSaysReply(viewOf(guests, 'all', ''))).toBe(false);
+    expect(rowSaysReply(viewOf(guests, 'all', ''), true)).toBe(true);
+    expect(rowSaysReply(viewOf(guests, 'noReply', ''), true)).toBe(false);
   });
 });
 

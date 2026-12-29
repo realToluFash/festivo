@@ -19,7 +19,8 @@ const TEXT = 15;
 const LABEL = 14;
 const SIDE = 16;
 const SIDE_ABOVE = 9;
-const BUTTON_SIDE = 18;
+const BUTTON_SIDE = { first: 14, larger: 18 };
+const LARGER_FROM = 2;
 const MARK = 36;
 const GAP = 12;
 
@@ -76,10 +77,11 @@ export function FilledNotice({
     undefined,
     'bold',
   );
+  const buttonSide = scale < LARGER_FROM ? BUTTON_SIDE.first : BUTTON_SIDE.larger;
   const longest = Math.max(
     0,
     ...widths.map((width = 0, at) =>
-      at < read.length ? width : (width * LABEL) / TEXT + 2 * BUTTON_SIDE,
+      at < read.length ? width : (width * LABEL) / TEXT + 2 * buttonSide,
     ),
   );
   const above = stacked && wide > 0 && longest > wide - 2 * SIDE - MARK - GAP;
@@ -91,7 +93,7 @@ export function FilledNotice({
       onPress={action.busy ? undefined : action.onPress}
       style={({ pressed }) => [
         styles.action,
-        stacked && styles.fills,
+        stacked && [styles.round, { paddingHorizontal: buttonSide }],
         !beside && (place === 'leads' ? styles.leads : styles.ends),
         action.busy && styles.busy,
         pressed && !action.busy && styles.pressed,
@@ -208,7 +210,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  fills: { alignSelf: 'stretch', paddingHorizontal: BUTTON_SIDE, borderRadius: 26 },
+  round: { borderRadius: 26 },
   leads: { marginTop: 8, marginBottom: 10 },
   ends: { marginTop: 10 },
   busy: { opacity: 0.72 },

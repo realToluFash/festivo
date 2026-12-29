@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { totalsOf } from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
 import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
-import { limitWords, notAddedWords, roomAfter, roomLine } from './addingGuestsRoom.ts';
+import {
+  limitWords,
+  notAddedWords,
+  roomAfter,
+  roomLine,
+  roomLinesWithin,
+} from './addingGuestsRoom.ts';
 import { LANGUAGES, speechIn } from './addingGuestsWords.ts';
 
 const NB = '\u00a0';
@@ -42,12 +48,30 @@ describe('an event nearly as full as its plan allows (AG-06)', () => {
     expect(roomAfter(null, 8)).toBeNull();
   });
 
+  it('knows each line a review can come to, at its longest, before it does', () => {
+    const { t } = speechIn('en');
+    const words = (room: typeof ROOM | null, most: number) =>
+      roomLinesWithin(t, room, most).map((line) => line.words);
+
+    expect(words(ROOM, 60)).toEqual([
+      'Room for 7 more on your plan',
+      'No room left on your plan after these.',
+      'Make room for 53 more to add these.',
+    ]);
+    expect(words(ROOM, 6)).toEqual(['Room for 7 more on your plan']);
+    expect(words({ ...ROOM, listed: 100 }, 1)).toEqual([
+      'No room left on your plan after these.',
+      'Make room for 1 more to add these.',
+    ]);
+    expect(words(null, 60)).toEqual([]);
+  });
+
   it('leads with the limit and what would make room, in the app’s own words', () => {
     const { title, lines } = limitWords(speechIn('en').t, ROOM, at(8));
 
     expect([title, ...lines.map(({ words }) => words)]).toEqual([
       'Your plan allows 100 people per event',
-      '101 of 100 people · companions count as people · Free plan',
+      '101 of 100 people\u00a0· companions count as people\u00a0· Free plan',
       'Morayo’s naming ceremony has 93 on its list. Make room for 1 more to add these:',
       'Remove rows or places for companions here.',
       'Remove a guest from the list, on the web.',
