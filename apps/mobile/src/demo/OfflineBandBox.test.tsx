@@ -15,7 +15,7 @@ interface Box {
 }
 
 const LINE = vi.hoisted(() => 30);
-const drawn = vi.hoisted(() => ({ wide: 353, scale: 1 }));
+const drawn = vi.hoisted(() => ({ wide: 353, scale: 1, laysOut: () => undefined as void }));
 
 vi.mock('react-native', () => ({
   Pressable: ({ children, onPress, testID }: Box) => (
@@ -50,8 +50,17 @@ vi.mock('../components/Title.tsx', () => ({
     size: number;
     onWidth: (word: string, width: number) => void;
   }) => {
+    const told = useRef<Record<string, number>>({});
     useEffect(() => {
-      for (const word of words) onWidth(word, word.length * size * drawn.scale * 0.52);
+      drawn.laysOut = () => {
+        for (const word of words) {
+          const width = word.length * size * drawn.scale * 0.52;
+          if (told.current[word] === width) continue;
+          told.current[word] = width;
+          onWidth(word, width);
+        }
+      };
+      drawn.laysOut();
     });
 
     return null;
@@ -110,6 +119,15 @@ it('never cuts its words: one line, two, or the whole band with Try again under 
   expect(lines()).toEqual(['Sin', 'conexión', '· actualizado: 09:36', 'Reintentar']);
 });
 
+it('is measured at another text size, though the phone laid its words out before the page knew of it', () => {
+  band('Sin conexión · actualizado: 09:36', 'Reintentar');
+  drawn.scale = 3.571;
+  act(() => drawn.laysOut());
+  band('Sin conexión · actualizado: 09:36', 'Reintentar');
+
+  expect(lines()).toEqual(['Sin', 'conexión', '· actualizado: 09:36', 'Reintentar']);
+});
+
 it('says its words once, whole, apart from Try again, which works wherever it stands', () => {
   const tried = vi.fn();
   for (const scale of [1, 1.786, 3.571]) {
@@ -150,6 +168,7 @@ it('breaks a line of its own before the dot only where it needs two, and says on
   expect(lines()).toEqual([words]);
 
   drawn.scale = 2;
+  act(() => drawn.laysOut());
   act(() => root.render(<Line />));
   expect(lines()).toEqual(['Sem ligação', '· atualizado: 09:36']);
   expect(said).toContainEqual([false, 1]);

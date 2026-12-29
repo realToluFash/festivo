@@ -28,6 +28,8 @@ function useWidths(texts: readonly string[]) {
   const keyOf = (text: string) => `${fontScale}|${text}`;
 
   return {
+    // A phone may lay the words out at another size before the page is told of it: they are drawn anew once it is, and measured under it.
+    anew: fontScale,
     widthOf: (text: string) => (text === '' ? 0 : widths[keyOf(text)]),
     onWidth: (text: string, width: number) =>
       setWidths((last) => (last[keyOf(text)] === width ? last : { ...last, [keyOf(text)]: width })),
@@ -63,7 +65,7 @@ export function OfflineBandBox({
   const [band, setBand] = useState(0);
   const pieces = bandPieces(words);
   const { whole, status, update } = pieces;
-  const { widthOf, onWidth, texts } = useWidths([whole, status, update, retry]);
+  const { anew, widthOf, onWidth, texts } = useWidths([whole, status, update, retry]);
   const mark = Math.round(BAND_WORDS.mark * fontScale);
   const measured = [whole, status, update, retry].map(widthOf);
   const [wide, statusWide, updateWide, retryWide] = measured;
@@ -99,6 +101,7 @@ export function OfflineBandBox({
         testID={testID}
       >
         <MeasuredWords
+          key={anew}
           words={texts}
           size={size}
           weight="semibold"
@@ -226,7 +229,7 @@ export function useBrokenAtDot({
 } {
   const [room, setRoom] = useState(0);
   const { whole, status, update } = bandPieces(words);
-  const { widthOf, onWidth, texts } = useWidths([whole]);
+  const { anew, widthOf, onWidth, texts } = useWidths([whole]);
   const wide = widthOf(whole);
   const fitted = update === '' || (room > 0 && wide != null);
   const broken = update !== '' && room > 0 && wide != null && Math.ceil(wide) > room;
@@ -236,6 +239,7 @@ export function useBrokenAtDot({
     drawn: (
       <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
         <MeasuredWords
+          key={anew}
           words={texts}
           size={size}
           weight="semibold"
