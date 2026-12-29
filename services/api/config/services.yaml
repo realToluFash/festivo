@@ -228,9 +228,8 @@ services:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
             $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
-    # Mail's provider, Amazon SES (sc-218916): its SNS topics, each organisation's tenant and the mail it receives.
+    # Mail's provider, Amazon SES (sc-218916): its SNS topics and the mail it receives.
     App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\SnsEndpoint'
-    App\Domain\Messaging\Interfaces\MailTenantProvidingInterface: '@App\Integrations\Ses\SesTenants'
     App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Integrations\Ses\SesInboundMail'
     # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
     App\Integrations\Paddle\PaddleApi:

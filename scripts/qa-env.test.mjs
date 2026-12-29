@@ -7661,28 +7661,22 @@ describe('snsPost', () => {
 });
 
 describe('mailEvent', () => {
-  const email = { delivery: 'd-1', address: 'guest@example.com', organisation: 'o-1' };
+  const email = { delivery: 'd-1', address: 'guest@example.com' };
 
-  it("is SES's event, tagged with the delivery and the organisation the email carried", () => {
+  it("is SES's event, tagged with the delivery the email carried", () => {
     expect(mailEvent('delivered', email)).toEqual({
       eventType: 'Delivery',
       delivery: { smtpResponse: '250 ok' },
       mail: {
         destination: ['guest@example.com'],
-        tags: { delivery: ['d-1'], organisation: ['o-1'] },
+        tags: { delivery: ['d-1'] },
       },
     });
   });
 
-  it("leaves out the organisation of an email that is not a guest's", () => {
-    expect(mailEvent('bounced', { ...email, organisation: '' }).mail.tags).toEqual({
-      delivery: ['d-1'],
-    });
-  });
-
-  it("tells a hard bounce from a refusal by the tenant's list", () => {
+  it("tells a hard bounce from a refusal by SES's own list", () => {
     expect(mailEvent('bounced', email).bounce.bounceSubType).toBe('General');
-    expect(mailEvent('blocked', email).bounce.bounceSubType).toBe('OnTenantSuppressionList');
+    expect(mailEvent('blocked', email).bounce.bounceSubType).toBe('Suppressed');
   });
 
   it('refuses an event it does not know', () => {

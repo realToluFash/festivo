@@ -19,7 +19,6 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'organisations')]
 #[ORM\Index(name: 'idx_organisation_deleted', columns: ['deleted_at'])]
 #[ORM\UniqueConstraint(name: 'uniq_organisation_request_link_token', columns: ['request_link_token'])]
-#[ORM\UniqueConstraint(name: 'uniq_organisation_mail_tenant', columns: ['mail_tenant'])]
 class Organisation implements SoftDeletableInterface
 {
     use SoftDeletable;
@@ -96,11 +95,6 @@ class Organisation implements SoftDeletableInterface
     /** Whether the organisation's questions and event data may go to an AI model at all (sc-3991): on until an Owner turns it off. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $assistantOn = true;
-
-    /** The SES tenant its guests' email goes through (sc-218916); null until MailTenantProvisioner has made one. */
-    // @mago-expect analysis:unused-property MailTenantProvisioner and OrganisationMailTenants own this field through DBAL.
-    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
-    private ?string $mailTenant = null;
 
     #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
     private readonly ?RegistrationSource $firstSource;

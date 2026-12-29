@@ -40,7 +40,6 @@ const preflight = (env, backupEnv, journalConfig = journal) => {
 
 const SES_MAIL = {
   MAILER_DSN: 'ses+api://AKIAEXAMPLE:abc%2Fdef%2B@default',
-  MAIL_SES_IDENTITY_ARN: 'arn:aws:ses:eu-west-1:123456789012:identity/mail.example.com',
   MAIL_EVENTS_TOPIC_ARN: 'arn:aws:sns:eu-west-1:123456789012:mail-events',
   MAIL_INBOUND_TOPIC_ARN: 'arn:aws:sns:eu-west-1:123456789012:mail-inbound',
 };
@@ -192,8 +191,6 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       ['MAILER_DSN', 'postmark+api://token@default'],
       ['MAILER_DSN', 'ses+api://AKIAEXAMPLE@default'],
       ['MAILER_DSN', 'ses+api://AKIAEXAMPLE:secret@default?region=us-east-1'],
-      ['MAIL_SES_IDENTITY_ARN', 'mail.example.com'],
-      ['MAIL_SES_IDENTITY_ARN', 'arn:aws:ses:us-east-1:123456789012:identity/mail.example.com'],
       ['MAIL_EVENTS_TOPIC_ARN', 'arn:aws:sns:us-east-1:123456789012:mail-events'],
       ['MAIL_INBOUND_TOPIC_ARN', 'arn:aws:sqs:eu-west-1:123456789012:mail-inbound'],
     ])('refuses %s=%s in production', (key, value) => {

@@ -16,7 +16,7 @@ fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE PHONE_CODES_SMS_CLOSED_COUNTRIES EVENT_SMS_CLOSED_COUNTRIES PADDLE_REVIEW_ACCOUNT_IDS ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
-channels="mail provider:MAIL_SES_IDENTITY_ARN MAIL_EVENTS_TOPIC_ARN MAIL_INBOUND_TOPIC_ARN MAIL_INBOUND_BUCKET
+channels="mail provider:MAIL_EVENTS_TOPIC_ARN MAIL_INBOUND_TOPIC_ARN MAIL_INBOUND_BUCKET
 storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
 SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
 WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET WHATSAPP_BUSINESS_ACCOUNT_ID WHATSAPP_PORTFOLIO_NUMBERS
@@ -284,7 +284,7 @@ elif [ -n "${JOURNALD_CONFIG_FILE:-}" ] || command -v systemd-analyze >/dev/null
 fi
 
 # Mail goes through Amazon SES in Ireland, and the API trusts only what SNS signs for the two topics
-# named here (sc-218916). A QA deploy sends to Mailpit and may leave all four empty.
+# named here (sc-218916). A QA deploy sends to Mailpit and may leave all three empty.
 mail_ok=1 mail_set=0
 mail_is() {
   local value
@@ -293,7 +293,6 @@ mail_is() {
   mail_set=$(( mail_set + 1 ))
   [[ "$value" =~ $2 ]] || { fail "$1 is not $3"; mail_ok=0; }
 }
-mail_is MAIL_SES_IDENTITY_ARN '^arn:aws:ses:eu-west-1:[0-9]{12}:identity/[a-z0-9.-]+$' "an SES domain in eu-west-1 (arn:aws:ses:eu-west-1:<account>:identity/<domain>)"
 mail_is MAIL_EVENTS_TOPIC_ARN '^arn:aws:sns:eu-west-1:[0-9]{12}:[A-Za-z0-9_-]+$' "an SNS topic in eu-west-1 (arn:aws:sns:eu-west-1:<account>:<topic>), so every delivery report would be refused"
 mail_is MAIL_INBOUND_TOPIC_ARN '^arn:aws:sns:eu-west-1:[0-9]{12}:[A-Za-z0-9_-]+$' "an SNS topic in eu-west-1 (arn:aws:sns:eu-west-1:<account>:<topic>), so every guest's reply would be refused"
 if [ "$mail_set" != 0 ] && [ "$(value_of MAIL_EVENTS_TOPIC_ARN)" = "$(value_of MAIL_INBOUND_TOPIC_ARN)" ]; then

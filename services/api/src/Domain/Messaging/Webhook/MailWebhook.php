@@ -46,11 +46,10 @@ final readonly class MailWebhook
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.provider_report, d.recipient_kind, d.recipient_id, d.address, e.organisation_id
+                SELECT d.provider_report, d.recipient_kind, d.recipient_id, d.address
                 FROM notification_deliveries d
-                LEFT JOIN events e ON e.id = d.event_id
                 WHERE d.id = :id AND d.channel = :email
-                FOR UPDATE OF d
+                FOR UPDATE
                 SQL,
             ['id' => $event->deliveryId, 'email' => NotificationChannel::Email->value],
         );
@@ -64,12 +63,10 @@ final readonly class MailWebhook
             'recipient_kind' => Type\string(),
             'recipient_id' => Type\string(),
             'address' => Type\nullable(Type\string()),
-            'organisation_id' => Type\nullable(Type\string()),
         ])->coerce($row);
         $toGuest = NotificationAudienceKind::Guest->value === $delivery['recipient_kind'];
 
-        if (($toGuest && $event->organisationId !== $delivery['organisation_id'])
-            || (null !== $delivery['address'] && EmailAddressHash::normalised($delivery['address']) !== EmailAddressHash::normalised($event->address))) {
+        if (null !== $delivery['address'] && EmailAddressHash::normalised($delivery['address']) !== EmailAddressHash::normalised($event->address)) {
             return false;
         }
 

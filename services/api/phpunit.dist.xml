@@ -32,7 +32,6 @@
              a real transport, and a real environment variable beats .env.test.
              null:// keeps every assertion about mail in the test transport. -->
         <env name="MAILER_DSN" value="null://null" force="true" />
-        <env name="MAIL_SES_IDENTITY_ARN" value="arn:aws:ses:eu-west-1:000000000000:identity/mail.soirely.test" force="true" />
         <env name="MAIL_EVENTS_TOPIC_ARN" value="arn:aws:sns:eu-west-1:000000000000:mail-events" force="true" />
         <env name="MAIL_INBOUND_TOPIC_ARN" value="arn:aws:sns:eu-west-1:000000000000:mail-inbound" force="true" />
         <env name="MAIL_INBOUND_BUCKET" value="" force="true" />

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Double\Messaging;
 
-use App\Domain\Messaging\Mail\OrganisationMailTenants;
 use App\Integrations\Ses\SesTransportFactory;
 use Psl\Encoding\Base64;
 use Psl\Json;
@@ -22,20 +21,20 @@ final class SesMailer implements MailerInterface
 {
     public const string DSN = 'ses+api://AKIAEXAMPLE:secret@default';
 
-    /** @var list<array{url: string, set: ?string, tenant: ?string, tags: array<string, string>, to: list<string>, raw: string}> */
+    /** @var list<array{url: string, set: ?string, tags: array<string, string>, to: list<string>, raw: string}> */
     public array $sent = [];
 
     private readonly TransportInterface $transport;
 
     /** @param list<MockResponse> $answers */
-    public function __construct(OrganisationMailTenants $tenants, private array $answers = [])
+    public function __construct(private array $answers = [])
     {
         $client = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             $this->sent[] = self::read($url, Type\string()->coerce($options['body']));
 
             return \array_shift($this->answers) ?? new MockResponse('{"MessageId":"0102018f-example-000000"}');
         });
-        $this->transport = new SesTransportFactory($tenants, null, $client)->create(Dsn::fromString(self::DSN));
+        $this->transport = new SesTransportFactory(null, $client)->create(Dsn::fromString(self::DSN));
     }
 
     public function send(RawMessage $message, ?Envelope $envelope = null): void
@@ -53,12 +52,11 @@ final class SesMailer implements MailerInterface
         return new MockResponse('', ['error' => 'Idle timeout reached for ada@example.test']);
     }
 
-    /** @return array{url: string, set: ?string, tenant: ?string, tags: array<string, string>, to: list<string>, raw: string} */
+    /** @return array{url: string, set: ?string, tags: array<string, string>, to: list<string>, raw: string} */
     private static function read(string $url, string $body): array
     {
         $request = Type\shape([
             'ConfigurationSetName' => Type\optional(Type\string()),
-            'TenantName' => Type\optional(Type\string()),
             'EmailTags' => Type\optional(Type\vec(Type\shape(['Name' => Type\string(), 'Value' => Type\string()]))),
             'Destination' => Type\shape(['ToAddresses' => Type\vec(Type\string())]),
             'Content' => Type\shape(['Raw' => Type\shape(['Data' => Type\string()])]),
@@ -72,7 +70,6 @@ final class SesMailer implements MailerInterface
         return [
             'url' => $url,
             'set' => $request['ConfigurationSetName'] ?? null,
-            'tenant' => $request['TenantName'] ?? null,
             'tags' => $tags,
             'to' => $request['Destination']['ToAddresses'],
             'raw' => Base64\decode($request['Content']['Raw']['Data']),

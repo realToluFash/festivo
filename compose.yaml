@@ -107,7 +107,6 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       MAILER_DSN: ${MAILER_DSN:-smtp://mailpit:1025}
       MAIL_FROM: ${MAIL_FROM:-Soirely <no-reply@soirely.com>}
-      MAIL_SES_IDENTITY_ARN: ${MAIL_SES_IDENTITY_ARN:-arn:aws:ses:eu-west-1:000000000000:identity/mail.soirely.com}
       MAIL_EVENTS_TOPIC_ARN: ${MAIL_EVENTS_TOPIC_ARN:-arn:aws:sns:eu-west-1:000000000000:mail-events}
       MAIL_INBOUND_TOPIC_ARN: ${MAIL_INBOUND_TOPIC_ARN:-arn:aws:sns:eu-west-1:000000000000:mail-inbound}
       MAIL_INBOUND_BUCKET: ${MAIL_INBOUND_BUCKET:-}

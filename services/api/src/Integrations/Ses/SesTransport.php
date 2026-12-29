@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Integrations\Ses;
 
-use App\Domain\Messaging\Mail\OrganisationMailTenants;
 use App\Enum\MailStream;
 use AsyncAws\Core\Exception\Exception as AwsException;
 use AsyncAws\Core\Exception\Http\HttpException;
@@ -22,12 +21,11 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Message;
 
-/** Sends a guest's email as its organisation's SES tenant, which Symfony's own SES bridge cannot name (sc-218916). */
+/** Sends each email on its stream's configuration set, tagged with its delivery's id and nothing that names a person (sc-218916). */
 final class SesTransport extends AbstractTransport
 {
     public function __construct(
         private readonly SesClient $sesClient,
-        private readonly OrganisationMailTenants $organisationMailTenants,
         ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
     ) {
@@ -60,18 +58,11 @@ final class SesTransport extends AbstractTransport
             }
         }
 
-        $tenant = MailStream::Guests === $stream ? $this->organisationMailTenants->ofDelivery($tags['delivery'] ?? '') : null;
-
-        if (null !== $tenant) {
-            $tags['organisation'] = $tenant->organisationId;
-        }
-
         try {
             $result = $this->sesClient->sendEmail([
                 'Destination' => ['ToAddresses' => Vec\map($message->getEnvelope()->getRecipients(), static fn (Address $address): string => $address->getEncodedAddress())],
                 'Content' => ['Raw' => ['Data' => $email->toString()]],
                 'ConfigurationSetName' => $stream->value,
-                'TenantName' => $tenant?->name,
                 'EmailTags' => Vec\map_with_key($tags, static fn (string $name, string $value): MessageTag => new MessageTag(['Name' => $name, 'Value' => $value])),
             ]);
             $message->setMessageId($result->getMessageId() ?? throw new TransportException('SES answered with no message id.'));

@@ -5535,7 +5535,7 @@ const MAIL_EVENTS = {
   delivered: () => ({ eventType: 'Delivery', delivery: { smtpResponse: '250 ok' } }),
   bounced: () => ({ eventType: 'Bounce', bounce: bounceOf('General') }),
   complained: () => ({ eventType: 'Complaint', complaint: { complaintFeedbackType: 'abuse' } }),
-  blocked: () => ({ eventType: 'Bounce', bounce: bounceOf('OnTenantSuppressionList') }),
+  blocked: () => ({ eventType: 'Bounce', bounce: bounceOf('Suppressed') }),
 };
 
 const bounceOf = (bounceSubType) => ({
@@ -5563,17 +5563,14 @@ export function snsPost(message, topic, key) {
   });
 }
 
-export function mailEvent(event, { delivery, address, organisation }) {
+export function mailEvent(event, { delivery, address }) {
   if (!Object.hasOwn(MAIL_EVENTS, event))
     throw new Error(`EVENT=${event} is none of ${Object.keys(MAIL_EVENTS).join(', ')}`);
   return {
     ...MAIL_EVENTS[event](),
     mail: {
       destination: [address],
-      tags: {
-        delivery: [delivery],
-        ...(organisation ? { organisation: [organisation] } : {}),
-      },
+      tags: { delivery: [delivery] },
     },
   };
 }
@@ -5604,8 +5601,8 @@ export function mailReceived({ from, to, text, id, spam }) {
 
 export function reportableEmailsSql(message, event = 'delivered') {
   if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
-  return `SELECT d.id, COALESCE(d.address, ''), COALESCE(e.organisation_id::text, '')
-  FROM notification_deliveries d LEFT JOIN events e ON e.id = d.event_id
+  return `SELECT d.id, COALESCE(d.address, '')
+  FROM notification_deliveries d
   WHERE d.channel = 'email' AND d.status = 'sent'${
     event === 'delivered' ? ' AND d.provider_report IS NULL' : ''
   }${message ? ` AND d.source_id = '${message}'` : ''} ORDER BY d.created_at`;
@@ -5630,14 +5627,10 @@ async function mailDelivered(args) {
     return;
   }
   for (const row of rows) {
-    const [delivery, kept, organisation] = row.split('|');
+    const [delivery, kept] = row.split('|');
     const address = kept || given || (event === 'delivered' ? 'unknown@example.test' : '');
     if (!address) throw new Error(`${delivery} kept no address: pass ADDRESS=<where it went>`);
-    await postMail(
-      '/api/webhooks/mail',
-      mailEvent(event, { delivery, address, organisation }),
-      'mail-events',
-    );
+    await postMail('/api/webhooks/mail', mailEvent(event, { delivery, address }), 'mail-events');
   }
   console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} ${event}.`);
 }

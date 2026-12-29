@@ -14,8 +14,8 @@ use Symfony\Component\Uid\Uuid;
 /** Reads the events SES publishes to SNS about mail it was given. */
 final readonly class SesEventReader
 {
-    /** The address is on a suppression list of SES's, the tenant's, the account's or SES's own, so SES never tried it. */
-    private const array SUPPRESSED = ['OnTenantSuppressionList', 'OnAccountSuppressionList', 'Suppressed', 'EmailValidationSuppressed'];
+    /** The address is on SES's own list, or the account's, which Soirely keeps switched off, so SES never tried it. */
+    private const array SUPPRESSED = ['Suppressed', 'OnAccountSuppressionList', 'EmailValidationSuppressed'];
 
     /** The other transient bounces say something of the message, not the mailbox, and an out-of-office reply means it arrived. */
     private const array MAILBOX_TROUBLE = ['General', 'MailboxFull'];
@@ -59,7 +59,7 @@ final readonly class SesEventReader
 
         $recipient = $bounce['bouncedRecipients'][0] ?? [];
 
-        return new MailEvent($kind, $delivery, $mail['tags']['organisation'][0] ?? null, $address, self::code($recipient['status'] ?? null) ?? self::code($recipient['diagnosticCode'] ?? null));
+        return new MailEvent($kind, $delivery, $address, self::code($recipient['status'] ?? null) ?? self::code($recipient['diagnosticCode'] ?? null));
     }
 
     private static function bounce(string $type, string $subType): ?MailEventKind

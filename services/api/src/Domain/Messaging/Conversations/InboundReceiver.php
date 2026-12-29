@@ -29,7 +29,12 @@ final readonly class InboundReceiver
             return;
         }
 
-        $this->inboundRecorder->record($this->inboundMatcher->byAddress($eventId, $mail->from), InboundChannel::Email, InboundKind::Message, $mail->from, $mail->body, $mail->attachments, null === $mail->providerId ? null : 'email:' . $mail->providerId);
+        $this->inboundRecorder->record($this->inboundMatcher->byAddress($eventId, $mail->from), InboundChannel::Email, InboundKind::Message, $mail->from, $mail->body, $mail->attachments, null === $mail->providerId ? null : self::mailId($mail->providerId));
+    }
+
+    public function hasMail(string $providerId): bool
+    {
+        return $this->inboundRecorder->has(self::mailId($providerId));
     }
 
     public function text(string $from, string $body, ?string $providerId): void
@@ -41,6 +46,11 @@ final readonly class InboundReceiver
     public function whatsApp(string $from, ?string $body, ?string $providerId, ?string $quotedId): void
     {
         $this->phone(InboundChannel::WhatsApp, $from, $body ?? '', null === $body ? 1 : 0, null === $providerId ? null : 'whatsapp:' . $providerId, $quotedId);
+    }
+
+    private static function mailId(string $providerId): string
+    {
+        return 'email:' . $providerId;
     }
 
     private function phone(InboundChannel $channel, string $from, string $body, int $attachments, ?string $providerId, ?string $quotedId = null): void

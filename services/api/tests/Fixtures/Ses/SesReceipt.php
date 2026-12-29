@@ -16,9 +16,9 @@ final readonly class SesReceipt
     }
 
     /** @return array<string, mixed> with the mail left in the bucket, as the S3 action sends it */
-    public static function stored(string $key, string $to, string $messageId): array
+    public static function stored(string $key, string $to, string $messageId, string $spam = 'PASS'): array
     {
-        return self::notice($to, $messageId, 'PASS', 'PASS', ['type' => 'S3', 'topicArn' => SnsPost::INBOUND, 'bucketName' => 'mail-inbound', 'objectKeyPrefix' => '', 'objectKey' => $key]);
+        return self::notice($to, $messageId, $spam, 'PASS', ['type' => 'S3', 'topicArn' => SnsPost::INBOUND, 'bucketName' => 'mail-inbound', 'objectKeyPrefix' => '', 'objectKey' => $key]);
     }
 
     /**

@@ -14,7 +14,7 @@ use Psl\Str;
 use Psl\Type;
 use Psr\Log\LoggerInterface;
 
-/** Takes the notice SES sends of a mail it received to the event its address names. The mail is fetched only once its token names an event and SES's checks have passed. */
+/** Takes the notice SES sends of a mail it received to the event its address names. The mail is fetched only once its token names an event and SES's checks have passed, and deleted once its reply is recorded; RawReplyEraser deletes the rest. */
 final readonly class InboundMailReceiver
 {
     /** SES could not tell on Gray, and most real replies it doubts are real. Failed and unchecked mail is dropped. */
@@ -55,16 +55,43 @@ final readonly class InboundMailReceiver
             return;
         }
 
+        $key = $action['objectKey'] ?? null;
+
+        if ($this->inboundReceiver->hasMail($messageId)) {
+            $this->discard($key, $messageId);
+
+            return;
+        }
+
         $content = Type\shape(['content' => Type\optional(Type\string())], true)->coerce($notice)['content'] ?? null;
         $raw = match (true) {
             null !== $content => self::decoded($content, $action['encoding'] ?? null),
-            isset($action['objectKey']) => $this->inboundMailStore->read($action['objectKey']),
+            null !== $key => $this->inboundMailStore->read($key),
             default => null,
         };
         $mail = null === $raw ? null : InboundMailReader::read($raw, $token, $messageId);
 
-        if (null !== $mail) {
-            $this->inboundReceiver->mail($mail);
+        if (null === $mail) {
+            $this->logger->warning('A reply to an event could not be read, or was no longer held.', ['mail' => $messageId]);
+
+            return;
+        }
+
+        $this->inboundReceiver->mail($mail);
+        $this->discard($key, $messageId);
+    }
+
+    private function discard(?string $key, string $messageId): void
+    {
+        if (null === $key) {
+            return;
+        }
+
+        try {
+            $this->inboundMailStore->delete($key);
+        } catch (MailProviderUnavailable) {
+            // The reply is recorded, so SNS must not send it again.
+            $this->logger->warning("A recorded reply's raw mail was not deleted, and waits for the hourly run.", ['mail' => $messageId]);
         }
     }
 

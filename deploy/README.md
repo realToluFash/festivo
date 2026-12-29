@@ -98,10 +98,10 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **`SUPPORT_EMAIL`**: the address the "nobody can confirm this" screen names (sc-509),
   and the web client's own pages. Set explicitly in every environment, even when it is
   the default `support@soirely.com`.
-- **`MAIL_SES_IDENTITY_ARN`, `MAIL_EVENTS_TOPIC_ARN`, `MAIL_INBOUND_TOPIC_ARN` and
-  `MAIL_INBOUND_BUCKET`** (sc-218916): Amazon SES's sending domain, the SNS topics its reports
+- **`MAIL_EVENTS_TOPIC_ARN`, `MAIL_INBOUND_TOPIC_ARN` and
+  `MAIL_INBOUND_BUCKET`** (sc-218916): the SNS topics Amazon SES's reports
   and guests' replies come from, and the bucket the replies wait in. None is a secret. The
-  pre-flight refuses one outside eu-west-1, but cannot tell a wrong topic from the right one, and a
+  pre-flight refuses a topic outside eu-west-1, but cannot tell a wrong topic from the right one, and a
   refused bounce never reaches the rate check: **after each deploy that changes one, send to SES's
   mailbox simulator and confirm the bounce is recorded** (`docs/ops/mail-credentials.md`).
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
@@ -134,7 +134,7 @@ port and `REDIS_PASSWORD`; this path does not set it.
 production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
 - **may leave these empty, which turns them off**: the mail provider
-  (`MAIL_SES_IDENTITY_ARN`, both `MAIL_…_TOPIC_ARN` and `MAIL_INBOUND_BUCKET`), storage, SMS, WhatsApp, Google
+  (both `MAIL_…_TOPIC_ARN` and `MAIL_INBOUND_BUCKET`), storage, SMS, WhatsApp, Google
   sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
   all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
   It also may leave `ADDRESS_API_KEY` (no address suggestions) and

@@ -11,7 +11,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\InvalidArgumentException;
 use Symfony\Component\Mailer\Transport\Dsn;
 
-/** The AWS credentials in MAILER_DSN, which send mail, make tenants and read the mail received. Any other DSN is no SES account. */
+/** The AWS credentials in MAILER_DSN, which send mail, and read and delete the mail received. Any other DSN is no SES account. */
 final readonly class SesAccount
 {
     /** Ireland: the owner's decision on sc-557, so guests' addresses stay in the EU. */
