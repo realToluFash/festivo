@@ -149,7 +149,7 @@ describe('handing over a departing member’s work (sc-31311)', () => {
     expect(membersStart('handoverSearch', folake)).toMatchObject({
       dialog: { hand: { menu: true, query: 'jo' } },
     });
-    expect(membersStart('handoverSearch', folake).people).toHaveLength(25);
+    expect(membersStart('handoverSearch', folake).people).toHaveLength(26);
     expect(membersStart('removingNoWork', folake)).toMatchObject({ open: TOM });
     expect(membersStart('handoverSending', folake).dialog).toMatchObject({
       hand: { phase: 'held' },

@@ -53,13 +53,14 @@ const DANIEL = 'daniel.kim@ire.events';
 export const TOM = 'tom.becker@gmail.com';
 export const KOFI = 'kofi@ire.events';
 
-/** One former person for each last line their history can end on, one whose remover's account is gone, and one with nothing recorded (sc-214973). */
+/** One former person for each last line their history can end on, one whose remover's account is gone, one the end of a domain suspension removed (sc-217449), and one with nothing recorded (sc-214973). */
 export const FORMER = {
   left: DANIEL,
   removed: 'grace.adeyemi@ire.events',
   turnedDown: 'mehmet.kaya@gmail.com',
   expired: 'nora.lindqvist@outlook.com',
   byNobodyHere: 'samuel.osei@ire.events',
+  domainEnded: 'rafael.costa@ire.events',
   noRecord: 'elena-petrova',
 } as const;
 const ACCOUNT_GONE = 'account-gone';
@@ -159,6 +160,11 @@ function formerPeople(): Omit<Person, 'tone'>[] {
     gone(FORMER.byNobodyHere, 'Samuel Osei', 'Member', [
       { what: 'Joined with a join code', when: '2025-10-06' },
       { what: 'Removed by', by: ACCOUNT_GONE, when: '2026-06-18' },
+    ]),
+    gone(FORMER.domainEnded, 'Rafael Costa', 'Member', [
+      { what: 'Joined with a company email address', when: '2026-03-04' },
+      { what: 'Suspended: company domain', when: '2026-09-21' },
+      { what: 'Automatically removed after the 30-day response period', when: '2026-10-21' },
     ]),
     { ...gone(FORMER.noRecord, 'Elena Petrova', 'Member', []), email: null },
   ];
@@ -1285,6 +1291,8 @@ export const MEMBERS_STATES = [
   'formerTurnedDown',
   'formerExpired',
   'formerByNobodyHere',
+  'formerDomainEnded',
+  'formerDomainEndedAt320',
   'formerNoRecord',
   'priya',
   'alsoMember',
@@ -1603,6 +1611,9 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
       return FORMER.expired;
     case 'formerByNobodyHere':
       return FORMER.byNobodyHere;
+    case 'formerDomainEnded':
+    case 'formerDomainEndedAt320':
+      return FORMER.domainEnded;
     case 'formerNoRecord':
       return FORMER.noRecord;
     case 'self':
@@ -1725,6 +1736,8 @@ const FILTERS: Partial<Record<MembersState, Filter>> = {
   formerTurnedDown: 'former',
   formerExpired: 'former',
   formerByNobodyHere: 'former',
+  formerDomainEnded: 'former',
+  formerDomainEndedAt320: 'former',
   formerNoRecord: 'former',
 };
 

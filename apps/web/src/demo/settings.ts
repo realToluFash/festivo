@@ -252,6 +252,8 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('formerTurnedDown', 'Mehmet, turned down: No role yet'),
       members('formerExpired', 'Nora, nobody answered in 30 days: No role yet'),
       members('formerByNobodyHere', 'Samuel, removed by somebody no longer here'),
+      members('formerDomainEnded', 'Rafael, removed when a domain suspension ended'),
+      members('formerDomainEndedAt320', 'Rafael’s history in a 320 page’s column'),
       members('formerNoRecord', 'Elena, nothing recorded: no How they got here'),
     ],
   },

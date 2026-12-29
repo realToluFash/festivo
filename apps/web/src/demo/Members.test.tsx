@@ -469,6 +469,13 @@ describe('Somebody who has gone (sc-214973)', () => {
       'Removed',
       'Removed by somebody no longer hereJun 18, 2026',
     ],
+    [
+      'formerDomainEnded',
+      'Rafael Costa',
+      'Member',
+      'Removed',
+      'Automatically removed after the 30-day response periodOct 21, 2026',
+    ],
   ])('%s reads how they left and offers nothing', async (state, name, role, tag, last) => {
     for (const as of ['', '&as=julien']) {
       await members(`/demo/settings/members?state=${state}${as}`);
