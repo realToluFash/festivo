@@ -28,8 +28,8 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
-    footStarted: 'It counts in the numbers straight away and goes in the activity log.',
-    replaceStarted: 'Your answer takes the place of theirs, marked as recorded by you.',
+    footStarted: 'The totals update straight away and the reply goes in the activity log.',
+    replaceStarted: 'This replaces their reply and shows that you recorded it.',
   },
   es: {
     rowAsk: '¿Viene {{name}}?',
@@ -57,9 +57,9 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
-    footStarted: 'Cuenta en las cifras al momento y queda en el registro de actividad.',
-    replaceStarted:
-      'Su respuesta sustituirá a la de esta persona y constará que la registró usted.',
+    footStarted:
+      'Los recuentos se actualizan al instante y la respuesta queda en el registro de actividad.',
+    replaceStarted: 'Esta respuesta sustituye a la anterior y constará que usted la registró.',
   },
   fr: {
     rowAsk: 'Est-ce que {{name}} vient\u00a0?',
@@ -88,8 +88,8 @@ export const RECORD_WORDS = {
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
     footStarted:
-      'La réponse compte aussitôt dans les chiffres et figure dans le journal d’activité.',
-    replaceStarted: 'Votre réponse remplacera la sienne et apparaîtra comme saisie par vous.',
+      'Les totaux sont mis à jour aussitôt et la réponse figure dans le journal d’activité.',
+    replaceStarted: 'Cette réponse remplace la précédente. La saisie est à votre nom.',
   },
   pt: {
     rowAsk: '{{name}} vem?',
@@ -117,9 +117,8 @@ export const RECORD_WORDS = {
     partsWaiting: '{{places}} · {{answers}}',
     partsMixed: '{{places}} · {{coming}} · {{answers}}',
     partsAll: '{{places}} · {{coming}}',
-    footStarted: 'Conta de imediato nos números e fica no registo de atividade.',
-    replaceStarted:
-      'A sua resposta substitui a desta pessoa e fica indicado que foi registada por si.',
+    footStarted: 'As contagens atualizam-se de imediato e a resposta fica no registo de atividade.',
+    replaceStarted: 'Esta resposta substitui a anterior. O seu nome fica no registo.',
   },
 } as const;
 

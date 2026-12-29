@@ -558,8 +558,6 @@ describe('a reply of their own in Record a reply (sc-190519)', () => {
 
 describe('what Record a reply says of their link (sc-190519)', () => {
   const CHANGE = 'can still change it from their link';
-  const FOOT = 'It counts in the numbers straight away and goes in the activity log.';
-  const REPLACES = 'Your answer takes the place of theirs, marked as recorded by you.';
   const ask = () => {
     press('demo.guestPage.record.notComing');
     press(PHONE);
@@ -568,17 +566,19 @@ describe('what Record a reply says of their link (sc-190519)', () => {
 
   it('is that they can still change it, until the event starts', () => {
     record({ guest: named(INES) });
-    expect(page()).toContain(`${FOOT} Inês Duarte ${CHANGE}.`);
+    expect(page()).toContain(`goes in the activity log. Inês Duarte ${CHANGE}.`);
     ask();
-    expect(page()).toContain(`${REPLACES} They ${CHANGE}.`);
+    expect(page()).toContain(`marked as recorded by you. They ${CHANGE}.`);
   });
 
   it('is nothing once the event has started', () => {
     record({ guest: named(INES), started: true });
-    expect(page()).toContain(FOOT);
+    expect(page()).toContain(
+      'The totals update straight away and the reply goes in the activity log.',
+    );
     expect(page()).not.toContain('their link');
     ask();
-    expect(page()).toContain(REPLACES);
+    expect(page()).toContain('This replaces their reply and shows that you recorded it.');
     expect(page()).not.toContain('their link');
   });
 });

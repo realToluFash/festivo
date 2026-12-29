@@ -122,6 +122,7 @@ vi.mock('./Title.tsx', () => ({
     }),
 }));
 vi.mock('./HeaderRow.tsx', async () => ({ HeaderRow: (await import('react-native')).View }));
+vi.mock('./WrittenOrder.tsx', async () => ({ WrittenOrder: (await import('react-native')).View }));
 vi.mock('./TopPrimary.tsx', () => ({
   TopPrimary: ({ focusable }: { focusable: boolean }) =>
     createElement('button', { 'data-testid': 'guests.add', tabIndex: focusable ? 0 : -1 }),

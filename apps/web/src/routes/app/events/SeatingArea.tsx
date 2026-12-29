@@ -283,6 +283,8 @@ const STEP_TRIES = 3;
 const STEP_RETRY_MS = 1_000;
 const SIZE_STEP_CM = 10;
 const FLOAT_MARGINS = 3 * 12;
+/** Taller than one row of the save line, Undo and Redo, and Print. */
+const ONE_TOOL_ROW = 60;
 const ITEM_ATTRIBUTES = ['data-table', 'data-row', 'data-seat'];
 const ITEM = ITEM_ATTRIBUTES.map((attribute) => `[${attribute}]`).join(', ');
 
@@ -1031,6 +1033,7 @@ function Plan({
     if (!movingAll.current) setMoveFrom(item.one.id);
   };
   const [rowDown, setRowDown] = useState(false);
+  const [toolsWrapped, setToolsWrapped] = useState(false);
 
   useLayoutEffect(() => {
     const views = canvasNode.current?.querySelector<HTMLElement>('.st-views');
@@ -1042,6 +1045,7 @@ function Plan({
         views.getBoundingClientRect().width + right.getBoundingClientRect().width + FLOAT_MARGINS >
           size.w,
     );
+    setToolsWrapped(right != null && right.getBoundingClientRect().height > ONE_TOOL_ROW);
   }, [size.w, save, seatingView, readOnly, plan, t]);
 
   const [cardSection, setCardSection] = useState<string | null>(null);
@@ -4245,10 +4249,9 @@ function Plan({
                   : seatingView !== 'plan' && plan != null
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
-              }${rowDown ? ' is-row-down' : ''}`}
+              }${rowDown ? ' is-row-down' : ''}${toolsWrapped ? ' is-tools-wrapped' : ''}`}
               ref={placeCanvasNode}
             >
-              {seatingView !== 'plan' && plan != null ? cards : canvas}
               {plan != null && (
                 <ViewSwitch
                   view={seatingView}
@@ -4259,6 +4262,7 @@ function Plan({
                   }}
                 />
               )}
+              {seatingView !== 'plan' && plan != null ? cards : canvas}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (
