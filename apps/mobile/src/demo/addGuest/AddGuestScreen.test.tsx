@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { NO_LIST, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
@@ -74,6 +74,7 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
       {notices?.(
         () => () => undefined,
         () => undefined,
+        NO_LIST,
       )}
     </div>
   ),

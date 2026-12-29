@@ -104,6 +104,7 @@ export function GuestsTab({
     titleRef,
     returned: null,
     onChangedAgain: null,
+    tapGoesOn: () => false,
     onTyped: (next) => {
       setTyped(next);
       narrow();

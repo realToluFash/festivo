@@ -1,6 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import i18next from 'i18next';
-import { Fragment, useId, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -47,10 +47,12 @@ import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
+import './pricingSteady.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
+const PRICES = '\u2064';
 
 /** A sentence of copy with its amount kept whole: the amount never breaks across two lines, the words around it may. */
 function Written({
@@ -76,23 +78,44 @@ function Written({
   );
 }
 
-/** A sentence with several amounts, each kept whole. */
-function WrittenAll({ text, amounts }: { text: string; amounts: readonly string[] }) {
+/** A price before tax sets its long words on a line of their own, under its amount. */
+const wordsUnder = (beforeTax: boolean) => (beforeTax ? 'pr-words-under' : undefined);
+
+/** What new contracts pay after the offer: each price on its own line, so its width moves no other word. */
+function OfferAfter({
+  lang,
+  date,
+  prices,
+  pending = false,
+}: {
+  lang: PricingLang;
+  date: string;
+  prices: readonly { text: string; amount: string; wordsClass: string | undefined }[];
+  pending?: boolean;
+}) {
+  const [lead = '', end = ''] = PRICING_WORDS[lang].offerAfter(AMOUNT, PRICES).split(PRICES);
+  const drawn = (words: ReactNode) => (pending ? <Bar text={words} /> : words);
+
   return (
     <>
-      {text.split(AMOUNT).map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && <span className="pr-whole">{amounts[i - 1]}</span>}
-          {part}
-        </Fragment>
-      ))}
+      {drawn(<Written text={lead} amount={date} />)}
+      {prices.map(({ text, amount, wordsClass }, i) => {
+        const last = i === prices.length - 1;
+        const price = { text: `${text}${last ? end : ' '}`, amount, wordsClass };
+
+        return (
+          <span key={text} className="pr-after-price">
+            {pending && wordsClass != null ? (
+              <BarWritten {...price} amountClass="pr-whole" />
+            ) : (
+              drawn(<Written {...price} />)
+            )}
+          </span>
+        );
+      })}
     </>
   );
 }
-
-/** A month line before tax: its words sit under the amount, so the amount's width cannot move them (qa2 #142607). */
-const wordsUnder = (plus: string | null | undefined) =>
-  plus == null ? undefined : 'pr-month-words';
 
 /** /pricing (sc-131639): the four plans (sc-181851) in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
@@ -114,7 +137,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
   usePageTitle(pageTitle(t, [w.title]));
 
   return (
-    <div className="demo-page pr-page" lang={lang}>
+    <div className="demo-page pr-page pr-steady" lang={lang}>
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
@@ -307,24 +330,33 @@ function Plan({
   const afterYear = after.year == null ? null : written(after.year);
   const afterMonth = after.month == null ? null : written(after.month);
   const afterPrices = [
-    ...(afterMonth == null ? [] : [t(`${COMPARE}.perMonth`, { price: afterMonth.frame })]),
+    ...(afterMonth == null
+      ? []
+      : [
+          {
+            text: t(`${COMPARE}.perMonth`, { price: afterMonth.frame }),
+            amount: afterMonth.amount,
+            wordsClass: wordsUnder(after.month?.plus != null),
+          },
+        ]),
     ...(afterYear == null
       ? []
       : [
-          afterMonth == null
-            ? w.aYear(afterYear.frame)
-            : t(`${COMPARE}.orYear`, { price: afterYear.frame }),
+          {
+            text:
+              afterMonth == null
+                ? w.aYear(afterYear.frame)
+                : t(`${COMPARE}.orYear`, { price: afterYear.frame }),
+            amount: afterYear.amount,
+            wordsClass: wordsUnder(after.year?.plus != null),
+          },
         ]),
-  ].join(' ');
+  ];
   const amounts = (
     <>
       {shownNow.month != null && (
         <p className="pr-month">
-          <Written
-            {...month(shownNow.month)}
-            amountClass="pr-amount"
-            wordsClass={wordsUnder(shownNow.month.plus)}
-          />
+          <Written {...month(shownNow.month)} amountClass="pr-amount" wordsClass="pr-month-words" />
         </p>
       )}
       {shownNow.year != null && shownNow.year.value !== 0 && (
@@ -333,10 +365,10 @@ function Plan({
             <Written
               {...yearAlone(shownNow.year)}
               amountClass="pr-amount"
-              wordsClass={wordsUnder(shownNow.year.plus)}
+              wordsClass="pr-month-words"
             />
           ) : (
-            <Written {...year(shownNow.year)} />
+            <Written {...year(shownNow.year)} wordsClass={wordsUnder(shownNow.year.plus != null)} />
           )}
         </p>
       )}
@@ -358,13 +390,8 @@ function Plan({
               price={anyAmount ? amounts : null}
               terms={<Written text={w.offerTerm(AMOUNT)} amount={date} />}
               after={
-                afterPrices === '' ? null : (
-                  <WrittenAll
-                    text={w.offerAfter(AMOUNT, afterPrices)}
-                    amounts={[date, afterMonth?.amount, afterYear?.amount].filter(
-                      (one): one is string => one != null,
-                    )}
-                  />
+                afterPrices.length === 0 ? null : (
+                  <OfferAfter lang={lang} date={date} prices={afterPrices} />
                 )
               }
             />
@@ -513,17 +540,19 @@ const GAP = '\u00a0';
 const FIGURES = '\u2007'.repeat(7);
 
 /** Words the plan will show, drawn as grey bars of their own size, so each line wraps and stands as it will. */
-function Bar({ text = GAP, className = '' }: { text?: string; className?: string }) {
+function Bar({ text = GAP, className = '' }: { text?: ReactNode; className?: string }) {
   return <span className={`pr-ghost ${className}`}>{text}</span>;
 }
 
 /** A price line's words as bars, its amount a bar of an amount's width. */
 function BarWritten({
   text,
+  amount = GAP,
   amountClass,
   wordsClass,
 }: {
   text: string;
+  amount?: string;
   amountClass: string;
   wordsClass?: string | undefined;
 }) {
@@ -533,7 +562,7 @@ function BarWritten({
   return (
     <>
       {before !== '' && <Bar text={before} />}
-      <Bar className={amountClass} />
+      <Bar text={amount} className={amountClass} />
       {rest !== '' &&
         (wordsClass == null ? (
           <Bar text={rest} />
@@ -574,18 +603,23 @@ function LoadingPlan({
   const month = t(`${COMPARE}.perMonth`, { price: frame });
   const year = t(`${COMPARE}.orYear`, { price: frame });
   const offer = enterprise && offerShows(country, today, release);
+  const date = lastStartDate(dateLocale);
   const priceBars = (
     <>
       <p className="pr-month">
         <BarWritten
           text={month}
           amountClass="pr-amount pr-ghost-amount"
-          wordsClass={wordsUnder(plus)}
+          wordsClass="pr-month-words"
         />
       </p>
       {paid && (
         <p className="pr-year">
-          <BarWritten text={year} amountClass="pr-ghost-year" />
+          <BarWritten
+            text={year}
+            amountClass="pr-ghost-year"
+            wordsClass={wordsUnder(plus != null)}
+          />
         </p>
       )}
     </>
@@ -600,12 +634,17 @@ function LoadingPlan({
         <EnterpriseOfferBlock
           heading={<Bar text={w.offerTitleOff(percentOff(numberTag(lang)))} />}
           price={priceBars}
-          terms={<Bar text={w.offerTerm(lastStartDate(dateLocale))} />}
+          terms={<Bar text={<Written text={w.offerTerm(AMOUNT)} amount={date} />} />}
           after={
-            <Bar
-              text={w
-                .offerAfter(lastStartDate(dateLocale), `${month} ${year}`)
-                .replaceAll(AMOUNT, FIGURES)}
+            <OfferAfter
+              lang={lang}
+              date={date}
+              prices={[month, year].map((text) => ({
+                text,
+                amount: FIGURES,
+                wordsClass: wordsUnder(plus != null),
+              }))}
+              pending
             />
           }
         />
