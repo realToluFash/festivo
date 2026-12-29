@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
-import { GuestListPage } from './GuestListScreen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { type Dismissing, GuestListPage } from './GuestListScreen.tsx';
 import { type Layout, type StateKey, sectionsOf, startOf, viewOf } from './guestListRules.ts';
 import { SORTED } from './guestListSample.ts';
 import { listWords } from './guestListWords.ts';
@@ -28,6 +29,7 @@ const laid = vi.hoisted(() => ({
   ends: 60,
   reader: false,
   takesPress: null as ((at: object) => boolean) | null,
+  took: [] as ((at: object) => boolean)[],
   /** The last rows are drawn as well as the first, which a list always keeps. */
   atEnd: false,
 }));
@@ -52,6 +54,7 @@ const measured = vi.hoisted(() => async () => {
 
     if (takes == null) return <Drawn {...props} />;
     laid.takesPress = takes;
+    laid.took.push(takes);
 
     return (
       <div data-takes>
@@ -102,7 +105,7 @@ vi.mock('react-native', async () => {
 });
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('react-native-svg', () => ({
-  default: () => null,
+  default: ({ height }: { height: number }) => <i data-picture={height} />,
   Circle: () => null,
   G: () => null,
   Path: () => null,
@@ -181,6 +184,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.textScale = 1;
+  vi.mocked(moveScreenReaderFocus).mockClear();
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
       if (this instanceof HTMLInputElement) {
@@ -202,6 +206,7 @@ beforeEach(() => {
     ends: 60,
     reader: false,
     takesPress: null,
+    took: [],
     atEnd: false,
     frame: FRAME,
     tall: { [LINE]: 18, [PINNED]: 56 },
@@ -223,6 +228,7 @@ const draw = (
   language: Language = 'en',
   at: string | null = null,
   notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
+  guests?: typeof SORTED,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
@@ -231,7 +237,7 @@ const draw = (
       <GuestListPage
         within={{
           start: { ...start, at: at ?? start.at },
-          guests: SORTED,
+          guests: guests ?? (start.empty ? [] : SORTED),
           ways: {},
           language,
           notices,
@@ -419,6 +425,116 @@ describe('a row under the tab bar of a phone (sc-190518)', () => {
     draw('guest', 'landscape');
 
     expect(takes(FRAME - 1)).toBe(false);
+  });
+});
+
+describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', () => {
+  const takes = (pageY: number) => laid.takesPress?.({ nativeEvent: { pageY } });
+  const WAYS = ['add', 'contacts', 'paste'].map((way) => `demo.guestList.empty.${way}`);
+  const NOTICE = () => <p data-testid="notice" />;
+  const pictures = () =>
+    [...host.querySelectorAll<HTMLElement>('[data-picture]')].map((one) => one.dataset.picture);
+
+  beforeEach(() => {
+    laid.ends = FRAME;
+  });
+
+  it.each([
+    ['with a notice', NOTICE],
+    ['without', null],
+  ])('scrolls from there, and nothing in it is pressed, %s', (_name, notices) => {
+    draw('empty', 'phone', 'en', null, notices);
+    const under = (testID: string) => all(testID).map((one) => one.closest('[data-takes]') != null);
+
+    expect(WAYS.map(under)).toEqual([[true], [true], [true]]);
+    expect(under('demo.guestList.plus')).toEqual([true]);
+    if (notices != null) expect(under('notice')).toEqual([true]);
+    expect(under('list')).toEqual([false]);
+    expect([takes(FRAME - 113), takes(FRAME - 112), takes(FRAME - 1)]).toEqual([false, true, true]);
+    laid.reader = true;
+    draw('empty', 'phone', 'en', null, notices);
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+
+  it('is pressed to its foot on an iPad, which has no tab bar', () => {
+    for (const layout of ['portrait', 'landscape'] as const) {
+      draw('empty', layout);
+      expect(takes(FRAME - 1)).toBe(false);
+    }
+  });
+
+  it.each(TITLED)('is measured afresh once it has somebody, on a short %s', (layout) => {
+    laid.frame = 120;
+    draw('empty', layout);
+    draw('empty', layout, 'en', null, null, SORTED);
+    scrolledTo(120);
+
+    expect([says(LINE).length, all(KEPT)]).toEqual([1, []]);
+  });
+
+  it('has a smaller picture on a phone while a notice stands over it, and its own again after', () => {
+    draw('empty', 'phone', 'en', null, NOTICE);
+    expect(pictures()).toEqual(['52']);
+    draw('empty', 'phone');
+    expect(pictures()).toEqual(['89']);
+    draw('empty', 'portrait', 'en', null, NOTICE);
+    expect(pictures()).toEqual(['105']);
+  });
+});
+
+describe('a notice dismissed over a guest list (sc-217228)', () => {
+  let list: Dismissing | null = null;
+  const NOTICE = (_lands: unknown, _shows: unknown, dismissing: Dismissing) => {
+    list = dismissing;
+
+    return <p data-testid="notice" />;
+  };
+
+  it.each(
+    (['top', 'empty', 'noMatch'] as const).flatMap((state) =>
+      (
+        [
+          ['phone', 1],
+          ['portrait', 1],
+          ['landscape', 1],
+          ['portrait', LARGEST],
+        ] as const
+      ).map(([layout, scale]) => [state, layout, scale] as const),
+    ),
+  )(
+    'has the rest of a repeated tap reach nothing on it: %s, %s, text ×%d',
+    (state, layout, scale) => {
+      shell.textScale = scale;
+      laid.ends = FRAME;
+      draw(state, layout, 'en', null, NOTICE);
+      const rows = [
+        ...host.querySelectorAll('[data-testid^="demo.guestList.guest."]'),
+        ...host.querySelectorAll('[data-testid^="demo.guestList.empty."]'),
+        ...all('demo.guestList.noMatch'),
+        ...all('notice'),
+      ];
+      const press = { nativeEvent: { pageY: 1 } };
+
+      expect(rows.length).toBeGreaterThan(1);
+      for (const row of rows) expect(row.closest('[data-takes]')).not.toBeNull();
+      expect(laid.took.map((takes) => takes(press))).not.toContain(true);
+      act(() => list?.onDismissed());
+      expect(laid.took.map((takes) => takes(press))).not.toContain(false);
+      vi.advanceTimersByTime(500);
+      expect(laid.took.map((takes) => takes(press))).not.toContain(true);
+    },
+  );
+
+  it('has its heading to go to once the last has gone', () => {
+    draw('top', 'phone', 'en', null, NOTICE);
+    act(() => list?.toHeading());
+    expect(moveScreenReaderFocus).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(200));
+
+    expect(vi.mocked(moveScreenReaderFocus).mock.lastCall?.[0]).toHaveProperty(
+      'textContent',
+      'Guests',
+    );
   });
 });
 

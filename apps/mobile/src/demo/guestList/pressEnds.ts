@@ -7,7 +7,12 @@ import { FOOT_FADE } from './footFade.ts';
 export type TakesPress = (event: GestureResponderEvent) => boolean;
 
 /** A phone's list runs on under the tab bar, where a row is only seen through the fade: from there it scrolls and nothing in it is pressed. A screen reader presses the middle of what it is on, wherever that is. Goes on what the list scrolls: on a view around the list it stops the scrolling too. */
-export function usePressEnds(frame: RefObject<ViewInstance | null>, fades: boolean) {
+export function usePressEnds(
+  frame: RefObject<ViewInstance | null>,
+  fades: boolean,
+  /** Takes the rest of a repeated tap too. */
+  tapGoesOn: () => boolean,
+) {
   const ends = useRef(Infinity);
   const reader = useScreenReaderOn();
   const onLaid = useCallback(
@@ -21,6 +26,6 @@ export function usePressEnds(frame: RefObject<ViewInstance | null>, fades: boole
   return {
     onLaid,
     takesPress: ({ nativeEvent }: GestureResponderEvent) =>
-      fades && !reader && nativeEvent.pageY >= ends.current,
+      tapGoesOn() || (fades && !reader && nativeEvent.pageY >= ends.current),
   };
 }

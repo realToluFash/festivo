@@ -13,7 +13,6 @@ import {
   type LayoutChangeEvent,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -95,10 +94,11 @@ import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
+import { FOOT_FADE } from './footFade.ts';
 import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
-import { type Lands, useLanding } from './useLanding.ts';
+import { type Lands, type Reveals, useLanding } from './useLanding.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -140,7 +140,9 @@ export interface ListProps {
   returned: Returned | null;
   onChangedAgain: (() => void) | null;
   /** What was added to the list or could not be, over its rows. */
-  notices?: ((lands: Lands) => ReactNode) | null | undefined;
+  notices?: ((lands: Lands, reveals: Reveals) => ReactNode) | null | undefined;
+  /** Whether a press is the rest of a repeated tap whose first dismissed a notice: nothing on the list takes it. */
+  tapGoesOn: () => boolean;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
   onFold: (row: Found, open: boolean) => void;
@@ -605,6 +607,7 @@ type Item =
   | (Shaped & { kind: 'heading'; section: number })
   | (Shaped & { kind: 'row'; section: number; row: Found; first: boolean; last: boolean });
 
+const NO_ITEMS: readonly Item[] = [];
 const LIST_TOP = tokens.spaceSm;
 const KEPT_ABOVE = 2;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
@@ -815,6 +818,9 @@ export function PhoneList({
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
+  useEffect(() => {
+    offset.current = 0;
+  }, [props.empty]);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
   const kept = useEventKept(props.event, {
@@ -826,7 +832,7 @@ export function PhoneList({
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
-  const press = usePressEnds(frame, !beside);
+  const press = usePressEnds(frame, !beside, props.tapGoesOn);
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
   const placing = useMemo(
@@ -865,7 +871,7 @@ export function PhoneList({
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
     field,
   );
-  const landing = useLanding(list, placing, () => kept.tall);
+  const landing = useLanding(list, placing, () => kept.tall, beside ? 0 : FOOT_FADE);
   const onTouched = () => {
     starts.onTouched();
     backTouched();
@@ -914,39 +920,58 @@ export function PhoneList({
 
   if (props.empty)
     return (
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
-        refreshControl={<RefreshControl {...props.pull} />}
-        showsVerticalScrollIndicator={false}
-      >
-        <GuestsTitle
-          phone
-          size={28}
-          refreshing={props.refreshing}
-          titleRef={props.titleRef}
-          event={props.event}
-          end={
-            caps.adds && (
-              <PlusButton
-                size={48}
-                onPress={() => props.onElse(WORDS.add)}
-                testID="demo.guestList.plus"
+      <View key="nobody" ref={frame} style={styles.grow} onLayout={press.onLaid}>
+        <FlatList
+          ref={list}
+          data={NO_ITEMS}
+          renderItem={() => null}
+          ListHeaderComponent={
+            <View onStartShouldSetResponderCapture={press.takesPress}>
+              <GuestsTitle
+                phone
+                size={28}
+                refreshing={props.refreshing}
+                titleRef={props.titleRef}
+                event={props.event}
+                end={
+                  caps.adds && (
+                    <PlusButton
+                      size={48}
+                      onPress={() => props.onElse(WORDS.add)}
+                      testID="demo.guestList.plus"
+                    />
+                  )
+                }
               />
-            )
+              {props.notices?.(landing.lands, landing.reveals)}
+              <EmptyCard
+                wide={false}
+                compact={props.notices != null}
+                adds={caps.adds}
+                onWay={(way) =>
+                  props.onElse(
+                    way === 'add'
+                      ? WORDS.add
+                      : way === 'contacts'
+                        ? WORDS.fromContacts
+                        : WORDS.paste,
+                  )
+                }
+              />
+            </View>
           }
+          contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
+          refreshControl={<RefreshControl {...props.pull} />}
+          onScroll={({ nativeEvent }) => {
+            offset.current = nativeEvent.contentOffset.y;
+            if (scrolls.heard()) onTouched();
+          }}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onTouched}
+          showsVerticalScrollIndicator={false}
+          testID="demo.guestList.nobody"
         />
-        {props.notices?.(landing.lands)}
-        <EmptyCard
-          wide={false}
-          adds={caps.adds}
-          onWay={(way) =>
-            props.onElse(
-              way === 'add' ? WORDS.add : way === 'contacts' ? WORDS.fromContacts : WORDS.paste,
-            )
-          }
-        />
-      </ScrollView>
+      </View>
     );
 
   const clears = clearsOf(view);
@@ -1001,7 +1026,7 @@ export function PhoneList({
       </View>
       {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
-      {props.notices?.(landing.lands)}
+      {props.notices?.(landing.lands, landing.reveals)}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard

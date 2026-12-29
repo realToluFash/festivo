@@ -8,6 +8,7 @@ import {
   useRef,
 } from 'react';
 
+import type { Dismissing } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
@@ -208,6 +209,15 @@ export function heardInOrder(host: HTMLElement): string[] {
 }
 
 const nothing = () => undefined;
+
+/** For a list drawn as no more than its notices. */
+export const NO_LIST: Dismissing = {
+  reveals: () => nothing,
+  onDismissed: nothing,
+  tapGoesOn: () => false,
+  toHeading: nothing,
+};
+
 const ROWS = 3;
 
 /** A long list draws its top, its first rows, or what stands in their place when it has none. */

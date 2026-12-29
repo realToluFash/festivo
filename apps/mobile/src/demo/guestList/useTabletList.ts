@@ -149,6 +149,7 @@ export function useTabletList(
     Cell,
     back,
     lands: landing.lands,
+    reveals: landing.reveals,
     onTouched,
     onSized: (_wide: number, height: number) => {
       tall.current = height;

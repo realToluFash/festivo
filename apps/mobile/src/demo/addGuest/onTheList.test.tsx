@@ -128,12 +128,15 @@ function List({ props }: { props: ListProps }) {
 
   return (
     <div data-testid="list">
-      {props.notices?.((landing, then) => {
-        page.landings.push(landing);
-        then();
+      {props.notices?.(
+        (landing, then) => {
+          page.landings.push(landing);
+          then();
 
-        return () => undefined;
-      })}
+          return () => undefined;
+        },
+        () => () => undefined,
+      )}
     </div>
   );
 }

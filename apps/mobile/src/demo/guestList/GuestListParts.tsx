@@ -952,10 +952,13 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
+  compact = false,
   adds,
   onWay,
 }: {
   wide: boolean;
+  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
@@ -970,7 +973,7 @@ export function EmptyCard({
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
-        <GuestsPicture width={wide ? 195 : 166} />
+        <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
         <Words
           size={20}
           line={1.25}

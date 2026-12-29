@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
+import type { Within } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import type { Landing, Lands } from '../guestList/useLanding.ts';
@@ -26,7 +27,7 @@ import type { EventRoom } from './addingGuestsRoom.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
-import { shell } from './drawnForTests.tsx';
+import { NO_LIST, shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
 
@@ -84,13 +85,13 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     notices,
   }: {
     ways: Readonly<Record<string, () => void>>;
-    notices: ((lands: Lands) => ReactNode) | null;
+    notices: Within['notices'];
   }) => (
     <>
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
-      {notices?.(LANDS)}
+      {notices?.(LANDS, () => undefined, NO_LIST)}
     </>
   ),
   GuestsShell: ({ children }: { children: ReactNode }) => children,
