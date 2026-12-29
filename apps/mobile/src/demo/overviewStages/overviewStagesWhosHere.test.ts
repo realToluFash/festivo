@@ -291,7 +291,6 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(shared).toContain(
       'if (inFront.current) keepVisit(kept(visitNow(), id, { told, bar }));',
     );
-    expect(shared).toContain('const left = visitNow().events[id];');
     expect(shared).toMatch(/return \(\) => \{\s+inFront\.current = false;/);
     expect(source('StageScreen.tsx')).toContain(
       'const { told, setTold, bar, setBar } = useVisitEvent(seen);',

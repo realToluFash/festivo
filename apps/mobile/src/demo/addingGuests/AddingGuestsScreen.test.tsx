@@ -1,14 +1,24 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
+import { GuestListRoute } from '../guestList/Route.tsx';
+import { retried } from '../overviewStages/overviewStagesSample.ts';
+import {
+  begun,
+  eventOf,
+  guestsIn,
+  keepVisit,
+  kept,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { LayerBody } from './AddingGuestsLayer.tsx';
 import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
-import type { Judged } from './addingGuestsRules.ts';
+import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
 import { shell } from './drawnForTests.tsx';
@@ -43,6 +53,7 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     Object.entries(ways).map(([way, open]) => (
       <button key={way} data-testid={way} onClick={open} />
     )),
+  GuestsShell: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('./AddingGuestsPicks.tsx', () => ({
@@ -58,11 +69,15 @@ vi.mock('./AddingGuestsPicks.tsx', () => ({
 vi.mock('./AddingGuestsReview.tsx', () => ({
   Review: (props: {
     all: readonly Judged[];
+    saving: Saving;
     onRemove: (key: string) => void;
     onAdd: () => void;
     onCancel: () => void;
   }) => (
-    <div data-testid="review">
+    <div
+      data-testid="review"
+      data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
+    >
       <button data-testid="review.cancel" onClick={props.onCancel} />
       <button data-testid="review.add" onClick={props.onAdd} />
       <button
@@ -250,6 +265,41 @@ describe('a review opened from the list', () => {
 
     expect([find('review'), formInSight()]).toEqual([null, false]);
   });
+});
+
+describe('a review from the list of an event that is offline', () => {
+  const EVENT = eventOf('dayOffline');
+  const OPENS = {
+    contacts: () => {
+      press(WORDS.fromContacts);
+      press('picker.done');
+    },
+    paste: () => press(WORDS.paste),
+  } as const;
+
+  it.each(['contacts', 'paste'] as const)(
+    'from %s adds nobody and stays, and adds them once Try again has read',
+    (way) => {
+      keepVisit(begun('dayOffline'));
+      act(() =>
+        root.render(<GuestListRoute state="top" event={EVENT} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), EVENT);
+      OPENS[way]();
+      press('review.add');
+      act(() => vi.advanceTimersByTime(2000));
+      expect(get('review').dataset.trouble).toBe('offline');
+      expect(guestsIn(visitNow(), EVENT)).toBe(before);
+
+      const told = visitNow().events[EVENT]?.told;
+      if (told == null) throw new Error('The visit has not this event.');
+      act(() => keepVisit(kept(visitNow(), EVENT, { told: retried(told) })));
+      press('review.add');
+      act(() => vi.advanceTimersByTime(2000));
+      expect(find('review')).toBeNull();
+      expect(guestsIn(visitNow(), EVENT)?.length).toBeGreaterThan(before?.length ?? 0);
+    },
+  );
 });
 
 describe('the private note above the keys', () => {

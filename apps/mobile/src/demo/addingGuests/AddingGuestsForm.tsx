@@ -15,6 +15,7 @@ import { type Sent, waits } from '../addGuest/guestFormRules.ts';
 import type { FormStart } from '../addGuest/guestFormStates.ts';
 import { type GuestForm, useGuestForm } from '../addGuest/useGuestForm.ts';
 import type { Guest } from '../guestList/guestListRules.ts';
+import type { Reply } from './addingGuestsRules.ts';
 import { CompanionSheet } from './AddingGuestsCompanion.tsx';
 import { CompanionsCard } from './AddingGuestsCompanions.tsx';
 import { FormAsk } from './AddingGuestsFormAsk.tsx';
@@ -34,6 +35,8 @@ interface FormProps {
   start: FormStart;
   event: string;
   guests: readonly Guest[];
+  /** What a save is answered where the link that opened the form names no answer. */
+  unasked: () => Reply;
   /** Access to contacts was refused on an older Android: one person at a time. */
   refused: boolean;
   covered: boolean;

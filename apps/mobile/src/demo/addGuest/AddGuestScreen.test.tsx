@@ -1,15 +1,28 @@
 // @vitest-environment jsdom
-import { type ComponentProps, act, useImperativeHandle } from 'react';
+import { type ComponentProps, type ReactNode, act, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language, speechIn } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
-import { totalsOf } from '../guestList/guestListRules.ts';
+import type { Within } from '../guestList/GuestListScreen.tsx';
+import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
-import { LONG_LIST } from '../guestList/longList.ts';
-import { guestsIn, visitNow } from '../overviewStages/overviewStagesVisit.ts';
+import { LONG_LIST, longListAt } from '../guestList/longList.ts';
+import { GuestListRoute } from '../guestList/Route.tsx';
+import { TOLD, retried } from '../overviewStages/overviewStagesSample.ts';
+import {
+  arrive,
+  begun,
+  eventOf,
+  guestsIn,
+  keepVisit,
+  kept,
+  listedIn,
+  startVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
 import { AddGuestScreen } from './AddGuestScreen.tsx';
 import { STATE_KEYS, type StateKey, startOf } from './guestFormStates.ts';
 import { formSays } from './guestFormWords.ts';
@@ -41,10 +54,23 @@ vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
-  Guests: ({ ways }: { ways: Readonly<Record<string, () => void>> }) =>
-    Object.entries(ways).map(([way, open]) => (
-      <button key={way} data-testid={way} onClick={open} />
-    )),
+  Guests: ({
+    ways,
+    list,
+    filter,
+  }: Pick<Within, 'ways'> & { list: Start; filter: string | null }) => (
+    <div
+      data-testid="list"
+      data-list={`${list.stage} ${list.member} ${filter}`}
+      data-large={list.largerText}
+      data-offline={list.offlineAsOf}
+    >
+      {Object.entries(ways).map(([way, open]) => (
+        <button key={way} data-testid={way} onClick={open} />
+      ))}
+    </div>
+  ),
+  GuestsShell: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
@@ -638,5 +664,163 @@ describe('at the accessibility sizes', () => {
     expect(get('demo.addingGuests.group.typed').getAttribute('placeholder')).toBe('');
     type('demo.addingGuests.group.typed', 'x'.repeat(200));
     expect(page.landed.at(-1)?.at(0)).toMatch(/^ A group name/u);
+  });
+});
+
+describe('the list an event’s own page opens (AD-01)', () => {
+  const WEDDING = eventOf('day');
+  const openList = (event: string | null, filter: 'coming' | null = null) =>
+    act(() =>
+      root.render(
+        <GuestListRoute key={event} state="top" event={event} filter={filter} language="en" />,
+      ),
+    );
+  const named = (event: string, name: string) =>
+    (guestsIn(visitNow(), event) ?? []).filter((one) => one.name === name).length;
+  const listOf = () => get('list').dataset.list;
+  const add = (name: string) => {
+    press(WORDS.add);
+    type(`${FORM}.name`, name);
+    press(`${FORM}.add`);
+    wait(ONE_ANSWER_MS);
+  };
+
+  beforeEach(() => keepVisit(begun('day')));
+
+  it('adds to that event and to no other, and opens again on everybody', () => {
+    const other = listedIn(visitNow()).find((one) => one.told.event.id !== WEDDING);
+    if (other == null) throw new Error('The visit has one event.');
+    const { id } = other.told.event;
+    const before = guestsIn(visitNow(), WEDDING)?.length ?? 0;
+    const invited = visitNow().events[WEDDING]?.told.guests.invited;
+    openList(WEDDING, 'coming');
+    expect(listOf()).toBe('day manager coming');
+
+    add('Ama Rivers');
+    expect(named(WEDDING, 'Ama Rivers')).toBe(1);
+    expect(guestsIn(visitNow(), WEDDING)).toHaveLength(before + 1);
+    expect(visitNow().events[WEDDING]?.told.guests.invited).toBe(invited);
+    expect(toast()).toBe('Ama Rivers added.');
+    expect(listOf()).toBe('day manager null');
+
+    openList(id);
+    add('Irene Grant');
+    expect(named(id, 'Irene Grant')).toBe(1);
+    expect(named(id, 'Ama Rivers')).toBe(0);
+    expect(named(WEDDING, 'Irene Grant')).toBe(0);
+  });
+
+  it('adds nobody once the form is cancelled', () => {
+    const before = guestsIn(visitNow(), WEDDING);
+    openList(WEDDING);
+    press(WORDS.add);
+    press(`${FORM}.cancel`);
+    expect(find(`${FORM}.name`)).toBeNull();
+    expect(guestsIn(visitNow(), WEDDING)).toBe(before);
+  });
+
+  const online = (event: string) => {
+    const told = visitNow().events[event]?.told;
+    if (told == null) throw new Error('The visit has not this event.');
+    act(() => keepVisit(kept(visitNow(), event, { told: retried(told) })));
+  };
+
+  it.each([
+    ['an event’s own list', 'top', WEDDING],
+    ['the long list’s offline link', 'offline', null],
+  ] as const)(
+    'adds nobody while %s is offline, keeps what was typed, and adds once Try again has read',
+    (_name, state, event) => {
+      const id = event ?? LONG_LIST.id;
+      keepVisit(begun('dayOffline'));
+      act(() =>
+        root.render(<GuestListRoute state={state} event={event} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), id);
+      add('Ama Rivers');
+      expect(find(`${FORM}.notSaved`)).not.toBeNull();
+      expect(valueOf(`${FORM}.name`)).toBe('Ama Rivers');
+      expect(guestsIn(visitNow(), id)).toBe(before);
+      expect(toast()).toBeUndefined();
+
+      online(id);
+      press(`${FORM}.add`);
+      wait(ONE_ANSWER_MS);
+      expect(named(id, 'Ama Rivers')).toBe(1);
+      expect(toast()).toBe('Ama Rivers added.');
+    },
+  );
+
+  it.each([
+    ['an event’s own list', 'top', WEDDING],
+    ['the long list', 'large', null],
+  ] as const)(
+    'has %s back in front of another demo’s visit, and adds to it',
+    (_name, state, event) => {
+      const id = event ?? LONG_LIST.id;
+      act(() =>
+        root.render(<GuestListRoute state={state} event={event} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), id)?.length ?? 0;
+      const opensOn = listOf();
+      act(() => {
+        if (event == null) keepVisit(begun('day'));
+        else startVisit(longListAt('planning', 'manager'), []);
+      });
+      expect(guestsIn(visitNow(), id)).toBeNull();
+
+      act(() => shell.toFront());
+      expect(guestsIn(visitNow(), id)).toHaveLength(before);
+      expect(listOf()).toBe(opensOn);
+      add('Ama Rivers');
+      expect(named(id, 'Ama Rivers')).toBe(1);
+      expect(guestsIn(visitNow(), id)).toHaveLength(before + 1);
+    },
+  );
+
+  it.each([
+    ['day', 'dayOffline'],
+    ['dayOffline', 'day'],
+  ] as const)('opens again as the event now is, begun as %s and then as %s', (was, is) => {
+    const offline = (state: 'day' | 'dayOffline') => TOLD[state].offlineAsOf ?? undefined;
+    keepVisit(begun(was));
+    openList(WEDDING);
+    const opened = get('list');
+    act(() => shell.toFront());
+    expect(get('list')).toBe(opened);
+    expect(opened.dataset.offline).toBe(offline(was));
+
+    act(() => void arrive(is, null));
+    act(() => shell.toFront());
+    expect(get('list').dataset.offline).toBe(offline(is));
+    add('Ama Rivers');
+    expect(find(`${FORM}.notSaved`) != null).toBe(is === 'dayOffline');
+    expect(named(WEDDING, 'Ama Rivers')).toBe(is === 'dayOffline' ? 0 : 1);
+  });
+
+  it('opens again for a reader who may only view, once a link begins the event as one', () => {
+    openList(WEDDING);
+    act(() => void arrive('canView', null));
+    act(() => shell.toFront());
+
+    expect(listOf()).toContain(' viewer ');
+  });
+
+  it.each(['large', 'largeLater'] as const)(
+    'keeps the larger text of %s once added to',
+    (state) => {
+      act(() =>
+        root.render(<GuestListRoute state={state} event={null} filter={null} language="en" />),
+      );
+      add('Ama Rivers');
+      expect(toast()).toBe('Ama Rivers added.');
+      expect(get('list').dataset.large).toBe('true');
+    },
+  );
+
+  it.each([null, WEDDING])('has every way to add, with the event %s', (event) => {
+    openList(event);
+    for (const way of [WORDS.add, WORDS.fromContacts, WORDS.paste])
+      expect(find(way)).not.toBeNull();
   });
 });
