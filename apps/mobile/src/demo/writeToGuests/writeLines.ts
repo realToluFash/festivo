@@ -263,17 +263,27 @@ export function explanation(
   const { t, locale } = speech;
   if (check.nobodyYet) return deliveryLine(speech, [], alone);
   const by = { email: 'byEmail', sms: 'bySms', whatsapp: 'byWhatsApp' } as const;
+  const named = (ways: readonly Channel[]) => ({
+    channels: list(
+      locale,
+      channelsInOrder(ways).map((one) => t(`eventMessages.${by[one]}`)),
+    ),
+  });
+  if (alone) {
+    const reached = channels.filter((one) => check.plan[one].length > 0);
+    const told =
+      reached.length === 0
+        ? story(t, 'notToldOnTheirPage')
+        : story(t, 'toldOnTheirPage', named(reached));
+
+    return `${story(t, 'goesOnTheirPage')} ${told}`;
+  }
   const told =
     channels.length === 0
       ? t('eventMessages.nobodyTold')
-      : t('eventMessages.toldThere', {
-          channels: list(
-            locale,
-            channelsInOrder(channels).map((one) => t(`eventMessages.${by[one]}`)),
-          ),
-        });
+      : t('eventMessages.toldThere', named(channels));
 
-  return `${alone ? story(t, 'goesOnTheirPage') : t('eventMessages.goesOnPage')} ${told}`;
+  return `${t('eventMessages.goesOnPage')} ${told}`;
 }
 
 export interface CheckRow {
@@ -312,7 +322,13 @@ export function checkRows(
   if (channels.length === 0) return [];
   const pageOnly =
     plan.pageOnly.length > 0
-      ? [counted('page', story(t, 'pageOnly', { count: plan.pageOnly.length }), null)]
+      ? [
+          counted(
+            'page',
+            story(t, alone ? 'theirPageOnly' : 'pageOnly', { count: plan.pageOnly.length }),
+            null,
+          ),
+        ]
       : [];
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return [

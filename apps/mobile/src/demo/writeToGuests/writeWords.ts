@@ -32,7 +32,11 @@ const STORY = {
     onTheirPageWith: 'The message appears on their page, with a notice by {{channels}}.',
     allScope: 'All guests can include guests who are not coming or have not been invited yet.',
     goesOnTheirPage: 'Your message goes on their page.',
+    toldOnTheirPage: 'Soirely tells them it is there by {{channels}}.',
+    notToldOnTheirPage:
+      'Soirely sends no notice. They only see the message if they open their page.',
     theirPageAndEmail: 'Page and email · {{count, number}}',
+    theirPageOnly: 'Page only · {{count, number}}',
     pageAndEmail: 'Page and email · {{count, number}}',
     pageOnly: 'Page only · {{count, number}}',
     pageOnlyAlone: 'Page only',
@@ -93,7 +97,10 @@ const STORY = {
     allScope:
       '«Todos los invitados» puede incluir a personas que no vienen o a las que aún no se ha invitado.',
     goesOnTheirPage: 'El mensaje aparece en su página.',
+    toldOnTheirPage: 'Soirely le envía un aviso por {{channels}}.',
+    notToldOnTheirPage: 'Soirely no envía ningún aviso. El mensaje solo se ve al abrir su página.',
     theirPageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
+    theirPageOnly: 'Solo en su página · {{count, number}}',
     pageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
     pageOnly: 'Solo en su página · {{count, number}}',
     pageOnlyAlone: 'Solo en su página',
@@ -167,7 +174,11 @@ const STORY = {
     allScope:
       '«\u00a0Tous les invités\u00a0» peut inclure des personnes qui ne viennent pas ou qui n’ont pas encore été invitées.',
     goesOnTheirPage: 'Votre message s’affiche sur sa page.',
+    toldOnTheirPage: 'Soirely l’en informe par {{channels}}.',
+    notToldOnTheirPage:
+      'Soirely n’envoie aucune notification. Le message ne s’affiche que si la personne ouvre sa page.',
     theirPageAndEmail: 'Sur sa page et par e-mail · {{count, number}}',
+    theirPageOnly: 'Uniquement sur sa page · {{count, number}}',
     pageAndEmail: 'Sur leur page et par e-mail · {{count, number}}',
     pageOnly: 'Uniquement sur leur page · {{count, number}}',
     pageOnlyAlone: 'Uniquement sur leur page',
@@ -240,7 +251,11 @@ const STORY = {
     allScope:
       '«Todos os convidados» pode incluir pessoas que não vêm ou que ainda não foram convidadas.',
     goesOnTheirPage: 'A mensagem aparece na sua página.',
+    toldOnTheirPage: 'A Soirely envia-lhe um aviso por {{channels}}.',
+    notToldOnTheirPage:
+      'A Soirely não envia nenhum aviso. A mensagem só fica visível ao abrir a sua página.',
     theirPageAndEmail: 'Na sua página e por e-mail · {{count, number}}',
+    theirPageOnly: 'Só na sua página · {{count, number}}',
     pageAndEmail: 'Na página de cada um e por e-mail · {{count, number}}',
     pageOnly: 'Só na página de cada um · {{count, number}}',
     pageOnlyAlone: 'Só na página de cada um',
