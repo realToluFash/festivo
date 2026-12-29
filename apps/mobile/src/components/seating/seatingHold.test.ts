@@ -13,15 +13,17 @@ import type { RoomCaption } from './SeatingRoomSurface.tsx';
 type Props = Record<string, unknown> & { children?: ReactNode };
 
 const drawn = new Map<string, Props>();
-const host = (props: Props) => {
+const draw = (kind: string, props: Props) => {
   if (typeof props.testID === 'string') drawn.set(props.testID, props);
 
   return createElement(
     'div',
-    { 'data-testid': props.testID, 'data-touch': props.pointerEvents },
+    { 'data-testid': props.testID, 'data-touch': props.pointerEvents, 'data-kind': kind },
     props.children,
   );
 };
+const host = (props: Props) => draw('view', props);
+const pressable = (props: Props) => draw('pressable', props);
 
 const native = vi.hoisted(() => ({ holds: false, reader: false }));
 
@@ -42,7 +44,7 @@ vi.mock('react-native-worklets', async () => (await import('./seatingGestureFake
 vi.mock('react-native', () => ({
   PixelRatio: { get: () => 2, roundToNearestPixel: Math.round },
   Platform: { OS: 'ios' },
-  Pressable: host,
+  Pressable: pressable,
   View: host,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
@@ -157,9 +159,12 @@ describe('the room caption as it is drawn (sc-208108)', () => {
     bar: null,
   };
   const placed = () => {
-    const props = drawn.get('seating.roomCaption');
+    const { style } = drawn.get('seating.captionTouch') ?? {};
 
-    return { lines: props?.numberOfLines, at: Object.assign({}, ...(props?.style as object[])) };
+    return {
+      lines: drawn.get('seating.roomCaption')?.numberOfLines,
+      at: Object.assign({}, ...(style as object[])),
+    };
   };
 
   it('on its own row, whole, where it does not fit beside Print', async () => {
@@ -257,6 +262,34 @@ describe('the room caption as it is drawn (sc-208108)', () => {
 
     expect(layer?.dataset.touch).toBe(touch);
     expect((layer?.firstElementChild as HTMLElement).dataset.touch).toBe(touch);
+  });
+
+  it('as a heading Android gives its own focus, not the plan around it (sc-216425)', async () => {
+    await render(caption);
+
+    expect(drawn.get('seating.roomCaption')).toMatchObject({
+      accessible: true,
+      accessibilityRole: 'header',
+      accessibilityLabel: 'Main hall',
+    });
+  });
+
+  it.each([
+    ['keeps the hover of a finger on it with a screen reader on', true],
+    ['is no stop for a keyboard without one', false],
+  ])('in a box that %s (sc-216425)', async (_, reader) => {
+    native.reader = reader;
+    await render(caption);
+
+    expect(find('seating.roomCaption')?.parentElement?.dataset).toMatchObject({
+      testid: 'seating.captionTouch',
+      kind: 'pressable',
+    });
+    expect(drawn.get('seating.captionTouch')).toMatchObject({
+      accessible: false,
+      focusable: reader,
+      importantForAccessibility: 'no',
+    });
   });
 
   it('over a floor that is no target for a screen reader (sc-216425)', async () => {
