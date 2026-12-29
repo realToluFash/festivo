@@ -22,11 +22,12 @@ import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
-import type { Reach } from '../events/MakeLive.ts';
-import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
+import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
+import { useMakeLiveQuestion } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { SMALL_WINDOW, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
@@ -76,16 +77,6 @@ const NOBODY: readonly Guest[] = [];
 const ROWS_ABOVE = 3;
 /** How long a read takes here to answer, so its waiting can be seen. */
 const ANSWERS_MS = 1200;
-
-/** Making live sends nothing here: the offer to send invitations is Make live's own, and not this list's. */
-const SENDS_NOTHING: Reach = {
-  guests: 0,
-  unreachable: 0,
-  texts: [],
-  balance: 0,
-  maySend: false,
-  whatsApp: [],
-};
 
 /** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
 export type Shows = (guest: string) => void;
@@ -256,10 +247,12 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const [besideStart, setBesideStart] = useState(startAt);
   const shown = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
-  const live = useMakeLive(null, SENDS_NOTHING, () => {
+  const live = useMakeLiveQuestion(start.asks == null ? CLOSED : opensAt('asking'), () => {
     setStage('planning');
     keepVisit(kept(visitNow(), id, { told: wentLive(told) }));
     tell(WORDS.madeLive);
+
+    return 'made';
   });
 
   const { ways } = within;
@@ -352,7 +345,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
       opensOver(writeHref(id, NOT_REPLIED, within.language), opener.current),
     onMakeLive: (opener: RefObject<ViewInstance | null>) => {
       askOpener.current = opener.current;
-      live.open(false);
+      live.open();
     },
     onElse,
     onPlace: place,
@@ -461,20 +454,15 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
           </View>
         )}
       </GuestListFrame>
-      <MakeLiveAsk
-        live={live.s}
-        reach={SENDS_NOTHING}
-        reminders={0}
-        missed={0}
-        whatsApp={{ reminders: 0, missed: 0 }}
+      <MakeLiveQuestion
+        ask={live.ask}
         name={shown.name}
-        hosts={shown.hosts}
+        language={within.language}
         opener={askOpener as RefObject<ScreenReaderTarget | null>}
+        atEnd={start.asks?.atEnd === true}
+        drawnIn={start.asks?.small && phone ? { ...SMALL_WINDOW, y: insets.top } : null}
         onKeep={live.keep}
         onConfirm={live.confirm}
-        onTyped={live.typed}
-        onSend={live.send}
-        onChangeDates={live.keep}
       />
     </Grown.Provider>
   );

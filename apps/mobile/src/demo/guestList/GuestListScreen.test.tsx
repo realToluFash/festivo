@@ -16,6 +16,8 @@ import {
   triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import type { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import type { Ask, Outcome } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
 import type { GuestPage } from '../guestPage/GuestPage.tsx';
 import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
@@ -35,6 +37,7 @@ const drawn = vi.hoisted(() => ({
   saw: null as ((list: ListProps) => void) | null,
   href: null as string | null,
   page: null as ComponentProps<typeof GuestPage> | null,
+  question: null as ComponentProps<typeof MakeLiveQuestion> | null,
   record: null as ComponentProps<typeof RecordSheet> | null,
   fontScale: 1,
   beside: 0,
@@ -79,19 +82,25 @@ vi.mock('../../offline.ts', () => ({ usePullToRefresh: () => ({}) }));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../events/MakeLiveAsk.tsx', () => ({
-  useMakeLive: (_state: string | null, _reach: unknown, onLive: (host: null) => void) => ({
-    s: null,
+vi.mock('../makeLiveQuestion/useMakeLiveQuestion.ts', () => ({
+  useMakeLiveQuestion: (ask: Ask, makes: () => Outcome) => ({
+    ask,
     open: () => undefined,
     keep: () => undefined,
-    confirm: () => onLive(null),
+    confirm: makes,
   }),
-  MakeLiveAsk: ({ onKeep, onConfirm }: { onKeep: () => void; onConfirm: () => void }) => (
-    <>
-      <button data-testid="notYet" onClick={onKeep} />
-      <button data-testid="yes" onClick={onConfirm} />
-    </>
-  ),
+}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({
+  MakeLiveQuestion: (props: ComponentProps<typeof MakeLiveQuestion>) => {
+    drawn.question = props;
+
+    return (
+      <>
+        <button data-testid="notYet" onClick={props.onKeep} />
+        <button data-testid="yes" onClick={props.onConfirm} />
+      </>
+    );
+  },
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { createContext } = await import('react');
@@ -250,6 +259,36 @@ describe('Make live on the guest list (sc-190518)', () => {
     expect(after.frame.shown).toBe(before.frame.shown);
     expect([after.list.stage, after.list.totals]).toEqual(['draft', before.list.totals]);
   });
+});
+
+describe('a link to Make live’s question (sc-190512)', () => {
+  const WINDOW = { width: 360, height: 640, textScale: 2 };
+
+  it.each([
+    ['draft', 'phone', 'closed', false, null],
+    ['draftAsked', 'phone', 'asking', false, null],
+    ['draftAskedEnd', 'phone', 'asking', true, null],
+    ['draftAsked200', 'phone', 'asking', false, WINDOW],
+    ['draftAsked200End', 'phone', 'asking', true, WINDOW],
+    ['draftAsked200', 'portrait', 'asking', false, null],
+  ] as const)(
+    '%s on %s opens it %s, in the link’s language',
+    (state, layout, at, atEnd, drawnIn) => {
+      drawn.layout = layout;
+      act(() =>
+        root.render(<GuestListRoute state={state} event={null} filter={null} language="fr" />),
+      );
+
+      expect(drawn.question?.ask.at).toBe(at);
+      expect(drawn.question).toMatchObject({
+        atEnd,
+        language: 'fr',
+        name: seen().frame.shown.name,
+      });
+      if (drawnIn == null) expect(drawn.question?.drawnIn).toBeNull();
+      else expect(drawn.question?.drawnIn).toMatchObject(drawnIn);
+    },
+  );
 });
 
 describe('an event’s own list, opened and gone back to (sc-190518)', () => {
