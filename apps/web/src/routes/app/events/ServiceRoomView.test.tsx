@@ -1126,6 +1126,10 @@ describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', (
   it('keeps the notice’s warning icon its own size, however long the words beside it (sc-215200)', () => {
     expect(cssRule('.sr-notice > svg', ROOM_CSS)).toContain('flex: none;');
   });
+
+  it('keeps the offline banner’s icon its own size too (sc-215200)', () => {
+    expect(cssRule('.rk-refused > svg', ROOM_CSS)).toContain('flex: none;');
+  });
 });
 
 describe('Service room, the Show switch in a narrow desk window (sc-159873, sc-160540)', () => {
