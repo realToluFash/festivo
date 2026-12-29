@@ -393,7 +393,7 @@ function ToRow({
         }
         style={[styles.line, stacked && styles.lineStacked]}
       >
-        <Words size={15} line={1.3} ink={INK2}>
+        <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
           {t('eventMessages.to')}
         </Words>
         <Pressable
@@ -662,6 +662,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gone: { display: 'none' },
   shrink: { flexShrink: 1, minWidth: 0 },
+  whole: { flexShrink: 0 },
   pressed: { opacity: tokens.opacityPressed },
   box: { flex: 1, minWidth: 0, backgroundColor: tokens.colorCard },
   rule: { height: 1, backgroundColor: RULE },
