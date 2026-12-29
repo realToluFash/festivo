@@ -1,0 +1,10 @@
+# sc-4330: the app demo's tellHeld state. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tellHeld
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell'
+    timeout: 20000
+- takeScreenshot: demo-tellHeld

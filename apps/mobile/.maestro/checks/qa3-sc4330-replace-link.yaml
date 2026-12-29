@@ -1,0 +1,74 @@
+# sc-4330 qa3: Replace link started from the app's guest details opens the Tell sheet; Send. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST_ID} (a guest of that event with a link to replace).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.showAll.*|guests.row.${GUEST_ID}'
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: 'guests.row.${GUEST_ID}'
+    commands:
+      - tapOn:
+          id: 'guests.showAll.*'
+- scrollUntilVisible:
+    element:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guest.replace'
+    timeout: 15000
+    centerElement: true
+- tapOn:
+    id: 'guest.replace'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.replace.do'
+    timeout: 10000
+- takeScreenshot: replace-ask
+- tapOn:
+    id: 'guest.replace.do'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.send'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: replace-sheet
+- scrollUntilVisible:
+    element:
+      id: 'messages\.tell\.send'
+    timeout: 10000
+- assertVisible:
+    id: 'messages\.tell\.send'
+- takeScreenshot: replace-sheet-foot
+- tapOn:
+    id: 'messages\.tell\.send'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages\.tell\.send'
+    timeout: 20000
+- takeScreenshot: replace-after-send
+- scrollUntilVisible:
+    element:
+      id: 'guest.replaced'
+    timeout: 20000
+- assertVisible:
+    id: 'guest.replaced'
+- takeScreenshot: replace-replaced
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: replace-messages

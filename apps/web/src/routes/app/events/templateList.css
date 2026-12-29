@@ -1,0 +1,53 @@
+/* sc-2016: Templates, as the demo's templateList.css draws it: one status region under the heading, Rename and Delete at a row's end. */
+.tl-told,
+.tl-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tl-told {
+  color: var(--colorInk);
+  font: 600 15px/1.45 var(--fontFamily);
+}
+
+.tl-told svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorInkSecondary);
+}
+
+.tl-info {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.tl-info svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tl-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  margin-left: auto;
+  padding-inline: var(--spaceSm);
+}
+
+.tl-act {
+  align-self: center;
+}
+
+@media (width <= 40rem) {
+  .tl-row {
+    flex-wrap: wrap;
+  }
+
+  .tl-acts {
+    flex-basis: 100%;
+    margin-left: 0;
+    padding-left: 36px;
+  }
+}

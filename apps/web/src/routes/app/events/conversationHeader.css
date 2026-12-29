@@ -1,0 +1,25 @@
+.mg-head.mg-head-reflow {
+  flex-wrap: wrap;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.mg-head-reflow .mg-head-words {
+  flex: 1 1 16rem;
+}
+
+.mg-head-reflow .mg-head-words p {
+  overflow-wrap: anywhere;
+}
+
+.mg-head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceSm) var(--spaceLg);
+  margin-left: auto;
+}
+
+.mg-head-acts:empty {
+  display: none;
+}

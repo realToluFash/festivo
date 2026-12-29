@@ -1,0 +1,59 @@
+# sc-20208: Sign out everywhere else with two-factor on: wrong Your password, the app's code, focus in Code, keys up, held. The refusal shows under Your password, focus and keys stay in Code. Needs ${EMAIL}, ${PASSWORD}, ${API_URL} and ${METRO_URL}; an account with two-factor on, run in a batch that holds its TOTP_SECRET; another session of it already signed in, or security.everywhere may not be offered.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc20208/open-everywhere.yaml
+- takeScreenshot: form
+- tapOn:
+    id: 'security.confirm.password'
+- inputText: not-my-password
+- hideKeyboard
+- tapOn:
+    id: 'security.confirm.code'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /code
+- inputText: ${output.helper.code}
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: 'security.confirm.continue'
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible: '{{t:waysCard.passwordWrong}}'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: refused
+- assertVisible: '(?i)(shift|delete)'
+- inputText: x
+- waitForAnimationToEnd
+- takeScreenshot: typed-x
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'security.confirm.password.reveal'
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: 'security.confirm.password.reveal'
+- takeScreenshot: revealed
+- assertVisible:
+    id: 'security.confirm.code'
+    text: '[0-9]{6}x'
+- assertVisible:
+    id: 'security.confirm.password'
+    text: 'not-my-password'

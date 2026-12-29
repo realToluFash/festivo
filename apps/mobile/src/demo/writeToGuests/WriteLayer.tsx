@@ -1,0 +1,487 @@
+import {
+  type ReactNode,
+  type RefObject,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Animated,
+  Dimensions,
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
+import { fullWindow } from '../../components/messages/conversationScrollRules.ts';
+import { ScreenScroll } from '../../components/Screen.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
+import { useStacked } from '../overviewStages/StageMarks.tsx';
+import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { keptPlace } from './keptPlace.ts';
+import { popoverLeft } from './popoverLeft.ts';
+import { START_CLEAR, stepInto } from './stepInto.ts';
+
+export const SHEET_TOP = 6;
+
+export interface Spot {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function sameSpot(one: Spot | null, other: Spot): boolean {
+  return (
+    one?.x === other.x &&
+    one.y === other.y &&
+    one.width === other.width &&
+    one.height === other.height
+  );
+}
+
+/** Where a view stands in the page, asked again as the page is laid out anew and once a turn or another text size has settled. */
+export function useSpot(
+  root: RefObject<ViewInstance | null>,
+  view: RefObject<ViewInstance | null>,
+  under?: RefObject<ViewInstance | null>,
+): Spot | null {
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const { width, height, fontScale } = useWindowDimensions();
+
+  useLayoutEffect(() => {
+    const ask = () =>
+      root.current?.measureInWindow((left, top) => {
+        view.current?.measureInWindow((x, y, wide, tall) => {
+          if (wide === 0) return;
+          const at = (down: number, high: number) => {
+            const next = { x: x - left, y: down - top, width: wide, height: high };
+            setSpot((was) => (sameSpot(was, next) ? was : next));
+          };
+          if (under?.current == null) at(y, tall);
+          else under.current.measureInWindow((_x, down, _wide, high) => at(down, high));
+        });
+      });
+    ask();
+    const settled = setTimeout(ask, TURNED_MS);
+
+    return () => clearTimeout(settled);
+  }, [root, view, under, width, height, fontScale]);
+
+  return spot;
+}
+
+export function Handle() {
+  return <View style={[styles.handle, useShellLayout() !== 'phone' && styles.gone]} />;
+}
+
+/** Android's window stops short of the system bars this page is drawn under. */
+export function useWholeWindow(): { width: number; height: number } {
+  const { width, height } = useWindowDimensions();
+
+  return fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
+}
+
+export function useKeysAtFoot(short = 0): number {
+  return Math.max(0, useWindowKeysCover(useWholeWindow().height, useKeysUp()) - short);
+}
+
+const BAR_ENDS = 6;
+/** Of the blank a body ends on, nobody misses what is over this. */
+const FOOT_KEPT = 25;
+
+export interface BodyHandle {
+  toEnd: () => void;
+  /** Scrolls as stepInto has it. */
+  show: (view: ViewInstance | null) => void;
+  /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
+  endAt: (view: ViewInstance | null, glides: boolean) => void;
+  /** Where `form` is too tall to show from `field` down, rests the field at the body's top until something is typed: left alone, the form's foot is shown and the field is not. */
+  showRefused: (field: ViewInstance | null, form: ViewInstance | null) => void;
+  keepPlace: () => void;
+  backToPlace: () => void;
+}
+
+/** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
+export function StayingBar({
+  at: { top, room, content },
+  blank,
+  down,
+}: {
+  at: { top: number; room: number; content: number };
+  blank: number;
+  down: Animated.Value;
+}) {
+  const hidden = content - room;
+  if (room <= 0 || hidden <= blank) return null;
+  const track = room - 2 * BAR_ENDS;
+  const long = Math.max(36, (track * room) / content);
+  const translateY = down.interpolate({
+    inputRange: [0, hidden],
+    outputRange: [0, track - long],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <Animated.View
+      style={[styles.bar, { top: top + BAR_ENDS, height: long, transform: [{ translateY }] }]}
+      pointerEvents="none"
+      accessibilityElementsHidden
+    />
+  );
+}
+
+export function LayerBody({
+  handle,
+  foot,
+  hugs = false,
+  startsAtEnd = false,
+  shows = false,
+  onMore,
+  onSized,
+  onScrolled,
+  children,
+  testID,
+}: {
+  handle?: RefObject<BodyHandle | null>;
+  foot: number;
+  hugs?: boolean;
+  startsAtEnd?: boolean;
+  shows?: boolean;
+  onMore?: (more: boolean) => void;
+  onSized?: (room: number, content: number) => void;
+  onScrolled?: (y: number) => void;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const toEnd = useRef(startsAtEnd);
+  const blank = Math.max(1, foot - FOOT_KEPT);
+  const seen = useRef({ content: 0, room: 0, laid: false, more: false });
+  const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
+  const [down] = useState(() => new Animated.Value(0));
+  const [place] = useState(keptPlace);
+  useLayoutEffect(() => {
+    if (!startsAtEnd) return;
+    toEnd.current = true;
+    scroll.current?.scrollToEnd({ animated: false });
+  }, [startsAtEnd]);
+  const look = () => {
+    const { content, room, more } = seen.current;
+    const now = room > 0 && content - body.offset.current - room > blank;
+    if (now === more) return;
+    seen.current.more = now;
+    onMore?.(now);
+  };
+  const body = useLayerScroll(scroll, {
+    onTouched: () => {
+      toEnd.current = false;
+      place.touched();
+    },
+    onScrolled: (y) => {
+      down.setValue(y);
+      look();
+      onScrolled?.(y);
+    },
+  });
+
+  useImperativeHandle(handle, () => ({
+    toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    showRefused: (field, form) => {
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        form?.measureInWindow((_left, formTop, _width, high) => {
+          field?.measureInWindow((_at, y) => {
+            if (formTop + high - y + START_CLEAR <= room) return;
+            toEnd.current = false;
+            body.hold();
+            scroll.current?.scrollTo({
+              y: Math.max(0, body.offset.current + y - top - START_CLEAR),
+              animated: true,
+            });
+          });
+        });
+      });
+    },
+    keepPlace: () => place.keep(body.offset.current),
+    backToPlace: () => place.goBack((y) => scroll.current?.scrollTo({ y, animated: false })),
+    endAt: (view, glides) => {
+      toEnd.current = false;
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        view?.measureInWindow((_left, y, _width, high) => {
+          const by = y + high + FOOT_KEPT - (top + room);
+          scroll.current?.scrollTo({
+            y: Math.max(0, body.offset.current + by),
+            animated: glides,
+          });
+        });
+      });
+    },
+    show: (view) => {
+      const all = scroll.current as unknown as ViewInstance | null;
+      all?.measureInWindow((_x, top, _wide, room) => {
+        view?.measureInWindow((_left, y, _width, high) => {
+          const by = stepInto({ y, high }, { y: top, high: room });
+          if (by === 0) return;
+          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: true });
+        });
+      });
+    },
+  }));
+
+  return (
+    <>
+      <ScrollView
+        ref={scroll}
+        style={hugs ? styles.shrink : styles.fill}
+        contentContainerStyle={{ paddingBottom: foot }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
+        persistentScrollbar={shows}
+        scrollEventThrottle={16}
+        bounces={!hugs}
+        onContentSizeChange={(_, content) => {
+          seen.current.content = content;
+          if (shows) setBar((was) => ({ ...was, content }));
+          body.laidOut();
+          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
+          look();
+          if (seen.current.laid) onSized?.(seen.current.room, content);
+        }}
+        onLayout={(event) => {
+          const { y, height: room } = event.nativeEvent.layout;
+          Object.assign(seen.current, { room, laid: true });
+          if (shows) setBar((was) => ({ ...was, top: y, room }));
+          body.laidOut();
+          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          place.laidOut();
+          body.resized();
+          look();
+          onSized?.(room, seen.current.content);
+        }}
+        {...body.handlers}
+        // Dragged by hand it stays where it was left until something is typed: a line that comes or goes over it would bring the cursor back. Not with the keys down: nothing would let the hold go as they rise, and they would cover the field.
+        onScrollBeginDrag={() => {
+          body.handlers.onScrollBeginDrag();
+          if (Keyboard.isVisible()) body.hold();
+        }}
+        testID={testID}
+      >
+        <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>
+      </ScrollView>
+      {shows && Platform.OS !== 'android' && <StayingBar at={bar} blank={blank} down={down} />}
+    </>
+  );
+}
+
+const POPOVER = 380;
+const MENU = 360;
+const DOCK = 420;
+const DIALOG = 520;
+const EDGE = 16;
+const OVER_TOOLS = 72;
+/** Room a popover keeps over its chip if it must, above the keys or at larger text: its bar, its field and a few rows. */
+const TYPED_IN = 340;
+const READ_LARGE = 640;
+
+export type Form = 'page' | 'popover' | 'menu' | 'panel';
+
+function useStand(
+  form: Form,
+  at: Spot | null,
+  drop: number,
+  keys: number,
+  most: number,
+  tall: boolean,
+): (ViewStyle | false)[] {
+  const layout = useShellLayout();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWholeWindow();
+  const large = useStacked();
+  const top = insets.top + SHEET_TOP + drop;
+  if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
+  if (layout === 'phone') {
+    const room = height - top - keys;
+
+    return [styles.sheet, { maxHeight: room }, tall && { height: room }];
+  }
+  if (form === 'panel')
+    return layout === 'landscape'
+      ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
+      : [
+          styles.dialog,
+          {
+            width: DIALOG,
+            marginHorizontal: (width - DIALOG) / 2,
+            maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
+          },
+        ];
+  if (at == null) return [styles.gone];
+  if (form === 'menu') {
+    const foot = height - at.y;
+
+    return [
+      styles.floating,
+      { width: MENU, left: at.x - 8, bottom: foot, maxHeight: at.y - insets.top - EDGE },
+    ];
+  }
+  const foot = height - Math.max(keys + EDGE, OVER_TOOLS);
+  const below = at.y + at.height + 1;
+  const needs = large ? READ_LARGE : keys > 0 ? TYPED_IN : 0;
+  const under = Math.max(insets.top + EDGE, Math.min(below, foot - needs));
+  const room = large ? foot - under : Math.min(most, foot - under);
+  const across = large ? Math.max(POPOVER, width - at.x - EDGE) : POPOVER;
+
+  return [
+    styles.floating,
+    { width: across, left: popoverLeft(at.x, across, width - EDGE), top: under, maxHeight: room },
+  ];
+}
+
+/** What slides holds its size while the keys move: iOS eases every size the keys change, and would put a sheet still rising back where it began. */
+function Riser({ rise, children }: { rise: Animated.Value; children: ReactNode }) {
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { transform: [{ translateY: rise }] }]}
+      pointerEvents="box-none"
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+export function Over({
+  form,
+  at = null,
+  drop = 0,
+  most = Infinity,
+  tall = false,
+  white = false,
+  covered = false,
+  onClose,
+  head,
+  children,
+  testID,
+}: {
+  form: Form;
+  at?: Spot | null;
+  drop?: number;
+  most?: number;
+  tall?: boolean;
+  white?: boolean;
+  covered?: boolean;
+  onClose: () => void;
+  head?: ReactNode;
+  children: ReactNode;
+  testID: string;
+}) {
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
+  const { height } = useWholeWindow();
+  const keys = useKeysAtFoot();
+  const box = useStand(form, at, drop, keys, most, tall);
+  const rise = useRise(phone ? height / 2 : tokens.motionRise);
+  const pull = usePullToClose(rise, phone, onClose);
+  const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
+      {...hiddenBehind(covered)}
+      testID={testID}
+    >
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessible={false}
+        testID={`${testID}.outside`}
+      />
+      <Riser rise={rise}>
+        <View
+          style={[
+            styles.fill,
+            phone && styles.docked,
+            form === 'panel' && layout === 'portrait' && styles.centred,
+            lifted && { paddingBottom: keys },
+          ]}
+          pointerEvents="box-none"
+        >
+          <View
+            style={[styles.page, white && styles.white, ...box]}
+            accessibilityViewIsModal={!covered}
+            onAccessibilityEscape={onClose}
+          >
+            <View {...pull}>
+              <Handle />
+              {head}
+            </View>
+            {children}
+          </View>
+        </View>
+      </Riser>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shrink: { flexGrow: 0, flexShrink: 1 },
+  gone: { display: 'none' },
+  page: { backgroundColor: LOOK.page },
+  white: { backgroundColor: tokens.colorCard },
+  scrim: { backgroundColor: tokens.scrimDialog },
+  docked: { justifyContent: 'flex-end' },
+  centred: { justifyContent: 'center' },
+  sheet: {
+    overflow: 'hidden',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+  },
+  dock: {
+    position: 'absolute',
+    // As the centred panel is: iOS moves the contents of a panel that starts to clip, and a turn would take the keys off its field.
+    overflow: 'hidden',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    boxShadow: LOOK.layer,
+  },
+  dialog: { overflow: 'hidden', borderRadius: LOOK.radiusLayer, boxShadow: LOOK.layer },
+  floating: {
+    position: 'absolute',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: LOOK.hair,
+    borderRadius: 16,
+    boxShadow: LOOK.layer,
+  },
+  bar: {
+    position: 'absolute',
+    right: 4,
+    width: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(60, 60, 67, 0.45)',
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 5,
+    marginTop: 9,
+    borderRadius: 3,
+    backgroundColor: '#D7D7DF',
+  },
+});
