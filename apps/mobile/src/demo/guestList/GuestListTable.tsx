@@ -328,8 +328,9 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
     room.current = kept.tall + PINNED + NAMES;
   }, [kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room, true);
-  const { Cell: TurnedCell, back, field, onTouched, onSized } = placed;
+    useTabletList(props, upright, shapeOf, room, () => kept.tall + PINNED, true);
+  const { Cell: TurnedCell, back, field, lands, onTouched, onSized } = placed;
+  const [noticed, setNoticed] = useState(0);
   const drawnAnew = useRef(props.resets);
   useEffect(() => {
     if (drawnAnew.current === props.resets) return;
@@ -355,6 +356,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           titleRef={props.titleRef}
           event={props.event}
         />
+        {props.notices?.(lands)}
         <EmptyCard
           wide
           adds={caps.adds}
@@ -431,8 +433,13 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
+      {props.notices != null && (
+        <View onLayout={({ nativeEvent }) => setNoticed(nativeEvent.layout.height)}>
+          {props.notices(lands)}
+        </View>
+      )}
       <View
-        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.onChangedAgain != null}`}
+        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
         style={some ? styles.namesRoom : styles.noNames}
         onLayout={place('names')}
       />

@@ -20,21 +20,31 @@ import { inOneColumn } from './addingGuestsRules.ts';
 import { story } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
-/** Whether the review is one column: `bar` and `foot`, at their tallest, are laid out unseen, so it is the same with the keys up and as rows are fixed. Null until they are. */
-export function useReviewColumn(bar: ReactNode, foot: ReactNode) {
+/** Whether the review is one column: `bar` and every one of `feet`, each at its tallest, are laid out unseen, so it is the same with the keys up, as rows are fixed and as places change. Null until they all are. */
+export function useReviewColumn(bar: ReactNode, feet: readonly ReactNode[]) {
   const room = useSheetRoom('review');
   const [barHigh, setBarHigh] = useState(0);
-  const [footHigh, setFootHigh] = useState(0);
+  const [feetHigh, setFeetHigh] = useState<Readonly<Record<number, number>>>({});
   const high = (set: (height: number) => void) => (event: LayoutChangeEvent) =>
     set(event.nativeEvent.layout.height);
+  const heights = feet.map((_foot, at) => feetHigh[at] ?? 0);
 
   return {
     column:
-      barHigh === 0 || footHigh === 0 ? null : inOneColumn({ room, bar: barHigh, foot: footHigh }),
+      barHigh === 0 || heights.includes(0)
+        ? null
+        : inOneColumn({ room, bar: barHigh, foot: Math.max(...heights) }),
     measure: (
       <View style={styles.measure} pointerEvents="none" {...hiddenBehind(true)}>
         <View onLayout={high(setBarHigh)}>{bar}</View>
-        <View onLayout={high(setFootHigh)}>{foot}</View>
+        {feet.map((foot, at) => (
+          <View
+            key={at}
+            onLayout={high((height) => setFeetHigh((was) => ({ ...was, [at]: height })))}
+          >
+            {foot}
+          </View>
+        ))}
       </View>
     ),
   };

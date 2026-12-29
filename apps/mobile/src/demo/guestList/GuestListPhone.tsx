@@ -95,6 +95,7 @@ import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './ho
 import { useNarrowedTop } from './narrowedTop.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Lands, useLanding } from './useLanding.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -134,6 +135,8 @@ export interface ListProps {
   titleRef: RefObject<TextHandle | null> | undefined;
   returned: Returned | null;
   onChangedAgain: (() => void) | null;
+  /** What was added to the list or could not be, over its rows. */
+  notices?: ((lands: Lands) => ReactNode) | null | undefined;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
   onFold: (row: Found, open: boolean) => void;
@@ -851,9 +854,11 @@ export function PhoneList({
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
     field,
   );
+  const landing = useLanding(list, placing, () => kept.tall);
   const onTouched = () => {
     starts.onTouched();
     backTouched();
+    landing.onTouched();
   };
 
   const [drawn] = useState(() => {
@@ -916,6 +921,7 @@ export function PhoneList({
             )
           }
         />
+        {props.notices?.(landing.lands)}
         <EmptyCard
           wide={false}
           adds={caps.adds}
@@ -979,6 +985,7 @@ export function PhoneList({
       </View>
       {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
+      {props.notices?.(landing.lands)}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard

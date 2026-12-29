@@ -19,6 +19,7 @@ import {
   batchOf,
   changed,
   fieldsOf,
+  goneFrom,
   judged,
   leaving,
   leftFor,
@@ -32,6 +33,7 @@ import {
   numberChosen,
   offeredAt,
   peopleAdded,
+  putBack,
   readContacts,
   readPasted,
   received,
@@ -39,7 +41,6 @@ import {
   removed,
   rowEnd,
   sent,
-  stillToPick,
   summaryOf,
   visit,
 } from './addingGuestsRules.ts';
@@ -262,9 +263,9 @@ describe('what counts', () => {
   });
 
   it('reviews the first 250 of 312, and says how many are left', () => {
-    const { rows, picked } = readContacts(MANY, LISTED, PLACES);
+    const { rows } = readContacts(MANY, LISTED, PLACES);
 
-    expect([rows.length, picked, stillToPick(picked)]).toEqual([250, 312, 62]);
+    expect([rows.length, MANY.length]).toEqual([250, 312]);
     expect(summaryOf(judged(rows, LISTED))).toEqual({
       fix: 3,
       listed: 1,
@@ -302,6 +303,50 @@ describe('Remove, read aloud', () => {
     const same = rowsOf(SAME_NAME);
     const renamed = changed(same, keyAt(same, 0), { name: 'Ifeoma C' }, LISTED);
     expect(removeSaid(renamed, 1)).toEqual({ kind: 'name', name: 'Ifeoma Chukwu' });
+  });
+});
+
+describe('a row put back (AG-08)', () => {
+  const [bimpe, kofi, , kwame] = readContacts(SIX, LISTED, PLACES).rows;
+  const again = (rows: readonly Row[], key: string | undefined, listed = LISTED) => {
+    const gone = goneFrom(rows, key ?? '', listed);
+
+    return (rest: readonly Row[], now = listed) => (gone == null ? null : putBack(rest, gone, now));
+  };
+
+  it('is where it was, with what was typed, its places and its tick', () => {
+    const rows = [
+      ...[bimpe, kofi].flatMap((row) => row ?? []),
+      { ...(kwame as Row), number: '20 7946 0999', places: 2, anyway: true },
+    ];
+    const back = again(rows, kwame?.key)(removed(rows, kwame?.key ?? '', LISTED));
+
+    expect(back).toEqual(rows);
+  });
+
+  it('starts left out where its name has since come onto the list or into the pick', () => {
+    const rows = readContacts(SIX, NOBODY).rows;
+    const rest = removed(rows, rows[3]?.key ?? '', NOBODY);
+    const onList = again(rows, rows[3]?.key, NOBODY)(rest, LISTED);
+    const inPick = again(
+      rows,
+      rows[3]?.key,
+      NOBODY,
+    )(changed(rest, rows[0]?.key ?? '', { name: 'Kwame Mensah' }, NOBODY));
+
+    expect([onList, inPick].map((all) => all?.[3])).toMatchObject([
+      { name: 'Kwame Mensah', anyway: false, open: true },
+      { name: 'Kwame Mensah', anyway: false, open: true },
+    ]);
+  });
+
+  it('has a later row of its name left out again', () => {
+    const rows = readContacts(SAME_NAME, NOBODY).rows;
+    const rest = removed(rows, rows[0]?.key ?? '', NOBODY);
+    expect(judged(rest, NOBODY).map((one) => one.included)).toEqual([true, true]);
+    const back = again(rows, rows[0]?.key, NOBODY)(rest) ?? [];
+
+    expect(judged(back, NOBODY).map((one) => one.included)).toEqual([true, false, true]);
   });
 });
 
