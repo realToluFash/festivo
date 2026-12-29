@@ -13,6 +13,8 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { useHeldHeading } from './useHeldHeading.ts';
+import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -36,43 +38,86 @@ const WORDS_AT = 48;
 /** The check may reach a little higher than the box under it, as its boards do, where that leaves the clock clear. */
 const HIGHER = -21;
 const CLOCK = 40;
+const FOOT = 17;
+const HELD_FOOT = 10;
+const FADE = 22;
+const SHADE = 16;
 
-/** What sending does, before it is done: who gets what, what it uses, and what will wait. */
+/** What sending does, before it is done: who gets what, what it uses, and what will wait. Its heading stays where the rest scrolls, as long as that leaves room to read the rest. */
 export function CheckSheet({
   flow,
   act,
   billing,
   covered,
+  startsAtEnd = false,
   sentAt,
 }: {
   flow: Flow;
   act: (one: Act) => void;
   billing: boolean;
   covered: boolean;
+  startsAtEnd?: boolean;
   sentAt: string;
 }) {
   const speech = useSpeech();
   const { t } = speech;
   const { layout, tell } = useShell();
   const { top, bottom } = useSafeAreaInsets();
-  const heading = useArrival(covered);
+  const arrival = useArrival(covered);
   const body = useRef<BodyHandle>(null);
   const send = useRef<ViewInstance>(null);
   const later = useRef<ViewInstance>(null);
   const changes = useRef<ViewInstance>(null);
   const [more, setMore] = useState(false);
+  const [scrolls, setScrolls] = useState(false);
   const phone = layout === 'phone';
+  const upright = layout === 'portrait';
   const stacked = useStacked();
+  const least = Math.max(bottom, FOOT);
+  const edge = phone ? 10.5 : upright ? 19.5 : 24;
+  const fit = useHeldHeading(!stacked, {
+    under: edge + HELD_FOOT + 1,
+    clear: upright ? 0 : bottom,
+  });
+  const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
   const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
-  const credits = creditWords(t, check, channels);
+  const credits = creditWords(speech, check, channels);
   const paid = channels.some((channel) => channel !== 'email');
   const context = contextLine(t, written, flow.saved);
   const at = scheduled?.goesAt ?? null;
   const close = () => act({ do: 'edit' });
   const change = t(at == null ? 'eventMessages.changeIt' : 'eventMessages.keepScheduled');
+
+  const heading = (
+    <View onLayout={fit.onWords}>
+      <EventLine style={styles.event} />
+      <Words
+        size={13}
+        line={1.35}
+        weight="semibold"
+        ink={INK2}
+        accessible
+        accessibilityLabel={context.said}
+      >
+        {context.shown}
+      </Words>
+      <Words
+        ref={arrival}
+        size={20}
+        line={1.25}
+        weight="bold"
+        tracking={-0.02}
+        accessible
+        accessibilityRole="header"
+        style={styles.heading}
+      >
+        {story(t, 'cannotUndo', { count: check.people })}
+      </Words>
+    </View>
+  );
 
   useEffect(() => {
     if (!flow.refused) return undefined;
@@ -87,45 +132,44 @@ export function CheckSheet({
       drop={top > CLOCK ? HIGHER : 0}
       covered={covered}
       onClose={close}
+      head={
+        fit.held && (
+          <>
+            <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
+              {heading}
+            </View>
+            {scrolls && <Hairline />}
+          </>
+        )
+      }
       testID="demo.write.check"
     >
       <LayerBody
         handle={body}
         hugs
-        foot={phone ? bottom + 17 : 24}
+        foot={foot}
         shows
+        startsAtEnd={startsAtEnd}
         onMore={setMore}
+        onSized={(room, content) => {
+          const now = content - foot + least > room;
+          setScrolls(now);
+          fit.onScrolls(room, now);
+        }}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, { paddingTop: phone ? 10.5 : 24 }]}>
-          <Words
-            size={13}
-            line={1.35}
-            weight="semibold"
-            ink={INK2}
-            accessible
-            accessibilityLabel={context.said}
-          >
-            {context.shown}
-          </Words>
-          <Words
-            ref={heading}
-            size={20}
-            line={1.25}
-            weight="bold"
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-            style={styles.heading}
-          >
-            {story(t, 'cannotUndo', { count: check.people })}
-          </Words>
+        <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
+          {!fit.held && heading}
           <Words
             size={15}
             line={1.45}
             ink={INK2}
             accessible
-            style={[styles.explains, paid && styles.explainsPaid]}
+            style={[
+              styles.explains,
+              paid && styles.explainsPaid,
+              scrolls && fit.held && styles.explainsUnder,
+            ]}
           >
             {at == null
               ? explanation(speech, channels, check)
@@ -242,7 +286,12 @@ export function CheckSheet({
           )}
         </View>
       </LayerBody>
-      {more && <View style={styles.fade} pointerEvents="none" />}
+      {more && (
+        <View style={styles.more} pointerEvents="none" testID="demo.write.check.more">
+          <View style={styles.fade} />
+          <View style={styles.shade} />
+        </View>
+      )}
     </Over>
   );
 }
@@ -305,9 +354,12 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
+  event: { marginBottom: 3 },
   heading: { marginTop: 3 },
+  held: { paddingBottom: HELD_FOOT },
   explains: { marginTop: 11.5 },
   explainsPaid: { marginTop: 8 },
+  explainsUnder: { marginTop: 12 },
   card: { marginTop: 12, paddingRight: 16 },
   cardPaid: { marginTop: 8 },
   row: {
@@ -336,12 +388,11 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 10 },
   pairStacked: { flexDirection: 'column' },
   refused: { marginTop: 12 },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 44,
-    backgroundImage: LOOK.foot,
+  more: { position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE },
+  fade: { ...StyleSheet.absoluteFill, backgroundImage: LOOK.foot },
+  shade: {
+    ...StyleSheet.absoluteFill,
+    top: FADE - SHADE,
+    backgroundImage: 'linear-gradient(180deg, rgba(13,13,18,0) 0%, rgba(13,13,18,0.18) 100%)',
   },
 });

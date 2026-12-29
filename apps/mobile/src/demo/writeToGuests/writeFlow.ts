@@ -58,7 +58,7 @@ export type Page =
   /** `asked`: opened by another page, for one message, and not yet closed. */
   | { kind: 'compose'; asked?: true }
   | { kind: 'message'; id: string };
-export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when';
+export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when' | 'leaving' | 'cancelling';
 export type Problem = 'title' | 'message' | 'nobody' | 'choose';
 
 export interface Flow {
@@ -91,7 +91,7 @@ export type Act =
   | { do: 'previewAs'; id: string }
   | { do: 'openDraft' | 'openMessage' | 'cancel' | 'drop' | 'change' | 'sendNow'; id: string }
   | { do: 'confirm'; at: string; without: readonly Channel[] | null }
-  | { do: 'schedule'; goesAt: string }
+  | { do: 'schedule' | 'move'; goesAt: string }
   | { do: 'save'; id: string; name: string; conditions: Saved['conditions'] }
   | { do: 'rename'; id: string; name: string }
   | { do: 'forget'; id: string };
@@ -140,6 +140,15 @@ export function writtenTo(flow: Flow, written: Written = flow.written): readonly
 
 export function checkFor(flow: Flow, written: Written = flow.written): Check {
   return checkOf(writtenTo(flow, written), written.channels, flow.balance, flow.added);
+}
+
+/** An edit that leaving would lose: a new message is kept as a draft, however it is left. */
+export function unsaved({ page, scheduled, written }: Flow): boolean {
+  return (
+    page.kind === 'compose' &&
+    scheduled != null &&
+    (written.title !== scheduled.written.title || written.wire !== scheduled.written.wire)
+  );
 }
 
 /** What keeps Send from opening the check, the first one down the page first. */
@@ -313,7 +322,7 @@ function cancel(flow: Flow, id: string): Flow {
   };
 }
 
-/** What a press of Send or Schedule that is refused leaves: the sheet it was pressed in, with everything written. */
+/** What a press of Send, Schedule or Save that is refused leaves: where it was pressed, with everything written. */
 function refusal(flow: Flow): Flow | null {
   return flow.refusals > 0 ? { ...flow, refusals: flow.refusals - 1, refused: true } : null;
 }
@@ -358,7 +367,7 @@ export function reduce(flow: Flow, act: Act): Flow {
           ? null
           : flow.problem;
 
-      return { ...flow, written, problem: settled };
+      return { ...flow, written, problem: settled, refused: false };
     }
     case 'sheet':
       return { ...flow, sheet: act.sheet, refused: false };
@@ -383,8 +392,25 @@ export function reduce(flow: Flow, act: Act): Flow {
       const problem = problemOf(flow);
       if (problem != null) return { ...flow, problem, sheet: null, previewing: false };
       const { written, scheduled } = flow;
+      const refused = refusal(flow);
 
-      return gone(flow, { ...scheduled, written });
+      return refused == null
+        ? gone(flow, { ...scheduled, written })
+        : { ...refused, sheet: null, previewing: false };
+    }
+    case 'move': {
+      if (flow.scheduled == null) return flow;
+      const scheduled = { ...flow.scheduled, goesAt: act.goesAt };
+
+      return (
+        refusal(flow) ?? {
+          ...flow,
+          scheduled,
+          sheet: null,
+          refused: false,
+          messages: withMessage(flow, scheduled),
+        }
+      );
     }
     case 'confirm':
       return refusal(flow) ?? confirm(flow, act.at, act.without);
@@ -401,6 +427,7 @@ export function reduce(flow: Flow, act: Act): Flow {
       return {
         ...flow,
         page: { kind: 'list' },
+        sheet: null,
         messages: flow.messages.filter((one) => one.id !== act.id),
       };
     case 'change':

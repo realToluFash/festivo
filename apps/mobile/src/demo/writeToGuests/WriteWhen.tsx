@@ -9,7 +9,9 @@ import { laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from '../layerHooks.ts';
+import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { ErrorLine, HelpLine, SheetBar, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -18,7 +20,7 @@ import { againLine, cityTimeLine, laterDate, laterTime } from './writeLines.ts';
 
 const INK2 = tokens.colorInkSecondary;
 
-/** When it goes: Later's day and time in the event's own zone. Now goes back to the check. */
+/** When it goes: Later's day and time in the event's own zone. Back and Now go where it was opened from: the check, or the edit of a scheduled message. */
 export function WhenSheet({
   flow,
   act,
@@ -32,6 +34,7 @@ export function WhenSheet({
   const { t, locale, event } = speech;
   const layout = useShellLayout();
   const phone = layout === 'phone';
+  const upright = layout === 'portrait';
   const stacked = useStacked();
   const { bottom } = useSafeAreaInsets();
   const title = useArrival(false);
@@ -45,7 +48,8 @@ export function WhenSheet({
   const timeBox = useRef<ViewInstance>(null);
   const instant = resolvedInstant(when.date, when.time, event.zone);
   const at = instant == null ? null : new Date(instant).toISOString();
-  const back = () => act({ do: 'sheet', sheet: 'check' });
+  const editing = flow.scheduled != null;
+  const back = () => act({ do: 'sheet', sheet: editing ? null : 'check' });
   const rule = t('eventMessages.laterRule', {
     date: laterDate(speech, event.endsAt),
     time: laterTime(speech, event.endsAt),
@@ -56,7 +60,7 @@ export function WhenSheet({
       return;
     }
     setAsked(at);
-    act({ do: 'schedule', goesAt: at });
+    act({ do: editing ? 'move' : 'schedule', goesAt: at });
   };
   const choose = (mode: 'date' | 'time') => {
     rememberOpener(mode === 'date' ? dateBox : timeBox);
@@ -92,20 +96,29 @@ export function WhenSheet({
         covered={picking != null}
         onClose={back}
         head={
-          <SheetBar
-            title={t('eventMessages.whenItGoes')}
-            titleRef={title}
-            back={t('frame.back')}
-            onBack={back}
-            stacked={stacked}
-            gutter={20}
-            testID="demo.write.when"
-          />
+          <>
+            <SheetBar
+              title={t('eventMessages.whenItGoes')}
+              titleRef={title}
+              back={t('frame.back')}
+              onBack={back}
+              stacked={stacked}
+              gutter={20}
+              testID="demo.write.when"
+            />
+            <View style={[styles.rule, !upright && styles.gone]} />
+          </>
         }
         testID="demo.write.when"
       >
-        <LayerBody handle={body} hugs foot={phone ? bottom + 24 : 24} testID="demo.write.when.body">
+        <LayerBody
+          handle={body}
+          hugs
+          foot={phone ? bottom + 24 : upright ? 33 : 24}
+          testID="demo.write.when.body"
+        >
           <View style={styles.side}>
+            <EventLine style={styles.event} />
             <View style={styles.segments} accessibilityRole="radiogroup">
               {(['segNow', 'segLater'] as const).map((segment) => {
                 const on = segment === 'segLater';
@@ -169,7 +182,7 @@ export function WhenSheet({
             </View>
             <WideButton
               label={
-                phone && at != null
+                layout !== 'landscape' && at != null
                   ? t('eventMessages.scheduleFor', shown)
                   : t('eventMessages.schedule')
               }
@@ -252,6 +265,9 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
   side: { paddingHorizontal: 20, paddingTop: 10 },
+  gone: { display: 'none' },
+  rule: { height: 1, backgroundColor: BOARD.colorHairline },
+  event: { marginBottom: 13, paddingHorizontal: 4 },
   segments: { flexDirection: 'row', gap: 4, padding: 3 },
   segment: {
     flex: 1,

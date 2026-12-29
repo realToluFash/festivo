@@ -7,6 +7,7 @@ import {
   FRESH,
   checkFor,
   doneMessages,
+  goesBack,
   heldNotices,
   maySend,
   opensAtEnd,
@@ -14,6 +15,7 @@ import {
   problemOf,
   reduce,
   startFlow,
+  unsaved,
   writtenTo,
 } from './writeFlow.ts';
 import { ADDED, BALANCE, CHOSEN, SAVED, TITLE, WIRE, byName } from './writeSample.ts';
@@ -403,6 +405,109 @@ describe('a scheduled message', () => {
     const gone = run(fewer, { do: 'sendNow', id }, CONFIRM, ...seconds(10));
 
     expect(first(gone).people).toBe(63);
+  });
+});
+
+describe('a change to a scheduled message', () => {
+  const planned = run(wrote(), { do: 'send' }, { do: 'schedule', goesAt: GOES_AT });
+  const { id } = first(planned);
+  const later = '2026-10-31T11:00:00.000Z';
+  const typed = (part: Partial<Written>, flow = planned) =>
+    run(flow, { do: 'change', id }, { do: 'write', part });
+
+  it('is unsaved while its title or its words differ from what is saved', () => {
+    expect(unsaved(run(planned, { do: 'change', id }))).toBe(false);
+    expect([unsaved(typed({ title: 'Buses' })), unsaved(typed({ wire: 'By the gate.' }))]).toEqual([
+      true,
+      true,
+    ]);
+    expect(unsaved(run(typed({ title: 'Buses' }), { do: 'write', part: { title: TITLE } }))).toBe(
+      false,
+    );
+  });
+
+  it('is asked about before any page is gone back to: the two never meet', () => {
+    const asked: Flow = { ...planned, page: { kind: 'compose', asked: true }, written: FRESH };
+    const emptied = typed({ title: '', wire: '' }, asked);
+
+    expect([goesBack(asked), unsaved(asked)]).toEqual([true, false]);
+    expect([goesBack(emptied), unsaved(emptied)]).toEqual([false, true]);
+  });
+
+  it('is never unsaved in a new message, which is kept as a draft', () => {
+    expect([unsaved(wrote()), run(wrote(), { do: 'close' }).drafts.length]).toEqual([false, 1]);
+  });
+
+  it('stays on the edit with the words typed where Save is refused, and the next Save goes', () => {
+    const refused = run(
+      typed({ title: 'Buses' }, { ...planned, refusals: 1 }),
+      { do: 'preview', on: true },
+      { do: 'sheet', sheet: 'leaving' },
+      { do: 'keep' },
+    );
+
+    expect(refused).toMatchObject({
+      page: { kind: 'compose' },
+      sheet: null,
+      previewing: false,
+      refused: true,
+      written: { ...SHUTTLES, title: 'Buses' },
+    });
+    expect(first(refused)).toEqual(first(planned));
+
+    const saved = run(refused, { do: 'keep' });
+
+    expect([saved.page, first(saved).written.title]).toEqual([{ kind: 'message', id }, 'Buses']);
+  });
+
+  it('takes the refusal away as the words are typed again', () => {
+    const refused = run(typed({ title: 'Buses' }, { ...planned, refusals: 1 }), { do: 'keep' });
+
+    expect(run(refused, { do: 'write', part: { title: 'Bus' } }).refused).toBe(false);
+  });
+
+  it('moves the send at once with the words as they were saved, and keeps what is typed', () => {
+    const moved = run(
+      typed({ title: 'Buses' }),
+      { do: 'sheet', sheet: 'when' },
+      { do: 'move', goesAt: later },
+    );
+
+    expect(moved).toMatchObject({
+      page: { kind: 'compose' },
+      sheet: null,
+      written: { ...SHUTTLES, title: 'Buses' },
+      scheduled: { goesAt: later },
+    });
+    expect(first(moved)).toEqual({ ...first(planned), goesAt: later });
+    expect(unsaved(moved)).toBe(true);
+  });
+
+  it('goes with the saved words at the new time once it is discarded, or the new ones once saved', () => {
+    const moved = run(typed({ title: 'Buses' }), { do: 'move', goesAt: later });
+
+    expect(first(run(moved, { do: 'close' }))).toEqual({ ...first(planned), goesAt: later });
+    expect(first(run(moved, { do: 'keep' }))).toMatchObject({
+      goesAt: later,
+      written: { ...SHUTTLES, title: 'Buses' },
+    });
+  });
+
+  it('leaves the time alone where the move is refused, on the sheet it was asked in', () => {
+    const refused = run(
+      typed({ title: 'Buses' }, { ...planned, refusals: 1 }),
+      { do: 'sheet', sheet: 'when' },
+      { do: 'move', goesAt: later },
+    );
+
+    expect(refused).toMatchObject({ sheet: 'when', refused: true, scheduled: { goesAt: GOES_AT } });
+    expect(first(refused).goesAt).toBe(GOES_AT);
+  });
+
+  it('closes its Cancel question with the message', () => {
+    const asked = run(planned, { do: 'sheet', sheet: 'cancelling' }, { do: 'drop', id });
+
+    expect([asked.sheet, asked.messages, asked.page]).toEqual([null, [], { kind: 'list' }]);
   });
 });
 

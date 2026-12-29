@@ -63,7 +63,14 @@ vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Platform: { OS: 'ios' },
   Pressable: Pressed,
-  ScrollView: Drawn,
+  ScrollView: ({
+    keyboardShouldPersistTaps,
+    ...rest
+  }: ComponentProps<typeof Drawn> & { keyboardShouldPersistTaps?: string }) => (
+    <div data-taps={keyboardShouldPersistTaps}>
+      <Drawn {...rest} />
+    </div>
+  ),
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   Switch: () => null,
   TextInput: { State: { currentlyFocusedInput: () => null } },
@@ -396,6 +403,23 @@ describe('nothing written is lost on the way there and back', () => {
 
     expect([onTop(), card()]).toEqual([[], ONE_OFF]);
   });
+});
+
+it.each([
+  ['en', 'Something to tell your guests?'],
+  ['es', '¿Algo que contar a sus invitados?'],
+  ['fr', 'Un message pour vos invités\u00a0?'],
+  ['pt', 'Algo a partilhar com os convidados?'],
+] as const)('asks for the first message in the page’s language: %s', (language, said) => {
+  open('no-conversations', { language });
+
+  expect(words('demo.write.start')).toContain(said);
+});
+
+it('takes a press on the list while the keyboard is up', () => {
+  open('edit', { layout: 'portrait' });
+
+  expect(find('demo.write.list')?.parentElement?.dataset.taps).toBe('handled');
 });
 
 it('has one balance: what a message uses is gone from Automatic messages too', () => {
