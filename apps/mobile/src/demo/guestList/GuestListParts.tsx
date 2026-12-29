@@ -32,6 +32,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
@@ -967,7 +968,8 @@ export function EmptyCard({
   const small = useMarkSize(14);
   const scale = Math.max(1, useTextScale());
   const measure = { maxWidth: EMPTY_MEASURE * scale };
-  const stacked = useStacked() || (!wide && scale > 1);
+  const largest = useStacked();
+  const stacked = largest || (!wide && scale > 1);
   const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
@@ -984,14 +986,26 @@ export function EmptyCard({
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words
-          size={15}
-          line={1.45}
-          ink={SECONDARY}
-          style={[styles.centred, styles.emptyLine, measure]}
-        >
-          {WORDS.emptyLine}
-        </Words>
+        {largest ? (
+          <WholeLine
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            centred
+            style={[styles.emptyLine, styles.emptyLineWhole]}
+          >
+            {WORDS.emptyLine}
+          </WholeLine>
+        ) : (
+          <Words
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            style={[styles.centred, styles.emptyLine, measure]}
+          >
+            {WORDS.emptyLine}
+          </Words>
+        )}
         {adds && (
           <View
             style={[
@@ -1302,6 +1316,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
+  emptyLineWhole: { alignSelf: 'stretch' },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
   emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },

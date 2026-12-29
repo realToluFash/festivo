@@ -144,6 +144,7 @@ vi.mock('../../components/Text.tsx', async () => {
 });
 vi.mock('../../components/Title.tsx', async () => ({
   CappedWholeWords: (await drawn()).Drawn,
+  WholeWords: ({ children }: { children: ReactNode }) => <p data-whole>{children}</p>,
   useWholeWords: () => ({ measure: null, drawnAtStart: true }),
 }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
@@ -529,6 +530,20 @@ describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', 
     draw('empty', 'portrait', 'en', null, NOTICE);
     expect(pictures()).toEqual(['105']);
   });
+
+  it.each(LANGUAGES)(
+    'breaks no word of its sentence at the largest text, nor leaves its full stop alone, in %s',
+    (language) => {
+      const { emptyLine } = listWords(language).WORDS;
+      const whole = () => [...host.querySelectorAll('[data-whole]')].map((one) => one.textContent);
+      draw('empty', 'phone', language);
+      expect([host.textContent?.includes(emptyLine), whole()]).toEqual([true, []]);
+      shell.textScale = LARGEST;
+      draw('empty', 'phone', language);
+
+      expect(whole()).toEqual([emptyLine]);
+    },
+  );
 });
 
 describe('a notice dismissed over a guest list (sc-217228)', () => {
