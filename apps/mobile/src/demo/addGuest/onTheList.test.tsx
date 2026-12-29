@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { AddingGuestsScreen } from '../addingGuests/AddingGuestsScreen.tsx';
 import { laterOn } from '../addingGuests/addingGuestsKept.ts';
 import type { StateKey as ListState } from '../addingGuests/addingGuestsStates.ts';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { PageBehind, shell } from '../addingGuests/drawnForTests.tsx';
 import type { FrameProps } from '../guestList/GuestListFrame.tsx';
 import type { ListProps } from '../guestList/GuestListPhone.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
@@ -236,6 +236,9 @@ function list(): ListProps {
 }
 
 const press = (testID: string) => act(() => get(testID).click());
+/** A finger comes down on it, whoever takes it. */
+const touch = (testID: string) =>
+  act(() => void get(testID).dispatchEvent(new Event('touchstart', { bubbles: true })));
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const spaced = (words: string) => words.replaceAll('\u00a0', ' ');
 const wordsOf = (testID: string) => get(testID).textContent?.replaceAll('\u00a0', ' ');
@@ -504,6 +507,40 @@ describe('a save left before it was confirmed (AD-03)', () => {
     press(SHOW);
     expect(list().returned?.guest).toBe(called('Kelechi Nwosu')[0]?.id);
   });
+
+  it.each([
+    ['Guests', () => <AddingGuestsScreen state="top" language="en" />],
+    ['a form', () => <AddGuestScreen state="companion" language="en" />],
+  ])(
+    'is confirmed on the page in front, with %s of the same event open behind it',
+    (_what, Before) => {
+      const pages = (front: ReactNode) =>
+        act(() =>
+          root.render(
+            <>
+              <PageBehind.Provider value={front != null}>
+                <Before />
+              </PageBehind.Provider>
+              <section>{front}</section>
+            </>,
+          ),
+        );
+      const front = (testID: string) =>
+        host.querySelector<HTMLElement>(`section [data-testid="${testID}"]`);
+      pages(null);
+      pages(<AddGuestScreen state="leftReopened" language="en" />);
+      const check = () => {
+        act(() => front(ACT)?.click());
+        wait(ANSWER_MS);
+      };
+      check();
+      check();
+
+      expect(front(UNSURE)).toBeNull();
+      expect(front(`${ADDED}.title`)?.textContent).toBe('Added Kelechi Nwosu and 2 companions.');
+      expect(called('Kelechi Nwosu')).toHaveLength(1);
+    },
+  );
 
   it('is found by itself where the link opens on Checking', () => {
     draw('leftChecking');
@@ -966,6 +1003,22 @@ describe('Dismiss (99 to 106)', () => {
 
     wait(TAP_OVER_MS);
     expect(list().tapGoesOn()).toBe(false);
+    pressAt(0);
+    expect(notices()).toEqual([]);
+  });
+
+  it('counts a tap the list itself takes, as it moves to the next notice', () => {
+    drawList('unsure-past');
+    pressAt(0);
+    wait(380);
+    touch('list');
+    wait(360);
+    touch(ACT);
+    pressAt(0);
+    expect(notices()).toEqual([past(CONTACTS)]);
+
+    wait(TAP_OVER_MS);
+    touch(ACT);
     pressAt(0);
     expect(notices()).toEqual([]);
   });

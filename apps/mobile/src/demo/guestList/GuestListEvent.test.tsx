@@ -76,7 +76,8 @@ const measured = vi.hoisted(() => async () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [width, height]);
 
-    if (takes == null) return <Drawn {...props} />;
+    // The one around the whole list only counts a tap, and takes none.
+    if (takes == null || props.testID === 'demo.guestList.behind') return <Drawn {...props} />;
     laid.takesPress = takes;
     laid.took.push(takes);
 

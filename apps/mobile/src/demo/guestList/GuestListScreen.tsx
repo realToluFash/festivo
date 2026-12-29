@@ -424,6 +424,13 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
       >
         <View
           style={open == null ? styles.grow : styles.behind}
+          // A list still moving takes a tap before anything on it can, and it is one of the repeated tap's all the same.
+          onStartShouldSetResponderCapture={() => {
+            tap.goesOn();
+
+            return false;
+          }}
+          testID="demo.guestList.behind"
           pointerEvents={open == null ? 'auto' : 'none'}
           accessibilityElementsHidden={open != null}
           importantForAccessibility={open == null ? 'auto' : 'no-hide-descendants'}
