@@ -173,6 +173,41 @@ describe('a pasted table list', () => {
     expect(listSettled(readList(text, renamed), renamed, chosen, chosen).out).toEqual(chosen.out);
   });
 
+  describe.each([
+    ['unbracketed, day first', '31/1/2027, 14:02 - Auntie: '],
+    ['unbracketed, month first', '1/31/2027, 14:02 - Auntie: '],
+    ['bracketed', '[14/12/2026, 12:41:03] Mama Ada: '],
+    ['bracketed, 12-hour', '[12/14, 12:41 PM] Mama Ada: '],
+  ])('copied with a message header, %s', (_, header) => {
+    const garden = worldOf([...example.tables, table('t6', '1. Garden')], [...example.people]);
+
+    it.each([
+      'Table 4\nKemi Ade',
+      'Table 4: Kemi Ade',
+      'Table 4:\n1. Kemi Ade',
+      '1. Garden\nKemi Ade',
+      'Table 4\tKemi Ade',
+      '\tTable 5\nKemi Ade\tTable 4',
+      'Table 4\nAda Obi\n \nMesa 5\nKemi Ade',
+    ])('reads as the messages alone: %j', (text) => {
+      const copied = text.replace(/^/gmu, header);
+
+      expect(readList(copied, garden)).toEqual(readList(text, garden));
+    });
+
+    it('seats the guest at the table and reads nothing from an empty message', () => {
+      const check = checkList(
+        readList(`${header}Table 4\n${header}Kemi Ade`, example),
+        NO_LIST_CHOICES,
+        example,
+      );
+
+      expect([...check.places]).toEqual([['kemi', { to: 't4', follows: null }]]);
+      expect(check.open).toBe(0);
+      expect(listBoxWrong(readList(`${header}  `, example))).toEqual({ why: 'nothing' });
+    });
+  });
+
   it('refuses nothing, over 1,000 people and more than two columns', () => {
     const wrong = (text: string) => listBoxWrong(readList(text, example));
     const names = Array.from({ length: 1001 }, (_, at) => `Guest Number${at}`);
