@@ -472,6 +472,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   return (
     <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
       <Animated.FlatList
+        removeClippedSubviews={false}
         key={props.resets}
         ref={list as never}
         data={view.rows as Found[]}

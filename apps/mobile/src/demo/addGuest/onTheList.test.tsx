@@ -45,6 +45,7 @@ const page = vi.hoisted(() => {
   });
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => ({

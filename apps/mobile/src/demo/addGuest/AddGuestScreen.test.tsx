@@ -31,6 +31,7 @@ import { formSays } from './guestFormWords.ts';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const page = vi.hoisted(() => ({ column: false, landed: [] as (string | boolean)[][] }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => (await drawn()).ROUTER);

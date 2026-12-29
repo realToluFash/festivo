@@ -166,6 +166,7 @@ export function Filter({
   grows = false,
   startsOpen,
   asked,
+  focusable,
   onChoice,
   testID,
 }: {
@@ -178,6 +179,7 @@ export function Filter({
   startsOpen: boolean;
   /** Counts the times something else asked for the menu: the totals and the bar open it too. */
   asked: number;
+  focusable?: boolean;
   onChoice: (choice: Choice) => void;
   testID: string;
 }) {
@@ -209,6 +211,7 @@ export function Filter({
         onPress={open}
         opener={opener}
         grows={grows}
+        focusable={focusable}
         testID={testID}
       />
       <FilterMenu
@@ -725,7 +728,7 @@ function PinnedLine({
       <View
         style={[styles.pinnedHeading, stacked && styles.pinnedHeadingStacked]}
         onLayout={widthOf('heading')}
-        accessible
+        accessible={shows}
         accessibilityRole="header"
         accessibilityLabel={
           heading != null
@@ -746,7 +749,12 @@ function PinnedLine({
         style={[styles.pinnedControls, stacked && styles.pinnedControlsStacked]}
         onLayout={widthOf('controls')}
       >
-        <RoundControl label={WORDS.find} onPress={onSearch} testID="demo.guestList.pinned.search">
+        <RoundControl
+          label={WORDS.find}
+          onPress={onSearch}
+          focusable={shows}
+          testID="demo.guestList.pinned.search"
+        >
           <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
         </RoundControl>
         <Filter
@@ -758,6 +766,7 @@ function PinnedLine({
           align="end"
           startsOpen={false}
           asked={0}
+          focusable={shows}
           onChoice={props.onChoice}
           testID="demo.guestList.pinned.filter"
         />
@@ -765,6 +774,7 @@ function PinnedLine({
           <PlusButton
             size={44}
             onPress={() => props.onElse(WORDS.add)}
+            focusable={shows}
             testID="demo.guestList.pinned.add"
           />
         )}
@@ -1105,6 +1115,7 @@ export function PhoneList({
         }}
       >
         <FlatList
+          removeClippedSubviews={false}
           ref={list}
           data={items}
           keyExtractor={(item) => item.key}

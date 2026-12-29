@@ -11,7 +11,7 @@ describe('a tablet turned while guests are being added keeps what is open and ty
   const drawn = readdirSync(FOLDER).filter((file) => file.endsWith('.tsx'));
 
   it('lays every sheet beside the list, whose frame changes when the tablet is turned', () => {
-    const list = screen.search(/<Guests\b[^]*?\/>\s*<\/GuestSpeech>\s*<\/View>/u);
+    const list = screen.search(/<Guests\b[^]*?\/>\s*<\/GuestSpeech>\s*<\/Behind>/u);
     const sheets = [
       'AddGuestForm',
       'ChoosePeople',

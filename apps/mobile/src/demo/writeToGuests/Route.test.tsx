@@ -109,6 +109,7 @@ vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: 
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Whole }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   ScrollView: Whole,
   StyleSheet: { create: (styles: unknown) => styles },

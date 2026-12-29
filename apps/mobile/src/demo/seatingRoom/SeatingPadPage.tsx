@@ -9,7 +9,7 @@ import { useShell, useShellLayout } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { snapper, tappedAt } from '../../kit/seatingArrange.ts';
 import type { Point, RoomView, Size } from '../../kit/seatingRoom.ts';
-import { hiddenBehind } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useKeysAtFoot } from '../writeToGuests/WriteLayer.tsx';
@@ -148,11 +148,11 @@ export function SeatingPadPage({ state }: { state: string | undefined }) {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <Behind covered={covered} style={styles.fill}>
         <SeatingPadFrame onElse={onElse}>
           <Canvas start={start} pad={pad} sizes={sizes} act={act} />
         </SeatingPadFrame>
-      </View>
+      </Behind>
       {starting != null && (
         <StartSheet start={start.start} floor={floor} sheet={starting} sizes={sizes} act={act} />
       )}
@@ -382,6 +382,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
           style={StyleSheet.absoluteFill}
           onPress={shut}
           accessible={false}
+          focusable={false}
           testID="demo.seatingPad.outside"
         />
       )}

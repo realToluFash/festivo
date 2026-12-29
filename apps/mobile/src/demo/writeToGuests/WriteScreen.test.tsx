@@ -43,6 +43,7 @@ const { Drawn, Scroller } = vi.hoisted(() => {
   return { Drawn, Scroller };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: {
     Value: class {

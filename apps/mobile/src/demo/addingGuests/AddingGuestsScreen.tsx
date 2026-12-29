@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
 import { BEFORE } from '../addGuest/guestFormSample.ts';
@@ -41,7 +42,6 @@ import {
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
 import { laterOn, restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
@@ -598,7 +598,7 @@ function AddingPage({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(listCovered)}>
+      <Behind covered={listCovered} style={styles.fill}>
         <GuestSpeech language={language}>
           <Guests
             key={list.id}
@@ -615,7 +615,7 @@ function AddingPage({
             notices={added == null && rest == null && unsure.length === 0 ? null : onList}
           />
         </GuestSpeech>
-      </View>
+      </Behind>
       {writing != null && (
         <AddGuestForm
           start={writing}

@@ -328,6 +328,7 @@ export function Composer({
           <Pressable
             onPress={() => bodyRef.current?.focus()}
             accessible={false}
+            focusable={false}
             style={styles.body}
           >
             <FieldBox>
@@ -762,6 +763,7 @@ function TitleField({
     <Pressable
       onPress={() => field.current?.focus()}
       accessible={false}
+      focusable={false}
       style={[styles.line, styles.titleLine, stacked && styles.lineStacked]}
     >
       <Words size={15} line={1.3} ink={INK2}>

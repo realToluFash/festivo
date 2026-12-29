@@ -174,7 +174,7 @@ function Companion({
         <KitMark name="minusRound" size={remove} ink={tokens.colorInkSecondary} weight={2} />
       </Pressable>
       {stacked && chips.length > 0 && (
-        <Pressable accessible={false} onPress={onPress} style={styles.chipsUnder}>
+        <Pressable accessible={false} focusable={false} onPress={onPress} style={styles.chipsUnder}>
           <NeedChips chips={chips} />
         </Pressable>
       )}

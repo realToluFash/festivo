@@ -16,6 +16,7 @@ const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
 /** How tall the bar and each foot are. The screen is 812 tall. */
 const high = vi.hoisted(() => ({ bar: 100, fix: 0, short: 0, count: 0 }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => {
   const { REACT_NATIVE, Drawn: Plain } = await drawn();
   const tall = (words: string) => {
