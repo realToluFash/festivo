@@ -50,7 +50,7 @@ export const FLOOR_STATES = {
 export type FloorState = keyof typeof FLOOR_STATES;
 
 export function floorStateOf(raw: string | null): FloorState | null {
-  return raw != null && raw in FLOOR_STATES ? (raw as FloorState) : null;
+  return raw != null && Object.hasOwn(FLOOR_STATES, raw) ? (raw as FloorState) : null;
 }
 
 const CREDITS = 240;
