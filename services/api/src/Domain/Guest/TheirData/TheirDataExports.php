@@ -116,19 +116,20 @@ final readonly class TheirDataExports
             return;
         }
 
-        $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
+        $attempt = $export->getAttempts();
+        $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
 
         try {
             $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->theirDataArchive->write($export->getOrganisation(), $export->getRecordIds(), $path));
         } catch (Throwable $e) {
-            $this->logger->error('A guest data export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $export->getAttempts(), 'exception' => $e::class]);
+            $this->logger->error('A guest data export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $attempt, 'exception' => $e::class]);
             $this->guestDataExportRepository->claimFailed($export, $this->clock->now());
 
             return;
         }
 
-        if (!$this->guestDataExportRepository->claimReady($export, $key, $this->clock->now())) {
-            $this->preparedFiles->discard($key);
+        if (!$this->guestDataExportRepository->claimReady($export, $attempt, $key, $this->clock->now())) {
+            $this->preparedFiles->discardUnfinished($key);
         }
     }
 

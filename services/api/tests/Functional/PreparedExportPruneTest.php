@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Deletion\DeletionReplay;
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\AuditLog\AuditExports;
 use App\Domain\Organisation\Export\Model\PrunedFiles;
 use App\Domain\Organisation\Export\OrganisationExports;
@@ -13,6 +14,7 @@ use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditExport;
+use App\Entity\GuestDataExport;
 use App\Entity\Organisation;
 use App\Entity\OrganisationExport;
 use App\Entity\User;
@@ -21,6 +23,7 @@ use App\Enum\ErrorCode;
 use App\Enum\OrganisationExportStatus;
 use App\Enum\Plan;
 use App\Repository\AuditExportRepository;
+use App\Repository\GuestDataExportRepository;
 use App\Repository\OrganisationExportRepository;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
@@ -29,6 +32,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Str;
@@ -88,6 +92,7 @@ final class PreparedExportPruneTest extends ApiTestCase
 
     protected function tearDown(): void
     {
+        $this->s3->refusing = false;
         $stored = $this->s3->listObjectVersions(['Bucket' => $this->bucket]);
 
         foreach ($stored->getVersions() as $version) {
@@ -307,12 +312,131 @@ final class PreparedExportPruneTest extends ApiTestCase
         $command = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:prune-prepared-exports'));
 
         self::assertSame(0, $command->execute([]));
-        self::assertSame("Audit log exports: deleted 0 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 0, refused 0.\n", $command->getDisplay(true));
+        self::assertSame("Audit log exports: deleted 0 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 0, refused 0.\nGuest data exports: deleted 0 files, kept 0, refused 0.\n", $command->getDisplay(true));
 
         $this->readyArchive();
         $this->store->keep(AuditExports::PREFIX . 'stray', 'x', 'text/csv');
+        $this->store->keep(TheirDataExports::PREFIX . 'stray', 'x', 'application/zip');
         self::assertSame(0, $command->execute([]));
-        self::assertSame("Audit log exports: deleted 1 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 1, refused 0.\n", $command->getDisplay(true));
+        self::assertSame("Audit log exports: deleted 1 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 1, refused 0.\nGuest data exports: deleted 1 files, kept 0, refused 0.\n", $command->getDisplay(true));
+    }
+
+    #[Test]
+    public function aGuestDataFileNoExportNamesGoesAndTheLiveOneAndOtherPrefixesStay(): void
+    {
+        $live = $this->readyGuestData($this->guest());
+        $orphan = Str\format('%s%s/%s-1.zip', TheirDataExports::PREFIX, $this->organisation->getId()->toRfc4122(), Uuid::v7()->toRfc4122());
+        $other = OrganisationExports::PREFIX . 'other-1.zip';
+        $this->store->keep($orphan, 'made after the backup', 'application/zip');
+        $this->store->keep($other, 'another prefix', 'application/zip');
+
+        self::assertEquals(new PrunedFiles(deleted: 1, kept: 1), $this->pruner()->guestDataExports());
+
+        self::assertSame([$live->getFileKey()], $this->store->keptUnder(TheirDataExports::PREFIX));
+        self::assertSame([$other], $this->store->keptUnder(OrganisationExports::PREFIX));
+        $this->downloadGuestData($live);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    #[Test]
+    public function aGuestDataExportAskedForAfterTheBackupIsRefusedAndItsFileGoes(): void
+    {
+        $export = $this->readyGuestData($this->guest());
+        self::em()->getConnection()->executeStatement('DELETE FROM guest_data_exports');
+        self::em()->clear();
+
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(404);
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->guestDataExports());
+
+        self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    #[Test]
+    public function aGuestDataFileWrittenButNotYetReadyStaysAndItsExportCompletes(): void
+    {
+        $export = $this->preparingGuestData();
+        $key = $this->guestDataKey($export, 1);
+        $this->store->keep($key, 'written, not yet ready', 'application/zip');
+
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->guestDataExports());
+
+        self::assertTrue(self::service(GuestDataExportRepository::class)->claimReady($export, 1, $key, new DateTimeImmutable(self::AT)));
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->guestDataExports());
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('written, not yet ready', $this->client->getInternalResponse()->getContent());
+    }
+
+    #[Test]
+    public function aStoppedGuestDataTrysFileGoesOnceARetrySucceedsAndTheRetrysStays(): void
+    {
+        $export = $this->preparingGuestData();
+        $this->store->keep($this->guestDataKey($export, 1), 'a stopped try', 'application/zip');
+
+        self::mockTime(new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
+        self::service(TheirDataExports::class)->prepareDue();
+
+        self::assertEquals(new PrunedFiles(deleted: 1, kept: 1), $this->pruner()->guestDataExports());
+        self::assertSame([$this->guestDataKey($export, 2)], $this->store->keptUnder(TheirDataExports::PREFIX));
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    #[Test]
+    public function aGuestDataTryALaterOneTookOverFromCannotTurnReady(): void
+    {
+        $export = $this->preparingGuestData(2);
+        $now = new DateTimeImmutable(self::AT);
+
+        self::assertFalse(self::service(GuestDataExportRepository::class)->claimReady($export, 1, $this->guestDataKey($export, 1), $now));
+        self::assertSame(OrganisationExportStatus::Preparing, $export->getStatus());
+        self::assertTrue(self::service(GuestDataExportRepository::class)->claimReady($export, 2, $this->guestDataKey($export, 2), $now));
+    }
+
+    /** @return iterable<string, array{string, ErrorCode}> */
+    public static function endings(): iterable
+    {
+        yield 'used' => ['use', ErrorCode::ExportUsed];
+        yield 'past its 24 hours' => ['expiry', ErrorCode::ExportExpired];
+        yield 'a covered guest erased' => ['erasure', ErrorCode::ExportUsed];
+    }
+
+    #[Test]
+    #[DataProvider('endings')]
+    public function anEndedGuestDataFileTheStoreWouldNotDeleteGoesOnALaterPruneWhileItsLinkStaysRefused(string $ending, ErrorCode $refusal): void
+    {
+        $guest = $this->guest();
+        $export = $this->readyGuestData($guest);
+        $this->s3->refusing = true;
+
+        if ('use' === $ending) {
+            $this->downloadGuestData($export);
+            self::assertResponseStatusCodeSame(200);
+        } elseif ('expiry' === $ending) {
+            self::mockTime(new DateTimeImmutable(self::DAY_LATER));
+        } else {
+            $this->post($this->orgPath() . '/their-data/erasures', ['guest' => $guest, 'records' => [$guest]]);
+            self::assertResponseStatusCodeSame(202);
+        }
+
+        $this->downloadGuestData($export);
+        $this->assertRefused($refusal);
+        self::service(TheirDataExports::class)->prepareDue();
+        self::assertEquals(new PrunedFiles(refused: 1), $this->pruner()->guestDataExports());
+        self::assertSame([$export->getFileKey()], $this->store->keptUnder(TheirDataExports::PREFIX));
+        $this->downloadGuestData($export);
+        $this->assertRefused($refusal);
+
+        $this->s3->refusing = false;
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->guestDataExports());
+        self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
+        $this->store->discardKept((string) $export->getFileKey());
+        self::assertEquals(new PrunedFiles(), $this->pruner()->guestDataExports());
+        $this->downloadGuestData($export);
+        $this->assertRefused($refusal);
     }
 
     private function pruner(): PreparedExportPruner
@@ -354,6 +478,46 @@ final class PreparedExportPruneTest extends ApiTestCase
         return $export;
     }
 
+    private function guest(): string
+    {
+        $event = $this->post($this->orgPath() . '/events', ['name' => "Amara & Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2030-11-14T16:00', 'endsAt' => '2030-11-15T02:00', 'timeZone' => 'Africa/Lagos', 'currency' => 'NGN']);
+        self::assertResponseStatusCodeSame(201);
+        $guest = $this->post('/api/events/' . self::idOf($event, 'event') . '/guests', ['fullName' => 'Synthetic Guest', 'email' => 'guest@example.com', 'mobile' => ['countryCode' => 'NG', 'number' => ''], 'companions' => []]);
+        self::assertResponseStatusCodeSame(201);
+
+        return self::idOf($guest, 'guest');
+    }
+
+    private function readyGuestData(string $guest): GuestDataExport
+    {
+        $page = $this->post($this->orgPath() . '/their-data/exports', ['guest' => $guest, 'records' => [$guest]]);
+        self::assertResponseStatusCodeSame(202);
+        self::em()->clear();
+        $export = self::em()->find(GuestDataExport::class, Uuid::fromString(self::idOf($page, 'export'))) ?? self::fail('no export');
+        self::assertSame(OrganisationExportStatus::Ready, $export->getStatus());
+
+        return $export;
+    }
+
+    private function preparingGuestData(int $attempts = 1): GuestDataExport
+    {
+        $export = new GuestDataExport($this->organisation, $this->owner, new DateTimeImmutable(self::AT), 'guest:synthetic', [Uuid::v7()->toRfc4122()]);
+        self::em()->persist($export);
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            'UPDATE guest_data_exports SET attempts = :attempts, attempted_at = :at WHERE id = :id',
+            ['attempts' => $attempts, 'at' => '2026-10-17 13:20:00', 'id' => $export->getId()->toRfc4122()],
+        );
+        self::em()->refresh($export);
+
+        return $export;
+    }
+
+    private function guestDataKey(GuestDataExport $export, int $attempt): string
+    {
+        return Str\format('%s%s/%s-%d.zip', TheirDataExports::PREFIX, $this->organisation->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
+    }
+
     private function archiveKey(OrganisationExport $export, int $attempt): string
     {
         return Str\format('%s%s/%s-%d.zip', OrganisationExports::PREFIX, $this->organisation->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
@@ -374,13 +538,38 @@ final class PreparedExportPruneTest extends ApiTestCase
         $this->download('/audit-log/exports/' . $export->getId()->toRfc4122());
     }
 
+    private function downloadGuestData(GuestDataExport $export): void
+    {
+        $this->download('/their-data/exports/' . $export->getId()->toRfc4122());
+    }
+
     private function download(string $path): void
     {
+        $this->post($this->orgPath() . $path . '/download');
+    }
+
+    private function orgPath(): string
+    {
+        return '/api/orgs/' . $this->organisation->getId()->toRfc4122();
+    }
+
+    /** @param array<string, mixed>|null $body */
+    private function post(string $path, ?array $body = null): string
+    {
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
-        $this->client->request('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . $path . '/download', server: [
+        $this->client->request('POST', $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($owner),
-        ]);
+        ], content: null === $body ? null : Json\encode($body));
+
+        return (string) $this->client->getResponse()->getContent();
+    }
+
+    private static function idOf(string $json, string $member): string
+    {
+        $body = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($json));
+
+        return Type\shape(['id' => Type\string()], true)->coerce($body[$member] ?? null)['id'];
     }
 
     private function assertRefused(ErrorCode $code): void

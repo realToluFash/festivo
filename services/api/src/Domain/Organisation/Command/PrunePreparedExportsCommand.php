@@ -12,7 +12,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /** Run every minute, and by a restore before the API serves, which finds it by its app:prune- name (deploy/restore.sh). */
-#[AsCommand(name: 'app:prune-prepared-exports', description: 'Delete each prepared audit log and organisation export file used, expired or left by a stopped try')]
+#[AsCommand(name: 'app:prune-prepared-exports', description: 'Delete each prepared audit log, organisation and guest data export file used, expired or left by a stopped try')]
 final readonly class PrunePreparedExportsCommand
 {
     public function __construct(
@@ -24,6 +24,7 @@ final readonly class PrunePreparedExportsCommand
     {
         $io->writeln(self::line('Audit log exports', $this->preparedExportPruner->auditExports()));
         $io->writeln(self::line('Organisation exports', $this->preparedExportPruner->organisationExports()));
+        $io->writeln(self::line('Guest data exports', $this->preparedExportPruner->guestDataExports()));
 
         return Command::SUCCESS;
     }
