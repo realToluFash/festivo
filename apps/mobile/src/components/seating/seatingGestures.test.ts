@@ -183,7 +183,6 @@ beforeEach(async () => {
     overlaps: NONE,
     arranging: true,
     picking: false,
-    placing: false,
     grid: 10,
     system: 'metric',
     touch,

@@ -1157,7 +1157,6 @@ function RoomPlan({
           overlaps={arrange.overlaps}
           arranging={builds}
           picking={picking}
-          placing={arrange.placing != null}
           grid={arrange.grid}
           system={system}
           touch={touch}
