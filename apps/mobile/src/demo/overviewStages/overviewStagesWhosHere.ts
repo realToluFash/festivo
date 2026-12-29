@@ -223,6 +223,8 @@ export interface PersonRow {
   call: boolean;
   addMobile: boolean;
   cover: string | null;
+  /** Their station, while nobody at all is on it. */
+  nobodyOn: string | null;
 }
 
 export interface People {
@@ -273,6 +275,7 @@ export function peopleOf(
 ): People {
   const names = staffNames(staff);
   const { notHere, missed } = staffFacts(staff, now);
+  const empty = vacancies(staff, now).map((one) => one.station);
   const row = (one: Staffer, more: Partial<PersonRow>): PersonRow => ({
     id: one.id,
     initials: initialsOf(one.name),
@@ -286,6 +289,7 @@ export function peopleOf(
     call: false,
     addMobile: false,
     cover: null,
+    nobodyOn: null,
     ...more,
   });
   const find = (id: string) => staff.find((one) => one.id === id);
@@ -313,6 +317,7 @@ export function peopleOf(
             call: mobile,
             addMobile: covers && !mobile,
             cover: covers ? one.station : null,
+            nobodyOn: one.station != null && empty.includes(one.station) ? one.station : null,
           }),
         ];
       }),
@@ -364,6 +369,9 @@ export const WHOS_STATES = [
   'dayCoverNames',
   'daySameAll',
 ] as const;
+
+/** Where a link opens this page: Cover's button clear of the fade, or the end of what is open. */
+export type WhosAt = 'cover' | 'end';
 
 export function whosHereStateHref(state: StageState): string {
   return `/demo/overview-stages-whos-here?state=${state}`;

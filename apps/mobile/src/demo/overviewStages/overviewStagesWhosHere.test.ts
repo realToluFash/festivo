@@ -277,9 +277,6 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       hot == null ? null : stationRows(undoCover(hot.staff, hot.move).staff, NOW, ZONE, true),
     ).toEqual(rows('dayVacated'));
     expect(page).toContain('const { told, setTold, bar, setBar } = useVisitEvent(seen);');
-    expect(page).toContain(
-      'const covering = useCovering({ told, setTold, bar, setBar, start: null });',
-    );
     expect(page).toContain('onPress={() => onCover(station)}');
     expect(page).toContain('station={cover}');
     expect(page).toContain('{covering.panel}');

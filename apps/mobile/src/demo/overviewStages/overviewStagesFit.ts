@@ -160,6 +160,36 @@ export function capUnderName(fontScale: number, drawn?: number): number | null {
   return drawn ?? titleSize(NAME_AS_TITLE, fontScale);
 }
 
+export const TRACK = { pad: 2, gap: 2 } as const;
+
+/** How many of Who's here's filters share a row on an iPad: all four while the widest is whole in its share of the track, then two, then one. */
+export function filterColumns({ track, widest }: { track: number; widest: number }): 4 | 2 | 1 {
+  const fits = (columns: number) =>
+    Math.ceil(widest) <= (track - 2 * TRACK.pad - (columns - 1) * TRACK.gap) / columns;
+
+  return fits(4) ? 4 : fits(2) ? 2 : 1;
+}
+
+const EDGE = 0.5;
+
+/** Whether the fade at the foot of a page lies over any part of a button, however little: it is then only seen, not pressed. */
+export function underFade({ bottom, fade }: { bottom: number; fade: number }): boolean {
+  return bottom > fade + EDGE;
+}
+
+/** How far a page scrolls for a button to end `room` clear of the fade, and no further. */
+export function scrollClear({
+  bottom,
+  fade,
+  room,
+}: {
+  bottom: number;
+  fade: number;
+  room: number;
+}): number {
+  return Math.max(0, Math.ceil(bottom + room - fade));
+}
+
 /** The page Who's here takes. From the first accessibility size on an iPad has one pane at a time, however wide its window; below it a narrow window of an iPad keeps the phone's. */
 export function whosPage({
   narrow,

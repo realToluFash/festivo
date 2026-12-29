@@ -15,7 +15,6 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { MeasuredWords, Title, useTitleCap } from '../../components/Title.tsx';
 import { tabBarFoot } from '../../components/TodayCover.tsx';
-import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
@@ -30,6 +29,7 @@ import {
   useStacked,
 } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
+import { WhosHereOnePane } from './StageWhosHereOnePane.tsx';
 import { COUNT_CELL, STATION_ROW, capUnderName } from './overviewStagesFit.ts';
 import {
   type Destination,
@@ -63,6 +63,7 @@ import {
 } from './overviewStagesWhosHere.ts';
 import { useCountsFit } from './useCountsFit.ts';
 import { useStationFit } from './useStationFit.ts';
+import { useWhosWindow } from './useWhosWindow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
@@ -102,10 +103,20 @@ function Arrived({
 }
 
 function Page({ seen, first }: { seen: Seen; first: WhosView }) {
-  const { kind } = useLayout();
+  const { kind, page } = useWhosWindow();
+  const onePane = page === 'onePane';
   const insets = useSafeAreaInsets();
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
-  const covering = useCovering({ told, setTold, bar, setBar, start: null });
+  const [barHeight, setBarHeight] = useState(0);
+  const covering = useCovering({
+    told,
+    setTold,
+    bar,
+    setBar,
+    start: null,
+    onBarGone: () => setBarHeight(0),
+    fills: onePane,
+  });
   const [view, setView] = useState(first);
   const [filter, setFilter] = useState<Filter>('everyone');
   const { fontScale } = useWindowDimensions();
@@ -120,7 +131,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     () => peopleOf(told.staff, told.now, zone, covers),
     [told.staff, told.now, zone, covers],
   );
-  const phone = kind === 'phone';
+  const phone = page === 'phone';
   const offline = told.offlineAsOf != null;
   const live = offline ? null : W.live(timeWords(told.now, zone));
   const notice = told.offlineAsOf != null && (
@@ -132,11 +143,30 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     else router.replace(`/demo/overview-stages?event=${encodeURIComponent(told.event.id)}` as Href);
   };
   const foot = tabBarFoot(insets.bottom);
+  const barBottom = phone ? foot + NAV + tokens.spaceLg : Math.max(insets.bottom, tokens.space3xl);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="demo.whosHere">
       <TitleCap.Provider value={capUnderName(fontScale, title.cap)}>
-        {phone ? (
+        {onePane ? (
+          <WhosHereOnePane
+            name={told.event.name}
+            live={live}
+            stale={told.offlineAsOf == null ? null : W.stale(told.offlineAsOf)}
+            rows={rows}
+            people={people}
+            view={view}
+            onView={setView}
+            filter={filter}
+            onFilter={setFilter}
+            opensAt={null}
+            room={bar == null || barHeight === 0 ? 0 : barBottom + barHeight}
+            onTitle={title.onDrawn}
+            onBack={back}
+            onCover={covering.onCover}
+            go={go}
+          />
+        ) : phone ? (
           <Phone
             name={told.event.name}
             live={live}
@@ -175,9 +205,9 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
           {...(bar.heard == null ? {} : { heard: bar.heard })}
           onUndo={bar.move == null ? null : covering.undo}
           onClose={covering.closeBar}
-          onHeight={() => undefined}
-          bottom={phone ? foot + NAV + tokens.spaceLg : Math.max(insets.bottom, tokens.space3xl)}
-          wide={!phone}
+          onHeight={setBarHeight}
+          bottom={barBottom}
+          wide={kind !== 'phone'}
         />
       )}
       {covering.panel}
