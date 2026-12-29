@@ -21,7 +21,7 @@ export interface OwnersAsk {
 
 /** Add pressed for more people than the plan has room for: who was not added, and what would make room. */
 export function NotAdded({
-  words: { line, title, raised, figure, way },
+  words: { line, title, raised, figure, lift, way },
   owners: { asking, sent, sentRef, onAsk },
   onBack,
 }: {
@@ -73,6 +73,11 @@ export function NotAdded({
             </View>
           ))}
         </View>
+        {lift != null && (
+          <Words size={15} line={1.4} accessible>
+            {lift}
+          </Words>
+        )}
         {way === 'inApp' && (
           <Words size={15} line={1.4} accessible>
             {t('limitReached.inApp')}

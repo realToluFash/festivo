@@ -94,7 +94,8 @@ const FREE: Limits = {
   plan: 'free',
   allowed: 100,
   raised: null,
-  ceiling: 10_000,
+  lift: { plan: 'solo', allowed: null },
+  mostOnAnyPlan: 10_000,
   mayChangePlan: false,
 };
 
@@ -121,12 +122,13 @@ const FULL: Readonly<Record<FullEvent, Full>> = {
       ...FREE,
       allowed: 150,
       raised: { planAllowed: 100, endsAt: '2026-12-19T00:00:00Z' },
+      lift: null,
     },
   },
   ceiling: {
     event: GALA,
     guests: galaGuests,
-    limits: { ...FREE, plan: 'enterprise', allowed: null },
+    limits: { ...FREE, plan: 'enterprise', allowed: null, lift: null },
   },
 };
 
