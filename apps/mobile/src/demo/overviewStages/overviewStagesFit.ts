@@ -159,3 +159,18 @@ export function capUnderName(fontScale: number, drawn?: number): number | null {
 
   return drawn ?? titleSize(NAME_AS_TITLE, fontScale);
 }
+
+/** The page Who's here takes. From the first accessibility size on an iPad has one pane at a time, however wide its window; below it a narrow window of an iPad keeps the phone's. */
+export function whosPage({
+  narrow,
+  tablet,
+  textScale,
+}: {
+  narrow: boolean;
+  tablet: boolean;
+  textScale: number;
+}): 'phone' | 'pad' | 'onePane' {
+  if (stacks(textScale) && (tablet || !narrow)) return 'onePane';
+
+  return narrow ? 'phone' : 'pad';
+}

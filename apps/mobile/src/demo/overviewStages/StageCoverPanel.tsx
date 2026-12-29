@@ -27,6 +27,19 @@ const STANDING_INK: Record<Standing, string> = {
   need: JEWELS.ruby[0],
 };
 
+export interface CoverProps {
+  open: boolean;
+  panel: CoverPanel;
+  chosen: string | null;
+  changes: readonly Change[];
+  move: string;
+  connected: boolean;
+  opener: RefObject<ViewInstance | null>;
+  onChoose: (id: string) => void;
+  onMove: () => void;
+  onClose: () => void;
+}
+
 /** Cover's panel as boards 81 to 83 draw it, in the app's sheet frame: from the foot on a phone, docked at the right on an iPad on its side, a card on an iPad upright. */
 export function StageCoverPanel({
   open,
@@ -39,18 +52,7 @@ export function StageCoverPanel({
   onChoose,
   onMove,
   onClose,
-}: {
-  open: boolean;
-  panel: CoverPanel;
-  chosen: string | null;
-  changes: readonly Change[];
-  move: string;
-  connected: boolean;
-  opener: RefObject<ViewInstance | null>;
-  onChoose: (id: string) => void;
-  onMove: () => void;
-  onClose: () => void;
-}) {
+}: CoverProps) {
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
   const [tried, setTried] = useState(false);
