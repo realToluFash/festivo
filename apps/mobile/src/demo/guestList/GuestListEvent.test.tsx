@@ -8,7 +8,14 @@ import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { GuestListPage } from './GuestListScreen.tsx';
-import { type Layout, type StateKey, sectionsOf, startOf, viewOf } from './guestListRules.ts';
+import {
+  type Choice,
+  type Layout,
+  type StateKey,
+  sectionsOf,
+  startOf,
+  viewOf,
+} from './guestListRules.ts';
 import { SORTED } from './guestListSample.ts';
 import { listWords } from './guestListWords.ts';
 import { longListAt } from './longList.ts';
@@ -263,6 +270,7 @@ const draw = (
   at: string | null = null,
   notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
   guests = SORTED,
+  choice: Choice | null = null,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
@@ -270,7 +278,7 @@ const draw = (
     root.render(
       <GuestListPage
         within={{
-          start: { ...start, at: at ?? start.at },
+          start: { ...start, at: at ?? start.at, choice: choice ?? start.choice },
           guests,
           ways: {},
           language,
@@ -453,6 +461,31 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
     ['phone', 2 + 18 + 56 + FADE],
     ['portrait', 2 + 18 + 66 + 44],
   ] as const)(
+    'is weighed against a closed row where Held has every row open, on %s',
+    (layout, covered) => {
+      const holds = (left: number) => {
+        laid.frame = covered + left;
+        draw('held', layout);
+        scrolledTo(FRAME);
+
+        return says(KEPT).length === 1;
+      };
+      laid.row = 500;
+
+      expect(holds(120)).toBe(true);
+      const folds = [
+        ...host.querySelectorAll<HTMLElement>('[data-testid^="demo.guestList.fold."]'),
+      ];
+      expect(folds.length).toBeGreaterThan(0);
+      expect(folds.every((fold) => fold.dataset.expanded === 'true')).toBe(true);
+      expect(holds(40)).toBe(false);
+    },
+  );
+
+  it.each([
+    ['phone', 2 + 18 + 56 + FADE],
+    ['portrait', 2 + 18 + 66 + 44],
+  ] as const)(
     'is chosen again from the new heights with the page open, as it turns and as the text changes, on %s',
     (layout, covered) => {
       const holds = () => says(KEPT).length === 1;
@@ -597,6 +630,17 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
     types(second.name);
     expect(all(`demo.guestList.row.${first.id}`)).toEqual([]);
     expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
+  });
+
+  it.each([
+    ['stays over the list where a closed row fits', 120, false],
+    ['moves with the list where none would', 40, true],
+  ])('%s, with every row open in Held', (_does, left, moves) => {
+    laid.row = 500;
+    laid.frame = BAND_TALL + 56 + left;
+    draw('offline', 'phone', 'en', null, null, SORTED, 'held');
+
+    expect([all('band').length, inList()]).toEqual([1, moves]);
   });
 });
 

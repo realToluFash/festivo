@@ -99,7 +99,7 @@ import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './ho
 import { useNarrowedTop } from './narrowedTop.ts';
 import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, useLanding } from './useLanding.ts';
 import { useRowTall } from './useRowTall.ts';
 
@@ -817,12 +817,15 @@ export function PhoneList({
   const offset = useRef(0);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
-  const closed = items.find(
-    (item) =>
-      item.kind === 'row' &&
-      !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
+  const rows = items.filter((item) => item.kind === 'row');
+  const first =
+    rows.find(({ row }) => !foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id)) ??
+    rows[0];
+  const firstRow = useRowTall(
+    heights,
+    first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
+    scale,
   );
-  const firstRow = useRowTall(heights, closed ?? items.find((item) => item.kind === 'row'), scale);
   const kept = useEventKept(props.event, {
     above: KEPT_ABOVE,
     controls,
@@ -841,9 +844,7 @@ export function PhoneList({
     },
     [scale],
   );
-  const band = useBandPlace(
-    beside ? null : tallest.tall + foot + (closed == null ? 0 : firstRow.tall),
-  );
+  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);

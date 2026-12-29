@@ -13,7 +13,7 @@ import { type ListProps, useStartsAt } from './GuestListPhone.tsx';
 import { type Capabilities, type Found, foldOpen } from './guestListRules.ts';
 import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Shape, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { useLanding } from './useLanding.ts';
 import { useRowTall } from './useRowTall.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
@@ -54,8 +54,12 @@ export function useTabletList(
     [view, pressed, caps, scale, shapeOf],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
-  const closed = view.rows.findIndex((row) => !foldOpen(row, view.choice, pressed));
-  const firstRow = useRowTall(heights, shaped[Math.max(closed, 0)], scale);
+  const first = view.rows.find((row) => !foldOpen(row, view.choice, pressed)) ?? view.rows[0];
+  const firstRow = useRowTall(
+    heights,
+    first && closedRow(first.guest.id, shapeOf(first, false, caps), scale),
+    scale,
+  );
   const { above, controls, late = 0 } = over;
   const kept = useEventKept(props.event, { above, controls, row: firstRow.tall });
   const covered = kept.tall + controls;
