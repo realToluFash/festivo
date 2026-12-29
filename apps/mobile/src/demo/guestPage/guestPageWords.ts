@@ -23,6 +23,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import type { Language, Say } from '../addingGuests/addingGuestsWords.ts';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import {
   type Action,
   type Conversation,
@@ -206,7 +207,6 @@ const STORY = {
 export const STORY_WORDS = STORY;
 
 const APP = { en, es, fr, pt } as const;
-const REGION = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
 
 /** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
 export function story(
@@ -245,7 +245,7 @@ export function speechIn(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: REGION[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
   };

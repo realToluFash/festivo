@@ -4,7 +4,7 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 
 type Language = 'en' | 'es' | 'fr' | 'pt';
 
-const LOCALE: Readonly<Record<Language, string>> = {
+export const LOCALE: Readonly<Record<Language, string>> = {
   en: 'en-GB',
   es: 'es-ES',
   fr: 'fr-FR',

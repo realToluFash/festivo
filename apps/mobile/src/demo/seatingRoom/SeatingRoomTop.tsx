@@ -126,7 +126,7 @@ export function Summary({
       <View style={styles.track}>
         <View style={[styles.done, { width: `${Math.round(share * 100)}%` }]} />
       </View>
-      {views && <InfoLine words={t('seating.readOnly')} testID="demo.seatingRoom.readOnly" />}
+      {views && <InfoLine words={story(t, 'viewOnly')} testID="demo.seatingRoom.readOnly" />}
       {needed > 0 && (
         <InfoLine
           words={story(t, 'seatsNeeded', {

@@ -2043,6 +2043,11 @@ span {
   color: var(--colorInkSecondary);
 }
 
+/* An empty status line stays in the page to be read out once filled, and takes no gap. */
+.auth-heading > [role='status']:empty {
+  position: absolute;
+}
+
 /* The rule is stated with a mark and a word, never by colour alone. */
 .rule-inset {
   display: flex;
@@ -6766,7 +6771,7 @@ button.members-row {
 }
 
 /* A button drawn as the demo's link: its own width, underlined. */
-.auth-column .auth-asides > .link-button {
+.auth-column .auth-asides .link-button {
   text-align: start;
   text-decoration: underline;
 }
