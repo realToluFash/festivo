@@ -32,7 +32,9 @@ vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
 vi.mock('../guestList/GuestListFrame.tsx', () => ({ FOOT_FADE: 112 }));
 vi.mock('../guestList/GuestListParts.tsx', () => ({
   AllergyChip: () => null,
-  Avatar: () => null,
+  Avatar: ({ size, letters }: { size: number; letters?: number }) => (
+    <i data-testid="avatar">{[size, letters].join(' ')}</i>
+  ),
   ReplyMark: () => null,
 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
@@ -191,6 +193,31 @@ describe('the event a guest’s page is about (sc-190518)', () => {
 });
 
 const at = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+
+describe('the initials beside a guest’s name (sc-190519)', () => {
+  afterEach(() => {
+    shell.textScale = 1;
+  });
+
+  it.each([
+    ['a phone', 1.353, {}, [false, '56 ']],
+    ['a phone', 1.786, {}, [true, '44 20']],
+    ['a phone', 3.571, {}, [true, '44 20']],
+    ['an upright iPad', 3.571, { upright: true }, [false, '64 ']],
+    ['the page beside the list', 3.571, { pane: true }, [false, '56 ']],
+  ] as const)(
+    'stand over it only on %s at the accessibility sizes, text ×%d',
+    (_on, scale, how, [over, sizes]) => {
+      shell.textScale = scale;
+      draw(how);
+      const initials = at('avatar');
+
+      expect(initials?.textContent).toBe(sizes);
+      expect(initials?.parentElement?.dataset.inRow).toBe(String(!over));
+      expect(initials?.nextElementSibling?.contains(at('demo.guestPage.name'))).toBe(true);
+    },
+  );
+});
 
 describe('whose page it is, further down (sc-190519)', () => {
   const scrolled = (y: number) => {

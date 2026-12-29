@@ -98,6 +98,7 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-in-row={flat(style).flexDirection === 'row'}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-named={props.nativeID}

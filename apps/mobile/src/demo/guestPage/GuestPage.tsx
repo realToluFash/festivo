@@ -246,6 +246,7 @@ export function GuestPage({
                   guest={guest}
                   stands={stands}
                   seat={seat}
+                  phone={!open.pane && !upright}
                   upright={upright}
                   heading={refs.name}
                 />
@@ -353,16 +354,21 @@ function WhoKept({
   );
 }
 
+/** The initials over the name of a phone at the accessibility sizes, which leave it the whole line. */
+const SMALL = { size: 44, letters: 20 };
+
 function Who({
   guest,
   stands,
   seat,
+  phone,
   upright,
   heading,
 }: {
   guest: GuestDetails;
   stands: Stands;
   seat: Seat | null;
+  phone: boolean;
   upright: boolean;
   heading: RefObject<TextHandle | null>;
 }) {
@@ -376,11 +382,12 @@ function Who({
   const stacked = useStacked();
   const seated = seatSaidOf(guest, stands, seat);
   const place = seated == null ? null : seatWords(t, guest, seat).value;
+  const over = phone && stacked;
 
   return (
-    <View style={[styles.who, { gap: room(14) }]}>
-      <Avatar name={guest.fullName} size={avatar} />
-      <View style={[styles.whoWords, { minHeight: avatar }]}>
+    <View style={over ? styles.whoUnder : [styles.who, { gap: room(14) }]}>
+      <Avatar name={guest.fullName} {...(over ? SMALL : { size: avatar })} />
+      <View style={over ? styles.underWords : [styles.whoWords, { minHeight: avatar }]}>
         <View nativeID={NAME_ID}>
           <FittedWords
             ref={heading}
@@ -602,6 +609,8 @@ const styles = StyleSheet.create({
   saidDone: { marginBottom: 16 },
   who: { flexDirection: 'row', alignItems: 'flex-start' },
   whoWords: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
+  whoUnder: { gap: tokens.spaceLg },
+  underWords: { gap: 4 },
   standing: { alignItems: 'flex-start', gap: 5 },
   status: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 7 },
   fromTop: { alignItems: 'flex-start' },
