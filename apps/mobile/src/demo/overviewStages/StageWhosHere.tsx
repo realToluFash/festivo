@@ -41,7 +41,9 @@ import {
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
 import {
-  type PadGroup,
+  FILTERS,
+  type Filter,
+  GROUP_JEWEL,
   type People,
   type PersonRow,
   STANDINGS,
@@ -49,7 +51,9 @@ import {
   type Standing,
   type StationRow,
   WHOS_WORDS,
+  filterCounts,
   holdsRoster,
+  listsOf,
   type WhosView,
   padGroups,
   peopleOf,
@@ -103,6 +107,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const covering = useCovering({ told, setTold, bar, setBar, start: null });
   const [view, setView] = useState(first);
+  const [filter, setFilter] = useState<Filter>('everyone');
   const { fontScale } = useWindowDimensions();
   const title = useTitleCap(`overviewStages.whosHere|${kind}`, TITLE);
   const zone = told.event.timeZone;
@@ -155,6 +160,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             people={people}
             view={view}
             onView={setView}
+            filter={filter}
+            onFilter={setFilter}
             onTitle={title.onDrawn}
             onBack={back}
             onCover={covering.onCover}
@@ -724,28 +731,6 @@ function Chip({
   );
 }
 
-type Filter = 'everyone' | keyof People;
-
-const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | null }[] = [
-  { key: 'everyone', words: WHOS_WORDS.everyone, jewel: null },
-  { key: 'notHere', words: WHOS_WORDS.notHere, jewel: 'topaz' },
-  { key: 'missed', words: WHOS_WORDS.didnt, jewel: 'slate' },
-  { key: 'here', words: WHOS_WORDS.here, jewel: 'emerald' },
-];
-
-const LISTS: readonly { key: keyof People; words: string }[] = [
-  { key: 'notHere', words: WHOS_WORDS.notHere },
-  { key: 'missed', words: WHOS_WORDS.didnt },
-  { key: 'here', words: WHOS_WORDS.here },
-];
-
-const GROUP_JEWEL: Record<PadGroup, Jewel | null> = {
-  nobody: 'ruby',
-  missing: 'topaz',
-  staffed: null,
-  none: null,
-};
-
 function Pad({
   side,
   name,
@@ -756,6 +741,8 @@ function Pad({
   people,
   view,
   onView,
+  filter,
+  onFilter,
   onTitle,
   onBack,
   onCover,
@@ -770,21 +757,16 @@ function Pad({
   people: People;
   view: WhosView;
   onView: (view: WhosView) => void;
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   onTitle: (size: number) => void;
   onBack: () => void;
   onCover: (station: string) => void;
   go: Go;
 }) {
-  const [filter, setFilter] = useState<Filter>('everyone');
   const groups = padGroups(rows);
   const nobody = groups.find((group) => group.key === 'nobody')?.rows.length ?? 0;
-  const everyone = people.notHere.length + people.missed.length + people.here.length;
-  const sizes: Record<Filter, number> = {
-    everyone,
-    notHere: people.notHere.length,
-    missed: people.missed.length,
-    here: people.here.length,
-  };
+  const sizes = filterCounts(people);
   const head = (
     <View style={styles.padHead}>
       <View style={styles.padTitle}>
@@ -820,7 +802,7 @@ function Pad({
         {FILTERS.map((one) => (
           <Pressable
             key={one.key}
-            onPress={() => setFilter(one.key)}
+            onPress={() => onFilter(one.key)}
             style={[styles.segment, filter === one.key && styles.segmentOn]}
             accessibilityRole="radio"
             accessibilityState={{ checked: filter === one.key }}
@@ -834,11 +816,9 @@ function Pad({
           </Pressable>
         ))}
       </View>
-      {LISTS.filter(
-        (list) => (filter === 'everyone' || filter === list.key) && people[list.key].length > 0,
-      ).map((list) => (
-        <Card key={list.key} title={list.words} count={people[list.key].length} jewel={null}>
-          {people[list.key].map((person, index) => (
+      {listsOf(people, filter).map((list) => (
+        <Card key={list.key} title={list.title} count={list.people.length} jewel={null}>
+          {list.people.map((person, index) => (
             <View key={person.id}>
               {index > 0 && <Hairline inset={AVATAR + 12} />}
               <Person person={person} offline={offline} onCover={onCover} go={go} />

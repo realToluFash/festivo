@@ -15,6 +15,7 @@ import {
   timeWords,
   vacancies,
 } from './overviewStagesRules.ts';
+import type { Jewel } from './overviewStagesTokens.ts';
 
 export const WHOS_WORDS = {
   stations: 'Stations',
@@ -184,6 +185,13 @@ export function standingCounts(rows: readonly StationRow[]): Record<Standing, nu
 
 export type PadGroup = 'nobody' | 'missing' | 'staffed' | 'none';
 
+export const GROUP_JEWEL: Record<PadGroup, Jewel | null> = {
+  nobody: 'ruby',
+  missing: 'topaz',
+  staffed: null,
+  none: null,
+};
+
 /** The iPad's lists of stations: the Overview's own vacancies, with somebody missing, staffed, and the ones nobody is due on, which ask for nothing. A list with no station is left out. */
 export function padGroups(
   rows: readonly StationRow[],
@@ -221,6 +229,39 @@ export interface People {
   notHere: readonly PersonRow[];
   missed: readonly PersonRow[];
   here: readonly PersonRow[];
+}
+
+export type Filter = 'everyone' | keyof People;
+
+export const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | null }[] = [
+  { key: 'everyone', words: WHOS_WORDS.everyone, jewel: null },
+  { key: 'notHere', words: WHOS_WORDS.notHere, jewel: 'topaz' },
+  { key: 'missed', words: WHOS_WORDS.didnt, jewel: 'slate' },
+  { key: 'here', words: WHOS_WORDS.here, jewel: 'emerald' },
+];
+
+const LISTS: readonly { key: keyof People; title: string }[] = [
+  { key: 'notHere', title: WHOS_WORDS.notHere },
+  { key: 'missed', title: WHOS_WORDS.didnt },
+  { key: 'here', title: WHOS_WORDS.here },
+];
+
+export function filterCounts(people: People): Record<Filter, number> {
+  const { notHere, missed, here } = people;
+
+  return {
+    everyone: notHere.length + missed.length + here.length,
+    notHere: notHere.length,
+    missed: missed.length,
+    here: here.length,
+  };
+}
+
+/** The lists of people a filter leaves, a list with nobody in it left out. */
+export function listsOf(people: People, filter: Filter) {
+  return LISTS.map((list) => ({ ...list, people: people[list.key] })).filter(
+    (list) => (filter === 'everyone' || filter === list.key) && list.people.length > 0,
+  );
 }
 
 /** The roster as Who's here lists it on an iPad: those due and not here, the longest late first; those whose shift ended with no clock-in; and those here, the latest in first. */

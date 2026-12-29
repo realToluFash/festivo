@@ -18,6 +18,7 @@ import {
 } from './overviewStagesRules.ts';
 import { TOLD } from './overviewStagesSample.ts';
 import {
+  GROUP_JEWEL,
   STANDINGS,
   WHOS_STATES,
   holdsRoster,
@@ -126,9 +127,7 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       'Staffed',
       'Nobody due now',
     ]);
-    expect(source('StageWhosHere.tsx')).toMatch(
-      /nobody: 'ruby',\s+missing: 'topaz',\s+staffed: null,\s+none: null,/,
-    );
+    expect(GROUP_JEWEL).toEqual({ nobody: 'ruby', missing: 'topaz', staffed: null, none: null });
   });
 
   it('clears every vacancy count once Hot kitchen is filled and no other station is emptied', () => {
