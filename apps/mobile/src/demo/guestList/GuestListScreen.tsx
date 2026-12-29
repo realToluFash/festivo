@@ -64,6 +64,7 @@ import {
   menuLines,
   placeFor,
   pressedAfterNarrowing,
+  notRepliedOf,
   reminderCount,
   rowAt,
   rowOf,
@@ -246,6 +247,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
+  const notReplied = useMemo(() => notRepliedOf(view, guests), [view, guests]);
   const [startAt] = useState(() => (left == null ? rowAt(view, start.at) : rowOf(view, left.at)));
   const top = useRef(left?.at ?? null);
   const place = (at: string | null) => {
@@ -337,6 +339,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
     reminder,
+    notReplied,
     resets,
     menuStartsOpen: start.menuOpen,
     startAt,
@@ -432,6 +435,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                     startAt: besideStart ?? besideAt,
                     startAtEnd: false,
                     reminder: null,
+                    notReplied: null,
                     titleRef: undefined,
                     returned: null,
                     notices: null,

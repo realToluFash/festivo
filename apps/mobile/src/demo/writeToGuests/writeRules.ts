@@ -128,6 +128,13 @@ export function audienceOf(event: readonly Person[], to: To, saved: readonly Sav
   return matchingAll(event, conditionsOf(to, saved));
 }
 
+/** The one guest ticked by hand, found by id as two may share a name. A group or a filter that matches one guest is not that. */
+export function chosenAlone(event: readonly Person[], to: To): Person | null {
+  if (to.kind !== 'chosen' || new Set(to.ids).size !== 1) return null;
+
+  return audienceOf(event, to, [])[0] ?? null;
+}
+
 export function presetCounts(event: readonly Person[]): Record<'all' | Standing, number> {
   const count = (preset: 'all' | Standing) =>
     audienceOf(event, { kind: 'preset', preset }, []).length;

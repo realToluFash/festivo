@@ -1,4 +1,5 @@
 import type { GuestDetails } from '@soirely/api-client';
+import { wallDay } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { type Guest, stateOf } from '../guestList/guestListRules.ts';
@@ -170,5 +171,14 @@ describe('what a reader may do there (sc-190519)', () => {
     expect(standsIn(TOLD.canView)).toMatchObject({ manages: false, messages: false });
     expect(standsIn(TOLD.day).closedOn).toBe(TOLD.day.replyBy);
     expect(standsIn({ ...TOLD.day, now: '2026-11-04T22:59:00Z' }).closedOn).toBeNull();
+  });
+
+  it('knows the event’s first day and its start from the event’s own clock', () => {
+    const { startsAt, timeZone } = TOLD.day.event;
+    const at = (now: string) => standsIn({ ...TOLD.day, now });
+
+    expect(at(startsAt)).toMatchObject({ onDay: true, startedOn: wallDay(startsAt, timeZone) });
+    expect(at(new Date(Date.parse(startsAt) - 1).toISOString()).startedOn).toBeUndefined();
+    expect(standsIn(TOLD.planning).onDay).toBeUndefined();
   });
 });

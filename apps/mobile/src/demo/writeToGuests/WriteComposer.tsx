@@ -26,13 +26,24 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
+import { EventLine } from './WriteEvent.tsx';
 import { Facts } from './WriteFacts.tsx';
 import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
-import { BarPill, ErrorLine, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import {
+  BarPill,
+  ErrorLine,
+  HelpLine,
+  LinkButton,
+  PRESS_ROUND,
+  RULE,
+  SheetBar,
+  TickBox,
+} from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';
+import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
 import {
   barLine,
   channelNames,
@@ -40,11 +51,11 @@ import {
   chipWord,
   countLine,
   deliveryLine,
-  guestCount,
   laterDate,
   laterTime,
   plannedLines,
   toLine,
+  toOne,
 } from './writeLines.ts';
 import {
   type Channel,
@@ -58,7 +69,7 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
-const UNDER_WORDS = 11;
+const UNDER_WORDS = 13;
 const LINES_IN_SIGHT = 2;
 /** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
 const FIELD_MOST = 2;
@@ -107,7 +118,8 @@ export function Composer({
   const content = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
   const keysUp = useKeysUp();
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
   const keys = useKeysAtFoot(phone ? 0 : short);
   const { written, previewing, scheduled, problem, sheet } = flow;
   const mark = useMarkSize(18);
@@ -118,7 +130,10 @@ export function Composer({
     putKeysAway();
     act({ do: 'sheet', sheet: which });
   };
-  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length);
+  const one = nameAlone(flow);
+  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length, one, asOf);
+  const wideWho = one != null || (asOf != null && who.length > 1);
+  const named = layout !== 'landscape';
   const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
   const [toGone, setToGone] = useState(false);
   const fit = `${who.join()} ${size}`;
@@ -129,6 +144,8 @@ export function Composer({
     const { y, toRow, toLine } = place.current;
     setToGone(y >= toRow + toLine);
   };
+  const clear = phone ? bottom - 14 : bottom;
+  const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
   const go = () => {
     putKeysAway();
     act({ do: scheduled == null ? 'send' : 'keep' });
@@ -165,8 +182,11 @@ export function Composer({
         }
         titleRef={titleRef}
         titleLines={2}
+        event={
+          named && !stacked && <EventLine style={[styles.event, { paddingTop: phone ? 2 : 10 }]} />
+        }
         under={
-          naming ? (
+          naming && !wideWho ? (
             <Facts
               facts={who}
               size={13}
@@ -196,6 +216,35 @@ export function Composer({
         gutter={SIDE}
         testID="demo.write.composer"
       />
+      {naming && wideWho && (
+        <View
+          style={styles.barOne}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {one != null ? (
+            <Words
+              size={15}
+              line={1.3}
+              weight="semibold"
+              style={styles.event}
+              testID="demo.write.bar.who"
+            >
+              {who.join()}
+            </Words>
+          ) : (
+            <Facts
+              facts={who}
+              size={15}
+              line={1.3}
+              weight="semibold"
+              figures
+              centred
+              testID="demo.write.bar.who"
+            />
+          )}
+        </View>
+      )}
       <View style={styles.rule} />
       <View style={[styles.grow, !previewing && styles.gone]}>
         {previewing && <MessagePreview flow={flow} act={act} asRef={asRef} />}
@@ -210,6 +259,11 @@ export function Composer({
           }}
           testID="demo.write.composer.body"
         >
+          {named && stacked && (
+            <View style={styles.eventInside}>
+              <EventLine />
+            </View>
+          )}
           {scheduled?.goesAt != null && (
             <Row>
               <HelpLine
@@ -237,7 +291,14 @@ export function Composer({
             collapsable={false}
             onLayout={({ nativeEvent }) => placed({ toRow: nativeEvent.layout.y })}
           >
-            {scheduled == null ? (
+            {scheduled == null && one != null ? (
+              <ToOne
+                name={one}
+                changeRef={chipRef}
+                onChange={() => open('to')}
+                onLine={(toLine) => placed({ toLine })}
+              />
+            ) : scheduled == null ? (
               <ToRow
                 flow={flow}
                 asOf={asOf}
@@ -246,7 +307,7 @@ export function Composer({
                 onLine={(toLine) => placed({ toLine })}
               />
             ) : (
-              <SavedTo flow={flow} onLine={(toLine) => placed({ toLine })} />
+              <SavedTo flow={flow} asOf={asOf} onLine={(toLine) => placed({ toLine })} />
             )}
           </View>
           <ByRow flow={flow} act={act} />
@@ -286,7 +347,7 @@ export function Composer({
           </Pressable>
         </LayerBody>
         <View style={styles.rule} />
-        <View style={[styles.foot, { paddingBottom: keys > 0 ? 0 : Math.max(bottom - 14, 4) }]}>
+        <View style={[styles.foot, { paddingBottom: footUnder }]} testID="demo.write.tools">
           <Pressable
             ref={insertRef}
             onPress={() => open('insert')}
@@ -362,6 +423,55 @@ function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
 
+function ToOne({
+  name,
+  changeRef,
+  onChange,
+  onLine,
+}: {
+  name: string;
+  changeRef: RefObject<ViewInstance | null>;
+  onChange: () => void;
+  onLine: (ends: number) => void;
+}) {
+  const { t } = useSpeech();
+  const stacked = useStacked();
+  const first = 17 * 1.3 * useTextScale();
+
+  return (
+    <Row>
+      <View
+        onLayout={({ nativeEvent: { layout } }) =>
+          onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
+        }
+        style={stacked ? [styles.line, styles.lineStacked] : styles.oneLine}
+      >
+        <View
+          style={stacked ? styles.oneStacked : [styles.one, styles.grow]}
+          accessible
+          accessibilityLabel={toOne(t, name)}
+          testID="demo.write.to.one"
+        >
+          <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
+            {t('eventMessages.to')}
+          </Words>
+          <Wording size={17} line={1.3} weight="semibold" style={!stacked && styles.shrink}>
+            {name}
+          </Wording>
+        </View>
+        <View style={stacked ? styles.change : [styles.atFirst, { height: first }]}>
+          <LinkButton
+            ref={changeRef}
+            label={t('eventMessages.change')}
+            onPress={onChange}
+            testID="demo.write.to.change"
+          />
+        </View>
+      </View>
+    </Row>
+  );
+}
+
 function ToRow({
   flow,
   asOf,
@@ -400,22 +510,29 @@ function ToRow({
         <Pressable
           ref={chipRef}
           onPress={onPress}
-          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.shrink, PRESS_ROUND, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={`${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`}
           accessibilityState={{ expanded: open }}
           testID="demo.write.to"
         >
-          <PillWords
-            size={15}
-            line={1.25}
-            weight="semibold"
-            ink={tokens.colorAccent}
-            style={styles.shrink}
-          >
-            {word}
-          </PillWords>
-          <KitMark name={open ? 'up' : 'down'} size={mark} ink={tokens.colorAccent} weight={2.4} />
+          <View style={styles.chip}>
+            <PillWords
+              size={15}
+              line={1.25}
+              weight="semibold"
+              ink={tokens.colorAccent}
+              style={styles.shrink}
+            >
+              {word}
+            </PillWords>
+            <KitMark
+              name={open ? 'up' : 'down'}
+              size={mark}
+              ink={tokens.colorAccent}
+              weight={2.4}
+            />
+          </View>
         </Pressable>
         {counted != null && (
           <View style={styles.shrink}>
@@ -460,20 +577,33 @@ function ToRow({
 }
 
 /** Fixed once a message is scheduled. An audience with no name of its own is a phrase that begins with To. */
-function SavedTo({ flow, onLine }: { flow: Flow; onLine: (ends: number) => void }) {
+function SavedTo({
+  flow,
+  asOf,
+  onLine,
+}: {
+  flow: Flow;
+  asOf: string | null;
+  onLine: (ends: number) => void;
+}) {
   const { t } = useSpeech();
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
-  const phrase = toLine(t, to, flow.saved);
-  const count = guestCount(t, writtenTo(flow).length);
-  const counted = to.kind === 'filter' ? [count] : [];
+  const phrase = toLine(t, to, flow.saved, nameAlone(flow));
+  const count = countLine(t, writtenTo(flow).length, asOf);
+  const word = chipWord(t, to, flow.saved);
+  const filtered = to.kind === 'filter';
 
   return (
     <Row>
       <Fixed
         label={named ? t('eventMessages.to') : null}
-        facts={named ? [chipWord(t, to, flow.saved), count] : [phrase.shown, ...counted]}
-        {...(named ? {} : { said: [phrase.said, ...counted].join('. ') })}
+        facts={[named ? word : phrase.shown, ...(named || filtered ? count.shown : [])]}
+        said={
+          named
+            ? `${t('eventMessages.to')}: ${word}, ${count.said}`
+            : [phrase.said, ...(filtered ? [count.said] : [])].join('. ')
+        }
         onLine={onLine}
         testID="demo.write.to.saved"
       />
@@ -588,7 +718,7 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
         </AtFirstLine>
         <View style={styles.grow}>
           <Words size={14} line={1.4} weight="semibold" accessible testID="demo.write.delivery">
-            {deliveryLine(speech, channels)}
+            {deliveryLine(speech, channels, nameAlone(flow) != null)}
           </Words>
           {planned.map((line) => (
             <Words
@@ -675,11 +805,18 @@ const styles = StyleSheet.create({
   line: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 10 },
   wraps: { flexWrap: 'wrap' },
   lineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  oneLine: { minHeight: 36, flexDirection: 'row', gap: 10, paddingVertical: 6.5 },
+  atFirst: { justifyContent: 'center', top: 1 },
+  one: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  oneStacked: { alignSelf: 'stretch', gap: 6 },
+  change: { marginVertical: -4 },
+  event: { textAlign: 'center' },
+  eventInside: { paddingTop: 10, paddingHorizontal: SIDE },
+  barOne: { paddingTop: 6, paddingBottom: 9, paddingHorizontal: SIDE },
   fixed: { minHeight: 27, flexDirection: 'row', alignItems: 'center', gap: 10 },
   refused: { paddingTop: 10, paddingHorizontal: SIDE },
   chip: {
     minHeight: 36,
-    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
