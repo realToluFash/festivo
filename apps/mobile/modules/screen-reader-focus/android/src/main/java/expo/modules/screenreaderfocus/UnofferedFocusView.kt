@@ -41,10 +41,8 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
 
     val found = ArrayList<View>()
     super.addFocusables(found, direction, focusableMode)
-    val focusable = found.toSet()
-    val stops = buildList { addStops(this@UnofferedFocusView) { it in focusable } }
     val top = ReactFindViewUtil.findView(this, head)
-    val (first, rest) = stops.partition { top != null && it.isWithin(top) }
+    val (first, rest) = stopsAsWritten(found).partition { top != null && it.isWithin(top) }
     views.addAll(first + rest)
   }
 
