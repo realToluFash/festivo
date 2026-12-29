@@ -3,6 +3,7 @@ import type {
   ProposedRoom,
   RoomAccepted,
   RoomAdded,
+  RoomCharge,
   RoomLeftOut,
   RoomPart,
 } from '@soirely/api-client';
@@ -25,7 +26,7 @@ export interface FloorCard {
   file: string;
   rows: readonly FloorRow[];
   leftOut: readonly RoomLeftOut[];
-  charged: { credits: number; creditsLeft: number };
+  charged: RoomCharge;
   recorded: ProposalOutcome | null;
 }
 

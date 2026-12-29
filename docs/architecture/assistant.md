@@ -87,7 +87,7 @@ permissions, and everything passes through it:
 A context whose every turn is a draft (`AssistantContext::onlyDrafts()`, `enquiry_event`)
 is refused 403 `drafting_off` at the chat, before anything is sent to the model, while no
 draft can be paid for, rather than answered without its propose tools. `floor_plan` is the
-other such context, refused 403 `floor_plan_credits` (see "A floor plan").
+other such context (see "A floor plan").
 
 A context may hold no tools: its list is empty, the model is offered none, and every call
 in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
@@ -163,16 +163,15 @@ refunds. A proposal nobody resolves keeps no outcome.
 
 ### A floor plan
 
-Reading a venue's floor plan (sc-3996) is metered as a unit of its own, `floor_plan`, priced
-by the catalogue's unit costs (`ai.floor_plan`, 40 credits) and in no plan's allowance, so it
-never takes an included draft. `AssistantContext::usageKind()` says which unit a context's
-draft is.
+Reading a venue's floor plan (sc-3996) is an ordinary draft on the meter: an included one
+first, then the catalogue's credits for one. Its usage record is marked with the line
+`floor_plan` (`AssistantContext::usageLine()`), so its cost, tokens and discards can be read
+apart from other drafts'; the mark never changes the charge.
 
-- **Short of credits**, the upload, the chat and the tool call are each refused 403
-  `floor_plan_credits`, with `creditsNeeded` and `creditsLeft`, before anything is stored,
-  sent or run.
+- **With no draft to pay for it**, the upload, the chat and the tool call are each refused 403
+  `drafting_off`, before anything is stored, sent or run.
 - **Charged when delivered**, as any proposal is, except that one with nothing on it is free.
-  The tool call answers `charged: {credits, creditsLeft}` from the usage record.
+  The tool call answers `charged: {credits, creditsLeft, includedDraft}` from the usage record.
 - **The file.** `POST /api/events/{eventId}/seating-plan/floor-plan-uploads` signs an upload to
   the private bucket and answers its `id`, which the chat names in `floorPlan`. Only the
   person who uploaded it, in the event it was uploaded to, can have it read. The server holds

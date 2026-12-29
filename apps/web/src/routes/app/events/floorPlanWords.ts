@@ -1,4 +1,4 @@
-import type { MeasurementSystem, RoomLeftOut, RoomPart } from '@soirely/api-client';
+import type { MeasurementSystem, RoomCharge, RoomLeftOut, RoomPart } from '@soirely/api-client';
 import { type FloorRow, floorCounts, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -23,17 +23,9 @@ const SHAPE_WORDS: Readonly<Record<string, string>> = {
 
 export const floorCredits = (t: TFunction, count: number) => t('assistant.credits', { count });
 
-export function floorCostWords(t: TFunction, credits: { needed: number; left: number }): string {
-  return t('floorAssist.cost', {
-    cost: floorCredits(t, credits.needed),
-    balance: t('assistant.creditsLeft', { count: credits.left }),
-  });
-}
+export function floorChargedWords(t: TFunction, charged: RoomCharge): string {
+  if (charged.includedDraft) return t('floorAssist.usedDraft');
 
-export function floorChargedWords(
-  t: TFunction,
-  charged: { credits: number; creditsLeft: number },
-): string {
   return t('floorAssist.charged', {
     credits: floorCredits(t, charged.credits),
     balance: t('assistant.creditsLeft', { count: charged.creditsLeft }),

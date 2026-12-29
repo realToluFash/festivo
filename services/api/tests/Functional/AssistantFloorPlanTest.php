@@ -6,20 +6,28 @@ namespace App\Tests\Functional;
 
 use App\AI\InteractionEraser;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\ToolDefinition;
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
+use App\Entity\CatalogueVersion;
 use App\Entity\FloorPlanUpload;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\AssistantContext;
+use App\Enum\CataloguePart;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\UploadPurpose;
+use App\Enum\UsageKind;
 use App\Locale\NameNormaliser;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
@@ -75,11 +83,11 @@ final class AssistantFloorPlanTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPhotoIsProposedAsARoomAndChargedFortyCreditsAndNoIncludedDraft(): void
+    public function aPhotoIsProposedAsARoomOnAnIncludedDraftWithNoCreditTaken(): void
     {
         $answer = $this->proposed($this->photo());
 
-        self::assertSame(['credits' => 40, 'creditsLeft' => 60], $answer['charged']);
+        self::assertSame(['credits' => 0, 'creditsLeft' => 100, 'includedDraft' => true], $answer['charged']);
         self::assertSame(
             [
                 ['table', 'head', 'Head table', '', 6, 240, 75, 0, 1000, 330],
@@ -95,8 +103,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
             Vec\map($answer['parts'], static fn (array $part): array => [$part['item'], $part['kind'], $part['name'], $part['planLabel'], $part['seats'], $part['widthCm'], $part['lengthCm'], $part['rotation'], $part['xCm'], $part['yCm']]),
         );
         self::assertSame([['Table 5', 'the room editor has no table of this shape']], self::leftOut($answer));
-        self::assertSame([[1, 40]], $this->records('floor_plan'));
-        self::assertSame([], $this->records('ai_request'));
+        self::assertSame([[1, 1, 0]], $this->records());
         self::assertTrue($this->interaction()->hasDeliveredProposal());
     }
 
@@ -129,7 +136,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([1, 0], $this->counted());
-        self::assertSame([[1, 40]], $this->records('floor_plan'), 'nothing accepted, taken back or accepted again is charged');
+        self::assertSame([[1, 1, 0]], $this->records(), 'nothing accepted, taken back or accepted again is charged');
     }
 
     #[Test]
@@ -238,39 +245,73 @@ final class AssistantFloorPlanTest extends ApiTestCase
         self::assertNull(self::data($chat)['toolCall'] ?? null);
 
         $answer = $this->proposed(self::pdf(self::room([[...self::ROUND, 'shape' => 'other']])));
-        self::assertSame([[], ['credits' => 0, 'creditsLeft' => 100]], [$answer['parts'], $answer['charged']]);
+        self::assertSame([[], ['credits' => 0, 'creditsLeft' => 100, 'includedDraft' => false]], [$answer['parts'], $answer['charged']]);
         $answer = $this->proposed(self::pdf(self::room([])));
-        self::assertSame([[], ['credits' => 0, 'creditsLeft' => 100]], [$answer['parts'], $answer['charged']]);
+        self::assertSame([[], ['credits' => 0, 'creditsLeft' => 100, 'includedDraft' => false]], [$answer['parts'], $answer['charged']]);
 
-        self::assertSame([], $this->records('floor_plan'));
+        self::assertSame([], $this->records());
         self::assertSame(0, $this->held());
     }
 
     #[Test]
-    public function thirtyNineCreditsAreRefusedBeforeAnythingIsStoredSentOrRun(): void
+    public function withNoIncludedDraftLeftItCostsWhatAnyDraftDoesOnceAndTheMarkStays(): void
+    {
+        $this->useIncludedDrafts();
+
+        self::assertSame(['credits' => 13, 'creditsLeft' => 87, 'includedDraft' => false], $this->proposed($this->photo())['charged']);
+
+        self::assertSame([[1, 0, 13]], $this->records());
+    }
+
+    #[Test]
+    public function anIncludedDraftIsEnoughWithNoCredits(): void
+    {
+        $this->credit(-100);
+
+        self::assertSame(['credits' => 0, 'creditsLeft' => 0, 'includedDraft' => true], $this->proposed($this->photo())['charged']);
+    }
+
+    #[Test]
+    public function exactlyADraftsCreditsAreEnough(): void
+    {
+        $this->useIncludedDrafts();
+        $this->credit(-87);
+
+        self::assertSame(['credits' => 13, 'creditsLeft' => 0, 'includedDraft' => false], $this->proposed($this->photo())['charged']);
+    }
+
+    #[Test]
+    public function aLowerDraftPriceIsTheFloorPlansPriceAtOnce(): void
+    {
+        $costs = self::service(Catalogue::class)->unitCosts();
+        $terms = (self::em()->find(CatalogueVersion::class, $costs->versionId) ?? self::fail('missing'))->getTerms();
+        $terms['ai'] = [...Type\dict(Type\string(), Type\mixed())->coerce($terms['ai'] ?? []), 'proposal' => 12];
+        self::service(CatalogueKeeper::class)->publish(CataloguePart::UnitCosts, '2027-03-01', $terms, 'Cheaper drafts', 'Ada at Soirely');
+        $this->useIncludedDrafts();
+
+        self::assertSame(['credits' => 12, 'creditsLeft' => 88, 'includedDraft' => false], $this->proposed($this->photo())['charged']);
+    }
+
+    /** The upload was offered while a draft could be paid for, and another draft took it. */
+    #[Test]
+    public function withNoDraftLeftAndACreditTooFewItIsRefusedBeforeAnythingIsStoredSentOrRun(): void
     {
         $photo = $this->photo();
         $upload = $this->upload($photo);
         $this->chat($upload);
-        $this->credit(-61);
+        $this->useIncludedDrafts();
+        $this->credit(-88);
 
         $refusals = [$this->askUpload('image/jpeg', Str\Byte\length($photo)), $this->chat($upload), $this->callTool(self::room([self::ROUND]))];
 
         foreach ($refusals as $refusal) {
-            self::assertSame([403, 40, 39, 'A floor plan costs 40 credits, and 39 are left.'], [$refusal['status'] ?? null, $refusal['creditsNeeded'] ?? null, $refusal['creditsLeft'] ?? null, $refusal['detail'] ?? null]);
-            self::assertStringEndsWith('floor_plan_credits', Type\string()->coerce($refusal['type'] ?? null));
+            self::assertSame(403, $refusal['status'] ?? null);
+            self::assertStringEndsWith('drafting_off', Type\string()->coerce($refusal['type'] ?? null));
+            self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', Type\string()->coerce($refusal['backOn'] ?? null));
         }
-        self::assertSame(1, self::em()->getRepository(AssistantInteraction::class)->count([]), 'only the turn asked with credits reached the model');
+        self::assertSame(1, self::em()->getRepository(AssistantInteraction::class)->count([]), 'only the turn asked with a draft left reached the model');
         self::assertSame(1, self::em()->getRepository(FloorPlanUpload::class)->count([]));
-        self::assertSame([[], 0], [$this->records('floor_plan'), $this->held()]);
-    }
-
-    #[Test]
-    public function exactlyFortyCreditsAreEnough(): void
-    {
-        $this->credit(-60);
-
-        self::assertSame(['credits' => 40, 'creditsLeft' => 0], $this->proposed($this->photo())['charged']);
+        self::assertSame([[], 0], [$this->records(), $this->held()]);
     }
 
     #[Test]
@@ -289,7 +330,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
         $this->chat($upload, $viewer);
         self::assertSame(400, $this->statusCode());
         self::assertSame([0, 0], $this->counted());
-        self::assertSame([[1, 40]], $this->records('floor_plan'));
+        self::assertSame([[1, 1, 0]], $this->records());
     }
 
     #[Test]
@@ -314,7 +355,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
         $refused = $this->chat($this->upload($bytes));
 
         self::assertSame([422, [$why], 0], [$this->statusCode(), self::violations($refused), $assistant->sent]);
-        self::assertSame([], $this->records('floor_plan'));
+        self::assertSame([], $this->records());
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -403,7 +444,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
         self::assertSame([0, 0], $this->counted());
     }
 
-    /** @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>, charged: array{credits: int, creditsLeft: int}} */
+    /** @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>, charged: array{credits: int, creditsLeft: int, includedDraft: bool}} */
     private function proposed(string $bytes): array
     {
         $body = $this->chat($this->upload($bytes));
@@ -415,7 +456,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
         $data = Type\shape(['result' => Type\shape([
             'parts' => Type\vec(Type\dict(Type\string(), Type\mixed())),
             'leftOut' => Type\vec(Type\shape(['part' => Type\mixed(), 'reason' => Type\string()])),
-        ], true), 'charged' => Type\shape(['credits' => Type\int(), 'creditsLeft' => Type\int()])], true)->coerce(self::data($body));
+        ], true), 'charged' => Type\shape(['credits' => Type\int(), 'creditsLeft' => Type\int(), 'includedDraft' => Type\bool()])], true)->coerce(self::data($body));
 
         return ['parts' => $data['result']['parts'], 'leftOut' => $data['result']['leftOut'], 'charged' => $data['charged']];
     }
@@ -563,10 +604,22 @@ final class AssistantFloorPlanTest extends ApiTestCase
         return [$count('seating_tables'), $count('seating_features')];
     }
 
-    /** @return list<array{int, int}> the quantity and credits of each record of this kind */
-    private function records(string $kind): array
+    /** @return list<array{int, int, int}> the quantity, the included drafts and the credits of each AI request marked as a floor plan */
+    private function records(): array
     {
-        return Vec\map(self::em()->getConnection()->fetchAllAssociative('SELECT quantity, credits_taken FROM usage_records WHERE organisation_id = ? AND kind = ?', [$this->organisation->getId()->toRfc4122(), $kind]), static fn (array $row): array => [Type\int()->coerce($row['quantity']), Type\int()->coerce($row['credits_taken'])]);
+        return Vec\map(self::em()->getConnection()->fetchAllAssociative("SELECT quantity, included_quantity, credits_taken FROM usage_records WHERE organisation_id = ? AND kind = 'ai_request' AND line = 'floor_plan'", [$this->organisation->getId()->toRfc4122()]), static fn (array $row): array => [Type\int()->coerce($row['quantity']), Type\int()->coerce($row['included_quantity']), Type\int()->coerce($row['credits_taken'])]);
+    }
+
+    private function useIncludedDrafts(): void
+    {
+        $meter = self::service(UsageMeter::class);
+
+        for ($left = Type\int()->coerce(self::service(DraftMeterInterface::class)->drafting($this->organisation->getId())->includedLeft); $left > 0; --$left) {
+            $draft = new MeteredUse(UsageKind::AiRequest);
+            $meter->settle($meter->reserve($this->organisation->getId(), $draft)->reservationId, Uuid::v7()->toRfc4122(), $draft);
+        }
+
+        self::em()->clear();
     }
 
     private function held(): int

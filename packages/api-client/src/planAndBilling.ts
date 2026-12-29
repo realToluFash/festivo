@@ -84,8 +84,7 @@ export interface BillingUsage {
   storageBytes: BillingMetered;
 }
 
-export type RisingUnit =
-  'email' | 'assistant_draft' | 'assistant_question' | 'assistant_floor_plan' | 'sms' | 'whatsapp';
+export type RisingUnit = 'email' | 'assistant_draft' | 'assistant_question' | 'sms' | 'whatsapp';
 
 export interface CreditRise {
   unit: RisingUnit;
@@ -105,7 +104,7 @@ export interface CreditPack {
 export type CreditPackStatus = 'waiting' | 'bought' | 'failed';
 
 /** A channel a day's use line names (sc-99054); email and storage never take credits, so never make one. */
-export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request' | 'floor_plan';
+export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request';
 
 /** One line of the credits list (sc-99054): an entry, or a day's use of one channel summed. A refund adds to the balance when support credits back use, and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
 export type CreditLine = { key: string; at: string; credits: number } & (
@@ -307,7 +306,6 @@ const UNITS: readonly RisingUnit[] = [
   'email',
   'assistant_draft',
   'assistant_question',
-  'assistant_floor_plan',
   'sms',
   'whatsapp',
 ];
@@ -608,7 +606,7 @@ const LINE_KINDS = [
   'reversed',
   'restored',
 ] as const;
-const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request', 'floor_plan'];
+const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
 
 export function creditLinesOf(raw: unknown): CreditLine[] {
   return (Array.isArray(raw) ? raw.map(record) : []).flatMap((line): CreditLine[] => {

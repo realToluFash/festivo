@@ -58,11 +58,17 @@ export interface RoomLeftOut {
   reason: string;
 }
 
+/** What a proposal used, from its own record: an included draft, or credits, or neither, and the credits after it. */
+export interface RoomCharge {
+  credits: number;
+  creditsLeft: number;
+  includedDraft: boolean;
+}
+
 export interface ProposedRoom {
   parts: RoomPart[];
   leftOut: RoomLeftOut[];
-  /** What this proposal was charged, from its record, and the credits after it. */
-  charged: { credits: number; creditsLeft: number };
+  charged: RoomCharge;
 }
 
 export interface RoomAdded {
@@ -149,12 +155,13 @@ export function asProposedRoom(raw: unknown): ProposedRoom | null {
   const data = isRaw(raw) ? raw.data : null;
   if (!isRaw(data) || !isRaw(data.result) || !isRaw(data.charged)) return null;
   const { parts, leftOut } = data.result;
-  const { credits, creditsLeft } = data.charged;
+  const { credits, creditsLeft, includedDraft } = data.charged;
   if (
     !Array.isArray(parts) ||
     !Array.isArray(leftOut) ||
     typeof credits !== 'number' ||
-    typeof creditsLeft !== 'number'
+    typeof creditsLeft !== 'number' ||
+    typeof includedDraft !== 'boolean'
   )
     return null;
   const read = parts.map(asPart);
@@ -164,7 +171,7 @@ export function asProposedRoom(raw: unknown): ProposedRoom | null {
   return {
     parts: read as RoomPart[],
     leftOut: out as RoomLeftOut[],
-    charged: { credits, creditsLeft },
+    charged: { credits, creditsLeft, includedDraft },
   };
 }
 

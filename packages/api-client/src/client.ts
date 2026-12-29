@@ -4180,7 +4180,7 @@ export class ApiClient {
     );
   }
 
-  /** Where to put a floor plan's file (sc-3996): refused `floor_plan_credits` (403) before anything is sent, or a violation on `contentType` or `size`. */
+  /** Where to put a floor plan's file (sc-3996): refused `drafting_off` (403) before anything is sent, or a violation on `contentType` or `size`. */
   async signFloorPlanUpload(
     eventId: string,
     file: { contentType: string; size: number; filename: string },

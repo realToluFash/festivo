@@ -202,23 +202,6 @@ final class UsageMeterTest extends FunctionalTestCase
         self::assertSame(74, $this->read()->creditBalance);
     }
 
-    /** sc-3996: a floor plan is always paid in credits, so the included AI requests stay for drafts. */
-    #[Test]
-    public function aFloorPlanTakesCreditsAndNeverAnIncludedAiRequest(): void
-    {
-        $this->credit(40);
-
-        $hold = $this->meter->reserve($this->organisation, new MeteredUse(UsageKind::FloorPlan));
-        $record = $this->meter->settle($hold->reservationId, 'interaction-1', new MeteredUse(UsageKind::FloorPlan));
-
-        self::assertSame([UsagePayer::Credits, 40, 'floor_plan'], [$record->getPaidBy(), $record->getCreditsTaken(), $record->getKeyScope()]);
-        self::assertSame([0, 5, 1], [$this->read()->of(UsageKind::AiRequest)->used, $this->read()->of(UsageKind::AiRequest)->left, $this->read()->of(UsageKind::FloorPlan)->used]);
-        self::assertSame(0, $this->read()->creditBalance);
-
-        $this->expectException(ReservationRefused::class);
-        $this->meter->reserve($this->organisation, new MeteredUse(UsageKind::FloorPlan));
-    }
-
     #[Test]
     public function aReservationTheCreditsCannotCoverIsRefusedAndHoldsNothing(): void
     {

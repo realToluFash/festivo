@@ -1,4 +1,4 @@
-import type { MeasurementSystem } from '@soirely/api-client';
+import type { AssistantDrafting, MeasurementSystem, RoomCharge } from '@soirely/api-client';
 import {
   type FloorCard,
   type FloorRow,
@@ -15,11 +15,11 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { costWords } from './assistantParts.ts';
 import { FLOOR_FILE_ACCEPT, type PickedFile } from './floorPlanFile.ts';
 import {
   fileLine,
   floorChargedWords,
-  floorCostWords,
   floorCredits,
   floorSummary,
   leftOutWords,
@@ -33,11 +33,6 @@ import type { FloorCardActs, FloorPlanFlow } from './useFloorPlan.ts';
 import { numberFormat } from '@soirely/domain';
 import './seatAssist.css';
 import './floorPlan.css';
-
-interface Credits {
-  needed: number;
-  left: number;
-}
 
 /** Who can put the credits right: Add credits to whoever can buy them, Ask an owner to anyone else. */
 interface Buyer {
@@ -100,17 +95,25 @@ function CreditsWay({ event, canBuy }: Buyer) {
   );
 }
 
-function Short({ credits, buyer }: { credits: Credits; buyer: Buyer }) {
+/** What a floor plan costs, as any draft (sc-3989); nothing on a plan with no cap. */
+function Cost({ drafting }: { drafting: AssistantDrafting }) {
+  const { t } = useTranslation();
+  const words = costWords(t, drafting);
+
+  return words == null ? null : <p className="fp-cost">{words}</p>;
+}
+
+function Short({ drafting, buyer }: { drafting: AssistantDrafting; buyer: Buyer }) {
   const { t } = useTranslation();
 
   return (
     <>
-      <p className="fp-cost">{floorCostWords(t, credits)}</p>
+      <Cost drafting={drafting} />
       <Trouble
         title={t('floorAssist.short')}
         line={t('floorAssist.shortLine', {
-          needed: floorCredits(t, credits.needed),
-          count: credits.left,
+          needed: floorCredits(t, drafting.creditsPerDraft),
+          count: drafting.creditsLeft,
         })}
       />
       <CreditsWay {...buyer} />
@@ -146,12 +149,12 @@ function FilePick({ words, onFile }: { words: string; onFile: (file: File) => vo
 /** The action: what a floor plan costs, the file chosen or dropped, and its upload, each trouble said where it happened. */
 export function FloorAskCard({
   flow,
-  credits,
+  drafting,
   buyer,
   held,
 }: {
   flow: FloorPlanFlow;
-  credits: Credits;
+  drafting: AssistantDrafting;
   buyer: Buyer;
   /** Another question is being answered, or there is no connection: nothing can be sent. */
   held: boolean;
@@ -159,8 +162,7 @@ export function FloorAskCard({
   const { t } = useTranslation();
   const id = useId();
   const { step } = flow;
-  const shown = step.at === 'outOfCredits' ? { needed: step.needed, left: step.left } : credits;
-  const cost = <p className="fp-cost">{floorCostWords(t, shown)}</p>;
+  const cost = <Cost drafting={drafting} />;
   const remove = () => flow.press({ at: 'open' });
   const another = (
     <div className="fp-acts">
@@ -176,7 +178,7 @@ export function FloorAskCard({
       {(step.at === 'idle' || step.at === 'open') && (
         <>
           <p className="fp-lead">{t('floorAssist.lead')}</p>
-          {credits.left >= credits.needed ? (
+          {drafting.on ? (
             <>
               <div>
                 {cost}
@@ -200,7 +202,7 @@ export function FloorAskCard({
               </div>
             </>
           ) : (
-            <Short credits={credits} buyer={buyer} />
+            <Short drafting={drafting} buyer={buyer} />
           )}
         </>
       )}
@@ -294,8 +296,8 @@ export function FloorAskCard({
           <Trouble
             title={t('floorAssist.out')}
             line={t('floorAssist.outLine', {
-              needed: floorCredits(t, step.needed),
-              count: step.left,
+              needed: floorCredits(t, drafting.creditsPerDraft),
+              count: drafting.creditsLeft,
             })}
           />
           {cost}
@@ -308,23 +310,24 @@ export function FloorAskCard({
 
 /** The action again over the input, once a conversation has begun: its chip and cost, or why there is none. */
 export function FloorChip({
-  credits,
+  drafting,
   buyer,
   held,
   onOpen,
 }: {
-  credits: Credits;
+  drafting: AssistantDrafting;
   buyer: Buyer;
   held: boolean;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const costId = useId();
+  const cost = costWords(t, drafting);
 
-  if (credits.left < credits.needed)
+  if (!drafting.on)
     return (
       <div className="fp-short">
-        <Short credits={credits} buyer={buyer} />
+        <Short drafting={drafting} buyer={buyer} />
       </div>
     );
   return (
@@ -334,16 +337,18 @@ export function FloorChip({
           type="button"
           className="ap-chip"
           disabled={held}
-          aria-describedby={costId}
+          aria-describedby={cost == null ? undefined : costId}
           onClick={onOpen}
         >
           <AssistantMark size={14} />
           {t('floorAssist.title')}
         </button>
       </div>
-      <p id={costId} className="ap-cost">
-        {floorCostWords(t, credits)}
-      </p>
+      {cost != null && (
+        <p id={costId} className="ap-cost">
+          {cost}
+        </p>
+      )}
     </div>
   );
 }
@@ -561,13 +566,13 @@ export function FloorCardView({
   );
 }
 
-/** Start again's question while an item is undecided: what the proposal cost is its own charge, not today's price. */
+/** Start again's question while an item is undecided: what the proposal used is its own charge, not today's price. */
 export function ClearFloorAsk({
   charged,
   onKeep,
   onGo,
 }: {
-  charged: number;
+  charged: RoomCharge;
   onKeep: () => void;
   onGo: () => void;
 }) {
@@ -579,7 +584,11 @@ export function ClearFloorAsk({
       <div ref={setHost} className="desk desk-layers" />
       <Ask
         title={t('floorAssist.clearAsk')}
-        line={t('floorAssist.clearLine', { count: charged })}
+        line={
+          charged.includedDraft
+            ? t('floorAssist.clearLineDraft')
+            : t('floorAssist.clearLine', { count: charged.credits })
+        }
         keep={t('floorAssist.keepIt')}
         go={t('seatAssist.discard')}
         onKeep={onKeep}

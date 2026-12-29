@@ -35,7 +35,7 @@ const bar: RoomPart = {
 const room = (parts: RoomPart[], leftOut: ProposedRoom['leftOut'] = []): FloorCard =>
   floorCardOf(
     { interactionId: 'i1', callId: 'c1', file: 'hall.jpg' },
-    { parts, leftOut, charged: { credits: 40, creditsLeft: 200 } },
+    { parts, leftOut, charged: { credits: 13, creditsLeft: 200, includedDraft: false } },
   );
 const added = (key: string) => ({ key, kind: 'table' as const, id: `id-${key}`, version: 1 });
 const states = (card: FloorCard) => card.rows.map((row) => row.at);

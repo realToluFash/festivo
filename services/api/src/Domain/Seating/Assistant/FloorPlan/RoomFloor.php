@@ -7,11 +7,14 @@ namespace App\Domain\Seating\Assistant\FloorPlan;
 use App\Domain\Seating\FloorGeometry;
 use App\Domain\Seating\SeatingPlanEditor;
 use App\Domain\Seating\SeatingRules;
+use App\Entity\Event;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingTable;
 use App\Repository\SeatingFeatureRepository;
+use App\Repository\SeatingPlanRepository;
+use App\Repository\SeatingTableRepository;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
@@ -32,9 +35,22 @@ final readonly class RoomFloor
 
     public function __construct(
         private SeatingPlanEditor $seatingPlanEditor,
+        private SeatingPlanRepository $seatingPlanRepository,
+        private SeatingTableRepository $seatingTableRepository,
         private SeatingFeatureRepository $seatingFeatureRepository,
         private SeatingRules $seatingRules,
     ) {
+    }
+
+    public function plan(Event $event): ?SeatingPlan
+    {
+        return $this->seatingPlanRepository->findOneForEvent($event);
+    }
+
+    /** @return list<string> */
+    public function tableNameKeys(SeatingPlan $plan): array
+    {
+        return Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): string => $table->getNameKey());
     }
 
     /** @return list<PresentItem> the tables, rows and single seats */

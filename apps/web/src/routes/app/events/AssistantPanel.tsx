@@ -1053,7 +1053,7 @@ function Panel({
     const question = t('floorAssist.asked', { file });
     const asked = new AbortController();
     const gone = () => !live.current || asked.signal.aborted || session.current !== sessionId;
-    const left = floorFlow.credits?.left ?? 0;
+    const creditsLeft = floorFlow.drafting?.creditsLeft ?? 0;
     const room = plan?.roomName;
     asking.current = asked;
     setPending(question);
@@ -1080,7 +1080,7 @@ function Panel({
       setPlacing(true);
       const proposed =
         call == null
-          ? { parts: [], leftOut: [], charged: { credits: 0, creditsLeft: left } }
+          ? { parts: [], leftOut: [], charged: { credits: 0, creditsLeft, includedDraft: false } }
           : await api.proposeRoom(eventId, sessionId, call);
       if (gone()) return;
       const shown = floorCardOf(
@@ -1105,9 +1105,10 @@ function Panel({
       floorFlow.setStep({ at: 'idle' });
       settle();
     })()
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (gone()) return;
-        const refused = floorFlow.refusedStep(error, picked);
+        const refused = await floorFlow.refusedStep(error, picked);
+        if (gone()) return;
         floorFlow.setStep(refused ?? { at: 'chosen', picked });
         if (refused == null) refusedWith(error, question, sessionId, true);
         else settle();
@@ -1708,10 +1709,9 @@ function Panel({
   };
   const idleHere = online && pending == null && !sending;
   const floorShown =
-    !full && floorFlow.free && floorFlow.credits != null && floorFlow.step.at !== 'asked';
+    !full && floorFlow.free && floorFlow.drafting != null && floorFlow.step.at !== 'asked';
   const floorCardOpen = floorShown && (turns.length === 0 || floorFlow.step.at !== 'idle');
-  const floorShort =
-    floorShown && floorFlow.credits != null && floorFlow.credits.left < floorFlow.credits.needed;
+  const floorShort = floorShown && floorFlow.drafting?.on === false;
   const buyer = { event: { id: eventId, organisationId }, canBuy };
 
   function runLine(shown: RunCard): string {
@@ -1925,10 +1925,10 @@ function Panel({
             )}
           </ol>
         )}
-        {floorCardOpen && floorFlow.credits != null && (
+        {floorCardOpen && floorFlow.drafting != null && (
           <FloorAskCard
             flow={floorFlow}
-            credits={floorFlow.credits}
+            drafting={floorFlow.drafting}
             buyer={buyer}
             held={!idleHere}
           />
@@ -1970,9 +1970,9 @@ function Panel({
                 )}
               </div>
             )}
-            {floorShown && !floorCardOpen && floorFlow.credits != null && (
+            {floorShown && !floorCardOpen && floorFlow.drafting != null && (
               <FloorChip
-                credits={floorFlow.credits}
+                drafting={floorFlow.drafting}
                 buyer={buyer}
                 held={!idleHere}
                 onOpen={() => floorFlow.press({ at: 'open' })}
@@ -2095,7 +2095,7 @@ function Panel({
       {panel}
       {clearing && floorCard != null && (
         <ClearFloorAsk
-          charged={floorCard.charged.credits}
+          charged={floorCard.charged}
           onKeep={() => {
             setClearing(false);
             handOver(() => headAgain.current);

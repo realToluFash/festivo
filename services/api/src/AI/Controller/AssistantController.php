@@ -6,12 +6,12 @@ namespace App\AI\Controller;
 
 use App\AI\Availability;
 use App\AI\ContextAssistant;
+use App\AI\DraftingRefusal;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\TurnStopped;
-use App\AI\FloorPlanCredits;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AskerConnectionInterface;
 use App\AI\Interfaces\AssistantInterface;
@@ -52,7 +52,6 @@ use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
 use App\Http\Input;
 use App\Http\ProblemRenderer;
-use App\Locale\DayAndMonth;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Json;
@@ -459,14 +458,14 @@ final class AssistantController
 
         $budgetOnApp = AssistantContext::Budget === $context && ClientKind::App === $client;
 
-        if (!Iter\any($tools, $proposes) || (!$budgetOnApp && $this->draftMeter->drafting($scope->organisationId, $context->usageKind())->on)) {
+        if (!Iter\any($tools, $proposes) || (!$budgetOnApp && $this->draftMeter->drafting($scope->organisationId)->on)) {
             return $tools;
         }
 
         return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
     }
 
-    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). Someone the floor plan's tool is not offered to is refused as its call would be, before anything about credits (sc-3996). */
+    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). Someone the floor plan's tool is not offered to is refused as its call would be, before anything about drafts (sc-3996). */
     private function refuseWithNoDraftLeft(Request $request, Uuid $organisationId, ?Uuid $eventId): void
     {
         $context = $this->context($request);
@@ -475,28 +474,17 @@ final class AssistantController
             return;
         }
 
-        if (AssistantContext::FloorPlan === $context && !Iter\contains_key($this->toolRunner->available(new ToolScope($this->user(), $organisationId, $eventId), $context), FloorPlanCredits::TOOL)) {
-            throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => FloorPlanCredits::TOOL]);
+        if (AssistantContext::FloorPlan === $context && !Iter\contains_key($this->toolRunner->available(new ToolScope($this->user(), $organisationId, $eventId), $context), FloorPlanFilesInterface::TOOL)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => FloorPlanFilesInterface::TOOL]);
         }
 
-        $drafting = $this->draftMeter->drafting($organisationId, $context->usageKind());
+        $drafting = $this->draftMeter->drafting($organisationId);
 
         if ($drafting->on) {
             return;
         }
 
-        if (AssistantContext::FloorPlan === $context) {
-            throw FloorPlanCredits::short($drafting);
-        }
-
-        $backOn = $drafting->backOn();
-
-        throw new ApiException(
-            ErrorCode::DraftingOff,
-            'assistant.drafting_off',
-            members: ['backOn' => $backOn->format('Y-m-d')],
-            parameters: ['{date}' => DayAndMonth::words($backOn, $backOn->getTimezone()->getName(), $request->getLocale(), $this->clock->now())],
-        );
+        throw DraftingRefusal::until($drafting->backOn(), $request->getLocale(), $this->clock->now());
     }
 
     private function context(Request $request): AssistantContext

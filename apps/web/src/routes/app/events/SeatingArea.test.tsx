@@ -58,7 +58,7 @@ const PROPOSED_FLOOR = floorCardOf(
       },
     ],
     leftOut: [],
-    charged: { credits: 40, creditsLeft: 200 },
+    charged: { credits: 13, creditsLeft: 200, includedDraft: false },
   },
 );
 

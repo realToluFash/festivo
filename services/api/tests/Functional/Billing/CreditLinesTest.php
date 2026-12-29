@@ -21,7 +21,6 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
-use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -86,21 +85,6 @@ final class CreditLinesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aDaysFloorPlansAreALineOfTheirOwnBesideItsAiRequests(): void
-    {
-        $this->used('ai_request', 2, 0, -4, '2026-11-25T09:00:00Z');
-        $this->used('floor_plan', 1, 0, -40, '2026-11-25T08:30:00Z');
-        $this->used('floor_plan', 1, 0, -40, '2026-11-25T08:00:00Z');
-        $this->signIn($this->owner);
-
-        self::assertSame([
-            ['used:ai_request:2026-11-25', 'used', -4, '2026-11-25T09:00:00+00:00', 'ai_request', 2],
-            ['used:floor_plan:2026-11-25', 'used', -80, '2026-11-25T08:30:00+00:00', 'floor_plan', 2],
-            [null, 'granted', 10_000, '2026-11-01T08:00:00+00:00', null, null],
-        ], self::lines($this->read('')['lines']));
-    }
-
-    #[Test]
     public function theCardHasTenLinesAndThePageFiftyAtATimeEachAfterTheLastShown(): void
     {
         foreach (Vec\range(1, 60) as $day) {
@@ -158,7 +142,7 @@ final class CreditLinesTest extends ApiTestCase
                 'organisation' => $this->organisation->getId()->toRfc4122(),
                 'account' => $this->account->toRfc4122(),
                 'kind' => $kind,
-                'scope' => Iter\contains(['ai_request', 'floor_plan'], $kind) ? $kind : 'message',
+                'scope' => 'ai_request' === $kind ? $kind : 'message',
                 'quantity' => $quantity,
                 'at' => new DateTimeImmutable($at)->format('Y-m-d H:i:s'),
                 'included' => $included,

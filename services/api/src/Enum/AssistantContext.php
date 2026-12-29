@@ -156,9 +156,9 @@ enum AssistantContext: string
         };
     }
 
-    /** What a draft of this context is on the meter: a floor plan is a kind of its own, which no plan includes (sc-3996). */
-    public function usageKind(): UsageKind
+    /** What a draft of this context is marked as on the meter; every one is charged alike (sc-3996). */
+    public function usageLine(): UsageLine
     {
-        return self::FloorPlan === $this ? UsageKind::FloorPlan : UsageKind::AiRequest;
+        return self::FloorPlan === $this ? UsageLine::FloorPlan : UsageLine::Other;
     }
 }

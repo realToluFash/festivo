@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Assistant\FloorPlan;
 
-use App\AI\FloorPlanCredits;
+use App\AI\DraftingRefusal;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Interfaces\FloorPlanFilesInterface;
 use App\AI\Model\Attachment;
@@ -13,7 +13,6 @@ use App\Entity\Event;
 use App\Entity\FloorPlanUpload;
 use App\Entity\User;
 use App\Enum\UploadPurpose;
-use App\Enum\UsageKind;
 use App\Storage\Model\SignedUpload;
 use App\Storage\ObjectStore;
 use Doctrine\DBAL\Types\Types;
@@ -39,7 +38,7 @@ final readonly class FloorPlanFiles implements FloorPlanFilesInterface
     }
 
     /** @return array{id: Uuid, upload: SignedUpload} */
-    public function signUpload(Event $event, User $by, string $contentType, int $size, string $filename): array
+    public function signUpload(Event $event, User $by, string $contentType, int $size, string $filename, string $locale): array
     {
         if (!UploadPurpose::FloorPlan->allows($contentType)) {
             throw FloorPlanFile::refused(FloorPlanFile::TYPE);
@@ -50,10 +49,10 @@ final readonly class FloorPlanFiles implements FloorPlanFilesInterface
         }
 
         $organisationId = $event->getOrganisation()->getId();
-        $drafting = $this->draftMeter->drafting($organisationId, UsageKind::FloorPlan);
+        $drafting = $this->draftMeter->drafting($organisationId);
 
         if (!$drafting->on) {
-            throw FloorPlanCredits::short($drafting);
+            throw DraftingRefusal::until($drafting->backOn(), $locale, $this->clock->now());
         }
 
         $signed = $this->objectStore->signUpload(UploadPurpose::FloorPlan, $contentType, $filename, $organisationId->toRfc4122());

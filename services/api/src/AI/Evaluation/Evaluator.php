@@ -8,8 +8,8 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
-use App\AI\FloorPlanCredits;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FloorPlanFilesInterface;
 use App\AI\Interfaces\FloorPlanReadingInterface;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -98,7 +98,7 @@ final readonly class Evaluator
 
     private function room(Question $question, ToolCall $call): ?RoomRead
     {
-        return null === $question->floorPlan || FloorPlanCredits::TOOL !== $call->name
+        return null === $question->floorPlan || FloorPlanFilesInterface::TOOL !== $call->name
             ? null
             : $this->floorPlanReading->laid($call->args, $question->floorPlan->widthCm, $question->floorPlan->lengthCm);
     }

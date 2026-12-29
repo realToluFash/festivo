@@ -1,5 +1,6 @@
 import type {
   AssistantAnswer,
+  AssistantDrafting,
   OrganisationEvent,
   Problem,
   ProposedRoom,
@@ -95,7 +96,7 @@ const ROOM: ProposedRoom = {
       reason: 'it falls outside the room',
     },
   ],
-  charged: { credits: 40, creditsLeft: 200 },
+  charged: { credits: 13, creditsLeft: 200, includedDraft: false },
 };
 const ANSWER: AssistantAnswer = {
   text: 'Words the model wrote.',
@@ -126,16 +127,26 @@ interface Offered {
   gone: () => void;
 }
 
-function made({ left = 240, room = ROOM }: { left?: number; room?: ProposedRoom } = {}) {
-  const offers: Offered[] = [];
-  const drafting = {
-    on: true,
-    includedLeft: 12,
-    includedTotal: 100,
-    creditsPerDraft: 40,
-    creditsLeft: left,
-    backOn: null,
+const draftingOf = (creditsLeft: number, includedLeft = 0): AssistantDrafting => {
+  const on = includedLeft > 0 || creditsLeft >= 13;
+
+  return {
+    on,
+    includedLeft,
+    includedTotal: 5,
+    creditsPerDraft: 13,
+    creditsLeft,
+    backOn: on ? null : '2027-01-01',
   };
+};
+
+function made({
+  left = 240,
+  included = 0,
+  room = ROOM,
+}: { left?: number; included?: number; room?: ProposedRoom } = {}) {
+  const offers: Offered[] = [];
+  const drafting = draftingOf(left, included);
   const bridge = {
     take: vi.fn(),
     seated: vi.fn(),
@@ -237,13 +248,34 @@ afterEach(() => {
 });
 
 describe('the floor-plan action (sc-3996)', () => {
-  it('says what it costs before anything is chosen, with no word of included drafts', async () => {
+  it('says what it costs before anything is chosen, as any draft does', async () => {
     made();
     await open();
 
     const card = (await screen.findByText(TITLE)).closest('section') as HTMLElement;
-    expect(within(card).getByText('A floor plan costs 40 credits · 240 credits left')).toBeTruthy();
-    expect(card.textContent).not.toContain('included');
+    expect(within(card).getByText('A draft costs 13 credits · 240 credits left')).toBeTruthy();
+  });
+
+  it('is offered on an included draft with no credits at all', async () => {
+    made({ left: 0, included: 2 });
+    await open();
+
+    const card = (await screen.findByText(TITLE)).closest('section') as HTMLElement;
+    expect(within(card).getByText('2 of 5 included drafts left this month')).toBeTruthy();
+    expect(button('Choose a file')).toBeTruthy();
+  });
+
+  it('names no cost on a plan with no cap', async () => {
+    const { tools } = made();
+    tools.mockResolvedValue({
+      tools: [],
+      drafting: { ...draftingOf(0, 1), includedLeft: 'unlimited', includedTotal: 'unlimited' },
+    });
+    await open();
+
+    const card = (await screen.findByText(TITLE)).closest('section') as HTMLElement;
+    expect(button('Choose a file')).toBeTruthy();
+    expect(card.querySelector('.fp-cost')).toBeNull();
   });
 
   it('is not offered without seating.manage, nor its price asked for', async () => {
@@ -265,27 +297,27 @@ describe('the floor-plan action (sc-3996)', () => {
     expect(action()).toBeNull();
   });
 
-  it('offers the upload with exactly what one costs', async () => {
-    made({ left: 40 });
+  it('offers the upload with no included draft and exactly what one costs', async () => {
+    made({ left: 13 });
     await open();
 
     expect(await screen.findByRole('button', { name: 'Choose a file' })).toBeTruthy();
   });
 
   it('offers no upload with one credit less: Add credits to whoever can buy them', async () => {
-    made({ left: 39 });
+    made({ left: 12 });
     signedIn(['billing.manage']);
     await open();
 
     expect(await screen.findByText('Not enough credits for a floor plan')).toBeTruthy();
-    expect(screen.getByText('A floor plan costs 40 credits · 39 credits left')).toBeTruthy();
+    expect(screen.getByText('A draft costs 13 credits · 12 credits left')).toBeTruthy();
     expect(button('Choose a file')).toBeNull();
     expect(screen.getByRole('link', { name: 'Add credits' })).toBeTruthy();
     expect(button('Ask an owner')).toBeNull();
   });
 
   it('and Ask an owner to anyone else', async () => {
-    made({ left: 39 });
+    made({ left: 12 });
     await open();
 
     expect(await screen.findByRole('button', { name: 'Ask an owner' })).toBeTruthy();
@@ -375,24 +407,25 @@ describe('the file', () => {
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
-  it('says the server is out of credits with its balance and no Try again', async () => {
-    const { sign } = made();
-    sign.mockRejectedValue(
-      refusal({
-        type: `${ERROR_TYPE_PREFIX}floor_plan_credits`,
-        status: 403,
-        creditsNeeded: 40,
-        creditsLeft: 12,
-      }),
-    );
-    await open();
-    await choose();
-    press('Send the floor plan');
+  it.each(['the upload', 'the question'])(
+    'says %s was refused once another draft took the last credits, with the balance as it is now',
+    async (refused) => {
+      const { sign, chat, propose, tools } = made();
+      const off = refusal({ type: `${ERROR_TYPE_PREFIX}drafting_off`, status: 403 });
+      if (refused === 'the upload') sign.mockRejectedValue(off);
+      else chat.mockRejectedValue(off);
+      await open();
+      await choose();
+      tools.mockResolvedValue({ tools: [], drafting: draftingOf(12) });
+      press('Send the floor plan');
 
-    expect(await screen.findByText('Out of credits')).toBeTruthy();
-    expect(screen.getByText('A floor plan costs 40 credits · 12 credits left')).toBeTruthy();
-    expect(button('Try again')).toBeNull();
-  });
+      expect(await screen.findByText('Out of credits')).toBeTruthy();
+      expect(screen.getByText('A draft costs 13 credits · 12 credits left')).toBeTruthy();
+      expect(screen.getByText(/It needs 13 credits and 12 are left\./)).toBeTruthy();
+      expect(button('Try again')).toBeNull();
+      expect(propose).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('the room proposed', () => {
@@ -417,7 +450,7 @@ describe('the room proposed', () => {
     await proposed();
 
     expect(screen.getByRole('heading', { name: '2 tables, 20 seats and 1 feature' })).toBeTruthy();
-    expect(screen.getByText('Charged 40 credits · 200 credits left')).toBeTruthy();
+    expect(screen.getByText('Charged 13 credits · 200 credits left')).toBeTruthy();
     expect(row('Table 4').textContent).toContain('Round · 10 seats');
     expect(row('Table 4').textContent).toContain(
       'The plan calls it “Table 1”, a name already used in this room.',
@@ -509,8 +542,26 @@ describe('the room proposed', () => {
     expect(button('Accept Table 4')).toBeTruthy();
   });
 
+  it('says it used an included draft, in its head and in Start again’s question', async () => {
+    made({
+      included: 2,
+      room: { ...ROOM, charged: { credits: 0, creditsLeft: 200, includedDraft: true } },
+    });
+    await open();
+    await proposed();
+
+    expect(screen.getByText('Used 1 included draft')).toBeTruthy();
+    expect(screen.queryByText(/^Charged/)).toBeNull();
+    press('Start again');
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      'This proposal used 1 included draft. Discarding it won’t return that draft.',
+    );
+  });
+
   it('charges nothing where everything is left out, and says why each was', async () => {
-    made({ room: { ...ROOM, parts: [], charged: { credits: 0, creditsLeft: 240 } } });
+    made({
+      room: { ...ROOM, parts: [], charged: { credits: 0, creditsLeft: 240, includedDraft: false } },
+    });
     await open();
     await choose();
     press('Send the floor plan');
@@ -581,7 +632,7 @@ describe('Start again on a proposal with items undecided', () => {
 
     const asked = screen.getByRole('alertdialog');
     expect(asked.textContent).toContain(
-      'This proposal cost 40 credits. Discarding it won’t return those credits.',
+      'This proposal cost 13 credits. Discarding it won’t return those credits.',
     );
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep it'));
     if (way === 'Escape') fireEvent.keyDown(document.activeElement!, { key: 'Escape' });

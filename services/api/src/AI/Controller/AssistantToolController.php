@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\AI\Controller;
 
+use App\AI\DraftingRefusal;
 use App\AI\Exception\DraftingOff;
 use App\AI\Exception\ToolWrote;
-use App\AI\FloorPlanCredits;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\DraftCharge;
@@ -30,7 +30,6 @@ use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
-use App\Locale\DayAndMonth;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -103,7 +102,7 @@ final readonly class AssistantToolController
                     'inputSchema' => $tool->inputSchema(),
                 ]),
 
-                'drafting' => $this->draftMeter->drafting($scope->organisationId, $context->usageKind())->written(),
+                'drafting' => $this->draftMeter->drafting($scope->organisationId)->written(),
             ],
         ]);
     }
@@ -173,7 +172,7 @@ final readonly class AssistantToolController
                 'callId' => $body['callId'],
                 'name' => $body['name'],
                 'result' => $result,
-                ...AssistantContext::FloorPlan === $context ? ['charged' => $this->charged($scope, $context, $charge)] : [],
+                ...AssistantContext::FloorPlan === $context ? ['charged' => $this->charged($scope, $charge)] : [],
             ],
         ]);
     }
@@ -216,22 +215,11 @@ final readonly class AssistantToolController
         }
 
         try {
-            return $this->draftMeter->hold($scope->organisationId, $context->usageKind());
+            return $this->draftMeter->hold($scope->organisationId, $context->usageLine());
         } catch (DraftingOff $e) {
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Refused);
 
-            if (AssistantContext::FloorPlan === $context) {
-                throw FloorPlanCredits::short($this->draftMeter->drafting($scope->organisationId, $context->usageKind()), $e);
-            }
-
-            throw new ApiException(
-                ErrorCode::DraftingOff,
-                'assistant.drafting_off',
-                [],
-                $e,
-                members: ['backOn' => $e->backOn->format('Y-m-d')],
-                parameters: ['{date}' => DayAndMonth::words($e->backOn, $e->backOn->getTimezone()->getName(), $locale, $this->clock->now())],
-            );
+            throw DraftingRefusal::until($e->backOn, $locale, $this->clock->now(), $e);
         }
     }
 
@@ -257,7 +245,7 @@ final readonly class AssistantToolController
         }
 
         try {
-            $charge = $this->draftMeter->charge($hold, $issuer, $context->usageKind());
+            $charge = $this->draftMeter->charge($hold, $issuer);
         } catch (Throwable $e) {
             $this->draftMeter->release($hold);
 
@@ -269,10 +257,14 @@ final readonly class AssistantToolController
         return $charge;
     }
 
-    /** @return array{credits: int, creditsLeft: int} what the proposal was charged, from its record, and the credits after it */
-    private function charged(ToolScope $scope, AssistantContext $context, ?DraftCharge $charge): array
+    /** @return array{credits: int, creditsLeft: int, includedDraft: bool} what the proposal was charged, from its record, and the credits after it */
+    private function charged(ToolScope $scope, ?DraftCharge $charge): array
     {
-        return ['credits' => $charge->credits ?? 0, 'creditsLeft' => $this->draftMeter->drafting($scope->organisationId, $context->usageKind())->creditsLeft];
+        return [
+            'credits' => $charge->credits ?? 0,
+            'creditsLeft' => $this->draftMeter->drafting($scope->organisationId)->creditsLeft,
+            'includedDraft' => $charge->includedDraft ?? false,
+        ];
     }
 
     private function eventScope(string $eventId): ToolScope

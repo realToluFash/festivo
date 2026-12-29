@@ -40,7 +40,7 @@ export type FloorStep =
   | { at: 'refused'; picked: PickedFile; why: FileRefusal }
   /** The server would not read the file, in its own words. */
   | { at: 'notRead'; picked: PickedFile; words: string }
-  | { at: 'outOfCredits'; picked: PickedFile; needed: number; left: number }
+  | { at: 'outOfCredits'; picked: PickedFile }
   | { at: 'asked'; picked: PickedFile };
 
 export interface FloorCardActs {
@@ -149,15 +149,14 @@ export function useFloorPlan({
     });
   };
 
-  const refusedStep = (error: unknown, picked: PickedFile): FloorStep | null => {
+  /** What the server's refusal of a file shows; one for want of a draft is shown with the balance as it stands now. */
+  const refusedStep = async (error: unknown, picked: PickedFile): Promise<FloorStep | null> => {
     if (!(error instanceof ApiError)) return null;
-    if (error.is('floor_plan_credits'))
-      return {
-        at: 'outOfCredits',
-        picked,
-        needed: error.problem.creditsNeeded ?? tools?.drafting.creditsPerDraft ?? 0,
-        left: error.problem.creditsLeft ?? 0,
-      };
+    if (error.is('drafting_off')) {
+      await api.assistantTools(eventId, FLOOR_PLAN_CONTEXT).then(setTools, () => undefined);
+
+      return { at: 'outOfCredits', picked };
+    }
     const words = error.problem.violations?.[0]?.message;
     if (error.status !== 422 || words == null) return null;
     uploads.current.delete(picked.file);
@@ -197,11 +196,13 @@ export function useFloorPlan({
           uploads.current.set(file, uploadId);
           ask(picked, uploadId);
         },
-        (error: unknown) => {
+        async (error: unknown) => {
+          if (started.signal.aborted) return;
+          const refused = await refusedStep(error, picked);
           if (started.signal.aborted) return;
           const held = document.activeElement?.closest('.fp-card') != null;
 
-          setStep(refusedStep(error, picked) ?? { at: 'failed', picked });
+          setStep(refused ?? { at: 'failed', picked });
           if (held) handOver(cardStart);
         },
       );
@@ -308,10 +309,7 @@ export function useFloorPlan({
   return {
     step,
     setStep,
-    credits:
-      tools == null
-        ? null
-        : { needed: tools.drafting.creditsPerDraft, left: tools.drafting.creditsLeft },
+    drafting: tools?.drafting ?? null,
     /** One proposal at a time: Undo proposes its items again, so it holds the action back too. */
     free: sized && offered == null && openFloorRows(card).length === 0,
     undoOffered: offered != null,

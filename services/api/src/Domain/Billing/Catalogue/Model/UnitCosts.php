@@ -22,7 +22,6 @@ final readonly class UnitCosts
      * @param list<CreditPack>                          $packs                         smallest first; none in a version published before sc-3932
      * @param ?int<0, max>                              $supportApprovalAbove          a correction by support of more credits than this waits for a second agent (sc-147455); null in a version published before it, when every one waits
      * @param ?int<0, max>                              $refundApprovalAboveUsdCents   a refund by support worth more US cents than this waits for a second agent (sc-147456); null in a version published before it, when every one waits
-     * @param ?int<0, max>                              $aiFloorPlan                   a floor-plan proposal (sc-3996); null in a version published before it, which prices none
      */
     public function __construct(
         public Uuid $versionId,
@@ -39,7 +38,6 @@ final readonly class UnitCosts
         public array $packs = [],
         public ?int $supportApprovalAbove = null,
         public ?int $refundApprovalAboveUsdCents = null,
-        public ?int $aiFloorPlan = null,
     ) {
     }
 
@@ -82,7 +80,7 @@ final readonly class UnitCosts
     /**
      * Each unit that costs more here than in `$was`, both prices known, as Plan and billing lists them under its notice (sc-3934).
      *
-     * @return list<array{unit: 'email'|'assistant_draft'|'assistant_question'|'assistant_floor_plan'|'sms'|'whatsapp', country: ?string, category: ?string, from: int, to: int}>
+     * @return list<array{unit: 'email'|'assistant_draft'|'assistant_question'|'sms'|'whatsapp', country: ?string, category: ?string, from: int, to: int}>
      */
     public function risesOver(self $was): array
     {
@@ -102,25 +100,22 @@ final readonly class UnitCosts
 
         $pairs[] = ['unit' => 'assistant_draft', 'country' => null, 'category' => null, 'from' => $was->aiProposal, 'to' => $this->aiProposal];
         $pairs[] = ['unit' => 'assistant_question', 'country' => null, 'category' => null, 'from' => $was->aiQuestion, 'to' => $this->aiQuestion];
-        $pairs[] = ['unit' => 'assistant_floor_plan', 'country' => null, 'category' => null, 'from' => $was->aiFloorPlan, 'to' => $this->aiFloorPlan];
 
         $rises = [];
 
         foreach ($pairs as $pair) {
-            ['from' => $from, 'to' => $to] = $pair;
-
-            if (null !== $from && null !== $to && $to > $from) {
-                $rises[] = [...$pair, 'from' => $from, 'to' => $to];
+            if (null !== $pair['from'] && $pair['to'] > $pair['from']) {
+                $rises[] = [...$pair, 'from' => $pair['from']];
             }
         }
 
         return $rises;
     }
 
-    /** Whether any unit costs more here than in `$was`, which takes the notice before it applies. A cell only one of the two prices counts as a rise either way, since nothing here shows what the formula charges for it; a floor plan priced for the first time is none, since nothing was charged for one before (sc-3996). */
+    /** Whether any unit costs more here than in `$was`, which takes the notice before it applies. A cell only one of the two prices counts as a rise either way, since nothing here shows what the formula charges for it. */
     public function risesFrom(self $was): bool
     {
-        $pairs = [[$was->email, $this->email], [$was->aiProposal, $this->aiProposal], [$was->aiQuestion, $this->aiQuestion], [$was->aiFloorPlan ?? $this->aiFloorPlan ?? 0, $this->aiFloorPlan ?? 0]];
+        $pairs = [[$was->email, $this->email], [$was->aiProposal, $this->aiProposal], [$was->aiQuestion, $this->aiQuestion]];
 
         foreach (Dict\unique([...Vec\keys($was->smsPerSegment), ...Vec\keys($this->smsPerSegment)]) as $country) {
             $pairs[] = [$was->smsPerSegment[$country] ?? null, $this->smsPerSegment[$country] ?? null];

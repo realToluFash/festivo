@@ -45,7 +45,7 @@ final readonly class FloorPlanController
     ) {
     }
 
-    /** `id` is what the chat names the file by; refused 403 `floor_plan_credits` before anything is uploaded when the credits do not cover one. */
+    /** `id` is what the chat names the file by; refused 403 `drafting_off` before anything is uploaded while no draft can be paid for. */
     #[Route('/api/events/{eventId}/seating-plan/floor-plan-uploads', name: 'seating_floor_plan_uploads_create', methods: ['POST'])]
     #[InEvent(Permission::SeatingManage)]
     public function signUpload(Request $request, string $eventId): JsonResponse
@@ -56,7 +56,7 @@ final readonly class FloorPlanController
             'filename' => Type\string(),
         ]));
         [$event] = $this->room($eventId);
-        $signed = $this->floorPlanFiles->signUpload($event, $this->user(), $body['contentType'], $body['size'], $body['filename']);
+        $signed = $this->floorPlanFiles->signUpload($event, $this->user(), $body['contentType'], $body['size'], $body['filename'], $request->getLocale());
 
         return new JsonResponse(['id' => $signed['id']->toRfc4122(), 'upload' => $signed['upload']->toArray()], Response::HTTP_CREATED);
     }

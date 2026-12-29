@@ -62,7 +62,6 @@ final readonly class CatalogueParser
             Vec\map($terms['packs'] ?? [], static fn (array $pack): CreditPack => new CreditPack($pack['credits'], $pack['prices'])),
             $terms['support_approval_above'] ?? null,
             $terms['refund_approval_above_usd_cents'] ?? null,
-            $terms['ai']['floor_plan'] ?? null,
         );
     }
 
@@ -180,7 +179,7 @@ final readonly class CatalogueParser
         return $read;
     }
 
-    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>, floor_plan?: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>, support_approval_above?: int<0, max>, refund_approval_above_usd_cents?: int<0, max>} */
+    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>, support_approval_above?: int<0, max>, refund_approval_above_usd_cents?: int<0, max>} */
     private static function unitCostTerms(mixed $terms): array
     {
         try {
@@ -192,7 +191,6 @@ final readonly class CatalogueParser
                     'model' => Type\non_empty_string(),
                     'proposal' => Type\uint(),
                     'question' => Type\uint(),
-                    'floor_plan' => Type\optional(Type\uint()),
                 ]),
                 'sms_per_segment' => Type\dict(Type\string(), Type\uint()),
                 'whatsapp' => Type\dict(Type\string(), Type\dict(Type\string(), Type\uint())),

@@ -12,6 +12,7 @@ use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -32,11 +33,11 @@ final readonly class AssistantDraftMeter implements DraftMeterInterface
     ) {
     }
 
-    public function drafting(Uuid $organisationId, UsageKind $kind = UsageKind::AiRequest): Drafting
+    public function drafting(Uuid $organisationId): Drafting
     {
         $reading = $this->usageReader->read($organisationId);
-        $drafts = $reading->of($kind);
-        $perDraft = $this->unitPricer->in($this->catalogue->unitCosts(), new MeteredUse($kind));
+        $drafts = $reading->of(UsageKind::AiRequest);
+        $perDraft = $this->unitPricer->in($this->catalogue->unitCosts(), self::draft());
         $free = $reading->creditBalance - $reading->creditsHeld;
 
         return new Drafting(
@@ -50,20 +51,20 @@ final readonly class AssistantDraftMeter implements DraftMeterInterface
         );
     }
 
-    public function hold(Uuid $organisationId, UsageKind $kind = UsageKind::AiRequest): Uuid
+    public function hold(Uuid $organisationId, UsageLine $line = UsageLine::Other): Uuid
     {
         try {
-            return $this->usageMeter->reserve($organisationId, new MeteredUse($kind))->reservationId;
+            return $this->usageMeter->reserve($organisationId, self::draft($line))->reservationId;
         } catch (ReservationRefused $e) {
-            throw new DraftingOff($this->drafting($organisationId, $kind)->backOn(), $e);
+            throw new DraftingOff($this->drafting($organisationId)->backOn(), $e);
         }
     }
 
-    public function charge(Uuid $holdId, Uuid $interactionId, UsageKind $kind = UsageKind::AiRequest): DraftCharge
+    public function charge(Uuid $holdId, Uuid $interactionId): DraftCharge
     {
-        $record = $this->usageMeter->settle($holdId, $interactionId->toRfc4122(), new MeteredUse($kind));
+        $record = $this->usageMeter->settle($holdId, $interactionId->toRfc4122(), self::draft());
 
-        return new DraftCharge($record->getId(), $record->getCreditsTaken());
+        return new DraftCharge($record->getId(), $record->getCreditsTaken(), $record->getIncludedQuantity() > 0);
     }
 
     /** A tool that failed its flush closed the manager, which is opened again to give the hold back. */
@@ -74,5 +75,10 @@ final readonly class AssistantDraftMeter implements DraftMeterInterface
         }
 
         $this->usageMeter->release($holdId);
+    }
+
+    private static function draft(UsageLine $line = UsageLine::Other): MeteredUse
+    {
+        return new MeteredUse(UsageKind::AiRequest, line: $line);
     }
 }

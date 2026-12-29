@@ -475,7 +475,6 @@
     "assistant.not_offered": "El asistente no se ofrece en el país de su organización, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.",
     "assistant.owner_required": "Solo alguien con el rol Propietario puede activar o desactivar el asistente.",
     "assistant.drafting_off": "Los borradores del asistente están desactivados hasta el {date}, o antes si se añaden créditos.",
-    "assistant.floor_plan_credits": "A floor plan costs {needed} credits, and {left} are left.",
     "assistant.left_out.incomplete": "faltaban datos",
     "assistant.left_out.out_of_reach": "menciona algo que no puede ver aquí",
     "assistant.left_out.already_in_budget": "ya está en el presupuesto",

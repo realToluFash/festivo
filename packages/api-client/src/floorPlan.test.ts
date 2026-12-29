@@ -18,8 +18,9 @@ const TABLE = {
   yCm: 600,
 };
 const EXIT = { ...TABLE, key: 'p2', item: 'feature', kind: 'exit', shape: 'rectangle', name: '' };
+const CHARGED = { credits: 13, creditsLeft: 200, includedDraft: false };
 const answer = (parts: unknown[], leftOut: unknown[] = []) => ({
-  data: { result: { parts, leftOut }, charged: { credits: 40, creditsLeft: 200 } },
+  data: { result: { parts, leftOut }, charged: CHARGED },
 });
 
 describe('the room a floor plan proposes', () => {
@@ -30,12 +31,17 @@ describe('the room a floor plan proposes', () => {
       ['table', 'round'],
       ['feature', 'exit'],
     ]);
-    expect(room?.charged).toEqual({ credits: 40, creditsLeft: 200 });
+    expect(room?.charged).toEqual(CHARGED);
   });
 
   it('is not read at all with a part of a kind this client does not know', () => {
     expect(asProposedRoom(answer([TABLE, { ...EXIT, kind: 'wall' }]))).toBeNull();
     expect(asProposedRoom({ data: { result: { parts: [], leftOut: [] } } })).toBeNull();
+    expect(
+      asProposedRoom({
+        data: { result: { parts: [], leftOut: [] }, charged: { credits: 0, creditsLeft: 9 } },
+      }),
+    ).toBeNull();
   });
 
   it('reads a thing left out with an unknown shape, and one that was incomplete', () => {

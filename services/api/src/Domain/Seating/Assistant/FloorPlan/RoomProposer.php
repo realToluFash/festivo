@@ -10,16 +10,12 @@ use App\AI\Tool\ToolArgument;
 use App\AI\Tool\ToolContext;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
-use App\Entity\SeatingTable;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
-use App\Repository\SeatingPlanRepository;
-use App\Repository\SeatingTableRepository;
-use Psl\Vec;
 
 /** The room read off a floor plan (sc-3996). The model says what is drawn and where on the picture; the server lays it on the room as it is sized, holds each table and feature to the room editor's rules, and takes out what breaks one, with the reason. */
 #[ToolContext(AssistantContext::FloorPlan)]
@@ -35,8 +31,6 @@ final readonly class RoomProposer
 
     public function __construct(
         private ToolReach $toolReach,
-        private SeatingPlanRepository $seatingPlanRepository,
-        private SeatingTableRepository $seatingTableRepository,
         private RoomFloor $roomFloor,
         private RoomReader $roomReader,
     ) {
@@ -50,7 +44,7 @@ final readonly class RoomProposer
         }
 
         try {
-            return null !== $this->seatingPlanRepository->findOneForEvent($this->toolReach->event($scope->running(Permission::SeatingManage), $scope->eventId));
+            return null !== $this->roomFloor->plan($this->toolReach->event($scope->running(Permission::SeatingManage), $scope->eventId));
         } catch (ApiException $e) {
             if (ErrorCode::NotFound !== $e->errorCode) {
                 throw $e;
@@ -116,7 +110,7 @@ final readonly class RoomProposer
         array $features = [],
     ): Proposal {
         $event = $this->toolReach->event($scope, $scope->eventId ?? throw ApiException::notFound('access.not_found'));
-        $plan = $this->seatingPlanRepository->findOneForEvent($event) ?? throw ApiException::notFound('seating.no_plan');
+        $plan = $this->roomFloor->plan($event) ?? throw ApiException::notFound('seating.no_plan');
 
         return $this->roomReader->read(
             $walls,
@@ -126,7 +120,7 @@ final readonly class RoomProposer
             $plan,
             $this->roomFloor->present($plan),
             $this->roomFloor->features($plan),
-            Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): string => $table->getNameKey()),
+            $this->roomFloor->tableNameKeys($plan),
         );
     }
 }

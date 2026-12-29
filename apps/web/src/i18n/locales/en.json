@@ -4031,7 +4031,6 @@
   "floorAssist": {
     "title": "Propose the room from a floor plan",
     "lead": "The tables and features on it are proposed beside what is already here. Nothing changes until you accept.",
-    "cost": "A floor plan costs {{cost}} · {{balance}}",
     "whenCharged": "Charged when the proposal arrives.",
     "notCharged": "Nothing is charged until the proposal arrives.",
     "choose": "Choose a file",
@@ -4058,8 +4057,8 @@
     "pagesLine": "This PDF has {{pages}}. Use a one-page PDF, or an image of the floor plan.",
     "notRead": "This file can’t be read",
     "short": "Not enough credits for a floor plan",
-    "shortLine_one": "It needs {{needed}} and {{count, number}} is left. Questions and other drafts still work.",
-    "shortLine_other": "It needs {{needed}} and {{count, number}} are left. Questions and other drafts still work.",
+    "shortLine_one": "It needs {{needed}} and {{count, number}} is left. Questions still work.",
+    "shortLine_other": "It needs {{needed}} and {{count, number}} are left. Questions still work.",
     "out": "Out of credits",
     "outLine_one": "The floor plan was not read. It needs {{needed}} and {{count, number}} is left. Nothing was charged.",
     "outLine_other": "The floor plan was not read. It needs {{needed}} and {{count, number}} are left. Nothing was charged.",
@@ -4070,6 +4069,7 @@
     "features_one": "{{count, number}} feature",
     "features_other": "{{count, number}} features",
     "charged": "Charged {{credits}} · {{balance}}",
+    "usedDraft": "Used 1 included draft",
     "leftOutCount_one": "{{count, number}} left out, listed at the end with the reason.",
     "leftOutCount_other": "{{count, number}} left out, listed at the end with the reason.",
     "acceptAll_one": "Accept all {{count, number}}",
@@ -4105,6 +4105,7 @@
     "filePages_one": "{{count, number}} page",
     "filePages_other": "{{count, number}} pages",
     "clearAsk": "Discard the proposal?",
+    "clearLineDraft": "This proposal used 1 included draft. Discarding it won’t return that draft.",
     "clearLine_one": "This proposal cost {{count, number}} credit. Discarding it won’t return those credits.",
     "clearLine_other": "This proposal cost {{count, number}} credits. Discarding it won’t return those credits.",
     "keepIt": "Keep it"
@@ -10155,8 +10156,7 @@
       "whatsapp": "WhatsApp, {{country}}, per message",
       "whatsappMarketing": "WhatsApp, {{country}}, per marketing message",
       "assistantDraft": "Assistant, per draft",
-      "assistantQuestion": "Assistant, per question",
-      "assistantFloorPlan": "Assistant, per floor plan"
+      "assistantQuestion": "Assistant, per question"
     },
     "paymentMethod": "Payment method",
     "update": "Update",
@@ -10566,8 +10566,6 @@
       "sms_other": "SMS · {{count, number}} parts",
       "assistant_one": "Assistant · {{count, number}} draft",
       "assistant_other": "Assistant · {{count, number}} drafts",
-      "floorPlan_one": "Assistant · {{count, number}} floor plan",
-      "floorPlan_other": "Assistant · {{count, number}} floor plans",
       "loading": "Loading credit entries…",
       "failed": "Credit entries did not load.",
       "none": "No credit entries yet.",
