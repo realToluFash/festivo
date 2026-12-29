@@ -8,12 +8,13 @@ use App\Domain\Messaging\AccountMail\AccountMailEraser;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\MailDeliveryRates;
 use App\Domain\Messaging\NotificationScheduler;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\User\Mail\MailCode;
 use App\Domain\User\Mail\MailTiming;
 use App\Domain\User\Mail\UserMailer;
 use App\Enum\AccountMail;
+use App\Enum\MailEventKind;
 use App\Enum\MailProviderReport;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -28,6 +29,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class AccountMailErasureTest extends MessagingTestCase
 {
     use ClockSensitiveTrait;
+    use ReportsMail;
 
     private const string QUEUED = '2027-03-01 03:00:00';
 
@@ -105,19 +107,16 @@ final class AccountMailErasureTest extends MessagingTestCase
         $delivery = Type\string()->coerce(self::scalar('SELECT id FROM notification_deliveries'));
 
         self::mockTime(new DateTimeImmutable('2027-03-20 12:00:00'));
-        self::report('Delivery', $delivery);
+        self::report(MailEventKind::Delivered, $delivery);
         self::assertSame('delivered', self::scalar('SELECT provider_report FROM notification_deliveries'));
         $this->runAt('2027-03-30 03:57:00');
         self::assertSame(0, self::copies());
 
-        self::report('Bounce', $delivery);
+        self::report(MailEventKind::HardBounce, $delivery);
         self::runUntilIdle();
         self::assertSame([0, 0], [self::copies(), self::rowCount('SELECT COUNT(*) FROM notification_deliveries')]);
         self::assertCount(1, self::sender()->sent);
-        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed(self::ADDRESS), 'the bounce still counts');
-
-        $this->runAt('2028-03-30 03:57:00');
-        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed(self::ADDRESS), 'on its own retention');
+        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed(self::ADDRESS), 'a report on a delivery it no longer has changes nothing');
     }
 
     #[Test]
@@ -203,9 +202,9 @@ final class AccountMailErasureTest extends MessagingTestCase
         self::connection()->transactional(static fn () => self::service(UserMailer::class)->send($mail, self::ADDRESS, 'en', 'newDevice.subject', ['Body.'], code: $code, timing: $timing));
     }
 
-    private static function report(string $kind, string $delivery): void
+    private static function report(MailEventKind $kind, string $delivery): void
     {
-        self::service(MailWebhook::class)->receive(['RecordType' => $kind, 'Type' => 'HardBounce', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $delivery]]);
+        self::reportMail($kind, $delivery, self::ADDRESS);
     }
 
     private static function copies(): int

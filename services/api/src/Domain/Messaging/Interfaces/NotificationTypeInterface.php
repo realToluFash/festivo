@@ -50,7 +50,7 @@ interface NotificationTypeInterface
     /** Still emailed to an address a hard bounce or complaint suppressed: security mail, which the person may need to get back in. */
     public function reachesSuppressed(): bool;
 
-    /** A guest's message: an address the provider refuses up front is recorded Not sent, provider blocked, as a bounce would be, and never retried (sc-3942). */
+    /** A guest's message: a text or WhatsApp message goes only where the guest still takes them, and on the organisation's credits. */
     public function isGuestMessage(): bool;
 
     /**

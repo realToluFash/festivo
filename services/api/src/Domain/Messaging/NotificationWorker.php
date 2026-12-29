@@ -876,15 +876,8 @@ final class NotificationWorker implements StopsReleasedInterface
             $this->giveBackCredits($reservation);
             $this->giveBackHeldBefore($id, $heldBefore);
 
-            if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
-                $this->failed($row, $unreachable->getPrevious() ?? $unreachable);
-                $this->release($collapsed);
-
-                return;
-            }
-
             if (!$this->forgetIfCancelled($id)) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null, providerCode: $unreachable->providerCode);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, providerCode: $unreachable->providerCode);
             }
 
             $this->release($collapsed);
@@ -1595,12 +1588,13 @@ final class NotificationWorker implements StopsReleasedInterface
         );
     }
 
+    /** A refusal by the provider's own list can be reported while its send is still being answered: the delivery stays Failed (sc-218916). */
     private function finishDelivery(string $id, NotificationDeliveryStatus $status, ?string $reason, bool $attempted = false, ?string $providerId = null, ?DeliveryNotSentReason $notSent = null, ?string $providerCode = null, ?Uuid $reservation = null): void
     {
         $finished = $this->connection->fetchAssociative(
             <<<'SQL'
                 UPDATE notification_deliveries
-                SET status = :status,
+                SET status = CASE WHEN not_sent_reason = :providerBlocked THEN :failed ELSE :status END,
                     last_error = CASE
                         WHEN recipient_kind = :member AND channel = :email AND COALESCE(:reason, last_error) NOT IN (:memberReasons) THEN :unspecified
                         ELSE COALESCE(:reason, last_error)
@@ -1614,10 +1608,12 @@ final class NotificationWorker implements StopsReleasedInterface
                     finished_at = :now,
                     claimed_until = NULL
                 WHERE id = :id
-                RETURNING type, event_id, scheduled_notification_id, recipient_id, recipient_kind, channel
+                RETURNING status, type, event_id, scheduled_notification_id, recipient_id, recipient_kind, channel
                 SQL,
             [
                 'status' => $status->value,
+                'providerBlocked' => DeliveryNotSentReason::ProviderBlocked->value,
+                'failed' => NotificationDeliveryStatus::Failed->value,
                 'reason' => $reason,
                 'member' => NotificationAudienceKind::Member->value,
                 'email' => NotificationChannel::Email->value,
@@ -1635,6 +1631,7 @@ final class NotificationWorker implements StopsReleasedInterface
         );
 
         if (false !== $finished) {
+            $status = NotificationDeliveryStatus::from(Type\string()->coerce($finished['status']));
             $typeName = Type\string()->coerce($finished['type']);
             $eventId = Type\nullable(Type\string())->coerce($finished['event_id']);
             $this->guestMessagesChanged->afterFinished($typeName, $eventId);

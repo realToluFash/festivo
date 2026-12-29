@@ -22,6 +22,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -105,6 +106,25 @@ final class AlternativeContactsTest extends ApiTestCase
 
         self::assertSame([self::ADDRESS => false, 'second@example.com' => false], $this->undeliverable());
         self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('second@example.com'));
+    }
+
+    #[Test]
+    public function neitherAskingForACodeNorAWrongOrExpiredOneLiftsTheSuppression(): void
+    {
+        $this->call('POST', '/api/auth/emails', ['address' => 'second@example.com']);
+        self::service(EmailSuppressions::class)->suppress('second@example.com', MailProviderReport::Bounced);
+        $code = $this->codeFor('second@example.com');
+        $body = ['address' => $this->idOf('second@example.com'), 'code' => '123456' === $code ? '654321' : '123456'];
+
+        $this->call('POST', '/api/auth/verify/email', $body);
+        self::assertSame(ErrorCode::VerificationCodeInvalid->type(), $this->last()['type'] ?? null);
+        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed('second@example.com'));
+
+        self::service(Connection::class)->executeStatement("UPDATE verification_challenges SET expires_at = NOW() - INTERVAL '1 hour'");
+        self::em()->clear();
+        $this->call('POST', '/api/auth/verify/email', ['code' => $code] + $body);
+        self::assertSame(ErrorCode::VerificationCodeExpired->type(), $this->last()['type'] ?? null);
+        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed('second@example.com'));
     }
 
     #[Test]
