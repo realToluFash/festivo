@@ -215,12 +215,14 @@ export function NeedsCard({
   const shown = shownNeeds(stage, needs.rows, all);
   const tone = needsTone(needs.rows);
   const partFailed = needs.failed != null;
+  const count = shown.showAll == null && (needs.count ?? 0) > 0 ? needs.count : null;
 
   return (
     <StageCard foot={4} testID="demo.overviewStages.needs">
       <CardHeading
         glyph="inbox"
         title="Needs you"
+        said={count == null ? undefined : `Needs you, ${count}`}
         end={
           shown.showAll != null ? (
             <ShowAll
@@ -233,24 +235,18 @@ export function NeedsCard({
               }}
             />
           ) : (
-            needs.count != null &&
-            needs.count > 0 && (
+            count != null && (
               <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
                 style={[
                   styles.count,
                   { minWidth: badge, minHeight: badge, borderRadius: tokens.radiusPill },
                   jewelFill(tone),
                 ]}
               >
-                <Words
-                  size={12.5}
-                  line={1.2}
-                  weight="bold"
-                  ink={tokens.colorInkOnDark}
-                  figures
-                  accessible
-                >
-                  {String(needs.count)}
+                <Words size={12.5} line={1.2} weight="bold" ink={tokens.colorInkOnDark} figures>
+                  {String(count)}
                 </Words>
               </View>
             )

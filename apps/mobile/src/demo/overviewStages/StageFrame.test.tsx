@@ -16,6 +16,7 @@ const phone = vi.hoisted(() => ({
   edges: {} as Record<string, readonly [number, number]>,
   drawn: {} as Record<string, Record<string, unknown>>,
   texts: [] as Record<string, unknown>[],
+  hidden: [] as (string | null)[],
   wentTo: [] as number[],
 }));
 
@@ -34,9 +35,17 @@ vi.mock('react-native', () => {
     testID?: string;
   }) => {
     keep(testID, props);
+    const unheard = 'accessibilityElementsHidden' in props;
 
     return (
-      <div ref={ref} data-testid={testID}>
+      <div
+        ref={(node) => {
+          if (typeof ref === 'function') ref(node);
+          else if (ref != null) ref.current = node;
+          if (node != null && unheard) phone.hidden.push(node.textContent);
+        }}
+        data-testid={testID}
+      >
         {children}
       </div>
     );
@@ -410,6 +419,33 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     );
 
     expect(told).toEqual(where);
+  });
+
+  it('says how many need the host with the heading, and never the number alone', () => {
+    const { stage, needs } = staged(TOLD.planning);
+    const count = Number(needs.count);
+    phone.texts = [];
+    act(() =>
+      root.render(
+        <NeedsCard
+          stage={stage}
+          needs={needs}
+          offline={false}
+          startsOpen
+          onAll={() => undefined}
+          open={() => undefined}
+          onCover={() => undefined}
+          onRetry={() => undefined}
+          coverRef={{ current: null }}
+        />,
+      ),
+    );
+    const text = (words: string) => phone.texts.find((one) => one.words === words);
+
+    expect(count).toBeGreaterThan(0);
+    expect(text('Needs you')).toMatchObject({ accessibilityLabel: `Needs you, ${count}` });
+    expect(text(String(count))).not.toHaveProperty('accessible', true);
+    expect(phone.hidden).toContain(String(count));
   });
 
   it('leaves the page at its top where Send invitations is in view there', async () => {

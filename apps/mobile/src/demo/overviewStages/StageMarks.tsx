@@ -327,11 +327,14 @@ export function StageCard({
 export function CardHeading({
   glyph,
   title,
+  said,
   end,
   ref,
 }: {
   glyph: StageGlyph;
   title: string;
+  /** The title aloud, with what its end shows. */
+  said?: string | undefined;
   end?: ReactNode;
   ref?: Placed | undefined;
 }) {
@@ -348,6 +351,7 @@ export function CardHeading({
         tracking={-0.01}
         accessible
         accessibilityRole="header"
+        accessibilityLabel={said}
         style={styles.grow}
       >
         {title}
