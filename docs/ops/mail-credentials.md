@@ -11,7 +11,6 @@ account, its legal clearance, the live DNS and the production smoke test are sc-
 | `MAILER_DSN`             | owner        | the production secret store, as `ses+api://<access key id>:<secret>@default`, the secret **URL-encoded** |
 | `MAIL_FROM`              | ops          | `Soirely <no-reply@mail.soirely.com>` in production                                                      |
 | `MAIL_REPLY_DOMAIN`      | ops          | `reply.mail.soirely.com` in production                                                                   |
-| `MAIL_SES_IDENTITY_ARN`  | ops          | `deploy/.env`: `arn:aws:ses:eu-west-1:<account>:identity/mail.soirely.com`. No secret                    |
 | `MAIL_EVENTS_TOPIC_ARN`  | ops          | `deploy/.env`: the SNS topic of the delivery reports. No secret                                          |
 | `MAIL_INBOUND_TOPIC_ARN` | ops          | `deploy/.env`: the SNS topic of the guests' replies, a different one. No secret                          |
 | `MAIL_INBOUND_BUCKET`    | ops          | `deploy/.env`: the S3 bucket the replies wait in. No secret                                              |
@@ -21,8 +20,8 @@ which must be written `%2F` and `%2B` there, or the DSN is misread. The webhooks
 SNS signs each message and the API checks the signature. Nothing here goes into the repository, a
 log, a comment or a ticket; name it by variable only.
 
-The pre-flight refuses a production deploy whose DSN is not SES in eu-west-1, or whose identity or
-topics are not in that region. In the API, an empty topic refuses every message on its webhook with
+The pre-flight refuses a production deploy whose DSN is not SES in eu-west-1, or whose topics
+are not in that region. In the API, an empty topic refuses every message on its webhook with
 a 401, and an empty `MAIL_REPLY_DOMAIN` leaves the reply address off guests' emails, so a guest's
 reply goes to `MAIL_FROM`.
 
@@ -35,46 +34,60 @@ only to verified addresses, so ask for production access first.
 Create three **configuration sets**, with exactly these names, because the API names the set on
 every email (`MailStream`). All three carry transactional mail only:
 
-| Configuration set | What goes on it                                                                        | Suppression                                                        |
-| ----------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `account`         | every account and security email (`AccountMail`): codes, resets, security notices      | overridden, with **no** suppression reasons, so a code always goes |
-| `notifications`   | every other email to members and staff, such as an event-change notice                 | the account's list: bounces and complaints                         |
-| `guests`          | every email to a guest: invitations, reminders, the notice that the hosts have written | scope **tenant**: bounces and complaints                           |
+| Configuration set | What goes on it                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `account`         | every account and security email (`AccountMail`): codes, resets, security notices      |
+| `notifications`   | every other email to members and staff, such as an event-change notice                 |
+| `guests`          | every email to a guest: invitations, reminders, the notice that the hosts have written |
 
-Scope `TENANT` on `guests` keeps each organisation's suppressions apart, and makes SES refuse a
-send on that set that names no tenant. A set the account does not have is refused too, never sent
-without one: it shows as refused sends in the notification worker's log and in Failed deliveries.
-Leave open and click tracking off on all three.
+A set the account does not have is refused, never sent without one: it shows as refused sends in
+the notification worker's log and in Failed deliveries. Leave open and click tracking off on all
+three. SES tenants are not used.
+
+The one tag Soirely puts on an email is `delivery`, its delivery's id. Never add one that holds an
+address, a name, words or a reply token: SES keeps tags and repeats them in every event.
 
 On each set add one **event destination**: Amazon SNS, to the topic in `MAIL_EVENTS_TOPIC_ARN`, for
 Deliveries, Hard bounces and Complaints. The API passes over any other event.
 
-## Each organisation's tenant
+## SES's own suppression list stays off
 
-A guest's email is sent as the **SES tenant** of the organisation whose event it is for, so one
-organisation's complaints and bounces never stop another's mail. `app:mail:provision-tenants` runs
-every minute (`services/api/config/crontab`). It makes the tenant `org-<organisation id>` for each
-organisation without one, those older than the move to SES and those made since, 15 a run and the
-newest first, allows it the domain and the `guests` set, and records it in
-`organisations.mail_tenant`.
-
-**Before the first deploy that sends through SES**, count the organisations and run it by hand
-until none is left, so no guest's email waits:
+Soirely decides who is not written to (`docs/architecture/notifications.md`), because its stops
+differ by organisation and never hold back a sign-in code. SES's **account-level** list would stop an
+address on every route, so it is off in eu-west-1, and each set also overrides it with suppression
+off. The account setting is what an email sent with no set would get.
 
 ```sh
-docker compose exec notification-worker php bin/console app:mail:provision-tenants
+aws sesv2 put-account-suppression-attributes --region eu-west-1 --cli-input-json '{"SuppressedReasons":[]}'
+for set in account notifications guests; do
+  aws sesv2 put-configuration-set-suppression-options --region eu-west-1 \
+    --cli-input-json "{\"ConfigurationSetName\":\"$set\",\"SuppressedReasons\":[]}"
+done
 ```
 
-Until an organisation has its tenant, or if the recorded name is not a valid one, an email to its
-guests is **not submitted**. It is retried like any other failed send, then recorded Failed. A
-refusal by SES is an `error` line, "An organisation has no mail tenant, so its guests get no
-email", and is tried again the next minute. SES limits how many tenants an account may have: check
-the quota under Service Quotas, and ask for more before the organisations reach it.
+**Check it** after the setup, and again after the smoke test's bounces and complaints:
 
-A new tenant has SES's **Standard** reputation policy, which can pause it when its bounces or
-complaints are high. The organisation's guests then get no email, and each send is refused. Look
-at the tenant in the SES console, settle the cause with the organisation, and resume it there. A
-tenant is not deleted when its organisation is.
+```sh
+aws sesv2 get-account --region eu-west-1 --query SuppressionAttributes      # no reasons
+for set in account notifications guests; do
+  aws sesv2 get-configuration-set --region eu-west-1 --configuration-set-name "$set" \
+    --query SuppressionOptions                                              # SuppressedReasons: []
+done
+aws sesv2 list-suppressed-destinations --region eu-west-1                   # empty
+```
+
+`null` for a set means it has no override and follows the account: set it again. Turning the list
+off leaves the addresses already on it, so if it is not empty, find out when it was on, then remove
+each with `aws sesv2 delete-suppressed-destination`. These commands need an administrator: the
+runtime's key cannot run them. They have not yet run against a live account (sc-201495).
+
+**SES's global list** is Amazon's, covers every SES customer and cannot be turned off. When it holds
+an address, SES takes the email and reports a bounce of subtype `Suppressed`. That delivery becomes
+Failed with `provider_blocked` (**Not sent** for a guest's), is not retried, and marks nothing as
+bounced or complained and stops nothing, because it is no news from the mailbox. It can hold back a
+sign-in code too. If a person says no code comes, look for `provider_blocked` on their deliveries,
+have them check the address, and offer another way to sign in. Do not ask for a resend: the next is
+refused the same way until Amazon drops the address.
 
 ## Delivery reports: the events topic
 
@@ -96,7 +109,9 @@ The API takes a message only when SNS's signature is right, the certificate is S
 eu-west-1 and the topic is the one configured. Anything else gets a 401 and changes nothing. SNS
 does not retry a 401. A 503 or no answer it retries for about a minute by default, less than a deploy
 can take, so on **both** topics' subscriptions set a delivery policy that spreads the retries over an
-hour, the longest SNS allows, and a dead-letter queue (SQS) for what outlasts it:
+hour, the longest SNS allows, and a dead-letter queue (SQS) for what outlasts it. A notice names the
+sender and subject of a guest's reply, so the queue is in eu-west-1, private and encrypted, and keeps a
+message **5 days** (`MessageRetentionPeriod` 432000), inside the seven a raw reply may be held:
 
 ```sh
 aws sns set-subscription-attributes --region eu-west-1 --subscription-arn <arn> \
@@ -108,12 +123,13 @@ aws sns set-subscription-attributes --region eu-west-1 --subscription-arn <arn> 
 
 A guest's reply goes to `reply+<token>@reply.mail.soirely.com`, where the token names the event
 (sc-3976). SES receives it, writes it to a bucket and tells the API through SNS. The API reads it
-from the bucket and adds it to the guest's conversation.
+from the bucket, adds it to the guest's conversation and deletes the original.
 
-1. **Bucket**, in eu-west-1, of its own: public access blocked, S3-managed encryption, and a
-   lifecycle rule that **deletes every object after 7 days**, because these are guests' words and
-   addresses. The policy lets `ses.amazonaws.com` put objects, with `aws:SourceAccount` set to the
-   account. Name it in `MAIL_INBOUND_BUCKET`.
+1. **Bucket**, in eu-west-1, of its own: all public access blocked, S3-managed encryption,
+   **versioning never turned on**, no replication, and a lifecycle rule that expires objects and
+   noncurrent versions after 6 days, as a second line. The policy lets `ses.amazonaws.com` put
+   objects, with `aws:SourceAccount` set to the account. Name it in `MAIL_INBOUND_BUCKET`, and put
+   nothing else in it: everything there is deleted.
 2. **Topic** `mail-inbound`, set up as the events topic is, `SignatureVersion` 2 included. Name it
    in `MAIL_INBOUND_TOPIC_ARN`, and subscribe `https://<API_HOST>/api/webhooks/mail/inbound`.
 3. **Receipt rule set**, made the active one, with one rule: recipient `reply.mail.soirely.com`,
@@ -124,12 +140,40 @@ from the bucket and adds it to the guest's conversation.
 **The spam check** is the API's, on SES's verdicts. A reply is kept only when both the spam and the
 virus verdict are `PASS` or `GRAY`, which is SES unable to tell. `FAIL`, `PROCESSING_FAILED` or a
 missing verdict drops it with a warning in the log that names the mail's id. The mail stays in the
-bucket under that id until the lifecycle rule deletes it, so ops can read it in that time. Turning
-scanning off therefore stops every reply.
+bucket under that id for six days, so ops can read it in that time. Turning scanning off therefore
+stops every reply.
 
 Mail with no known token gets a 200 and is dropped, so a message to a made-up address at the domain
 proves nothing. When the bucket cannot be read, the API answers 503 and SNS tries again. A message
 handed over twice is stored once.
+
+### Deleting the raw replies
+
+No raw copy of a guest's reply, attachments included, is held more than **seven days** after its
+receipt (sc-218916):
+
+- **Recorded**: the original is deleted at once. The conversation keeps the reply's words.
+- **Refused, unreadable, or not deleted when recorded**: `app:mail:erase-raw-replies` runs every hour
+  (`services/api/config/crontab`) and deletes every object and old version received over six days ago.
+  It does this rather than the lifecycle rule because S3 promises no time for a rule to act.
+- **The dead-letter queues** drop a message after five days.
+
+A run that fails logs "Guests' raw replies due for deletion are still held" as an `error`, and the
+next hour tries again. There is one day to settle it.
+
+**Check it** when the bucket is made, after the smoke test and whenever that line appears:
+
+```sh
+aws s3api get-public-access-block --bucket <the inbound bucket>     # all four true
+aws s3api get-bucket-location --bucket <the inbound bucket>         # eu-west-1
+aws s3api get-bucket-versioning --bucket <the inbound bucket>       # nothing
+aws s3api list-object-versions --bucket <the inbound bucket> \
+  --query 'sort_by(Versions || `[]`, &LastModified)[0].LastModified'  # null, or under 7 days ago
+aws sqs get-queue-attributes --region eu-west-1 --queue-url <each dead-letter queue> \
+  --attribute-names MessageRetentionPeriod                          # 432000
+```
+
+The object SES writes when the rule is made, `AMAZON_SES_SETUP_NOTIFICATION`, goes the same way.
 
 ## DNS, for `mail.soirely.com`
 
@@ -154,8 +198,8 @@ Check each value against the one SES shows before publishing, and remove Postmar
 ## The runtime's access
 
 An IAM user of its own, `soirely-mail`, with no console sign-in, one access key and this policy
-alone. It can send from the one domain, make tenants and read the replies. It cannot delete
-anything, change a configuration set, read a suppression list or touch the storage buckets:
+alone. It can send from the one domain, and list, read and delete the replies in the inbound
+bucket. It cannot change a configuration set, touch a suppression list or reach the storage buckets:
 
 ```json
 {
@@ -173,20 +217,21 @@ anything, change a configuration set, read a suppression list or touch the stora
     },
     {
       "Effect": "Allow",
-      "Action": ["ses:CreateTenant", "ses:CreateTenantResourceAssociation"],
-      "Resource": "*"
+      "Action": ["s3:ListBucket", "s3:ListBucketVersions"],
+      "Resource": "arn:aws:s3:::<the inbound bucket>"
     },
     {
       "Effect": "Allow",
-      "Action": "s3:GetObject",
+      "Action": ["s3:GetObject", "s3:DeleteObject", "s3:DeleteObjectVersion"],
       "Resource": "arn:aws:s3:::<the inbound bucket>/*"
     }
   ]
 }
 ```
 
-This policy has not yet run against a live account: check it with one send of each kind and one
-tenant when sc-201495 opens the account.
+This policy has not yet run against a live account: check it with one send of each kind, one
+reply and one run of `app:mail:erase-raw-replies` when sc-201495 opens the account. Without
+`s3:ListBucket`, S3 answers a missing object with a 403, and a replayed notice is retried for nothing.
 
 ## Who rotates the access key
 
@@ -208,12 +253,14 @@ again its ARN changes, so set the new one and deploy before subscribing.
 ## Testing without the account
 
 - Mailpit catches the emails of any stack left on its default `MAILER_DSN`.
-- `node .qa/bin/qa-env.mjs mail-delivered` posts SES's delivery, bounce, complaint and suppression
-  events, and `mail-reply` a guest's reply, both signed with the key pair in
+- `node .qa/bin/qa-env.mjs mail-delivered` posts SES's delivery, bounce, complaint and global-list
+  refusal (`EVENT=blocked`) events, and `mail-reply` a guest's reply, both signed with the key pair in
   `services/api/config/sns-stand-in`. That key is public. Only the `dev` and `test` environments
   trust it, so it proves nothing to production.
 - A stack with `MAILER_DSN='ses+api://dev:dev@smocker:8080?plain=1'` sends through the SES transport
-  to Smocker, where the history shows each email's configuration set, tenant and tags.
+  to Smocker, where the history shows each email's configuration set and tags.
+- The API's tests cover the bucket and the seven days, on fixture times: `SesTest`,
+  `GuestConversationsTest`. No stack has an inbound bucket.
 
 ## Smoke test after the first deploy
 
@@ -221,11 +268,14 @@ The production bullets of sc-557, which need production running and the steps ab
 
 1. A verification code reaches a Gmail, an Outlook and a Yahoo inbox, not spam. Gmail's
    **Show original** shows SPF, DKIM and DMARC as `PASS`.
-2. With a test address on the account's suppression list, a sign-in code still reaches it.
-3. A send on each configuration set to `bounce@simulator.amazonses.com`, SES's mailbox simulator,
-   ends with that delivery's `provider_report` reading Bounced.
-4. A guest's email to `complaint@simulator.amazonses.com` shows Reported as spam.
+2. A send on each configuration set to `bounce@simulator.amazonses.com`, SES's mailbox simulator,
+   ends with that delivery's `provider_report` reading Bounced, and a sign-in code to the same
+   address is still submitted.
+3. A guest's email to `complaint@simulator.amazonses.com` shows Reported as spam.
+4. A send on `account` and one on `guests` to `suppressionlist@simulator.amazonses.com` each read
+   `provider_blocked`, and nothing new is bounced, complained or stopped. The account's list is still
+   off and empty (the checks above).
 5. A host's message notice to a test guest carries `List-Unsubscribe` with one HTTPS URL
    and no `mailto:`, and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
 6. A reply to that notice, sent from the test guest's own inbox, appears in the guest's
-   conversation.
+   conversation, and the bucket no longer holds it.

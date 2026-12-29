@@ -287,9 +287,9 @@ The prod crontab runs it hourly, at a quarter past.
 to an SNS topic. The API takes a message only when SNS signed it, with a certificate of its own, for
 the topic in `MAIL_EVENTS_TOPIC_ARN` (`SnsGate`); anything else, or an unset topic, is a 401 and
 changes nothing. Each email goes on one of three configuration sets, Account, Notifications or Guests
-(`MailStream`, sc-557, `docs/ops/mail-credentials.md`), with its delivery id as an SES tag, and a
-guest's also with its organisation. SES returns the tags on every event. A report that names no
-delivery Soirely has, or for a guest's email another address or organisation, changes nothing.
+(`MailStream`, sc-557, `docs/ops/mail-credentials.md`), with its delivery id as its one SES
+tag. SES returns the tag on every event, and the delivery says whose it is and which organisation's. A
+report that names no delivery Soirely has, or another address than the one it kept, changes nothing.
 
 Delivered, Bounced (hard bounces, or the third soft one in a row) and Complained go on the delivery's
 `provider_report`, whose status stays Sent, and a milder report never replaces a worse one. The same
@@ -304,11 +304,14 @@ value un-stops every address on the list and nothing holds the addresses to hash
 `APP_SECRET` leaves the list as it was. **A guest's complaint stops the one organisation only**
 (`guest_suppressions`, sc-3942): another organisation may still write to that address.
 
-A guest's email is sent as its organisation's SES tenant (`organisations.mail_tenant`, filled every
-minute by `app:mail:provision-tenants`), which has a suppression list of its own. With no valid tenant
-the email is not submitted, and fails and retries as any other. When SES holds the address on a
-suppression list it takes the email and reports a bounce saying so: that delivery becomes Not sent
-with `provider_blocked`, and nothing is added to Soirely's own lists.
+These lists are the only ones Soirely uses: SES's own account-level list is off on every route, and no
+SES tenant is used. Amazon's global list cannot be turned off. When it holds the address, SES takes the
+email and reports a bounce saying so: that delivery becomes Failed with `provider_blocked`, Not sent
+for a guest, is not retried, and adds nothing to Soirely's lists.
+
+A guest's reply waits in a bucket until `POST /api/webhooks/mail/inbound` has recorded it, then its raw
+mail is deleted. `app:mail:erase-raw-replies` deletes, every hour, whatever is six days old, so no raw
+copy outlives seven days (`docs/ops/mail-credentials.md`).
 
 Locally, `node .qa/bin/qa-env.mjs mail-delivered` stands in for SES, signing with a key that only the
 `dev` and `test` environments trust.
