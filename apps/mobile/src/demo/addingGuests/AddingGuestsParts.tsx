@@ -75,6 +75,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  hint,
   style,
   ref,
   testID,
@@ -87,6 +88,7 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  hint?: string | undefined;
   style?: StyleProp<ViewStyle>;
   ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
@@ -112,6 +114,7 @@ export function WideButton({
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy: sending }}
       testID={testID}
     >

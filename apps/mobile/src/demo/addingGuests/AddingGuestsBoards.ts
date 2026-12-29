@@ -115,6 +115,27 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     '312 picked, the first 250 ready',
     'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
   ],
+  'many-unconfirmed': [
+    'The first 250 of 312, not confirmed',
+    'Cancel says 62 are still to review; Add again has the save confirmed, and the 62 come next (behind board 152)',
+  ],
+  'many-no-retry': [
+    'The first 250 of 312, and no retry',
+    'Return to Guests says 62 are still to review (behind board 153)',
+  ],
+  'leave-many-unconfirmed': [
+    'Leaving with 62 still to review',
+    'What is let go is said before the buttons, and again with Return to Guests (boards 152, 156, 158, 160 to 168)',
+  ],
+  'leave-many-no-retry': [
+    'Leaving with 62 still to review, and no retry',
+    'The same question, from Return to Guests (boards 153, 157 and 159)',
+  ],
+  'leave-one-waiting': ['Leaving with one still to review', '251 picked (board 154)'],
+  'leave-none-waiting': [
+    'Leaving with nobody still to review',
+    '250 picked: the question is as it was (board 155)',
+  ],
   rest: [
     'The first review saved',
     'Review the next 62, straight after the count (boards 57 to 59, 76 to 78, 90 to 92 and 96 to 98)',

@@ -67,6 +67,10 @@ const STORY = {
     leaveTitle: 'Leave this review?',
     leaveLine:
       'Soirely still cannot confirm the save. Leaving this review sends no further save request.',
+    leaveWaiting_one:
+      'If you leave, {{count, number}} contact still to review will be removed from your selection.',
+    leaveWaiting_other:
+      'If you leave, {{count, number}} contacts still to review will be removed from your selection.',
     onList: 'Name on guest list',
     listedCount: 'Guest list matches: {{count, number}}',
     removeNameAndRow: 'Remove {{name}}, row {{row, number}}',
@@ -158,6 +162,12 @@ const STORY = {
     leaveTitle: '¿Salir de la revisión?',
     leaveLine:
       'Soirely sigue sin poder confirmar si se ha guardado la lista. Salir de la revisión no enviará otra solicitud.',
+    leaveWaiting_one:
+      'Si sale, se quitará de la selección {{count, number}} contacto pendiente de revisar.',
+    leaveWaiting_many:
+      'Si sale, se quitarán de la selección {{count, number}} de contactos pendientes de revisar.',
+    leaveWaiting_other:
+      'Si sale, se quitarán de la selección {{count, number}} contactos pendientes de revisar.',
     onList: 'Nombre en la lista',
     listedCount: 'Coincidencias con la lista: {{count, number}}',
     removeNameAndRow: 'Quitar a {{name}}, fila {{row, number}}',
@@ -266,6 +276,12 @@ const STORY = {
     leaveTitle: 'Quitter la vérification\u00a0?',
     leaveLine:
       'Soirely ne peut toujours pas confirmer l’ajout. Quitter la vérification ne relancera pas l’ajout.',
+    leaveWaiting_one:
+      'Si vous quittez, {{count, number}} contact restant à vérifier sera retiré de votre sélection.',
+    leaveWaiting_many:
+      'Si vous quittez, {{count, number}} de contacts restant à vérifier seront retirés de votre sélection.',
+    leaveWaiting_other:
+      'Si vous quittez, {{count, number}} contacts restant à vérifier seront retirés de votre sélection.',
     onList: 'Nom sur la liste',
     listedCount: 'Noms trouvés sur la liste\u00a0: {{count, number}}',
     removeNameAndRow: 'Retirer {{name}}, ligne {{row, number}}',
@@ -374,6 +390,11 @@ const STORY = {
     leaveTitle: 'Sair da revisão?',
     leaveLine:
       'A Soirely continua sem poder confirmar se a lista foi guardada. Sair da revisão não volta a enviar o pedido.',
+    leaveWaiting_one: 'Se sair, {{count, number}} contacto por rever será retirado da seleção.',
+    leaveWaiting_many:
+      'Se sair, {{count, number}} de contactos por rever serão retirados da seleção.',
+    leaveWaiting_other:
+      'Se sair, {{count, number}} contactos por rever serão retirados da seleção.',
     onList: 'Nome na lista',
     listedCount: 'Nomes encontrados na lista: {{count, number}}',
     removeNameAndRow: 'Remover {{name}}, linha {{row, number}}',

@@ -152,7 +152,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   shell.systemBack.length = 0;
   keys.up = false;
-  Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
+  Object.assign(shell, {
+    bottom: 0,
+    stacked: false,
+    body: { room: 0, content: 0 },
+  });
   landings.length = 0;
   heard.length = 0;
   host = document.body.appendChild(document.createElement('div'));
@@ -606,6 +610,46 @@ describe('a save left without an answer (AG-03)', () => {
     draw('unsure-empty');
 
     expect(find(UNSURE)).not.toBeNull();
+  });
+});
+
+describe('leaving a save nobody confirmed with contacts still to review (AG-09)', () => {
+  const LEAVE = 'demo.addingGuests.leave';
+  const KEEP = `${LEAVE}.keep`;
+  const WARNED =
+    'Leave this review?Soirely still cannot confirm the save. Leaving this review sends no further save request.';
+  const WAITING = 'If you leave, 62 contacts still to review will be removed from your selection.';
+  const ENDS = 'Keep reviewingReturn to Guests';
+
+  it.each([
+    ['leave-many-unconfirmed', WAITING],
+    ['leave-many-no-retry', WAITING],
+    [
+      'leave-one-waiting',
+      'If you leave, 1 contact still to review will be removed from your selection.',
+    ],
+    ['leave-none-waiting', null],
+    ['leave-unconfirmed', null],
+    ['pasted-leave-unconfirmed', null],
+    ['pasted-leave-no-retry', null],
+  ] as const)(
+    'says before the buttons who is let go, and again with the second: %s',
+    (at, said) => {
+      draw(at);
+
+      expect(get(LEAVE).textContent).toBe(`${WARNED}${said ?? ''}${ENDS}`);
+      expect(get(DISCARD).getAttribute('aria-description')).toBe(said);
+      expect(get(KEEP).getAttribute('aria-description')).toBeNull();
+    },
+  );
+
+  it('leaves the question about people nobody has sent as it was', () => {
+    draw('many-fixed');
+    press('review.cancel');
+
+    expect(get(LEAVE).textContent).toMatch(/^Discard/u);
+    expect(get(LEAVE).textContent).not.toMatch(/If you leave/u);
+    expect(get(DISCARD).getAttribute('aria-description')).toBeNull();
   });
 });
 

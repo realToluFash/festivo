@@ -678,6 +678,7 @@ function AddingPage({
           leaving={how}
           source={review.source}
           count={all.length + waiting}
+          waiting={waiting}
           saved={part != null && part.from > 0}
           onKeep={() => setAsking(false)}
           onLeave={leave}

@@ -44,6 +44,7 @@ interface DrawnProps {
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string | undefined;
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
@@ -115,6 +116,7 @@ export function Drawn({
       data-disabled={disabled}
       data-focusable={props.focusable}
       aria-label={props.accessibilityLabel}
+      aria-description={props.accessibilityHint}
       onClick={disabled ? undefined : onPress}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
