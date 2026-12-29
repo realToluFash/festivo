@@ -450,6 +450,7 @@ describe('an account with no organisation on two or more events (sc-68438)', () 
     expect(router.state.location.pathname).toBe('/app/events/ev_2');
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
+    await screen.findByRole('heading', { level: 1, name: 'You are not in an organisation' });
     expect(
       screen.queryByRole('heading', { level: 1, name: 'This event is not available' }),
     ).toBeNull();

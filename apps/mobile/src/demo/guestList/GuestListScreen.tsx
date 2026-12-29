@@ -300,7 +300,10 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     narrow();
   };
 
+  const phone = layout === 'phone';
+  const event = layout === 'landscape' ? null : told.event;
   const props: ListProps = {
+    event,
     view,
     sections,
     totals,
@@ -345,7 +348,6 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     onPlace: place,
   };
 
-  const phone = layout === 'phone';
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
   const outside =
@@ -389,6 +391,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
               pull={pull}
               onRetry={askAgain}
               titleRef={title}
+              event={event}
             />
           ) : phone ? (
             <PhoneList props={props} beside={false} foot={foot} />

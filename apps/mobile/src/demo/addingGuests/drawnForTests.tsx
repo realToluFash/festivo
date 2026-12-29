@@ -90,12 +90,13 @@ export function Drawn({
       ref={ref}
       id={props.nativeID}
       data-testid={props.testID}
-      data-order={props.experimental_accessibilityOrder?.join(' ')}
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
+      data-named={props.nativeID}
+      data-order={props.experimental_accessibilityOrder?.join(' ')}
       data-checked={accessibilityState?.checked}
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
@@ -187,6 +188,20 @@ function Notice({
       ))}
     </div>
   );
+}
+
+/** The words a screen reader meets, in turn, where one part of a page gives it an order. iOS never looks again for a place that was not there, so that is an error. */
+export function heardInOrder(host: HTMLElement): string[] {
+  const [ordered, ...others] = [...host.querySelectorAll<HTMLElement>('[data-order]')];
+  if (ordered == null || others.length > 0)
+    throw new Error('Not one part of the page has an order.');
+
+  return (ordered.dataset.order ?? '').split(' ').flatMap((id) => {
+    const place = ordered.querySelector(`[data-named="${id}"]`);
+    if (place == null) throw new Error(`${id} is not on the page.`);
+
+    return place.textContent === '' ? [] : [place.textContent];
+  });
 }
 
 const nothing = () => undefined;
