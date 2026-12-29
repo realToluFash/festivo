@@ -48,6 +48,7 @@ describe('the sample event', () => {
       noReply: 214,
       notComing: 66,
       notYetInvited: 60,
+      walkIn: 0,
       held: 22,
     });
     expect(ASKED).toEqual({

@@ -3,7 +3,7 @@ import { accessNames, allergyNames, companionShown, dietNames } from '@soirely/d
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { needsOf } from '../guestPage/guestPageSample.ts';
 import { heldLine, speechIn, story } from '../guestPage/guestPageWords.ts';
-import type { Choice, Companion, Counts, Guest, Standing, Totals } from './guestListRules.ts';
+import type { Choice, Companion, Counts, Guest, Standing, Totals, View } from './guestListRules.ts';
 import { allergicCompanions, standingOf, stateOf } from './guestListRules.ts';
 
 /** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
@@ -25,6 +25,7 @@ const STORY = {
     emptyLine: 'Add the people you’d love to see there. This step does not send any invitations.',
     paste: 'Paste',
     emptyCaption: 'Replies will appear here as they come in.',
+    clearFilter: 'Clear filter',
     status: 'Status',
     valueSaid: '{{name}}: {{value}}',
     opens: 'Opens guest details for {{name}}.',
@@ -52,6 +53,7 @@ const STORY = {
       'Añada a las personas que quiere ver en el evento. En este paso no se envían invitaciones.',
     paste: 'Pegar',
     emptyCaption: 'Aquí verá las respuestas a medida que lleguen.',
+    clearFilter: 'Borrar el filtro',
     status: 'Estado',
     valueSaid: '{{name}}: {{value}}',
     opens: 'Abre la ficha de {{name}}.',
@@ -79,6 +81,7 @@ const STORY = {
       'Ajoutez les personnes que vous souhaitez convier. Aucune invitation n’est envoyée à cette étape.',
     paste: 'Coller',
     emptyCaption: 'Les réponses s’afficheront ici au fur et à mesure.',
+    clearFilter: 'Effacer le filtre',
     status: 'Statut',
     valueSaid: '{{name}} : {{value}}',
     opens: 'Ouvre la fiche de {{name}}.',
@@ -105,6 +108,7 @@ const STORY = {
     emptyLine: 'Adicione quem gostaria de ver no evento. Neste passo não são enviados convites.',
     paste: 'Colar',
     emptyCaption: 'As respostas aparecem aqui à medida que chegam.',
+    clearFilter: 'Limpar o filtro',
     status: 'Estado',
     valueSaid: '{{name}}: {{value}}',
     opens: 'Abre a ficha de {{name}}.',
@@ -129,10 +133,10 @@ function wordsIn(language: Language) {
     find: t('guestList.find'),
     clearSearch: t('search.clear'),
     add: t('guestList.addGuest'),
-    clear: t('guestList.clear'),
+    clearTyped: t('eventsSearch.clearSearch'),
+    clearFilter: own('clearFilter'),
     show: t('calendar.show'),
     noMatch: t('guestList.noMatch'),
-    noMatchLine: t('guestList.noMatchLine'),
     heldLine: heldLine(t),
     blocked: t('eventLive.guestsBlocked'),
     draftLine: own('draftLine'),
@@ -184,6 +188,7 @@ function wordsIn(language: Language) {
     noReply: STANDING.noReply,
     notComing: STANDING.notComing,
     notYetInvited: STANDING.notYetInvited,
+    walkIn: t('guestList.reply.walkIn'),
     held: STANDING.held,
   };
 
@@ -255,6 +260,16 @@ function wordsIn(language: Language) {
       `${CHOICE[choice]} · ${figure(counts[choice])}`,
 
     shownWords: (shown: number, total: number): string => t('guestList.shown', { shown, total }),
+
+    noMatchLine: ({ choice, typed }: View): string => {
+      const q = typed.trim();
+      const filters = CHOICE[choice];
+      if (choice === 'all') return t('eventsSearch.searched', { q });
+
+      return q === ''
+        ? t('eventsSearch.filtered', { filters })
+        : t('eventsSearch.searchedAndFiltered', { q, filters });
+    },
 
     reminderWords: (count: number): string => own('reminder', { count }),
 

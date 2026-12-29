@@ -30,13 +30,19 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Chevron, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  Chevron,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import {
   AllergyChip,
   Avatar,
+  ClearFilter,
   CompanionLines,
-  CountLine,
   DraftCard,
   EmptyCard,
   FilledButton,
@@ -53,6 +59,7 @@ import {
   RoundControl,
   RowPress,
   SearchField,
+  ShownCount,
   StatusWord,
   Summary,
   hasFilledFold,
@@ -72,6 +79,7 @@ import {
   type Stage,
   type Totals,
   type View as Shown,
+  clearsOf,
   companionStandings,
   foldOpen,
   rowSaysReply,
@@ -125,7 +133,6 @@ export interface ListProps {
   notices?: ((lands: Lands) => ReactNode) | null | undefined;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
-  onClear: () => void;
   onFold: (row: Found, open: boolean) => void;
   onOpen: (guest: Guest, companion: Companion | null) => void;
   onReminder: (opener: RefObject<ViewInstance | null>) => void;
@@ -407,6 +414,7 @@ export function GuestRow({
   caps,
   lit,
   marked,
+  narrow = false,
   first,
   last,
   anchor,
@@ -420,6 +428,8 @@ export function GuestRow({
   caps: Capabilities;
   lit: boolean;
   marked: string | null;
+  /** Beside a guest's page, where from the accessibility sizes a fold has the line under the name. */
+  narrow?: boolean;
   first: boolean;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
@@ -434,7 +444,9 @@ export function GuestRow({
   const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
+  const under = useStacked() && narrow;
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
+  const besideName = folds && !filled && !under;
   const fold = folds && (
     <Fold
       guest={guest}
@@ -465,12 +477,13 @@ export function GuestRow({
             <View {...OVER_PRESS}>
               <Avatar name={guest.name} />
             </View>
-            <View style={styles.rowWords} pointerEvents="box-none">
+            <View style={[styles.rowWords, under && styles.rowUnder]} pointerEvents="box-none">
               <View {...OVER_PRESS}>
-                <NameWords size={17} beside={folds && !filled ? foldWidth + 8 : 0}>
+                <NameWords size={17} beside={besideName ? foldWidth + 8 : 0}>
                   {guest.name}
                 </NameWords>
               </View>
+              {under && folds && <View style={styles.foldLine}>{fold}</View>}
               {rich && (
                 <View {...OVER_PRESS} style={styles.chips}>
                   {says && <StatusWord standing={stateOf(guest)} />}
@@ -480,8 +493,8 @@ export function GuestRow({
                   {guest.group != null && <GroupChip word={guest.group} />}
                 </View>
               )}
-              {filled && <View style={styles.foldLine}>{fold}</View>}
-              {folds && !filled && (
+              {filled && !under && <View style={styles.foldLine}>{fold}</View>}
+              {besideName && (
                 <View
                   style={styles.foldBeside}
                   onLayout={({ nativeEvent }: LayoutChangeEvent) =>
@@ -576,7 +589,13 @@ type Item =
 const LIST_TOP = tokens.spaceSm;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
 
-function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): Shape {
+function shapeOf(
+  row: Found,
+  says: boolean,
+  open: boolean,
+  caps: Capabilities,
+  under: boolean,
+): Shape {
   const { guest } = row;
   const standings = companionStandings(row);
   if (!row.own)
@@ -585,7 +604,8 @@ function shapeOf(row: Found, says: boolean, open: boolean, caps: Capabilities): 
       guess: standings.length * TALL.alone,
     };
   const chips = says || (caps.readsNeeds && guest.allergies.length > 0) || guest.group != null;
-  const fold = caps.folds && guest.companions.length > 0 && hasFilledFold(guest, caps.readsNeeds);
+  const folds = caps.folds && guest.companions.length > 0;
+  const fold = folds && (under || hasFilledFold(guest, caps.readsNeeds));
 
   return {
     shape: `${chips ? 'chips' : 'plain'}${fold ? ' fold' : ''}${open ? ` open ${standings.join(' ')}` : ''}`,
@@ -741,7 +761,7 @@ export function PhoneList({
   const [head, setHead] = useState(0);
   const [past, setPast] = useState(false);
   const [asked, setAsked] = useState(0);
-  const says = beside || rowSaysReply(view);
+  const says = rowSaysReply(view, beside);
   const scale = useTextScale();
   const large = atAccessibilitySizes(useWindowDimensions().fontScale);
   const inHandGuest = inHand?.guest ?? null;
@@ -756,10 +776,11 @@ export function PhoneList({
             says,
             foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
             caps,
+            beside && large,
           ),
         scale,
       ),
-    [view, sections, says, pressed, inHandGuest, caps, scale],
+    [view, sections, says, pressed, inHandGuest, caps, scale, beside, large],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
@@ -796,6 +817,7 @@ export function PhoneList({
     props,
     starts.onTouched,
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
+    field,
   );
   const landing = useLanding(list, placing, () => 0);
   const onTouched = () => {
@@ -871,6 +893,8 @@ export function PhoneList({
       </ScrollView>
     );
 
+  const clears = clearsOf(view);
+  const count = view.narrowed && <ShownCount shown={view.shown} guests={totals.guests} />;
   const top = (
     <View
       style={styles.head}
@@ -914,15 +938,9 @@ export function PhoneList({
           onChoice={props.onChoice}
           testID="demo.guestList.filter"
         />
-        {view.narrowed && (
-          <CountLine
-            shown={view.shown}
-            guests={totals.guests}
-            wraps={large}
-            onClear={props.onClear}
-          />
-        )}
+        {clears.filter ? <ClearFilter onPress={() => props.onChoice('all')} /> : count}
       </View>
+      {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {props.notices?.(landing.lands)}
       {stage === 'draft' && (
@@ -1008,6 +1026,7 @@ export function PhoneList({
                   marked={
                     inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
                   }
+                  narrow={beside}
                   first={item.first}
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}
@@ -1020,7 +1039,11 @@ export function PhoneList({
           )}
           refreshControl={<RefreshControl {...props.pull} />}
           ListHeaderComponent={beside ? undefined : top}
-          ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+          ListEmptyComponent={
+            view.narrowed ? (
+              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            ) : undefined
+          }
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
@@ -1085,12 +1108,14 @@ const styles = StyleSheet.create({
   filterRow: {
     minHeight: 44,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: tokens.spaceSm,
+    columnGap: 10,
     marginTop: tokens.spaceSm,
   },
-  filterWraps: { flexWrap: 'wrap', justifyContent: 'flex-start' },
+  filterWraps: { justifyContent: 'flex-start', columnGap: 12, rowGap: 6 },
+  countUnder: { paddingBottom: tokens.spaceXxs },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -1125,6 +1150,7 @@ const styles = StyleSheet.create({
   rowRich: { minHeight: 63, paddingVertical: 8 },
   rowWords: { flex: 1, minWidth: 0, gap: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  rowUnder: { gap: 6 },
   foldLine: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 2 },
   foldBeside: { position: 'absolute', right: 0, top: -3 },
   block: {

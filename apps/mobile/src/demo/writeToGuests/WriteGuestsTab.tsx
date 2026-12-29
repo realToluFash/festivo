@@ -106,11 +106,6 @@ export function GuestsTab({
       setChoice(next);
       narrow();
     },
-    onClear: () => {
-      setTyped('');
-      setChoice('all');
-      narrow();
-    },
     onFold: (row: Found, open: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, open)),
     onOpen: (guest: Guest) => onElse(guest.name),

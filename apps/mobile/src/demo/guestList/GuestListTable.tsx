@@ -319,7 +319,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   const room = useRef(PINNED + NAMES);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room, () => PINNED);
-  const { Cell: TurnedCell, back, lands, onTouched, onSized } = placed;
+  const { Cell: TurnedCell, back, field, lands, onTouched, onSized } = placed;
   const [noticed, setNoticed] = useState(0);
   const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
@@ -408,7 +408,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           )}
           <View style={styles.grow} />
           {view.narrowed && (
-            <CountLine shown={view.shown} guests={totals.guests} onClear={props.onClear} />
+            <CountLine view={view} guests={totals.guests} onChoice={props.onChoice} />
           )}
         </View>
       )}
@@ -457,7 +457,11 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
-        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+        ListEmptyComponent={
+          view.narrowed ? (
+            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+          ) : undefined
+        }
         contentContainerStyle={styles.content}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
@@ -516,7 +520,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         ]}
         pointerEvents="box-none"
       >
-        <SearchField value={view.typed} onChange={props.onTyped} />
+        <SearchField value={view.typed} onChange={props.onTyped} field={field} />
         <Filter
           words={pillWords(view.choice, counts)}
           choice={view.choice}
