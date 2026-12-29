@@ -23,7 +23,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import type { Act, Floor } from './seatingRoomFlow.ts';
+import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
 import { type Item, type List, listOf } from './seatingRoomItems.ts';
 import { NoPlanCard } from './SeatingRoomNoPlan.tsx';
@@ -31,7 +31,7 @@ import { Segments, shared } from './SeatingRoomParts.tsx';
 import { RoomPicture } from './SeatingRoomPicture.tsx';
 import { useResultRoom } from './SeatingRoomBar.tsx';
 import { AddTableRow, NoTables, PlaceRow, TabEmpty } from './SeatingRoomPlaces.tsx';
-import { accessCues, countsOf, firstWithRoom } from './seatingRoomRules.ts';
+import { countsOf, firstWithRoom } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import type { Start } from './seatingRoomStates.ts';
 import { Loading, Summary, Title } from './SeatingRoomTop.tsx';
@@ -45,7 +45,7 @@ import {
   TrayHead,
 } from './SeatingRoomTray.tsx';
 import { type Sizes, story, tied } from './seatingRoomWords.ts';
-import { EDGE_FADE, useListPlaces, useOpensAt } from './useListPlaces.ts';
+import { EDGE_FADE, TABS_SPACE, useListPlaces, useOpensAt } from './useListPlaces.ts';
 
 const TABS: readonly (readonly [ListTab, string])[] = [
   ['space', 'seating.listWithSpace'],
@@ -71,6 +71,8 @@ interface PageProps {
   titleRef: RefObject<TextHandle | null>;
   /** What opened a sheet, for focus to come back to. */
   onOpened: (by: ViewInstance | null) => void;
+  /** Whether what the picked party needs is out of sight. */
+  onNeedsAway: (away: boolean) => void;
 }
 
 export function SeatingRoomPhone(props: PageProps) {
@@ -150,16 +152,14 @@ function PlanPage({
   onRoom,
   titleRef,
   onOpened,
+  onNeedsAway,
 }: PageProps & { plan: SeatingPlan }) {
   const { t } = useSpeech();
-  const { may, online, picked, chair, tab, filter, sending, needs } = floor;
+  const { may, online, picked, chair, tab, filter, sending } = floor;
   const list = useMemo(() => listOf(plan, floor), [plan, floor]);
   const counts = useMemo(() => countsOf(plan), [plan]);
   const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
-  const cues = useMemo(
-    () => (party == null ? [] : accessCues(party, needs, may)),
-    [party, needs, may],
-  );
+  const cues = useMemo(() => pickedNeeds(floor), [floor]);
   const pickedNow = useMemo(
     () =>
       party == null
@@ -178,9 +178,9 @@ function PlanPage({
     afterTyping: filter.search,
   });
 
-  const body = useLayerScroll(scroll, { onTouched: () => letGo() });
+  const body = useLayerScroll(scroll, { onTouched: () => letGo(), onScrolled: () => looks() });
   const places = useListPlaces(scroll, body.offset);
-  const { frame, hold, viewOf, onPick, bring } = places;
+  const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
   const bringsTable = useCallback(
     (guestId: string, rows: List['rows']) => {
       const target = pickedParty(plan, guestId);
@@ -191,7 +191,16 @@ function PlanPage({
   );
   const letGo = useOpensAt(places, scroll, body.offset, start.opensAt, () => {
     if (picked != null && start.opensAt === 'tray') bringsTable(picked, list.rows);
+    if (stays && start.opensAt === 'tabs') toTables('whole');
+    if (start.opensAt === 'past') toTables('past');
   });
+
+  const asks = cues.length > 0;
+  const looks = useCallback(() => {
+    if (asks) isAway('needs', onNeedsAway);
+    else onNeedsAway(false);
+  }, [asks, isAway, onNeedsAway]);
+  useEffect(looks, [looks]);
 
   const choosesFor = chair == null ? null : `${chair.id}.${chair.seat}`;
   const chosenFor = useRef(choosesFor);
@@ -208,10 +217,10 @@ function PlanPage({
   const moves = party?.lead.seat != null;
   useEffect(() => {
     if (!moves) return undefined;
-    const wait = setTimeout(() => bring('tabs', 'below'), PICK_SETTLES_MS);
+    const wait = setTimeout(() => toTables('ifBelow'), PICK_SETTLES_MS);
 
     return () => clearTimeout(wait);
-  }, [moves, bring]);
+  }, [moves, toTables]);
 
   const latest = useRef({ rows: list.rows, bringsTable });
   useEffect(() => {
@@ -277,6 +286,7 @@ function PlanPage({
             party={item.party}
             picked={mine}
             cues={mine ? cues : NO_CUES}
+            needsRef={hold('needs')}
             last={item.last}
             still={still}
             onPick={pick}
@@ -359,10 +369,14 @@ function PlanPage({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           scrollEventThrottle={16}
-          onContentSizeChange={body.laidOut}
+          onContentSizeChange={() => {
+            body.laidOut();
+            looks();
+          }}
           onLayout={() => {
             body.laidOut();
             body.resized();
+            looks();
           }}
           {...body.handlers}
           refreshControl={
@@ -438,7 +452,7 @@ const styles = StyleSheet.create({
   page: { gap: 12, paddingTop: 4, paddingHorizontal: tokens.spaceXxl },
   header: { gap: 12, paddingTop: 4 },
   heading: { gap: 4 },
-  tabs: { paddingVertical: 12 },
+  tabs: { paddingVertical: TABS_SPACE },
   afterTray: { paddingTop: 12 },
   edge: {
     position: 'absolute',

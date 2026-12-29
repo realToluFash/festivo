@@ -5,6 +5,7 @@ import { stateHref } from './seatingRoomStates.ts';
 const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> = {
   room: ['The room', 'Tap a table, move it, or pinch to zoom'],
   table: ['A table chosen', 'Its actions beside it, and handles to size it and turn it'],
+  'table-small': ['A table chosen at 50%', 'Numbers alone in the rings; its popover has the count'],
   add: ['Add', 'A shape, then the floor'],
   key: ['Key', 'What each chair’s mark means, with how many'],
   'taken-chair': ['Seat, a chair somebody has', 'Unseat, Move to… and Swap'],
@@ -20,7 +21,7 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
   'list-opened': ['List, a table opened', 'Its seats, in order'],
   'list-chosen': ['List, a table chosen', 'Its actions under the row'],
   filter: ['Filter', 'What to show, and one section'],
-  'delete-ask': ['Delete a table, asked first', 'Who goes back to Without a seat'],
+  'delete-ask': ['Delete a table, asked first', 'Who goes back to Without a seat, and no Undo'],
   deleted: ['After the delete', 'The room, with one table fewer'],
   needs: ['Access needs, each with its person', 'For a member who may see both'],
   'party-short': ['A party, and a table one seat short', 'Seat just the guest, or another table'],
@@ -54,7 +55,21 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
   unusable: ['An unusable chair', 'It takes nobody until it is usable again'],
   apart: ['A party seated, not side by side', 'The line says so, and the chairs are ringed'],
   undone: ['The swap undone', 'Both are back in their own chairs'],
-  'undo-refused': ['Undo refused', 'A colleague moved one of them meanwhile'],
+  'undo-late': [
+    'A swap that a colleague has changed since',
+    'Press Undo within ten seconds, and it is refused',
+  ],
+  'undo-refused': ['Undo refused', 'Review seats shows where both are now'],
+  'current-seats': ['Current seats', 'Both people of the change, each with Show seat'],
+  'current-shown': ['Show seat, from Current seats', 'Their chair is ringed'],
+  'current-removed': ['Current seats, one of them removed', 'No longer on the guest list'],
+  'current-unseated': ['Current seats, one without a seat', 'Only the other has Show seat'],
+  'current-moved': [
+    'Current seats, one of them moved again',
+    'Show seat goes to the chair they are in by now',
+  ],
+  'space-made': ['A wheelchair space, made', 'Put a chair back is in the same menu'],
+  'space-room': ['The wheelchair space in the room', 'The same seat; the table still has ten'],
   'seat-failed': ['A seat that was not saved', 'Who and where, with Try again and Cancel'],
   'pick-cleared': [
     'A chair taken while offline',
@@ -83,6 +98,8 @@ const SHORT: Record<string, string> = {
   SeatingMore: 'after the reviews',
   SeatingRefined: 'refined',
   SeatingRefinedPlan: 'refined plan',
+  SeatingOpenPoints: 'open points',
+  SeatingOpenPointsMore: 'open points',
 };
 
 function drawnAs(state: PadKey): string {

@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import { listRows, tabRows } from '../../kit/seatingList.ts';
 import { barOf } from './seatingRoomBar.ts';
-import type { Floor } from './seatingRoomFlow.ts';
+import type { Act, Floor } from './seatingRoomFlow.ts';
 import { accessCues, countsOf, findGuests, readRoom } from './seatingRoomRules.ts';
 import { guestId, table } from './seatingRoomSample.ts';
-import { STATE_KEYS, type StateKey, startOf } from './seatingRoomStates.ts';
+import { STATE_KEYS, type StateKey, played, startOf } from './seatingRoomStates.ts';
 import { seatOf } from './seatingRoomTesting.ts';
 import { speechIn } from './seatingRoomWords.ts';
 
@@ -69,7 +69,14 @@ describe('what each board says at its foot', () => {
     ['pick-cleared', ['That seat is no longer available. Choose another seat.']],
     ['guest-gone', ['Amaka Eze is no longer on the guest list.']],
     ['undone', ['Undone. Everything is back as it was.']],
-    ['undo-refused', ['These seats changed since. Nothing was undone.']],
+    ['undo-late', ['Marta Silva and Halima Yusuf have swapped seats.', 'undo']],
+    ['undo-refused', ['These seats changed since. Nothing was undone.', 'review']],
+    [
+      'needs-away',
+      ['Now pick a table for Chief Mrs Folasade Okonkwo-Williams and 1 guest.', 'cancel'],
+    ],
+    ['current-seats', null],
+    ['space-seats', null],
     ['party-chairs', null],
     ['view', null],
     ['offline', null],
@@ -83,9 +90,14 @@ describe('what each board marks and opens', () => {
     ['seats', table(3), [`${table(3)} 9`]],
     ['swapped', table(3), [`${table(3)} 4`, `${table(5)} 1`]],
     ['undone', table(3), [`${table(3)} 4`, `${table(5)} 1`]],
-    ['undo-refused', table(3), [`${table(3)} 4`, `${table(5)} 1`]],
+    ['undo-refused', table(3), [`${table(3)} 4`, `${table(5)} 9`]],
+    ['current-seats', 'current', [`${table(3)} 4`, `${table(5)} 9`]],
+    ['current-shown', `${table(5)}, shows 9`, [`${table(3)} 4`, `${table(5)} 9`]],
+    ['needs-shown', 'needs', []],
+    ['needs-away', null, []],
+    ['space-seats', table(3), []],
     ['undone-other', table(5), [`${table(3)} 4`, `${table(5)} 1`]],
-    ['undo-refused-other', table(5), [`${table(3)} 4`, `${table(5)} 1`]],
+    ['undo-refused-other', table(5), [`${table(3)} 4`, `${table(5)} 9`]],
     ['party-chairs', table(5), [`${table(5)} 9`, `${table(5)} 10`]],
     ['apart', table(6), [`${table(6)} 5`, `${table(6)} 8`]],
     ['show-seat', `${table(3)}, shows 4`, []],
@@ -107,6 +119,44 @@ describe('what each board marks and opens', () => {
     expect(pair('swapped')).toEqual([`${table(5)} 1`, `${table(3)} 4`]);
     expect(pair('undone')).toEqual([`${table(3)} 4`, `${table(5)} 1`]);
     expect(pair('undo-refused')).toEqual([`${table(5)} 9`, `${table(3)} 4`]);
+  });
+});
+
+describe('Undo after a colleague has moved one of them', () => {
+  const pressed = (state: StateKey, act: Act) => played(floorAt(state), act);
+
+  it('is refused by the press', () => {
+    const floor = pressed('undo-late', { act: 'undo' });
+
+    expect(barOf(english, floor)?.words).toBe('These seats changed since. Nothing was undone.');
+    expect(seatOf(floor.plan!, 'Marta Silva')).toBe(`${table(5)} 9`);
+  });
+
+  it('leads to both people, whatever became of them since', () => {
+    const people = (state: StateKey) => {
+      const { plan, sheet } = floorAt(state);
+      if (sheet?.kind !== 'current') throw new Error(`${state} has no current seats`);
+
+      return sheet.people.map(({ id }) => {
+        const now = guestOf(plan!, id);
+        if (now == null) return 'removed';
+
+        return now.seat == null ? 'no seat' : `${now.seat.id} ${now.seat.seat}`;
+      });
+    };
+
+    expect(people('current-seats').sort()).toEqual([`${table(3)} 4`, `${table(5)} 9`]);
+    expect(people('current-removed').sort()).toEqual(['removed', `${table(5)} 9`]);
+    expect(people('current-unseated').sort()).toEqual(['no seat', `${table(3)} 4`]);
+  });
+
+  it('shows the seat they were moved to while the list stood open', () => {
+    const { sheet } = pressed('current-moved', {
+      act: 'showSeat',
+      guestId: guestId('Marta Silva'),
+    });
+
+    expect(sheet).toMatchObject({ kind: 'seats', placeId: table(8), shown: { seat: 1 } });
   });
 });
 
@@ -152,6 +202,7 @@ describe('what each board counts', () => {
 
     expect(cues(floorAt('needs'))).toEqual([['near_exit'], ['wheelchair_space']]);
     expect(cues(floorAt('needs-hidden'))).toEqual([]);
+    expect(cues(floorAt('needs-hidden-tables'))).toEqual([]);
   });
 });
 

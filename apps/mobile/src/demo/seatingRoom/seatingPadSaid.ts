@@ -6,7 +6,7 @@ import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWo
 import type { chairsIn } from './seatingRoomChairs.ts';
 import { type PlaceFilter, showCounts } from './seatingRoomFilter.ts';
 import { chairsOf } from './seatingRoomRows.ts';
-import { type Say, story } from './seatingRoomWords.ts';
+import { type Say, spaceWords, story } from './seatingRoomWords.ts';
 
 export type ChairHere = ReturnType<typeof chairsIn>[number];
 
@@ -18,8 +18,14 @@ export const STATE_WORD: Record<ChairState, string> = {
 };
 
 /** Who is in a chair, or what it is. */
-export function chairWord(t: Say, { state, guest }: ChairHere): string {
-  return state === 'taken' && guest != null ? seatingName(t, guest) : t(STATE_WORD[state]);
+export function chairWord(t: Say, chair: ChairHere): string {
+  const { state, guest, space } = chair;
+
+  return spaceWords(
+    t,
+    space,
+    state === 'taken' && guest != null ? seatingName(t, guest) : t(STATE_WORD[state]),
+  );
 }
 
 export function chairSaid(t: Say, row: ListRow, chair: ChairHere): string {
