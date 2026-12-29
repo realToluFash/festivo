@@ -351,6 +351,19 @@ const GUESTS: Record<GuestsState, Board> = {
     'their conversation, an answer: email bounced, WhatsApp delivered',
     'sc-3976: Lucía Ortega, 2 messages; the answer · WhatsApp · Delivered, the bounced email not named',
   ],
+  guestAtRest: [
+    'a guest’s page at rest, on a phone',
+    'sc-215926: nothing reloading; where Refreshing… does not fit whole beside ‹ Guests, its line under the row is kept, empty',
+  ],
+  guestAtRestPt: [
+    'a guest’s page at rest, in Portuguese',
+    'sc-215926: as at rest, with ‹ Convidados and Assistente',
+  ],
+  guestRefreshing: [
+    'a guest’s page, Refreshing…',
+    'sc-215926: beside ‹ Guests where both fit whole, else on the line kept under the row; ‹ Guests, Assistant, the bell and the details stay where they are at rest',
+  ],
+  guestRefreshingPt: ['a guest’s page, A atualizar…', 'sc-215926: as Refreshing…, in Portuguese'],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
   editDuplicate: ['Edit, a name on the list', 'Save anyway or Change the name'],
