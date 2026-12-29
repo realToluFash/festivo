@@ -855,3 +855,28 @@
       Content-Type: [application/json]
     body: >
       {"code": 20500, "message": "Internal server error", "more_info": "https://www.twilio.com/docs/errors/20500", "status": 500}
+
+# Amazon SES, for a stack whose MAILER_DSN is ses+api://dev:dev@smocker:8080?plain=1 (docs/ops/mail-credentials.md):
+# every email accepted, and every tenant and what it may use made.
+- request:
+    method: POST
+    path: /v2/email/outbound-emails
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"MessageId": "0102018f{{ randNumeric 16 }}-000000"}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/v2/email/tenants(/resources)?'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: '{}'

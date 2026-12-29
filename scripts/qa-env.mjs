@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // A separate stack for QA. How to use it: .claude/skills/soirely-qa-tester, section 4.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash, createHmac, randomBytes, X509Certificate } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  createSign,
+  randomBytes,
+  randomUUID,
+  X509Certificate,
+} from 'node:crypto';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import {
@@ -5518,47 +5525,130 @@ async function whatsappDelivered(args) {
   console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
 }
 
-// No provider runs on a QA stack, so a sent email never hears it was delivered and its message
-// never reaches Done. This is Postmark's Delivery report for each email still waiting on one,
-// with the basic auth the mail webhook asks for (sc-184098).
-export function mailDeliveredReport(delivery, address) {
+// No provider runs on a QA stack, so a sent email never hears it was delivered, and no guest's reply
+// arrives. These are SES's own events, posted as SNS posts them and signed with the key a local
+// stack's API trusts (sc-184098, sc-218916).
+const SNS_CERTIFICATE =
+  'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-00000000000000000000000000000000.pem';
+
+const MAIL_EVENTS = {
+  delivered: () => ({ eventType: 'Delivery', delivery: { smtpResponse: '250 ok' } }),
+  bounced: () => ({ eventType: 'Bounce', bounce: bounceOf('General') }),
+  complained: () => ({ eventType: 'Complaint', complaint: { complaintFeedbackType: 'abuse' } }),
+  blocked: () => ({ eventType: 'Bounce', bounce: bounceOf('OnTenantSuppressionList') }),
+};
+
+const bounceOf = (bounceSubType) => ({
+  bounceType: 'Permanent',
+  bounceSubType,
+  bouncedRecipients: [{ status: '5.1.1' }],
+});
+
+export function snsPost(message, topic, key) {
+  const fields = {
+    Message: JSON.stringify(message),
+    MessageId: randomUUID(),
+    Timestamp: new Date().toISOString(),
+    TopicArn: `arn:aws:sns:eu-west-1:000000000000:${topic}`,
+    Type: 'Notification',
+  };
+  const signed = Object.entries(fields)
+    .map(([name, value]) => `${name}\n${value}\n`)
+    .join('');
   return JSON.stringify({
-    RecordType: 'Delivery',
-    ...(address ? { Recipient: address } : {}),
-    Metadata: { delivery },
+    ...fields,
+    SignatureVersion: '2',
+    Signature: createSign('RSA-SHA256').update(signed).sign(key, 'base64'),
+    SigningCertURL: SNS_CERTIFICATE,
   });
 }
 
-export function outstandingEmailsSql(message) {
+export function mailEvent(event, { delivery, address, organisation }) {
+  if (!Object.hasOwn(MAIL_EVENTS, event))
+    throw new Error(`EVENT=${event} is none of ${Object.keys(MAIL_EVENTS).join(', ')}`);
+  return {
+    ...MAIL_EVENTS[event](),
+    mail: {
+      destination: [address],
+      tags: {
+        delivery: [delivery],
+        ...(organisation ? { organisation: [organisation] } : {}),
+      },
+    },
+  };
+}
+
+export function mailReceived({ from, to, text, id, spam }) {
+  const raw = [
+    `From: ${from}`,
+    `To: ${to}`,
+    'Subject: Re: The event',
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(text).toString('base64'),
+  ].join('\r\n');
+  return {
+    notificationType: 'Received',
+    mail: { messageId: id },
+    receipt: {
+      recipients: [to],
+      spamVerdict: { status: spam },
+      virusVerdict: { status: 'PASS' },
+      action: { type: 'SNS', encoding: 'BASE64' },
+    },
+    content: Buffer.from(raw).toString('base64'),
+  };
+}
+
+export function reportableEmailsSql(message, event = 'delivered') {
   if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
-  return `SELECT id, COALESCE(address, '') FROM notification_deliveries
-  WHERE channel = 'email' AND status = 'sent' AND provider_report IS NULL${
-    message ? ` AND source_id = '${message}'` : ''
-  } ORDER BY created_at`;
+  return `SELECT d.id, COALESCE(d.address, ''), COALESCE(e.organisation_id::text, '')
+  FROM notification_deliveries d LEFT JOIN events e ON e.id = d.event_id
+  WHERE d.channel = 'email' AND d.status = 'sent'${
+    event === 'delivered' ? ' AND d.provider_report IS NULL' : ''
+  }${message ? ` AND d.source_id = '${message}'` : ''} ORDER BY d.created_at`;
+}
+
+async function postMail(path, message, topic) {
+  const key = readFileSync(join(qaWorktree(), 'services/api/config/sns-stand-in/key.pem'), 'utf8');
+  const response = await fetch(`${CONFIG.urls.api}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+    body: snsPost(message, topic, key),
+  });
+  if (!response.ok) throw new Error(`${path} answered ${response.status}`);
 }
 
 async function mailDelivered(args) {
-  const { MESSAGE: message } = parseVars(args);
-  const rows = lines(stackSql(qaWorktree(), outstandingEmailsSql(message)));
+  const { MESSAGE: message, EVENT: event = 'delivered', ADDRESS: given } = parseVars(args);
+  if (event !== 'delivered' && !message) throw new Error(`EVENT=${event} needs MESSAGE=<id>`);
+  const rows = lines(stackSql(qaWorktree(), reportableEmailsSql(message, event)));
   if (rows.length === 0) {
     console.log(`No sent email is waiting on a report${message ? ` for ${message}` : ''}.`);
     return;
   }
-  const secret = process.env.MAIL_WEBHOOK_SECRET ?? 'postmark:development-webhook-secret';
   for (const row of rows) {
-    const [delivery, address] = row.split('|');
-    const response = await fetch(`${CONFIG.urls.api}/api/webhooks/mail`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Basic ${Buffer.from(secret).toString('base64')}`,
-      },
-      body: mailDeliveredReport(delivery, address),
-    });
-    if (!response.ok)
-      throw new Error(`the mail webhook answered ${response.status} for ${delivery}`);
+    const [delivery, kept, organisation] = row.split('|');
+    const address = kept || given || (event === 'delivered' ? 'unknown@example.test' : '');
+    if (!address) throw new Error(`${delivery} kept no address: pass ADDRESS=<where it went>`);
+    await postMail(
+      '/api/webhooks/mail',
+      mailEvent(event, { delivery, address, organisation }),
+      'mail-events',
+    );
   }
-  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} delivered.`);
+  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} ${event}.`);
+}
+
+async function mailReply(args) {
+  const { TO: to, FROM: from, TEXT: text, ID: id, SPAM: spam = 'PASS' } = parseVars(args);
+  if (!to || !from || !text)
+    throw new Error("mail-reply needs TO=<the notice's Reply-To> FROM=<the guest> TEXT=<words>");
+  const received = mailReceived({ from, to, text, id: id ?? randomUUID(), spam });
+  await postMail('/api/webhooks/mail/inbound', received, 'mail-inbound');
+  console.log(`Handed over the reply ${received.mail.messageId}: pass it as ID to replay it.`);
 }
 
 async function signIn(email, password, secret) {
@@ -8169,6 +8259,7 @@ const COMMANDS = {
   code,
   'whatsapp-delivered': whatsappDelivered,
   'mail-delivered': mailDelivered,
+  'mail-reply': mailReply,
   chrome,
   paddle,
   'paddle-stub': paddleStub,
