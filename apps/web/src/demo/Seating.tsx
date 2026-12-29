@@ -129,7 +129,7 @@ import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { startOf } from './assistantPanel.ts';
 import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
 import { seatStateOf, tableProposedWords } from './seatAssist.ts';
-import { FloorAside, ProposedLayer } from './FloorPlan.tsx';
+import { ClearProposalAsk, FloorAside, ProposedLayer } from './FloorPlan.tsx';
 import { undoneThings } from './floorPlan.ts';
 import { floorSeedOf, floorStateOf } from './floorPlanSeed.ts';
 import { ASKER, seatSeedOf } from './seatAssistSeed.ts';
@@ -3354,6 +3354,7 @@ function Asking() {
   const keep = () => set((now) => ({ ...now, asking: null }));
 
   if (asking.kind === 'deleteLayout') return <LayoutAsk id={asking.id} />;
+  if (asking.kind === 'clearProposal') return <ClearProposalAsk />;
   if (asking.kind === 'deletePlan')
     return (
       <Ask

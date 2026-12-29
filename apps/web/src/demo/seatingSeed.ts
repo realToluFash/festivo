@@ -254,7 +254,8 @@ export type Asking =
   | { kind: 'deletePlan' }
   | { kind: 'deleteItems'; ids: string[] }
   | { kind: 'deleteSection'; id: string }
-  | { kind: 'deleteLayout'; id: string };
+  | { kind: 'deleteLayout'; id: string }
+  | { kind: 'clearProposal' };
 
 export interface Camera {
   s: number;

@@ -1,15 +1,18 @@
 import { demoWords } from './demoWords.ts';
-import { type Feature, insideRoom, nameOf } from './roomFeatures.ts';
+import { type Feature, corners, insideRoom, nameOf } from './roomFeatures.ts';
 import { nameKey } from './seatingLayouts.ts';
 import {
   type Item,
   type Plan,
+  type Point,
   type Room,
   DEFAULTS,
   emptyChairs,
   lengthOf,
   overlap,
   bounds,
+  extent,
+  isRound,
 } from './seating.ts';
 import type { Ui } from './seatingSeed.ts';
 
@@ -66,6 +69,8 @@ export const FLOOR_WORDS = {
   planCalls: 'The plan calls it “{{label}}”, a name already used in this room.',
   fromDoor: 'From a door on the plan',
   overlapsNow: 'It would now overlap {{name}}, added to the room since this was proposed.',
+  overlapsChanged: 'It would now overlap {{name}}, changed since this was proposed.',
+  refusedSaid: '{{name}} was not added. {{why}}',
   outsideNow: 'It would now fall outside the room.',
   nameTaken: 'This plan already has a table called {{name}}.',
   leftOut: 'Left out · {{n}}',
@@ -75,6 +80,11 @@ export const FLOOR_WORDS = {
   nothingSeen:
     'I can’t see a table or a room feature in {{file}}, so there is nothing to propose. Try a photo of the whole plan, taken straight on, or the venue’s own PDF.',
   addedWhat: 'Added {{what}}.',
+  clearAsk: 'Discard the proposal?',
+  clearLine: 'This proposal cost {{credits}} credits. Discarding it won’t return those credits.',
+  keepIt: 'Keep it',
+  questionOnly:
+    'A question answers as in sc-3982’s panel; only a floor plan sent here gets this card.',
 } as const;
 
 export const FP = FLOOR_WORDS;
@@ -145,6 +155,8 @@ export interface FloorProposal {
   file: PlanFile;
   rows: readonly FloorRow[];
   leftOut: readonly LeftOut[];
+  /** The tables in the room as it arrived, so a refusal can say added since or changed since. */
+  held: readonly string[];
   charged: number;
 }
 
@@ -317,9 +329,59 @@ export function summary(rows: readonly FloorRow[]): string {
 
 export const isOpen = (row: FloorRow) => row.at === 'pending' || row.at === 'refused';
 
-function whyNot(plan: Plan, thing: Thing): string | null {
+const EDGE_GAP = 1;
+
+function tableEdge(item: Item): Point[] {
+  const [ex, ey] = extent(item);
+
+  return corners({
+    id: item.id,
+    kind: 'area',
+    name: '',
+    shape: isRound(item) ? 'oval' : 'rect',
+    x: item.x,
+    y: item.y,
+    w: ex * 2,
+    l: ey * 2,
+    rot: item.rot,
+  });
+}
+
+/** Both outlines are convex, so they are apart when one edge's normal separates them. */
+function outlinesMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  return [a, b].every((outline) =>
+    outline.every(([x, y], index) => {
+      const [nx, ny] = outline[(index + 1) % outline.length]!;
+      const side = Math.hypot(nx - x, ny - y);
+      const along = ([px, py]: Point) => (px * (ny - y) - py * (nx - x)) / side;
+      const [ones, others] = [a.map(along), b.map(along)];
+
+      return (
+        Math.max(...ones) - EDGE_GAP > Math.min(...others) &&
+        Math.max(...others) - EDGE_GAP > Math.min(...ones)
+      );
+    }),
+  );
+}
+
+function tableUnder(plan: Plan, thing: Thing): Item | undefined {
+  if (thing.what === 'table') return plan.items.find((item) => overlap(item, thing.item));
+  const outline = corners(thing.feature);
+
+  return plan.items.find((item) => outlinesMeet(tableEdge(item), outline));
+}
+
+function overlapWords(plan: Plan, thing: Thing, held: readonly string[]): string | null {
+  const over = tableUnder(plan, thing);
+
+  if (over == null) return null;
+  return psay(held.includes(over.id) ? FP.overlapsChanged : FP.overlapsNow, { name: over.name });
+}
+
+function whyNot(plan: Plan, thing: Thing, held: readonly string[]): string | null {
   if (plan.room == null) return null;
-  if (thing.what === 'feature') return insideRoom(thing.feature, plan.room) ? null : FP.outsideNow;
+  if (thing.what === 'feature')
+    return insideRoom(thing.feature, plan.room) ? overlapWords(plan, thing, held) : FP.outsideNow;
   const box = bounds(thing.item);
 
   if (box.x0 < 0 || box.y0 < 0 || box.x1 > plan.room.w || box.y1 > plan.room.l)
@@ -327,9 +389,7 @@ function whyNot(plan: Plan, thing: Thing): string | null {
   const taken = plan.items.find((item) => nameKey(item.name) === nameKey(thing.item.name));
 
   if (taken != null) return psay(FP.nameTaken, { name: taken.name });
-  const over = plan.items.find((item) => overlap(item, thing.item));
-
-  return over == null ? null : psay(FP.overlapsNow, { name: over.name });
+  return overlapWords(plan, thing, held);
 }
 
 function withRows(ui: Ui, change: (row: FloorRow) => FloorRow): Ui {
@@ -345,12 +405,17 @@ function withRows(ui: Ui, change: (row: FloorRow) => FloorRow): Ui {
 /** Accept one item or every open one: each is checked against the room as it is now, and one that no longer fits is refused alone. */
 export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
   let plan = ui.plan;
+  const held = ui.floor?.proposal?.held ?? [];
   const added: FloorRow[] = [];
+  const refusals: string[] = [];
   const next = withRows(ui, (row) => {
     if (!isOpen(row) || (ids != null && !ids.includes(row.id))) return row;
-    const why = whyNot(plan, row.thing);
+    const why = whyNot(plan, row.thing, held);
 
-    if (why != null) return { ...row, at: 'refused', why };
+    if (why != null) {
+      refusals.push(psay(FP.refusedSaid, { name: thingName(row.thing), why }));
+      return { ...row, at: 'refused', why };
+    }
     plan =
       row.thing.what === 'table'
         ? { ...plan, items: [...plan.items, row.thing.item] }
@@ -359,7 +424,8 @@ export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
     return { ...row, at: 'added', why: undefined };
   });
 
-  if (added.length === 0) return next;
+  if (added.length === 0)
+    return refusals.length === 0 ? next : { ...next, spoken: refusals.join(' ') };
   const tables = added.filter((row) => row.thing.what === 'table').length;
   const features = added.length - tables;
   const what =
@@ -368,12 +434,14 @@ export function acceptThings(ui: Ui, ids: readonly string[] | null): Ui {
       : [tables > 0 ? plural(tables, 'table') : '', features > 0 ? plural(features, 'feature') : '']
           .filter(Boolean)
           .join(' and ');
+  const words = psay(FP.addedWhat, { what });
 
   return {
     ...next,
     plan,
     undo: { plan: ui.plan, tray: ui.tray, floor: added.map((row) => row.id) },
-    bar: { kind: 'undo', words: psay(FP.addedWhat, { what }), does: 'undo' },
+    bar: { kind: 'undo', words, does: 'undo' },
+    spoken: [words, ...refusals].join(' '),
   };
 }
 
@@ -402,6 +470,23 @@ export function undoneThings(ui: Ui): Ui {
   };
 }
 
+/** Start again: with an item undecided it asks first, and it is not offered while Undo is. */
+export function startedAgain(ui: Ui): Ui {
+  if (undoOffered(ui)) return ui;
+  return (ui.floor?.proposal?.rows ?? []).some(isOpen)
+    ? { ...ui, asking: { kind: 'clearProposal' } }
+    : proposalCleared(ui);
+}
+
+export function proposalCleared(ui: Ui): Ui {
+  return {
+    ...ui,
+    asking: null,
+    spoken: '',
+    floor: ui.floor == null ? ui.floor : { ...ui.floor, proposal: null, step: { at: 'idle' } },
+  };
+}
+
 export const UNDO_MS = 10_000;
 
 export function undoGone(ui: Ui): Ui {
@@ -409,12 +494,9 @@ export function undoGone(ui: Ui): Ui {
 }
 
 function leftOutNow(plan: Plan, thing: Thing): LeftOut | null {
-  const on =
-    thing.what === 'table'
-      ? plan.items.find((item) => overlap(item, thing.item))?.name
-      : (plan.features ?? []).some((one) => one.id === thing.feature.id)
-        ? thingName(thing)
-        : undefined;
+  const same =
+    thing.what === 'feature' && (plan.features ?? []).some((one) => one.id === thing.feature.id);
+  const on = same ? thingName(thing) : tableUnder(plan, thing)?.name;
 
   return on == null
     ? null
@@ -436,11 +518,18 @@ export function arrived(ui: Ui, file: PlanFile): Ui {
 
   return {
     ...ui,
+    spoken: rows.length === 0 ? `${FP.nothingToAdd}. ${FP.nothingToAddLine}` : `${summary(rows)}.`,
     floor: {
       ...floor,
       step: { at: 'proposed' },
       credits: floor.credits - charged,
-      proposal: { file, rows, leftOut: [...over, ...SAMPLE_LEFT_OUT], charged },
+      proposal: {
+        file,
+        rows,
+        leftOut: [...over, ...SAMPLE_LEFT_OUT],
+        held: ui.plan.items.map((item) => item.id),
+        charged,
+      },
     },
   };
 }

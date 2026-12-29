@@ -12,6 +12,8 @@ import {
   discardThings,
   GOOD,
   isOpen,
+  proposalCleared,
+  startedAgain,
   summary,
   undoGone,
   undoneThings,
@@ -108,6 +110,56 @@ describe('the room proposed from a floor plan (sc-3996)', () => {
     expect(rowsOf(ui).filter((row) => row.at === 'added')).toHaveLength(13);
   });
 
+  it('refuses alone a feature a table was moved onto, and leaves it out of the same plan sent again', () => {
+    const ui = proposed();
+    const moved = {
+      ...ui,
+      plan: {
+        ...ui.plan,
+        items: ui.plan.items.map((item) =>
+          item.id === 't1' ? { ...item, x: 1200, y: 850 } : item,
+        ),
+      },
+    };
+    const after = acceptThings(moved, null);
+
+    expect(
+      rowsOf(after)
+        .filter((row) => row.at === 'refused')
+        .map((row) => [row.id, row.why]),
+    ).toEqual([['p9', 'It would now overlap Table 1, changed since this was proposed.']]);
+    expect(after.plan.features?.map((one) => one.kind)).not.toContain('danceFloor');
+
+    const again = arrived(moved, GOOD).floor?.proposal;
+
+    expect(again?.rows.map((row) => row.id)).not.toContain('p9');
+    expect(again?.leftOut[0]).toEqual({
+      name: 'Dance floor',
+      what: '5 m × 5 m',
+      reason: 'it overlaps Table 1, already in the room',
+    });
+  });
+
+  it('measures a feature as it is turned', () => {
+    const exit = (x: number) =>
+      rowOf(acceptThings(colleagueAdds(proposed(), 'Table 12', x, 1000), ['p11']), 'p11')?.at;
+
+    expect(exit(2250)).toBe('refused');
+    expect(exit(2200)).toBe('added');
+  });
+
+  it('speaks the proposal as it arrives, and each Accept with what it refused', () => {
+    expect(arrived(floorSeedOf('floorAsk'), GOOD).spoken).toBe(
+      '9 tables, 68 seats and 5 features.',
+    );
+    const refusal =
+      'Table 7 was not added. It would now overlap Table 12, added to the room since this was proposed.';
+    const busy = colleagueAdds(proposed(), 'Table 12', 1680, 270);
+
+    expect(acceptThings(busy, ['p4']).spoken).toBe(refusal);
+    expect(acceptThings(busy, null).spoken).toBe(`Added 8 tables and 5 features. ${refusal}`);
+  });
+
   it.each(['Table 8', 'TABLE  8', 'Táble 8'])('refuses alone a name taken since, as %s', (name) => {
     const ui = acceptThings(colleagueAdds(proposed(), name, 2130, 880), ['p5']);
 
@@ -154,6 +206,37 @@ describe('one floor-plan proposal at a time (#215353)', () => {
   it('is back with everything left out or nothing seen', () => {
     expect(canPropose(floorSeedOf('floorAllLeftOut'))).toBe(true);
     expect(canPropose(floorSeedOf('floorNothing'))).toBe(true);
+  });
+});
+
+describe('Start again (#218499)', () => {
+  it('asks while an item is undecided or refused alone, and clears at once when none is', () => {
+    const refused = undoGone(acceptThings(colleagueAdds(proposed(), 'Table 12', 1680, 270), null));
+
+    for (const ui of [proposed(), refused]) {
+      expect(startedAgain(ui).asking).toEqual({ kind: 'clearProposal' });
+      expect(startedAgain(ui).floor).toBe(ui.floor);
+    }
+    const cleared = startedAgain(undoGone(acceptThings(proposed(), null)));
+
+    expect(cleared.asking).toBeNull();
+    expect(cleared.floor?.proposal).toBeNull();
+  });
+
+  it('does nothing while Undo is offered, and asks again once Undo proposes the items', () => {
+    const all = acceptThings(proposed(), null);
+
+    expect(startedAgain(all)).toBe(all);
+    expect(startedAgain(undoneThings(all)).asking).toEqual({ kind: 'clearProposal' });
+  });
+
+  it('keeps what was added and the credits charged', () => {
+    const some = undoGone(acceptThings(proposed(), ['p1', 'p9']));
+    const cleared = proposalCleared(some);
+
+    expect(cleared.plan).toBe(some.plan);
+    expect(cleared.floor?.credits).toBe(some.floor?.credits);
+    expect(cleared.floor?.step).toEqual({ at: 'idle' });
   });
 });
 

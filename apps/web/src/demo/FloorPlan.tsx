@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { Glyph } from '../components/Glyph.tsx';
-import type { Tell } from '../components/SettingsParts.tsx';
+import { Ask, type Tell } from '../components/SettingsParts.tsx';
 import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
 import { AW } from './assistantPanel.ts';
 import {
@@ -25,7 +25,9 @@ import {
   costWords,
   discardThings,
   isOpen,
+  proposalCleared,
   psay,
+  startedAgain,
   summary,
   thingLine,
   thingName,
@@ -549,6 +551,29 @@ function ProposalCard({ floor }: { floor: Floor }) {
   );
 }
 
+function focusInput(): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('.ap .ap-input')?.focus());
+}
+
+/** Start again's question while an item is undecided (Decided, 29 Dec): what the proposal cost is its own charge, not today's price. */
+export function ClearProposalAsk() {
+  const { ui, set } = useSeating();
+
+  return (
+    <Ask
+      title={FP.clearAsk}
+      line={psay(FP.clearLine, { credits: ui.floor?.proposal?.charged ?? 0 })}
+      keep={FP.keepIt}
+      go={FP.discard}
+      onKeep={() => set((now) => ({ ...now, asking: null }))}
+      onGo={() => {
+        set(proposalCleared);
+        focusInput();
+      }}
+    />
+  );
+}
+
 /** sc-3996: sc-3982's panel beside Seating with the floor-plan action, its upload and the room it proposes. */
 export function FloorAside({
   eventName,
@@ -564,7 +589,6 @@ export function FloorAside({
   const titleId = useId();
   const [typed, setTyped] = useState(ui.floor?.question ?? '');
   const body = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
   const [seededUndo] = useState(ui.undo);
   const floor = ui.floor;
   const open = shared?.open ?? false;
@@ -624,15 +648,14 @@ export function FloorAside({
 
   const free = canPropose(ui);
 
-  const askAgain = () =>
-    set((now) =>
-      now.floor == null
-        ? now
-        : { ...now, floor: { ...now.floor, proposal: null, step: { at: 'idle' } } },
-    );
   const restart = () => {
-    askAgain();
-    requestAnimationFrame(() => input.current?.focus());
+    set(startedAgain);
+    if (free) focusInput();
+  };
+  const send = () => {
+    if (typed.trim() === '') return;
+    setTyped('');
+    tell(FP.questionOnly);
   };
 
   const close = () => {
@@ -652,7 +675,7 @@ export function FloorAside({
           </h2>
           <p className="ap-knows">{AW.knows(eventName, 'Seating')}</p>
         </div>
-        {answered && (
+        {answered && !offered && (
           <button type="button" className="ap-text" onClick={restart}>
             {AW.startAgain}
           </button>
@@ -713,7 +736,7 @@ export function FloorAside({
         {answered && free && floor.credits >= PRICE && (
           <div className="sa-chips">
             <div className="sa-chip-row">
-              <button type="button" className="sa-chip" onClick={askAgain}>
+              <button type="button" className="sa-chip" onClick={() => set(proposalCleared)}>
                 <Sparkle size={14} />
                 {FP.title}
               </button>
@@ -725,20 +748,35 @@ export function FloorAside({
           <div className="ap-notice" role="alert">
             <Glyph name="alert" size={18} weight={2.2} />
             <p>{AW.failed}</p>
-            <button type="button" className="ap-pill is-secondary">
+            <button
+              type="button"
+              className="ap-pill is-secondary"
+              onClick={() => tell(FP.questionOnly)}
+            >
               {AW.tryAgain}
             </button>
           </div>
         )}
-        <form className="ap-form" onSubmit={(event) => event.preventDefault()}>
+        <form
+          className="ap-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send();
+          }}
+        >
           <textarea
-            ref={input}
             className="ap-input"
             aria-label={AW.input}
             placeholder={AW.input}
             rows={2}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
           />
           <button type="submit" className="ap-pill is-primary" disabled={typed.trim() === ''}>
             {AW.ask}

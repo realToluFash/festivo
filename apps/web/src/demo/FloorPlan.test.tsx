@@ -146,18 +146,83 @@ describe('the action after a proposal (#215353)', () => {
     expect(noButton(ACTION)).toBeNull();
   });
 
-  it(
-    'Start again clears the proposal, changes nothing in the room and focuses the input',
+  it('answers Ask, and Try again after a failed question', SLOW, async () => {
+    await seating('floorQuestionFailed');
+    press('Try again');
+    expect(await screen.findByText(/^A question answers as in/u)).toBeTruthy();
+    await seating('floorQuestionFailed');
+    press('Ask');
+
+    expect(await screen.findByText(/^A question answers as in/u)).toBeTruthy();
+    expect(within(panel()).getByRole<HTMLTextAreaElement>('textbox').value).toBe('');
+  });
+});
+
+describe('Start again (#218499)', () => {
+  const ask = () => screen.queryByRole('alertdialog', { name: 'Discard the proposal?' });
+  const answer = (name: string) => fireEvent.click(within(ask()!).getByRole('button', { name }));
+  const inRoom = (name: string) =>
+    [...document.querySelectorAll('[data-item]')].some((one) =>
+      one.getAttribute('aria-label')?.startsWith(name),
+    );
+  const dashed = () => document.querySelectorAll('[data-proposed]').length;
+
+  it.each([
+    ['Keep it', () => answer('Keep it')],
+    ['Escape', () => fireEvent.keyDown(ask()!, { key: 'Escape' })],
+  ])('%s leaves the proposal, its decisions and its dashes', SLOW, async (_, leave) => {
+    await seating('floorDiscarded');
+    const before = dashed();
+
+    press('Start again');
+    expect(ask()!.textContent).toContain(
+      'This proposal cost 40 credits. Discarding it won’t return those credits.',
+    );
+    leave();
+
+    expect(ask()).toBeNull();
+    expect(button('Accept all 13')).toBeTruthy();
+    expect(button('Bring back Table 8')).toBeTruthy();
+    expect(dashed()).toBe(before);
+  });
+
+  it('Discard clears what is undecided and keeps what was added', SLOW, async () => {
+    await seating('floorStartAgain');
+    expect(inRoom('Table 4')).toBe(true);
+    answer('Discard');
+
+    expect(ask()).toBeNull();
+    expect(button('Choose a file')).toBeTruthy();
+    expect(noButton('Start again')).toBeNull();
+    expect(dashed()).toBe(0);
+    expect(inRoom('Table 4')).toBe(true);
+    expect(panel().textContent).toContain('200 credits left');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(within(panel()).getByRole('textbox')),
+    );
+  });
+
+  it.each(['floorAccepted', 'floorAcceptAll'])(
+    '%s hides it while Undo is offered, and asks once Undo proposes the items again',
     SLOW,
-    async () => {
-      await seating('floorProposed');
+    async (state) => {
+      await seating(state);
+      expect(noButton('Start again')).toBeNull();
+      fireEvent.click(document.querySelector('.st-bar [data-act="undo"]')!);
       press('Start again');
 
-      expect(button('Choose a file')).toBeTruthy();
-      expect(noButton('Start again')).toBeNull();
-      await vi.waitFor(() =>
-        expect(document.activeElement).toBe(within(panel()).getByRole('textbox')),
-      );
+      expect(ask()).not.toBeNull();
     },
   );
+
+  it('clears a finished proposal at once', SLOW, async () => {
+    await seating('floorAgain');
+    press('Start again');
+
+    expect(ask()).toBeNull();
+    expect(button('Choose a file')).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(within(panel()).getByRole('textbox')),
+    );
+  });
 });

@@ -12,6 +12,7 @@ import {
   discardThings,
   hallPlan,
   sampleRows,
+  startedAgain,
   undoGone,
 } from './floorPlan.ts';
 import { type Ui, freshUi } from './seatingSeed.ts';
@@ -40,6 +41,7 @@ export const FLOOR_STATES = {
   floorDiscarded: 'One discarded',
   floorAcceptAll: 'Then Accept all: no action while Undo is offered',
   floorAgain: 'Every item decided and Undo gone: the action is back',
+  floorStartAgain: 'Start again asks first while an item is undecided',
   floorRefused: 'One refused alone: it overlaps a new table',
   floorNameTaken: 'One refused alone: its name was taken since',
   floorPlay: 'In play: a colleague’s Table 12 is already in the way of Table 7',
@@ -82,6 +84,7 @@ function proposedUi(more: Partial<FloorProposal> = {}): Ui {
     file: GOOD,
     rows: sampleRows(),
     leftOut: SAMPLE_LEFT_OUT,
+    held: hallPlan().items.map((item) => item.id),
     charged: PRICE,
     ...more,
   };
@@ -140,6 +143,8 @@ export function floorSeedOf(state: FloorState): Ui {
       return scrolled(acceptThings(discardThings(proposedUi(), 'p5'), null), 'p3');
     case 'floorAgain':
       return scrolled(undoGone(acceptThings(discardThings(proposedUi(), 'p5'), null)), 'p3');
+    case 'floorStartAgain':
+      return startedAgain(undoGone(acceptThings(proposedUi(), ['p1'])));
     case 'floorRefused':
       return scrolled(
         acceptThings(colleagueAdds(proposedUi(), 'Table 12', 1680, 270), ['p4']),
