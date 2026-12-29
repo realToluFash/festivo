@@ -144,7 +144,9 @@ export function GuestPage({
       {open.pane && (
         <PaneBar
           alone={open.alone}
-          name={read && passed ? guest.fullName : null}
+          outside={open.outside}
+          guest={guest.fullName}
+          passed={read && passed}
           side={open.side}
           opener={refs.dots}
           open={visit.over === 'menu'}

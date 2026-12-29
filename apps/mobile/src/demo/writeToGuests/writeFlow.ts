@@ -83,12 +83,16 @@ export interface Flow {
   made: number;
 }
 
+/** The event's guests as they were last read, and whether anything can be sent to them. */
+export type Guests = Pick<Flow, 'people' | 'added' | 'refusals'>;
+
 export type Act =
   | { do: 'new' | 'close' | 'list' | 'waiting' | 'send' | 'edit' | 'keep' | 'tick' }
   | { do: 'write'; part: Partial<Written> }
   | { do: 'sheet'; sheet: Sheet | null }
   | { do: 'preview'; on: boolean }
   | { do: 'previewAs'; id: string }
+  | { do: 'counted'; guests: Guests }
   | { do: 'openDraft' | 'openMessage' | 'cancel' | 'drop' | 'change' | 'sendNow'; id: string }
   | { do: 'confirm'; at: string; without: readonly Channel[] | null }
   | { do: 'schedule' | 'move'; goesAt: string }
@@ -369,6 +373,8 @@ export function reduce(flow: Flow, act: Act): Flow {
 
       return { ...flow, written, problem: settled, refused: false };
     }
+    case 'counted':
+      return { ...flow, ...act.guests, refused: false };
     case 'sheet':
       return { ...flow, sheet: act.sheet, refused: false };
     case 'preview':

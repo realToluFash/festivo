@@ -5,7 +5,6 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -58,8 +57,8 @@ const AVATAR = 36;
 const ROW_SIDE = 16;
 const INDENT = AVATAR + 12;
 const FIND = 17;
-/** What the search has around its words: its glass, its gap and its sides. */
-const FIND_ROOM = 58;
+/** What the search has around its words: its glass, its cross, their gaps and its sides. */
+const FIND_ROOM = 92;
 const TALL = { row: 76, value: 24, opened: 53, held: 22 };
 
 function shapeOf(row: Found, open: boolean, caps: Capabilities): Shape {
@@ -321,14 +320,13 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const { pillWords, WORDS, shownWords, COLUMNS } = useListWords();
   const { view, counts, totals, caps, stage, pressed } = props;
   const insets = useSafeAreaInsets();
-  const field = useRef<TextInputInstance>(null);
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
   const shown = useRef<ViewInstance | null>(null);
   const room = useRef(PIN_TOP + ROUND + PIN_FOOT);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room);
-  const { Cell, back, onTouched, onSized } = placed;
+  const { Cell, back, field, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
@@ -438,7 +436,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           value={view.typed}
           onChange={props.onTyped}
           field={field}
-          fits={wide.find + FIND_ROOM}
+          fits={Math.min(wide.find + FIND_ROOM, wide.page - 2 * SIDE)}
         />
         <View
           style={styles.shares}
@@ -449,21 +447,13 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           {filter(filterUnder ? 'start' : 'end', false)}
         </View>
       </View>
-      {(props.reminder != null || stage === 'day' || view.narrowed) && (
+      {(stage === 'day' || view.narrowed) && (
         <View
           style={styles.second}
           onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
             setCountFoot(layout.y + layout.height)
           }
         >
-          {props.reminder != null && (
-            <ReminderButton
-              count={props.reminder}
-              full={false}
-              onPress={() => props.onReminder(reminder)}
-              opener={reminder}
-            />
-          )}
           {stage === 'day' && (
             <FilledButton
               label={WORDS.checkIn}
@@ -474,8 +464,18 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
             />
           )}
           {view.narrowed && (
-            <CountLine shown={view.shown} guests={totals.guests} wraps onClear={props.onClear} />
+            <CountLine view={view} guests={totals.guests} wraps onChoice={props.onChoice} />
           )}
+        </View>
+      )}
+      {props.reminder != null && (
+        <View style={styles.reminder}>
+          <ReminderButton
+            count={props.reminder}
+            full={false}
+            onPress={() => props.onReminder(reminder)}
+            opener={reminder}
+          />
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
@@ -519,7 +519,11 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         )}
         refreshControl={<RefreshControl {...props.pull} />}
         ListHeaderComponent={head}
-        ListEmptyComponent={view.narrowed ? <NoMatch onClear={props.onClear} /> : undefined}
+        ListEmptyComponent={
+          view.narrowed ? (
+            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+          ) : undefined
+        }
         contentContainerStyle={styles.content}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
@@ -612,6 +616,7 @@ const styles = StyleSheet.create({
     rowGap: tokens.spaceXs,
     marginTop: PIN_FOOT,
   },
+  reminder: { marginTop: tokens.spaceLg, maxWidth: '100%' },
   rowsBelow: { height: tokens.spaceXl },
   slice: {
     borderLeftWidth: 1,

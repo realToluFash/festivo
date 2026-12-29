@@ -18,6 +18,8 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { OfflineBand } from '../guestList/GuestListFrame.tsx';
+import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -45,6 +47,7 @@ export function useFoot(): number {
 }
 
 const NO_WAYS = {};
+const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
@@ -61,6 +64,8 @@ interface FrameProps {
   leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
   ways?: Readonly<Record<string, () => void>> | undefined;
+  offlineAsOf?: string | null;
+  onRetry?: (() => void) | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -86,13 +91,15 @@ function Framed({
   backToList,
   leave,
   ways = NO_WAYS,
+  offlineAsOf = null,
+  onRetry = NOWHERE,
   onArea,
   onElse,
   holds = false,
   ask = atOnce,
   children,
 }: FrameProps) {
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
@@ -199,6 +206,15 @@ function Framed({
       <View style={layout !== 'portrait' && styles.gone}>
         <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
       </View>
+      {offlineAsOf != null && (
+        <ListSpeech language={language}>
+          <OfflineBand
+            asOf={offlineAsOf}
+            side={layout === 'portrait' ? tokens.space3xl : side}
+            onRetry={onRetry}
+          />
+        </ListSpeech>
+      )}
       <View style={styles.grow}>{children}</View>
       {phone && (
         <>

@@ -1,7 +1,7 @@
 import { sampleEvent } from '../events/EventsSample.ts';
 import type { StageState } from '../overviewStages/overviewStagesRules.ts';
 import { TOLD, VIEWER } from '../overviewStages/overviewStagesSample.ts';
-import type { Seen } from '../overviewStages/overviewStagesVisit.ts';
+import type { Return, Seen } from '../overviewStages/overviewStagesVisit.ts';
 import { TOLA } from '../settings/AuditSample.ts';
 import type { Member, Stage } from './guestListRules.ts';
 
@@ -16,7 +16,12 @@ export const LONG_LIST = {
 
 const STATE_AT: Record<Stage, StageState> = { planning: 'planning', draft: 'setup', day: 'day' };
 
-export function longListAt(stage: Stage, member: Member, offlineAsOf: string | null = null): Seen {
+export function longListAt(
+  stage: Stage,
+  member: Member,
+  offlineAsOf: string | null = null,
+  returns?: Return,
+): Seen {
   const state = STATE_AT[stage];
   const told = TOLD[state];
 
@@ -31,5 +36,6 @@ export function longListAt(stage: Stage, member: Member, offlineAsOf: string | n
     bar: null,
     allOpen: false,
     listOnly: true,
+    returns,
   };
 }

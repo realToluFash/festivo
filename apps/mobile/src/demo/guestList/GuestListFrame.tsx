@@ -229,7 +229,15 @@ export function GuestListFrame({
   );
 }
 
-function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
+export function OfflineBand({
+  asOf,
+  side,
+  onRetry,
+}: {
+  asOf: string;
+  side: number;
+  onRetry: () => void;
+}) {
   const { offlineWords, WORDS } = useListWords();
   const words = offlineWords(asOf);
 
