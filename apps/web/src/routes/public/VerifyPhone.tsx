@@ -73,7 +73,8 @@ export function VerifyPhone() {
     };
   }, [attempt]);
 
-  useFocusWhenGone(wording.offerText || !wording.fromWhatsApp, () =>
+  // Before the route is known no button was there to go, and the line saying where the code went is read first.
+  useFocusWhenGone(check.routeKnown && (wording.offerText || !wording.fromWhatsApp), () =>
     document.getElementById('code'),
   );
 

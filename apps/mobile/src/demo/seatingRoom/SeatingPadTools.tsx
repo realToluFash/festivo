@@ -195,14 +195,13 @@ const VIEW_GAP = 7;
 /** The chosen word of a pair is the bolder one, so the bar is a point or two wider in one than in the other. The icons stay through that. */
 const BOLDER = 3;
 
-/** One bar, in the same place in all three views. Somebody who may only look has the views, Filter and Print. The views give up their icons, never their words, where it would run into the count, and then the words stop growing sooner. */
+/** One bar, in the same place in all three views. Somebody who may only look has the views and Filter. The views give up their icons, never their words, where it would run into the count, and then the words stop growing sooner. */
 export function ToolBar({
   pad,
   room,
   upright,
-  prints,
+  raised,
   act,
-  onPrint,
   addRef,
   filterRef,
 }: {
@@ -210,9 +209,9 @@ export function ToolBar({
   /** How far it may reach before it runs into the count. */
   room: number;
   upright: boolean;
-  prints: boolean;
+  /** The guests' panel stands over the bar's own row, over the keys. */
+  raised: boolean;
   act: (step: Step) => void;
-  onPrint: () => void;
   addRef: Ref<ViewInstance>;
   filterRef: Ref<ViewInstance>;
 }) {
@@ -231,7 +230,7 @@ export function ToolBar({
   const icons = views.length * (VIEW_ICON + VIEW_GAP);
   const scale = Math.min(useTextScale(), BAR_MOST);
   const [fits, setFits] = useState<Readonly<Record<string, number>>>({});
-  const way = `${upright}.${prints}`;
+  const way = `${upright}.${raised}`;
   const most = Math.min(fits[way] ?? BAR_MOST, scale);
   const [{ bare, at }, setSeen] = useState({ bare: 0, at: 0 });
   const drawn = bare + icons <= room + BOLDER;
@@ -293,14 +292,6 @@ export function ToolBar({
           onPress={() => act({ pad: 'toggle', what: 'filter' })}
           testID="demo.seatingPad.filter"
         />
-        {prints && (
-          <Ghost
-            words={t('seatingPrint.print')}
-            icon="print"
-            onPress={onPrint}
-            testID="demo.seatingPad.print"
-          />
-        )}
       </Float>
     </BarMost.Provider>
   );

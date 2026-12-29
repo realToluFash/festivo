@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useContext, useEffect, useMemo, useReducer, useState } from 'react';
 
+import { SeatingInEvent, useKept } from './seatingInEvent.ts';
 import { type Act, type Floor, type Named, acted, answered } from './seatingRoomFlow.ts';
-import { type StateKey, startOf } from './seatingRoomStates.ts';
+import { type StateKey, startIn, startOf } from './seatingRoomStates.ts';
 import { type Language, tableNamed } from './seatingRoomWords.ts';
 
 export const ANSWERS_MS = 600;
@@ -15,11 +16,13 @@ function stepped(floor: Floor, step: Step): Floor {
 
 /** One live plan for the whole visit: what is pressed is saved by a server that takes a moment, as the real one does. */
 export function useSeatingDesk(state: StateKey, language: Language) {
-  const [start] = useState(() => startOf(state, language));
+  const own = useContext(SeatingInEvent)?.floor;
+  const [start] = useState(() => (own == null ? startOf(state, language) : startIn(own)));
   const [floor, step] = useReducer(stepped, start.floor);
   const named = useMemo(() => tableNamed(language), [language]);
   const { sending, reading } = floor;
   const { returnsAfterMs } = start;
+  useKept(floor.server, () => answered(floor, named).server);
 
   useEffect(() => {
     if (sending == null) return undefined;
