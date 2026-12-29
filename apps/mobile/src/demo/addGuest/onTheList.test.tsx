@@ -1062,6 +1062,41 @@ describe('the day after a save (99 to 106)', () => {
     expect(notices()).toEqual([asks(NAMED)]);
   });
 
+  const openGuest = () => {
+    const guest = list().view.rows[0]?.guest;
+    if (guest == null) throw new Error('Nobody is on the list.');
+    act(() => list().onOpen(guest, null));
+  };
+  const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
+
+  it.each([
+    ['phone', 1, [asks(NAMED)]],
+    ['portrait', 1, [asks(NAMED)]],
+    ['landscape', 2, [asks(NAMED)]],
+    ['landscape', 1, [asks(NAMED), past(BEFORE_THAT)]],
+  ] as const)(
+    'has nothing left to say once a guest’s page took the list’s place, and stays where it stood beside: %s, text ×%d',
+    (layout, scale, left) => {
+      shell.textScale = scale;
+      drawList('unsure-next-day', 'en', layout);
+      openGuest();
+      systemBack();
+
+      expect(notices()).toEqual(left);
+      expect(page.toEvents).toBe(0);
+    },
+  );
+
+  it('says nothing of a day that ended under a guest’s page', () => {
+    drawList('unsure-guest-and-list');
+    openGuest();
+    act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-25T08:26:30Z')));
+    systemBack();
+
+    expect(notices()).toEqual([asks(NAMED)]);
+    expect(page.said).toEqual([]);
+  });
+
   it('is what the next link opens on, however the last list was left', () => {
     drawList('unsure-past');
     drawList('unsure-guest-and-list-past');

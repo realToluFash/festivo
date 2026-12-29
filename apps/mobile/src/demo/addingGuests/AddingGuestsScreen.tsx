@@ -311,7 +311,9 @@ function AddingPage({
   const [moved, setMoved] = useState(false);
   const [replacing, setReplacing] = useState<readonly PickedPerson[] | null>(null);
   const rest = restIn(visit, id);
-  const unsure = unsureIn(visit, id);
+  const [pageOver, setPageOver] = useState(false);
+  const kept = unsureIn(visit, id);
+  const unsure = pageOver ? afterLeaving(kept) : kept;
   const [opensOn, setOpensOn] = useState<OpensOn | null>(
     rest != null && start.at === 'list' ? 'rest' : null,
   );
@@ -346,10 +348,13 @@ function AddingPage({
     }, [id, first]),
   );
   useFocusEffect(useCallback(() => () => setAdded(null), []));
-  const drawnUnsure = useRef(unsure);
+  const drawnUnsure = useRef(kept);
   useEffect(() => {
-    drawnUnsure.current = unsure;
+    drawnUnsure.current = kept;
   });
+  useEffect(() => {
+    if (pageOver) keepVisit(withUnsure(visitNow(), id, afterLeaving(kept)));
+  }, [id, kept, pageOver]);
   useFocusEffect(
     useCallback(
       () => () => {
@@ -601,6 +606,7 @@ function AddingPage({
             list={list.start}
             filter={list.filter}
             covered={listCovered}
+            onPageOver={setPageOver}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,

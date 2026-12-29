@@ -127,6 +127,8 @@ export interface Within {
   ways: Readonly<Record<string, () => void>>;
   notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
+  /** Told whether a guest's page has the list's place, which it has not beside it. */
+  onPageOver?: (over: boolean) => void;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -390,6 +392,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
 
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
+  const pageOver = open != null && (!pane || alone);
+  const { onPageOver } = within;
+  useEffect(() => onPageOver?.(pageOver), [onPageOver, pageOver]);
   const outside =
     open != null && pane && !alone && guests.includes(open) && rowOf(view, open.id) == null;
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;

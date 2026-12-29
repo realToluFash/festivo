@@ -163,6 +163,7 @@ export function Guests({
   filter,
   ways: added,
   notices = null,
+  onPageOver,
   page = null,
   covered = false,
 }: {
@@ -172,6 +173,7 @@ export function Guests({
   /** A demo's own ways to add to the list, beside the event's. */
   ways?: Within['ways'];
   notices?: Within['notices'];
+  onPageOver?: Within['onPageOver'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
   /** A demo's own page or sheet stands over the list. */
   covered?: boolean;
@@ -400,6 +402,7 @@ export function Guests({
             start: list,
             ways,
             notices,
+            onPageOver,
             language,
             page: {
               from:
