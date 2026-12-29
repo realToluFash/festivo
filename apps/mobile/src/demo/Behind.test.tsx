@@ -54,6 +54,10 @@ vi.mock('react-native-screens', () => ({ ScreenStack: Drawn, ScreenStackItem: Dr
 vi.mock('./layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({ keyOrderModule: null }));
+vi.mock('../../modules/screen-reader-focus/index.ts', () => ({ screenReaderFocusModule: null }));
+vi.mock('../components/screenReaderNow.ts', () => ({ screenReaderNow: () => null }));
+vi.mock('../components/voiceOverSaying.ts', () => ({ onceVoiceOverSaid: () => undefined }));
 vi.mock('../components/intoView.ts', () => ({ SETTLED_MS: 300 }));
 
 let root: Root;
@@ -76,7 +80,7 @@ const draw = (covered: boolean) =>
   );
 const screens = () =>
   [...host.querySelectorAll('[data-screen]')].map((one) => one.getAttribute('data-screen'));
-const control = () => ({ isConnected: true, setNativeProps: vi.fn() });
+const control = () => ({ isConnected: true, focus: vi.fn(), setNativeProps: vi.fn() });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -116,7 +120,9 @@ describe('what a layer stands over (sc-190522, WG-11)', () => {
     draw(false);
     vi.advanceTimersByTime(299);
     expect(opener.setNativeProps).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(1);
+    expect(opener.setNativeProps.mock.calls).toEqual([[{ hasTVPreferredFocus: true }]]);
+    vi.advanceTimersByTime(1000);
 
     expect(opener.setNativeProps.mock.calls).toEqual([
       [{ hasTVPreferredFocus: true }],

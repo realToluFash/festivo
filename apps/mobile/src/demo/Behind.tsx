@@ -12,6 +12,7 @@ import {
 import { ScreenStack, ScreenStackItem } from 'react-native-screens';
 
 import { SETTLED_MS } from '../components/intoView.ts';
+import { moveKeys } from '../components/screenReaderFocus.ts';
 import { hiddenBehind } from './layerHooks.ts';
 
 const NO_HEADER = { hidden: true } as const;
@@ -57,14 +58,7 @@ export function Behind({ covered, children, ...rest }: ViewProps & { covered: bo
   );
 }
 
-/** React Native keeps `focus()` for fields. This is the one prop that asks Android to focus a view, each time it turns true. */
-function focus(view: ViewInstance): void {
-  if (!view.isConnected) return;
-  view.setNativeProps({ hasTVPreferredFocus: true });
-  requestAnimationFrame(() => view.setNativeProps({ hasTVPreferredFocus: false }));
-}
-
-/** Puts the keyboard's focus back on the control that opened a layer. A field is left alone, as focusing one brings up the keys. What a touch opened gives it to nothing: Android would scroll the page to a control reached before. */
+/** Puts the keyboard's focus back on the control that opened a layer. A field is left alone, as focusing one brings up the keys. What a touch opened gives it to nothing: Android would scroll the page to a control reached before. A phone's sheet does this too, unlike `moveKeysBack`: only a control a keyboard had reached is left focusable in touch mode. */
 function useFocusBack(covered: boolean) {
   const last = useRef<ViewInstance | null>(null);
   const was = useRef(covered);
@@ -73,7 +67,7 @@ function useFocusBack(covered: boolean) {
     was.current = covered;
     const from = last.current;
     if (covered || from == null) return undefined;
-    const wait = setTimeout(() => focus(from), SETTLED_MS);
+    const wait = setTimeout(() => moveKeys(from), SETTLED_MS);
 
     return () => clearTimeout(wait);
   }, [covered]);

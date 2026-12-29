@@ -32,6 +32,8 @@ const laid = vi.hoisted(() => ({
   takesPress: null as ((at: object) => boolean) | null,
   /** The last rows are drawn as well as the first, which a list always keeps. */
   atEnd: false,
+  /** What a scroll tells whoever follows it, on an iPad. */
+  follows: new Set<(moved: { value: number }) => void>(),
 }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const measured = vi.hoisted(() => async () => {
@@ -98,6 +100,14 @@ vi.mock('react-native', async () => {
     ...REACT_NATIVE,
     Animated: {
       ...REACT_NATIVE.Animated,
+      Value: class {
+        interpolate = () => undefined;
+        setValue = () => undefined;
+        removeListener = () => undefined;
+        addListener = (heard: (moved: { value: number }) => void) => {
+          laid.follows.add(heard);
+        };
+      },
       FlatList: List,
       View: Laid,
       event: (_mapping: unknown, { listener }: { listener: (event: unknown) => void }) => listener,
@@ -233,6 +243,7 @@ beforeEach(() => {
     reader: false,
     takesPress: null,
     atEnd: false,
+    follows: new Set(),
     frame: FRAME,
     tall: { [LINE]: 18, [PINNED]: 56 },
   });
@@ -412,6 +423,29 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
 
     expect(all(KEPT)).toEqual([]);
     expect(says(LINE)).toHaveLength(1);
+  });
+});
+
+describe('what the bar over the list offers a keyboard (sc-190522)', () => {
+  const stops = (names: readonly string[]) =>
+    names.map((name) => all(`${PINNED}.${name}`).map((one) => one.dataset.focusable));
+
+  it.each([
+    ['phone', ['search', 'filter', 'add'], () => scrolledTo(FRAME)],
+    [
+      'portrait',
+      ['search', 'filter'],
+      () => act(() => laid.follows.forEach((heard) => heard({ value: 5000 }))),
+    ],
+  ] as const)('is nothing until the bar shows, on %s at larger text', (layout, names, scrolls) => {
+    shell.textScale = LARGEST;
+    draw('top', layout);
+    expect(all(PINNED)[0]?.dataset.unseen).toBe('true');
+    expect(stops(names)).toEqual(names.map(() => ['false']));
+
+    scrolls();
+    expect(all(PINNED)[0]?.dataset.unseen).toBe('false');
+    expect(stops(names)).toEqual(names.map(() => ['true']));
   });
 });
 

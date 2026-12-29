@@ -38,6 +38,7 @@ interface DrawnProps {
   contentContainerStyle?: unknown;
   pointerEvents?: string;
   disabled?: boolean;
+  focusable?: boolean;
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
@@ -105,6 +106,7 @@ export function Drawn({
       data-checked={accessibilityState?.checked}
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
+      data-focusable={props.focusable}
       aria-label={props.accessibilityLabel}
       onClick={disabled ? undefined : onPress}
       onFocus={props.onFocus}

@@ -19,7 +19,9 @@ vi.mock('react-native', () => {
     Platform: { OS: 'ios', select: ({ ios }: { ios: unknown }) => ios },
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {}, hairlineWidth: 1 },
     View: Box,
-    Pressable: Box,
+    Pressable: ({ focusable, testID }: { focusable?: boolean; testID: string }) => (
+      <div data-testid={testID} data-focusable={focusable} />
+    ),
   };
 });
 vi.mock('react-native-gesture-handler', () => {
@@ -137,6 +139,13 @@ const OPENED_AND_CLOSED: Step[] = [
   { act: 'tray', open: true },
   { act: 'tray', open: false },
 ];
+
+it('gives a keyboard no stop on the floor, which has no name (sc-190522)', () => {
+  drawn(padOf(floorOf(WEDDING)));
+  const floor = host.querySelector<HTMLElement>('[data-testid="demo.seatingPad.floor"]');
+
+  expect(floor?.dataset.focusable).toBe('false');
+});
 
 it('outlines the chosen table in Arrange, with its handles', () => {
   const pad = padPlayed(padOf(floorOf(WEDDING)), TAP);
