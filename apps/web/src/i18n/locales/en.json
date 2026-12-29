@@ -10074,7 +10074,8 @@
       "whatsapp": "WhatsApp, {{country}}, per message",
       "whatsappMarketing": "WhatsApp, {{country}}, per marketing message",
       "assistantDraft": "Assistant, per draft",
-      "assistantQuestion": "Assistant, per question"
+      "assistantQuestion": "Assistant, per question",
+      "assistantFloorPlan": "Assistant, per floor plan"
     },
     "paymentMethod": "Payment method",
     "update": "Update",
@@ -10484,6 +10485,8 @@
       "sms_other": "SMS · {{count, number}} parts",
       "assistant_one": "Assistant · {{count, number}} draft",
       "assistant_other": "Assistant · {{count, number}} drafts",
+      "floorPlan_one": "Assistant · {{count, number}} floor plan",
+      "floorPlan_other": "Assistant · {{count, number}} floor plans",
       "loading": "Loading credit entries…",
       "failed": "Credit entries did not load.",
       "none": "No credit entries yet.",

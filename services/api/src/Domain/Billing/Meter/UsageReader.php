@@ -56,7 +56,7 @@ final readonly class UsageReader
 
         foreach (UsageKind::cases() as $kind) {
             $row = $rows[$kind->value] ?? ['used' => 0, 'included_used' => 0, 'included_held' => 0, 'credits_taken' => 0];
-            $included = $inForce->terms->limit($kind->limit())->allowance;
+            $included = $inForce->terms->included($kind->limit());
             $used = UsageKind::StorageBytes === $kind ? $stored : $row['used'];
             $taken = UsageKind::StorageBytes === $kind ? $stored : $row['included_used'] + $row['included_held'];
 

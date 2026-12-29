@@ -142,6 +142,26 @@ final readonly class SeatingRules
     }
 
     /**
+     * The first default name no table has.
+     *
+     * @param list<string> $takenKeys
+     *
+     * @return array{name: string, nameKey: string}
+     */
+    public function nextTableName(array $takenKeys): array
+    {
+        $n = 1;
+
+        do {
+            $name = $this->translator->trans('seating.table_default_name', ['{n}' => $n]);
+            $key = NameNormaliser::key($name);
+            ++$n;
+        } while (Iter\contains($takenKeys, $key));
+
+        return ['name' => $name, 'nameKey' => $key];
+    }
+
+    /**
      * Each refusal beside its own field: seats 1 to 30, sizes 40 cm to 10 m, ends 0 to the seats, a long table turned in 15° steps, wheelchair spaces on usable chairs of a table that has chairs.
      *
      * @param list<int> $unusableSeats

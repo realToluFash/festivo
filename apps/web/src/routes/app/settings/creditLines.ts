@@ -1,17 +1,21 @@
-import type { CreditLine } from '@soirely/api-client';
+import type { CreditChannel, CreditLine } from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const CARD_LINES = 10;
 
+const CHANNEL_WORDS = {
+  whatsapp: 'whatsapp',
+  sms: 'sms',
+  ai_request: 'assistant',
+  floor_plan: 'floorPlan',
+} as const satisfies Record<CreditChannel, string>;
+
 /** What a line is, in the reader's language; a refund adds when support credits back use and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
 export function lineWords(line: CreditLine, t: TFunction): string {
   switch (line.kind) {
     case 'used':
-      return t(
-        `planAndBilling.entries.${line.channel === 'ai_request' ? 'assistant' : line.channel}`,
-        { count: line.units },
-      );
+      return t(`planAndBilling.entries.${CHANNEL_WORDS[line.channel]}`, { count: line.units });
     case 'refunded':
       return t(`planAndBilling.entries.${line.credits > 0 ? 'returned' : 'packRefunded'}`);
     case 'reversed':

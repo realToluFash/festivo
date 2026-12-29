@@ -1298,22 +1298,7 @@ final readonly class SeatingPlanEditor
      */
     private function nextTableName(array $tables): array
     {
-        $taken = Vec\map($tables, static fn (SeatingTable $table): string => $table->getNameKey());
-
-        $n = 1;
-
-        while (Iter\contains($taken, NameNormaliser::key($this->defaultTableName($n)))) {
-            ++$n;
-        }
-
-        $name = $this->defaultTableName($n);
-
-        return ['name' => $name, 'nameKey' => NameNormaliser::key($name)];
-    }
-
-    private function defaultTableName(int $n): string
-    {
-        return $this->translator->trans('seating.table_default_name', ['{n}' => $n]);
+        return $this->seatingRules->nextTableName(Vec\map($tables, static fn (SeatingTable $table): string => $table->getNameKey()));
     }
 
     private function sectionIn(SeatingPlan $plan, ?string $sectionId): ?SeatingSection
@@ -1542,7 +1527,7 @@ final readonly class SeatingPlanEditor
     }
 
     /** @return array<string, mixed> */
-    private static function tableRecorded(SeatingTable $table): array
+    public static function tableRecorded(SeatingTable $table): array
     {
         return [
             'name' => $table->getName(),

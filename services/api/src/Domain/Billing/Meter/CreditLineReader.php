@@ -50,7 +50,7 @@ final readonly class CreditLineReader
                     FROM credit_ledger_entries e
                     JOIN usage_records u ON e.reference = 'usage/' || u.id::text
                     CROSS JOIN LATERAL (SELECT ((e.occurred_at AT TIME ZONE 'UTC') AT TIME ZONE :zone)::date AS local) day
-                    WHERE e.billing_account_id = :account AND e.kind = 'used' AND u.kind IN ('whatsapp', 'sms', 'ai_request')
+                    WHERE e.billing_account_id = :account AND e.kind = 'used' AND u.kind IN ('whatsapp', 'sms', 'ai_request', 'floor_plan')
                     GROUP BY u.kind, day.local
                 )
                 SELECT line_key AS key, kind, credits::int AS credits, to_char(written_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS at, channel, units::int AS units

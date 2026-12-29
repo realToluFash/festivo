@@ -10794,7 +10794,8 @@
       "whatsapp": "WhatsApp, {{country}}, par message",
       "whatsappMarketing": "WhatsApp, {{country}}, par message marketing",
       "assistantDraft": "Assistant, par brouillon",
-      "assistantQuestion": "Assistant, par question"
+      "assistantQuestion": "Assistant, par question",
+      "assistantFloorPlan": "Assistant, per floor plan"
     },
     "paymentMethod": "Moyen de paiement",
     "update": "Modifier",
@@ -11228,6 +11229,9 @@
       "assistant_one": "Assistant · {{count, number}} brouillon",
       "assistant_other": "Assistant · {{count, number}} brouillons",
       "assistant_many": "Assistant · {{count, number}} de brouillons",
+      "floorPlan_one": "Assistant · {{count, number}} floor plan",
+      "floorPlan_other": "Assistant · {{count, number}} floor plans",
+      "floorPlan_many": "Assistant · {{count, number}} floor plans",
       "loading": "Chargement des mouvements de crédits…",
       "failed": "Les mouvements de crédits n’ont pas pu être chargés.",
       "none": "Aucun mouvement de crédits pour le moment.",

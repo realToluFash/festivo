@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Double\Assistant;
 
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Model\DraftCharge;
 use App\AI\Model\Drafting;
+use App\Enum\UsageKind;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 
@@ -20,23 +22,23 @@ final class ScriptedDraftMeter implements DraftMeterInterface
     ) {
     }
 
-    public function drafting(Uuid $organisationId): Drafting
+    public function drafting(Uuid $organisationId, UsageKind $kind = UsageKind::AiRequest): Drafting
     {
-        return $this->meter->drafting($organisationId);
+        return $this->meter->drafting($organisationId, $kind);
     }
 
-    public function hold(Uuid $organisationId): Uuid
+    public function hold(Uuid $organisationId, UsageKind $kind = UsageKind::AiRequest): Uuid
     {
-        return $this->meter->hold($organisationId);
+        return $this->meter->hold($organisationId, $kind);
     }
 
-    public function charge(Uuid $holdId, Uuid $interactionId): Uuid
+    public function charge(Uuid $holdId, Uuid $interactionId, UsageKind $kind = UsageKind::AiRequest): DraftCharge
     {
         if (self::$chargeFails) {
             throw new RuntimeException('The connection was lost while settling.');
         }
 
-        return $this->meter->charge($holdId, $interactionId);
+        return $this->meter->charge($holdId, $interactionId, $kind);
     }
 
     public function release(Uuid $holdId): void

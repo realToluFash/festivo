@@ -12,6 +12,7 @@ use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\CatalogueVersion;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Organisation;
@@ -197,6 +198,21 @@ final class PlanAndBillingTest extends ApiTestCase
         self::assertSame(
             ['effectiveFrom' => $rise->getEffectiveFrom()->format(\DATE_ATOM), 'units' => [['unit' => 'sms', 'country' => 'GB', 'category' => null, 'from' => $from, 'to' => $from + 1]]],
             $this->read('credits')['rise'],
+        );
+    }
+
+    #[Test]
+    public function anAnnouncedRiseInAFloorPlanIsNamedAsOne(): void
+    {
+        $costs = self::service(Catalogue::class)->unitCosts();
+        $terms = (self::em()->find(CatalogueVersion::class, $costs->versionId) ?? self::fail('missing'))->getTerms();
+        $terms['ai'] = [...Type\dict(Type\string(), Type\mixed())->coerce($terms['ai'] ?? []), 'floor_plan' => 44];
+        self::service(CatalogueKeeper::class)->publish(CataloguePart::UnitCosts, '2026-12-01', $terms, 'Longer plans', 'Ada at Soirely');
+        $this->signIn($this->owner);
+
+        self::assertSame(
+            [['unit' => 'assistant_floor_plan', 'country' => null, 'category' => null, 'from' => 40, 'to' => 44]],
+            Type\shape(['units' => Type\mixed()], true)->coerce($this->read('credits')['rise'])['units'],
         );
     }
 

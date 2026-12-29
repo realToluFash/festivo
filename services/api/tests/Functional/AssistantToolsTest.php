@@ -171,7 +171,7 @@ final class AssistantToolsTest extends ApiTestCase
         }
     }
 
-    /** One walk over every tool, in every context, for members who hold each tool's permission and members who do not, in both kinds of conversation (sc-79, sc-77). */
+    /** One walk over every tool, in every context, for members who hold each tool's permission and members who do not, in both kinds of conversation (sc-79, sc-77). A floor plan's turn is refused at the chat for them, so no call is issued to walk: `AssistantFloorPlanTest` holds it. */
     #[Test]
     public function whatIsListedIsExactlyWhatMayBeCalled(): void
     {
@@ -184,7 +184,7 @@ final class AssistantToolsTest extends ApiTestCase
             self::onEvent($member, $event->getId()->toRfc4122(), $role);
             $this->signIn($member);
 
-            foreach (AssistantContext::cases() as $context) {
+            foreach (Vec\filter(AssistantContext::cases(), static fn (AssistantContext $context): bool => AssistantContext::FloorPlan !== $context) as $context) {
                 foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
                     $this->issueCall($path, $context);
                     $listed = $this->listedTools($path, $context);
@@ -233,7 +233,7 @@ final class AssistantToolsTest extends ApiTestCase
 
             $this->client->request('GET', $path . '?context=planner');
             self::assertResponseStatusCodeSame(400, $path);
-            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser, overview, seating, messages, schedule, budget, enquiry_event'])), $this->decode()['detail'] ?? null, $path);
+            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser, overview, seating, messages, schedule, budget, enquiry_event, floor_plan'])), $this->decode()['detail'] ?? null, $path);
         }
     }
 

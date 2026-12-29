@@ -107,6 +107,7 @@ final readonly class UnitPricer
             UsageKind::Sms => $version->smsPerSegment((string) $use->country),
             UsageKind::WhatsApp => $version->whatsApp($use->whatsAppCategory ?? WhatsAppCategory::Utility, (string) $use->country),
             UsageKind::AiRequest => $version->aiProposal,
+            UsageKind::FloorPlan => $version->aiFloorPlan,
             UsageKind::StorageBytes => 0,
         };
     }

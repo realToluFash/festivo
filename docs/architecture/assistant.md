@@ -86,7 +86,8 @@ permissions, and everything passes through it:
 
 A context whose every turn is a draft (`AssistantContext::onlyDrafts()`, `enquiry_event`)
 is refused 403 `drafting_off` at the chat, before anything is sent to the model, while no
-draft can be paid for, rather than answered without its propose tools.
+draft can be paid for, rather than answered without its propose tools. `floor_plan` is the
+other such context, refused 403 `floor_plan_credits` (see "A floor plan").
 
 A context may hold no tools: its list is empty, the model is offered none, and every call
 in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
@@ -105,7 +106,8 @@ proposal narrows that further with the route default **`ProposalAcceptance::FOR`
 one tool whose call it accepts and the route parameter that call's argument of the same
 name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
 made for that enquiry counts, not another enquiry's nor another propose tool's call from
-the same organisation (sc-170796). A call older than 30 days no longer says whose it was
+the same organisation (sc-170796). A null in place of the parameter names the tool alone, as
+the room's accept does, since the event is all its call was for. A call older than 30 days no longer says whose it was
 (sc-206829), so it is refused on every route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
@@ -159,6 +161,32 @@ any earlier one. Only the person it was delivered to can record it; for anyone e
 for a turn that delivered no proposal, it is the 404 of an unknown id. It never charges or
 refunds. A proposal nobody resolves keeps no outcome.
 
+### A floor plan
+
+Reading a venue's floor plan (sc-3996) is metered as a unit of its own, `floor_plan`, priced
+by the catalogue's unit costs (`ai.floor_plan`, 40 credits) and in no plan's allowance, so it
+never takes an included draft. `AssistantContext::usageKind()` says which unit a context's
+draft is.
+
+- **Short of credits**, the upload, the chat and the tool call are each refused 403
+  `floor_plan_credits`, with `creditsNeeded` and `creditsLeft`, before anything is stored,
+  sent or run.
+- **Charged when delivered**, as any proposal is, except that one with nothing on it is free.
+  The tool call answers `charged: {credits, creditsLeft}` from the usage record.
+- **The file.** `POST /api/events/{eventId}/seating-plan/floor-plan-uploads` signs an upload to
+  the private bucket and answers its `id`, which the chat names in `floorPlan`. Only the
+  person who uploaded it, in the event it was uploaded to, can have it read. The server holds
+  it again to the panel's rules, turns a photo upright and strips its metadata before it is
+  sent, and sends it with the last message alone: nothing said earlier goes with it, and the
+  only tool offered is `propose_room`, so what a plan says can become a proposal and nothing
+  else.
+- **The room.** The model gives places in pixels; `PlanScale` maps the plan's outer walls onto
+  the room's own width and length, `PlanReader` holds each thing to the room editor's rules and
+  `RoomFloor` places it, moving one at most 1 m to clear another on the same plan.
+- **Accept** (`POST …/seating-plan/assistant/room/accept`) adds the items named and refuses
+  alone, with its reason in words, each that no longer fits. **Undo** (`…/room/undo`) takes
+  back exactly what one Accept added, or nothing (409 `seating_undo_stale`).
+
 ## The contexts and their prompts
 
 An event's **Overview** asks in the `overview` context, and every other area in `organiser`
@@ -192,6 +220,7 @@ the server resolves for each context with every permission held, and
 | `schedule`      | `services/api/src/Enum/AssistantContext/schedule.md`      | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 60 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/schedule`                                                                                                                                                                                     | `cost_change`, `get_event` | `propose_running_order` |
 | `budget`        | `services/api/src/Enum/AssistantContext/budget.md`        | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-sonnet-5-5` (medium), falling back to `claude-opus-5-5` (low), 30 s                               | `soirely://events/{eventId}`, `soirely://events/{eventId}/budget`, `soirely://events/{eventId}/budget/history`                                                                                                                                          | `cost_change`, `get_event` | `propose_budget_lines`  |
 | `enquiry_event` | `services/api/src/Enum/AssistantContext/enquiry_event.md` | `today.md`, `language.md`, `looking-at.md`                                           | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 15 s, until its evaluation report | `soirely://enquiries/{enquiryId}`                                                                                                                                                                                                                       | `get_event`                | `propose_event`         |
+| `floor_plan`    | `services/api/src/Enum/AssistantContext/floor_plan.md`    | SECTIONS                                                                             | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s                              | none; the uploaded floor plan goes with the turn                                                                                                                                                                                                        | `get_event`                | `propose_room`          |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no
@@ -262,6 +291,10 @@ else on the row stays as it was. A restore runs the job before the API opens
 
 - `eraseForEvent()`: every row recorded against that event;
 - `eraseForOrganisation()`: every row recorded against that organisation.
+
+Each of the three, the daily run included, erases the uploaded floor plans they reach too
+(sc-3996): 30 days after the upload, or at once with their event or organisation. No copy or
+thumbnail is kept, and the room it proposed stays.
 
 Neither touches the actor, which goes when the row is 30 days old.
 

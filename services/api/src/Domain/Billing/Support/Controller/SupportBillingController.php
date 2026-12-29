@@ -287,7 +287,7 @@ final readonly class SupportBillingController
                 'start' => ($last?->period->start ?? $now->period->start->sub(new DateInterval('P1M')))->format(\DATE_ATOM),
                 'end' => ($last?->period->end ?? $now->period->start)->format(\DATE_ATOM),
             ],
-            'kinds' => Vec\map(UsageKind::cases(), static fn (UsageKind $kind): array => [
+            'kinds' => Vec\map(Vec\filter(UsageKind::cases(), static fn (UsageKind $kind): bool => null !== $kind->limit()), static fn (UsageKind $kind): array => [
                 'kind' => $kind->value,
                 'now' => $now->of($kind)->used,
                 'nowLimit' => self::limitOf($now, $kind),

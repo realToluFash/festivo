@@ -10794,7 +10794,8 @@
       "whatsapp": "WhatsApp, {{country}}, por mensaje",
       "whatsappMarketing": "WhatsApp, {{country}}, por mensaje de marketing",
       "assistantDraft": "Asistente, por borrador",
-      "assistantQuestion": "Asistente, por pregunta"
+      "assistantQuestion": "Asistente, por pregunta",
+      "assistantFloorPlan": "Assistant, per floor plan"
     },
     "paymentMethod": "Método de pago",
     "update": "Actualizar",
@@ -11228,6 +11229,9 @@
       "assistant_one": "Asistente · {{count, number}} borrador",
       "assistant_other": "Asistente · {{count, number}} borradores",
       "assistant_many": "Asistente · {{count, number}} de borradores",
+      "floorPlan_one": "Assistant · {{count, number}} floor plan",
+      "floorPlan_other": "Assistant · {{count, number}} floor plans",
+      "floorPlan_many": "Assistant · {{count, number}} floor plans",
       "loading": "Cargando los movimientos de créditos…",
       "failed": "No se han podido cargar los movimientos de créditos.",
       "none": "Todavía no hay movimientos de créditos.",

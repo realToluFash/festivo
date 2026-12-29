@@ -269,7 +269,9 @@ export function riseUnit(rise: CreditRise, t: TFunction, locale: string): string
           ? t('planAndBilling.units.email')
           : rise.unit === 'assistant_draft'
             ? t('planAndBilling.units.assistantDraft')
-            : t('planAndBilling.units.assistantQuestion');
+            : rise.unit === 'assistant_floor_plan'
+              ? t('planAndBilling.units.assistantFloorPlan')
+              : t('planAndBilling.units.assistantQuestion');
 
   return t('planAndBilling.riseUnit', { unit, from: rise.from, count: rise.to });
 }

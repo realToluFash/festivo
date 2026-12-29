@@ -73,6 +73,12 @@ final readonly class PlanTerms
         return $this->limits[$limit->value] ?? throw new LogicException('A catalogue plan lacks ' . $limit->value . '.');
     }
 
+    /** What the plan includes of a kind; one with no line of its own is never included. */
+    public function included(?CatalogueLimit $limit): Allowance
+    {
+        return null === $limit ? Allowance::of(0) : $this->limit($limit)->allowance;
+    }
+
     public function price(string $currency): ?Price
     {
         return $this->prices[$currency] ?? null;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI;
 
+use App\AI\Interfaces\FloorPlanFilesInterface;
 use App\Entity\AssistantGuestReference;
 use App\Entity\AssistantInteraction;
 use App\Entity\AssistantToolCall;
@@ -21,41 +22,46 @@ final readonly class InteractionEraser
     public function __construct(
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private FloorPlanFilesInterface $floorPlanFiles,
     ) {
     }
 
-    /** @return int how many rows were erased, turns, tool calls and guest references */
+    /** @return int how many were erased, turns, tool calls, guest references and floor plans */
     public function eraseDue(): int
     {
         $before = $this->clock->now()->modify(self::AFTER);
 
         return $this->erase($this->identifiable()->andWhere('i.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
             + $this->erase($this->identifiableCalls()->andWhere('c.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
-            + $this->erase($this->references()->where('r.createdAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE));
+            + $this->erase($this->references()->where('r.createdAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
+            + $this->floorPlanFiles->eraseDue();
     }
 
-    /** @return int how many rows were erased, turns, tool calls and guest references */
+    /** @return int how many were erased, turns, tool calls, guest references and floor plans */
     public function eraseForEvent(Uuid $eventId): int
     {
         return $this->erase($this->unerased()->andWhere('i.eventId = :event')->setParameter('event', $eventId, 'uuid'))
             + $this->erase($this->unerasedCalls()->andWhere('c.eventId = :event')->setParameter('event', $eventId, 'uuid'))
-            + $this->erase($this->references()->where('r.eventId = :event')->setParameter('event', $eventId, 'uuid'));
+            + $this->erase($this->references()->where('r.eventId = :event')->setParameter('event', $eventId, 'uuid'))
+            + $this->floorPlanFiles->eraseForEvent($eventId);
     }
 
-    /** @return int how many rows were erased, turns, tool calls and guest references */
+    /** @return int how many were erased, turns, tool calls, guest references and floor plans */
     public function eraseForOrganisation(Uuid $organisationId): int
     {
         return $this->erase($this->unerased()->andWhere('i.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'))
             + $this->erase($this->unerasedCalls()->andWhere('c.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'))
-            + $this->erase($this->references()->where('r.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'));
+            + $this->erase($this->references()->where('r.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'))
+            + $this->floorPlanFiles->eraseForOrganisation($organisationId);
     }
 
-    /** @return int how many rows were erased, turns, tool calls and guest references */
+    /** @return int how many were erased, turns, tool calls, guest references and floor plans */
     public function eraseForAccount(Uuid $userId): int
     {
         return $this->erase($this->identifiable()->where('i.actorId = :user')->setParameter('user', $userId, 'uuid'))
             + $this->erase($this->identifiableCalls()->where('c.actorId = :user')->setParameter('user', $userId, 'uuid'))
-            + $this->erase($this->references()->where('r.userId = :user')->setParameter('user', $userId, 'uuid'));
+            + $this->erase($this->references()->where('r.userId = :user')->setParameter('user', $userId, 'uuid'))
+            + $this->floorPlanFiles->eraseForAccount($userId);
     }
 
     /** Every turn that still holds its text or its actor, one whose text went in an earlier run included. */

@@ -708,7 +708,7 @@ final readonly class UsageMeter
 
     private static function allowance(PlanTerms $terms, UsageKind $kind): Allowance
     {
-        return $terms->limit($kind->limit())->allowance;
+        return $terms->included($kind->limit());
     }
 
     /** @return int<0, max> what the period's included amount has left that no reservation holds */

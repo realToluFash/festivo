@@ -18,6 +18,7 @@ enum AssistantContext: string
     case Schedule = 'schedule';
     case Budget = 'budget';
     case EnquiryEvent = 'enquiry_event';
+    case FloorPlan = 'floor_plan';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
 
@@ -44,17 +45,17 @@ enum AssistantContext: string
         return $this->costsChanges() ? [...$sections, PromptSection::CostWithoutBudget] : $sections;
     }
 
-    /** Whether this context's area answers a cost question, so a person who may not read the budget is told it cannot be seen (sc-108); an enquiry has no budget. */
+    /** Whether this context's area answers a cost question, so a person who may not read the budget is told it cannot be seen (sc-108); an enquiry has no budget, and a floor plan is asked nothing (sc-3996). */
     public function costsChanges(): bool
     {
-        return self::EnquiryEvent !== $this;
+        return self::EnquiryEvent !== $this && self::FloorPlan !== $this;
     }
 
     /** Whether a turn tells the model which of this context's resources, and which of their fields, the person's access left out, so an answer says so rather than guessing (sc-3992, Decided, 19 Oct). */
     public function saysWhatItCannotSee(): bool
     {
         return match ($this) {
-            self::Organiser, self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent => false,
+            self::Organiser, self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent, self::FloorPlan => false,
             self::Overview => true,
         };
     }
@@ -86,6 +87,7 @@ enum AssistantContext: string
             self::Schedule => ['soirely://events/{eventId}', 'soirely://events/{eventId}/schedule'],
             self::Budget => ['soirely://events/{eventId}', 'soirely://events/{eventId}/budget', 'soirely://events/{eventId}/budget/history'],
             self::EnquiryEvent => ['soirely://enquiries/{enquiryId}'],
+            self::FloorPlan => [],
         };
     }
 
@@ -94,7 +96,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser, self::Overview => true,
-            self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent => false,
+            self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent, self::FloorPlan => false,
         };
     }
 
@@ -103,7 +105,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser, self::Overview, self::Seating, self::Messages, self::Schedule, self::Budget => false,
-            self::EnquiryEvent => true,
+            self::EnquiryEvent, self::FloorPlan => true,
         };
     }
 
@@ -129,6 +131,8 @@ enum AssistantContext: string
             self::Budget => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
             // The organiser's row until sc-31233's evaluation report measures this one; two attempts fit the 30 seconds a draft may take.
             self::EnquiryEvent => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 15],
+            // Seating's row, for the same room; sc-3996's evaluation report measures it.
+            self::FloorPlan => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
         };
     }
 
@@ -148,6 +152,13 @@ enum AssistantContext: string
             self::Schedule => 'assistant.schedule',
             self::Budget => 'assistant.budget',
             self::EnquiryEvent => 'assistant.enquiry_event',
+            self::FloorPlan => 'assistant.floor_plan',
         };
+    }
+
+    /** What a draft of this context is on the meter: a floor plan is a kind of its own, which no plan includes (sc-3996). */
+    public function usageKind(): UsageKind
+    {
+        return self::FloorPlan === $this ? UsageKind::FloorPlan : UsageKind::AiRequest;
     }
 }

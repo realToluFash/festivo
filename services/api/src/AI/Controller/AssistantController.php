@@ -11,12 +11,14 @@ use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\TurnStopped;
+use App\AI\FloorPlanCredits;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AskerConnectionInterface;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Interfaces\AssistantSwitchInterface;
 use App\AI\Interfaces\CostWithoutBudgetInterface;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Interfaces\FloorPlanFilesInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Attempted;
@@ -47,6 +49,7 @@ use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
+use App\Http\Exception\ShapeRefusal;
 use App\Http\Input;
 use App\Http\ProblemRenderer;
 use App\Locale\DayAndMonth;
@@ -101,6 +104,7 @@ final class AssistantController
         private readonly ProblemRenderer $problemRenderer,
         private readonly ClockInterface $clock,
         private readonly CostWithoutBudgetInterface $costWithoutBudget,
+        private readonly FloorPlanFilesInterface $floorPlanFiles,
     ) {
     }
 
@@ -151,7 +155,7 @@ final class AssistantController
             );
         }
 
-        $this->refuseWithNoDraftLeft($request, $organisationId);
+        $this->refuseWithNoDraftLeft($request, $organisationId, $eventId);
         [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
         $this->allowWorstCase($ask);
         $prompt = $this->systemPrompt->build($ask);
@@ -385,6 +389,7 @@ final class AssistantController
             'resourceContext' => Type\optional(Type\mixed()),
             'model' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
+            'floorPlan' => Type\optional(Type\string()),
         ], allowUnknownFields: true));
 
         foreach (self::FORBIDDEN as $key) {
@@ -421,7 +426,9 @@ final class AssistantController
 
         return [new Ask(
             context: $context,
-            conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
+            conversation: AssistantContext::FloorPlan === $context
+                ? [$this->floorPlanTurn($scope, $body['floorPlan'] ?? null, $body['messages'])]
+                : \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
             tools: Vec\map($offered, static fn (Tool $tool): ToolDefinition => new ToolDefinition(
                 name: $tool->name(),
                 description: $tool->declaration->description,
@@ -446,26 +453,40 @@ final class AssistantController
         $tools = Vec\values($this->toolRunner->available($scope, $context));
         $proposes = static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access;
 
+        if (AssistantContext::FloorPlan === $context) {
+            return Vec\filter($tools, $proposes);
+        }
+
         $budgetOnApp = AssistantContext::Budget === $context && ClientKind::App === $client;
 
-        if (!Iter\any($tools, $proposes) || (!$budgetOnApp && $this->draftMeter->drafting($scope->organisationId)->on)) {
+        if (!Iter\any($tools, $proposes) || (!$budgetOnApp && $this->draftMeter->drafting($scope->organisationId, $context->usageKind())->on)) {
             return $tools;
         }
 
         return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
     }
 
-    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). */
-    private function refuseWithNoDraftLeft(Request $request, Uuid $organisationId): void
+    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). Someone the floor plan's tool is not offered to is refused as its call would be, before anything about credits (sc-3996). */
+    private function refuseWithNoDraftLeft(Request $request, Uuid $organisationId, ?Uuid $eventId): void
     {
-        if (!$this->context($request)->onlyDrafts()) {
+        $context = $this->context($request);
+
+        if (!$context->onlyDrafts()) {
             return;
         }
 
-        $drafting = $this->draftMeter->drafting($organisationId);
+        if (AssistantContext::FloorPlan === $context && !Iter\contains_key($this->toolRunner->available(new ToolScope($this->user(), $organisationId, $eventId), $context), FloorPlanCredits::TOOL)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => FloorPlanCredits::TOOL]);
+        }
+
+        $drafting = $this->draftMeter->drafting($organisationId, $context->usageKind());
 
         if ($drafting->on) {
             return;
+        }
+
+        if (AssistantContext::FloorPlan === $context) {
+            throw FloorPlanCredits::short($drafting);
         }
 
         $backOn = $drafting->backOn();
@@ -517,6 +538,20 @@ final class AssistantController
         }
 
         throw ApiException::validation($oversized, 'assistant.too_large');
+    }
+
+    /**
+     * The plan and the one line it was sent with, and nothing said before it: a picture's text can carry instructions, so it is read alone and can only become a proposal (sc-3996).
+     *
+     * @param list<array<string, mixed>> $messages
+     */
+    private function floorPlanTurn(ToolScope $scope, ?string $uploadId, array $messages): Turn
+    {
+        if (null === $uploadId || !Uuid::isValid($uploadId)) {
+            throw new ShapeRefusal('floorPlan');
+        }
+
+        return Turn::user(Type\string()->coerce(Iter\last($messages)['content'] ?? ''), $this->floorPlanFiles->read($scope, Uuid::fromString($uploadId)));
     }
 
     /** @param array<string, mixed> $message */

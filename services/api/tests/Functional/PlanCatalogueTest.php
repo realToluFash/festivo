@@ -291,6 +291,8 @@ final class PlanCatalogueTest extends FunctionalTestCase
         yield 'raising an AI proposal' => [['ai', 'proposal'], 14, true];
         yield 'raising an AI question' => [['ai', 'question'], 1, true];
         yield 'lowering an AI proposal' => [['ai', 'proposal'], 12, false];
+        yield 'raising a floor plan' => [['ai', 'floor_plan'], 41, true];
+        yield 'lowering a floor plan' => [['ai', 'floor_plan'], 39, false];
     }
 
     /** @param non-empty-list<string> $path */
@@ -302,6 +304,20 @@ final class PlanCatalogueTest extends FunctionalTestCase
         $version = $this->keeper->publish(CataloguePart::UnitCosts, '2026-12-01', $terms, 'Twilio repriced', 'Ada at Soirely');
 
         self::assertEquals($waits ? $version->getPublishedAt()->modify('+14 days') : $version->getPublishedAt(), $version->getEffectiveFrom());
+    }
+
+    #[Test]
+    public function aFloorPlanCostsFortyCreditsAndItsFirstPriceAppliesAtOnce(): void
+    {
+        self::assertSame(40, $this->catalogue->unitCosts()->aiFloorPlan);
+
+        $unpriced = self::with($this->termsOf(CataloguePart::UnitCosts), ['ai', 'floor_plan'], null);
+        $this->keeper->publish(CataloguePart::UnitCosts, '2026-12-01', $unpriced, 'As before floor plans', 'Ada at Soirely');
+        self::assertNull($this->catalogue->unitCosts()->aiFloorPlan);
+
+        $first = $this->keeper->publish(CataloguePart::UnitCosts, '2026-12-02', self::with($unpriced, ['ai', 'floor_plan'], 45), 'Floor plans', 'Ada at Soirely');
+
+        self::assertEquals($first->getPublishedAt(), $first->getEffectiveFrom());
     }
 
     #[Test]
