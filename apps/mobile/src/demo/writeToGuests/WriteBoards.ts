@@ -88,6 +88,24 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'The whole name, on as many lines as it takes (not drawn)',
   ],
   'two-guests': ['To two guests', 'Choose guests and the count again'],
+  'typing-one': [
+    'Typing to one guest',
+    'On an iPad’s side To is out of view and their name is under the title; upright To is in view',
+  ],
+  'typing-one-long-name': [
+    'Typing to one guest, a long name',
+    'The whole name under the title, with their title',
+  ],
+  'typing-one-long-message': [
+    'Typing a long message',
+    'Upright too the page rests at Message title, with their name over it',
+  ],
+  'typing-chosen': ['Typing to three guests', 'How many were ticked, under the title'],
+  'typing-matching': ['Typing to a filter', 'How many match, under the title'],
+  'typing-offline': [
+    'Typing with no connection',
+    'The day and time of the count, until Try again counts them',
+  ],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',

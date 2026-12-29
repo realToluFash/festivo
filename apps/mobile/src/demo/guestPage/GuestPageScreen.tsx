@@ -252,6 +252,14 @@ export function Guests({
     });
   };
 
+  const reminds = start?.reminds ?? null;
+  const asked = page?.first.id ?? null;
+  useEffect(() => {
+    if (reminds != null && asked != null)
+      opensOver(writeHref(event, asked, language, reminds), name.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const visitOf = (id: string) => (visit.guest === id ? visit : visiting(id));
   const put = (id: string, part: Partial<Visit>) =>
     setVisit((was) => ({ ...(was.guest === id ? was : visiting(id)), ...part }));
