@@ -43,6 +43,7 @@ interface Laid {
 
 interface Bar {
   titleRef: unknown;
+  named?: (centred: boolean) => ReactNode;
   onTitleGoes?: (size: number | null) => void;
 }
 
@@ -71,6 +72,7 @@ const drawn = vi.hoisted(() => ({
   quiet: false,
   topAt: null as { current: number } | null,
   titleGoes: undefined as ((size: number | null) => void) | undefined,
+  named: undefined as Bar['named'],
   laid: {} as Record<string, Laid['onLayout']>,
 }));
 
@@ -193,8 +195,9 @@ vi.mock('./CropEditor.tsx', () => ({
   },
 }));
 vi.mock('./EditorBar.tsx', () => ({
-  EditorBar: ({ titleRef, onTitleGoes }: Bar) => {
+  EditorBar: ({ titleRef, named, onTitleGoes }: Bar) => {
     drawn.titleGoes = onTitleGoes;
+    drawn.named = named;
 
     return <h1 ref={titleRef as never} data-testid="title" />;
   },
@@ -230,6 +233,7 @@ beforeEach(() => {
   drawn.backs = [];
   drawn.focused = null;
   drawn.stacked = false;
+  drawn.named = undefined;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -257,7 +261,7 @@ const back = () => {
 
   return taken;
 };
-const on = (part: 'crop' | 'demo.coverEditor.ask') =>
+const on = (part: 'crop' | 'title' | 'demo.coverEditor.ask') =>
   host.querySelector(`[data-testid="${part}"]`) != null;
 const form = () => {
   if (drawn.form == null) throw new Error('New event was not drawn.');
@@ -382,6 +386,21 @@ describe('where a screen reader starts on Cover photo (sc-190510)', () => {
     drawn.stacked = true;
     draw('cardRemovedNotSaved', 'phone');
     expect(starts()).toBe('title');
+  });
+});
+
+describe('the event’s name on Cover photo (sc-190510)', () => {
+  it.each(['phone', 'portrait'])('is given to the bar, %s', (layout) => {
+    draw('cardRemoved', layout);
+    expect(drawn.named?.(false)).toMatchObject({
+      props: { testID: 'demo.coverEditor.part.event' },
+    });
+  });
+
+  it('is left to the sidebar on an iPad on its side', () => {
+    draw('cardRemoved', 'landscape');
+    expect(on('title')).toBe(true);
+    expect(drawn.named).toBeUndefined();
   });
 });
 
