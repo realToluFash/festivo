@@ -40,7 +40,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useBandPlace } from '../BandPlace.tsx';
+import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import { FOOT_FADE } from './footFade.ts';
 import {
@@ -868,6 +868,10 @@ export function PhoneList({
   const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
+  useKeptAsBandGoes(band, offset, (y) => {
+    scrolls.asked();
+    list.current?.scrollToOffset({ offset: y, animated: false });
+  });
   const [returning] = useState(holdingOf);
   const placing = useMemo(
     () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
