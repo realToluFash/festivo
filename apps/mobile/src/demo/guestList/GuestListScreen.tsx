@@ -196,6 +196,11 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gone = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tap] = useState(repeatedTap);
+  const [dismissed, setDismissed] = useState(0);
+  useEffect(() => {
+    // Until the list is drawn without the notice, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
+    if (dismissed > 0) tap.began();
+  }, [dismissed, tap]);
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
@@ -355,7 +360,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         : (lands, reveals) =>
             notices(lands, shows, {
               reveals,
-              onDismissed: tap.began,
+              onDismissed: () => {
+                tap.began();
+                setDismissed((times) => times + 1);
+              },
               tapGoesOn: tap.goesOn,
               toHeading,
             }),
@@ -417,6 +425,13 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
       >
         <View
           style={open == null ? styles.grow : styles.behind}
+          // A tap between two notices is on nothing that answers, and is one of the repeated tap's all the same.
+          onStartShouldSetResponderCapture={() => {
+            tap.goesOn();
+
+            return false;
+          }}
+          testID="demo.guestList.behind"
           pointerEvents={open == null ? 'auto' : 'none'}
           accessibilityElementsHidden={open != null}
           importantForAccessibility={open == null ? 'auto' : 'no-hide-descendants'}
