@@ -103,6 +103,7 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceMd,
     rowGap: 1,
   },
-  name: { flexGrow: 1, maxWidth: '100%' },
+  // One that shrinks as well as grows counts as no width at all, and the status is never sent under it.
+  name: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   status: { maxWidth: '100%' },
 });

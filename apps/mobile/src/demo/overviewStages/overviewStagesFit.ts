@@ -117,6 +117,17 @@ export function entryScroll({
   return heading - cut >= top ? cut : 0;
 }
 
+/** How far the page comes down to bring a row into view: as `entryScroll`, and to the row's start where the whole of it does not fit. */
+export function rowScroll(row: Parameters<typeof entryScroll>[0]): number {
+  const { bottom, heading, fade, ceiling, line } = row;
+  const whole = entryScroll(row);
+  if (whole > 0 || bottom + ACTION_CLEAR <= fade) return whole;
+  const start = Math.floor(heading - ceiling - (line?.tall ?? 0));
+  if (line != null && start <= line.after) return line.from;
+
+  return Math.max(0, start);
+}
+
 /** The cover's name is the page's title. From the accessibility sizes on it is 24 on every layout, which the app's table of titles has no step for, so it is drawn as the app's title of 26, its size on an iPad on its side. */
 export const NAME_AS_TITLE = 26;
 

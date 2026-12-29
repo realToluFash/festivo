@@ -25,6 +25,7 @@ import {
   nameLeaves,
   onOneLine,
   roomKept,
+  rowScroll,
   stacks,
   unitsKept,
 } from './overviewStagesFit.ts';
@@ -1404,6 +1405,18 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(entryScroll({ heading: 198, bottom: 580, ...short })).toBe(0);
     expect(entryScroll({ heading: 196, bottom: 596, ...short, line: null })).toBe(100);
     expect(entryScroll({ heading: 215, bottom: 596, ...short })).toBe(100);
+  });
+
+  it('comes down to a row that fits as far as shows its end, and to its start where it does not fit', () => {
+    const line = { ...nameLeaves(3.571), tall: 232 };
+    const large = { fade: 630, ceiling: 105, line };
+
+    expect(rowScroll({ heading: 400, bottom: 620, ...large })).toBe(0);
+    expect(rowScroll({ heading: 500, bottom: 760, ...large })).toBe(138);
+    expect(entryScroll({ heading: 600, bottom: 960, ...large })).toBe(0);
+    expect(rowScroll({ heading: 600, bottom: 960, ...large })).toBe(600 - 105 - 232);
+    expect(rowScroll({ heading: 600, bottom: 1200, ...large, line: null })).toBe(600 - 105);
+    expect(rowScroll({ heading: 420, bottom: 960, ...large })).toBe(line.from);
   });
 
   it('gives two things that shared a line a line each from the first accessibility size on', () => {

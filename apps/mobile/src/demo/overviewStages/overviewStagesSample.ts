@@ -517,8 +517,8 @@ export const TOLD: Record<StageState, Told> = {
   setupEndedAsked: { ...SETUP, event: { ...DRAFT, ...ENDED } },
   setupTobe: { ...SETUP, event: TOBES_DRAFT },
   setupLongWord: { ...SETUP, event: LONG_WORD_DRAFT },
-  setup563: { ...SETUP, event: { ...DRAFT } },
-  setup562: { ...SETUP, event: { ...DRAFT } },
+  setupNameKept: { ...SETUP, event: { ...DRAFT } },
+  setupNameGoes: { ...SETUP, event: { ...DRAFT } },
   planning: PLANNING,
   planningInOrder: { ...PLANNING, replyBy: '2026-11-01' },
   planningStatic: { ...PLANNING, reader: DATE_KEEPER },
@@ -622,8 +622,8 @@ const SHORT_WINDOW = { width: 360, top: 24, textScale: 2 } as const;
 
 /** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. */
 export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
-  setup563: { ...SHORT_WINDOW, height: 563 },
-  setup562: { ...SHORT_WINDOW, height: 562 },
+  setupNameKept: { ...SHORT_WINDOW, height: 564 },
+  setupNameGoes: { ...SHORT_WINDOW, height: 563 },
 };
 
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */

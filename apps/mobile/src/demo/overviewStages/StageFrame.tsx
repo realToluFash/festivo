@@ -43,6 +43,7 @@ import {
   PAGE_TOP,
   capUnderName,
   entryScroll,
+  rowScroll,
   lineIsHeld,
   nameLeaves,
   roomKept,
@@ -167,7 +168,7 @@ export function StageFrame({
   }, [fromTop]);
 
   /** How far down the page comes to show `row` with `head` still in view, every edge read by one measure as it stands with the page at its top, wherever that is now. */
-  const downTo = async (row: ViewInstance, head: ViewInstance) => {
+  const downTo = async (row: ViewInstance, head: ViewInstance, scrollFor = entryScroll) => {
     const [top, start, foot, name] = [under.current, first.current, fade.current, line.current];
     if (scroll.current == null || top == null || start == null || foot == null) return null;
     if (named && name == null) return null;
@@ -182,7 +183,7 @@ export function StageFrame({
     if (button.bottom === button.top) return null;
     const up = page.top + PAGE_TOP - content.top;
 
-    return entryScroll({
+    return scrollFor({
       bottom: button.bottom + up,
       heading: card.top + up,
       fade: footFade.top,
@@ -205,7 +206,7 @@ export function StageFrame({
   const bring = () => {
     const row = invite.current;
     if (!phone || brought.current || row == null) return;
-    void downTo(row, row).then((y) => {
+    void downTo(row, row, rowScroll).then((y) => {
       if (brought.current || y == null) return;
       brought.current = true;
       if (y > 0) scroll.current?.scrollTo({ y, animated: false });
