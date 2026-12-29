@@ -1,10 +1,15 @@
-import { type Href, router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type Href, router, usePreventRemove } from 'expo-router';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
+import {
+  type Shell,
+  ShellContext,
+  useShell,
+  useShellLayout,
+} from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
@@ -40,6 +45,7 @@ export function useFoot(): number {
 }
 
 const NO_WAYS = {};
+const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
   router.dismissTo(EVENTS_HREF as Href);
@@ -57,6 +63,9 @@ interface FrameProps {
   ways?: Readonly<Record<string, () => void>> | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
+  /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
+  holds?: boolean;
+  ask?: (way: () => void) => void;
   children: ReactNode;
 }
 
@@ -79,6 +88,8 @@ function Framed({
   ways = NO_WAYS,
   onArea,
   onElse,
+  holds = false,
+  ask = atOnce,
   children,
 }: FrameProps) {
   const { t } = useSpeech();
@@ -89,16 +100,26 @@ function Framed({
   const word = useFrameWord();
   const phone = layout === 'phone';
   const side = useGutter();
+  const shell = useShell();
+  const held = useMemo<Shell>(
+    () => ({
+      ...shell,
+      onTab: (tab) => ask(() => shell.onTab(tab)),
+      openSection: (section, state) => ask(() => shell.openSection(section, state)),
+      toSettings: () => ask(shell.toSettings),
+    }),
+    [shell, ask],
+  );
+  usePreventRemove(holds, ({ repeat }) => ask(repeat));
   const toArea = (next: AreaKey) => {
     const way = ways[AREA_WORDS[next]];
-    if (next === 'messages' || next === 'guests') onArea(next);
-    else if (way != null) way();
-    else onElse(word(next));
+    if (next === 'messages' || next === 'guests') ask(() => onArea(next));
+    else ask(way ?? (() => onElse(word(next))));
   };
   const out =
     leave == null
-      ? { name: word('events'), said: word('backToEvents'), go: toEvents }
-      : { name: t('frame.back'), said: t('frame.back'), go: leave };
+      ? { name: word('events'), said: word('backToEvents'), go: () => ask(toEvents) }
+      : { name: t('frame.back'), said: t('frame.back'), go: () => ask(leave) };
   const behind =
     backToList == null
       ? out
@@ -211,22 +232,24 @@ function Framed({
         )
       }
       sidebar={
-        <EventSidebar
-          event={shown}
-          now={now}
-          area={area}
-          onArea={toArea}
-          badge={null}
-          without={undefined}
-          loading={false}
-          behind={{
-            name: word('events'),
-            short: word('events'),
-            heard: word('backToEvents'),
-            screen: 'events',
-            onPress: toEvents,
-          }}
-        />
+        <ShellContext.Provider value={held}>
+          <EventSidebar
+            event={shown}
+            now={now}
+            area={area}
+            onArea={toArea}
+            badge={null}
+            without={undefined}
+            loading={false}
+            behind={{
+              name: word('events'),
+              short: word('events'),
+              heard: word('backToEvents'),
+              screen: 'events',
+              onPress: () => ask(toEvents),
+            }}
+          />
+        </ShellContext.Provider>
       }
     >
       {page}

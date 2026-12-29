@@ -148,6 +148,7 @@ vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));

@@ -75,6 +75,7 @@ import {
   stepped,
   uploadAnswer,
   uploadAnswered,
+  footOfWords,
   warningRest,
   zoomAtShare,
   zoomValue,
@@ -998,6 +999,59 @@ describe('the sentence about what guests lose, in sight', () => {
 
     expect(warningRest(tall, { offset: 0, ...small })).toBe(310);
     expect(warningRest(tall, { offset: 0, room: 150, most: 900 })).toBe(358);
+  });
+
+  it('shows the whole notice, or starts just under the bar where the notice is taller', () => {
+    const tablet = {
+      preview: { top: 299, foot: 355 },
+      mark: { top: 297, foot: 357 },
+      lines: { top: 373, foot: 726 },
+    };
+    const taller = { ...tablet, lines: { top: 373, foot: 986 } };
+    const at = { offset: 0, most: 2000, leads: true };
+
+    expect(warningRest(tablet, { ...at, room: 527 })).toBe(199);
+    expect(warningRest(taller, { ...at, room: 527 })).toBe(370);
+    expect(warningRest(taller, { ...at, room: 707 })).toBe(279);
+  });
+
+  it('rests past Not saved yet where only the notice fits, never part-way through it', () => {
+    const phone = {
+      preview: { top: 370, foot: 426 },
+      mark: { top: 434, foot: 494 },
+      lines: { top: 510, foot: 928 },
+    };
+
+    expect(warningRest(phone, { offset: 0, room: 443, most: 2000, leads: true })).toBe(497);
+    expect(warningRest(phone, { offset: 0, room: 520, most: 2000, leads: true })).toBe(431);
+  });
+
+  it('stays at the largest text while the words that matter are in view', () => {
+    const phone = {
+      preview: { top: 370, foot: 426 },
+      mark: { top: 434, foot: 494 },
+      lines: { top: 510, foot: 928 },
+    };
+    const replaced = { ...phone, lines: { top: 510, foot: 1400 }, needsTo: 848 };
+    const from = (at: typeof phone & { needsTo?: number }, offset: number) =>
+      warningRest(at, { offset, room: 443, most: 2000, leads: true });
+
+    for (const offset of [485, 490, 500, 506]) expect(from(phone, offset)).toBeNull();
+    for (const offset of [420, 460]) expect(from(replaced, offset)).toBeNull();
+    expect(from(phone, 484)).toBe(497);
+    expect(from(phone, 540)).toBe(497);
+    expect(from(replaced, 400)).toBe(507);
+    expect(from(replaced, 540)).toBe(507);
+  });
+
+  it('finds the line the words that matter end on, past the mark Android sets as a letter', () => {
+    const lines = ['0After you ', 'save, guests ', 'can’t open ', 'it from there.'].map(
+      (text, row) => ({ text, y: row * 50, height: 50 }),
+    );
+
+    expect(footOfWords(lines, 'After you save, guests can’t open')).toBe(150);
+    expect(footOfWords(lines, 'After you save, guests can’t open it')).toBe(200);
+    expect(footOfWords(lines.slice(0, 2), 'After you save, guests can’t open')).toBeNull();
   });
 
   it('never goes past either end', () => {

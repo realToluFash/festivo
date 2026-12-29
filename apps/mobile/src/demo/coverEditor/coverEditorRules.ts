@@ -637,24 +637,61 @@ export interface WarningAt {
   /** The word Preview, then Not saved yet: on one row, or the mark on the row below. */
   preview: Span;
   mark: Span;
-  /** The sentence's first two lines. */
+  /** The sentence's first two lines, or the whole notice at the accessibility sizes. */
   lines: Span;
+  /** Where the words a host must read end, once they are laid out. */
+  needsTo?: number | undefined;
+}
+
+/** Where the line that ends `words` ends, or null while the lines do not hold them all. */
+export function footOfWords(
+  lines: readonly { text: string; y: number; height: number }[],
+  words: string,
+): number | null {
+  const letters = (text: string) => text.replace(/\s/gu, '');
+  const sought = letters(words);
+  const from = lines
+    .map((line) => letters(line.text))
+    .join('')
+    .indexOf(sought);
+  if (from < 0) return null;
+  let left = from + sought.length;
+  const last = lines.find((line) => (left -= letters(line.text).length) <= 0);
+
+  return last == null ? null : last.y + last.height;
 }
 
 export const WARNING_GAP = 12;
+/** Under the bar at the accessibility sizes, where a warning taller than its room shows all it can. */
+const LEAD_GAP = 3;
 
 /** Where the page has to go for Not saved yet and the sentence's first two lines to be in sight, from above or below; null when they are. `room` ends where the lower edge starts to fade. */
 export function warningRest(
   at: WarningAt,
-  { offset, room, most }: { offset: number; room: number; most: number },
+  {
+    offset,
+    room,
+    most,
+    leads = false,
+  }: {
+    offset: number;
+    room: number;
+    most: number;
+    /** `lines` is the whole notice: where the mark cannot stand with it, the page rests past the mark. */
+    leads?: boolean;
+  },
 ): number | null {
-  const highest = at.mark.top - WARNING_GAP;
+  const highest = at.mark.top - (leads ? LEAD_GAP : WARNING_GAP);
   const least = at.lines.foot - room;
   const held = (to: number) => {
     const rest = Math.round(Math.min(Math.max(to, 0), Math.max(most, 0)));
 
     return Math.abs(rest - offset) < 1 ? null : rest;
   };
+  if (leads && offset <= at.lines.top && offset + room >= (at.needsTo ?? at.lines.foot))
+    return null;
+  if (least > highest && leads)
+    return held(Math.min(Math.max(least, at.mark.foot + LEAD_GAP), at.lines.top - LEAD_GAP));
   if (least > highest) return held(Math.min(least, at.lines.top - WARNING_GAP));
   if (offset > highest) return held(highest);
   if (offset >= least) return null;

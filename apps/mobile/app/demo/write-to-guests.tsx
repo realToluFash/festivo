@@ -6,11 +6,12 @@ import { stateKeyOf } from '../../src/demo/writeToGuests/writeStates.ts';
 import { languageOf } from '../../src/demo/writeToGuests/writeWords.ts';
 
 export default function DemoWriteToGuests() {
-  const { state, words, event, to } = useLocalSearchParams<{
+  const { state, words, event, to, n } = useLocalSearchParams<{
     state?: string;
     words?: string;
     event?: string;
     to?: string;
+    n?: string;
   }>();
   const key = stateKeyOf(typeof state === 'string' ? state : undefined);
   const language = languageOf(typeof words === 'string' ? words : undefined);
@@ -24,5 +25,5 @@ export default function DemoWriteToGuests() {
       />
     );
 
-  return <WriteScreen key={`${key}.${language}`} state={key} language={language} />;
+  return <WriteScreen key={`${key}.${language}.${n ?? ''}`} state={key} language={language} />;
 }
