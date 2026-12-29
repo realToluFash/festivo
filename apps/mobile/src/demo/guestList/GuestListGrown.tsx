@@ -327,8 +327,8 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const shown = useRef<ViewInstance | null>(null);
   const room = useRef(PIN_TOP + ROUND + PIN_FOOT);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room);
-  const { Cell, back, onTouched, onSized } = placed;
+    useTabletList(props, upright, shapeOf, room, () => room.current);
+  const { Cell, back, lands, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
@@ -479,6 +479,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
+      {props.notices?.(lands)}
       <View style={styles.rowsBelow} />
     </View>
   );

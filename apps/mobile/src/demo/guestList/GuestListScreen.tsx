@@ -109,6 +109,7 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  notices?: ListProps['notices'];
   language: Language;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
@@ -312,6 +313,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     pull,
     titleRef: title,
     returned,
+    notices: within.notices ?? null,
     onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);
@@ -402,6 +404,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
                     reminder: null,
                     titleRef: undefined,
                     returned: null,
+                    notices: null,
                   }}
                   beside
                   foot={foot}
