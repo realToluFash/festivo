@@ -5,23 +5,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Behind } from './Behind.tsx';
 
+type Heard = (event: { target: unknown }) => void;
+
 interface DrawnProps {
   children?: ReactNode;
   ref?: Ref<unknown>;
   screenId?: string;
-  onFocus?: (event: { target: unknown }) => void;
+  onFocus?: Heard;
+  onBlur?: Heard;
+  onTouchStart?: () => void;
   accessibilityElementsHidden?: boolean;
 }
 
 const device = vi.hoisted(() => ({
   OS: 'android',
   field: null as unknown,
-  heard: null as ((event: { target: unknown }) => void) | null,
+  heard: null as Heard | null,
+  left: null as Heard | null,
+  touched: null as (() => void) | null,
 }));
 
 const { Drawn } = vi.hoisted(() => ({
-  Drawn({ children, screenId, onFocus, accessibilityElementsHidden }: DrawnProps) {
-    if (onFocus != null) device.heard = onFocus;
+  Drawn(props: DrawnProps) {
+    const { children, screenId, accessibilityElementsHidden } = props;
+    if (props.onFocus != null) device.heard = props.onFocus;
+    if (props.onBlur != null) device.left = props.onBlur;
+    if (props.onTouchStart != null) device.touched = props.onTouchStart;
 
     return (
       <div data-screen={screenId} data-hidden={accessibilityElementsHidden}>
@@ -71,7 +80,7 @@ const control = () => ({ isConnected: true, setNativeProps: vi.fn() });
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(device, { OS: 'android', field: null, heard: null });
+  Object.assign(device, { OS: 'android', field: null, heard: null, left: null, touched: null });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -128,6 +137,33 @@ describe('what a layer stands over (sc-190522, WG-11)', () => {
     vi.advanceTimersByTime(1000);
 
     expect(from.setNativeProps).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a tap, which takes the focus from it', (one: unknown) => device.left?.({ target: one })],
+    ['a tap that leaves it the focus', () => device.touched?.()],
+  ] as const)('leaves a control reached by Tab before the layer was opened by %s', (_, tapped) => {
+    const before = control();
+    draw(false);
+    device.heard?.({ target: before });
+    tapped(before);
+    draw(true);
+    draw(false);
+    vi.advanceTimersByTime(1000);
+
+    expect(before.setNativeProps).not.toHaveBeenCalled();
+  });
+
+  it('keeps the opener as the layer takes the focus from it', () => {
+    const opener = control();
+    draw(false);
+    device.heard?.({ target: opener });
+    draw(true);
+    device.left?.({ target: opener });
+    draw(false);
+    vi.advanceTimersByTime(1000);
+
+    expect(opener.setNativeProps).toHaveBeenCalled();
   });
 
   it('takes no notice of a focus that moves as the layer opens', () => {

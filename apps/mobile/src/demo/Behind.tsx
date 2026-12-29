@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
+  type BlurEvent,
   type FocusEvent,
   Platform,
   StyleSheet,
@@ -17,7 +18,7 @@ const NO_HEADER = { hidden: true } as const;
 
 /** What a layer stands over. Android's keyboard focus takes no notice of what is hidden from a screen reader, and only a screen with another over it gives it up, so an empty one stands over this while it is covered. */
 export function Behind({ covered, children, ...rest }: ViewProps & { covered: boolean }) {
-  const onFocus = useFocusBack(covered);
+  const watched = useFocusBack(covered);
   if (Platform.OS !== 'android') {
     return (
       <View {...rest} {...hiddenBehind(covered)}>
@@ -35,7 +36,7 @@ export function Behind({ covered, children, ...rest }: ViewProps & { covered: bo
           headerConfig={NO_HEADER}
           style={StyleSheet.absoluteFill}
         >
-          <View style={styles.fill} onFocus={onFocus}>
+          <View style={styles.fill} {...watched}>
             {children}
           </View>
         </ScreenStackItem>
@@ -63,8 +64,8 @@ function focus(view: ViewInstance): void {
   requestAnimationFrame(() => view.setNativeProps({ hasTVPreferredFocus: false }));
 }
 
-/** Puts the keyboard's focus back on the control that opened a layer. A field is left alone, as focusing one brings up the keys. */
-function useFocusBack(covered: boolean): (event: FocusEvent) => void {
+/** Puts the keyboard's focus back on the control that opened a layer. A field is left alone, as focusing one brings up the keys. What a touch opened gives it to nothing: Android would scroll the page to a control reached before. */
+function useFocusBack(covered: boolean) {
   const last = useRef<ViewInstance | null>(null);
   const was = useRef(covered);
   useEffect(() => {
@@ -77,11 +78,19 @@ function useFocusBack(covered: boolean): (event: FocusEvent) => void {
     return () => clearTimeout(wait);
   }, [covered]);
 
-  return ({ target }) => {
-    if (!covered) {
-      last.current =
-        target === TextInput.State.currentlyFocusedInput() ? null : (target as ViewInstance);
-    }
+  return {
+    onFocus: ({ target }: FocusEvent) => {
+      if (!covered) {
+        last.current =
+          target === TextInput.State.currentlyFocusedInput() ? null : (target as ViewInstance);
+      }
+    },
+    onBlur: ({ target }: BlurEvent) => {
+      if (!covered && target === last.current) last.current = null;
+    },
+    onTouchStart: () => {
+      last.current = null;
+    },
   };
 }
 

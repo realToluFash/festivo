@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { hiddenBehind } from '../layerHooks.ts';
+import { Measured } from '../Measured.tsx';
 import { Mark, PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { DOCKED_FROM, useSheetRoom } from './AddingGuestsLayer.tsx';
@@ -35,7 +35,7 @@ export function useReviewColumn(bar: ReactNode, feet: readonly ReactNode[]) {
         ? null
         : inOneColumn({ room, bar: barHigh, foot: Math.max(...heights) }),
     measure: (
-      <View style={styles.measure} pointerEvents="none" {...hiddenBehind(true)}>
+      <Measured>
         <View onLayout={high(setBarHigh)}>{bar}</View>
         {feet.map((foot, at) => (
           <View
@@ -45,7 +45,7 @@ export function useReviewColumn(bar: ReactNode, feet: readonly ReactNode[]) {
             {foot}
           </View>
         ))}
-      </View>
+      </Measured>
     ),
   };
 }
@@ -66,14 +66,9 @@ export function useFormColumn(bar: ReactNode, docked: boolean) {
   return {
     column: stacked && barHigh > 0 && inOneColumn({ room, bar: barHigh, foot: 0 }),
     measure: stacked && (
-      <View
-        style={styles.measure}
-        pointerEvents="none"
-        onLayout={(event) => setBarHigh(event.nativeEvent.layout.height)}
-        {...hiddenBehind(true)}
-      >
-        {bar}
-      </View>
+      <Measured>
+        <View onLayout={(event) => setBarHigh(event.nativeEvent.layout.height)}>{bar}</View>
+      </Measured>
     ),
   };
 }
@@ -124,7 +119,6 @@ export function NextButton({
 }
 
 const styles = StyleSheet.create({
-  measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   pressed: { opacity: tokens.opacityPressed },
   nextWords: { flexShrink: 1 },
   next: {

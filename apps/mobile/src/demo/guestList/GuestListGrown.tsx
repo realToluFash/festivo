@@ -405,6 +405,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
       grows
       startsOpen={!pinned && props.menuStartsOpen}
       asked={pinned ? 0 : asked}
+      focusable={!pinned || past}
       onChoice={props.onChoice}
       testID={pinned ? 'demo.guestList.pinned.filter' : 'demo.guestList.filter'}
     />
@@ -578,6 +579,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
             label={WORDS.find}
             size={ROUND}
             onPress={findAgain}
+            focusable={past}
             testID="demo.guestList.pinned.search"
           >
             <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
@@ -590,7 +592,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
               size={15}
               ink={SECONDARY}
               figures
-              accessible
+              accessible={countPast}
               testID="demo.guestList.pinned.shown"
             >
               {shownWords(view.shown, totals.guests)}

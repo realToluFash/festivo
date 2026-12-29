@@ -51,6 +51,7 @@ vi.mock('../../components/seating/SeatingMarks.tsx', () => ({ SeatIcon: () => nu
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => ({}) }));
 vi.mock('../HintedField.tsx', () => ({ HintedField: () => null }));
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: () => ({}),
   useArrival: () => null,
