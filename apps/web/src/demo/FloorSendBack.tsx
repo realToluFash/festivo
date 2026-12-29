@@ -265,7 +265,7 @@ function Seat({
 }: {
   seat: FloorSeat;
   mayWrite: boolean;
-  button?: React.RefObject<HTMLButtonElement | null>;
+  button: React.RefObject<HTMLButtonElement | null> | undefined;
   onSendBack: (button: HTMLButtonElement) => void;
 }) {
   return (
