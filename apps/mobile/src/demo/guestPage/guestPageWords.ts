@@ -13,9 +13,10 @@ import {
   repliedKey,
   replyDate,
 } from '@soirely/domain';
-import { type i18n, createInstance } from 'i18next';
+import { type TFunction, type i18n, createInstance } from 'i18next';
 
 import { receiptLinesOf } from '../../kit/receiptLines.ts';
+import { kindWords, placeName } from '../../kit/seatingWords.ts';
 import { whatsAppReadingOf } from '../../kit/whatsAppConsent.ts';
 import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
@@ -589,15 +590,21 @@ export function seatWords(
   guest: GuestDetails,
   seat: Seat | null,
 ): { value: string; help: string[] } {
+  const row = seat?.row;
+  const app = t as unknown as TFunction;
+  const table = row == null ? seat?.table : placeName(app, row);
+
   return {
     value:
       seat == null
         ? t('seating.notSeatedYet')
-        : t('seating.tableSeat', { table: seat.table, seat: seat.seat }),
+        : row?.item.kind === 'seat'
+          ? row.item.one.name
+          : t('seating.tableSeat', { table, seat: seat.seat }),
     help: seatHelp(
       guest,
       seat == null ? null : { section: seat.section ?? t('seating.noSection') },
-      t('seating.shapeRound'),
+      row == null ? t('seating.shapeRound') : kindWords(app, row),
     ),
   };
 }

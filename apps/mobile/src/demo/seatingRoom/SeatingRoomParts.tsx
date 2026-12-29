@@ -59,7 +59,7 @@ export function Pill({
   size?: number;
   /** Takes what its row leaves. */
   grows?: boolean;
-  glyph?: KitGlyph | Extract<SeatIconName, 'print' | 'fit'>;
+  glyph?: KitGlyph | Extract<SeatIconName, 'fit'>;
   off?: boolean;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
@@ -90,7 +90,7 @@ export function Pill({
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      {glyph === 'print' || glyph === 'fit' ? (
+      {glyph === 'fit' ? (
         <SeatIcon name={glyph} size={mark} ink={ink} />
       ) : (
         glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.4} />

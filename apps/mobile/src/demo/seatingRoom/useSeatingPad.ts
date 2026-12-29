@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useContext, useEffect, useMemo, useReducer, useState } from 'react';
 
+import { SeatingInEvent, useKept } from './seatingInEvent.ts';
 import { type Pad, type Step, busy, padActed } from './seatingPad.ts';
 import { padAnswered } from './seatingPadAnswers.ts';
-import { padStartOf } from './seatingPadStates.ts';
+import { padStartIn, padStartOf } from './seatingPadStates.ts';
 import type { Names } from './seatingRoomLayout.ts';
 import { type Speech, namesIn } from './seatingRoomWords.ts';
 import { ANSWERS_MS, LOADS_MS } from './useSeatingDesk.ts';
@@ -13,12 +14,16 @@ function stepped(pad: Pad, step: Step | { answer: Names }): Pad {
 
 /** One live plan for the whole visit, whichever way up the iPad is held. */
 export function useSeatingPad(state: string | undefined, speech: Speech) {
-  const [start] = useState(() => padStartOf(state, speech.language));
+  const own = useContext(SeatingInEvent)?.floor;
+  const [start] = useState(() =>
+    own == null ? padStartOf(state, speech.language) : padStartIn(own),
+  );
   const [pad, step] = useReducer(stepped, start.pad);
   const names = useMemo(() => namesIn(speech), [speech]);
   const waits = busy(pad);
   const loads = pad.floor.reading === 'loading' && state !== 'loading';
   const { returnsAfterMs } = start.start;
+  useKept(pad.floor.server, () => padAnswered(pad, names).floor.server);
 
   useEffect(() => {
     if (!waits) return undefined;

@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
 import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
+import { type Seats, planFor, seatsAt, withGuests } from '../seatingRoom/eventPlan.ts';
+import { type Desk, deskOf } from '../seatingRoom/seatingRoomRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
 import type { shut } from '../writeToGuests/writeFlow.ts';
 import type { Reader, StageState } from './overviewStagesRules.ts';
@@ -52,6 +54,8 @@ export interface Visit {
   service: Readonly<Record<string, readonly RoomTable[]>>;
   /** Only the lists somebody has changed: any other is made from its event's counts. */
   lists: Readonly<Record<string, readonly Guest[]>>;
+  /** Only the seating plans somebody has changed, or whose guests have. Null once a plan is deleted. */
+  plans: Readonly<Record<string, Desk | null>>;
   pages: Readonly<Record<string, Readonly<Record<string, GuestDetails>>>>;
   places: Readonly<Record<string, ListPlace>>;
   letters: Readonly<Record<string, Letters>>;
@@ -63,6 +67,7 @@ export const NO_VISIT: Visit = {
   switches: {},
   service: {},
   lists: {},
+  plans: {},
   pages: {},
   places: {},
   letters: {},
@@ -164,7 +169,8 @@ export function served(visit: Visit, id: string, tables: readonly RoomTable[]): 
 }
 
 const made = new WeakMap<Told, readonly Guest[]>();
-const seated = new WeakMap<Told, ReturnType<typeof seatsFrom>>();
+const seated = new WeakMap<Told, Seats>();
+const planned = new WeakMap<Told, Desk>();
 
 /** An event's own guests: as they were left, or as many as its counts say. What is saved on the event itself, its name or its hosts, changes nobody on it. */
 export function guestsIn(visit: Visit, id: string): readonly Guest[] | null {
@@ -185,16 +191,56 @@ function firstGuests(told: Told): readonly Guest[] {
   return guests;
 }
 
-/** Where an event's guests sit, as many of them as its Overview says, or null where it has no seating plan. */
-export function seatsIn(visit: Visit, id: string): ReturnType<typeof seatsFrom> | null {
-  const seen = visit.events[id];
-  if (seen == null || seen.listOnly) return null;
-  const told = TOLD[seen.state];
+function firstSeats(told: Told): Seats | null {
   if (told.unseated == null) return null;
   const seats = seated.get(told) ?? seatsFrom(firstGuests(told), told.unseated);
   seated.set(told, seats);
 
   return seats;
+}
+
+/** The event's own seating plan as it was left, or null where it has none to open. */
+export function planIn(visit: Visit, id: string): Desk | null {
+  const left = visit.plans[id];
+  if (left !== undefined) return left;
+  const seen = visit.events[id];
+  if (seen == null || seen.listOnly) return null;
+  const told = TOLD[seen.state];
+  const seats = told.seatingDemo ? firstSeats(told) : null;
+  if (seats == null) return null;
+  const desk = planned.get(told) ?? deskOf(planFor(firstGuests(told), seats));
+  planned.set(told, desk);
+
+  return desk;
+}
+
+/** Where an event's guests sit, as many of them as its Overview says, or null where it has no seating plan. */
+export function seatsIn(visit: Visit, id: string): Seats | null {
+  const desk = planIn(visit, id);
+  if (desk != null) return seatsAt(desk.plan);
+  const seen = visit.events[id];
+
+  return seen == null || seen.listOnly || visit.plans[id] === null
+    ? null
+    : firstSeats(TOLD[seen.state]);
+}
+
+function unseatedAmong(guests: readonly Guest[], seats: Seats): number {
+  return guests
+    .filter((guest) => stateOf(guest) === 'coming')
+    .flatMap((guest) => [guest, ...guest.companions.filter((one) => one.away !== true)])
+    .filter(({ id }) => !seats.has(id)).length;
+}
+
+/** What was saved in Seating. The Overview's count without a seat is read off the plan again. */
+export function seatedAs(visit: Visit, id: string, desk: Desk | null): Visit {
+  const seen = visit.events[id];
+  const guests = guestsIn(visit, id);
+  if (seen == null || guests == null) return visit;
+  const unseated = desk == null ? null : unseatedAmong(guests, seatsAt(desk.plan));
+  const next = kept(visit, id, { told: { ...seen.told, unseated } });
+
+  return { ...next, plans: { ...next.plans, [id]: desk } };
 }
 
 /** The event's guests as they now are. Its counts are read off them again, so no page of it is left with the old ones. */
@@ -203,13 +249,15 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
   const seen = first.events[id];
   if (seen == null || visit.lists[id] === guests) return visit;
   const counts = seen.listOnly ? guestsAlone(guests) : peopleOf(guests);
-  const seats = seatsIn(first, id);
-  const sitting = guests.filter((one) => stateOf(one) === 'coming' && seats?.has(one.id));
-  const unseated = seats == null ? seen.told.unseated : counts.coming - sitting.length;
+  const was = planIn(first, id);
+  const desk = was == null ? null : { ...was, plan: withGuests(was.plan, guests) };
+  const seats = desk == null ? seatsIn(first, id) : seatsAt(desk.plan);
+  const unseated = seats == null ? seen.told.unseated : unseatedAmong(guests, seats);
 
   return {
     ...kept(first, id, { told: { ...seen.told, guests: counts, unseated } }),
     lists: { ...first.lists, [id]: guests },
+    ...(desk == null ? {} : { plans: { ...first.plans, [id]: desk } }),
   };
 }
 

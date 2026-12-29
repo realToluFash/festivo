@@ -42,9 +42,8 @@ export function changedIn(
 /** The boards draw one guest of the long list with a seat; an event's own guests have as many as its Overview says. */
 export function seatIn(visit: Visit, id: string, guest: Guest): Seat | null {
   if (visit.events[id]?.listOnly) return SEATS[guest.name] ?? null;
-  const seat = seatsIn(visit, id)?.get(guest.id);
 
-  return seat == null ? null : { ...seat, section: null };
+  return seatsIn(visit, id)?.get(guest.id) ?? null;
 }
 
 /** What the reader may do to an event's guests, and whether replies are still open. */
