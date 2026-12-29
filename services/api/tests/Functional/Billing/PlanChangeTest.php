@@ -196,6 +196,51 @@ final class PlanChangeTest extends ApiTestCase
         self::assertSame($contract, Str\contains($mail['body'], 'The contract'));
     }
 
+    /**
+     * sc-218501: staff read the added features the owner was shown, never one that is not built.
+     *
+     * @param list<string> $expected
+     */
+    #[Test]
+    #[TestWith([Plan::Free, ['audit_log', 'email_domains', 'enquiries', 'margin']])]
+    #[TestWith([Plan::Solo, ['audit_log', 'email_domains']])]
+    #[TestWith([Plan::Agency, ['audit_log', 'email_domains']])]
+    public function talkToUsListsTheAddedFeaturesTheOwnerSees(Plan $from, array $expected): void
+    {
+        if (Plan::Free !== $from) {
+            self::service(SubscriptionChanger::class)->changePlan($this->subscription(), $from, SubscriptionSource::Manual, ChangedBy::staff('Ada at Soirely', 'For this test'));
+            self::em()->flush();
+        }
+        $this->signIn($this->owner);
+
+        self::assertTrue($this->enquire()['sent']);
+        $this->assertPlanChangeAudit('organisation.plan_enquiry_sent', [$from->value, 'enterprise']);
+
+        $adds = Vec\filter($this->enquiryLines(), static fn (string $line): bool => Str\starts_with($line, 'Adds'));
+        self::assertCount(1, $adds);
+        self::assertSame($expected, Vec\sort(Str\split(Str\strip_prefix($adds[0], 'Adds: '), ', ')));
+    }
+
+    #[Test]
+    public function talkToUsHasNoAddsLineWhenEveryAddedFeatureIsHiddenFromBuyers(): void
+    {
+        $terms = $this->subscription()->getCatalogueVersion()->getTerms();
+        $free = Type\shape(['features' => Type\vec(Type\string())], true)->coerce($terms['free']);
+        $terms['enterprise'] = [
+            ...Type\dict(Type\string(), Type\mixed())->coerce($terms['enterprise']),
+            'features' => [...$free['features'], 'branding', 'api'],
+        ];
+        $version = self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, 'only hidden features added', $terms, 'For this test', 'Ada at Soirely');
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$this->subscription()], $version, ChangedBy::staff('Ada at Soirely', 'For this test'));
+        $this->signIn($this->owner);
+
+        self::assertTrue($this->enquire()['sent']);
+
+        $lines = $this->enquiryLines();
+        self::assertContains('Plan asked about: Enterprise', $lines);
+        self::assertSame([], Vec\filter($lines, static fn (string $line): bool => Str\starts_with($line, 'Adds')));
+    }
+
     #[Test]
     public function aPlanAlreadyBilledNeverStartsASecondCheckout(): void
     {
@@ -673,6 +718,17 @@ final class PlanChangeTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         return Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['sent' => Type\bool(), 'sentAt' => Type\string()]));
+    }
+
+    /** @return list<string> */
+    private function enquiryLines(): array
+    {
+        $mail = Json\typed(
+            Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")),
+            Type\shape(['body' => Type\string()], true),
+        );
+
+        return Str\split($mail['body'], "\n\n");
     }
 
     private function enquiriesQueued(): mixed
