@@ -34,6 +34,7 @@ interface DrawnProps {
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
   style?: unknown;
+  size?: number;
   contentContainerStyle?: unknown;
   pointerEvents?: string;
   disabled?: boolean;
@@ -98,6 +99,7 @@ export function Drawn({
       data-over={flat(style).marginTop}
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
+      data-size={props.size}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-named={props.nativeID}

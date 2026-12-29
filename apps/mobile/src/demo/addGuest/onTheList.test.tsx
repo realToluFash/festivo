@@ -181,7 +181,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(moveScreenReaderFocus).mockClear();
   shell.systemBack.length = 0;
-  Object.assign(shell, { layout: 'phone', stacked: false, room: 0 });
+  Object.assign(shell, { layout: 'phone', stacked: false, textScale: 1, room: 0 });
   Object.assign(page, { list: null, landings: [], revealed: [], said: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -735,7 +735,7 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
 
   it.each([
     ['unsure-guest-and-list', { phone: [8, 8], portrait: [16, -4], landscape: [16, -4] }],
-    ['unsure-empty-guest-and-list', { phone: [12, 12], portrait: [16, 16], landscape: [16, 16] }],
+    ['unsure-empty-guest-and-list', { phone: [12, 12], portrait: [10, 16], landscape: [10, 16] }],
   ] as const)('stands as far from what is over and under it as is drawn: %s', (state, room) => {
     for (const layout of ['phone', 'portrait', 'landscape'] as const) {
       drawList(state, 'en', layout);
@@ -991,6 +991,26 @@ describe('Add guest after the app was opened again (101, 101a, 101b)', () => {
     draw('leftReopenedOne');
 
     expect(get(UNSURE).textContent).toContain('Add guest ·\u00a01 companion ·\u00a0Sent at 09:32');
+  });
+
+  it('sets a line smaller only where a word in it is wider than the whole notice', () => {
+    const sizes = () =>
+      [...get(UNSURE).querySelectorAll<HTMLElement>('[data-size]')].map((one) => [
+        one.textContent?.replaceAll('\u00a0', ' '),
+        Number(one.dataset.size),
+      ]);
+    Object.assign(shell, { textScale: 2, room: 78 });
+    draw('leftReopened');
+    expect(sizes().map(([, size]) => size)).toEqual([15, 15, 14]);
+    act(() => root.render(null));
+    shell.room = 70;
+    draw('leftReopened');
+
+    expect(sizes()).toEqual([
+      ['Soirely could not confirm a save.', 15],
+      ['Add guest · 2 companions · Sent at 09:32', 13],
+      ['Check now', 14],
+    ]);
   });
 
   it('is asked about as any other, and is on the list by name once it is found', () => {

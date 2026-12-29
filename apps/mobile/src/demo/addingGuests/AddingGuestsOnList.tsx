@@ -323,5 +323,5 @@ const styles = StyleSheet.create({
   phone: { marginTop: 8, marginBottom: 8 },
   phoneAlone: { marginTop: 12, marginBottom: 12 },
   pad: { marginTop: 16, marginBottom: -4 },
-  padAlone: { marginTop: 16, marginBottom: 16 },
+  padAlone: { marginTop: 10, marginBottom: 16 },
 });
