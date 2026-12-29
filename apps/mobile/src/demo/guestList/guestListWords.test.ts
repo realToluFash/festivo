@@ -256,6 +256,14 @@ describe('where a state opens', () => {
   it('is the board’s moment on each device', () => {
     expect(startOf('scrolled', 'phone').opened).toEqual(['Inês Duarte', 'Jamal Idris']);
     expect(startOf('scrolled', 'landscape').opened).toEqual(['Inês Duarte']);
+    expect(startOf('scrolledClosed', 'phone')).toMatchObject({
+      at: 'Adebayo Ogunlesi',
+      opened: [],
+    });
+    expect(startOf('scrolledClosed', 'portrait')).toMatchObject({
+      at: 'Adaora Nnamdi',
+      opened: ['Adebayo Ogunlesi'],
+    });
     expect(startOf('fromCompanion', 'phone').typed).toBe('adanna');
     expect(startOf('fromCompanion', 'portrait').typed).toBe('adanna');
     expect(startOf('fromCompanion', 'landscape')).toMatchObject({

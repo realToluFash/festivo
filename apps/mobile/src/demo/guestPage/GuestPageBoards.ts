@@ -9,7 +9,7 @@ export interface GuestPageBoard {
 const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
   top: [
     'A guest: the top of the page',
-    'Inês Duarte is coming. … opens every action, Back goes to the list where it was (board 1)',
+    'Inês Duarte is coming. … opens every action, Back goes to the list where it was (board 1). At the accessibility sizes on a phone the initials stand over the name (screen 18)',
   ],
   'further-down': [
     'Further down',
