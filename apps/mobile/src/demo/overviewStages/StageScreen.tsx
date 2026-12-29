@@ -1,7 +1,7 @@
 import { type Href, router } from 'expo-router';
-import { type RefObject, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
@@ -45,6 +45,7 @@ import {
   type StageSample,
   VIEWER,
   VIEWER_LOOKING,
+  WINDOWS,
   retried,
   shownSample,
   staged,
@@ -79,12 +80,34 @@ function Arrived({
   event: string | null;
 }) {
   const [{ seen, fresh }] = useState(() => arrive(state, event));
-  const page = <Page seen={seen} fresh={fresh} atEnd={atEnd} />;
+  const page = (
+    <InWindow state={seen.state}>
+      <Page seen={seen} fresh={fresh} atEnd={atEnd} />
+    </InWindow>
+  );
 
   return seen.told.reader === VIEWER ? (
     <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
   ) : (
     <EventsShell>{page}</EventsShell>
+  );
+}
+
+function useStageWindow(state: StageState) {
+  return useShell().layout === 'phone' ? WINDOWS[state] : undefined;
+}
+
+function InWindow({ state, children }: { state: StageState; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const box = useStageWindow(state);
+  if (box == null) return children;
+
+  return (
+    <SafeAreaInsetsContext.Provider value={{ top: box.top, bottom: 0, left: 0, right: 0 }}>
+      <View style={[styles.outside, { paddingTop: insets.top }]}>
+        <View style={[styles.window, { width: box.width, height: box.height }]}>{children}</View>
+      </View>
+    </SafeAreaInsetsContext.Provider>
   );
 }
 
@@ -96,6 +119,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
+  const box = useStageWindow(state);
   const askOpener = useRef<ViewInstance | null>(null);
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
   const [barHeight, setBarHeight] = useState<number | null>(null);
@@ -146,7 +170,11 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     : Math.max(insets.bottom, tokens.space3xl);
 
   return (
-    <Grown.Provider value={told.largerText ? largerTextGrowth(fontScale) : 1}>
+    <Grown.Provider
+      value={
+        box != null ? box.textScale / fontScale : told.largerText ? largerTextGrowth(fontScale) : 1
+      }
+    >
       <StageFrame
         event={event}
         shown={shown}
@@ -415,6 +443,8 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
+  window: { overflow: 'hidden' },
   cards: { gap: BOARD.gapCards },
   top: { gap: BOARD.gapTop },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXxl },

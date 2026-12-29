@@ -104,11 +104,16 @@ export function begunAt(seen: Seen): Visit {
   return { ...NO_VISIT, now: seen.told.now, events: { [seen.told.event.id]: seen } };
 }
 
-/** The visit's list of events: the ones seen, as they were left, then the sample's other events whose own page stands at the visit's minute. */
+/** The visit's list of events: the ones seen, as they were left, then the sample's other events whose own page stands at the visit's minute. One visit has one reader, so those are read by whoever reads the first. */
 export function listedIn(visit: Visit): readonly Seen[] {
-  const others = LISTED.map(sampleOf).filter(
-    (one) => one.told.now === visit.now && visit.events[one.told.event.id] == null,
-  );
+  const reader = readerOf(visit);
+  const others = LISTED.map(sampleOf)
+    .filter((one) => one.told.now === visit.now && visit.events[one.told.event.id] == null)
+    .map((one) =>
+      reader == null || one.told.reader === reader
+        ? one
+        : { ...one, told: { ...one.told, reader } },
+    );
 
   return [...Object.values(visit.events), ...others];
 }
