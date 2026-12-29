@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -14,7 +14,7 @@ import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { WholeLine } from '../WholeLine.tsx';
-import { AtFirstLine, JewelDisc, Words, useStacked } from './StageMarks.tsx';
+import { AtFirstLine, Grown, JewelDisc, Words, useStacked } from './StageMarks.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
 
 const TICK_MS = 250;
@@ -51,8 +51,10 @@ export function StageToast({
 
   const stacked = useStacked();
   const { fontScale } = useWindowDimensions();
+  const grown = useContext(Grown);
+  const whole = stacked && grown <= 1;
   const [drawnAt, setDrawnAt] = useState<number | null>(null);
-  const first = drawnAt == null ? SENTENCE.size : drawnAt / fontScale;
+  const first = whole && drawnAt != null ? drawnAt / fontScale / grown : SENTENCE.size;
 
   useReadOut(heard ?? words);
 
@@ -155,9 +157,14 @@ export function StageToast({
             </View>
           )}
         </AtFirstLine>
-        {stacked ? (
+        {whole ? (
           <View accessible accessibilityLabel={heard ?? words} style={styles.words}>
-            <WholeLine {...SENTENCE} accessible={false} onDrawn={setDrawnAt}>
+            <WholeLine
+              {...SENTENCE}
+              size={SENTENCE.size * grown}
+              accessible={false}
+              onDrawn={setDrawnAt}
+            >
               {words}
             </WholeLine>
           </View>

@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { Grown } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
 
 const SCALE = 3.12;
@@ -19,7 +20,7 @@ interface TextProps {
   onLayout?: Layout;
 }
 
-const drawn = vi.hoisted(() => ({ size: 0, first: 0 }));
+const drawn = vi.hoisted(() => ({ size: 0, first: 0, plain: '' }));
 
 vi.mock('react-native', async () => {
   const { useLayoutEffect, useRef } = await import('react');
@@ -77,14 +78,19 @@ vi.mock('../../components/Text.tsx', async () => {
   };
 });
 vi.mock('../../layout/useLayout.ts', () => ({ useWindowFrame: () => ({ width: 375 }) }));
-vi.mock('./StageMarks.tsx', () => ({
+vi.mock('./StageMarks.tsx', async () => ({
   AtFirstLine: ({ words }: { words: number }) => {
     drawn.first = words * SCALE;
 
     return null;
   },
+  Grown: (await import('react')).createContext(1),
   JewelDisc: () => null,
-  Words: () => null,
+  Words: ({ children }: { children: string }) => {
+    drawn.plain = children;
+
+    return null;
+  },
   useStacked: () => true,
   useTextScale: () => SCALE,
 }));
@@ -102,21 +108,24 @@ afterEach(() => {
   act(() => root.unmount());
   vi.unstubAllGlobals();
   drawn.size = 0;
+  drawn.plain = '';
 });
 
-const toast = (words: string, heard?: string) =>
+const toast = (words: string, { heard, grown = 1 }: { heard?: string; grown?: number } = {}) =>
   act(() =>
     root.render(
-      <StageToast
-        words={words}
-        {...(heard != null && { heard })}
-        good
-        onUndo={null}
-        onClose={() => undefined}
-        onHeight={() => undefined}
-        bottom={0}
-        wide={false}
-      />,
+      <Grown.Provider value={grown}>
+        <StageToast
+          words={words}
+          {...(heard != null && { heard })}
+          good
+          onUndo={null}
+          onClose={() => undefined}
+          onHeight={() => undefined}
+          bottom={0}
+          wide={false}
+        />
+      </Grown.Provider>,
     ),
   );
 
@@ -137,7 +146,14 @@ it('keeps them at the host’s text size where every word fits', () => {
 });
 
 it('is read by the words it is given to be heard', () => {
-  toast('Live', 'The event is live');
+  toast('Live', { heard: 'The event is live' });
 
   expect(page.querySelectorAll('[aria-label="The event is live"]')).toHaveLength(1);
+});
+
+it('leaves a page drawn larger than the device to that page’s own words', () => {
+  toast('Changes saved', { grown: 2 });
+
+  expect(drawn.plain).toBe('Changes saved');
+  expect(drawn.size).toBe(0);
 });
