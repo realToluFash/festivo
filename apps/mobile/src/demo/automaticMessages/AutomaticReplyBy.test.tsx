@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Picking } from '../../components/MomentPick.tsx';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
@@ -89,7 +89,12 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
-  MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
+  MessagesList: ({ named, automatic }: ComponentProps<typeof MessagesList>) => (
+    <>
+      <aside>{named}</aside>
+      {automatic}
+    </>
+  ),
   OnMark: ({ word }: { word: string }) => word,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
@@ -204,6 +209,37 @@ describe('a save of the date that fails', () => {
     press(`${SHEET}.save`);
     await wait(4000);
     expect([find(SHEET), find(SAVED) != null]).toEqual([null, true]);
+  });
+});
+
+describe('the event over the page (screens 194 to 197)', () => {
+  const NAMED = /^Adaeze & Tunde’s wedding · Thu.5.Nov$/u;
+  const inList = () => host.querySelector('aside')?.textContent ?? '';
+
+  it('stands over the timeline on a phone, and is read after its title', () => {
+    open('reply-by-saved');
+
+    expect(find('demo.automatic.timeline')?.textContent).toMatch(/^Adaeze.*Nov.*Saved/u);
+    const [title, event] = heardInOrder(host);
+    expect([title, inList()]).toEqual(['Automatic messages', '']);
+    expect(event).toMatch(NAMED);
+  });
+
+  it('stands over the list on an upright iPad, and in the menu alone on its side', () => {
+    open('reply-by-saved', 'portrait');
+    expect(inList()).toMatch(NAMED);
+    expect(find('demo.automatic.timeline')?.textContent).not.toContain('Adaeze');
+
+    open('reply-by-saved', 'landscape');
+    expect(host.textContent).not.toContain('Adaeze');
+  });
+
+  it('is the long name wherever the event is named', () => {
+    open('reply-by-long-name');
+    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving · Thu';
+
+    expect(find(SHEET)?.textContent).toContain(long);
+    expect(find('demo.automatic.timeline')?.textContent).toContain(long);
   });
 });
 

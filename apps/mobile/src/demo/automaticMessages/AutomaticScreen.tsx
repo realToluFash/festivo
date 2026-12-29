@@ -9,6 +9,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { WriteFrame, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { type ListActs, MessagesList } from '../writeToGuests/WriteList.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -116,6 +117,7 @@ function Page({ start }: { start: Start }) {
                     onPress={() => act({ do: 'open' })}
                   />
                 }
+                named={phone ? null : <EventLine />}
                 inbox={inbox && <LaterInbox setup={setup} inbox={inbox} onElse={onElse} />}
                 titleRef={listTitle}
                 newRef={write}

@@ -17,6 +17,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import { sendTime, warningWords } from './automaticLines.ts';
@@ -26,6 +27,9 @@ import { Rail } from './AutomaticRail.tsx';
 import { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
+
+const TITLE_ID = 'demo.automatic.title';
+const EVENT_ID = 'demo.automatic.event';
 
 export type Where = 'above' | 'on' | 'below';
 
@@ -142,18 +146,25 @@ export function Timeline({
       testID="demo.automatic.timeline"
     >
       <ScreenScroll.Provider value={body.screenScroll}>
-        <View style={styles.title}>
-          <Words
-            ref={titleRef}
-            size={size}
-            line={1.1}
-            weight="bold"
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-          >
-            {t('eventMessages.automatic.heading')}
-          </Words>
+        <View experimental_accessibilityOrder={phone ? [TITLE_ID, EVENT_ID] : undefined}>
+          {phone && (
+            <View nativeID={EVENT_ID}>
+              <EventLine />
+            </View>
+          )}
+          <View nativeID={TITLE_ID} style={styles.title}>
+            <Words
+              ref={titleRef}
+              size={size}
+              line={1.1}
+              weight="bold"
+              tracking={-0.02}
+              accessible
+              accessibilityRole="header"
+            >
+              {t('eventMessages.automatic.heading')}
+            </Words>
+          </View>
         </View>
         <View style={[styles.under, stacked && styles.underStacked]}>
           <Words size={15} ink={INK2} figures accessible style={styles.shrink}>
