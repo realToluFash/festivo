@@ -12,18 +12,12 @@ import { type RoomView, rotationOf } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { Box } from './seatingPadBeside.ts';
-import {
-  FRAME_PAD,
-  TURN_OFF,
-  acrossAt,
-  nameThatFits,
-  outlineOf,
-  padded,
-  wideOf,
-} from './seatingPadFrame.ts';
+import { FRAME_PAD, TURN_OFF, cornerOf, outlineOf, padded } from './seatingPadFrame.ts';
+import { COUNT, type Handle, NAME, looseWords, tableWords } from './seatingPadLabels.ts';
 import { featureBox } from './seatingRoomFloor.ts';
 import { HOLDS_INITIALS, chairSpots, chairsDrawn } from './seatingRoomSight.ts';
 import { type Language, landmarkName } from './seatingRoomWords.ts';
+import { SpaceShape } from './SeatingSpaceMark.tsx';
 
 const BOLD = 'InstrumentSans-Bold';
 const SEMIBOLD = 'InstrumentSans-SemiBold';
@@ -40,7 +34,20 @@ export const hidden = {
 
 export type ChairLook = 'taken' | 'held' | 'empty' | 'unusable' | 'target';
 
-function Chair({ x, y, r, look }: { x: number; y: number; r: number; look: ChairLook }) {
+function Chair({
+  x,
+  y,
+  r,
+  look,
+  space,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  look: ChairLook;
+  space: boolean;
+}) {
+  if (space) return <SpaceShape x={x} y={y} side={2 * r + 2} look={look} />;
   if (look === 'taken') return <Circle cx={x} cy={y} r={r} fill={tokens.seatTaken} />;
   if (look === 'target')
     return (
@@ -114,6 +121,8 @@ function Chair({ x, y, r, look }: { x: number; y: number; r: number; look: Chair
 export interface ItemLook {
   ink: string;
   chairs: readonly ChairLook[];
+  /** The seats that are wheelchair spaces. */
+  spaces: readonly number[];
   /** In seat order, while a chair is wide enough to be read. */
   initials: readonly (string | null)[] | null;
   faded: boolean;
@@ -124,11 +133,6 @@ export function inkOf(plan: SeatingPlan, item: FloorItem): string {
 
   return colour == null ? tokens.seatEdge : SECTION_INK[colour];
 }
-
-const NAME = 13;
-const COUNT = 12;
-const TWO_LINES = 26;
-const ROOM_FOR_WORDS = 0.9;
 
 /** Drawn again only when something about this item changes, so a room that only moved leaves it alone. */
 export const ItemPicture = memo(
@@ -150,7 +154,14 @@ export const ItemPicture = memo(
           {item.kind === 'table' && <TableTop item={item} s={s} ink={look.ink} />}
           {(item.kind !== 'table' || chairsDrawn(s)) &&
             spots.map(({ seat, x, y }, index) => (
-              <Chair key={seat} x={x} y={y} r={r} look={look.chairs[index] ?? 'empty'} />
+              <Chair
+                key={seat}
+                x={x}
+                y={y}
+                r={r}
+                look={look.chairs[index] ?? 'empty'}
+                space={look.spaces.includes(seat)}
+              />
             ))}
         </G>
       </Svg>
@@ -189,7 +200,7 @@ function TableTop({
       y={-long / 2}
       width={wide}
       height={long}
-      rx={Math.min(8, long / 4)}
+      rx={cornerOf(lengthCm, s)}
       transform={`rotate(${rotation})`}
       {...edge}
     />
@@ -198,7 +209,7 @@ function TableTop({
 
 /** The words over an item. They stay level however it is turned, also while two fingers turn it. */
 export const ItemWords = memo(
-  function ItemWords({ place, item, name, count, s, look, scale }: WordsProps) {
+  function ItemWords({ place, item, name, count, wide, s, look, scale }: WordsProps) {
     const { r, spots } = chairSpots(item, s);
     const initials = r >= HOLDS_INITIALS ? look.initials : null;
 
@@ -206,11 +217,11 @@ export const ItemWords = memo(
       <View style={look.faded && styles.faded}>
         {item.kind === 'table' && (
           <Upright place={place} item={item} at={{ x: 0, y: 0 }}>
-            <TableName item={item} name={name} count={count} s={s} scale={scale} />
+            <TableName item={item} name={name} count={count} wide={wide} s={s} scale={scale} />
           </Upright>
         )}
         {item.kind !== 'table' && (
-          <LooseName item={item} name={name} r={r} place={place} scale={scale} s={s} />
+          <LooseName item={item} name={name} place={place} scale={scale} s={s} />
         )}
         {initials != null &&
           spots.map(({ seat, x, y }, index) => {
@@ -240,6 +251,7 @@ export const ItemWords = memo(
     a.item === b.item &&
     a.name === b.name &&
     a.count === b.count &&
+    a.wide === b.wide &&
     a.s === b.s &&
     a.scale === b.scale &&
     JSON.stringify(a.look) === JSON.stringify(b.look),
@@ -250,6 +262,8 @@ interface WordsProps {
   item: FloorItem;
   name: string;
   count: string;
+  /** The count's width at `COUNT`, or null until it has been measured. */
+  wide: number | null;
   s: number;
   look: ItemLook;
   scale: number;
@@ -282,29 +296,24 @@ function TableName({
   item,
   name,
   count,
+  wide,
   s,
   scale,
 }: {
   item: Extract<FloorItem, { kind: 'table' }>;
   name: string;
   count: string;
+  wide: number | null;
   s: number;
   scale: number;
 }) {
-  const { shape, widthCm, lengthCm, rotation } = item.one;
-  const round = isRoundShape(shape);
-  const slants = !round && rotation % 90 !== 0;
-  const upright = { ...item.one, rotation: rotation + 90 };
-  const across = round ? widthCm * s : acrossAt(item.one, s, 0);
-  const tall = round ? across : acrossAt(upright, s, 0);
-  const room = (slants ? Math.max(widthCm, lengthCm) * s : across) * ROOM_FOR_WORDS;
-  const grown = Math.max(1, Math.min(scale, tall / (2 * TWO_LINES)));
+  const { words, both, grown, slants, across, tall, room } = tableWords(item, name, {
+    s,
+    scale,
+    count: wide,
+  });
+  if (words === '') return null;
   const [big, small] = [NAME * grown, COUNT * grown];
-  const words = nameThatFits(name, room, big);
-  if (words === '' || tall < NAME) return null;
-  const spare = slants ? acrossAt(item.one, s, TWO_LINES * grown * 0.4) * ROOM_FOR_WORDS : room;
-  const fullest = count.replace(/\p{Nd}+/gu, `${chairSpots(item, s).spots.length}`);
-  const both = tall >= TWO_LINES * grown && wideOf(fullest, small) <= spare;
   const written = {
     y: both ? -3 * grown : 4.5 * grown,
     textAnchor: 'middle',
@@ -344,45 +353,31 @@ function TableName({
 
 const LOOSE_WIDE = 120;
 const LOOSE_TALL = 24;
-const LOOSE_FROM = 0.2;
-const OFF_CHAIR = 14;
 
-/** A row's name stands before its first chair and a single seat's after it: neither has a table to write on. */
 function LooseName({
   item,
   name,
-  r,
   place,
   scale,
   s,
 }: {
   item: FloorItem;
   name: string;
-  r: number;
   place: SharedValue<Place>;
   scale: number;
   s: number;
 }) {
-  if (s < LOOSE_FROM) return null;
-  const size = COUNT * Math.min(scale, 1.4);
-  const [first] = chairSpots(item, s).spots;
-  if (first == null) return null;
-  const away = Math.max(1, Math.hypot(first.x, first.y));
-  const way = item.kind === 'row' ? { x: first.x / away, y: first.y / away } : { x: 1, y: 0 };
-  const level = Math.abs(way.x) > Math.abs(way.y);
+  const at = looseWords(item, { s, scale });
+  if (at == null) return null;
 
   return (
-    <Upright
-      place={place}
-      item={item}
-      at={{ x: first.x + way.x * (r + OFF_CHAIR), y: first.y + way.y * (r + OFF_CHAIR) }}
-    >
+    <Upright place={place} item={item} at={{ x: at.x, y: at.y }}>
       <Centred wide={2 * LOOSE_WIDE} tall={2 * LOOSE_TALL}>
         <SvgText
           y={4.5}
-          textAnchor={level ? (way.x < 0 ? 'end' : 'start') : 'middle'}
+          textAnchor={at.anchor}
           fontFamily={SEMIBOLD}
-          fontSize={size}
+          fontSize={at.size}
           fill={tokens.colorInkSecondary}
         >
           {name}
@@ -396,7 +391,21 @@ const RING = 2.5;
 const RING_OFF = 6;
 const RING_OFF_FAR = 3;
 
-export function ChairRing({ x, y, r, s }: { x: number; y: number; r: number; s: number }) {
+const SQUARE_CORNER = 0.23;
+
+export function ChairRing({
+  x,
+  y,
+  r,
+  s,
+  space,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  s: number;
+  space: boolean;
+}) {
   const off = s >= 0.5 ? RING_OFF : RING_OFF_FAR;
   const side = 2 * (r + off) + RING;
 
@@ -409,7 +418,7 @@ export function ChairRing({ x, y, r, s }: { x: number; y: number; r: number; s: 
           top: y - side / 2,
           width: side,
           height: side,
-          borderRadius: side / 2,
+          borderRadius: side * (space ? SQUARE_CORNER : 0.5),
         },
       ]}
     />
@@ -420,13 +429,11 @@ export function ChairRing({ x, y, r, s }: { x: number; y: number; r: number; s: 
 export function ChosenFrame({
   item,
   s,
-  corners,
-  turns,
+  handles,
 }: {
   item: FloorItem;
   s: number;
-  corners: boolean;
-  turns: boolean;
+  handles: readonly Handle[];
 }) {
   const frame = padded(outlineOf(item, s), FRAME_PAD);
   const { x0, y0, x1, y1 } = frame;
@@ -455,24 +462,26 @@ export function ChosenFrame({
           stroke={tokens.colorAccent}
           strokeWidth={2}
         />
-        {corners &&
-          [
-            [x0, y0],
-            [x1, y0],
-            [x0, y1],
-            [x1, y1],
-          ].map(([x, y]) => (
-            <Circle
-              key={`${x}.${y}`}
-              cx={x}
-              cy={y}
-              r={5.5}
-              fill={tokens.colorCard}
-              stroke={tokens.colorAccent}
-              strokeWidth={2}
-            />
-          ))}
-        {turns && (
+        {[
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ].map(
+          ([x, y], corner) =>
+            handles.includes(corner) && (
+              <Circle
+                key={corner}
+                cx={x}
+                cy={y}
+                r={5.5}
+                fill={tokens.colorCard}
+                stroke={tokens.colorAccent}
+                strokeWidth={2}
+              />
+            ),
+        )}
+        {handles.includes('turn') && (
           <>
             <Path d={`M${middle} ${y0}v-16`} stroke={tokens.colorAccent} strokeWidth={2} />
             <Circle cx={middle} cy={over} r={9} fill={tokens.colorAccent} />

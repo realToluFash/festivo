@@ -90,6 +90,14 @@ export function changeTable(
     (shape === 'cocktail' ? [] : table.wheelchairSpaces).filter(
       (seat) => seat <= seats && !unusable.includes(seat),
     );
+  if (changes.wheelchairSpaces != null) {
+    const turned = (seat: number) =>
+      spaces.includes(seat) !== table.wheelchairSpaces.includes(seat);
+    const sitting = table.seated.find(({ seat }) => turned(seat));
+    if (sitting != null) return { kind: 'inUse', guestId: sitting.guestId };
+    if (shape === 'cocktail' || spaces.some((seat) => seat > seats || unusable.includes(seat)))
+      return { kind: 'gone' };
+  }
   const next: SeatingTable = {
     ...table,
     name: name?.trim() ?? table.name,

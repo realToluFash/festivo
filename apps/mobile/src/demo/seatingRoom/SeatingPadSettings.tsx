@@ -34,7 +34,7 @@ import { placeAt, readRoom, withPreset } from './seatingRoomRules.ts';
 import { Sheet } from './SeatingRoomSheet.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { Labelled, RoomForm, SizeField, useProblem } from './SeatingRoomStart.tsx';
-import { type Sizes, placeCalled, tied } from './seatingRoomWords.ts';
+import { type Sizes, placeCalled, story, tied } from './seatingRoomWords.ts';
 
 const SWATCH = 18;
 
@@ -435,7 +435,8 @@ export function DeleteAsk({
       />
     );
   }
-  if (placeAt(plan, ask.id) == null) return null;
+  const item = placeAt(plan, ask.id);
+  if (item == null) return null;
   const name = placeCalled(t, plan, ask.id);
   const here = plan.guests.filter(({ seat }) => seat?.id === ask.id).length;
 
@@ -443,6 +444,7 @@ export function DeleteAsk({
     <Ask
       title={t('seating.deleteNamed', { name: tied(name) })}
       line={here === 0 ? t('seating.nobodySeated') : t('seating.seatedHereGoBack', { count: here })}
+      warning={item.kind === 'table' && here > 0 ? story(t, 'noUndo') : undefined}
       go={t('seating.deleteNamedGo', { name })}
       {...asked}
     />

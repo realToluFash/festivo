@@ -18,6 +18,7 @@ import {
 } from './seatingRoomSample.ts';
 import type { Hit, Sight } from './seatingRoomSight.ts';
 import {
+  type Board,
   type Start,
   type StateKey,
   elsewhere,
@@ -27,6 +28,7 @@ import {
   startIn,
   startOf,
   stateKeyOf,
+  without,
 } from './seatingRoomStates.ts';
 import { type Language, namesIn, sizesIn, speechIn } from './seatingRoomWords.ts';
 
@@ -52,6 +54,8 @@ const near = (n: number): Step => ({
   pad: 'sight',
   sight: { kind: 'places', ids: [table(n)] } satisfies Sight,
 });
+/** Where the room lies at 50% beside the guests, once they are folded away. */
+const HALF_SIZE: Sight = { kind: 'at', s: 0.25, at: [1848, 904] };
 const tapTable = (id: string): Step => ({ pad: 'tapPlace', placeId: id });
 const tapChair = (n: number, seat: number): Step => ({ pad: 'tapChair', chair: chair(n, seat) });
 const pick = (name: string): Step => ({ act: 'pick', guestId: guestId(name) });
@@ -88,6 +92,12 @@ const amakaIn = () => padPlayed(guests(), pick(AMAKA), tapTable(table(3)), HEARD
 const found = (name: string, unsure = false) => padPlayed(guests(), search(name, unsure));
 const swapping = () => padPlayed(amakaIn(), SHUT, near(3), move(HALIMA), tapChair(3, 4));
 const swapped = () => padPlayed(swapping(), { act: 'swap' });
+const swappedLate = () => meanwhile(swapped(), putIn(MARTA, [table(5), 9]));
+const refusedUndo = () => padPlayed(swappedLate(), { act: 'undo' });
+const reviewed = (change?: (plan: SeatingPlan) => SeatingPlan) =>
+  padPlayed(change == null ? refusedUndo() : meanwhile(refusedUndo(), change), { act: 'review' });
+const spaceMade = () =>
+  padPlayed(amakaIn(), SHUT, near(3), tapChair(3, 10), { pad: 'space', chair: chair(3, 10) });
 const colleagueIn = (pad: Pad) => meanwhile(pad, putIn(ADAORA, [table(3), 9]));
 
 function apart(): Pad {
@@ -129,11 +139,14 @@ const OTHER_LANDMARKS: readonly RoomFeature[] = [
 ];
 
 type Made = (language: Language) => Pad | { pad: Pad; more: Partial<Omit<PadStart, 'pad'>> };
-type Board = readonly [name: string, screen: number] | null;
 
 const DRAWN = {
   room: [['Seating', 1], () => room()],
   table: [['Seating', 2], () => padPlayed(room(), tapTable(TOP))],
+  'table-small': [
+    ['SeatingOpenPointsMore', 23],
+    () => padPlayed(room(), { pad: 'sight', sight: HALF_SIZE }, tapTable(table(2))),
+  ],
   add: [['Seating', 3], () => padPlayed(room(), { pad: 'toggle', what: 'add' })],
   key: [['Seating', 3], () => padPlayed(room(), { pad: 'toggle', what: 'key' })],
   'taken-chair': [['Seating', 4], () => padPlayed(room(), SEAT, SHUT, near(3), tapChair(3, 4))],
@@ -165,7 +178,7 @@ const DRAWN = {
     () => padPlayed(room(), view('tables'), BY_THE_GARDEN, { pad: 'toggle', what: 'filter' }),
   ],
   'delete-ask': [
-    ['SeatingMore', 1],
+    ['SeatingOpenPointsMore', '13, 14'],
     () =>
       padPlayed(room(), tapTable(table(3)), {
         pad: 'ask',
@@ -183,7 +196,7 @@ const DRAWN = {
       ),
   ],
   needs: [
-    ['SeatingMore', 3],
+    ['SeatingOpenPointsMore', '21, 22'],
     () => padPlayed(guests(), search('Williams', true), pick(NEEDS_LEAD)),
   ],
   'party-short': [['SeatingMore', 4], () => padPlayed(amakaIn(), pick(PARTY), tapTable(table(3)))],
@@ -277,10 +290,15 @@ const DRAWN = {
   ],
   apart: [['SeatingRefined', 14], apart],
   undone: [['SeatingRefined', 15], () => padPlayed(swapped(), { act: 'undo' })],
-  'undo-refused': [
-    ['SeatingRefined', 16],
-    () => padPlayed(meanwhile(swapped(), putIn(MARTA, [table(5), 9])), { act: 'undo' }),
-  ],
+  'undo-late': [null, swappedLate],
+  'undo-refused': [['SeatingOpenPoints', '1, 4'], refusedUndo],
+  'current-seats': [['SeatingOpenPoints', '2, 5'], () => reviewed()],
+  'current-shown': [['SeatingOpenPoints', 3], () => padPlayed(reviewed(), showSeat(MARTA))],
+  'current-removed': [null, () => reviewed(without(HALIMA))],
+  'current-unseated': [null, () => reviewed(leaves(MARTA))],
+  'current-moved': [null, () => meanwhile(reviewed(), putIn(MARTA, [table(8), 1]))],
+  'space-made': [['SeatingOpenPoints', '9, 11'], spaceMade],
+  'space-room': [['SeatingOpenPoints', 10], () => padPlayed(spaceMade(), { pad: 'shut' })],
   'seat-failed': [
     ['SeatingRefined', 17],
     () => {
