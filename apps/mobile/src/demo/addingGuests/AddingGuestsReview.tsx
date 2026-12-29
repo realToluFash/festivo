@@ -40,7 +40,6 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
-import { useArrival } from '../layerHooks.ts';
 import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
 import { Bar, type BodyHandle, Foot, Layer, LayerBody, PageTitle } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
@@ -85,6 +84,7 @@ import {
   titleOf,
 } from './addingGuestsWords.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { useReturns } from './useReturns.ts';
 
 const FOOT_CLEAR = 36;
 /** The sample organisation has two. */
@@ -123,7 +123,8 @@ export interface ReviewProps {
 export function Review(props: ReviewProps) {
   const { t } = useSpeech();
   const { source, all, summary, saving, gone, covered, startAt } = props;
-  const title = useArrival(covered);
+  const { title, onFrom } = useReturns(covered, { keys: true });
+  const cancel = useRef<ViewInstance>(null);
   const body = useRef<BodyHandle>(null);
   const reduced = useReducedMotion();
   const handles = useRef(new Map<string, RowHandle>());
@@ -186,6 +187,22 @@ export function Review(props: ReviewProps) {
   useEffect(() => () => hush.current(), []);
   const count = useRef<TextHandle>(null);
   const button = useRef<ViewInstance>(null);
+  const opener = useRef<'cancel' | 'button' | null>(null);
+  const onCancel = () => {
+    opener.current = 'cancel';
+    props.onCancel();
+  };
+  const onLeave = () => {
+    opener.current = 'button';
+    props.onLeave();
+  };
+  const wayOut = saving.at !== 'unconfirmed' ? null : saving.replay ? 'cancel' : 'button';
+  useEffect(() => {
+    if (!covered) return;
+    if (wayOut != null)
+      onFrom((opener.current ?? wayOut) === 'cancel' ? cancel.current : button.current);
+    opener.current = null;
+  }, [covered, wayOut, onFrom]);
   const left = all.filter((one) => one.fix).map((one) => one.row.key);
   const [lastLeft, setLastLeft] = useState<string | null>(null);
   if (left.length === 1 && left[0] !== lastLeft) setLastLeft(left[0] ?? null);
@@ -361,7 +378,7 @@ export function Review(props: ReviewProps) {
       buttonRef={button}
       onNext={next}
       onAdd={add}
-      onLeave={props.onLeave}
+      onLeave={onLeave}
       testID={REVIEW}
     />
   );
@@ -402,7 +419,8 @@ export function Review(props: ReviewProps) {
         title={column ? null : titleOf(t, source)}
         titleRef={title}
         event={props.event}
-        onCancel={props.onCancel}
+        onCancel={onCancel}
+        cancelRef={cancel}
         ruled={column === true}
         testID={REVIEW}
       />
@@ -749,6 +767,7 @@ function ReviewFoot({
   if (saving.at === 'unconfirmed' && !saving.replay)
     return (
       <WideButton
+        ref={buttonRef}
         label={story(t, 'returnToGuests')}
         kind="tint"
         style={column && styles.underNotice}

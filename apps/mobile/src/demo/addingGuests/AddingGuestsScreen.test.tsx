@@ -119,9 +119,11 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
     onRemove: (key: string) => void;
     onAdd: () => void;
     onCancel: () => void;
+    onLeave: () => void;
   }) => (
     <div
       data-testid="review"
+      data-at={props.saving.at}
       data-event={props.event?.name}
       data-from={props.part?.from}
       data-listed={props.room?.listed}
@@ -129,6 +131,7 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
       data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
     >
       <button data-testid="review.cancel" onClick={props.onCancel} />
+      <button data-testid="review.return" onClick={props.onLeave} />
       <button data-testid="review.add" onClick={props.onAdd} />
       <button
         data-testid="review.removeAll"
@@ -152,7 +155,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   shell.systemBack.length = 0;
   keys.up = false;
-  Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
+  Object.assign(shell, {
+    bottom: 0,
+    stacked: false,
+    window: { width: 375, height: 812 },
+    tall: {},
+    body: { room: 0, content: 0 },
+  });
   landings.length = 0;
   heard.length = 0;
   host = document.body.appendChild(document.createElement('div'));
@@ -168,7 +177,7 @@ afterEach(() => {
 
 const draw = (state: StateKey, layout: Layout = 'phone') => {
   shell.layout = layout;
-  act(() => root.render(<AddingGuestsScreen state={state} language="en" />));
+  act(() => root.render(<AddingGuestsScreen key={state} state={state} language="en" />));
 };
 const find = <T extends HTMLElement>(testID: string) =>
   host.querySelector<T>(`[data-testid="${testID}"]`);
@@ -181,6 +190,8 @@ function get<T extends HTMLElement>(testID: string): T {
 }
 
 const press = (testID: string) => act(() => get(testID).click());
+/** Past the time in which a second press would be the rest of the first. */
+const letGo = () => act(() => vi.advanceTimersByTime(600));
 const systemBack = () => act(() => shell.systemBack.at(-1)?.());
 const type = (testID: string, words: string) =>
   act(() => {
@@ -523,7 +534,9 @@ describe('a save left without an answer (AG-03)', () => {
   it('stands on the list, sends nothing when it is asked about, and adds the guests once', () => {
     draw('unconfirmed');
     press('review.cancel');
+    letGo();
     press(DISCARD);
+    letGo();
     expect(get(UNSURE).textContent).toBe(
       'Soirely could not confirm a save.5 guests from contacts, sent at\u00a009:41.Check now',
     );
@@ -544,9 +557,11 @@ describe('a save left without an answer (AG-03)', () => {
   it('is read out as its review is left, and not again when the list opens again', () => {
     draw('unconfirmed');
     press('review.cancel');
+    letGo();
     press(DISCARD);
     const unsaid = () => heard.filter((words) => words?.startsWith('Soirely could not confirm'));
     expect(unsaid()).toHaveLength(1);
+    letGo();
     press(WORDS.add);
     type(NAME, 'Ruth Example');
     press(`${FORM}.add`);
@@ -606,6 +621,301 @@ describe('a save left without an answer (AG-03)', () => {
     draw('unsure-empty');
 
     expect(find(UNSURE)).not.toBeNull();
+  });
+});
+
+describe('leaving a save nobody confirmed with contacts still to review (AG-09)', () => {
+  const REST = 'demo.addingGuests.rest';
+  const UNSURE = 'demo.addingGuests.unsure';
+  const TOAST = 'demo.addingGuests.toast';
+  const LEAVE = 'demo.addingGuests.leave';
+  const KEEP = `${LEAVE}.keep`;
+  const WARNED =
+    'Leave this review?Soirely still cannot confirm the save. Leaving this review sends no further save request.';
+  const WAITING = 'If you leave, 62 contacts still to review will be removed from your selection.';
+  const ENDS = 'Keep reviewingReturn to Guests';
+  const LATE_MS = 12_000;
+  const WAYS_IN = [
+    ['Cancel, with a retry', 'many-unconfirmed', 'review.cancel'],
+    ['Return to Guests, with none', 'many-no-retry', 'review.return'],
+  ] as const;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const twice = (testID: string) => {
+    const button = get(testID);
+    act(() => {
+      button.click();
+      button.click();
+    });
+  };
+  /** A hardware keyboard's press does not pass through the touches of what is around the button. */
+  const twiceByKeys = (testID: string) => {
+    const button = get(testID);
+    const enter = () =>
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => {
+      enter();
+      enter();
+    });
+  };
+
+  const asks = (opener: string) => {
+    press(opener);
+    letGo();
+  };
+
+  it.each([
+    ['leave-many-unconfirmed', WAITING],
+    ['leave-many-no-retry', WAITING],
+    [
+      'leave-one-waiting',
+      'If you leave, 1 contact still to review will be removed from your selection.',
+    ],
+    ['leave-none-waiting', null],
+    ['leave-unconfirmed', null],
+    ['pasted-leave-unconfirmed', null],
+    ['pasted-leave-no-retry', null],
+  ] as const)(
+    'says before the buttons who is let go, and again with the second: %s',
+    (at, said) => {
+      draw(at);
+
+      expect(get(LEAVE).textContent).toBe(`${WARNED}${said ?? ''}${ENDS}`);
+      expect(get(DISCARD).getAttribute('aria-description')).toBe(said);
+      expect(get(KEEP).getAttribute('aria-description')).toBeNull();
+    },
+  );
+
+  it('leaves the question about people nobody has sent as it was', () => {
+    draw('many-fixed');
+    press('review.cancel');
+
+    expect(get(LEAVE).textContent).toMatch(/^Discard/u);
+    expect(get(LEAVE).textContent).not.toMatch(/If you leave/u);
+    expect(get(DISCARD).getAttribute('aria-description')).toBeNull();
+  });
+
+  describe.each(WAYS_IN)('from %s', (_way, state, opener) => {
+    it.each([
+      ['Keep reviewing', () => press(KEEP)],
+      ['Keep reviewing, twice', () => twice(KEEP)],
+      ['Keep reviewing, twice by a keyboard', () => twiceByKeys(KEEP)],
+      ['the phone’s own Back', systemBack],
+      [
+        'the phone’s own Back, twice',
+        () => {
+          systemBack();
+          systemBack();
+        },
+      ],
+    ] as const)('keeps the 62 and sends nothing: %s', (_choice, choose) => {
+      draw(state);
+      asks(opener);
+      choose();
+      press(opener);
+      expect([find(LEAVE), get('review').dataset.at]).toEqual([null, 'unconfirmed']);
+      wait(3000);
+      press(opener);
+
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      expect(onList()).toBe(1000);
+    });
+
+    it.each([
+      ['once', press],
+      ['twice', twice],
+      ['twice by a keyboard', twiceByKeys],
+    ] as const)('lets the 62 go and sends nothing, pressed %s', (_times, choose) => {
+      draw(state);
+      asks(opener);
+      choose(DISCARD);
+      press(WORDS.add);
+      press(`${UNSURE}.action`);
+
+      expect([find('review'), find(REST), formInSight()]).toEqual([null, null, false]);
+      expect(host.querySelectorAll(`[data-testid="${UNSURE}"]`)).toHaveLength(1);
+      expect(get(`${UNSURE}.action`).textContent).toBe('Check now');
+      wait(LATE_MS);
+      expect([onList(), find(TOAST), find(REST)]).toEqual([1000, null, null]);
+      press(WORDS.add);
+      expect(formInSight()).toBe(true);
+    });
+  });
+
+  it.each(WAYS_IN)('opens once, and takes no choice from the same tap: %s', (_way, at, opener) => {
+    draw(at);
+    press(opener);
+    press(DISCARD);
+    systemBack();
+    expect([find(LEAVE) != null, find(UNSURE)]).toEqual([true, null]);
+    letGo();
+    press(DISCARD);
+
+    expect([find(LEAVE), find(UNSURE) != null]).toEqual([null, true]);
+  });
+
+  describe('with the first answer coming late', () => {
+    const opened = () => {
+      draw('leave-late');
+
+      return get(LEAVE);
+    };
+
+    it('leaves the open question as it is, and Keep reviewing then goes on to the 62, once', () => {
+      const question = opened();
+      const said = question.textContent;
+      wait(LATE_MS);
+      expect([find(LEAVE), question.textContent, onList()]).toEqual([question, said, 1000]);
+      twice(KEEP);
+      press(`${REST}.next`);
+
+      expect([find('review'), onList()]).toEqual([null, 1249]);
+      expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+      letGo();
+      press(`${REST}.next`);
+      expect(get('review').dataset).toMatchObject({ from: '250', at: 'review' });
+      wait(LATE_MS);
+      expect(onList()).toBe(1249);
+    });
+
+    it('says how many were added after Return to Guests, once, and lets the 62 go', () => {
+      opened();
+      wait(LATE_MS);
+      twice(DISCARD);
+
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      expect([find('review'), find(REST), find(UNSURE), onList()]).toEqual([
+        null,
+        null,
+        null,
+        1249,
+      ]);
+      wait(LATE_MS);
+      expect([find(TOAST), onList()]).toEqual([null, 1249]);
+    });
+
+    it('goes on to the 62 where the answer comes just after Keep reviewing', () => {
+      opened();
+      wait(LATE_MS - 100);
+      press(KEEP);
+      expect(get('review').dataset.at).toBe('unconfirmed');
+      wait(100);
+
+      expect([find('review'), onList()]).toEqual([null, 1249]);
+      expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+    });
+
+    it('takes the notice for the count where it comes just after Return to Guests', () => {
+      opened();
+      wait(LATE_MS - 100);
+      press(DISCARD);
+      expect(find(UNSURE)).not.toBeNull();
+      wait(100);
+
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      expect([find('review'), find(REST), find(UNSURE), onList()]).toEqual([
+        null,
+        null,
+        null,
+        1249,
+      ]);
+    });
+
+    it('waits for the list to say it where a guest is being written', () => {
+      opened();
+      press(DISCARD);
+      letGo();
+      press(WORDS.add);
+      wait(LATE_MS);
+      expect(find(TOAST)).toBeNull();
+      press(`${FORM}.cancel`);
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      wait(LATE_MS);
+
+      expect(find(TOAST)).toBeNull();
+    });
+
+    it('adds nobody twice after a check or a retry has found them', () => {
+      opened();
+      press(KEEP);
+      letGo();
+      press('review.add');
+      wait(LATE_MS - 1000);
+
+      expect([onList(), find(REST) != null]).toEqual([1249, true]);
+      wait(LATE_MS);
+      expect([onList(), find(TOAST), find(REST) != null]).toEqual([1249, null, true]);
+    });
+
+    it('comes to the review by pressing alone, with a retry and with none', () => {
+      draw('many-late');
+      press('review.add');
+      wait(2000);
+      asks('review.cancel');
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      press(KEEP);
+      letGo();
+      press('review.add');
+      wait(2000);
+      press('review.return');
+      wait(20_000);
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      press(DISCARD);
+
+      expect([onList(), get(TOAST).textContent]).toEqual([1249, '249 guests added']);
+    });
+  });
+});
+
+describe('the question about them on an iPad at the accessibility sizes (163 to 165)', () => {
+  const LEAVE = 'demo.addingGuests.leave';
+  const ON_ITS_SIDE = { width: 1194, height: 834 };
+  const UPRIGHT = { width: 834, height: 1194 };
+  const tall = (heights: Readonly<Record<number, number>>) =>
+    Object.fromEntries(Object.entries(heights).map(([at, high]) => [`${LEAVE}.at.${at}`, high]));
+  const drawnAt = (window: typeof UPRIGHT, heights: Readonly<Record<number, number>>) => {
+    Object.assign(shell, { stacked: true, window, tall: tall(heights) });
+    draw('leave-many-unconfirmed', window === ON_ITS_SIDE ? 'landscape' : 'portrait');
+
+    return get(LEAVE).dataset;
+  };
+
+  it('is the least width at which it stands whole', () => {
+    const heights = { 400: 1667, 480: 1448, 600: 1214, 720: 892, 840: 814, 960: 737, 1080: 737 };
+
+    expect(drawnAt(ON_ITS_SIDE, { ...heights, 1154: 737 })).toMatchObject({
+      wide: '960',
+      unseen: 'false',
+    });
+    expect(drawnAt(UPRIGHT, { ...heights, 794: 892 }).wide).toBe('720');
+    expect(get(`${LEAVE}.at.720`).dataset.position).toBe('absolute');
+  });
+
+  it('is 400, and scrolls, where it stands whole at none, and is not seen until that is known', () => {
+    expect(drawnAt(UPRIGHT, { 400: 1700, 480: 1500 })).toMatchObject({
+      wide: '794',
+      unseen: 'true',
+    });
+    expect(
+      drawnAt(UPRIGHT, { 400: 1700, 480: 1500, 600: 1300, 720: 1200, 794: 1190 }),
+    ).toMatchObject({ wide: '400', unseen: 'false' });
+  });
+
+  it('is as wide as a phone lets it be, and any other question 400', () => {
+    Object.assign(shell, { stacked: true });
+    draw('leave-many-unconfirmed');
+    expect(get(LEAVE).dataset.wide).toBe('335');
+    Object.assign(shell, { window: ON_ITS_SIDE });
+    draw('leave-next', 'landscape');
+
+    expect(get(LEAVE).dataset.wide).toBe('400');
+  });
+
+  it('is the ordinary 320 below them', () => {
+    Object.assign(shell, { window: ON_ITS_SIDE });
+    draw('leave-many-unconfirmed', 'landscape');
+
+    expect(get(LEAVE).dataset.wide).toBe('320');
   });
 });
 

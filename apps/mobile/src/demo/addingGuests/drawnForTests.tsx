@@ -20,6 +20,7 @@ export const PageBehind = createContext(false);
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
+  window: { width: 375, height: 812 },
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
@@ -50,6 +51,7 @@ interface DrawnProps {
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string | undefined;
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
@@ -128,8 +130,19 @@ export function Drawn({
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
       data-focusable={props.focusable}
+      data-wide={flat(style).width}
+      data-position={flat(style).position}
+      data-basis={flat(style).flexBasis}
       aria-label={props.accessibilityLabel}
+      aria-description={props.accessibilityHint}
+      onClickCapture={(event) => {
+        if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
+          event.stopPropagation();
+      }}
       onClick={disabled ? undefined : onPress}
+      onKeyDown={({ key }) => {
+        if (key === 'Enter' && !disabled) onPress?.();
+      }}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       onTouchStartCapture={(event) => {
@@ -325,7 +338,7 @@ export const REACT_NATIVE = {
   ScrollView: Scrolls,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: Drawn,
-  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: shell.textScale }),
+  useWindowDimensions: () => ({ ...shell.window, fontScale: shell.textScale }),
 };
 
 export const SAFE_AREA = {
