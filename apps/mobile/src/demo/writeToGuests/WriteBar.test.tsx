@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Facts } from './WriteFacts.tsx';
-import { SheetBar } from './WriteParts.tsx';
+import { BarPill, SheetBar, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
 const laid = vi.hoisted(() => ({ out: [] as Told[] }));
@@ -15,21 +15,32 @@ const { Drawn } = vi.hoisted(() => ({
     onLayout,
     style,
     accessibilityElementsHidden,
+    ...rest
   }: {
     children?: ReactNode;
     testID?: string;
     onLayout?: Told;
     style?: unknown;
     accessibilityElementsHidden?: boolean;
+    nativeID?: string;
+    pointerEvents?: string;
+    experimental_accessibilityOrder?: readonly string[];
   }) => {
     if (onLayout != null) laid.out.push(onLayout);
-    const styles = [style].flat(Infinity).filter(Boolean) as CSSProperties[];
+    const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
+      .flat(Infinity)
+      .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
+    const { opacity, minHeight, paddingVertical, marginVertical } = Object.assign({}, ...styles);
 
     return (
       <div
         data-testid={testID}
         aria-hidden={accessibilityElementsHidden}
-        style={{ opacity: Object.assign({}, ...styles).opacity }}
+        data-id={rest.nativeID}
+        data-touch={rest.pointerEvents}
+        data-order={rest.experimental_accessibilityOrder?.join(' ')}
+        data-room={[minHeight, paddingVertical, marginVertical].join(' ')}
+        style={{ opacity }}
       >
         {children}
       </div>
@@ -38,6 +49,7 @@ const { Drawn } = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   Pressable: Drawn,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: Drawn,
@@ -107,4 +119,48 @@ it('leaves out the dot where the second fact goes to a line of its own', () => {
   lineAt(0);
 
   expect(dot()).toBe('');
+});
+
+it('has the event over the title, out of the way of a press, and read after it', () => {
+  const draw = (event: ReactNode) =>
+    act(() =>
+      root.render(
+        <SheetBar
+          title="New message"
+          event={event}
+          back="Close"
+          onBack={() => undefined}
+          end={<p>Send</p>}
+          stacked={false}
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+  draw(<p>The event</p>);
+  const order = host.querySelector<HTMLElement>('[data-order]')?.dataset['order']?.split(' ');
+  const read = (order ?? []).map(
+    (id) => host.querySelector<HTMLElement>(`[data-id="${id}"]`)?.textContent,
+  );
+
+  expect(read).toEqual(['Close', 'New message', 'The event', 'Send']);
+  expect(host.textContent).toBe('The eventCloseNew messageSend');
+  expect(host.querySelector<HTMLElement>('[data-touch="none"]')?.textContent).toBe('The event');
+  draw(false);
+  expect([host.querySelector('[data-order]'), host.querySelector('[data-touch]')]).toEqual([
+    null,
+    null,
+  ]);
+});
+
+it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {
+  act(() => root.render(<BarPill label="Send" onPress={() => undefined} testID="send" />));
+  const button = host.querySelector<HTMLElement>('[data-testid="send"]');
+  const [, over = 0, given = 0] = (button?.dataset['room'] ?? '').split(' ').map(Number);
+  const pill = Number(
+    button?.querySelector<HTMLElement>('[data-room]')?.dataset['room']?.split(' ')[0],
+  );
+
+  expect([pill, pill + 2 * over, pill + 2 * over + 2 * given]).toEqual([36, 44, 36]);
+  expect(pressRound(36, 'android')).toEqual({ paddingVertical: 6, marginVertical: -6 });
 });

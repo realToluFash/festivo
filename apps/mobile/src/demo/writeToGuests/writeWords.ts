@@ -28,6 +28,8 @@ const STORY = {
     nothingSent: 'Nothing has been sent yet.',
     onPage: 'The message appears on each guest’s page.',
     onPageWith: 'The message appears on each guest’s page, with a notice by {{channels}}.',
+    onTheirPage: 'The message appears on their page.',
+    onTheirPageWith: 'The message appears on their page, with a notice by {{channels}}.',
     allScope: 'All guests can include guests who are not coming or have not been invited yet.',
     pageAndEmail: 'Page and email · {{count, number}}',
     pageOnly: 'Page only · {{count, number}}',
@@ -84,6 +86,8 @@ const STORY = {
     nothingSent: 'Aún no se ha enviado nada.',
     onPage: 'El mensaje aparece en la página de cada invitado.',
     onPageWith: 'El mensaje aparece en la página de cada invitado, con un aviso por {{channels}}.',
+    onTheirPage: 'El mensaje aparece en su página.',
+    onTheirPageWith: 'El mensaje aparece en su página, con un aviso por {{channels}}.',
     allScope:
       '«Todos los invitados» puede incluir a personas que no vienen o a las que aún no se ha invitado.',
     pageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
@@ -154,6 +158,8 @@ const STORY = {
     onPage: 'Le message s’affiche sur la page de chaque invité.',
     onPageWith:
       'Le message s’affiche sur la page de chaque invité, avec une notification par {{channels}}.',
+    onTheirPage: 'Le message s’affiche sur sa page.',
+    onTheirPageWith: 'Le message s’affiche sur sa page, avec une notification par {{channels}}.',
     allScope:
       '«\u00a0Tous les invités\u00a0» peut inclure des personnes qui ne viennent pas ou qui n’ont pas encore été invitées.',
     pageAndEmail: 'Sur leur page et par e-mail · {{count, number}}',
@@ -223,6 +229,8 @@ const STORY = {
     nothingSent: 'Ainda não foi enviado nada.',
     onPage: 'A mensagem aparece na página de cada convidado.',
     onPageWith: 'A mensagem aparece na página de cada convidado, com um aviso por {{channels}}.',
+    onTheirPage: 'A mensagem aparece na sua página.',
+    onTheirPageWith: 'A mensagem aparece na sua página, com um aviso por {{channels}}.',
     allScope:
       '«Todos os convidados» pode incluir pessoas que não vêm ou que ainda não foram convidadas.',
     pageAndEmail: 'Na página de cada um e por e-mail · {{count, number}}',

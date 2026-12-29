@@ -9,6 +9,7 @@ import {
   STANDINGS,
   audienceOf,
   checkOf,
+  chosenAlone,
   examplesOf,
   excludedFrom,
   found,
@@ -112,6 +113,30 @@ describe('who it goes to', () => {
     expect(audience({ kind: 'filter', conditions: [] })).toEqual([]);
     expect(audience({ kind: 'saved', id: 'gone' })).toEqual([]);
     expect(audience({ kind: 'chosen', ids: [] })).toEqual([]);
+  });
+
+  it('is one guest by name only where that guest was ticked and nobody else, by id', () => {
+    const [here, twin, other] = [
+      someone({ id: 'a', name: 'Ada Obi' }),
+      someone({ id: 'b', name: 'Ada Obi' }),
+      someone({ id: 'c', name: 'Uche Obi', standing: 'maybe' }),
+    ];
+    const alone = (to: To) =>
+      chosenAlone([here, twin, other, { ...other, id: 'd', walkIn: true }], to);
+
+    expect(alone({ kind: 'chosen', ids: ['a'] })).toBe(here);
+    expect(alone({ kind: 'chosen', ids: ['b'] })).toBe(twin);
+    expect(alone({ kind: 'chosen', ids: ['b', 'b'] })).toBe(twin);
+    for (const to of [
+      { kind: 'chosen', ids: ['a', 'b'] },
+      { kind: 'chosen', ids: ['a', 'gone'] },
+      { kind: 'chosen', ids: ['gone'] },
+      { kind: 'chosen', ids: ['d'] },
+      { kind: 'chosen', ids: [] },
+      { kind: 'preset', preset: 'maybe' },
+      { kind: 'filter', conditions: [{ type: 'notSure' }] },
+    ] as const satisfies readonly To[])
+      expect(alone(to)).toBeNull();
   });
 
   it('keeps every condition, in the order they were added', () => {

@@ -121,8 +121,13 @@ export function chipWord(t: Say, to: To, saved: readonly Saved[]): string {
   );
 }
 
-/** Who a message is to, in full: a chosen or filtered audience has no name, so it says how many or which conditions. */
-export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
+export function toOne(t: Say, name: string): string {
+  return t('tellGuests.toName', { name });
+}
+
+/** Who a message is to, in full: one ticked guest by name, several by how many, and a filter by its conditions. */
+export function toLine(t: Say, to: To, saved: readonly Saved[], one: string | null = null): Line {
+  if (one != null) return { shown: toOne(t, one), said: toOne(t, one) };
   if (to.kind === 'chosen') return paused(story(t, 'toSelected', { count: new Set(to.ids).size }));
   if (to.kind === 'filter' && !hasNoConditionYet(to)) {
     const { shown, said } = joined(to.conditions.map((one) => conditionLine(t, one)));
@@ -137,7 +142,14 @@ export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
 }
 
 /** Under the box's title while To is out of sight: short enough for a phone's bar. Its count is a part of its own, as it may take two lines. */
-export function barLine(t: Say, to: To, saved: readonly Saved[], count: number): readonly string[] {
+export function barLine(
+  t: Say,
+  to: To,
+  saved: readonly Saved[],
+  count: number,
+  one: string | null = null,
+): readonly string[] {
+  if (one != null) return [toOne(t, one)];
   const guests = guestCount(t, count);
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
   if (to.kind === 'filter')
@@ -153,8 +165,13 @@ export function barLine(t: Say, to: To, saved: readonly Saved[], count: number):
 }
 
 /** Over the check's heading. A title of spaces is no title. */
-export function contextLine(t: Say, written: Written, saved: readonly Saved[]): Line {
-  const to = toLine(t, written.to, saved);
+export function contextLine(
+  t: Say,
+  written: Written,
+  saved: readonly Saved[],
+  one: string | null = null,
+): Line {
+  const to = toLine(t, written.to, saved, one);
   if (isBlank(written.title)) return to;
 
   return { shown: `${written.title}${DOT}${to.shown}`, said: `${written.title}. ${to.said}` };
@@ -177,11 +194,15 @@ export function channelNames({ t, locale }: Speech, channels: readonly Channel[]
       );
 }
 
-export function deliveryLine({ t, locale }: Speech, channels: readonly Channel[]): string {
-  if (channels.length === 0) return story(t, 'onPage');
+export function deliveryLine(
+  { t, locale }: Speech,
+  channels: readonly Channel[],
+  alone = false,
+): string {
+  if (channels.length === 0) return story(t, alone ? 'onTheirPage' : 'onPage');
   const named = { email: 'Email', sms: 'Sms', whatsapp: 'WhatsApp' } as const;
 
-  return story(t, 'onPageWith', {
+  return story(t, alone ? 'onTheirPageWith' : 'onPageWith', {
     channels: list(
       locale,
       channelsInOrder(channels).map((one) => t(`eventMessages.answerChannel${named[one]}`)),
@@ -229,8 +250,14 @@ export function plannedLines(
   return [joined(why == null ? [planned] : [planned, why])];
 }
 
-export function explanation({ t, locale }: Speech, channels: readonly Channel[], check: Check) {
-  if (check.nobodyYet) return story(t, 'onPage');
+export function explanation(
+  speech: Speech,
+  channels: readonly Channel[],
+  check: Check,
+  alone = false,
+): string {
+  const { t, locale } = speech;
+  if (check.nobodyYet) return deliveryLine(speech, [], alone);
   const by = { email: 'byEmail', sms: 'bySms', whatsapp: 'byWhatsApp' } as const;
   const told =
     channels.length === 0

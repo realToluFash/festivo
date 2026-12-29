@@ -17,6 +17,7 @@ import {
   EVERYONE,
   audienceOf,
   checkOf,
+  chosenAlone,
   isBlank,
   sameTo,
 } from './writeRules.ts';
@@ -140,6 +141,11 @@ export function maySend(written: Written): boolean {
 
 export function writtenTo(flow: Flow, written: Written = flow.written): readonly Person[] {
   return audienceOf(flow.people, written.to, flow.saved);
+}
+
+/** The full name of the one guest it is to, where a host ticked that guest and nobody else. */
+export function nameAlone({ people, written }: Flow): string | null {
+  return chosenAlone(people, written.to)?.name ?? null;
 }
 
 export function checkFor(flow: Flow, written: Written = flow.written): Check {

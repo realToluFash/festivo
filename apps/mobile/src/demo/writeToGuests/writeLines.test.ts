@@ -256,6 +256,24 @@ describe('who it is to', () => {
     expect(chosen(CHOSEN)).toBe('To 3 selected guests');
   });
 
+  it('names the one guest who was ticked, whole and once, in the box and the check', () => {
+    const ticked: To = { kind: 'chosen', ids: ['one'] };
+    const name = 'Chief Mrs Folasade Okonkwo-Williams · Lagos';
+    const named = [`To ${name}`, `A ${name}`, `À ${name}`, `Para ${name}`];
+    const says = (word: 'shown' | 'said') =>
+      each((language) => toLine(speechIn(language).t, ticked, SAVED, name)[word]);
+
+    expect(says('shown')).toEqual(named);
+    expect(says('said')).toEqual(named);
+    expect(contextLine(en.t, written({ to: ticked }), SAVED, name)).toEqual({
+      shown: `Shuttle times · To ${name}`,
+      said: `Shuttle times. To ${name}`,
+    });
+    expect(contextLine(en.t, written({ to: ticked, title: ' ' }), SAVED, name).said).toBe(
+      `To ${name}`,
+    );
+  });
+
   it('puts every condition in the check’s line, with a pause for each when spoken', () => {
     const line = contextLine(en.t, written({ to: FILTER, title: '   ' }), SAVED);
 
@@ -295,6 +313,30 @@ describe('under By', () => {
     );
     expect(deliveryLine(speechIn('es'), ['email', 'sms'])).toBe(
       'El mensaje aparece en la página de cada invitado, con un aviso por correo electrónico y SMS.',
+    );
+  });
+
+  it('speaks of one page for one ticked guest, with each choice of ways and in each language', () => {
+    const says = (channels: readonly Channel[]) =>
+      each((language) => deliveryLine(speechIn(language), channels, true));
+
+    expect(says([])).toEqual([
+      'The message appears on their page.',
+      'El mensaje aparece en su página.',
+      'Le message s’affiche sur sa page.',
+      'A mensagem aparece na sua página.',
+    ]);
+    expect(says(['email'])).toEqual([
+      'The message appears on their page, with a notice by email.',
+      'El mensaje aparece en su página, con un aviso por correo electrónico.',
+      'Le message s’affiche sur sa page, avec une notification par e-mail.',
+      'A mensagem aparece na sua página, com um aviso por e-mail.',
+    ]);
+    expect(says(['sms', 'email'])[0]).toBe(
+      'The message appears on their page, with a notice by email and SMS.',
+    );
+    expect(says(['whatsapp', 'sms', 'email'])[2]).toBe(
+      'Le message s’affiche sur sa page, avec une notification par e-mail, SMS et WhatsApp.',
     );
   });
 
