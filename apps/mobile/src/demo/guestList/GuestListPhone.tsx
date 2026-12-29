@@ -92,6 +92,7 @@ import {
 import { useListWords } from './GuestListSpeech.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
+import { useNarrowedTop } from './narrowedTop.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
 
@@ -233,17 +234,19 @@ export function useStartsAt(
   index: number | null,
   atEnd: boolean,
   resets: number,
+  field: RefObject<TextInputInstance | null>,
 ) {
   const touched = useRef(false);
   const [start] = useState({ index, atEnd });
   const was = useRef(resets);
+  const toTop = useNarrowedTop(list, field, placing.offset);
 
   useEffect(() => {
     if (was.current === resets) return;
     was.current = resets;
     touched.current = true;
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [list, resets]);
+    toTop();
+  }, [toTop, resets]);
   useEffect(() => {
     const at = start.index;
     if (at == null || at < 0) return undefined;
@@ -830,7 +833,7 @@ export function PhoneList({
       section: index == null ? 0 : (items[index]?.section ?? 0),
     };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets, field);
   const [current, setCurrent] = useState(opensAt.section);
   const { row: back, onTouched: backTouched } = useReturnsToRow(
     list,
@@ -1091,6 +1094,7 @@ export function PhoneList({
           initialScrollIndex={
             opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined
           }
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}

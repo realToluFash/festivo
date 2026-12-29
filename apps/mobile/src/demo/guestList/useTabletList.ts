@@ -73,7 +73,7 @@ export function useTabletList(
 
     return { index, key: index == null ? null : (view.rows[index]?.guest.id ?? null) };
   });
-  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets);
+  const starts = useStartsAt(list, placing, opensAt.index, props.startAtEnd, props.resets, field);
   const shaped = useMemo(
     () =>
       view.rows.map((row) => {
@@ -118,9 +118,8 @@ export function useTabletList(
   useEffect(() => {
     if (narrowedAt.current === props.resets) return;
     narrowedAt.current = props.resets;
-    scrolled.atTop();
     turnTouched();
-  }, [scrolled, props.resets, turnTouched]);
+  }, [props.resets, turnTouched]);
 
   return {
     list,

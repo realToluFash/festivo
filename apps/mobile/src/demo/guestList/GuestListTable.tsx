@@ -330,6 +330,12 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room);
   const { Cell: TurnedCell, back, field, onTouched, onSized } = placed;
+  const drawnAnew = useRef(props.resets);
+  useEffect(() => {
+    if (drawnAnew.current === props.resets) return;
+    drawnAnew.current = props.resets;
+    scrolled.atTop();
+  }, [scrolled, props.resets]);
   const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;

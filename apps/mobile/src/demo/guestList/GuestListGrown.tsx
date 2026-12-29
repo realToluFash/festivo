@@ -551,6 +551,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         onContentSizeChange={onSized}
         CellRendererComponent={Cell}
         initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={10}

@@ -97,6 +97,7 @@ vi.mock('../../components/Text.tsx', async () => ({
 }));
 vi.mock('../../components/Title.tsx', () => ({ CappedWholeWords: Drawn }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
+vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => false,
