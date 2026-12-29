@@ -55,13 +55,13 @@ const NEAR = 1;
 const CLEAR = 24;
 const STEP = 5;
 
-export function areaOf(box: Size, upright: boolean, guests: boolean): Area {
+export function areaOf(box: Size, upright: boolean, guests: boolean, tray = TRAY): Area {
   if (upright && guests) {
-    const above = box.h - TRAY;
+    const above = box.h - tray;
 
     return {
       box,
-      pad: [148, UPRIGHT_SIDES, TRAY + 76, UPRIGHT_SIDES],
+      pad: [148, UPRIGHT_SIDES, tray + 76, UPRIGHT_SIDES],
       rests: 'top',
       middle: { x: box.w / 2, y: (above + 126) / 2 },
       across: box.w,

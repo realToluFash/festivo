@@ -5,6 +5,7 @@ import { placeName } from '../../kit/seatingWords.ts';
 import type { Floor, Said } from './seatingRoomFlow.ts';
 import { lastFreeChair } from './seatingRoomRules.ts';
 import {
+  type Say,
   type Speech,
   chairList,
   chairPlace,
@@ -15,7 +16,7 @@ import {
 } from './seatingRoomWords.ts';
 import { rowOf } from './seatingRoomRows.ts';
 
-export type BarPress = 'cancel' | 'undo' | 'retry';
+export type BarPress = 'cancel' | 'undo' | 'review' | 'retry';
 
 export interface Bar {
   /** A prompt or a failed save keeps a space of its own over the tabs; a result floats, and goes by itself. */
@@ -130,6 +131,12 @@ function chairPrompt({ t }: Speech, plan: SeatingPlan, chair: SeatingChair): str
   return lastFreeChair(plan, chair) ? `${words} ${story(t, 'lastSeat')}` : words;
 }
 
+function pressFor(said: Said): BarPress[] {
+  if (said.kind === 'undoRefused') return ['review'];
+
+  return 'moves' in said ? ['undo'] : [];
+}
+
 export function barOf(speech: Speech, floor: Floor): Bar | null {
   const { t } = speech;
   const { plan, failed, said, chair, picked } = floor;
@@ -159,7 +166,7 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
       stays: holds,
       words: saidWords(speech, plan, said),
       detail: null,
-      presses: holds ? ['cancel'] : 'moves' in said ? ['undo'] : [],
+      presses: holds ? ['cancel'] : pressFor(said),
     };
   }
   if (chair != null)
@@ -176,8 +183,15 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
     : { stays: true, words: promptFor(t, party), detail: null, presses: ['cancel'] };
 }
 
-export const PRESS_WORDS: Record<BarPress, string> = {
-  cancel: 'seating.cancel',
-  undo: 'seating.undo',
-  retry: 'seating.tryAgain',
-};
+export function pressWords(t: Say, press: BarPress): string {
+  if (press === 'review') return story(t, 'reviewSeats');
+
+  return t({ cancel: 'seating.cancel', undo: 'seating.undo', retry: 'seating.tryAgain' }[press]);
+}
+
+/** Cancel waits for a save on its way, and what is sent for a connection too. A look at the seats waits for neither. */
+export function pressWaits(press: string, { busy, saving }: { busy: boolean; saving: boolean }) {
+  if (press === 'review') return false;
+
+  return press === 'cancel' ? saving : busy;
+}

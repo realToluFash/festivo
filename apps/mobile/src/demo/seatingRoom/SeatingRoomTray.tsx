@@ -27,9 +27,10 @@ import {
   TickDisc,
   shared,
 } from './SeatingRoomParts.tsx';
+import { seatNow } from './seatingRoomCurrent.ts';
 import type { AccessCue, PlanCounts, Tray } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { NEED_WORDS, chairPlace, foundSaid, sectionOf, story, tied } from './seatingRoomWords.ts';
+import { NEED_WORDS, story, tied } from './seatingRoomWords.ts';
 
 const FIRST = 3;
 
@@ -378,50 +379,44 @@ export function Needs({ cues }: { cues: readonly AccessCue[] }) {
 
 const FOUND_LEAST = 152;
 
-export const FoundRow = memo(function FoundRow({
-  plan,
-  guest,
-  ends,
-  onShow,
-  ref,
-}: {
+interface WhereProps {
   plan: SeatingPlan;
   guest: SeatingGuest;
-  /** The last of the seated: the line under it crosses the whole card. */
-  ends: boolean;
   onShow: (guestId: string) => void;
-  ref?: Ref<ViewInstance>;
-}) {
+  ref?: Ref<ViewInstance> | undefined;
+}
+
+/** Somebody, where they sit, and the way to their chair. */
+export function WhereTheySit({ plan, guest, onShow, ref }: WhereProps) {
   const { t } = useSpeech();
   const stacked = useStacked();
   const scale = useTextScale();
-  const { seat } = guest;
-  const name = seatingName(t, guest);
-  const place = seat == null ? '' : chairPlace(t, plan, seat);
-  const section = seat == null ? '' : sectionOf(t, plan, seat.id);
+  const { name, place, section, said, seated } = seatNow(t, plan, guest);
 
   return (
-    <Slice>
-      <View style={[styles.found, stacked && styles.foundStacked]}>
-        <View
-          style={[
-            styles.foundWho,
-            stacked ? styles.foundWhoStacked : { minWidth: FOUND_LEAST * scale },
-          ]}
-          accessible
-          accessibilityLabel={seat == null ? name : foundSaid(t, plan, name, seat)}
-        >
-          {!stacked && <Avatar name={name} />}
-          <View style={styles.names}>
-            <Words size={17}>{name}</Words>
-            <Words size={13} ink={INK2} figures>
-              {place}
-            </Words>
+    <View style={[styles.found, stacked && styles.foundStacked]}>
+      <View
+        style={[
+          styles.foundWho,
+          stacked ? styles.foundWhoStacked : { minWidth: FOUND_LEAST * scale },
+        ]}
+        accessible
+        accessibilityLabel={said}
+      >
+        {!stacked && <Avatar name={name} />}
+        <View style={styles.names}>
+          <Words size={17}>{name}</Words>
+          <Words size={13} ink={INK2} figures>
+            {place}
+          </Words>
+          {section != null && (
             <Words size={13} ink={INK2}>
               {section}
             </Words>
-          </View>
+          )}
         </View>
+      </View>
+      {seated && (
         <Pressable
           ref={ref}
           onPress={() => onShow(guest.id)}
@@ -431,7 +426,7 @@ export const FoundRow = memo(function FoundRow({
             pressed && shared.pressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={`${story(t, 'showSeat')}, ${name}`}
+          accessibilityLabel={story(t, 'showSeatOf', { name })}
           testID={`demo.seatingRoom.show.${guest.id}`}
         >
           <KitMark name="pin" size={18} ink={tokens.colorAccent} weight={2.2} />
@@ -439,7 +434,23 @@ export const FoundRow = memo(function FoundRow({
             {story(t, 'showSeat')}
           </PillWords>
         </Pressable>
-      </View>
+      )}
+    </View>
+  );
+}
+
+export const FoundRow = memo(function FoundRow({
+  ends,
+  ...where
+}: WhereProps & {
+  /** The last of the seated: the line under it crosses the whole card. */
+  ends: boolean;
+}) {
+  const stacked = useStacked();
+
+  return (
+    <Slice>
+      <WhereTheySit {...where} />
       <Rule inset={ends ? 0 : stacked ? 15 : 64} />
     </Slice>
   );

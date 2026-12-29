@@ -6,7 +6,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useStepsAsideForKeys } from '../underKeys.ts';
-import { type Bar, type BarPress, PRESS_WORDS } from './seatingRoomBar.ts';
+import { type Bar, type BarPress, pressWaits, pressWords } from './seatingRoomBar.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { tied } from './seatingRoomWords.ts';
 import { usePassing } from './usePassing.ts';
@@ -37,7 +37,7 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
   const { t } = useSpeech();
   const { words, detail, presses } = bar;
   const under = useStacked() || detail != null;
-  const waits = (press: BarPress) => (press === 'cancel' ? saving : busy);
+  const waits = (press: BarPress) => pressWaits(press, { busy, saving });
   useReadOut([words, detail].filter((part) => part != null).join(' '));
 
   return (
@@ -76,7 +76,7 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
               disabled={waits(press)}
               style={({ pressed }) => [styles.target, (pressed || waits(press)) && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={t(PRESS_WORDS[press])}
+              accessibilityLabel={pressWords(t, press)}
               accessibilityState={{ disabled: waits(press) }}
               testID={`demo.seatingRoom.bar.${press}`}
             >
@@ -88,7 +88,7 @@ function Body({ bar, busy, saving, onPress, onTall }: BodyProps) {
                   ink={tokens.colorInkOnDark}
                   maxFontSizeMultiplier={TWICE}
                 >
-                  {t(PRESS_WORDS[press])}
+                  {pressWords(t, press)}
                 </PillWords>
               </View>
             </Pressable>

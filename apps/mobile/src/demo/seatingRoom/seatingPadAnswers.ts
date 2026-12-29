@@ -40,9 +40,14 @@ function floorAnswered(pad: Pad, names: Names): Pad {
   if (sending.save.kind === 'start' && floor.plan != null)
     return { ...next, view: 'room', mode: 'arrange', sight: WHOLE };
   if (sending.save.kind === 'undo' && was.said?.kind === 'swapped') {
-    const at = was.said.moves.flatMap(({ to }) => (to == null ? [] : [to.id]));
+    const refused = floor.said?.kind === 'undoRefused';
+    const at = refused
+      ? floor.marks.map(({ id }) => id)
+      : was.said.moves.flatMap(({ to }) => (to == null ? [] : [to.id]));
 
-    return at.length < 2 ? next : { ...next, view: 'room', sight: near(...new Set(at)) };
+    return at.length < (refused ? 1 : 2)
+      ? next
+      : { ...next, view: 'room', sight: near(...new Set(at)) };
   }
 
   return next;

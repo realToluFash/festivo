@@ -204,7 +204,10 @@ function inTheRoom(pad: Pad, was: Floor, act: Act): Pad {
   const { sheet, said } = floor;
   if (sheet?.kind !== 'seats') return pad;
   const lost = said?.kind === 'seatGone' && was.said !== said;
-  const next = { ...pad, floor: { ...floor, sheet: null } };
+  const next = {
+    ...pad,
+    floor: { ...floor, sheet: was.sheet?.kind === 'current' ? was.sheet : null },
+  };
   if (act.act !== 'showSeat' && !lost) return next;
 
   return {

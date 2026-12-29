@@ -20,6 +20,7 @@ import { ShortAsk, SwapAsk } from './SeatingRoomAsk.tsx';
 import { type BarPress, barOf } from './seatingRoomBar.ts';
 import { PassingBar, StayingBar } from './SeatingRoomBar.tsx';
 import { SeatingRoomFrame, useOverTabs } from './SeatingRoomFrame.tsx';
+import { CurrentSeats } from './SeatingRoomCurrent.tsx';
 import { heldChairs } from './seatingRoomItems.ts';
 import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
 import { rowOf } from './seatingRoomRows.ts';
@@ -109,7 +110,10 @@ function PhonePage({ state }: { state: StateKey }) {
       busy,
       saving,
       bottom,
-      onPress: (press: BarPress) => act({ act: press }),
+      onPress: (press: BarPress) => {
+        if (press === 'review' && !covered) onOpened(null);
+        act({ act: press });
+      },
       onTall: setBarTall,
     };
 
@@ -169,6 +173,9 @@ function PhonePage({ state }: { state: StateKey }) {
           bar={overSheet ? { shows: barAt(footed), floats: !stays, tall: barTall } : null}
           act={act}
         />
+      )}
+      {sheet?.kind === 'current' && plan != null && (
+        <CurrentSeats plan={plan} people={sheet.people} act={act} />
       )}
       {overPage && !stays && barAt(overTabs)}
       {swap != null && plan != null && (

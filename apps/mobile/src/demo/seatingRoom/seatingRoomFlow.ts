@@ -46,7 +46,7 @@ export type Save =
   | { kind: 'swap'; first: string; second: string; from: readonly (SeatingChair | null)[] }
   | { kind: 'unseat'; guestId: string }
   | { kind: 'mark'; chair: SeatingChair }
-  | { kind: 'undo'; moves: readonly SeatingMove[] };
+  | { kind: 'undo'; moves: readonly SeatingMove[]; people: readonly SeatingGuest[] };
 
 export interface Sent {
   key: string;
@@ -66,7 +66,7 @@ export type Said =
   | { kind: 'seatGone' }
   | { kind: 'guestGone'; guest: SeatingGuest }
   | { kind: 'undone' }
-  | { kind: 'undoRefused' }
+  | { kind: 'undoRefused'; people: readonly SeatingGuest[] }
   | { kind: 'notSaved' }
   | { kind: 'cleared'; moves: readonly SeatingMove[] }
   | { kind: 'deleted'; place: ListRow; guests: number }
@@ -82,7 +82,8 @@ export type Sheet =
       failed: Sent | null;
     }
   | { kind: 'add'; failed: Sent | null; noFit: boolean }
-  | { kind: 'seats'; placeId: string; shown: SeatingChair | null; chosen: number | null };
+  | { kind: 'seats'; placeId: string; shown: SeatingChair | null; chosen: number | null }
+  | { kind: 'current'; people: readonly SeatingGuest[]; over: string | null };
 
 export interface Short {
   placement: Placement;
@@ -150,6 +151,7 @@ export type Act =
   | { act: 'keep' }
   | { act: 'notJust' }
   | { act: 'undo' }
+  | { act: 'review' }
   | { act: 'retry' }
   | { act: 'cancel' }
   | { act: 'close' }
@@ -304,12 +306,46 @@ function picks(floor: Floor, guestId: string | null): Floor {
 
 function shows(floor: Floor, guestId: string): Floor {
   const now = guestOf(floor.server?.plan ?? floor.plan ?? NOBODY, guestId)?.seat ?? null;
-  if (floor.online && now == null) return refreshed(floor);
+  if (floor.online && now == null) return withTheirChairs(refreshed(floor));
   const chair = floor.online ? now : (guestOf(floor.plan ?? NOBODY, guestId)?.seat ?? null);
 
   return chair == null
     ? floor
     : { ...(floor.online ? refreshed(floor) : floor), sheet: seatsOpen(chair.id, chair) };
+}
+
+/** The chairs of everyone in **Current seats**, where the plan has them now. */
+function withTheirChairs(floor: Floor): Floor {
+  const { plan, sheet } = floor;
+
+  return plan == null || sheet?.kind !== 'current'
+    ? floor
+    : { ...floor, marks: chairsNow(plan, sheet.people) };
+}
+
+function chairsNow(plan: SeatingPlan, people: readonly SeatingGuest[]): SeatingChair[] {
+  return people.flatMap(({ id }) => guestOf(plan, id)?.seat ?? []);
+}
+
+function reviews(floor: Floor): Floor {
+  const { said, sheet } = floor;
+  if (said?.kind !== 'undoRefused') return floor;
+  const over = sheet?.kind === 'seats' ? sheet.placeId : null;
+
+  return withTheirChairs({
+    ...(floor.online ? refreshed(floor) : floor),
+    said: null,
+    sheet: { kind: 'current', people: said.people, over },
+  });
+}
+
+/** Back to the table whose seats it was opened over, while that table is still there. */
+function closes(floor: Floor): Floor {
+  const { plan, sheet } = floor;
+  const over = sheet?.kind === 'current' ? sheet.over : null;
+  const back = plan != null && over != null && rowOf(plan, over) != null;
+
+  return { ...floor, swap: null, sheet: back ? seatsOpen(over) : null };
 }
 
 function retries(floor: Floor): Floor {
@@ -346,7 +382,11 @@ export function acted(floor: Floor, act: Act): Floor {
         ? { ...floor, ...CLEAR, sheet: { kind: 'add', failed: null, noFit: false } }
         : floor;
     case 'tray':
-      return { ...floor, tray: act.open };
+      return {
+        ...floor,
+        tray: act.open,
+        sheet: floor.sheet?.kind === 'current' ? null : floor.sheet,
+      };
     case 'filter':
       return filtered(floor, { ...floor.filter, ...act.filter });
     case 'tab':
@@ -411,16 +451,25 @@ export function acted(floor: Floor, act: Act): Floor {
       return { ...floor, swap: null };
     case 'notJust':
       return { ...floor, short: null, picked: null };
-    case 'undo':
-      return floor.said != null && 'moves' in floor.said
-        ? sends(floor, { kind: 'undo', moves: floor.said.moves })
-        : floor;
+    case 'undo': {
+      const { said, plan } = floor;
+      if (said == null || !('moves' in said)) return floor;
+      const { moves } = said;
+
+      return sends(floor, {
+        kind: 'undo',
+        moves,
+        people: moves.flatMap(({ guestId }) => guestOf(plan ?? NOBODY, guestId) ?? []),
+      });
+    }
+    case 'review':
+      return reviews(floor);
     case 'retry':
       return retries(floor);
     case 'cancel':
       return { ...floor, ...CLEAR, marks: [] };
     case 'close':
-      return { ...floor, sheet: null, swap: null };
+      return closes(floor);
     case 'heard':
       return { ...floor, said: null };
     case 'online':
@@ -673,7 +722,12 @@ function landed(floor: Floor, { save }: Sent, answer: Answer, first = true): Flo
 function refused(floor: Floor, save: Save, answer: Exclude<Answer, { kind: 'done' }>): Floor {
   if (save.kind === 'table' && floor.sheet?.kind === 'add')
     return { ...floor, sheet: { ...floor.sheet, failed: null, noFit: answer.kind === 'noFit' } };
-  if (save.kind === 'undo') return { ...floor, said: { kind: 'undoRefused' } };
+  if (save.kind === 'undo') {
+    const { people } = save;
+    const marks = floor.plan == null ? [] : chairsNow(floor.plan, people);
+
+    return { ...floor, marks, said: { kind: 'undoRefused', people } };
+  }
   if (answer.kind === 'inUse') return { ...floor, said: answer };
   if (save.kind === 'swap') return raced({ ...floor, swap: null }, save.second);
   if (save.kind !== 'seat') return { ...floor, said: { kind: 'notSaved' } };
