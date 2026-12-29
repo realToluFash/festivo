@@ -334,7 +334,7 @@ export function PlanNotice({
       <JewelRow
         jewel="slate"
         mark="lock"
-        words={t('seating.readOnly')}
+        words={story(t, 'viewOnly')}
         style={style}
         testID="demo.seatingPad.viewOnly"
       />
