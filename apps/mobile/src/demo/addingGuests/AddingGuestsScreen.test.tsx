@@ -1,0 +1,650 @@
+// @vitest-environment jsdom
+import { type ReactNode, act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { focusedField } from '../../components/focusedField.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
+import type { Layout } from '../guestList/guestListRules.ts';
+import { listWords } from '../guestList/guestListWords.ts';
+import type { Landing, Lands } from '../guestList/useLanding.ts';
+import { LONG_LIST } from '../guestList/longList.ts';
+import { GuestListRoute } from '../guestList/Route.tsx';
+import { retried } from '../overviewStages/overviewStagesSample.ts';
+import {
+  begun,
+  eventOf,
+  guestsIn,
+  keepVisit,
+  kept,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { LayerBody } from './AddingGuestsLayer.tsx';
+import { AddingGuestsScreen } from './AddingGuestsScreen.tsx';
+import type { Part } from './addingGuestsRest.ts';
+import type { EventRoom } from './addingGuestsRoom.ts';
+import type { Judged, Saving } from './addingGuestsRules.ts';
+import type { StateKey } from './addingGuestsStates.ts';
+import { speechIn } from './addingGuestsWords.ts';
+import { shell } from './drawnForTests.tsx';
+
+const { WORDS } = listWords('en');
+
+const heard = vi.hoisted(() => [] as (string | null)[]);
+const { LANDS, landings } = vi.hoisted(() => {
+  const landings: Landing[] = [];
+  const LANDS: Lands = (landing, then) => {
+    landings.push(landing);
+    then();
+
+    return () => undefined;
+  };
+
+  return { LANDS, landings };
+});
+const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
+
+vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('expo-router', async () => (await drawn()).ROUTER);
+vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
+vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    ...(await drawn()).READ_OUT,
+    useReadOut: (words: string | null, { quietAtMount = false } = {}) =>
+      useEffect(() => {
+        if (!quietAtMount) heard.push(words);
+        // Only what is read as it comes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []),
+  };
+});
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
+vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
+  Guests: ({
+    ways,
+    notices,
+  }: {
+    ways: Readonly<Record<string, () => void>>;
+    notices: ((lands: Lands) => ReactNode) | null;
+  }) => (
+    <>
+      {Object.entries(ways).map(([way, open]) => (
+        <button key={way} data-testid={way} onClick={open} />
+      ))}
+      {notices?.(LANDS)}
+    </>
+  ),
+  GuestsShell: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
+vi.mock('./AddingGuestsPicks.tsx', () => ({
+  ChoosePeople: () => null,
+  NumberSheet: () => null,
+  PickerStandIn: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+    <>
+      <button data-testid="picker.cancel" onClick={onCancel} />
+      <button data-testid="picker.done" onClick={onDone} />
+    </>
+  ),
+}));
+vi.mock('./AddingGuestsReview.tsx', () => ({
+  Review: (props: {
+    all: readonly Judged[];
+    event: SampleEvent | undefined;
+    part: Part | null;
+    saving: Saving;
+    room: EventRoom | null;
+    onRemove: (key: string) => void;
+    onAdd: () => void;
+    onCancel: () => void;
+  }) => (
+    <div
+      data-testid="review"
+      data-event={props.event?.name}
+      data-from={props.part?.from}
+      data-listed={props.room?.listed}
+      data-rows={props.all.map(({ row }) => row.name).join('|')}
+      data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
+    >
+      <button data-testid="review.cancel" onClick={props.onCancel} />
+      <button data-testid="review.add" onClick={props.onAdd} />
+      <button
+        data-testid="review.removeAll"
+        onClick={() => props.all.forEach(({ row }) => props.onRemove(row.key))}
+      />
+    </div>
+  ),
+}));
+
+const FORM = 'demo.addingGuests.form';
+const NAME = `${FORM}.name`;
+const NOTE = `${FORM}.note`;
+const STEP_FREE = `${FORM}.access.step_free`;
+const DISCARD = 'demo.addingGuests.leave.leave';
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  shell.systemBack.length = 0;
+  Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
+  landings.length = 0;
+  heard.length = 0;
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const draw = (state: StateKey, layout: Layout = 'phone') => {
+  shell.layout = layout;
+  act(() => root.render(<AddingGuestsScreen state={state} language="en" />));
+};
+const find = <T extends HTMLElement>(testID: string) =>
+  host.querySelector<T>(`[data-testid="${testID}"]`);
+
+function get<T extends HTMLElement>(testID: string): T {
+  const found = find<T>(testID);
+  if (found == null) throw new Error(`${testID} is not drawn.`);
+
+  return found;
+}
+
+const press = (testID: string) => act(() => get(testID).click());
+const systemBack = () => act(() => shell.systemBack.at(-1)?.());
+const type = (testID: string, words: string) =>
+  act(() => {
+    const field = get<HTMLInputElement>(testID);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+function writeRuth(): void {
+  type(NAME, 'Ruth Example');
+  type(NOTE, 'Sits near the door');
+  press(STEP_FREE);
+  get(`${FORM}.body`).scrollTop = 640;
+}
+
+const formInSight = () => find(FORM) != null && find(FORM)?.closest('[data-unseen="true"]') == null;
+
+function expectRuth(): void {
+  expect(formInSight()).toBe(true);
+  expect(get<HTMLInputElement>(NAME).value).toBe('Ruth Example');
+  expect(get<HTMLInputElement>(NOTE).value).toBe('Sits near the door');
+  expect(get(STEP_FREE).dataset.checked).toBe('true');
+  expect(get(`${FORM}.body`).scrollTop).toBe(640);
+}
+
+const WAYS = {
+  contacts: () => {
+    press(`${FORM}.contacts`);
+    press('picker.done');
+  },
+  paste: () => press(`${FORM}.paste`),
+} as const;
+
+describe('a guest half written while a batch is looked at (AG-02)', () => {
+  it.each([
+    ['contacts', 'phone'],
+    ['contacts', 'portrait'],
+    ['contacts', 'landscape'],
+    ['paste', 'phone'],
+    ['paste', 'portrait'],
+    ['paste', 'landscape'],
+  ] as const)('is as it was once the batch from %s is discarded, on %s', (way, layout) => {
+    draw('form', layout);
+    writeRuth();
+    WAYS[way]();
+    expect(find('review')).not.toBeNull();
+    press('review.cancel');
+    press(DISCARD);
+
+    expect(find('review')).toBeNull();
+    expectRuth();
+  });
+
+  it('is as it was once the picker is closed, by Cancel or by the system’s Back', () => {
+    draw('form');
+    writeRuth();
+    press(`${FORM}.contacts`);
+    press('picker.cancel');
+    expectRuth();
+    press(`${FORM}.contacts`);
+    systemBack();
+
+    expect(find('picker.done')).toBeNull();
+    expectRuth();
+  });
+
+  it('is as it was once the review is closed by the system’s Back', () => {
+    draw('form');
+    writeRuth();
+    WAYS.contacts();
+    systemBack();
+    systemBack();
+    expect(find(DISCARD)).toBeNull();
+    expect(find('review')).not.toBeNull();
+    systemBack();
+    press(DISCARD);
+
+    expectRuth();
+  });
+
+  it('is as it was once a review with nobody left is closed', () => {
+    draw('form');
+    writeRuth();
+    WAYS.contacts();
+    press('review.removeAll');
+    press('review.cancel');
+
+    expect(find(DISCARD)).toBeNull();
+    expectRuth();
+  });
+
+  it('is neither seen, pressed nor read out behind the review', () => {
+    draw('form', 'landscape');
+    WAYS.contacts();
+    const form = get(FORM);
+    const layer = form.closest<HTMLElement>('[data-unseen="true"]');
+
+    expect(layer?.dataset).toMatchObject({ pointers: 'none', unheard: 'true' });
+    expect(form.dataset.modal).toBe('false');
+  });
+
+  it('is still there at the next + after the batch is saved, and gone after its own Cancel', () => {
+    draw('form');
+    writeRuth();
+    WAYS.contacts();
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+    expect([find('review'), formInSight()]).toEqual([null, false]);
+    press(WORDS.add);
+    expectRuth();
+    press(`${FORM}.cancel`);
+    press(`${FORM}.ask.discard`);
+    expect(find(FORM)).toBeNull();
+    press(WORDS.add);
+
+    expect(get<HTMLInputElement>(NAME).value).toBe('');
+  });
+});
+
+describe('the event a review is for', () => {
+  const { name: EVENT } = LONG_LIST;
+
+  it.each([
+    ['phone', 'review', EVENT],
+    ['portrait', 'pasted', EVENT],
+    ['landscape', 'review', undefined],
+    ['landscape', 'pasted', undefined],
+  ] as const)('is said over it on a %s, unless the sidebar says it: %s', (layout, state, name) => {
+    draw(state, layout);
+
+    expect(get('review').dataset.event).toBe(name);
+  });
+});
+
+describe('a review opened from the list', () => {
+  it('returns to the list, with a half-written guest kept or not', () => {
+    draw('top');
+    press(WORDS.paste);
+    press('review.cancel');
+    press(DISCARD);
+    expect([find('review'), find(FORM)]).toEqual([null, null]);
+    press(WORDS.add);
+    writeRuth();
+    WAYS.paste();
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+    press(WORDS.paste);
+    press('review.cancel');
+    press(DISCARD);
+
+    expect([find('review'), formInSight()]).toEqual([null, false]);
+  });
+});
+
+describe('a review from the list of an event that is offline', () => {
+  const EVENT = eventOf('dayOffline');
+  const OPENS = {
+    contacts: () => {
+      press(WORDS.fromContacts);
+      press('picker.done');
+    },
+    paste: () => press(WORDS.paste),
+  } as const;
+
+  it.each(['contacts', 'paste'] as const)(
+    'from %s adds nobody and stays, and adds them once Try again has read',
+    (way) => {
+      keepVisit(begun('dayOffline'));
+      act(() =>
+        root.render(<GuestListRoute state="top" event={EVENT} filter={null} language="en" />),
+      );
+      const before = guestsIn(visitNow(), EVENT);
+      OPENS[way]();
+      press('review.add');
+      act(() => vi.advanceTimersByTime(2000));
+      expect(get('review').dataset.trouble).toBe('offline');
+      expect(guestsIn(visitNow(), EVENT)).toBe(before);
+
+      const told = visitNow().events[EVENT]?.told;
+      if (told == null) throw new Error('The visit has not this event.');
+      act(() => keepVisit(kept(visitNow(), EVENT, { told: retried(told) })));
+      press('review.add');
+      act(() => vi.advanceTimersByTime(2000));
+      expect(find('review')).toBeNull();
+      expect(guestsIn(visitNow(), EVENT)?.length).toBeGreaterThan(before?.length ?? 0);
+    },
+  );
+});
+
+describe('the private note above the keys', () => {
+  it('is one field with the line under it, so a lift shows both', () => {
+    draw('form');
+    act(() => get(NOTE).focus());
+    const field = focusedField() as unknown as HTMLElement | null;
+
+    expect(field?.contains(get(NOTE))).toBe(true);
+    expect(field?.textContent).toBe(speechIn('en').t('guestNeeds.noteHint'));
+  });
+});
+
+describe('the end of a body with no foot under it', () => {
+  it.each([
+    ['a phone with no bar of its own', 'phone', 0, true, 24],
+    ['a phone with a home indicator', 'phone', 34, true, 44],
+    ['a phone with three buttons', 'phone', 48, true, 58],
+    ['a sheet, clear of the edge', 'landscape', 34, true, 24],
+    ['a body with a foot, which clears the bar itself', 'phone', 34, false, 24],
+  ] as const)('is clear of the phone’s own bar: %s', (_name, layout, bottom, fades, clear) => {
+    Object.assign(shell, { layout, bottom });
+    act(() =>
+      root.render(
+        <LayerBody foot={24} fades={fades} testID="body">
+          {null}
+        </LayerBody>,
+      ),
+    );
+
+    expect(get('body').dataset.foot).toBe(String(clear));
+  });
+});
+
+describe('a pick reviewed 250 at a time (AG-04)', () => {
+  const REST = 'demo.addingGuests.rest';
+  const LEAVE = 'demo.addingGuests.leave';
+  const KEEP = `${LEAVE}.keep`;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const inReview = () => {
+    const { from, rows = '' } = get('review').dataset;
+
+    return [Number(from), rows.split('|').length];
+  };
+  const add = () => {
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+  };
+  const pickAgain = () => {
+    press(WORDS.fromContacts);
+    press('picker.done');
+  };
+
+  it('brings the list to its count after a save, once, and goes on with the rest', () => {
+    draw('many-fixed');
+    expect(inReview()).toEqual([0, 250]);
+    add();
+
+    expect(onList()).toBe(1249);
+    expect(get(REST).textContent).toMatch(
+      /^249 guests addedReview the next 621 reviewed row left/u,
+    );
+    expect([find('demo.addingGuests.toast'), landings.length]).toEqual([null, 1]);
+    press(`${REST}.next`);
+    expect(inReview()).toEqual([250, 62]);
+    add();
+    expect([onList(), find(REST)]).toEqual([1311, null]);
+    expect(get('demo.addingGuests.toast').textContent).toBe('62 guests added');
+  });
+
+  it('asks before the rest is let go, keeps who is added, and leaves the review to go on with', () => {
+    draw('next');
+    press('review.cancel');
+    expect(get(LEAVE).textContent).toMatch(
+      /^Discard 62 picked people\?Guests already added stay on the guest list/u,
+    );
+    press(KEEP);
+    expect(inReview()).toEqual([250, 62]);
+    press('review.cancel');
+    press(DISCARD);
+
+    expect([onList(), find('review'), find(REST)]).toEqual([1249, null, null]);
+  });
+
+  it('counts the contacts still to come in the question, on the first review of them', () => {
+    draw('many-fixed');
+    press('review.cancel');
+
+    expect(get(LEAVE).textContent).toMatch(/^Discard 312 picked people\?/u);
+    expect(get(LEAVE).textContent).not.toMatch(/already added/u);
+  });
+
+  it('asks before a new pick takes the place of one still waiting', () => {
+    draw('rest');
+    pickAgain();
+    expect(find('review')).toBeNull();
+    press(KEEP);
+    expect(get(REST).textContent).toMatch(/62 of the 312/u);
+    pickAgain();
+    press(DISCARD);
+
+    expect(inReview()).toEqual([0, 6]);
+    press('review.cancel');
+    press(DISCARD);
+    expect(find(REST)).toBeNull();
+  });
+
+  it('keeps who is still to review while one guest is written', () => {
+    draw('rest');
+    press(WORDS.add);
+    press(`${FORM}.cancel`);
+
+    expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+    expect(landings).toHaveLength(1);
+  });
+
+  it('opens the second review of 501 with one contact after it', () => {
+    draw('pick-501');
+    expect(inReview()).toEqual([250, 250]);
+    add();
+
+    expect(get(`${REST}.next`).textContent).toBe('Review the next 1');
+    press(`${REST}.next`);
+    expect(inReview()).toEqual([500, 1]);
+  });
+});
+
+describe('a save left without an answer (AG-03)', () => {
+  const UNSURE = 'demo.addingGuests.unsure';
+  const ACT = `${UNSURE}.action`;
+  const onList = () => guestsIn(visitNow(), LONG_LIST.id)?.length;
+  const answer = () => act(() => vi.advanceTimersByTime(2000));
+
+  it('stands on the list, sends nothing when it is asked about, and adds the guests once', () => {
+    draw('unconfirmed');
+    press('review.cancel');
+    press(DISCARD);
+    expect(get(UNSURE).textContent).toBe(
+      'Soirely could not confirm a save.5 guests from contacts, sent at 09:41.Check now',
+    );
+    press(ACT);
+    press(ACT);
+    expect([get(ACT).textContent, onList()]).toEqual(['Checking…', 1000]);
+    answer();
+    expect(get(UNSURE).textContent).toMatch(/Checked at 09:41\. Still unconfirmed\.Check again$/u);
+    press(ACT);
+    answer();
+
+    expect([find(UNSURE), onList()]).toEqual([null, 1005]);
+    expect(get('demo.addingGuests.toast').textContent).toBe('5 guests added');
+  });
+
+  it('is read out as its review is left, and not again when the list opens again', () => {
+    draw('unconfirmed');
+    press('review.cancel');
+    press(DISCARD);
+    const unsaid = () => heard.filter((words) => words?.startsWith('Soirely could not confirm'));
+    expect(unsaid()).toHaveLength(1);
+    press(WORDS.add);
+    type(NAME, 'Ruth Example');
+    press(`${FORM}.add`);
+    answer();
+
+    expect(onList()).toBe(1001);
+    expect(find(UNSURE)).not.toBeNull();
+    expect(unsaid()).toHaveLength(1);
+  });
+
+  it('opens its rows again once it is found not saved, and adds them once from there', () => {
+    draw('unsure-refused');
+    expect(get(UNSURE).textContent).toMatch(/^Those 5 guests were not added\./u);
+    press(ACT);
+    expect(find(UNSURE)).toBeNull();
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+    press('review.add');
+    answer();
+
+    expect(onList()).toBe(1005);
+  });
+
+  it('starts a guest by hand where its rows are gone', () => {
+    draw('unsure-refused-gone');
+    expect(get(ACT).textContent).toBe('Add guest');
+    press(ACT);
+
+    expect([formInSight(), find(UNSURE)]).toEqual([true, null]);
+  });
+
+  it('is asked about by itself where there are two', () => {
+    draw('unsure-two');
+    const all = () => [...host.querySelectorAll(`[data-testid="${UNSURE}.title"]`)];
+    expect(all()).toHaveLength(2);
+    press(ACT);
+    answer();
+    press(ACT);
+    answer();
+
+    expect(all()).toHaveLength(1);
+    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at 09:20/u);
+  });
+
+  it('has a button for each that says which save it asks about (AG-12)', () => {
+    draw('unsure-two');
+    const names = [...host.querySelectorAll('[data-testid="demo.addingGuests.unsure.action"]')].map(
+      (button) => button.getAttribute('aria-label'),
+    );
+
+    expect(names).toEqual([
+      'Check now. 5 guests from contacts, sent at 09:32.',
+      'Check now. 6 guests from a pasted list, sent at 09:20.',
+    ]);
+  });
+
+  it('is there on the empty list', () => {
+    draw('unsure-empty');
+
+    expect(find(UNSURE)).not.toBeNull();
+  });
+});
+
+describe('more people than the plan has room for (AG-06)', () => {
+  const NAMING_EVENT = 'naming-ceremony';
+  const people = () =>
+    guestsIn(visitNow(), NAMING_EVENT)?.reduce((sum, one) => sum + 1 + one.companions.length, 0);
+  const add = () => {
+    press('review.add');
+    act(() => vi.advanceTimersByTime(2000));
+  };
+
+  it('adds nobody and keeps the rows', () => {
+    draw('no-room');
+    add();
+
+    expect([get('review').dataset.trouble, people()]).toEqual(['noRoom', 93]);
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+  });
+
+  it('adds nobody where somebody else takes the last place first, and counts who they added', () => {
+    draw('room-taken');
+    expect(people()).toBe(93);
+    add();
+    expect([get('review').dataset.trouble, people()]).toEqual(['noRoom', 94]);
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+    expect(get('review').dataset.listed).toBe('94');
+  });
+
+  it('adds the seven that fit, and the plan is then full', () => {
+    draw('room-fits');
+    add();
+
+    expect([find('review'), people()]).toEqual([null, 100]);
+  });
+});
+
+describe('a question taller than its screen (86 to 89)', () => {
+  const EDGE = 'demo.addingGuests.leave.under';
+  const edgeSeen = () => get(EDGE).dataset.unseen === 'false';
+
+  it('marks its lower edge until both its buttons are in view', () => {
+    Object.assign(shell, { stacked: true, body: { room: 615, content: 1301 } });
+    draw('leave-next');
+    const body = get('demo.addingGuests.leave.body');
+    const scrollTo = (y: number) =>
+      act(() => {
+        body.scrollTop = y;
+        body.dispatchEvent(new Event('scroll'));
+      });
+    expect(edgeSeen()).toBe(true);
+    scrollTo(500);
+    expect(edgeSeen()).toBe(true);
+    scrollTo(686);
+    expect(edgeSeen()).toBe(false);
+    scrollTo(0);
+
+    expect(edgeSeen()).toBe(true);
+  });
+
+  it('leaves it clear where it all fits', () => {
+    Object.assign(shell, { stacked: true, body: { room: 1056, content: 1056 } });
+    draw('leave-next', 'portrait');
+
+    expect(edgeSeen()).toBe(false);
+  });
+});

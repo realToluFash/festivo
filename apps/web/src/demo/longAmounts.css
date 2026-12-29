@@ -1,0 +1,6 @@
+/* Reports' amount is its card's first line, beside the confetti's widest reach, as the product's .bt-card has it. */
+@container bud-card (width >= 560px) {
+  .bud-card-inner > .bt-figure:first-child {
+    max-width: calc(100% - 176px);
+  }
+}

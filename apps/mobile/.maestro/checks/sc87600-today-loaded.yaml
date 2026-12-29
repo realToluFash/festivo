@@ -1,0 +1,9 @@
+# sc-87600: Today with its events loaded, for the regression and the cover's words. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check sets the proxy to off.
+appId: host.exp.Exponent
+---
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    { visible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: today-loaded

@@ -1,0 +1,31 @@
+# sc-196770: from Alba's conversation, open ${CHANGE}, type ${QUERY} with the keyboard up, then drag slowly down from the grabber, 563,105 to 563,1300 px over 3000 ms and shoot the release.
+appId: com.soirely.app
+---
+- tapOn: '${CHANGE}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.match.search'
+- inputText: ${QUERY}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.search'
+- takeScreenshot: before
+- swipe:
+    start: 563, 105
+    end: 563, 1300
+    duration: 3000
+- extendedWaitUntil:
+    visible:
+      id: '(messages\.match\.search|messages\.conversation\.back)'
+    timeout: 5000
+- takeScreenshot: at-release
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.match.search'
+    timeout: 5000
+- assertVisible: '.*Alba Silva.*'
+- takeScreenshot: after

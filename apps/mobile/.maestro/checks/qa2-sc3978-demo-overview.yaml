@@ -1,0 +1,13 @@
+# sc-3978: the app demo's evt-wed-4 Overview in ${STATE}, scrolled to Guests can write from their page, for a side-by-side pair. Needs ${STATE}, ${SHOT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=${STATE}
+- scrollUntilVisible:
+    element:
+      id: 'event.guestsCanWrite'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    id: 'event.guestsCanWrite'
+- takeScreenshot: ${SHOT}

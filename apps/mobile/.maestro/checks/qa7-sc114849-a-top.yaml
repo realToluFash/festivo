@@ -1,0 +1,13 @@
+# sc-114849: Service on ${EV} opened fresh at the emulator's current size, top and once scrolled. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service', selected: true }, timeout: 20000 }
+- extendedWaitUntil: { notVisible: 'Loading service', timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- takeScreenshot: top
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 10000 }
+- takeScreenshot: scrolled

@@ -1,0 +1,111 @@
+# sc-93683: Preview and Preview as. ${EV} live with guests (Ada en, Bayo es, Chiamaka fr greeted Auntie Chi, Dele pt).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'messages.mini'
+    commands:
+      - tapOn:
+          id: 'messages.mini'
+- runFlow:
+    when:
+      visible:
+        id: 'messages.new'
+    commands:
+      - tapOn:
+          id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Hello '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.greeting'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.greeting'
+- waitForAnimationToEnd
+- inputText: ', join us at '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.event'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.event'
+- waitForAnimationToEnd
+- inputText: ' on '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.date'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.date'
+- waitForAnimationToEnd
+- inputText: '. Love, '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.hosts'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.hosts'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.preview'
+- extendedWaitUntil:
+    visible: '.*Ada Obi.*'
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.preview.filling'
+    timeout: 15000
+- takeScreenshot: preview-${LAYOUT}-preview-product
+- scroll
+- extendedWaitUntil:
+    visible: '.*Ada Obi.*'
+    timeout: 5000
+- takeScreenshot: preview-${LAYOUT}-previewFoot-product
+- scrollUntilVisible:
+    element:
+      id: 'messages.previewAs'
+    direction: UP
+- tapOn:
+    id: 'messages.previewAs'
+- extendedWaitUntil:
+    visible: '.*Dele Ade.*'
+    timeout: 10000
+- takeScreenshot: preview-${LAYOUT}-previewAs-product
+- tapOn: '.*Chiamaka Eze.*'
+- extendedWaitUntil:
+    visible: '.*Auntie Chi.*'
+    timeout: 15000
+- takeScreenshot: preview-${LAYOUT}-previewGreetAs-product
+- tapOn:
+    id: 'messages.previewAs'
+- extendedWaitUntil:
+    visible: '.*Bayo Lawal.*'
+    timeout: 10000
+- tapOn: '.*Bayo Lawal.*'
+- extendedWaitUntil:
+    visible: 'As Bayo Lawal will see it'
+    timeout: 15000
+- takeScreenshot: preview-${LAYOUT}-previewChose-product

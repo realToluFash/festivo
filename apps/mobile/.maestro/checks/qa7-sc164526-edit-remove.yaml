@@ -1,0 +1,35 @@
+# sc-164526: Edit on a household whose last companion on Coming is removed: refused under Remove, nothing saved; no Invited as a household. Needs ${METRO_URL}, ${EV}, ${EDIT}, ${EDIT_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- tapOn: { id: 'guests.search' }
+- waitForAnimationToEnd
+- inputText: ${EDIT_NAME}
+- extendedWaitUntil: { visible: { id: 'guests.row.${EDIT}' }, timeout: 20000 }
+- hideKeyboard
+- tapOn: { id: 'guests.row.${EDIT}' }
+- extendedWaitUntil: { visible: { id: 'guest.${EDIT}' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'guest.edit' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'guest.edit' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'guest.form.companion.0.remove' },
+      direction: DOWN,
+      timeout: 10000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.form.companion.0.remove' }
+- takeScreenshot: form
+- tapOn: { id: 'guest.form.companion.0.remove' }
+- extendedWaitUntil:
+    {
+      visible: '.*Change the reply first.*|.*Cambia la respuesta primero.*|.*Changez d.abord la réponse.*|.*Altere primeiro a resposta.*',
+      timeout: 10000,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.form.companion.0' }
+- takeScreenshot: refused
+- assertVisible: { id: 'guest.form.companion.0' }

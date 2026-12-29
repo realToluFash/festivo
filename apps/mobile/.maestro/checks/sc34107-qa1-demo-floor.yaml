@@ -1,0 +1,8 @@
+# sc-34107 (qa): the app's Floor demo, a table's view (Tomi Ade's paused tray). Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc34107-qa6/shoot.yaml
+    env:
+      ROUTE: demo/floor?state=table
+      NAME: demo-floor-table

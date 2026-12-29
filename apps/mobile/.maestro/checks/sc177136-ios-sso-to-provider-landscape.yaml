@@ -1,0 +1,38 @@
+# sc-177136 on iOS in Expo Go, iPad landscape (the system prompt's Continue is tapped by position, as a text tap misses it in landscape): reopens Single sign-on, taps Test sign-on (or Test again), accepts the system sign-in prompt, and waits for the stack's provider page.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: sso.step
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: sso.testAgain
+          visibilityPercentage: 100
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
+- takeScreenshot: before-tap
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible:
+      text: 'Continu(e|ar|er)'
+    timeout: 15000
+- tapOn:
+    point: 55%,54%
+- extendedWaitUntil:
+    visible:
+      text: '.*signed in as name@example.com.*'
+    timeout: 20000
+- takeScreenshot: provider-page

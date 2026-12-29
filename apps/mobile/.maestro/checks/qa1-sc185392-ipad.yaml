@@ -1,0 +1,86 @@
+# sc-185392 (qa1) iPad, list beside the conversation (ORIENT, L): Cancel reaches Soirely, its 204 held, rereads failing: the unconfirmed status in the conversation and its list row, kept through failed rereads and leaving/reopening; then the 204 released: one banner, the words back once. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/holds/held')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reads/status:503')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 3…'
+    timeout: 40000
+- tapOn:
+    id: messages.countdown.cancel
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ipad-${L}-unconfirmed
+- assertNotVisible:
+    id: messages.countdown.cancel
+- assertNotVisible: '{{t:eventMessages.notCancelledWent}}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/14000')}
+- assertVisible:
+    id: messages.cancelUnconfirmed
+- takeScreenshot: ipad-${L}-unconfirmed-after-failed-rereads
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.followUp}} · {{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 10000
+- takeScreenshot: ipad-${L}-list-row
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 10000
+- takeScreenshot: ipad-${L}-reopened
+- evalScript: ${http.get(PROXY_URL + '/__qa/release')}
+- extendedWaitUntil:
+    notVisible:
+      id: messages.cancelUnconfirmed
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+    text: '.*${TAG}.*'
+- assertNotVisible: '.*${TAG}.*${TAG}.*'
+- assertNotVisible:
+    text: '.*${TAG}.*'
+    index: 1
+- takeScreenshot: ipad-${L}-settled
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: ipad-${L}-banner
+- extendedWaitUntil:
+    visible: '.*Dinner starts at seven.*'
+    timeout: 10000
+- assertNotVisible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+- takeScreenshot: ipad-${L}-list-after

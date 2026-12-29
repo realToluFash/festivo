@@ -1,0 +1,34 @@
+# sc-191235: at the default size on iPad, ${GUEST}'s conversation in ${EV} and the text-size demo at ${QUERY}, each in portrait then landscape. Needs ${EV}, ${GUEST}, ${WAITFOR}, ${QUERY}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=guest:${GUEST}
+- extendedWaitUntil:
+    visible: '${WAITFOR}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-portrait-product
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${WAITFOR}'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-landscape-product
+- openLink: ${METRO_URL}/--/demo
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/conversation-text-size?${QUERY}
+- extendedWaitUntil:
+    visible:
+      id: 'demo.conversationTextSize.scroll'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-landscape-demo
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'demo.conversationTextSize.scroll'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-portrait-demo

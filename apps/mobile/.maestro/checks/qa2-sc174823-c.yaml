@@ -1,0 +1,18 @@
+# sc-174823 (qa2): cost answers on ${EV}'s Budget assistant in ${LANG}. Big counts come from qa2's local response fixture (days 7 or 8, or -7).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../qa2-sc174823-open-budget-assistant.yaml
+    env:
+      LANG: ${LANG}
+      EV: ${EV}
+- runFlow:
+    file: ../qa2-sc174823-ask-cost.yaml
+    env:
+      ASK: '!tool cost_change {"days":7}'
+      SHOT: ${TAG}-big-more
+- runFlow:
+    file: ../qa2-sc174823-ask-cost.yaml
+    env:
+      ASK: '!tool cost_change {"days":8}'
+      SHOT: ${TAG}-big-fewer

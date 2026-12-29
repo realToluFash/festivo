@@ -1,0 +1,28 @@
+# sc-114849: upright, Table 9's card open, scrolled to Requests, the API stopped; I'll do it is refused, the line under the card's head; Close leaves it under the header. Vars: METRO_URL, HELPER_URL, EV, T, R (the request pressed, far down the card).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.plan' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- scrollUntilVisible: { element: { id: 'room.tile.${T}' }, direction: DOWN }
+- tapOn: { id: 'room.tile.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${R}' }, direction: DOWN, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-requests-online
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 10000, optional: true }
+- tapOn: { id: 'floor.request.take.${R}' }
+- extendedWaitUntil: { visible: { id: 'room.card.offline' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-refused-scrolled
+- tapOn: { id: 'room.close' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'room.offline' }, direction: UP }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: closed-offline-header
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }

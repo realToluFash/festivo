@@ -1,0 +1,53 @@
+{
+    "room": {
+        "phase": "on",
+        "startedAt": "2027-03-06T19:00:00.000+00:00",
+        "endedAt": null,
+        "course": {
+            "id": "01a224ff-4485-7642-87b6-dce509b39316",
+            "name": "Starter",
+            "number": 1,
+            "since": "2027-03-06T19:00:00.000+00:00"
+        },
+        "courses": [
+            {
+                "id": "01a224ff-4485-7642-87b6-dce509b39316",
+                "name": "Starter",
+                "number": 1,
+                "suggestAt": 80,
+                "firedAt": "2027-03-06T19:00:00.000+00:00"
+            },
+            { "id": "c-main", "name": "Main", "number": 2, "suggestAt": 50, "firedAt": null },
+            { "id": "c-dessert", "name": "Dessert", "number": 3, "suggestAt": 80, "firedAt": null }
+        ],
+        "tables": [
+            {
+                "key": "table:t1",
+                "kind": "table",
+                "name": "Table 1",
+                "seats": [],
+                "section": { "id": "s-a", "name": "Section A" },
+                "seated": 3,
+                "fired": { "01a224ff-4485-7642-87b6-dce509b39316": "2027-03-06T19:00:00.000+00:00" }
+            }
+        ],
+        "sections": [{ "id": "s-a", "name": "Section A" }],
+        "suggestion": {
+            "course": { "id": "c-main", "name": "Main" },
+            "after": { "id": "01a224ff-4485-7642-87b6-dce509b39316", "name": "Starter" },
+            "served": 1,
+            "of": 2,
+            "heldUntil": null
+        },
+        "prompt": {
+            "course": { "id": "c-dessert", "name": "Dessert" },
+            "item": { "id": "i-dessert", "title": "Main course" }
+        }
+    },
+    "result": {
+        "fired": ["table:t1"],
+        "already": [],
+        "refused": [{ "table": "table:t2", "reason": "noOneSeated" }],
+        "movedTo": null
+    }
+}

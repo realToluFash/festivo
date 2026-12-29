@@ -1,0 +1,22 @@
+# sc-200765: one picker: ' ZzQq ' keeps its spaces in the search while the line quotes ZzQq with the language's own marks, and spaces alone show the whole list.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: '${ID}' }, timeout: 15000 }
+- tapOn: { id: '${ID}', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: '${ID}.search' }, timeout: 15000 }
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- inputText: ' ZzQq '
+- extendedWaitUntil: { visible: { text: '${MSG}' }, timeout: 15000 }
+- assertVisible: { text: '.*(“ZzQq”|«ZzQq»|« ZzQq »).*' }
+- assertVisible: { id: '${ID}.search', text: ' ZzQq ', focused: true }
+- assertNotVisible: { id: '${ROWS}' }
+- waitForAnimationToEnd: { timeout: 1200 }
+- takeScreenshot: ${SHOT}-padded
+- eraseText: 8
+- inputText: '   '
+- extendedWaitUntil: { visible: { id: '${ROWS}' }, timeout: 15000 }
+- assertNotVisible: { id: '${ID}.noMatch' }
+- assertVisible: { id: '${ID}.search', text: '   ' }
+- takeScreenshot: ${SHOT}-only-spaces
+- tapOn: { id: '${ID}.back', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }

@@ -1,0 +1,27 @@
+# sc-31228 (qa8): an enquiry's page scrolled to its Consultations card, top and foot. Pass ENQ (the enquiry id) and TAG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-top
+- scrollUntilVisible:
+    element: '{{t:enquiries.consultations.title}}.*'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible: '{{t:enquiries.consultations.title}}.*'
+- takeScreenshot: ${TAG}-card
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'enquiry\.(erased\.)?consultations'
+- takeScreenshot: ${TAG}-card2
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'enquiry\.(erased\.)?consultations'
+- takeScreenshot: ${TAG}-card3
