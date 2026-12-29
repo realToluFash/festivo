@@ -215,7 +215,9 @@ export function GuestPage({
         >
           <View nativeID={EVENT_ID} style={!open.pane && styles.event}>
             {!open.pane && (
-              <EventNamed event={event} language={language} testID="demo.guestPage.event" />
+              <TitleCap.Provider value={null}>
+                <EventNamed event={event} language={language} testID="demo.guestPage.event" />
+              </TitleCap.Provider>
             )}
           </View>
           {!read && (
