@@ -313,6 +313,7 @@ export function Guests({
     return (
       <TitleCap.Provider key={id} value={cap}>
         <GuestPage
+          event={told.event}
           open={open}
           upright={layout === 'portrait'}
           guest={details}
