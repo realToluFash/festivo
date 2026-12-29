@@ -47,7 +47,7 @@ import {
   shownSample,
 } from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
-import { hiddenBehind } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
@@ -362,7 +362,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <Behind covered={covered} style={styles.fill}>
         <WriteFrame
           area={area}
           shown={shown}
@@ -398,14 +398,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
             />
           ) : (
             <View style={styles.columns}>
-              <View
+              <Behind
+                covered={overList}
                 style={[
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
                   overList && styles.behind,
                 ]}
                 pointerEvents={overList ? 'none' : 'auto'}
-                {...hiddenBehind(overList)}
               >
                 <TitleCap.Provider value={listCap}>
                   <MessagesList
@@ -437,7 +437,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                     newRef={newButton}
                   />
                 </TitleCap.Provider>
-              </View>
+              </Behind>
               {(!phone || overList) && (
                 <View style={[styles.fill, !phone && styles.pane]}>
                   {timeline ? (
@@ -470,7 +470,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
             </View>
           )}
         </WriteFrame>
-      </View>
+      </Behind>
       {phone && composing && (
         <Over
           form="page"

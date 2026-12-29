@@ -32,6 +32,7 @@ import { NO_LIST, shell } from './drawnForTests.tsx';
 const { WORDS } = listWords('en');
 
 const heard = vi.hoisted(() => [] as (string | null)[]);
+const keys = vi.hoisted(() => ({ up: false }));
 const { LANDS, landings } = vi.hoisted(() => {
   const landings: Landing[] = [];
   const LANDS: Lands = (landing, then) => {
@@ -45,6 +46,7 @@ const { LANDS, landings } = vi.hoisted(() => {
 });
 const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
@@ -71,7 +73,7 @@ vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => keys.up }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
@@ -149,6 +151,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
+  keys.up = false;
   Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
   landings.length = 0;
   heard.length = 0;
@@ -396,6 +399,25 @@ describe('the end of a body with no foot under it', () => {
     );
 
     expect(get('body').dataset.foot).toBe(String(clear));
+  });
+
+  it('fades while there is more, and not over the keys, where the field being typed in comes to rest', () => {
+    Object.assign(shell, { layout: 'phone', body: { room: 300, content: 900 } });
+    const drawn = () => {
+      act(() =>
+        root.render(
+          <LayerBody foot={24} fades testID="body">
+            {null}
+          </LayerBody>,
+        ),
+      );
+
+      return get('body').nextElementSibling != null;
+    };
+    expect(drawn()).toBe(true);
+
+    keys.up = true;
+    expect(drawn()).toBe(false);
   });
 });
 

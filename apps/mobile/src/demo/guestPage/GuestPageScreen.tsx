@@ -16,6 +16,7 @@ import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { sideOf } from '../guestList/GuestListFrame.tsx';
@@ -29,7 +30,6 @@ import {
 } from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
 import { longListAt } from '../guestList/longList.ts';
-import { hiddenBehind } from '../layerHooks.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
@@ -393,7 +393,7 @@ export function Guests({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covers)}>
+      <Behind covered={covers} style={styles.fill}>
         <GuestListPage
           seen={seen}
           filter={filter}
@@ -415,7 +415,7 @@ export function Guests({
             },
           }}
         />
-      </View>
+      </Behind>
       {guest != null && (
         <Grown.Provider value={growth}>
           <TitleCap.Provider value={cap}>

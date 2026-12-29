@@ -113,7 +113,15 @@ export function RowPress({
   );
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({
+  name,
+  size = 36,
+  letters = Math.round(size * 0.36),
+}: {
+  name: string;
+  size?: number;
+  letters?: number;
+}) {
   return (
     <View
       style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
@@ -121,7 +129,7 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       <Words
-        size={Math.round(size * 0.36)}
+        size={letters}
         line={1}
         weight="bold"
         ink={tokens.colorInkOnDark}
@@ -464,10 +472,12 @@ export function SearchField({
 export function PlusButton({
   size,
   onPress,
+  focusable = true,
   testID,
 }: {
   size: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
 }) {
   const { WORDS } = useListWords();
@@ -479,6 +489,8 @@ export function PlusButton({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={WORDS.add}
       testID={testID}
@@ -493,6 +505,7 @@ export function FilterPill({
   said,
   open,
   onPress,
+  focusable = true,
   opener,
   grows = false,
   testID,
@@ -501,6 +514,7 @@ export function FilterPill({
   said: string;
   open: boolean;
   onPress: () => void;
+  focusable?: boolean | undefined;
   opener: RefObject<ViewInstance | null>;
   /** Its words take a second line before they leave the screen. */
   grows?: boolean;
@@ -519,6 +533,8 @@ export function FilterPill({
         open && styles.pillOpen,
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={`${WORDS.show}: ${said}`}
       accessibilityState={{ expanded: open }}
@@ -1079,12 +1095,14 @@ export function RoundControl({
   label,
   size = 44,
   onPress,
+  focusable = true,
   testID,
   children,
 }: {
   label: string;
   size?: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
   children: ReactNode;
 }) {
@@ -1096,6 +1114,8 @@ export function RoundControl({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}

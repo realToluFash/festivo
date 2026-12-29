@@ -11,8 +11,9 @@ import {
 import { Glyph } from '../../components/Glyph.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { hiddenBehind, usePullToClose, useRise } from '../layerHooks.ts';
+import { usePullToClose, useRise } from '../layerHooks.ts';
 import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import { hidden } from './SeatingPadDrawing.tsx';
 import { usePadGrown } from './SeatingPadWords.tsx';
@@ -107,14 +108,15 @@ export function PadPanel({
     <Animated.View
       style={[styles.panel, style, { transform: [{ translateY: rise }] }]}
       onAccessibilityEscape={onClose}
-      {...hiddenBehind(covered)}
       testID={testID}
     >
-      <View collapsable={false} {...pulled}>
-        {upright && <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />}
-        {head}
-      </View>
-      {children}
+      <Behind covered={covered} style={styles.fill}>
+        <View collapsable={false} {...pulled}>
+          {upright && <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />}
+          {head}
+        </View>
+        {children}
+      </Behind>
     </Animated.View>
   );
 }
@@ -128,6 +130,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: LOOK.layer,
   },
+  fill: { flex: 1 },
   grab: {
     alignSelf: 'center',
     width: 36,

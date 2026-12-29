@@ -43,12 +43,14 @@ export function BarTitle({
   nativeID,
   size,
   centred = false,
+  said,
   children,
 }: {
   ref?: RefObject<TextHandle | null> | undefined;
   nativeID?: string;
   size: number;
   centred?: boolean;
+  said?: string | undefined;
   children: string;
 }) {
   return (
@@ -60,6 +62,7 @@ export function BarTitle({
       allowFontScaling={false}
       accessible
       accessibilityRole="header"
+      accessibilityLabel={said}
       style={centred && styles.centred}
     >
       {children}
@@ -72,6 +75,7 @@ export function EditorBar({
   title: name,
   titleRef,
   named,
+  about,
   verb,
   waits = false,
   least,
@@ -84,6 +88,8 @@ export function EditorBar({
   titleRef?: RefObject<TextHandle | null>;
   /** Which event it is about, over the title and read after it. It goes with the title. */
   named?: ((centred: boolean) => ReactNode) | undefined;
+  /** Which event it is about where the page names it elsewhere: said with the title, as one. */
+  about?: string | undefined;
   verb: PillVerb;
   /** Cancel waits too, until a save that is out has its answer. */
   waits?: boolean;
@@ -147,7 +153,13 @@ export function EditorBar({
   }, [goes, titleSize]);
 
   const title = (
-    <BarTitle ref={titleRef} nativeID={ids.title} size={titleSize} centred={form === 'row'}>
+    <BarTitle
+      ref={titleRef}
+      nativeID={ids.title}
+      size={titleSize}
+      centred={form === 'row'}
+      said={about == null ? undefined : `${name}. ${about}`}
+    >
       {name}
     </BarTitle>
   );

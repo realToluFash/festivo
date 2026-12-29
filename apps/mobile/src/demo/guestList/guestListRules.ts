@@ -336,6 +336,7 @@ export function withAllInvited(guests: readonly Guest[]): Guest[] {
 export const STATE_KEYS = [
   'top',
   'scrolled',
+  'scrolledClosed',
   'end',
   'between',
   'found',
@@ -437,6 +438,7 @@ function remindedOffline(alone: boolean, fails: number): Start {
 export const STARTS: Record<StateKey, Start> = {
   top: START,
   scrolled: { ...START, at: 'Ifeanyi Obi', opened: ['Inês Duarte', 'Jamal Idris'] },
+  scrolledClosed: { ...START, at: 'Adebayo Ogunlesi' },
   end: { ...START, atEnd: true },
   between: {
     ...START,
@@ -527,6 +529,7 @@ const ON_TABLET: Partial<Record<StateKey, Start>> = {
   view: { ...STARTS.view, opened: FIRST_FOLD },
   large: { ...STARTS.large, opened: FIRST_FOLD },
   scrolled: { ...STARTS.scrolled, opened: ['Inês Duarte'] },
+  scrolledClosed: { ...STARTS.scrolledClosed, at: 'Adaora Nnamdi', opened: FIRST_FOLD },
   guest: { ...STARTS.guest, opened: [] },
 };
 

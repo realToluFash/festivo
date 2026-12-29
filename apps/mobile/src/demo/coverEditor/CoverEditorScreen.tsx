@@ -256,6 +256,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         <CropEditor
           device={device}
           editor={editor}
+          event={start.host === 'form' ? null : WEDDING}
           thirds={start.thirds === true}
           onFraming={(framing) => change((now) => framed(now, framing))}
           onDone={() => change(done)}

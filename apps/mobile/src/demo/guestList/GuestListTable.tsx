@@ -14,7 +14,7 @@ import { stacksOnTablet } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { EventKept, restsAt, useEventKept } from './EventKept.tsx';
+import { EventKept, restsAt } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
@@ -319,18 +319,24 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   const makeLive = useRef<ViewInstance>(null);
   const [tops, setTops] = useState<{ search: number; names: number } | null>(null);
   const [asked, setAsked] = useState(0);
-  const kept = useEventKept(props.event, {
-    above: KEPT_ABOVE,
-    controls: PINNED + NAMES,
-    row: TALL.row,
-  });
-  const room = useRef(PINNED + NAMES);
-  useEffect(() => {
-    room.current = kept.tall + PINNED + NAMES;
-  }, [kept.tall]);
-  const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room, () => kept.tall + PINNED, true);
-  const { Cell: TurnedCell, back, field, lands, reveals, onTouched, onSized } = placed;
+  const { list, y, scale, frame, target, kept, opensAt, scrolled, ...placed } = useTabletList(
+    props,
+    upright,
+    shapeOf,
+    { above: KEPT_ABOVE, controls: PINNED + NAMES, late: NAMES, field: true },
+  );
+  const {
+    Cell: TurnedCell,
+    back,
+    field,
+    lands,
+    reveals,
+    onTouched,
+    onSized,
+    headed,
+    layout,
+    onRow,
+  } = placed;
   const [noticed, setNoticed] = useState(0);
   const drawn = `${props.resets}.${props.empty}`;
   const drawnAnew = useRef(drawn);
@@ -398,7 +404,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
 
   const head = (
     <View
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => headed(nativeEvent.layout.height)}
       onStartShouldSetResponderCapture={props.tapGoesOn}
     >
       <GuestsTitle
@@ -472,19 +478,17 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   return (
     <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
       <Animated.FlatList
+        removeClippedSubviews={false}
         key={props.resets}
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
-        getItemLayout={(_: unknown, index: number) => heights.layout(shaped, index)}
+        getItemLayout={(_: unknown, index: number) => layout(index)}
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
             key={scale}
             onStartShouldSetResponderCapture={props.tapGoesOn}
-            onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-              const row = shaped[index];
-              if (row != null) heights.measured(row, layout.height, layout.width, scale);
-            }}
+            onLayout={({ nativeEvent }: LayoutChangeEvent) => onRow(index, nativeEvent.layout)}
           >
             <TableRow
               row={item}

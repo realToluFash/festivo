@@ -40,6 +40,7 @@ interface DrawnProps {
   contentContainerStyle?: unknown;
   pointerEvents?: string;
   disabled?: boolean;
+  focusable?: boolean;
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
@@ -104,6 +105,7 @@ export function Drawn({
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
       data-size={props.size}
+      data-in-row={flat(style).flexDirection === 'row'}
       data-unheard={props.accessibilityElementsHidden}
       data-modal={props.accessibilityViewIsModal}
       data-named={props.nativeID}
@@ -111,6 +113,7 @@ export function Drawn({
       data-checked={accessibilityState?.checked}
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
+      data-focusable={props.focusable}
       aria-label={props.accessibilityLabel}
       onClick={disabled ? undefined : onPress}
       onFocus={props.onFocus}
@@ -343,7 +346,7 @@ export const READ_OUT = {
   useSendingWords: nothing,
 };
 
-export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
+export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing, resized: nothing }) };
 
 export const SCREEN = {
   SETTLED_MS: 0,
