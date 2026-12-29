@@ -9,9 +9,11 @@ const DRAWS_MS = 350;
 const SETTLES_MS = 160;
 const TRIES = 30;
 
-/** The guest whose page was just left. A new object each time, so leaving the same guest twice counts twice. */
+/** The guest whose page was just left, or who was asked for. A new object each time, so the same guest twice counts twice. */
 export interface Returned {
   guest: string;
+  /** Asked for: their row goes to the top, with room for who is under it. */
+  leads?: true;
 }
 
 /** Back from a guest, the list stands where it was and their row has the focus. Where the list beside their page had moved on to somebody out of sight here, their row is brought into view, and kept there while the rows above it are measured. */
@@ -79,7 +81,9 @@ export function useReturnsToRow(
           if (placing.returning.row() == null) return;
           const above = top - (frameTop + placing.room.current);
           const below = top + tall + placing.foot - (frameTop + frameTall);
-          const by = above < 0 ? above : Math.max(0, Math.min(below, above));
+          const left = Math.max(0, placing.tall.current - frameTall - placing.offset.current);
+          const short = returned.leads ? left : Math.max(0, below);
+          const by = Math.min(above, short);
           const placed = Math.abs(by) < 1;
           if (placed && !focused) moveScreenReaderFocus(row.current);
           focused = placed;
