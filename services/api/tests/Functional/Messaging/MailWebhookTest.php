@@ -92,6 +92,17 @@ final class MailWebhookTest extends ApiTestCase
         self::assertFalse(self::isSuppressed('ada@example.test'));
     }
 
+    #[Test]
+    public function aRefusalReportedAgainRepairsADeliveryLeftSent(): void
+    {
+        $delivery = $this->sentTo('ada@example.test');
+        self::connection()->executeStatement("UPDATE notification_deliveries SET not_sent_reason = 'provider_blocked' WHERE id = :id", ['id' => $delivery]);
+
+        $this->report(SesEvent::bounce($delivery, 'ada@example.test', subType: 'Suppressed'));
+
+        self::assertSame(['failed', null], $this->state($delivery));
+    }
+
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function mismatched(): iterable
     {

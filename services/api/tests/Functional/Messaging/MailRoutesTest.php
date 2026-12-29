@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
+use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -14,6 +15,7 @@ use App\Enum\AccountMail;
 use App\Enum\MailEventKind;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Double\Messaging\RefusedMidSendEmailSender;
 use App\Tests\Double\Messaging\SesMailer;
 use App\Tests\Fixtures\Ses\SesEvent;
 use App\Tests\Fixtures\Ses\SnsPost;
@@ -120,6 +122,22 @@ final class MailRoutesTest extends ApiTestCase
         self::assertSame([0, 0], [$this->rowsOf('email_suppressions'), $this->rowsOf('guest_suppressions')]);
         self::assertSame(0, self::connection()->fetchOne('SELECT COUNT(*) FROM guests WHERE email_bouncing_at IS NOT NULL'));
         self::assertSame(['sent', null], $this->outcome($send()));
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aRefusalReportedBeforeTheSendIsRecordedStaysNotSent(bool $toGuest): void
+    {
+        $event = $this->eventOf('A Events');
+        $sender = self::service(RecordingEmailSender::class);
+        $sender->through = new RefusedMidSendEmailSender($sender->through ?? self::fail('no sender'), self::service(MailWebhook::class));
+
+        $refused = $toGuest ? $this->send($event) : $this->account(AccountMail::Ownership);
+        self::drainNotifications();
+
+        self::assertSame(['failed', 'provider_blocked'], $this->outcome($refused));
+        self::assertCount(1, $this->ses->sent);
     }
 
     #[Test]

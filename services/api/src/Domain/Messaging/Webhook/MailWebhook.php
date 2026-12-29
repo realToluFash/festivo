@@ -127,7 +127,7 @@ final readonly class MailWebhook
             <<<'SQL'
                 UPDATE notification_deliveries
                 SET status = :failed, not_sent_reason = :blocked
-                WHERE id = :id AND provider_report IS NULL AND not_sent_reason IS DISTINCT FROM :blocked
+                WHERE id = :id AND provider_report IS NULL AND (status <> :failed OR not_sent_reason IS DISTINCT FROM :blocked)
                 SQL,
             [
                 'failed' => NotificationDeliveryStatus::Failed->value,
