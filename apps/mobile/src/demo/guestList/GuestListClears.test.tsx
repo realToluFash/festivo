@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
+import { FOOT_FADE } from './footFade.ts';
 import { GuestListPage } from './GuestListScreen.tsx';
 import {
   type Choice,
@@ -19,6 +20,7 @@ import { SORTED } from './guestListSample.ts';
 import { listWords } from './guestListWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const device = vi.hoisted(() => ({ reader: false, foot: 0 }));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
@@ -65,7 +67,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
-  useScreenReaderOn: () => false,
+  useScreenReaderOn: () => device.reader,
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../events/MakeLiveAsk.tsx', () => ({
@@ -80,7 +82,7 @@ vi.mock('./GuestListGuest.tsx', () => ({
 }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('./GuestListFrame.tsx', () => ({
-  phoneFoot: () => 0,
+  phoneFoot: () => device.foot,
   sideOf: () => 0,
   GuestListFrame: ({ children }: { children: unknown }) => children,
 }));
@@ -106,6 +108,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.textScale = 1;
+  Object.assign(device, { reader: false, foot: 0 });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -122,7 +125,12 @@ const draw = (state: StateKey, layout: Layout, language: Language = 'en') => {
   act(() =>
     root.render(
       <GuestListPage
-        within={{ start: startOf(state, layout), guests: SORTED, ways: {}, language }}
+        within={{
+          start: startOf(state, layout),
+          guests: state === 'empty' ? [] : SORTED,
+          ways: {},
+          language,
+        }}
       />,
     ),
   );
@@ -312,6 +320,31 @@ describe('closing a guest the list leaves out (sc-190518)', () => {
 
       expect(stands()).toEqual(left);
       expect(moveScreenReaderFocus).toHaveBeenLastCalledWith(get(SEARCH));
+    },
+  );
+});
+
+describe('where a phone’s list ends (sc-217228)', () => {
+  it.each([
+    ['top', 'demo.guestList.list', 130],
+    ['top', 'demo.guestList.list', 96],
+    ['empty', 'demo.guestList.nobody', 130],
+    ['empty', 'demo.guestList.nobody', 96],
+  ] as const)(
+    'is under the tab bar, and over the fade while a screen reader is on: %s, %s, %d',
+    (state, testID, foot) => {
+      const ends = () => {
+        const { under, foot: room } = get(testID).dataset;
+
+        return [under, room].map(Number);
+      };
+      device.foot = foot;
+      draw(state, 'phone');
+      expect(ends()).toEqual([0, foot]);
+      device.reader = true;
+      draw(state, 'phone');
+
+      expect(ends()).toEqual([FOOT_FADE, Math.max(0, foot - FOOT_FADE)]);
     },
   );
 });

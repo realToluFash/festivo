@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveThenSay, useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { addedLine, formSays } from '../addGuest/guestFormWords.ts';
-import type { Lands } from '../guestList/useLanding.ts';
+import type { Dismissing } from '../guestList/GuestListScreen.tsx';
+import type { Lands, Reveals } from '../guestList/useLanding.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { FilledNotice } from './AddingGuestsFilled.tsx';
 import type { Rest } from './addingGuestsRest.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { type Unsure, type UnsureBatch, keyOf } from './addingGuestsUnsure.ts';
-import { restWords, unsureWords } from './addingGuestsWords.ts';
+import { calledAs, restWords, unsureWords } from './addingGuestsWords.ts';
 
 /** Long enough for Checking to be seen, and longer where the link opens on it. */
 const ANSWERS_MS = 1600;
@@ -33,6 +34,7 @@ export function OnList({
   lands,
   opensOn,
   unsure,
+  empty,
   onLanded,
   onShow,
   onNext,
@@ -44,15 +46,19 @@ export function OnList({
   /** Null once the list has opened on it: an ordinary visit stays where it is. */
   opensOn: OpensOn | null;
   unsure: readonly Unsure[];
+  /** Nobody is on the list yet: its title is over the notices, and its card under them. */
+  empty: boolean;
   onLanded: () => void;
   onShow: (added: Added) => void;
   onNext: () => void;
 } & UnsureWays) {
   const phone = useShellLayout() === 'phone';
+  const { t, language } = useSpeech();
+  const called = calledAs(t, language, unsure);
   const landsOn = (one: OpensOn) => ({ lands: opensOn === one ? lands : null, onLanded });
 
   return (
-    <View style={[styles.notices, phone ? styles.phone : styles.pad]}>
+    <View style={[styles.notices, styles[`${phone ? 'phone' : 'pad'}${empty ? 'Alone' : ''}`]]}>
       {added != null && (
         <JustAdded
           key={added.guest}
@@ -62,8 +68,14 @@ export function OnList({
         />
       )}
       {rest != null && <StillToReview rest={rest} {...landsOn('rest')} onNext={onNext} />}
-      {unsure.map((one) => (
-        <NotConfirmed key={keyOf(one)} one={one} {...landsOn('left')} {...ways} />
+      {unsure.map((one, at) => (
+        <NotConfirmed
+          key={keyOf(one)}
+          one={one}
+          said={called[at] ?? ''}
+          {...landsOn('left')}
+          {...ways}
+        />
       ))}
     </View>
   );
@@ -154,30 +166,50 @@ interface UnsureWays {
   left: string | null;
   /** It has come, and is not new when the list draws it again. */
   onLeftRead: () => void;
+  dismissing: Dismissing;
+  /** Whose notice is left where one was dismissed, new with each dismissal. */
+  next: { save: string } | null;
+  onDismiss: (one: Unsure) => void;
   onCheck: (one: Unsure) => void;
   onAnswer: (one: Unsure) => void;
   onAgain: (one: UnsureBatch) => void;
   onAdd: (one: Unsure) => void;
 }
 
-/** The dot and the time go to the next line as one. */
-function timeWhole(line: string): string {
-  const at = line.lastIndexOf(' · ');
+/** A dot goes to the next line with what it introduces, whole while there is room for that. A name may have a dot in it. */
+function dotsKept(line: string, named: boolean, whole: boolean): string {
+  const parts = line.split(' · ');
+  const from = named ? Math.max(1, parts.length - 1) : 1;
 
-  return at < 0 ? line : `${line.slice(0, at)} ${line.slice(at + 1).replaceAll(' ', '\u00a0')}`;
+  return parts
+    .map((part, at) => {
+      if (at < from) return at === 0 ? part : `· ${part}`;
+
+      return `·\u00a0${whole ? part.replaceAll(' ', '\u00a0') : part}`;
+    })
+    .join(' ');
+}
+
+/** An hour stays with the words that bring it in, rather than stand on a line alone. */
+function hourKept(line: string): string {
+  return line.replace(/(?<= )(at|a las|à|às) (?=\d)/gu, (words) => words.replaceAll(' ', '\u00a0'));
 }
 
 function NotConfirmed({
   one,
+  said,
   left,
   lands,
   onLanded,
   onLeftRead,
+  dismissing,
+  next,
+  onDismiss,
   onCheck,
   onAnswer,
   onAgain,
   onAdd,
-}: { one: Unsure } & Landed & UnsureWays) {
+}: { one: Unsure; said: string } & Landed & UnsureWays) {
   const { t, language } = useSpeech();
   const stacked = useStacked();
   const words = unsureWords(t, language, one);
@@ -188,14 +220,27 @@ function NotConfirmed({
 
   return (
     <UnsureNotice
-      words={'sent' in one && !stacked ? { ...words, lines: words.lines.map(timeWhole) } : words}
+      words={{
+        ...words,
+        said,
+        lines:
+          'sent' in one
+            ? words.lines.map((line) => dotsKept(line, one.named, !stacked))
+            : stacked
+              ? words.lines
+              : words.lines.map(hourKept),
+      }}
       stands={one.stands}
       asked={one.checkedAt != null}
       isNew={isNew}
       lands={isNew ? lands : null}
       onLanded={onLanded}
+      reveals={dismissing.reveals}
+      takesFocus={next?.save === keyOf(one) ? next : null}
       onPress={() => {
-        if (one.stands !== 'notSaved') onCheck(one);
+        if (dismissing.tapGoesOn()) return;
+        if (one.stands === 'expired') onDismiss(one);
+        else if (one.stands !== 'notSaved') onCheck(one);
         else if ('sent' in one || one.draft == null) onAdd(one);
         else onAgain(one);
       }}
@@ -207,12 +252,14 @@ function NotConfirmed({
 
 /** A save whose answer never came, whatever was in it: asked about here until something is known. */
 export function UnsureNotice({
-  words: { title, lines, action, said },
+  words: { title, lines, action, said: name },
   stands,
   asked,
   isNew,
   lands,
   onLanded,
+  reveals,
+  takesFocus,
   onPress,
   onAnswer,
   testID,
@@ -222,23 +269,41 @@ export function UnsureNotice({
   /** Asked about before, and still not known. */
   asked: boolean;
   isNew: boolean;
+  reveals: Reveals;
+  /** New each time the focus comes to its action, with its words read out: a list drawn again brings it nowhere. */
+  takesFocus: object | null;
   onPress: () => void;
   onAnswer: () => void;
   testID: string;
 } & Landed) {
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
   const { notice, through } = useOpensHere(lands, onLanded);
+  const past = stands === 'expired';
   const checking = stands === 'checking';
   const failed = stands === 'notSaved';
   const [opensOn] = useState(checking);
+  const [taken] = useState(takesFocus);
   const answer = useRef(onAnswer);
-  useReadOut(checking ? action : [title, ...lines].join(' '), {
+  const status = [title, ...lines].join(' ');
+  const now = useRef({ status, reveals });
+  useReadOut(checking ? action : status, {
     quietAtMount: !isNew,
     interrupts: failed,
   });
   useEffect(() => {
     answer.current = onAnswer;
+    now.current = { status, reveals };
   });
+  useEffect(() => {
+    if (takesFocus == null || takesFocus === taken) return undefined;
+    const still = now.current.reveals({ notice, through });
+    const unsaid = moveThenSay(now.current.status, () => moveScreenReaderFocus(through.current));
+
+    return () => {
+      still();
+      unsaid();
+    };
+  }, [takesFocus, taken, notice, through]);
   useEffect(() => {
     if (!checking) return undefined;
     const back = setTimeout(
@@ -254,9 +319,18 @@ export function UnsureNotice({
       kind={failed ? 'fail' : 'heed'}
       title={title}
       lines={lines.map((words) => ({ words }))}
-      action={{ label: action, said, busy: checking, onPress, testID: `${testID}.action` }}
+      action={{
+        label: action,
+        said: name,
+        busy: checking,
+        onPress,
+        onFocus: () => {
+          reveals({ notice, through });
+        },
+        testID: `${testID}.action`,
+      }}
       actionRef={through}
-      place={phone ? 'ends' : 'beside'}
+      place={layout === 'phone' || (past && layout === 'portrait') ? 'ends' : 'beside'}
       ref={notice}
       testID={testID}
     />
@@ -266,5 +340,7 @@ export function UnsureNotice({
 const styles = StyleSheet.create({
   notices: { gap: 12 },
   phone: { marginTop: 8, marginBottom: 8 },
+  phoneAlone: { marginTop: 12, marginBottom: 12 },
   pad: { marginTop: 16, marginBottom: -4 },
+  padAlone: { marginTop: 10, marginBottom: 16 },
 });

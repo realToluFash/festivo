@@ -15,7 +15,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
-import { FORM_WORDS, formSays, sentLine } from '../addGuest/guestFormWords.ts';
+import { FORM_WORDS, formSays, sentLine, sentSaid } from '../addGuest/guestFormWords.ts';
 import { writtenTime } from '../clock.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
 import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
@@ -112,6 +112,14 @@ const STORY = {
     pastedSent_other: '{{count, number}} guests from a pasted list, sent at {{time}}.',
     notAdded_one: 'That guest was not added.',
     notAdded_other: 'Those {{count, number}} guests were not added.',
+    dayUp: 'Soirely could not confirm this save.',
+    dayUpLine: 'Check the guest list before adding anyone again.',
+    dismiss: 'Dismiss',
+    matchingSaid: '{{baseLabel}}, notice {{position, number}} of {{total, number}}',
+    contactsSaid_one: '{{action}}, {{count, number}} guest from contacts, sent at {{time}}',
+    contactsSaid_other: '{{action}}, {{count, number}} guests from contacts, sent at {{time}}',
+    pastedSaid_one: '{{action}}, {{count, number}} guest from a pasted list, sent at {{time}}',
+    pastedSaid_other: '{{action}}, {{count, number}} guests from a pasted list, sent at {{time}}',
   },
   es: {
     include: 'Incluir de todos modos',
@@ -204,6 +212,22 @@ const STORY = {
     notAdded_one: 'No se ha añadido a ese invitado.',
     notAdded_many: 'No se ha añadido a nadie de ese envío ({{count, number}}).',
     notAdded_other: 'No se ha añadido a esos {{count, number}} invitados.',
+    dayUp: 'Soirely no ha podido confirmar si se han guardado los datos.',
+    dayUpLine: 'Compruebe la lista de invitados antes de volver a añadir a nadie.',
+    dismiss: 'Descartar',
+    matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
+    contactsSaid_one:
+      '{{action}}, {{count, number}} invitado de sus contactos, envío a las {{time}}',
+    contactsSaid_many:
+      '{{action}}, {{count, number}} de invitados de sus contactos, envío a las {{time}}',
+    contactsSaid_other:
+      '{{action}}, {{count, number}} invitados de sus contactos, envío a las {{time}}',
+    pastedSaid_one:
+      '{{action}}, {{count, number}} invitado de una lista pegada, envío a las {{time}}',
+    pastedSaid_many:
+      '{{action}}, {{count, number}} de invitados de una lista pegada, envío a las {{time}}',
+    pastedSaid_other:
+      '{{action}}, {{count, number}} invitados de una lista pegada, envío a las {{time}}',
   },
   fr: {
     include: 'Inclure quand même',
@@ -297,6 +321,21 @@ const STORY = {
     notAdded_one: 'Cet invité n’a pas été ajouté.',
     notAdded_many: 'Aucun invité de cet envoi n’a été ajouté ({{count, number}}).',
     notAdded_other: 'Ces {{count, number}} invités n’ont pas été ajoutés.',
+    dayUp: 'Soirely n’a pas pu confirmer cet ajout.',
+    dayUpLine: 'Vérifiez la liste des invités avant d’ajouter à nouveau qui que ce soit.',
+    dismiss: 'Écarter',
+    matchingSaid: '{{baseLabel}}, avis {{position, number}} sur {{total, number}}',
+    contactsSaid_one: '{{action}}, {{count, number}} invité issu des contacts, envoi à {{time}}',
+    contactsSaid_many:
+      '{{action}}, {{count, number}} d’invités issus des contacts, envoi à {{time}}',
+    contactsSaid_other:
+      '{{action}}, {{count, number}} invités issus des contacts, envoi à {{time}}',
+    pastedSaid_one:
+      '{{action}}, {{count, number}} invité issu d’une liste collée, envoi à {{time}}',
+    pastedSaid_many:
+      '{{action}}, {{count, number}} d’invités issus d’une liste collée, envoi à {{time}}',
+    pastedSaid_other:
+      '{{action}}, {{count, number}} invités issus d’une liste collée, envoi à {{time}}',
   },
   pt: {
     include: 'Incluir na mesma',
@@ -386,6 +425,20 @@ const STORY = {
     notAdded_one: 'Esse convidado não foi adicionado.',
     notAdded_many: 'Não foi adicionado ninguém desse envio ({{count, number}}).',
     notAdded_other: 'Esses {{count, number}} convidados não foram adicionados.',
+    dayUp: 'A Soirely não conseguiu confirmar se os dados foram guardados.',
+    dayUpLine: 'Consulte a lista de convidados antes de voltar a adicionar alguém.',
+    dismiss: 'Dispensar',
+    matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
+    contactsSaid_one: '{{action}}, {{count, number}} convidado dos contactos, envio às {{time}}',
+    contactsSaid_many:
+      '{{action}}, {{count, number}} de convidados dos contactos, envio às {{time}}',
+    contactsSaid_other: '{{action}}, {{count, number}} convidados dos contactos, envio às {{time}}',
+    pastedSaid_one:
+      '{{action}}, {{count, number}} convidado de uma lista colada, envio às {{time}}',
+    pastedSaid_many:
+      '{{action}}, {{count, number}} de convidados de uma lista colada, envio às {{time}}',
+    pastedSaid_other:
+      '{{action}}, {{count, number}} convidados de uma lista colada, envio às {{time}}',
   },
 } as const;
 
@@ -525,6 +578,8 @@ const WHERE = 'Europe/London';
 interface UnsureSaid {
   /** What was sent, and when. */
   sent: string;
+  /** What a button about it is called: its own word, then what was sent and when. */
+  said: (action: string) => string;
   refused: NoticeWords & { lines: string[] };
 }
 
@@ -534,6 +589,7 @@ function batchSaid(t: Say, { batch, source, draft }: UnsureBatch, time: string):
 
   return {
     sent: story(t, pasted ? 'pastedSent' : 'contactsSent', { count, time }),
+    said: (action) => story(t, pasted ? 'pastedSaid' : 'contactsSaid', { action, count, time }),
     refused: {
       title: story(t, 'notAdded', { count }),
       lines: [story(t, pasted ? 'pastedNotSaved' : 'contactsNotSaved', { time })],
@@ -542,14 +598,24 @@ function batchSaid(t: Say, { batch, source, draft }: UnsureBatch, time: string):
   };
 }
 
-function guestSaid(t: Say, { sent: { draft } }: UnsureGuest, time: string): UnsureSaid {
-  const name = draft.fullName.trim();
+function guestSaid(t: Say, { sent: { draft }, named }: UnsureGuest, time: string): UnsureSaid {
+  const name = named ? draft.fullName.trim() : null;
+  const guest = { name, companions: draft.companions.items.length, time };
+  const sent = sentLine(t, guest);
 
   return {
-    sent: sentLine(t, name, draft.companions.items.length, time),
+    sent,
+    said: (action) => sentSaid(t, action, guest),
     refused: {
-      title: formSays(t, 'notAdded', { name }),
-      lines: [formSays(t, 'nothingSaved', { time })],
+      ...(name == null
+        ? {
+            title: formSays(t, 'namelessNotAdded'),
+            lines: [sent, formSays(t, 'namelessNothingSaved')],
+          }
+        : {
+            title: formSays(t, 'notAdded', { name }),
+            lines: [formSays(t, 'nothingSaved', { time })],
+          }),
       action: t('guestList.addGuest'),
     },
   };
@@ -564,13 +630,20 @@ export function unsureWords(
   const { sentAt, checkedAt, stands } = one;
   const timeOf = (at: string) => writtenTime(at, REGION[language], WHERE);
   const time = timeOf(sentAt);
-  const { sent, refused } = 'sent' in one ? guestSaid(t, one, time) : batchSaid(t, one, time);
-  if (stands === 'notSaved') {
-    return { ...refused, said: [`${refused.action}.`, refused.title, ...refused.lines].join(' ') };
+  const { sent, said, refused } = 'sent' in one ? guestSaid(t, one, time) : batchSaid(t, one, time);
+  if (stands === 'notSaved') return { ...refused, said: said(refused.action) };
+  if (stands === 'expired') {
+    const action = story(t, 'dismiss');
+
+    return {
+      title: story(t, 'dayUp'),
+      lines: [sent, story(t, 'dayUpLine')],
+      action,
+      said: said(action),
+    };
   }
-  const checks = story(t, checkedAt == null ? 'checkNow' : 'checkAgain');
-  const checking = stands === 'checking';
-  const action = checking ? story(t, 'checking') : checks;
+  const checks = checkedAt == null ? 'checkNow' : 'checkAgain';
+  const action = story(t, stands === 'checking' ? 'checking' : checks);
 
   return {
     title: story(t, 'lost'),
@@ -579,8 +652,25 @@ export function unsureWords(
       ...(checkedAt == null ? [] : [story(t, 'checkedAt', { time: timeOf(checkedAt) })]),
     ],
     action,
-    said: `${checking ? action : `${action}.`} ${sent}`,
+    said: said(action),
   };
+}
+
+/** What the button of each notice is called, as they stand: those that would be called the same say which of them each is. */
+export function calledAs(t: Say, language: Language, all: readonly Unsure[]): string[] {
+  const names = all.map((one) => unsureWords(t, language, one).said);
+
+  return names.map((baseLabel, at) => {
+    const same = names.flatMap((name, nth) => (name === baseLabel ? [nth] : []));
+
+    return same.length === 1
+      ? baseLabel
+      : story(t, 'matchingSaid', {
+          baseLabel,
+          position: same.indexOf(at) + 1,
+          total: same.length,
+        });
+  });
 }
 
 export function introOf(t: Say, source: Source, rows: number, guests: number): string {
