@@ -757,7 +757,7 @@ const EVENTS: readonly (readonly [string, string, string])[] = [
   [
     'events',
     'Events · the two tiles',
-    'Guests invited and Replies in as figures; each row adds its guests',
+    'People invited and Replies in as figures; each row adds its guests',
   ],
   ['eventsFirst', 'Events · first run', 'The first-run card, no tiles'],
   ['eventsZero', 'Events · only drafts', '0, never blank'],
