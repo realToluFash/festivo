@@ -26,6 +26,7 @@ import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   type Visit,
+  begunAs,
   guestsIn,
   keepPlace,
   keepVisit,
@@ -173,11 +174,6 @@ function openedAt(
 
 function toldOf(t: Say, { fullName, companions }: GuestDraft): string {
   return addedLine(t, fullName.trim(), companions.items.length);
-}
-
-/** What an event is begun as, and nothing done on it changes: another answer is another visit to it. */
-function begunAs({ state, told }: Seen): string {
-  return `${state} ${startFor(told).member}`;
 }
 
 function AddingPage({

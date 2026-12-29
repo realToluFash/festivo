@@ -1,5 +1,6 @@
 import type { GuestDetails } from '@soirely/api-client';
 import { shownReply } from '@soirely/domain';
+import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +36,7 @@ import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
+  begunAs,
   guestsIn,
   keepVisit,
   startVisit,
@@ -102,7 +104,7 @@ export function GuestsShell({
 
 function PageState({ start }: { start: PageStart }) {
   const { layout } = useShell();
-  const [opened] = useState(() => {
+  const open = () => {
     const listed = start.phase === 'draft' ? asDraft(LISTED) : LISTED;
     const first = named(start.guest, listed);
     if (first == null) throw new Error(`${start.guest} is not on the list`);
@@ -116,9 +118,27 @@ function PageState({ start }: { start: PageStart }) {
     );
 
     return { seen, list, page: { start, first, gone } };
+  };
+  const [opened, setOpened] = useState(() => ({ round: 0, ...open() }));
+  const reopen = useRef(open);
+  useEffect(() => {
+    reopen.current = open;
   });
+  const { seen } = opened;
+  useFocusEffect(
+    useCallback(() => {
+      const left = visitNow().events[seen.told.event.id];
+      if (left == null || begunAs(left) !== begunAs(seen)) {
+        const again = reopen.current();
+        setOpened((was) => ({ round: was.round + 1, ...again }));
+      }
+      // A link begins a visit as it is drawn and tells nobody, so the page is told here.
+      keepVisit({ ...visitNow() });
+    }, [seen]),
+  );
+  const { round, ...page } = opened;
 
-  return <Guests {...opened} filter={null} />;
+  return <Guests key={round} {...page} filter={null} />;
 }
 
 const OPENS = {
