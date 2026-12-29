@@ -68,7 +68,7 @@ import { AppFrame } from './AppFrame.tsx';
 import { AssistantSheet } from './assistant/AssistantFrame.tsx';
 import { AssistantAtPaneTop } from './assistant/AssistantParts.tsx';
 import { EventAssistant } from './assistant/EventAssistant.tsx';
-import { BellRow } from './BellButton.tsx';
+import { BELL_ROW_END, BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { SecondaryButton } from './Buttons.tsx';
@@ -892,7 +892,7 @@ export function EventScreen({
           }
         />
       ) : (
-        <UnofferedFocus style={styles.fill}>
+        <UnofferedFocus style={styles.fill} headId={area === 'overview' ? BELL_ROW_END : undefined}>
           <Screen
             edges={bodyEdges(kind)}
             contentStyle={{
