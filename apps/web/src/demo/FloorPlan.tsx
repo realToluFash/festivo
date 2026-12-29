@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, type Tell } from '../components/SettingsParts.tsx';
-import { focusWhenFree } from '../layers.ts';
+import { focusWhenFree, useHandOver } from '../layers.ts';
 import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
 import { AW } from './assistantPanel.ts';
 import {
@@ -210,8 +210,25 @@ function Trouble({ title, line }: { title: string; line: string }) {
   );
 }
 
+const inPanel = (selector: string) => document.querySelector<HTMLElement>(`.ap ${selector}`);
+const input = () => inPanel('.ap-input');
+const cardStart = () => inPanel('.fp-card .ap-pill') ?? input();
+
+/** The next open item's Accept after this one, round to the first, or the question field once none is left. */
+function nextAccept(id: string): HTMLElement | null {
+  const rows = [...document.querySelectorAll<HTMLElement>('.ap .fp-row')];
+  const after = rows.findIndex((row) => row.dataset.row === id) + 1;
+
+  return (
+    [...rows.slice(after), ...rows.slice(0, after)]
+      .map((row) => row.querySelector<HTMLElement>('[data-accept]'))
+      .find((accept) => accept != null) ?? input()
+  );
+}
+
 function CreditsWay({ floor, tell }: { floor: Floor; tell: Tell }) {
   const { set } = useSeating();
+  const handOver = useHandOver();
 
   if (floor.canBuy)
     return (
@@ -237,9 +254,12 @@ function CreditsWay({ floor, tell }: { floor: Floor; tell: Tell }) {
       <button
         type="button"
         className="ap-pill is-secondary"
-        onClick={() =>
-          set((now) => (now.floor == null ? now : { ...now, floor: { ...now.floor, asked: true } }))
-        }
+        onClick={() => {
+          set((now) =>
+            now.floor == null ? now : { ...now, floor: { ...now.floor, asked: true } },
+          );
+          handOver(input);
+        }}
       >
         {AW.askOwner}
       </button>
@@ -260,9 +280,14 @@ function Short({ floor, tell }: { floor: Floor; tell: Tell }) {
 function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => void; tell: Tell }) {
   const id = useId();
   const { step, credits } = floor;
+  const handOver = useHandOver();
   const cost = <p className="fp-cost">{costWords(credits)}</p>;
-  const reset = () => go({ at: 'idle' });
-  const send = (file: PlanFile) => go({ at: 'uploading', file, percent: 0 });
+  const press = (next: FloorStep) => {
+    go(next);
+    handOver(cardStart);
+  };
+  const reset = () => press({ at: 'idle' });
+  const send = (file: PlanFile) => press({ at: 'uploading', file, percent: 0 });
 
   return (
     <section className="sa-card fp-card" aria-labelledby={id}>
@@ -290,7 +315,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
                   <button
                     type="button"
                     className="ap-pill is-secondary"
-                    onClick={() => go({ at: 'chosen', file: GOOD })}
+                    onClick={() => press({ at: 'chosen', file: GOOD })}
                   >
                     {FP.choose}
                   </button>
@@ -334,7 +359,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
             <button
               type="button"
               className="ap-pill is-secondary"
-              onClick={() => go({ at: 'chosen', file: step.file })}
+              onClick={() => press({ at: 'chosen', file: step.file })}
             >
               {FP.cancel}
             </button>
@@ -365,7 +390,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
             <button
               type="button"
               className="ap-pill is-secondary"
-              onClick={() => go({ at: 'chosen', file: GOOD })}
+              onClick={() => press({ at: 'chosen', file: GOOD })}
             >
               {FP.another}
             </button>
@@ -436,6 +461,7 @@ function Row({
                 <button
                   type="button"
                   className="desk-text"
+                  data-accept
                   aria-label={psay(FP.acceptAt, { name })}
                   onClick={onAccept}
                 >
@@ -498,6 +524,7 @@ function LeftOutList({ leftOut, fr }: { leftOut: readonly LeftOut[]; fr: boolean
 
 function ProposalCard({ floor }: { floor: Floor }) {
   const { set } = useSeating();
+  const handOver = useHandOver();
   const id = useId();
   const { proposal, credits } = floor;
 
@@ -521,14 +548,20 @@ function ProposalCard({ floor }: { floor: Floor }) {
           <button
             type="button"
             className="ap-pill is-primary"
-            onClick={() => set((now) => acceptThings(now, null))}
+            onClick={() => {
+              set((now) => acceptThings(now, null));
+              handOver(input);
+            }}
           >
             {psay(FP.acceptAll, { n: open.length })}
           </button>
           <button
             type="button"
             className="ap-pill is-secondary"
-            onClick={() => set((now) => discardThings(now, null))}
+            onClick={() => {
+              set((now) => discardThings(now, null));
+              handOver(input);
+            }}
           >
             {FP.discard}
           </button>
@@ -540,8 +573,14 @@ function ProposalCard({ floor }: { floor: Floor }) {
             <Row
               key={row.id}
               row={row}
-              onAccept={() => set((now) => acceptThings(now, [row.id]))}
-              onDiscard={() => set((now) => discardThings(now, row.id))}
+              onAccept={() => {
+                set((now) => acceptThings(now, [row.id]));
+                handOver(() => nextAccept(row.id));
+              }}
+              onDiscard={() => {
+                set((now) => discardThings(now, row.id));
+                handOver(() => nextAccept(row.id));
+              }}
               onBack={() => set((now) => broughtBack(now, row.id))}
             />
           ))}
@@ -553,7 +592,7 @@ function ProposalCard({ floor }: { floor: Floor }) {
 }
 
 function focusInput(): void {
-  focusWhenFree(() => document.querySelector<HTMLElement>('.ap .ap-input'));
+  focusWhenFree(input);
 }
 
 /** Start again's question while an item is undecided (Decided, 29 Dec): what the proposal cost is its own charge, not today's price. */
@@ -591,6 +630,7 @@ export function FloorAside({
   const [typed, setTyped] = useState(ui.floor?.question ?? '');
   const body = useRef<HTMLDivElement>(null);
   const [seededUndo] = useState(ui.undo);
+  const handOver = useHandOver();
   const floor = ui.floor;
   const open = shared?.open ?? false;
   const step = floor?.step;
@@ -608,39 +648,42 @@ export function FloorAside({
 
   useEffect(() => {
     if (step?.at !== 'uploading' || step.still === true) return;
-    const next = setTimeout(
-      () =>
-        set((now) =>
-          now.floor == null
-            ? now
-            : step.percent >= 1
-              ? arrived(now, step.file)
-              : {
-                  ...now,
-                  floor: {
-                    ...now.floor,
-                    step: { ...step, percent: Math.min(1, step.percent + 0.25) },
-                  },
+    const next = setTimeout(() => {
+      const held = body.current?.contains(document.activeElement) === true;
+
+      set((now) =>
+        now.floor == null
+          ? now
+          : step.percent >= 1
+            ? arrived(now, step.file)
+            : {
+                ...now,
+                floor: {
+                  ...now.floor,
+                  step: { ...step, percent: Math.min(1, step.percent + 0.25) },
                 },
-        ),
-      400,
-    );
+              },
+      );
+      if (held && step.percent >= 1) handOver(input);
+    }, 400);
 
     return () => clearTimeout(next);
-  }, [step, set]);
+  }, [step, set, handOver]);
 
   const offered = undoOffered(ui);
 
   // A frame opened with Undo already on it keeps it, so it can be compared; one pressed here runs out.
   useEffect(() => {
     if (!offered || ui.undo === seededUndo) return;
-    const gone = setTimeout(
-      () => set((now) => (now.undo === ui.undo ? undoGone(now) : now)),
-      UNDO_MS,
-    );
+    const gone = setTimeout(() => {
+      const held = document.activeElement?.closest('.st-bar') != null;
+
+      set((now) => (now.undo === ui.undo ? undoGone(now) : now));
+      if (held) handOver(input);
+    }, UNDO_MS);
 
     return () => clearTimeout(gone);
-  }, [offered, ui.undo, seededUndo, set]);
+  }, [offered, ui.undo, seededUndo, set, handOver]);
 
   if (shared == null || !open || floor == null || step == null) return null;
   const sized = ui.plan.room != null;
@@ -737,7 +780,14 @@ export function FloorAside({
         {answered && free && floor.credits >= PRICE && (
           <div className="sa-chips">
             <div className="sa-chip-row">
-              <button type="button" className="sa-chip" onClick={() => set(proposalCleared)}>
+              <button
+                type="button"
+                className="sa-chip"
+                onClick={() => {
+                  set(proposalCleared);
+                  handOver(cardStart);
+                }}
+              >
                 <Sparkle size={14} />
                 {FP.title}
               </button>

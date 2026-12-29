@@ -226,3 +226,104 @@ describe('Start again (#218499)', () => {
     );
   });
 });
+
+describe('focus after a press that takes its own button away (#8586)', () => {
+  const field = () => within(panel()).getByRole('textbox');
+  const pressed = (name: string) => {
+    button(name).focus();
+    press(name);
+  };
+  const undo = () => document.querySelector<HTMLElement>('.st-bar [data-act="undo"]');
+
+  it('goes from a row to the next open Accept, round to the first', SLOW, async () => {
+    await seating('floorProposed');
+    const accepts = () => within(panel()).getAllByRole('button', { name: /^Accept (?!all)/u });
+    const names = accepts().map((one) => one.getAttribute('aria-label')!);
+
+    pressed(names[0]!);
+    expect(document.activeElement).toBe(button(names[1]!));
+    pressed(names[1]!.replace('Accept', 'Discard'));
+    expect(document.activeElement).toBe(button(names[2]!));
+    pressed(names.at(-1)!);
+    expect(document.activeElement).toBe(button(names[2]!));
+    pressed(names[1]!.replace('Accept', 'Bring back'));
+    expect(document.activeElement).toBe(button(names[1]!));
+  });
+
+  it('goes to the question field once no row is open', SLOW, async () => {
+    await seating('floorProposed');
+    for (let left = 14; left > 0; left -= 1)
+      pressed(
+        within(panel())
+          .getAllByRole('button', { name: /^Accept (?!all)/u })[0]!
+          .getAttribute('aria-label')!,
+      );
+
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each(['Accept all 14', 'Discard'])('goes to the field after %s', SLOW, async (name) => {
+    await seating('floorProposed');
+    pressed(name);
+
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('follows the upload, then goes to the field as the proposal arrives', SLOW, async () => {
+    await seating('floorAsk');
+    pressed('Choose a file');
+    expect(document.activeElement).toBe(button('Send the floor plan'));
+    pressed('Remove main-hall-plan.jpg');
+    expect(document.activeElement).toBe(button('Choose a file'));
+    pressed('Choose a file');
+    vi.useFakeTimers();
+    pressed('Send the floor plan');
+    expect(document.activeElement).toBe(button('Cancel'));
+    pressed('Cancel');
+    expect(document.activeElement).toBe(button('Send the floor plan'));
+    pressed('Send the floor plan');
+    for (let step = 0; step < 5; step += 1) pass(400);
+
+    expect(button('Accept all 14')).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('leaves focus outside the panel where it is as the proposal arrives', SLOW, async () => {
+    await seating('floorAsk');
+    press('Choose a file');
+    vi.useFakeTimers();
+    press('Send the floor plan');
+    pass(400);
+    const table = document.querySelector<SVGElement>('[data-item]')!;
+
+    table.focus();
+    for (let step = 0; step < 4; step += 1) pass(400);
+
+    expect(button('Accept all 14')).toBeTruthy();
+    expect(document.activeElement).toBe(table);
+  });
+
+  it('goes from the action that comes back to Choose a file', SLOW, async () => {
+    await seating('floorProposed');
+    press('Discard');
+    pressed(ACTION);
+
+    expect(document.activeElement).toBe(button('Choose a file'));
+  });
+
+  it('goes to the field when Undo runs out under it, and after Ask an owner', SLOW, async () => {
+    await seating('floorProposed');
+    vi.useFakeTimers();
+    press('Accept all 14');
+    pass(100);
+    undo()!.focus();
+    pass(10_000);
+    expect(undo()).toBeNull();
+    expect(document.activeElement).toBe(field());
+    vi.useRealTimers();
+
+    await seating('floorShortAsk');
+    pressed('Ask an owner');
+    expect(document.activeElement).toBe(field());
+  });
+});
