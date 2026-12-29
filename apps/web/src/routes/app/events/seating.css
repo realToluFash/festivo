@@ -345,10 +345,16 @@
   font: 600 15px/1.3 var(--fontFamily);
 }
 
-/* At 40rem and under the page's 16 px gutters already inset the band, so it keeps no padding of its own, and the name and the item that flexes around it both stop at 44 px (sc-55300). Wider, the room fills its card as at a desk (sc-60699). */
+/* At 40rem and under the page's 16 px gutters already inset the band, so it keeps no padding of its own, and the name and the item that flexes around it both stop at 44 px (sc-55300). The trail takes the first line whole, on one line, and the chair count goes under it (sc-218861). Wider, the room fills its card as at a desk (sc-60699). */
 @media (width <= 40rem) {
   .st-top {
+    flex-wrap: wrap;
+    height: auto;
     padding-inline: 0;
+  }
+
+  .st-crumb {
+    flex: 1 0 100%;
   }
 
   .st-crumb .st-crumb-event,
@@ -2734,6 +2740,7 @@
 /* Print (sc-4024), as its demo draws it: the button in the save line's group, then a panel under it with Paper size and each document. */
 .st-print-button {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   height: var(--sizeHit);
@@ -2746,6 +2753,7 @@
     0 2px 6px color-mix(in srgb, var(--colorInk) 6%, transparent);
   color: var(--colorInk);
   font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2771,6 +2779,68 @@
   box-shadow:
     0 20px 50px color-mix(in srgb, var(--colorInk) 20%, transparent),
     0 0 0 1px color-mix(in srgb, var(--colorInk) 6%, transparent);
+}
+
+/* sc-218861: List takes the views' second row, so the save line with Print steps down under it, onto two rows when its words need them, and what stands below follows. */
+@media (width <= 40rem) {
+  .st-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .st-views {
+    max-width: calc(100% - 2 * var(--spaceLg));
+  }
+
+  .st-views > .st-seg-one:last-child {
+    flex-basis: 100%;
+  }
+
+  .st-top-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 8px;
+  }
+
+  .st-save {
+    white-space: normal;
+  }
+
+  .st-canvas {
+    --stUnderTools: 118px;
+  }
+
+  .is-row-down {
+    --stPrintTop: 118px;
+    --stUnderTools: 178px;
+  }
+
+  .is-row-down.is-tools-wrapped {
+    --stUnderTools: 238px;
+  }
+
+  .st-canvas > :is(.st-bar:not(.is-floor), .st-bar.is-top, .st-under-views, .st-view-wrap) {
+    top: var(--stUnderTools);
+  }
+
+  .st-print {
+    top: calc(var(--stUnderTools) - 2px);
+    max-height: calc(100cqh - var(--stUnderTools) - 138px);
+  }
+
+  .st-float.st-pop.is-move-all {
+    top: var(--stUnderTools);
+    max-height: calc(100% - var(--stUnderTools) - 126px);
+  }
+
+  .st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all {
+    max-height: calc(100% - var(--stUnderTools) - 194px);
+  }
+
+  .st-main:not(.is-none) .st-canvas.is-plan.is-tools-wrapped {
+    height: 764px;
+  }
 }
 
 .st-print-head {

@@ -8606,6 +8606,79 @@ describe('the save line beside the switch (sc-91971)', () => {
   });
 });
 
+describe('the header and toolbar at 40rem and under (sc-218861)', () => {
+  const SHEET = stylesheet(import.meta.dirname, 'seating.css');
+  const HEADER = mediaBlock('(width <= 40rem)', SHEET.slice(SHEET.indexOf('.st-crumb h1 {')));
+  const TOOLS = mediaBlock('(width <= 40rem)', SHEET.slice(SHEET.indexOf('sc-218861: List')));
+
+  it('gives the trail a line of its own, unwrapped, with the chair count under it', () => {
+    expect(cssRule('.st-top', HEADER)).toMatch(/flex-wrap: wrap;\s+height: auto;/u);
+    expect(cssRule('.st-crumb', HEADER)).toContain('flex: 1 0 100%;');
+    expect(HEADER).not.toContain('white-space');
+    expect(cssRule('.st-crumb ol', SHEET)).toContain('white-space: nowrap;');
+  });
+
+  it('gives List the second row and keeps Print in one piece', () => {
+    expect(cssRule('.st-seg', TOOLS)).toMatch(/flex-wrap: wrap;[\s\S]+height: auto;/u);
+    expect(cssRule('.st-views > .st-seg-one:last-child', TOOLS)).toContain('flex-basis: 100%;');
+    expect(cssRule('.st-top-right', TOOLS)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.st-print-button', SHEET)).toMatch(/flex: none;[\s\S]+white-space: nowrap;/u);
+  });
+
+  it('steps Print under the two rows, and what stands below it by each row it takes', () => {
+    expect(cssRule('.is-row-down', TOOLS)).toMatch(
+      /--stPrintTop: 118px;\s+--stUnderTools: 178px;/u,
+    );
+    expect(cssRule('.is-row-down.is-tools-wrapped', TOOLS)).toContain('--stUnderTools: 238px;');
+    expect(
+      cssRule(
+        '.st-canvas > :is(.st-bar:not(.is-floor), .st-bar.is-top, .st-under-views, .st-view-wrap)',
+        TOOLS,
+      ),
+    ).toContain('top: var(--stUnderTools);');
+  });
+
+  it.each([
+    [52, false],
+    [104, true],
+  ])('with the save line and Print %i px tall, they count as wrapped: %s', async (height, on) => {
+    signedIn();
+    const measured = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, 276, this.classList.contains('st-top-right') ? height : 0);
+      });
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+      await screen.findByRole('group', { name: 'View' });
+
+      await waitFor(() =>
+        expect(document.querySelector('.st-canvas.is-tools-wrapped') != null).toBe(on),
+      );
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
+  it.each(['Floor plan', 'Tables', 'List'])(
+    'reaches the views before Print, as they are drawn, on %s',
+    async (view) => {
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+      const views = await screen.findByRole('group', { name: 'View' });
+
+      fireEvent.click(within(views).getByRole('button', { name: view }));
+      const print = screen.getByRole('button', { name: 'Print' });
+
+      expect(
+        screen.getByRole('group', { name: 'View' }).compareDocumentPosition(print) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+});
+
 describe('The List and the summary line (sc-4016)', () => {
   beforeEach(() => {
     localStorage.clear();
