@@ -330,7 +330,7 @@ export function Guests({
   const growth = list.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
-  const covered = asking || showing('record');
+  const covers = asking || showing('record');
   useSystemBack(asking, () => {
     if (!sending) close();
   });
@@ -391,11 +391,11 @@ export function Guests({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <View style={styles.fill} {...hiddenBehind(covers)}>
         <GuestListPage
           seen={seen}
           filter={filter}
-          covered={covered}
+          covered={covered || covers}
           within={{
             start: list,
             ways,
