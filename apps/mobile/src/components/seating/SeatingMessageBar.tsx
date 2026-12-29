@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Platform, View, type ViewProps } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 
-import { useScreenReaderOn } from '../screenReaderFocus.ts';
+import { useStopsTouch } from './stopsTouch.ts';
 
 /** A message drawn over the room or the list: TalkBack reads its words and actions as one group, whatever lies behind them. */
 export function SeatingMessageBar({
@@ -17,7 +17,7 @@ export function SeatingMessageBar({
   children: ReactNode;
   testID: string;
 }) {
-  const stopsTouch = useScreenReaderOn() && Platform.OS === 'android';
+  const stopsTouch = useStopsTouch();
 
   return (
     <View
@@ -26,7 +26,6 @@ export function SeatingMessageBar({
       importantForAccessibility="yes"
       testID={`${testID}.group`}
     >
-      {/* Android offers TalkBack's touch to each view under the finger until a clickable one takes it, and `focusable` makes this one clickable. */}
       <View style={look} focusable={stopsTouch} importantForAccessibility="no" testID={testID}>
         {children}
       </View>
