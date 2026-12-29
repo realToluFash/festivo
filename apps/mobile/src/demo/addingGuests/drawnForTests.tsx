@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type Ref,
   createContext,
+  useContext,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -13,6 +14,8 @@ import type { Layout } from '../guestList/guestListRules.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
 const fronts = new Set<() => void>();
+/** Whether the page this is drawn on stands behind another. */
+export const PageBehind = createContext(false);
 
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
@@ -53,6 +56,7 @@ interface DrawnProps {
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  onStartShouldSetResponderCapture?: (event: { nativeEvent: object }) => boolean;
   onLayout?: (event: {
     nativeEvent: { layout: { y?: number; width: number; height?: number } };
   }) => void;
@@ -128,6 +132,10 @@ export function Drawn({
       onClick={disabled ? undefined : onPress}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
+      onTouchStartCapture={(event) => {
+        if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
+          event.stopPropagation();
+      }}
     >
       {children}
     </div>
@@ -325,8 +333,10 @@ export const SAFE_AREA = {
 };
 
 export const ROUTER = {
-  useFocusEffect: (run: () => undefined | (() => void)) =>
+  useFocusEffect: (run: () => undefined | (() => void)) => {
+    const behind = useContext(PageBehind);
     useEffect(() => {
+      if (behind) return undefined;
       let left = run();
       const again = () => {
         left?.();
@@ -338,7 +348,8 @@ export const ROUTER = {
         fronts.delete(again);
         left?.();
       };
-    }, [run]),
+    }, [behind, run]);
+  },
 };
 
 export const FIELD = {
