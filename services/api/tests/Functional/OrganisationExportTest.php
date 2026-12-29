@@ -180,6 +180,7 @@ final class OrganisationExportTest extends ApiTestCase
         'event_changes' => 'change history',
         'event_change_notice_order' => 'working state: orders untold changes in the banner (sc-4330)',
         'event_covers' => 'photos',
+        'floor_plan_uploads' => "the assistant's uploads: a venue's floor plan, kept 30 days and only to be read (sc-3996)",
         'event_links' => 'a link that opens without signing in',
         'door_code_redemptions' => 'a link that opens without signing in',
         'door_codes' => 'a link that opens without signing in',

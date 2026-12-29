@@ -279,6 +279,8 @@ async function open(permissions = MANAGE, seating: SeatingPlan = plan()) {
 }
 
 const EXPLAINS = 'I can answer questions here, but I do not draft or change anything.';
+/** The floor plan's card says its own cost, in the same words (sc-3996). */
+const CHIPS_COST = { selector: '.ap-cost' };
 const chip = (name: string) => screen.queryByRole('button', { name });
 
 async function proposed(made: Spies) {
@@ -313,7 +315,7 @@ describe('asking from Seating (sc-3993)', () => {
     expect(await screen.findByRole('button', { name: 'Seat the Family' })).toBeTruthy();
     expect(chip('Seat everyone without a seat')).toBeTruthy();
     expect(chip('Fill the tables with space')).toBeTruthy();
-    expect(screen.getByText('12 of 100 included drafts left this month')).toBeTruthy();
+    expect(screen.getByText('12 of 100 included drafts left this month', CHIPS_COST)).toBeTruthy();
     expect(screen.queryByText(EXPLAINS)).toBeNull();
     expect(made.tools).toHaveBeenCalledWith('e1', 'seating');
 
@@ -337,7 +339,9 @@ describe('asking from Seating (sc-3993)', () => {
       await screen.findByRole('button', { name: 'Seat everyone without a seat' }),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Seat the / })).toBeNull();
-    expect(screen.getByText('A draft costs 13 credits · 240 credits left')).toBeTruthy();
+    expect(
+      screen.getByText('A draft costs 13 credits · 240 credits left', CHIPS_COST),
+    ).toBeTruthy();
   });
 
   it('says everyone has a seat in the chips’ place when nobody is left to seat', async () => {
@@ -346,7 +350,7 @@ describe('asking from Seating (sc-3993)', () => {
 
     expect(await screen.findByText('Everyone who is coming has a seat.')).toBeTruthy();
     expect(chip('Seat everyone without a seat')).toBeNull();
-    expect(screen.queryByText(/included drafts/)).toBeNull();
+    expect(screen.queryByText(/included drafts/, CHIPS_COST)).toBeNull();
   });
 
   it('gives way to an Auto-seat proposal on the plan', async () => {

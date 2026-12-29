@@ -39,16 +39,16 @@ final class FloorPlanFile
     {
         if (PdfPages::isPdf($bytes)) {
             return match (PdfPages::count($bytes)) {
-                0 => throw self::refused(self::TYPE),
+                0 => throw self::refusedAs(self::TYPE),
                 1 => new Attachment(Attachment::PDF, $bytes),
-                default => throw self::refused(self::PAGES),
+                default => throw self::refusedAs(self::PAGES),
             };
         }
 
         return new Attachment(Attachment::JPEG, self::picture($bytes));
     }
 
-    public static function refused(string $why): ApiException
+    public static function refusedAs(string $why): ApiException
     {
         return ApiException::validation([['propertyPath' => 'floorPlan', 'message' => $why, 'code' => 'invalid']]);
     }
@@ -56,7 +56,7 @@ final class FloorPlanFile
     private static function picture(string $bytes): string
     {
         if (!Regex\matches($bytes, self::SIGNATURE)) {
-            throw self::refused(self::TYPE);
+            throw self::refusedAs(self::TYPE);
         }
 
         $image = new Imagick();
@@ -66,11 +66,11 @@ final class FloorPlanFile
             $longEdge = Math\maxva($image->getImageWidth(), $image->getImageHeight());
 
             if (!Iter\contains(self::FORMATS, $image->getImageFormat()) || $image->getImageWidth() * $image->getImageHeight() > self::MAXIMUM_PIXELS) {
-                throw self::refused(self::TYPE);
+                throw self::refusedAs(self::TYPE);
             }
 
             if ($longEdge < self::LONG_EDGE_MINIMUM_PX) {
-                throw self::refused(self::SMALL);
+                throw self::refusedAs(self::SMALL);
             }
 
             $image->clear();
@@ -91,7 +91,7 @@ final class FloorPlanFile
             $jpeg = $image->getImageBlob();
             $image->clear();
         } catch (ImagickException) {
-            throw self::refused(self::TYPE);
+            throw self::refusedAs(self::TYPE);
         }
 
         return $jpeg;

@@ -41,11 +41,11 @@ final readonly class FloorPlanFiles implements FloorPlanFilesInterface
     public function signUpload(Event $event, User $by, string $contentType, int $size, string $filename, string $locale): array
     {
         if (!UploadPurpose::FloorPlan->allows($contentType)) {
-            throw FloorPlanFile::refused(FloorPlanFile::TYPE);
+            throw FloorPlanFile::refusedAs(FloorPlanFile::TYPE);
         }
 
         if ($size > UploadPurpose::FloorPlan->maxBytes()) {
-            throw FloorPlanFile::refused(FloorPlanFile::HEAVY);
+            throw FloorPlanFile::refusedAs(FloorPlanFile::HEAVY);
         }
 
         $organisationId = $event->getOrganisation()->getId();
@@ -68,17 +68,17 @@ final readonly class FloorPlanFiles implements FloorPlanFilesInterface
         $upload = $this->entityManager->find(FloorPlanUpload::class, $uploadId);
 
         if (null === $upload || !$upload->getUserId()->equals($scope->user->getId()) || true !== $scope->eventId?->equals($upload->getEventId()) || $upload->getEraseFrom() <= $this->clock->now()) {
-            throw FloorPlanFile::refused(FloorPlanFile::MISSING);
+            throw FloorPlanFile::refusedAs(FloorPlanFile::MISSING);
         }
 
         $size = $this->objectStore->uploadSize(UploadPurpose::FloorPlan, $upload->getObjectKey());
 
         if (null === $size) {
-            throw FloorPlanFile::refused(FloorPlanFile::MISSING);
+            throw FloorPlanFile::refusedAs(FloorPlanFile::MISSING);
         }
 
         if ($size > UploadPurpose::FloorPlan->maxBytes()) {
-            throw FloorPlanFile::refused(FloorPlanFile::HEAVY);
+            throw FloorPlanFile::refusedAs(FloorPlanFile::HEAVY);
         }
 
         return FloorPlanFile::attachment($this->objectStore->readUpload(UploadPurpose::FloorPlan, $upload->getObjectKey()));
