@@ -15,6 +15,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { EventKept, restsAt, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
@@ -323,9 +324,18 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const reminder = useRef<ViewInstance>(null);
   const makeLive = useRef<ViewInstance>(null);
   const shown = useRef<ViewInstance | null>(null);
-  const room = useRef(PIN_TOP + ROUND + PIN_FOOT);
+  const [controls, setControls] = useState(PIN_TOP + ROUND + PIN_FOOT);
+  const kept = useEventKept(props.event, {
+    above: LIST_TOP,
+    controls,
+    row: TALL.row + TALL.value,
+  });
+  const room = useRef(controls);
+  useEffect(() => {
+    room.current = kept.tall + controls;
+  }, [controls, kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room);
+    useTabletList(props, upright, shapeOf, room, false);
   const { Cell, back, field, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
@@ -408,6 +418,8 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         size={34}
         refreshing={props.refreshing}
         titleRef={props.titleRef}
+        event={props.event}
+        onEvent={kept.onEvent}
       />
       <Summary
         totals={totals}
@@ -484,7 +496,14 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   );
 
   return (
-    <View ref={frame} style={styles.grow} onLayout={widthOf('page')}>
+    <View
+      ref={frame}
+      style={styles.grow}
+      onLayout={(event: LayoutChangeEvent) => {
+        widthOf('page')(event);
+        kept.onFrame(event);
+      }}
+    >
       <Animated.FlatList
         ref={list as never}
         data={view.rows as Found[]}
@@ -532,6 +551,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         onContentSizeChange={onSized}
         CellRendererComponent={Cell}
         initialScrollIndex={opensAt.index != null && opensAt.index > 0 ? opensAt.index : undefined}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={10}
@@ -539,12 +559,10 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         testID="demo.guestList.rows"
       />
       <View
-        style={[styles.pinned, !past && styles.unseen]}
+        style={[styles.pinned, { top: kept.tall }, !past && styles.unseen]}
         pointerEvents={past ? 'auto' : 'none'}
         {...hiddenBehind(!past)}
-        onLayout={({ nativeEvent }: LayoutChangeEvent) => {
-          room.current = nativeEvent.layout.height;
-        }}
+        onLayout={({ nativeEvent }: LayoutChangeEvent) => setControls(nativeEvent.layout.height)}
         testID="demo.guestList.pinned"
       >
         <View style={styles.pinnedControls}>
@@ -572,6 +590,9 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           </View>
         )}
       </View>
+      {kept.tall > 0 && (
+        <EventKept event={props.event} above={LIST_TOP} side={SIDE} style={restsAt(y, 0)} />
+      )}
       <View style={styles.measured} pointerEvents="none" {...hiddenBehind(true)}>
         <View onLayout={widthOf('names')}>
           <Words size={13} line={1.25} weight="semibold">
@@ -658,7 +679,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 0,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
