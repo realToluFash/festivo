@@ -51,7 +51,7 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   [
     'noReply',
     'No reply, with its reminder',
-    'Prepare reminder (214) opens a blank message to them in Write to guests. Clear filter shows everybody again; at the accessibility sizes the reminder has a line of its own under the count on an iPad (boards 7, 32, 48, 84 and 97)',
+    'Prepare reminder (214) opens a blank message to them in Write to guests. Clear filter shows everybody again; at the accessibility sizes the reminder has a line of its own under the count on an iPad (boards 7, 32, 48, 84 and 97). Over it, the people who have not replied, companions too; on a phone nothing under the tab bar is pressed (52 on a guest’s page)',
   ],
   [
     'noReplyPlain',

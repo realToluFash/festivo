@@ -19,8 +19,7 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
-
-const FOOT_FADE = 112;
+import { FOOT_FADE } from './footFade.ts';
 
 export function sideOf(layout: Layout): number {
   return layout === 'phone' ? tokens.spaceXxl : tokens.space5xl;

@@ -25,6 +25,9 @@ const laid = vi.hoisted(() => ({
   movedTo: null as number | null,
   keys: null as number | null,
   fieldAt: 0,
+  ends: 60,
+  reader: false,
+  takesPress: null as ((at: object) => boolean) | null,
   /** The last rows are drawn as well as the first, which a list always keeps. */
   atEnd: false,
 }));
@@ -33,7 +36,13 @@ const measured = vi.hoisted(() => async () => {
   const { useEffect } = await import('react');
   const { Drawn } = await drawn();
 
-  return function Laid({ onLayout, ...props }: ComponentProps<typeof Drawn>) {
+  return function Laid({
+    onLayout,
+    onStartShouldSetResponderCapture: takes,
+    ...props
+  }: ComponentProps<typeof Drawn> & {
+    onStartShouldSetResponderCapture?: (at: object) => boolean;
+  }) {
     const height = laid.tall[props.testID ?? ''] ?? laid.frame;
     useEffect(() => {
       onLayout?.({ nativeEvent: { layout: { width: 375, height, x: 0, y: 0 } } } as never);
@@ -41,7 +50,14 @@ const measured = vi.hoisted(() => async () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [height]);
 
-    return <Drawn {...props} />;
+    if (takes == null) return <Drawn {...props} />;
+    laid.takesPress = takes;
+
+    return (
+      <div data-takes>
+        <Drawn {...props} />
+      </div>
+    );
   };
 });
 
@@ -123,7 +139,10 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => laid.reader,
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../events/MakeLiveAsk.tsx', () => ({
   useMakeLive: () => ({ s: null }),
@@ -170,7 +189,7 @@ beforeEach(() => {
         return;
       }
       const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
-      measured(0, row ? ROW_AT : 0, 375, 60);
+      measured(0, row ? ROW_AT : 0, 375, row ? 60 : laid.ends);
     },
     isFocused(this: HTMLElement) {
       return document.activeElement === this;
@@ -180,6 +199,9 @@ beforeEach(() => {
     movedTo: null,
     keys: null,
     fieldAt: 0,
+    ends: 60,
+    reader: false,
+    takesPress: null,
     atEnd: false,
     frame: FRAME,
     tall: { [LINE]: 18, [PINNED]: 56 },
@@ -359,6 +381,44 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
 
     expect(all(KEPT)).toEqual([]);
     expect(says(LINE)).toHaveLength(1);
+  });
+});
+
+describe('a row under the tab bar of a phone (sc-190518)', () => {
+  const takes = (pageY: number) => laid.takesPress?.({ nativeEvent: { pageY } });
+
+  beforeEach(() => {
+    laid.ends = FRAME;
+  });
+
+  it('leaves the list itself to scroll, and takes the press of every row and of the head', () => {
+    draw('noReply', 'phone');
+    const under = (one: Element | undefined) => one?.closest('[data-takes]') != null;
+    const rows = [...host.querySelectorAll('[data-testid^="demo.guestList.guest."]')];
+
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.every(under)).toBe(true);
+    expect(all('demo.guestList.reminder').every(under)).toBe(true);
+    expect(all('list').some(under)).toBe(false);
+  });
+
+  it('is not pressed from where the fade begins, and is above it', () => {
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112), takes(FRAME - 1)]).toEqual([false, true, true]);
+  });
+
+  it('is still opened by a screen reader, which presses the middle of the row', () => {
+    laid.reader = true;
+    draw('noReply', 'phone');
+
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+
+  it('is pressed to the foot of the list beside a guest on an iPad, which has no tab bar', () => {
+    draw('guest', 'landscape');
+
+    expect(takes(FRAME - 1)).toBe(false);
   });
 });
 
