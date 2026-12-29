@@ -718,6 +718,18 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
     }
   });
 
+  it.each([
+    ['unsure-guest-and-list', { phone: 'under', portrait: 'beside', landscape: 'beside' }],
+    ['unsure-guest-and-list-past', { phone: 'under', portrait: 'under', landscape: 'beside' }],
+  ] as const)('has its button under its words or beside them: %s', (state, places) => {
+    for (const layout of ['phone', 'portrait', 'landscape'] as const) {
+      drawList(state, 'en', layout);
+      const beside = actions().map((one) => one.parentElement?.dataset.testid === UNSURE);
+
+      expect(beside).toEqual(Array(2).fill(places[layout] === 'beside'));
+    }
+  });
+
   it('is called by what its button does and which save that is', () => {
     drawList('unsure-guest-and-list');
     const waiting = actions().map((one) => one.getAttribute('aria-label'));
@@ -731,6 +743,16 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
       'Dismiss, Add guest, 2 companions, sent at 09:32',
       'Dismiss, 5 guests from contacts, sent at 09:25',
     ]);
+  });
+
+  it('stands under the band where the list is offline', () => {
+    const asOf = (['unsure-past-offline', 'unsure-past'] as const).map((state) => {
+      drawList(state);
+
+      return visitNow().events[LONG_LIST.id]?.told.offlineAsOf;
+    });
+
+    expect(asOf).toEqual(['09:36', null]);
   });
 
   it('checks one and leaves the other as it was', () => {
