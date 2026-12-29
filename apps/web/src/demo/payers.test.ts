@@ -1,4 +1,5 @@
 import i18next from 'i18next';
+import { LONG_PAGES } from './longAmounts.ts';
 import { describe, expect, it } from 'vitest';
 
 import '../i18n/index.ts';
@@ -206,10 +207,16 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     'choose_fixed_over',
     'payers_millions',
     'payers_millions_range',
+    'payers_long',
+    'payers_long_huge',
+    'payers_long_break',
+    'payers_long_small',
   ];
 
   it('has every name the spec gives, each linked from the demo’s home', () => {
-    const linked = PAYERS_PAGES.flatMap((page) => page.states.map((state) => state.to));
+    const linked = [...PAYERS_PAGES, ...LONG_PAGES].flatMap((page) =>
+      page.states.map((state) => state.to),
+    );
 
     expect([...PAYERS_STATES]).toEqual(names);
     for (const name of names)

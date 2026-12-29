@@ -12,6 +12,8 @@ import { useLater } from '../useLater.ts';
 import { BudgetCard, BudgetDialog, BudgetShell, OpenMark } from './BudgetParts.tsx';
 import { LINK_WORDS, type LinkState, budgetAt } from './budgetSample.ts';
 import { type SampleEvent } from './events.ts';
+import { withLongFigure } from './LongAmounts.tsx';
+import { LONG_PAYERS } from './longAmounts.ts';
 import {
   type Book,
   type PayerEntry,
@@ -141,7 +143,7 @@ export function PayersPage({ event, state }: { event: SampleEvent; state: string
       offline={offline}
       renderCard={(label, children) => (
         <BudgetCard event={event} label={label}>
-          {children}
+          {LONG_PAYERS[state] == null ? children : withLongFigure(children)}
         </BudgetCard>
       )}
       renderFrame={({ choosing, back, body, dialog }) => (
