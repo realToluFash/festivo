@@ -46,6 +46,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NotRepliedLine } from './NotRepliedLine.tsx';
 import type { Shape } from './rowHeights.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
@@ -478,6 +479,11 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           {view.narrowed && (
             <CountLine view={view} guests={totals.guests} wraps onChoice={props.onChoice} />
           )}
+        </View>
+      )}
+      {props.notReplied != null && (
+        <View style={styles.reminder}>
+          <NotRepliedLine notReplied={props.notReplied} size={16} />
         </View>
       )}
       {props.reminder != null && (

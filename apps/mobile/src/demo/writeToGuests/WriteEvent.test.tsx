@@ -9,6 +9,7 @@ import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
 import type { Act, Flow } from './writeFlow.ts';
+import type { Language } from './writeWords.ts';
 import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 
 type Laid = (event: { nativeEvent: { layout: { height: number } } }) => void;
@@ -115,11 +116,19 @@ const LAYERS = {
   cancel: ({ messages: [message] }: Flow) =>
     message != null && <CancelQuestion message={message} act={go} />,
 };
-const draw = (layer: keyof typeof LAYERS, state: StateKey, layout: typeof device.layout) => {
+const draw = (
+  layer: keyof typeof LAYERS,
+  state: StateKey,
+  layout: typeof device.layout,
+  language: Language = 'en',
+  part: Partial<Flow> = {},
+) => {
   device.layout = layout;
   act(() =>
     root.render(
-      <SpeechProvider language="en">{LAYERS[layer](STARTS[state]().flow)}</SpeechProvider>,
+      <SpeechProvider language={language}>
+        {LAYERS[layer]({ ...STARTS[state]().flow, ...part })}
+      </SpeechProvider>,
     ),
   );
 
@@ -153,6 +162,142 @@ describe('the event a sheet or a question is about', () => {
     expect(draw(layer, state, 'phone')).toContain(`${NAMED}${next}`);
     expect(draw(layer, state, 'portrait')).toContain(`${NAMED}${next}`);
     expect(draw(layer, state, 'landscape')).not.toContain(NAMED);
+  });
+});
+
+describe('the check of a message to one guest', () => {
+  const { flow } = STARTS['one-guest-check']();
+  const ticked = flow.people.filter((one) => one.name === 'Abimbola Lawal');
+  const noEmail = flow.people.filter((one) => one.email == null).slice(0, 1);
+  const checked = (language: Language, part: Partial<Flow>) =>
+    draw('check', 'one-guest-check', 'phone', language, part).replaceAll('\u2060', '');
+  const toTicked = (people: Flow['people'], channels: Flow['written']['channels']) => ({
+    written: {
+      ...flow.written,
+      channels,
+      to: { kind: 'chosen' as const, ids: people.map((one) => one.id) },
+    },
+  });
+  const toFilter = (people: Flow['people'], channels: Flow['written']['channels']) => ({
+    people,
+    written: {
+      ...flow.written,
+      channels,
+      to: { kind: 'filter' as const, conditions: [{ type: 'notReplied' as const }] },
+    },
+  });
+
+  it.each([
+    {
+      language: 'en',
+      page: 'Your message goes on their page.',
+      told: 'Soirely tells them it is there by email.',
+      untold: 'Soirely sends no notice. They only see the message if they open their page.',
+      emailRow: 'Page and email · 1',
+      pageRow: 'Page only · 1',
+    },
+    {
+      language: 'es',
+      page: 'El mensaje aparece en su página.',
+      told: 'Soirely le envía un aviso por correo electrónico.',
+      untold: 'Soirely no envía ningún aviso. El mensaje solo se ve al abrir su página.',
+      emailRow: 'En su página y por correo electrónico · 1',
+      pageRow: 'Solo en su página · 1',
+    },
+    {
+      language: 'fr',
+      page: 'Votre message s’affiche sur sa page.',
+      told: 'Soirely l’en informe par e-mail.',
+      untold:
+        'Soirely n’envoie aucune notification. Le message ne s’affiche que si la personne ouvre sa page.',
+      emailRow: 'Sur sa page et par e-mail · 1',
+      pageRow: 'Uniquement sur sa page · 1',
+    },
+    {
+      language: 'pt',
+      page: 'A mensagem aparece na sua página.',
+      told: 'A Soirely envia-lhe um aviso por e-mail.',
+      untold: 'A Soirely não envia nenhum aviso. A mensagem só fica visível ao abrir a sua página.',
+      emailRow: 'Na sua página e por e-mail · 1',
+      pageRow: 'Só na sua página · 1',
+    },
+  ] as const)(
+    'speaks of the one page of a guest who was ticked, $language',
+    ({ language, page, told, untold, emailRow, pageRow }) => {
+      const byEmail = checked(language, toTicked(ticked, ['email']));
+      expect(byEmail).toContain('Abimbola Lawal');
+      expect(byEmail).toContain(`${page} ${told}`);
+      expect(byEmail).toContain(emailRow);
+
+      const byNothing = checked(language, toTicked(ticked, []));
+      expect(byNothing).toContain(`${page} ${untold}`);
+      expect(byNothing).not.toContain(pageRow);
+
+      const unreached = checked(language, toTicked(noEmail, ['email']));
+      expect(unreached).toContain(`${page} ${untold}`);
+      expect(unreached).toContain(pageRow);
+    },
+  );
+
+  it.each([
+    {
+      language: 'en',
+      told: 'Your message goes on their page. Soirely tells them it is there by email.',
+      untold: 'Guests see it only if they open their page.',
+      emailRow: 'Page and email · 1',
+      pageRow: 'Page only · 1',
+    },
+    {
+      language: 'es',
+      told: 'en la página de cada invitado. Soirely les avisa por correo electrónico',
+      untold: 'Los invitados solo lo ven si abren su página.',
+      emailRow: 'En su página y por correo electrónico · 1',
+      pageRow: 'Solo en su página · 1',
+    },
+    {
+      language: 'fr',
+      told: 'sur la page de chaque invité. Soirely les en informe par e-mail.',
+      untold: 'Les invités ne le voient que s’ils ouvrent leur page.',
+      emailRow: 'Sur leur page et par e-mail · 1',
+      pageRow: 'Uniquement sur leur page · 1',
+    },
+    {
+      language: 'pt',
+      told: 'na página de cada convidado. A Soirely avisa-os por e-mail.',
+      untold: 'Os convidados só a veem se abrirem a sua página.',
+      emailRow: 'Na página de cada um e por e-mail · 1',
+      pageRow: 'Só na página de cada um · 1',
+    },
+  ] as const)(
+    'keeps the words of a group for a filter that matches one, $language',
+    ({ language, told, untold, emailRow, pageRow }) => {
+      const byEmail = checked(language, toFilter(ticked, ['email']));
+      expect(byEmail).toContain(told);
+      expect(byEmail).toContain(emailRow);
+
+      expect(checked(language, toFilter(ticked, []))).toContain(untold);
+
+      const unreached = checked(
+        language,
+        toFilter(
+          noEmail.map((one) => ({ ...one, ...ticked[0], email: null })),
+          ['email'],
+        ),
+      );
+      expect(unreached).toContain(told);
+      expect(unreached).toContain(pageRow);
+    },
+  );
+
+  it('names only the way that reaches a guest who was ticked', () => {
+    const [agreed] = flow.people.filter((one) => one.mobile && one.whatsApp && one.email != null);
+    if (agreed == null) throw new Error('nobody in the sample agreed to WhatsApp');
+    const words = checked('en', {
+      ...toTicked([agreed], ['email', 'sms', 'whatsapp']),
+      balance: 6,
+    });
+
+    expect(words).toContain('Soirely tells them it is there by email and WhatsApp.');
   });
 });
 

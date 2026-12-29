@@ -5,9 +5,9 @@ import { PillWords, Words, useTextScale } from '../overviewStages/StageMarks.tsx
 
 const DOT_ROOM = 0.5;
 
-/** Up to two facts with a dot between them. Where the second has to go to a line of its own the dot is left out. */
+/** Facts with a dot between them. One that has to go to a line of its own leaves its dot out. */
 export function Facts({
-  facts: [first, second],
+  facts: [first, ...more],
   centred = false,
   testID,
   ...words
@@ -15,7 +15,7 @@ export function Facts({
   facts: readonly string[];
   centred?: boolean;
 }) {
-  const [split, setSplit] = useState(false);
+  const [tops, setTops] = useState<Readonly<Record<number, number>>>({});
   const room = Math.round(words.size * DOT_ROOM * useTextScale());
 
   return (
@@ -25,23 +25,32 @@ export function Facts({
           {first}
         </PillWords>
       )}
-      {second != null && (
-        <View
-          onLayout={({ nativeEvent }) => setSplit(nativeEvent.layout.y > 0)}
-          style={[
-            styles.second,
-            { paddingLeft: room },
-            split && { transform: [{ translateX: centred ? -room / 2 : -room }] },
-          ]}
-        >
-          <Words {...words} style={[styles.dot, { width: room }, split && styles.gone]}>
-            ·
-          </Words>
-          <PillWords {...words} style={[styles.fact, centred && styles.middle]}>
-            {second}
-          </PillWords>
-        </View>
-      )}
+      {more.map((fact, at) => {
+        const split = (tops[at] ?? 0) > (tops[at - 1] ?? 0);
+
+        return (
+          <View
+            key={at}
+            onLayout={({ nativeEvent: { layout } }) =>
+              setTops((before) =>
+                before[at] === layout.y ? before : { ...before, [at]: layout.y },
+              )
+            }
+            style={[
+              styles.after,
+              { paddingLeft: room },
+              split && { transform: [{ translateX: centred ? -room / 2 : -room }] },
+            ]}
+          >
+            <Words {...words} style={[styles.dot, { width: room }, split && styles.gone]}>
+              ·
+            </Words>
+            <PillWords {...words} style={[styles.fact, centred && styles.middle]}>
+              {fact}
+            </PillWords>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -51,7 +60,7 @@ const styles = StyleSheet.create({
   centred: { justifyContent: 'center' },
   fact: { flexShrink: 1, minWidth: 0 },
   middle: { textAlign: 'center' },
-  second: { maxWidth: '100%', flexDirection: 'row' },
+  after: { maxWidth: '100%', flexDirection: 'row' },
   dot: { position: 'absolute', left: 0, textAlign: 'center' },
   gone: { opacity: 0 },
 });

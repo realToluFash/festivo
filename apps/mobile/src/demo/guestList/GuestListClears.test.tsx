@@ -47,7 +47,15 @@ vi.mock('../../components/Text.tsx', async () => {
 
   return { Text: (await drawn()).Drawn, TitleCap: createContext(null) };
 });
-vi.mock('../../components/Title.tsx', async () => ({ CappedWholeWords: (await drawn()).Drawn }));
+vi.mock('../../components/Title.tsx', async () => {
+  const { Drawn } = await drawn();
+
+  return {
+    CappedWholeWords: Drawn,
+    WholeWords: Drawn,
+    useWholeWords: () => ({ measure: null, drawnAtStart: true }),
+  };
+});
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   keyboardTopNow: () => null,
@@ -55,7 +63,10 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../events/MakeLiveAsk.tsx', () => ({
   useMakeLive: () => ({ s: null }),
@@ -85,6 +96,7 @@ const CARD_CLEAR = `${CARD}.clear`;
 const FILTER_CLEAR = 'demo.guestList.clearFilter';
 const COUNT = 'demo.guestList.shown';
 const REMINDER = 'demo.guestList.reminder';
+const NOT_REPLIED = 'demo.guestList.notReplied';
 const SEARCH = 'demo.guestList.search.field';
 
 let host: HTMLElement;
@@ -241,11 +253,51 @@ describe('Prepare reminder on an iPad at the accessibility sizes (sc-190518)', (
     press(`demo.guestList.guest.${SORTED.find((one) => stateOf(one) === 'noReply')?.id}`);
     const beside = get('demo.guestList.open');
     expect(beside.contains(get(FILTER_CLEAR))).toBe(true);
-    expect(all(REMINDER).filter((one) => beside.contains(one))).toEqual([]);
+    for (const gone of [REMINDER, NOT_REPLIED])
+      expect(all(gone).filter((one) => beside.contains(one))).toEqual([]);
     press('close');
 
     expect(all('demo.guestList.open')).toEqual([]);
     expect(all(REMINDER)).toHaveLength(1);
+  });
+});
+
+describe('whom the No reply group is waiting for (sc-190518)', () => {
+  const said = '230 haven’t replied (214 guests and 16 companions).';
+
+  it.each(
+    LAYOUTS.flatMap((layout) =>
+      [1, FIRST_ACCESSIBILITY_SIZE].map((scale) => [layout, scale] as const),
+    ),
+  )('is said in people over the reminder that counts guests, %s, text ×%d', (layout, scale) => {
+    shell.textScale = scale;
+    draw('noReply', layout);
+
+    expect(all(NOT_REPLIED).map((one) => one.textContent)).toEqual([said]);
+    expect(get(REMINDER).textContent).toBe('Prepare reminder (214)');
+    expect(before(NOT_REPLIED, REMINDER)).toBe(true);
+  });
+
+  it.each(LAYOUTS)('goes with a search, and with another filter, %s', (layout) => {
+    draw('noReply', layout);
+    type('a');
+    expect(all(NOT_REPLIED)).toEqual([]);
+    type('');
+    expect(get(NOT_REPLIED).textContent).toBe(said);
+    press(FILTER_CLEAR);
+    expect(all(NOT_REPLIED)).toEqual([]);
+  });
+
+  it.each(LAYOUTS)('stands for a member who cannot send the reminder, %s', (layout) => {
+    draw('noReplyPlain', layout);
+    expect([all(REMINDER).length, get(NOT_REPLIED).textContent]).toEqual([0, said]);
+  });
+
+  it.each(LANGUAGES)('is in the app’s own words in %s', (language) => {
+    draw('noReply', 'phone', language);
+    const line = get(NOT_REPLIED).textContent ?? '';
+    for (const figure of ['230', '214', '16']) expect(line).toContain(figure);
+    expect(line).not.toContain('{{');
   });
 });
 

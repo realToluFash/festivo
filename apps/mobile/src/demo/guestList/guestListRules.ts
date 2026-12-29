@@ -262,6 +262,30 @@ export function reminderCount(view: View, counts: Counts, sending: Sending): num
   return offered ? counts.noReply : null;
 }
 
+export interface NotReplied {
+  havent: number;
+  haventGuests: number;
+  haventCompanions: number;
+}
+
+/** Everybody the No reply group is waiting for, a companion held behind such a guest included. The reminder goes to the guests alone. */
+export function notRepliedOf(view: View, guests: readonly Guest[]): NotReplied | null {
+  if (view.choice !== 'noReply' || view.typed.trim() !== '') return null;
+  const waiting = guests.filter((guest) => inChoice(guest, 'noReply'));
+  if (waiting.length === 0) return null;
+  const haventCompanions = waiting.reduce(
+    (sum, guest) =>
+      sum + guest.companions.filter((one) => standingOf(guest, one) === 'held').length,
+    0,
+  );
+
+  return {
+    havent: waiting.length + haventCompanions,
+    haventGuests: waiting.length,
+    haventCompanions,
+  };
+}
+
 export function allergicCompanions(guest: Guest): number {
   return guest.companions.filter((one) => one.allergies.length > 0).length;
 }

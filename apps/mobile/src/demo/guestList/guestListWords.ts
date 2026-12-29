@@ -1,10 +1,26 @@
-import { accessNames, allergyNames, companionShown, dietNames, formatDay } from '@soirely/domain';
+import {
+  accessNames,
+  allergyNames,
+  companionShown,
+  dietNames,
+  formatDay,
+  haventLine,
+} from '@soirely/domain';
 
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { needsOf } from '../guestPage/guestPageSample.ts';
 import { heldLine, speechIn, story } from '../guestPage/guestPageWords.ts';
 import { LOCALE } from '../overviewStages/eventNamed.ts';
-import type { Choice, Companion, Counts, Guest, Standing, Totals, View } from './guestListRules.ts';
+import type {
+  Choice,
+  Companion,
+  Counts,
+  Guest,
+  NotReplied,
+  Standing,
+  Totals,
+  View,
+} from './guestListRules.ts';
 import { allergicCompanions, hourOf, standingOf, stateOf } from './guestListRules.ts';
 
 /** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
@@ -267,6 +283,8 @@ function wordsIn(language: Language) {
       `${CHOICE[choice]} · ${figure(counts[choice])}`,
 
     shownWords: (shown: number, total: number): string => t('guestList.shown', { shown, total }),
+
+    notRepliedWords: (notReplied: NotReplied): string => haventLine(t, notReplied),
 
     noMatchLine: ({ choice, typed }: View): string => {
       const q = typed.trim();

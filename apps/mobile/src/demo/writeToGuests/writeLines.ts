@@ -122,8 +122,13 @@ export function chipWord(t: Say, to: To, saved: readonly Saved[]): string {
   );
 }
 
-/** Who a message is to, in full: a chosen or filtered audience has no name, so it says how many or which conditions. */
-export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
+export function toOne(t: Say, name: string): string {
+  return t('tellGuests.toName', { name });
+}
+
+/** Who a message is to, in full: one ticked guest by name, several by how many, and a filter by its conditions. */
+export function toLine(t: Say, to: To, saved: readonly Saved[], one: string | null = null): Line {
+  if (one != null) return { shown: toOne(t, one), said: toOne(t, one) };
   if (to.kind === 'chosen') return paused(story(t, 'toSelected', { count: new Set(to.ids).size }));
   if (to.kind === 'filter' && !hasNoConditionYet(to)) {
     const { shown, said } = joined(to.conditions.map((one) => conditionLine(t, one)));
@@ -137,12 +142,22 @@ export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
   return paused(t('eventMessages.toAudience', { audience: chipWord(t, to, saved) }));
 }
 
-/** Under the box's title while To is out of sight: short enough for a phone's bar. Its count is a part of its own, as it may take two lines. */
-export function barLine(t: Say, to: To, saved: readonly Saved[], count: number): readonly string[] {
-  const guests = guestCount(t, count);
+/** Under the box's title while To is out of sight: short enough for a phone's bar. The count and its time are parts of their own, as it may take two lines. */
+export function barLine(
+  t: Say,
+  to: To,
+  saved: readonly Saved[],
+  count: number,
+  one: string | null = null,
+  asOf: string | null = null,
+): readonly string[] {
+  if (one != null) return [toOne(t, one)];
+  const [guests = '', ...time] = countLine(t, count, asOf).shown;
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
   if (to.kind === 'filter')
-    return [hasNoConditionYet(to) ? story(t, 'toFilter') : story(t, 'toFiltered', { count })];
+    return hasNoConditionYet(to)
+      ? [story(t, 'toFilter')]
+      : [story(t, 'toFiltered', { count }), ...time];
   const words =
     to.kind === 'preset' && to.preset === 'all'
       ? story(t, 'toAll', { guestCount: guests })
@@ -150,12 +165,17 @@ export function barLine(t: Say, to: To, saved: readonly Saved[], count: number):
 
   const at = words.lastIndexOf(DOT);
 
-  return [words.slice(0, at), words.slice(at + DOT.length)];
+  return [words.slice(0, at), words.slice(at + DOT.length), ...time];
 }
 
 /** Over the check's heading. A title of spaces is no title. */
-export function contextLine(t: Say, written: Written, saved: readonly Saved[]): Line {
-  const to = toLine(t, written.to, saved);
+export function contextLine(
+  t: Say,
+  written: Written,
+  saved: readonly Saved[],
+  one: string | null = null,
+): Line {
+  const to = toLine(t, written.to, saved, one);
   if (isBlank(written.title)) return to;
 
   return { shown: `${written.title}${DOT}${to.shown}`, said: `${written.title}. ${to.said}` };
@@ -178,11 +198,15 @@ export function channelNames({ t, locale }: Speech, channels: readonly Channel[]
       );
 }
 
-export function deliveryLine({ t, locale }: Speech, channels: readonly Channel[]): string {
-  if (channels.length === 0) return story(t, 'onPage');
+export function deliveryLine(
+  { t, locale }: Speech,
+  channels: readonly Channel[],
+  alone = false,
+): string {
+  if (channels.length === 0) return story(t, alone ? 'onTheirPage' : 'onPage');
   const named = { email: 'Email', sms: 'Sms', whatsapp: 'WhatsApp' } as const;
 
-  return story(t, 'onPageWith', {
+  return story(t, alone ? 'onTheirPageWith' : 'onPageWith', {
     channels: list(
       locale,
       channelsInOrder(channels).map((one) => t(`eventMessages.answerChannel${named[one]}`)),
@@ -230,18 +254,34 @@ export function plannedLines(
   return [joined(why == null ? [planned] : [planned, why])];
 }
 
-export function explanation({ t, locale }: Speech, channels: readonly Channel[], check: Check) {
-  if (check.nobodyYet) return story(t, 'onPage');
+export function explanation(
+  speech: Speech,
+  channels: readonly Channel[],
+  check: Check,
+  alone = false,
+): string {
+  const { t, locale } = speech;
+  if (check.nobodyYet) return deliveryLine(speech, [], alone);
   const by = { email: 'byEmail', sms: 'bySms', whatsapp: 'byWhatsApp' } as const;
+  const named = (ways: readonly Channel[]) => ({
+    channels: list(
+      locale,
+      channelsInOrder(ways).map((one) => t(`eventMessages.${by[one]}`)),
+    ),
+  });
+  if (alone) {
+    const reached = channels.filter((one) => check.plan[one].length > 0);
+    const told =
+      reached.length === 0
+        ? story(t, 'notToldOnTheirPage')
+        : story(t, 'toldOnTheirPage', named(reached));
+
+    return `${story(t, 'goesOnTheirPage')} ${told}`;
+  }
   const told =
     channels.length === 0
       ? t('eventMessages.nobodyTold')
-      : t('eventMessages.toldThere', {
-          channels: list(
-            locale,
-            channelsInOrder(channels).map((one) => t(`eventMessages.${by[one]}`)),
-          ),
-        });
+      : t('eventMessages.toldThere', named(channels));
 
   return `${t('eventMessages.goesOnPage')} ${told}`;
 }
@@ -254,12 +294,17 @@ export interface CheckRow {
   under: string | null;
 }
 
+/** A word with a hyphen goes whole to the next line, as e-mail does. */
+export function unbroken(words: string): string {
+  return words.replaceAll('-', '-\u2060');
+}
+
 function counted(mark: CheckRow['mark'], words: string, under: string | null): CheckRow {
   const at = words.lastIndexOf(DOT);
 
   return {
     mark,
-    words: words.slice(0, at),
+    words: unbroken(words.slice(0, at)),
     count: words.slice(at + DOT.length),
     said: words.replace(DOT, '. '),
     under,
@@ -271,16 +316,27 @@ export function checkRows(
   { plan }: Check,
   channels: readonly Channel[],
   excluded: Excluded,
+  alone = false,
 ): readonly CheckRow[] {
   const { t, locale } = speech;
   if (channels.length === 0) return [];
   const pageOnly =
     plan.pageOnly.length > 0
-      ? [counted('page', story(t, 'pageOnly', { count: plan.pageOnly.length }), null)]
+      ? [
+          counted(
+            'page',
+            story(t, alone ? 'theirPageOnly' : 'pageOnly', { count: plan.pageOnly.length }),
+            null,
+          ),
+        ]
       : [];
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return [
-      counted('email', story(t, 'pageAndEmail', { count: plan.email.length }), null),
+      counted(
+        'email',
+        story(t, alone ? 'theirPageAndEmail' : 'pageAndEmail', { count: plan.email.length }),
+        null,
+      ),
       ...pageOnly,
     ];
   const figure = new Intl.NumberFormat(locale);

@@ -277,3 +277,10 @@ export const WIRE = messageWire([
   },
   { kind: 'token', token: 'hosts' },
 ]);
+export const ASKS = messageWire([
+  { kind: 'token', token: 'greeting' },
+  {
+    kind: 'text',
+    text: ', we would love to know whether you can join us. You can reply from your invitation.',
+  },
+]);

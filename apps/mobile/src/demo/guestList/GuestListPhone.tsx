@@ -79,6 +79,7 @@ import {
   type Guest,
   type GuestState,
   type MenuLine,
+  type NotReplied,
   STATES,
   type Section,
   type Stage,
@@ -92,9 +93,11 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
+import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, useLanding } from './useLanding.ts';
@@ -126,6 +129,7 @@ export interface ListProps {
   pressed: ReadonlyMap<string, boolean>;
   inHand: InHand | null;
   reminder: number | null;
+  notReplied: NotReplied | null;
   /** Counts the times the list was narrowed or cleared: each shows it from its top. */
   resets: number;
   menuStartsOpen: boolean;
@@ -577,11 +581,13 @@ function Drawn({
   section,
   count,
   onLayout,
+  takesPress,
   children,
 }: {
   section: number;
   count: (section: number, by: number) => void;
   onLayout: (event: LayoutChangeEvent) => void;
+  takesPress: TakesPress;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -590,7 +596,11 @@ function Drawn({
     return () => count(section, -1);
   }, [count, section]);
 
-  return <View onLayout={onLayout}>{children}</View>;
+  return (
+    <View onLayout={onLayout} onStartShouldSetResponderCapture={takesPress}>
+      {children}
+    </View>
+  );
 }
 
 type Item =
@@ -818,6 +828,7 @@ export function PhoneList({
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
+  const press = usePressEnds(frame, !beside);
   const closed = items.find(
     (item) =>
       item.kind === 'row' &&
@@ -967,6 +978,7 @@ export function PhoneList({
         setHead(nativeEvent.layout.height);
         if (!beside) heights.headed(nativeEvent.layout.height);
       }}
+      onStartShouldSetResponderCapture={press.takesPress}
     >
       {moving}
       <GuestsTitle
@@ -1020,6 +1032,11 @@ export function PhoneList({
           />
         </View>
       )}
+      {props.notReplied != null && (
+        <View style={styles.notReplied}>
+          <NotRepliedLine notReplied={props.notReplied} size={15} />
+        </View>
+      )}
       {props.reminder != null && (
         <View style={styles.action}>
           <ReminderButton
@@ -1047,7 +1064,14 @@ export function PhoneList({
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
+      <View
+        ref={frame}
+        style={styles.grow}
+        onLayout={(event) => {
+          kept.onFrame(event);
+          press.onLaid();
+        }}
+      >
         <FlatList
           ref={list}
           data={items}
@@ -1058,6 +1082,7 @@ export function PhoneList({
               key={scale}
               section={item.section}
               count={drawn.count}
+              takesPress={press.takesPress}
               onLayout={({ nativeEvent: { layout } }) => {
                 heights.measured(item, layout.height, layout.width, scale);
                 if (item.key === closed?.key) onClosedMeasured();
@@ -1110,7 +1135,9 @@ export function PhoneList({
           ListHeaderComponent={beside ? undefined : top}
           ListEmptyComponent={
             view.narrowed ? (
-              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+              <View onStartShouldSetResponderCapture={press.takesPress}>
+                <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+              </View>
             ) : undefined
           }
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
@@ -1188,6 +1215,7 @@ const styles = StyleSheet.create({
   },
   filterWraps: { justifyContent: 'flex-start', columnGap: 12, rowGap: 6 },
   countUnder: { paddingBottom: tokens.spaceXxs },
+  notReplied: { marginTop: tokens.spaceXs },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
