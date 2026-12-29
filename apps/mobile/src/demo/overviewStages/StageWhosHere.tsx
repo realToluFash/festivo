@@ -399,7 +399,7 @@ function Phone({
         style={styles.grow}
         contentContainerStyle={[styles.phonePage, { paddingBottom: foot + NAV + FADE }]}
       >
-        <View style={[styles.phoneHead, stacked && styles.column]}>
+        <View style={styles.phoneHead}>
           <Title
             size={TITLE}
             line={1.2}
@@ -1205,9 +1205,10 @@ const styles = StyleSheet.create({
   phonePage: { paddingTop: 4, paddingHorizontal: 20 },
   phoneHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: 10,
+    columnGap: 10,
     marginBottom: 10,
   },
   counts: {
