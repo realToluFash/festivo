@@ -7,7 +7,7 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
 import type { BodyHandle, PageTitle } from './AddingGuestsLayer.tsx';
 import { Review } from './AddingGuestsReview.tsx';
-import { listedOf } from './addingGuestsRules.ts';
+import { type Reply, listedOf } from './addingGuestsRules.ts';
 import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
 import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import { SpeechProvider } from './AddingGuestsSpeech.tsx';
@@ -118,9 +118,12 @@ vi.mock('./AddingGuestsLayer.tsx', () => ({
   LayerBody: ({ handle, children }: { handle: Ref<BodyHandle>; children: ReactNode }) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
-      land: (tops) => {
+      land: (tops, whole) => {
         const at = tops.filter((top) => top != null) as unknown as HTMLElement[];
-        seen.went.push(at[0]?.dataset.testid === 'pageTitle' ? 'title' : `land ${at.length}`);
+        const said = (whole as unknown as HTMLElement | null)?.textContent;
+        seen.went.push(
+          at[0]?.dataset.testid === 'pageTitle' ? `title, with ${said}` : `land ${at.length}`,
+        );
       },
       toStart: () => seen.went.push('start'),
       toEnd: () => seen.went.push('end'),
@@ -143,27 +146,36 @@ const row = (place: number, part: string) => `demo.addingGuests.row.${place}.${p
 
 const NAMING = roomOf(namingAt().told.event, namingGuests());
 
-function Reviewing({ state }: { state: StateKey }) {
-  const { review: start, event } = STARTS[state];
+function Reviewing({ state, replies }: { state: StateKey; replies?: readonly Reply[] }) {
+  const { review, event } = STARTS[state];
+  const start = review && replies ? { ...review, replies } : review;
   const room = event === 'naming' ? NAMING : null;
-  const { review, onUse, openPicked, openPasted, openAgain, close, ...rest } = useReview(
+  const {
+    review: now,
+    onUse,
+    openPicked,
+    openPasted,
+    openAgain,
+    close,
+    ...rest
+  } = useReview(
     start,
     LISTED,
     () => (room == null ? 'saved' : 'noRoom'),
     () => undefined,
   );
-  if (review == null) return null;
+  if (now == null) return null;
 
   return (
     <Review
       {...rest}
-      source={review.source}
+      source={now.source}
       event={namingAt().told.event}
-      part={review.part}
-      lastKept={review.reading.lastKept}
+      part={now.part}
+      lastKept={now.reading.lastKept}
       room={room}
-      tried={review.tried}
-      gone={review.gone}
+      tried={now.tried}
+      gone={now.gone}
       startAt={null}
       covered={false}
       arrives={false}
@@ -192,11 +204,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draw = (state: StateKey) =>
+const draw = (state: StateKey, replies?: readonly Reply[]) =>
   act(() =>
     root.render(
       <SpeechProvider language="en">
-        <Reviewing state={state} />
+        <Reviewing state={state} {...(replies && { replies })} />
       </SpeechProvider>,
     ),
   );
@@ -360,7 +372,20 @@ describe('the review as one column (AG-01)', () => {
     expect(seen.went).toEqual([]);
     act(() => vi.advanceTimersByTime(2000));
 
-    expect(seen.went).toEqual(['title']);
+    expect(seen.went).toEqual(['title, with From contacts']);
+  });
+});
+
+describe('a save that is refused, in one column', () => {
+  it('shows what it says, from the title where both fit', () => {
+    draw('included', ['refused']);
+    press(`${REVIEW}.add`);
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(get(`${REVIEW}.trouble`)).not.toBeNull();
+    expect(seen.went).toEqual([
+      expect.stringMatching(/^title, with .*Everyone stays on this list/u),
+    ]);
   });
 });
 
@@ -513,7 +538,7 @@ describe('more people than the plan has room for (AG-06)', () => {
     expect(get(SHEET).textContent).toMatch(
       /^6 people and 2 companions were not added\. Morayo’s naming ceremony has 93 people/u,
     );
-    expect(seen.went).toEqual(['title']);
+    expect(seen.went).toEqual(['title, with From contacts']);
     press(`${SHEET}.back`);
 
     expect(find(SHEET)).toBeNull();

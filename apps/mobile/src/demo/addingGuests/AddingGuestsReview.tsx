@@ -175,10 +175,12 @@ export function Review(props: ReviewProps) {
   if (told.answered !== answered)
     setTold({ answered, times: answered ? told.times + 1 : told.times });
   const head = useRef<ViewInstance>(null);
+  const refusal = useRef<ViewInstance>(null);
   useEffect(() => {
     if (told.times === 0) return;
+    const answer = refusal.current ?? head.current;
     if (head.current == null) body.current?.toStart();
-    else body.current?.land([head.current], head.current);
+    else body.current?.land([head.current, answer], answer);
   }, [told.times]);
 
   useEffect(() => {
@@ -395,6 +397,7 @@ export function Review(props: ReviewProps) {
               frozen={frozen}
               dimmed={sending && !frozen}
               answer={told.times === 0 ? undefined : told.times}
+              refusalRef={refusal}
               underNotice={column && frozen && foot}
               skip={skipButton}
               limit={limit && limitWords(t, limit.room, limit.after)}
@@ -464,6 +467,7 @@ function Opening({
   frozen,
   dimmed,
   answer,
+  refusalRef,
   underNotice,
   skip,
   limit,
@@ -475,6 +479,7 @@ function Opening({
   dimmed: boolean;
   /** Changes with each answer a save gets, whose notice then takes focus. */
   answer: number | undefined;
+  refusalRef: RefObject<ViewInstance | null>;
   underNotice: ReactNode;
   /** Over a notice about the batch or the plan, and otherwise over the first row. */
   skip: ReactNode;
@@ -510,7 +515,7 @@ function Opening({
         </Words>
       )}
       {trouble != null && (
-        <View style={styles.afterIntro}>
+        <View ref={refusalRef} style={styles.afterIntro}>
           <Notice
             kind="fail"
             words={t(trouble === 'offline' ? 'guestList.offlineRefused' : 'guestList.notAdded')}
