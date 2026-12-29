@@ -1,15 +1,9 @@
 import { initials } from '@soirely/domain';
 import { type ReactNode, useContext, useState } from 'react';
-import {
-  PixelRatio,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import type { SettingsSection } from '../kit/appNav.ts';
 import { useAccountChoice } from '../colourScheme.ts';
 import { type Choice, inUse } from '../kit/personalisation.ts';

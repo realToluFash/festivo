@@ -1,14 +1,8 @@
 import { type Ref, useEffect, useId, useState } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  TextInput,
-  type TextInputInstance,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { FocusEdge, useHeld } from '../components/Field.tsx';
 import { fieldFocused, fieldLeft } from '../components/focusedField.ts';
 import { useAboveKeyboard } from '../components/Screen.tsx';

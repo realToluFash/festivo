@@ -1,8 +1,8 @@
 import '../src/intl.ts';
 import { loadAsync } from 'expo-font';
 import { DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { type ReactElement, useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
@@ -24,6 +24,7 @@ import { useRereadOnMoves } from '../src/rereadOnMoves.ts';
 import { loadBoldText } from '../src/theme/boldText.ts';
 import { FONT_FACES, facesLoaded } from '../src/theme/fonts.ts';
 import { tokens } from '../src/theme/tokens.ts';
+import { ScreenWindow } from '../src/layout/ScreenWindow.tsx';
 import { useLayout } from '../src/layout/useLayout.ts';
 import { startZoneCities } from '../src/zoneCities.ts';
 
@@ -107,6 +108,7 @@ export default function RootLayout() {
         <WindowOrigin>
           <UpdateGate>
             <Stack
+              {...(Platform.OS === 'android' && { screenLayout: inScreenWindow })}
               screenOptions={{
                 headerShown: false,
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
@@ -147,6 +149,10 @@ export default function RootLayout() {
       </ThemeProvider>
     </SafeAreaProvider>
   );
+}
+
+function inScreenWindow({ route, children }: { route: { key: string }; children: ReactElement }) {
+  return <ScreenWindow routeKey={route.key}>{children}</ScreenWindow>;
 }
 
 // The splash, these views, the stack's container and every screen's card share the page colour, so no navigator grey shows between them (sc-13257).

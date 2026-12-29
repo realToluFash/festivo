@@ -1,7 +1,8 @@
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { addInTurn } from '../kit/addInTurn.ts';
 import { type Address, type OutsideView, outsideView } from '../kit/eventPeople.ts';
 import { toneOf } from '../kit/personFace.ts';
