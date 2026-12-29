@@ -36,6 +36,7 @@ import {
   totals,
 } from './budget.ts';
 import { linesOf } from './budgetHome.ts';
+import { LONG_LINES, LONG_PAYERS, type LongCost } from './longAmounts.ts';
 import { type DemoGroup, type LinkState, PAYERS as SAMPLE, budgetAt } from './budgetSample.ts';
 
 /** The demo's stand-in for the server's Who is paying (sc-91): its sample costs, payers and splits, read as the API reads them, so the demo draws the product's own screen. */
@@ -577,6 +578,15 @@ const MILLIONS_RANGE: Book = {
   splits: { ...MILLIONS.splits, dinner: { kind: 'one', payerId: CHIEF.id } },
 };
 
+/** sc-215667's event, one payer covering all of it. */
+const longBook = (cost: LongCost): Book => ({
+  lines: LONG_LINES[cost],
+  payers: MILLIONS.payers,
+  splits: Object.fromEntries(
+    LONG_LINES[cost].map((line) => [line.id, { kind: 'one', payerId: 'obi' }]),
+  ),
+});
+
 const NOT_PRICED: Book = {
   ...SAMPLE_BOOK,
   splits: { ...SAMPLE_SPLITS, arch: { kind: 'one', payerId: 'couple' } },
@@ -636,6 +646,10 @@ const STATE_NAMES = [
   'choose_fixed_over',
   'payers_millions',
   'payers_millions_range',
+  'payers_long',
+  'payers_long_huge',
+  'payers_long_break',
+  'payers_long_small',
 ] as const;
 
 export type PayersState = (typeof STATE_NAMES)[number];
@@ -733,7 +747,8 @@ export function startOf(
     ? (state as PayersState)
     : 'payers';
   const kind = SENT[name];
-  let book = SAMPLE_BOOK;
+  const long = LONG_PAYERS[name];
+  let book = long == null ? SAMPLE_BOOK : longBook(long);
 
   if (name === 'no_payers') book = { ...SAMPLE_BOOK, payers: [], splits: {} };
   if (name === 'no_costs') book = { lines: [], payers: SAMPLE_PAYERS, splits: {} };
@@ -769,7 +784,11 @@ export function startOf(
     book = withLink(book, 'couple', 'sent');
 
   const payments =
-    name === 'payer_paid_past' ? PAID_PAST : name.startsWith('payers_millions') ? [] : PAYMENTS;
+    name === 'payer_paid_past'
+      ? PAID_PAST
+      : name.startsWith('payers_millions') || long != null
+        ? []
+        : PAYMENTS;
   const paidShown = name !== 'payer_share_alone';
   const read = served(book, payments, paidShown);
   const problem = (typed: string) => nameProblem(t, typed, read.payers, null, locale);
