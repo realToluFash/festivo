@@ -14,6 +14,7 @@ const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   stacked: false,
   keysUp: false,
+  reader: false,
   keys: 0,
   foot: 0,
   scroll: (_y: number) => undefined as void,
@@ -90,6 +91,9 @@ vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => device.keysUp,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  useScreenReaderOn: () => device.reader,
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => device.layout }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
@@ -212,6 +216,7 @@ beforeEach(() => {
   Object.assign(device, {
     layout: 'phone',
     keysUp: false,
+    reader: false,
     keys: 0,
     foot: 0,
     shown: 0,
@@ -378,6 +383,20 @@ describe('who it goes to, under the title', () => {
     draw(flowOf('typing'));
 
     expect(find(WHO)).toBeNull();
+  });
+
+  it('stands from the first while a screen reader is on, for the page never to move under it', () => {
+    device.reader = true;
+    draw(flowOf('typing'));
+    expect(find(WHO)).toBeNull();
+
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    scrollTo(200);
+    scrollTo(0);
+
+    expect(find(WHO)).not.toBeNull();
   });
 
   it('stands aside where it would leave less than two lines of the message in sight', () => {
