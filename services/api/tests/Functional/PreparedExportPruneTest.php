@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Deletion\DeletionReplay;
 use App\Deletion\Pruner;
+use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\AuditLog\AuditExports;
 use App\Domain\Organisation\Export\Model\PrunedFiles;
@@ -438,6 +439,43 @@ final class PreparedExportPruneTest extends ApiTestCase
         self::assertEquals(new PrunedFiles(), $this->pruner()->guestDataExports());
         $this->downloadGuestData($export);
         $this->assertRefused($refusal);
+    }
+
+    #[Test]
+    public function aGuestDataFileWrittenForAnExportEndedWhilePreparingGoes(): void
+    {
+        $export = $this->preparingGuestData();
+        $key = $this->guestDataKey($export, 1);
+        $now = new DateTimeImmutable(self::AT);
+        $this->store->keep($key, 'written as its guest was erased', 'application/zip');
+
+        self::service(GuestDataExportRepository::class)->endCovering($export->getRecordIds(), $now);
+
+        self::assertFalse(self::service(GuestDataExportRepository::class)->claimReady($export, 1, $key, $now));
+        self::assertSame(OrganisationExportStatus::Preparing, $export->getStatus());
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->guestDataExports());
+        self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
+    }
+
+    #[Test]
+    public function aGuestDataExportARestoreBringsBackLiveEndsWithItsGuestsErasureReplayedAndItsFileGoes(): void
+    {
+        $guest = $this->guest();
+        $export = $this->readyGuestData($guest);
+        $this->s3->refusing = true;
+        $this->post($this->orgPath() . '/their-data/erasures', ['guest' => $guest, 'records' => [$guest]]);
+        self::assertResponseStatusCodeSame(202);
+        $this->s3->refusing = false;
+        self::em()->getConnection()->executeStatement('UPDATE guest_data_exports SET ended_at = NULL');
+        self::em()->clear();
+        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->guestDataExports());
+
+        self::service(GuestErasures::class)->replayKept();
+
+        $this->downloadGuestData($export);
+        $this->assertRefused(ErrorCode::ExportUsed);
+        self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->guestDataExports());
+        self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
     }
 
     #[Test]
