@@ -10,8 +10,10 @@ import {
   type QueueStateName,
   RIVAL,
   SECTIONS,
+  STEP_LABEL,
   type Section,
   type Tag,
+  advance,
   buildWords,
   cancelBuild,
   conflictLine,
@@ -103,7 +105,7 @@ function Queue({ name }: { name: QueueStateName }) {
           <header className="queue-header">
             <div>
               <h1>Service</h1>
-              <p className="queue-meta">Mains · 212 guests at 24 tables</p>
+              <p className="queue-meta">{state.course} · 212 guests at 24 tables</p>
             </div>
             <div className="queue-status" role="status" data-offline={!state.online || undefined}>
               {state.online ? (
@@ -132,6 +134,15 @@ function Queue({ name }: { name: QueueStateName }) {
           Try it · the board’s own switches, not in the product
         </h2>
         <div className="queue-demo-buttons">
+          {state.step != null && STEP_LABEL[state.step] !== '' && (
+            <button
+              className="button demo-dense"
+              type="button"
+              onClick={() => setState(advance(state))}
+            >
+              {STEP_LABEL[state.step]}
+            </button>
+          )}
           <button className="button demo-dense" type="button" onClick={() => setState(seed(name))}>
             Start again
           </button>
@@ -214,7 +225,7 @@ export function QueueBody({
             </span>
             <span className="queue-person-words">
               <strong>{person.name}</strong>
-              <span className="queue-meta">{person.line}</span>
+              {person.line !== '' && <span className="queue-meta">{person.line}</span>}
             </span>
           </div>
         ))}
@@ -262,6 +273,7 @@ export function QueueBody({
               {queue.map((place, index) => {
                 const p = state.places[place];
                 if (p == null) return null;
+                const line = placeLine(p);
 
                 return (
                   <li key={place} className="queue-row">
@@ -285,7 +297,7 @@ export function QueueBody({
                           </span>
                         ))}
                       </div>
-                      <div className="queue-meta">{placeLine(p)}</div>
+                      {line !== '' && <div className="queue-meta">{line}</div>}
                       {p.flag !== '' && (
                         <div className="queue-flag">
                           <Glyph paths={FLAG_GLYPH} size={12} />
@@ -403,7 +415,9 @@ function Build({
                 </span>
                 <span className="queue-what" aria-hidden="true">
                   <strong>{place}</strong>
-                  {p != null && <span className="queue-meta">{placeLine(p)}</span>}
+                  {p != null && placeLine(p) !== '' && (
+                    <span className="queue-meta">{placeLine(p)}</span>
+                  )}
                 </span>
               </button>
             </li>

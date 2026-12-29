@@ -43,7 +43,14 @@ export interface QueueState {
   on: SectionId[];
   line: string;
   started: boolean;
+  course: string;
+  ordered: SectionId[];
+  step: Step | null;
 }
+
+/** Section A from before Start service to a later course with nothing for it (sc-215894), one press at a time. */
+export const STEPS = ['before', 'started', 'elsewhere', 'first', 'served', 'later'] as const;
+export type Step = (typeof STEPS)[number];
 
 export const LEAD = 'Ifeoma Nduka';
 export const RIVAL = 'Tobi Adeyemi';
@@ -163,6 +170,9 @@ export function fresh(): QueueState {
     on: ['A'],
     line: '',
     started: true,
+    course: 'Mains',
+    ordered: SECTIONS.filter((x) => x.places.length > 0).map((x) => x.id),
+    step: null,
   };
 }
 
@@ -380,6 +390,7 @@ export function sectionNext(s: QueueState, id: SectionId): string | null {
   return owed[0] ?? upNext(s, id);
 }
 
+/** Who is on the section. A person has no line until the section's first order of this service (sc-215894). */
 export function onIt(s: QueueState, id: SectionId): OnIt[] {
   const sec = sectionOf(id);
   if (sec.on.length === 0)
@@ -400,7 +411,9 @@ export function onIt(s: QueueState, id: SectionId): OnIt[] {
           ? `Serving ${tray.name} · ${tray.onTray} plates`
           : next != null
             ? `Next: ${next}`
-            : 'Nobody left to serve',
+            : s.ordered.includes(id)
+              ? 'Nobody left to serve'
+              : '',
     };
   });
 }
@@ -458,10 +471,10 @@ export function tagsFor(s: QueueState, id: SectionId, name: string): Tag[] {
   return tags;
 }
 
-/** A table's line of counts. Each count keeps its words together, so a narrow line wraps only between counts. */
+/** A table's line of counts, empty with nobody due and nothing owed. Each count keeps its words together, so a narrow line wraps only between counts. */
 export function placeLine(p: Place): string {
   return [
-    `${p.served} of ${p.total} served`,
+    p.total > 0 ? `${p.served} of ${p.total} served` : '',
     p.choice > 0 ? `${p.choice} waiting for a choice` : '',
     p.toServe > 0 ? `${p.toServe} to serve` : '',
     p.onTray > 0 ? `${p.onTray} on a tray` : '',
@@ -494,6 +507,14 @@ export function buildWords(queue: readonly string[], picked: readonly string[]) 
 export const QUEUE_STATES = [
   'populated',
   'beforeStart',
+  'beforeNobody',
+  'beforeBuild',
+  'justStarted',
+  'orderElsewhere',
+  'firstOrder',
+  'allServed',
+  'laterCourse',
+  'nobodyDue',
   'moved',
   'oneTable',
   'noTables',
@@ -518,6 +539,72 @@ export function queueStateOf(raw: string | null | undefined): QueueStateName {
   return QUEUE_STATES.find((s) => s === raw) ?? 'populated';
 }
 
+const NOTHING_DUE = {
+  served: 0,
+  total: 0,
+  choice: 0,
+  toServe: 0,
+  onTray: 0,
+  kitchen: 0,
+  owed: 0,
+  owedAt: '',
+  trayOf: '',
+  flag: '',
+} as const;
+
+function inSection(s: QueueState, id: SectionId, change: (p: Place) => Partial<Place>): void {
+  for (const { name } of sectionOf(id).places) {
+    const p = s.places[name];
+    if (p != null) Object.assign(p, change(p));
+  }
+}
+
+function firstOrder(s: QueueState, id: SectionId): void {
+  s.ordered.push(id);
+  inSection(s, id, (p) => {
+    const due = sectionOf(id).places.find((x) => x.name === p.name)?.total ?? 0;
+    return { ...NOTHING_DUE, total: due, toServe: due };
+  });
+}
+
+export const STEP_LABEL: Record<Step, string> = {
+  before: 'Start service on another device',
+  started: 'Section B gets its first order',
+  elsewhere: 'Section A gets its first order',
+  first: 'Section A is all served',
+  served: 'Next course, no orders in Section A',
+  later: '',
+};
+
+/** What happens next in the service. The section, its queue's order and a queue being built all stay as they are. */
+export function advance(s0: QueueState): QueueState {
+  const to = s0.step == null ? undefined : STEPS[STEPS.indexOf(s0.step) + 1];
+  if (to == null) return s0;
+  const s: QueueState = { ...copy(s0), step: to, say: '', focus: null };
+  if (to === 'started') s.started = true;
+  if (to === 'elsewhere') firstOrder(s, 'B');
+  if (to === 'first') firstOrder(s, 'A');
+  if (to === 'served')
+    inSection(s, 'A', (p) => ({ ...NOTHING_DUE, served: p.total, total: p.total }));
+  if (to === 'later') {
+    s.course = 'Dessert';
+    inSection(s, 'A', () => NOTHING_DUE);
+  }
+  return s;
+}
+
+function beforeStart(): QueueState {
+  const s: QueueState = { ...fresh(), started: false, ordered: [], step: 'before' };
+  for (const { id } of SECTIONS) inSection(s, id, () => NOTHING_DUE);
+  return s;
+}
+
+function at(step: Step): QueueState {
+  let s = beforeStart();
+  while (s.step !== step) s = advance(s);
+  return s;
+}
+
 const NO_FOCUS = { focus: null } as const;
 
 export function seed(name: QueueStateName): QueueState {
@@ -527,19 +614,24 @@ export function seed(name: QueueStateName): QueueState {
     case 'populated':
       return s;
     case 'beforeStart':
-      s.started = false;
-      for (const p of Object.values(s.places))
-        Object.assign(p, {
-          served: 0,
-          total: 0,
-          toServe: 0,
-          onTray: 0,
-          kitchen: 0,
-          owed: 0,
-          owedAt: '',
-          trayOf: '',
-          flag: '',
-        });
+      return beforeStart();
+    case 'beforeNobody':
+      return { ...beforeStart(), selected: 'C' };
+    case 'beforeBuild':
+      return { ...beforeStart(), build: { section: 'A', picked: ['Table 5'] } };
+    case 'justStarted':
+      return at('started');
+    case 'orderElsewhere':
+      return at('elsewhere');
+    case 'firstOrder':
+      return at('first');
+    case 'allServed':
+      return at('served');
+    case 'laterCourse':
+      return at('later');
+    case 'nobodyDue':
+      Object.assign(s.places['Table 2'] ?? {}, NOTHING_DUE);
+      Object.assign(s.places['Table 10'] ?? {}, NOTHING_DUE, { owed: 1, owedAt: '20:31' });
       return s;
     case 'moved':
       return settle(move(s, 'A', 'Table 4', 'front'));

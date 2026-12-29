@@ -1193,7 +1193,15 @@ function KeepQuery({ to }: { to: string }) {
 
 const QUEUE_WHAT: Record<QueueStateName, string> = {
   populated: 'Section A: Table 10’s owed plate first, Table 5 up next',
-  beforeStart: 'Before Start service: the queue can be set now',
+  beforeStart: 'Before Start service: tables and people by name alone; walk on to a later course',
+  beforeNobody: 'Before Start service, nobody on Section C',
+  beforeBuild: 'Before Start service, building: Start service elsewhere keeps the placed table',
+  justStarted: 'Just after Start service, no orders yet: Kunle’s name alone',
+  orderElsewhere: 'Section B has its first order, Section A none: Kunle’s name alone',
+  firstOrder: 'Section A’s first order: Kunle’s line starts',
+  allServed: 'Section A all served: Nobody left to serve',
+  laterCourse: 'A later course with no orders in Section A: still Nobody left to serve',
+  nobodyDue: 'Nobody due at Table 2, no line; Table 10 reads 1 owed',
   moved: 'After Bring forward on Table 4',
   oneTable: 'Section C has one table: no controls, no Build the queue',
   noTables: 'Section E has no tables',

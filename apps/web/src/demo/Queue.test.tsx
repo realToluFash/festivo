@@ -91,6 +91,37 @@ describe('/demo/queue (sc-36033)', () => {
     ).toBeTruthy();
   });
 
+  it('walks Section A from before Start service to a later course, a queue being built kept', async () => {
+    await open('beforeBuild');
+    const onIt = () => screen.getByRole('region', { name: 'On it' }).textContent;
+    const step = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const placed = () => button('Table 5, number 1 in the new queue');
+    expect(onIt()).toBe('On itKAKunle Ajayi');
+    expect(placed()?.textContent).toBe('1Table 5');
+
+    step('Start service on another device');
+    expect(screen.getByText('Connected · up to date at 20:41')).toBeTruthy();
+    expect(placed()).toBeTruthy();
+    expect(onIt()).toBe('On itKAKunle Ajayi');
+
+    step('Section B gets its first order');
+    expect(onIt()).toBe('On itKAKunle Ajayi');
+    step('Section A gets its first order');
+    expect(onIt()).toBe('On itKAKunle AjayiNext: Table 2');
+    step('Section A is all served');
+    expect(onIt()).toBe('On itKAKunle AjayiNobody left to serve');
+    step('Next course, no orders in Section A');
+    expect(onIt()).toBe('On itKAKunle AjayiNobody left to serve');
+    expect(placed()).toBeTruthy();
+  });
+
+  it('leaves no empty line where a table’s count was', async () => {
+    await open('beforeStart');
+    const rows = within(queue() as HTMLElement).getAllByRole('listitem');
+    expect(rows[1]?.textContent).toBe('22 of 6. Table 4');
+    expect(rows.flatMap((row) => [...row.querySelectorAll('.queue-meta')])).toEqual([]);
+  });
+
   it('draws a one-table section with no controls and no Build the queue', async () => {
     await open('oneTable');
     expect(names()).toEqual(['Table 12']);

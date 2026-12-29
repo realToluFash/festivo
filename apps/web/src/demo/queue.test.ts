@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   QUEUE_STATES,
+  advance,
   buildWords,
   builtOrder,
   drawn,
@@ -177,7 +178,7 @@ it('seeds every state', () => {
 });
 
 describe('on it', () => {
-  it('gives each person their tray, else the next table, else nothing left', () => {
+  it('gives each person their tray, else the next table, and a section with no tables no line', () => {
     expect(onIt(fresh(), 'A')).toEqual([
       { name: 'Kunle Ajayi', initials: 'KA', line: 'Serving Table 4 · 3 plates' },
     ]);
@@ -185,9 +186,7 @@ describe('on it', () => {
       'Serving Table 9 · 2 plates',
       expect.stringMatching(/^Next: /),
     ]);
-    expect(onIt(fresh(), 'E')).toEqual([
-      { name: 'Yinka Hassan', initials: 'YH', line: 'Nobody left to serve' },
-    ]);
+    expect(onIt(fresh(), 'E')).toEqual([{ name: 'Yinka Hassan', initials: 'YH', line: '' }]);
   });
 
   it('names an owed table first, while Queue keeps Up next on its order', () => {
@@ -206,14 +205,68 @@ describe('on it', () => {
 });
 
 describe('before Start service', () => {
-  it('has nothing to serve, so nothing is up next', () => {
+  const lineAt = (s: ReturnType<typeof seed>, name: string): string => {
+    const p = s.places[name];
+    if (p == null) throw new Error(`No place ${name}`);
+    return placeLine(p).replaceAll('\u00A0', ' ');
+  };
+  const person = (s: ReturnType<typeof seed>, id: 'A' | 'B' | 'E') => onIt(s, id)[0]?.line;
+
+  it('has nothing to serve: no tag, no count and no line for a person', () => {
     const s = seed('beforeStart');
     const a = s.queues.A;
     expect(a.map((n) => tagsFor(s, 'A', n))).toEqual(a.map(() => []));
-    const p = s.places['Table 2'];
-    expect(p == null ? '' : placeLine(p).replaceAll('\u00A0', ' ')).toBe('0 of 0 served');
-    expect(onIt(s, 'A').map((o) => o.line)).toEqual(onIt(s, 'A').map(() => 'Nobody left to serve'));
+    expect(a.map((n) => lineAt(s, n))).toEqual(a.map(() => ''));
+    expect(onIt(s, 'A')).toEqual([{ name: 'Kunle Ajayi', initials: 'KA', line: '' }]);
     expect(Object.values(s.places).filter((x) => x.flag !== '')).toEqual([]);
+  });
+
+  it('still says when nobody is on the section', () => {
+    expect(onIt(seed('beforeNobody'), 'C')[0]).toMatchObject({
+      name: 'Nobody on Section C',
+      line: 'Put someone on it from Team',
+    });
+  });
+
+  it('keeps a person’s name alone until their own section’s first order', () => {
+    const started = seed('justStarted');
+    expect(started.started).toBe(true);
+    expect([person(started, 'A'), person(started, 'B')]).toEqual(['', '']);
+    const elsewhere = advance(started);
+    expect([person(elsewhere, 'A'), person(elsewhere, 'B')]).toEqual(['', 'Next: Table 6']);
+    const first = advance(elsewhere);
+    expect(person(first, 'A')).toBe('Next: Table 2');
+    expect(lineAt(first, 'Table 2')).toBe('0 of 8 served · 8 to serve');
+  });
+
+  it('says Nobody left to serve once served, and on a later course with nothing here', () => {
+    const served = seed('allServed');
+    expect(person(served, 'A')).toBe('Nobody left to serve');
+    expect(lineAt(served, 'Table 2')).toBe('8 of 8 served');
+    const later = advance(served);
+    expect(person(later, 'A')).toBe('Nobody left to serve');
+    expect(lineAt(later, 'Table 2')).toBe('');
+    expect(advance(later)).toBe(later);
+  });
+
+  it('never gives a section with no tables a line', () => {
+    for (const name of ['beforeStart', 'justStarted', 'laterCourse', 'noTables'] as const)
+      expect(person(seed(name), 'E')).toBe('');
+  });
+
+  it('keeps the section, the order and a queue being built when service starts elsewhere', () => {
+    const building = move(seed('beforeBuild'), 'A', 'Row C', 'front');
+    const s = advance(building);
+    expect(s.build).toEqual({ section: 'A', picked: ['Table 5'] });
+    expect(s.queues).toEqual(building.queues);
+    expect(s.selected).toBe('A');
+  });
+
+  it('leaves the count out with nobody due, and keeps an owed plate with no dot before it', () => {
+    const s = seed('nobodyDue');
+    expect(lineAt(s, 'Table 2')).toBe('');
+    expect(lineAt(s, 'Table 10')).toBe('1 owed');
+    expect(lineAt(s, 'Table 5')).toBe('0 of 8 served · 8 to serve');
   });
 });
 
