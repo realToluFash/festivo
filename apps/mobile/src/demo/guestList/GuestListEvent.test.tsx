@@ -196,7 +196,7 @@ vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
 vi.mock('./GuestListFrame.tsx', async () => {
-  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const { UnderBand, useBandFitted } = await import('../BandPlace.tsx');
   const Band = () => {
     const onFitted = useBandFitted();
     useEffect(() => onFitted(BAND_TALL), [onFitted]);
@@ -841,6 +841,28 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
 
     expect([all('band').length, inList()]).toEqual([1, moves]);
     expect(all('notice')).toHaveLength(1);
+  });
+
+  it.each([
+    ['keeps the row being read where it was', 700, 700 - BAND_TALL],
+    ['goes to its top from within the band', 100, 0],
+    ['is left at its top', 0, null],
+  ])('and once the connection is back, the list %s', (_does, from, to) => {
+    laid.row = 500;
+    laid.frame = BAND_TALL + PINNED_TALL + 40;
+    draw('offline', 'phone', 'en', null, null, SORTED);
+    expect(inList()).toBe(true);
+    scrolledTo(from);
+    laid.movedTo = null;
+    act(() => {
+      const now = visitNow();
+      const told = now.events[WEDDING.id]?.told;
+      if (told == null) throw new Error('no event to be back online for');
+      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
+    });
+
+    expect(all('band')).toEqual([]);
+    expect(laid.movedTo).toBe(to);
   });
 });
 

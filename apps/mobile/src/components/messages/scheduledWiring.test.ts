@@ -223,8 +223,14 @@ describe('the list of messages (qa4, #130209)', () => {
     expect(page).toContain("const doneItems = sectionItems('done');");
     expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
-      /\{list\.kind === 'loaded' && doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+      /\{list\.kind === 'loaded' && doneItems\.length > 0 && \(\s*<View>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
     );
+  });
+
+  it('keeps each heading on its rows, outside the list’s gap (sc-217356)', () => {
+    expect(
+      page.match(/<View>\s*<SectionTitle [^>]*\/>\s*<View\s+nativeID=[^>]*styles\.bleed\}/g),
+    ).toHaveLength(3);
   });
 });
 

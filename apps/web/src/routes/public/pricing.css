@@ -435,6 +435,7 @@
 }
 
 .pr-feature-room {
+  display: grid;
   visibility: hidden;
 }
 
@@ -486,6 +487,12 @@
 
 .pr-month-words {
   flex-basis: 100%;
+}
+
+/* The long words of a price before tax never share a line with its amount, so the rows hold still when the prices load (sc-218500). */
+.pr-after-price,
+.pr-words-under {
+  display: block;
 }
 
 .pr-four-column {

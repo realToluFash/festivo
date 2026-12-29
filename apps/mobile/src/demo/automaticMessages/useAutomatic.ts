@@ -25,6 +25,7 @@ export function useAutomatic(
   const { saving, setup } = flow.live;
   const saveMs = start.saveMs ?? SAVE_MS;
   const read = flow.layer?.kind === 'preview' ? flow.layer.read : null;
+  const dating = flow.layer?.kind === 'replyBy' && flow.layer.saving === 'onItsWay';
   const asked = read?.status === 'loading' && read.key !== HELD ? read.key : null;
 
   useEffect(() => {
@@ -36,6 +37,9 @@ export function useAutomatic(
     if (asked == null) return;
     later(READ_MS, () => act({ do: 'read', key: asked, ok: setup.connected }));
   }, [asked, setup.connected, later]);
+  useEffect(() => {
+    if (dating) later(saveMs, () => act({ do: 'dateLands' }));
+  }, [dating, saveMs, later]);
   useEffect(() => {
     for (const key of Object.keys(saving) as Switch[]) {
       if (out.current.has(key)) continue;

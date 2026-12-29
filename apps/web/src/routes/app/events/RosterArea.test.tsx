@@ -2769,24 +2769,73 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
     expect(screen.queryByRole('alert')?.hasAttribute('aria-live') ?? false).toBe(false);
   });
 
-  it('keeps a refusal already showing until Close', async () => {
+  it.each(
+    ['Add a person', 'Edit'].flatMap((way) =>
+      ['notice', 'Close', 'Stations'].flatMap((held) =>
+        (['push', 'reconnect'] as const).map((trigger) => [way, held, trigger] as const),
+      ),
+    ),
+  )(
+    'keeps the same refused %s until Close, the focus on %s, over a %s (sc-219329)',
+    async (way, held, trigger) => {
+      const roster = await opened({
+        'POST /api/events/ev_1/staff': () => problem('staffing_erased', 409),
+        'PUT /api/events/ev_1/staff/kunle': () => problem('staffing_erased', 409),
+      });
+      await openForm(way);
+      type('Funmi Bakare');
+      fireEvent.click(document.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+      const notice = await screen.findByRole('alert');
+      expect(notice.textContent).toBe(NOTICE);
+      await waitFor(() => expect(document.activeElement).toBe(notice));
+      expect(screen.getByRole('table')).toBeDefined();
+
+      const closeButton = within(panel(way)).getAllByRole('button', { name: 'Close' }).at(-1)!;
+      const holder = {
+        notice,
+        Close: closeButton,
+        Stations: screen.getByRole('link', { name: 'Stations' }),
+      }[held]!;
+      holder.focus();
+      const focused = vi.fn();
+      document.addEventListener('focusin', focused);
+      await roster[trigger](GONE);
+      await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
+      await new Promise((done) => window.setTimeout(done, 150));
+      document.removeEventListener('focusin', focused);
+
+      expect(focused).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(holder);
+      expect(within(panel(way)).getByRole('alert')).toBe(notice);
+      expect(notice.getAttribute('aria-live')).toBe('off');
+      expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
+
+      await roster.reconnect(GONE);
+      expect(within(panel(way)).getByRole('alert')).toBe(notice);
+      fireEvent.click(closeButton);
+      await erasedWithFocus();
+      expect(roster.saves()).toHaveLength(1);
+    },
+  );
+
+  it('keeps one notice when the save is refused after the update has taken the form', async () => {
+    let answer: (response: Response) => void = () => undefined;
     const roster = await opened({
-      'POST /api/events/ev_1/staff': () => problem('staffing_erased', 409),
+      'POST /api/events/ev_1/staff': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
     });
     await openForm('Add a person');
     type('Funmi Bakare');
     fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Add' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(NOTICE);
+    await waitFor(() => expect(roster.saves()).toHaveLength(1));
     roster.push(GONE);
-
     const notice = within(panel('Add a person')).getByRole('alert');
-    expect(document.activeElement).toBe(notice);
-    expect(screen.queryByRole('table')).toBeNull();
-    fireEvent.click(
-      within(panel('Add a person')).getAllByRole('button', { name: 'Close' }).at(-1)!,
-    );
-    await erasedWithFocus();
-    expect(roster.saves()).toHaveLength(1);
+    await act(async () => answer(problem('staffing_erased', 409)));
+
+    expect(within(panel('Add a person')).getByRole('alert')).toBe(notice);
   });
 
   it('never draws the people back when an earlier press is answered after the erasure', async () => {

@@ -486,6 +486,9 @@ export const STARTS: Record<StateKey, Start> = {
   sameName: { ...START, typed: 'tunde bakare' },
 };
 
+/** A read made today has its hour alone. */
+export const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
+
 export function hourOf(asOf: string): string {
   return asOf.slice(-'09:36'.length);
 }
