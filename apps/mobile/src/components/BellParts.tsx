@@ -1,15 +1,9 @@
 import { type ReactNode, type RefObject, useCallback, useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { atAccessibilitySizes, labelStart, piecesIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import {

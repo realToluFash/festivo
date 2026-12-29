@@ -53,13 +53,13 @@ import {
   RefreshControl,
   StyleSheet,
   View,
-  useWindowDimensions,
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
 import { setStringAsync } from 'expo-clipboard';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { ExportPanel, ExportSheet } from './GuestExport.tsx';

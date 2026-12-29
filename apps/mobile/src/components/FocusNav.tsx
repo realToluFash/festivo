@@ -1,14 +1,8 @@
 import { type ReactNode, type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  PixelRatio,
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   BACK_GLYPH,
   HEADER_TEXT,

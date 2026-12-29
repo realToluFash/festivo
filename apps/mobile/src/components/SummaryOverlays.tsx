@@ -24,7 +24,6 @@ import {
   type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -32,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { remeasureAfter } from './anchorRemeasure.ts';
 import { windowArrival, WindowArriving } from './openedFocus.ts';
 import {

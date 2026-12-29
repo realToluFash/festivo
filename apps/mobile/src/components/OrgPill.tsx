@@ -7,9 +7,9 @@ import {
   View,
   type ViewInstance,
   type ViewStyle,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { waitingRoomUnder, wholeTileAlone } from '../layout/pillFit.ts';
 import { ROOMS, rowPad } from '../layout/sidebarSize.ts';
 import { piecesIn, wordsIn } from '../layout/textSize.ts';

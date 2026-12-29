@@ -1,17 +1,10 @@
 import type { CalendarView } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { atAccessibilitySizes } from '../layout/textSize.ts';
 import { motionEase } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';

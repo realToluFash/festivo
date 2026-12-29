@@ -27,9 +27,9 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';

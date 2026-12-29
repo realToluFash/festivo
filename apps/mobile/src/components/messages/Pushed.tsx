@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { useReducedMotionSetting } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PushFinished } from './pushFinished.ts';
