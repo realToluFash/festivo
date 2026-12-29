@@ -81,7 +81,7 @@ function band(
   words: string,
   retry: string,
   onRetry = () => undefined,
-  onFitted?: (tall: number) => void,
+  onFitted: (tall: number) => void = () => undefined,
 ) {
   act(() =>
     root.render(
