@@ -107,6 +107,7 @@ class ScreenReaderFocusModule : Module() {
     Constant("hasSheetTurnFocusView") { true }
     Constant("hasHeaderExitView") { true }
     Constant("hasUnofferedFocusView") { true }
+    Constant("hasWrittenOrderView") { true }
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
@@ -118,6 +119,8 @@ class ScreenReaderFocusModule : Module() {
     }
 
     View(HeaderExitView::class) {}
+
+    View(WrittenOrderView::class) {}
 
     View(UnofferedFocusView::class) {
       Prop("headId") { view: UnofferedFocusView, id: String? -> view.headId = id }
