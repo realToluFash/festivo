@@ -47,6 +47,7 @@ import {
   shownSample,
 } from '../overviewStages/overviewStagesSample.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
+import { Behind } from '../Behind.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
@@ -362,7 +363,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <Behind covered={covered} style={styles.fill}>
         <WriteFrame
           area={area}
           shown={shown}
@@ -470,7 +471,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
             </View>
           )}
         </WriteFrame>
-      </View>
+      </Behind>
       {phone && composing && (
         <Over
           form="page"
