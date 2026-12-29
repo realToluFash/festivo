@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, act, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +19,7 @@ const seen = vi.hoisted(() => ({
   sending: [] as string[],
   focus: [] as string[],
   shown: [] as string[],
+  covered: false,
 }));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -66,6 +67,17 @@ vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
   useFormColumn: () => ({ column: seen.column, measure: null }),
 }));
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
+vi.mock('../Behind.tsx', async () => {
+  const { Behind } = await import('../behindForTests.tsx');
+
+  return {
+    Behind: (props: ComponentProps<typeof Behind>) => {
+      seen.covered = props.covered;
+
+      return <Behind {...props} />;
+    },
+  };
+});
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../layerHooks.ts', async () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
@@ -217,6 +229,25 @@ describe('Reply by with no date yet (sc-190521)', () => {
     press('save');
     expect(saved.mock.calls).toEqual([['2026-11-04'], ['2026-11-04']]);
     expect(closed).not.toHaveBeenCalled();
+  });
+});
+
+describe('a keyboard while something is over the sheet', () => {
+  it('is kept out of the sheet by its picker and by its question, and let back in after', () => {
+    draw();
+    const covered = [seen.covered];
+    const see = () => covered.push(seen.covered);
+    seen.picks = '2026-11-04';
+    press('date');
+    see();
+    act(() => host.querySelector<HTMLElement>('[data-testid="done"]')?.click());
+    see();
+    systemBack();
+    see();
+    press('discard.keep');
+    see();
+
+    expect(covered).toEqual([false, true, false, true, false]);
   });
 });
 

@@ -56,6 +56,7 @@ vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () =>
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
   useFormColumn: () => ({ column: false, measure: null }),
 }));
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../layerHooks.ts', () => ({

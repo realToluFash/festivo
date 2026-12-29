@@ -9,8 +9,9 @@ import { tokens } from '../../theme/tokens.ts';
 import { useFormColumn } from '../addingGuests/AddingGuestsColumn.tsx';
 import { BarVerb } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
+import { Behind } from '../Behind.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { hiddenBehind, useArrival, useRise } from '../layerHooks.ts';
+import { useArrival, useRise } from '../layerHooks.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { type BodyHandle, LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
@@ -96,71 +97,70 @@ export function ReplyByFrame({
   useSendingWords(column ? verb.busyLabel : undefined);
 
   return (
-    <View
+    <Behind
+      covered={over != null}
       style={[StyleSheet.absoluteFill, !phone && styles.scrim]}
-      {...hiddenBehind(over != null)}
       testID={testID}
     >
-      <Animated.View
-        style={[
-          styles.page,
-          phone
-            ? [styles.fill, { paddingTop: insets.top }]
-            : [
-                styles.dialog,
-                {
-                  width: Math.min(DIALOG, width - 2 * EDGE),
-                  maxHeight: height - insets.top - insets.bottom - 2 * EDGE,
-                  paddingTop: layout === 'portrait' ? 13 : 0,
-                },
-              ],
-          { transform: [{ translateY: rise }] },
-        ]}
-        accessibilityViewIsModal={over == null}
-        onAccessibilityEscape={onCancel}
-      >
-        {measure}
-        {bar(true, !column)}
-        <LayerBody
-          handle={body}
-          hugs={!phone}
-          foot={phone ? insets.bottom + 24 : layout === 'portrait' ? 28 : 24}
-          onMore={setMore}
-          testID={`${testID}.body`}
+      <View style={[styles.fill, !phone && styles.centred]}>
+        <Animated.View
+          style={[
+            styles.page,
+            phone
+              ? [styles.fill, { paddingTop: insets.top }]
+              : [
+                  styles.dialog,
+                  {
+                    width: Math.min(DIALOG, width - 2 * EDGE),
+                    maxHeight: height - insets.top - insets.bottom - 2 * EDGE,
+                    paddingTop: layout === 'portrait' ? 13 : 0,
+                  },
+                ],
+            { transform: [{ translateY: rise }] },
+          ]}
+          accessibilityViewIsModal={over == null}
+          onAccessibilityEscape={onCancel}
         >
-          <View style={styles.body}>
-            {column && (
-              <View style={styles.heads}>
-                {named}
-                <Wording ref={heading} size={17} line={1.35} weight="bold" accessible heading>
-                  {title}
-                </Wording>
-              </View>
-            )}
-            {children}
-            {column && (
-              <WideButton
-                label={verb.busyLabel ?? verb.label}
-                kind={verb.off || waits ? 'off' : 'main'}
-                onPress={verb.onPress}
-                testID={`${testID}.save`}
-              />
-            )}
-          </View>
-        </LayerBody>
-        <MoreFade on="page" shown={more} />
-      </Animated.View>
-    </View>
+          {measure}
+          {bar(true, !column)}
+          <LayerBody
+            handle={body}
+            hugs={!phone}
+            foot={phone ? insets.bottom + 24 : layout === 'portrait' ? 28 : 24}
+            onMore={setMore}
+            testID={`${testID}.body`}
+          >
+            <View style={styles.body}>
+              {column && (
+                <View style={styles.heads}>
+                  {named}
+                  <Wording ref={heading} size={17} line={1.35} weight="bold" accessible heading>
+                    {title}
+                  </Wording>
+                </View>
+              )}
+              {children}
+              {column && (
+                <WideButton
+                  label={verb.busyLabel ?? verb.label}
+                  kind={verb.off || waits ? 'off' : 'main'}
+                  onPress={verb.onPress}
+                  testID={`${testID}.save`}
+                />
+              )}
+            </View>
+          </LayerBody>
+          <MoreFade on="page" shown={more} />
+        </Animated.View>
+      </View>
+    </Behind>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  scrim: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.scrimSheet,
-  },
+  scrim: { backgroundColor: tokens.scrimSheet },
+  centred: { alignItems: 'center', justifyContent: 'center' },
   page: { overflow: 'hidden', backgroundColor: LOOK.page },
   dialog: { borderRadius: LOOK.radiusLayer, boxShadow: LOOK.layer },
   event: { alignItems: 'center', marginBottom: 3 },
