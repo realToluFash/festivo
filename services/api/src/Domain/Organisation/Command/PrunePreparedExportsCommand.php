@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Command;
 
+use App\Domain\Guest\TheirData\TheirDataExports;
+use App\Domain\Organisation\AuditLog\AuditExports;
 use App\Domain\Organisation\Export\Model\PrunedFiles;
+use App\Domain\Organisation\Export\OrganisationExports;
 use App\Domain\Organisation\Export\PreparedExportPruner;
 use Psl\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -22,17 +25,17 @@ final readonly class PrunePreparedExportsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $io->writeln(self::line('Audit log exports', $this->preparedExportPruner->auditExports()));
-        $io->writeln(self::line('Organisation exports', $this->preparedExportPruner->organisationExports()));
-        $io->writeln(self::line('Guest data exports', $this->preparedExportPruner->guestDataExports()));
+        $io->writeln(self::line('Audit log exports', AuditExports::PREFIX, $this->preparedExportPruner->auditExports()));
+        $io->writeln(self::line('Organisation exports', OrganisationExports::PREFIX, $this->preparedExportPruner->organisationExports()));
+        $io->writeln(self::line('Guest data exports', TheirDataExports::PREFIX, $this->preparedExportPruner->guestDataExports()));
 
         return Command::SUCCESS;
     }
 
-    private static function line(string $kind, PrunedFiles $files): string
+    private static function line(string $kind, string $prefix, PrunedFiles $files): string
     {
         return $files->listed
-            ? Str\format('%s: deleted %d files, kept %d, refused %d.', $kind, $files->deleted, $files->kept, $files->refused)
-            : Str\format('%s: not listed, the store did not answer.', $kind);
+            ? Str\format('%s (%s): deleted %d files, kept %d, refused %d.', $kind, $prefix, $files->deleted, $files->kept, $files->refused)
+            : Str\format('%s (%s): not listed, the store did not answer.', $kind, $prefix);
     }
 }

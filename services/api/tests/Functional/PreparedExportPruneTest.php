@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Deletion\DeletionReplay;
+use App\Deletion\Pruner;
 use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\AuditLog\AuditExports;
 use App\Domain\Organisation\Export\Model\PrunedFiles;
@@ -309,16 +310,16 @@ final class PreparedExportPruneTest extends ApiTestCase
     #[Test]
     public function aRunSaysWhatItDidForEachKindAndAnEmptyOneSucceeds(): void
     {
-        $command = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:prune-prepared-exports'));
+        $command = $this->command();
 
         self::assertSame(0, $command->execute([]));
-        self::assertSame("Audit log exports: deleted 0 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 0, refused 0.\nGuest data exports: deleted 0 files, kept 0, refused 0.\n", $command->getDisplay(true));
+        self::assertSame("Audit log exports (audit-exports/): deleted 0 files, kept 0, refused 0.\nOrganisation exports (organisation-exports/): deleted 0 files, kept 0, refused 0.\nGuest data exports (guest-data-exports/): deleted 0 files, kept 0, refused 0.\n", $command->getDisplay(true));
 
         $this->readyArchive();
         $this->store->keep(AuditExports::PREFIX . 'stray', 'x', 'text/csv');
         $this->store->keep(TheirDataExports::PREFIX . 'stray', 'x', 'application/zip');
         self::assertSame(0, $command->execute([]));
-        self::assertSame("Audit log exports: deleted 1 files, kept 0, refused 0.\nOrganisation exports: deleted 0 files, kept 1, refused 0.\nGuest data exports: deleted 1 files, kept 0, refused 0.\n", $command->getDisplay(true));
+        self::assertSame("Audit log exports (audit-exports/): deleted 1 files, kept 0, refused 0.\nOrganisation exports (organisation-exports/): deleted 0 files, kept 1, refused 0.\nGuest data exports (guest-data-exports/): deleted 1 files, kept 0, refused 0.\n", $command->getDisplay(true));
     }
 
     #[Test]
@@ -437,6 +438,58 @@ final class PreparedExportPruneTest extends ApiTestCase
         self::assertEquals(new PrunedFiles(), $this->pruner()->guestDataExports());
         $this->downloadGuestData($export);
         $this->assertRefused($refusal);
+    }
+
+    #[Test]
+    public function guestDataFilesLeftBeforeTheSweepGoAtItsFirstRunWhateverEndedTheirExports(): void
+    {
+        $endings = ['downloaded_at = ready_at, ended_at = ready_at', "ready_at = ready_at - INTERVAL '24 hours'", 'ended_at = ready_at'];
+
+        foreach ($endings as $ending) {
+            $export = $this->preparingGuestData();
+            $key = $this->guestDataKey($export, 1);
+            $this->store->keep($key, 'left behind', 'application/zip');
+            self::assertTrue(self::service(GuestDataExportRepository::class)->claimReady($export, 1, $key, new DateTimeImmutable(self::AT)));
+            self::em()->getConnection()->executeStatement('UPDATE guest_data_exports SET ' . $ending . ' WHERE id = :id', ['id' => $export->getId()->toRfc4122()]);
+        }
+
+        $live = $this->readyGuestData($this->guest());
+        $command = $this->command();
+
+        self::assertSame(0, $command->execute([]));
+        self::assertStringContainsString('Guest data exports (guest-data-exports/): deleted 3 files, kept 1, refused 0.', $command->getDisplay(true));
+        self::assertSame([$live->getFileKey()], $this->store->keptUnder(TheirDataExports::PREFIX));
+    }
+
+    #[Test]
+    public function aGuestDataFileAnOrganisationsPurgeCouldNotDeleteGoesOnALaterRunWhileItsLinkStaysRefused(): void
+    {
+        $export = $this->readyGuestData($this->guest());
+        self::em()->getConnection()->executeStatement('UPDATE organisations SET deleted_at = :at', ['at' => '2026-09-01 00:00:00']);
+        self::em()->clear();
+        $this->s3->refusing = true;
+
+        self::service(Pruner::class)->prune();
+
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM guest_data_exports'));
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(404);
+        $command = $this->command();
+        self::assertSame(0, $command->execute([]));
+        self::assertStringContainsString('Guest data exports (guest-data-exports/): deleted 0 files, kept 0, refused 1.', $command->getDisplay(true));
+        self::assertSame([$export->getFileKey()], $this->store->keptUnder(TheirDataExports::PREFIX));
+
+        $this->s3->refusing = false;
+        self::assertSame(0, $command->execute([]));
+        self::assertStringContainsString('Guest data exports (guest-data-exports/): deleted 1 files, kept 0, refused 0.', $command->getDisplay(true));
+        self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    private function command(): CommandTester
+    {
+        return new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:prune-prepared-exports'));
     }
 
     private function pruner(): PreparedExportPruner

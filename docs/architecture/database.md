@@ -151,9 +151,11 @@ goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecor
 UK GDPR Art. 5(1)(e)). `app:prune-prepared-exports` lists `audit-exports/`,
 `organisation-exports/` and `guest-data-exports/` every minute and deletes each file that is
 not a live download or the latest try of an export still preparing, so what a refused deletion,
-a stopped try or a restore left behind goes too. A used archive is in the record of deletions, so a restored database has
-it used. A download under way when its file is deleted finishes because
-the private bucket is versioned; the old version is served by no route and expires in a day.
+an organisation's purge included, a stopped try or a restore left behind goes too. Each run
+prints a line per prefix with how many files it deleted, kept and was refused. A used archive
+is in the record of deletions, so a restored database has it used. A download under way when
+its file is deleted finishes because the private bucket is versioned; the old version is
+served by no route and expires in a day.
 
 **A team invitation nobody accepted** goes within 30 days of its link expiring, of the
 decline or of the withdrawal, or with its organisation's purge if that comes first
