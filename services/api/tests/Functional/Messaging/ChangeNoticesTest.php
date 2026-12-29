@@ -18,7 +18,6 @@ use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -39,6 +38,7 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailEventKind;
 use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
@@ -50,6 +50,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -74,6 +75,7 @@ final class ChangeNoticesTest extends ApiTestCase
     use ClockSensitiveTrait;
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
+    use ReportsMail;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -535,12 +537,7 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
         self::assertSame([], $this->untold()['items']);
         $delivery = $this->emails()[0]['delivery'] ?? self::fail('No email delivery');
-        self::service(MailWebhook::class)->receive([
-            'RecordType' => 'Bounce',
-            'Type' => 'HardBounce',
-            'Email' => 'ada@example.test',
-            'Metadata' => ['delivery' => $delivery],
-        ]);
+        self::reportMail(MailEventKind::HardBounce, $delivery, 'ada@example.test');
         (self::em()->find(Guest::class, $ada) ?? self::fail('No guest'))->setMobile('+447700900123');
         self::em()->flush();
 
@@ -719,11 +716,7 @@ final class ChangeNoticesTest extends ApiTestCase
 
         $email = Iter\first($this->emails());
         self::assertNotNull($email);
-        self::service(MailWebhook::class)->receive([
-            'RecordType' => 'Delivery',
-            'Recipient' => 'ada@example.test',
-            'Metadata' => ['delivery' => $email['delivery']],
-        ]);
+        self::reportMail(MailEventKind::Delivered, $email['delivery'], 'ada@example.test');
         $rows = Type\vec(Type\shape(['deliveries' => Type\int(), 'reached' => Type\int()], true))->coerce($this->as('GET', $path)['messages'] ?? null);
         self::assertCount(1, $rows);
         self::assertSame(1, $rows[0]['deliveries'] - $rows[0]['reached']);
@@ -881,11 +874,7 @@ final class ChangeNoticesTest extends ApiTestCase
 
         foreach ($this->emails() as $email) {
             if ('chi@example.test' === $email['recipient']->emailAddress) {
-                self::service(MailWebhook::class)->receive([
-                    'RecordType' => 'Delivery',
-                    'Recipient' => 'chi@example.test',
-                    'Metadata' => ['delivery' => $email['delivery']],
-                ]);
+                self::reportMail(MailEventKind::Delivered, $email['delivery'], 'chi@example.test');
             }
         }
         $list = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as('GET', $path)['messages'] ?? null);

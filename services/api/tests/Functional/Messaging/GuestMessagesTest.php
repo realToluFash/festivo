@@ -10,17 +10,14 @@ use App\Domain\Billing\Meter\Command\ReleaseExpiredReservationsCommand;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
-use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
-use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\EventSmsDestinations;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -39,6 +36,7 @@ use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\KeyedAction;
+use App\Enum\MailEventKind;
 use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
@@ -49,13 +47,13 @@ use App\Http\ClosedAttempts;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
-use App\Tests\Double\Messaging\PostmarkApiMailer;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use App\Tests\Traits\RefundsCreditPacks;
+use App\Tests\Traits\ReportsMail;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -75,13 +73,8 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Mailer\Envelope;
-use Symfony\Component\Mailer\Exception\TransportException;
-use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mercure\Update;
-use Symfony\Component\Mime\RawMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class GuestMessagesTest extends ApiTestCase
@@ -90,6 +83,7 @@ final class GuestMessagesTest extends ApiTestCase
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
     use RefundsCreditPacks;
+    use ReportsMail;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -1505,7 +1499,7 @@ final class GuestMessagesTest extends ApiTestCase
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id, 'emeka@example.test')]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, 'emeka@example.test'), 'emeka@example.test');
         $this->changeMobile($tomas, '+447700900123');
         $this->changeEmail($emeka, 'emeka.n@example.test');
 
@@ -1615,7 +1609,7 @@ final class GuestMessagesTest extends ApiTestCase
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id), 'emeka@example.test');
         $this->changeEmail($emeka, 'emeka.n@example.test');
 
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
@@ -1710,7 +1704,7 @@ final class GuestMessagesTest extends ApiTestCase
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
         $this->work();
         foreach (['kemi@example.test', 'tunde@example.test'] as $email) {
-            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, $email), $email);
         }
         $this->changeEmail($kemi, 'kemi.bello@example.test');
         $connection = self::service(Connection::class);
@@ -1782,7 +1776,7 @@ final class GuestMessagesTest extends ApiTestCase
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
         $this->work();
         foreach (['emeka@example.test', 'kemi@example.test'] as $email) {
-            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, $email), $email);
         }
         $this->changeEmail($kemi, 'kemi.bello@example.test');
         $this->setCredits(0);
@@ -1821,7 +1815,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->setCredits($credits);
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id, 'ada@example.test')]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, 'ada@example.test'), 'ada@example.test');
         $this->changeEmail($ada, 'ada.obi@example.test');
         self::mockTime(new DateTimeImmutable('+1 hour'));
 
@@ -1875,7 +1869,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->changeMobile($emeka, '+2348031234567');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id), 'emeka@example.test');
         $before = $this->creditsFree();
         self::assertSame([$emeka], $this->shown($id)['textable'], 'Offered Try SMS instead beside the bounced email.');
 
@@ -1952,7 +1946,7 @@ final class GuestMessagesTest extends ApiTestCase
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
         $this->work();
         foreach (['emeka@example.test', 'tomas@example.test'] as $email) {
-            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, $email), $email);
         }
 
         self::assertSame([$emeka], $this->shown($id)['textable'], 'Tomás has no mobile number.');
@@ -2101,7 +2095,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->work();
         foreach ([$ada => 'ada', $bisi => 'bisi'] as $guest => $name) {
             $email = $name . '@example.test';
-            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+            self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id, $email), $email);
             $this->changeEmail($guest, $name . '.new@example.test');
         }
 
@@ -2173,7 +2167,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->changeMobile($emeka, '+2348031234567');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
         $this->work();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($id), 'emeka@example.test');
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
 
         $this->as($viewer, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
@@ -2348,7 +2342,7 @@ final class GuestMessagesTest extends ApiTestCase
         $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
         $this->work();
 
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Details' => 'smtp;550 5.1.1 The email account that you tried to reach does not exist', 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($first), 'emeka@example.test', '5.1.1');
         $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
 
         self::assertSame([['Emeka Nwosu', 'bounced', null]], $this->states($first));
@@ -2364,65 +2358,12 @@ final class GuestMessagesTest extends ApiTestCase
         $this->work();
         $this->changeEmail($guest, 'fixed@example.test');
 
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($first), 'emeka@example.test');
         $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
 
         self::assertSame([['Emeka Nwosu', 'bounced', null]], $this->states($first));
         self::assertSame('emeka@example.test', $this->deliveries($first)[0]['address']);
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($second));
-    }
-
-    #[Test]
-    public function anAddressTheProviderBlocksIsNotSentAtOnceAndTriedOnTheNextSend(): void
-    {
-        $this->add('Emeka Nwosu', 'emeka@example.test');
-        $sender = self::service(RecordingEmailSender::class);
-        $sender->through = new EmailSender(new class implements MailerInterface {
-            public function send(RawMessage $message, ?Envelope $envelope = null): void
-            {
-                throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
-            }
-        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
-        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
-        $this->work();
-        $sender->through = null;
-
-        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
-
-        self::assertSame([['Emeka Nwosu', 'not_sent', 'provider_blocked']], $this->states($first));
-        self::assertNull($this->deliveries($first)[0]['code']);
-        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($second));
-        self::assertNull(self::service(Connection::class)->fetchOne('SELECT email_bouncing_at FROM guests'));
-    }
-
-    #[Test]
-    public function anAddressPostmarksApiCallsInactiveIsNotSentAfterOneAttemptAndTriedOnTheNextSend(): void
-    {
-        $this->add('Emeka Nwosu', 'gone@inactive.test');
-        $this->work();
-        $sender = self::service(RecordingEmailSender::class);
-        $sender->through = new EmailSender(
-            new PostmarkApiMailer(self::serviceById('event_dispatcher', EventDispatcherInterface::class), [PostmarkApiMailer::inactive(), PostmarkApiMailer::accepted()]),
-            'notices@soirely.test',
-            self::service(MemberEmailHtml::class),
-        );
-        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
-        $before = $sender->calls;
-        $this->work();
-        $this->work();
-
-        self::assertSame(1, $sender->calls - $before);
-        self::assertSame([['Emeka Nwosu', 'not_sent', 'provider_blocked']], $this->states($first));
-        self::assertSame(0, $this->shown($first)['reached']);
-        self::assertNull($this->deliveries($first)[0]['code']);
-        self::assertStringNotContainsString('Refused', Json\encode($this->shown($first)));
-        self::assertNull(self::service(Connection::class)->fetchOne('SELECT email_bouncing_at FROM guests'));
-        self::assertSame(0, self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM email_suppressions'));
-
-        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
-        $this->work();
-
-        self::assertSame([['Emeka Nwosu', 'sent', null]], $this->states($second));
     }
 
     #[Test]
@@ -2432,7 +2373,7 @@ final class GuestMessagesTest extends ApiTestCase
         $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
         $this->work();
 
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'ManuallyDeactivated', 'Email' => 'emeka@example.test', 'Details' => 'smtp;550 5.1.1 inactive', 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::Blocked, $this->deliveryOf($first), 'emeka@example.test', '5.1.1');
         $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two'])['id']);
 
         self::assertSame([['Emeka Nwosu', 'not_sent', 'provider_blocked']], $this->states($first));
@@ -2864,12 +2805,12 @@ final class GuestMessagesTest extends ApiTestCase
     {
         $this->work();
         $delivery = Type\string()->coerce(self::service(Connection::class)->fetchOne("SELECT id FROM notification_deliveries WHERE source_id = :id AND channel = 'email' AND address = 'emeka@example.test'", ['id' => $messageId]));
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Delivery', 'Recipient' => 'emeka@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        self::reportMail(MailEventKind::Delivered, $delivery, 'emeka@example.test');
     }
 
     private function complain(string $messageId): void
     {
-        self::service(MailWebhook::class)->receive(['RecordType' => 'SpamComplaint', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($messageId)]]);
+        self::reportMail(MailEventKind::Complaint, $this->deliveryOf($messageId), 'emeka@example.test');
     }
 
     private function work(): void

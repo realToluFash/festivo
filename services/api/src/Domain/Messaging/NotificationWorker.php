@@ -876,15 +876,8 @@ final class NotificationWorker implements StopsReleasedInterface
             $this->giveBackCredits($reservation);
             $this->giveBackHeldBefore($id, $heldBefore);
 
-            if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
-                $this->failed($row, $unreachable->getPrevious() ?? $unreachable);
-                $this->release($collapsed);
-
-                return;
-            }
-
             if (!$this->forgetIfCancelled($id)) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, notSent: $unreachable->providerBlocked ? DeliveryNotSentReason::ProviderBlocked : null, providerCode: $unreachable->providerCode);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, $unreachable->getMessage(), attempted: true, providerCode: $unreachable->providerCode);
             }
 
             $this->release($collapsed);

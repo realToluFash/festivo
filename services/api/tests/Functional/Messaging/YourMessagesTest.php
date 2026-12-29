@@ -8,7 +8,6 @@ use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Recovery\PasswordRecovery;
 use App\Domain\User\UserRegistrar;
@@ -19,6 +18,7 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
+use App\Enum\MailEventKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -26,6 +26,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\ReportsMail;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -44,6 +45,7 @@ final class YourMessagesTest extends ApiTestCase
     use ClockSensitiveTrait;
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
+    use ReportsMail;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -123,7 +125,7 @@ final class YourMessagesTest extends ApiTestCase
         $this->add('Emeka Nwosu', self::ADDRESS);
         $first = $this->sendAndWork();
 
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::HardBounce, $this->deliveryOf($first), self::ADDRESS);
 
         self::assertSame([['not_sent', 'bouncing']], $this->nextSend());
     }
@@ -133,7 +135,7 @@ final class YourMessagesTest extends ApiTestCase
     {
         $guest = $this->add('Emeka Nwosu', self::ADDRESS);
         $first = $this->sendAndWork();
-        self::service(MailWebhook::class)->receive(['RecordType' => 'SpamComplaint', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::Complaint, $this->deliveryOf($first), self::ADDRESS);
 
         $details = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest)['guest'] ?? null);
 
@@ -146,7 +148,7 @@ final class YourMessagesTest extends ApiTestCase
         $this->add('Emeka Nwosu', self::ADDRESS);
         $first = $this->sendAndWork();
 
-        self::service(MailWebhook::class)->receive(['RecordType' => 'SpamComplaint', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $this->deliveryOf($first)]]);
+        self::reportMail(MailEventKind::Complaint, $this->deliveryOf($first), self::ADDRESS);
 
         self::assertSame([['not_sent', 'complained']], $this->nextSend());
     }
@@ -156,12 +158,12 @@ final class YourMessagesTest extends ApiTestCase
     {
         $this->add('Emeka Nwosu', self::ADDRESS);
         $soft = function (string $message): void {
-            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'SoftBounce', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $this->deliveryOf($message)]]);
+            self::reportMail(MailEventKind::SoftBounce, $this->deliveryOf($message), self::ADDRESS);
         };
 
         $soft($this->sendAndWork());
         $soft($this->sendAndWork());
-        self::service(MailWebhook::class)->receive(['RecordType' => 'Delivery', 'Email' => self::ADDRESS, 'Metadata' => ['delivery' => $this->deliveryOf($this->sendAndWork())]]);
+        self::reportMail(MailEventKind::Delivered, $this->deliveryOf($this->sendAndWork()), self::ADDRESS);
         $soft($this->sendAndWork());
         $soft($this->sendAndWork());
         self::assertSame([['queued', null]], $this->nextSend(), 'two in a row since the delivery');

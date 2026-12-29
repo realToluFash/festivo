@@ -11,7 +11,6 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
-use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -27,6 +26,7 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
+use App\Enum\MailEventKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -35,12 +35,16 @@ use App\Enum\WhatsAppConsentHow;
 use App\Integrations\Twilio\TwilioSignature;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Fixtures\Ses\SesReceipt;
+use App\Tests\Fixtures\Ses\SnsPost;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use App\Tests\Traits\ReportsMail;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
@@ -51,12 +55,14 @@ use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mime\Email;
 
 final class GuestConversationsTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
+    use ReportsMail;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -359,11 +365,8 @@ final class GuestConversationsTest extends ApiTestCase
     public function htmlOnlyMailKeepsPlainTextAndOnlyTheAttachmentCount(): void
     {
         $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
-        self::assertSame(200, $this->mail('emeka@example.test', '', payload: [
-            'TextBody' => '',
-            'HtmlBody' => '<p>Parking &amp; access?</p><p>Thanks!</p>',
-            'Attachments' => [['Name' => 'map.pdf', 'Content' => 'YXNkZg=='], ['Name' => 'photo.png']],
-        ]));
+        $email = new Email()->html('<p>Parking &amp; access?</p><p>Thanks!</p>')->attach('asdf', 'map.pdf', 'application/pdf')->attach('png', 'photo.png', 'image/png');
+        self::assertSame(200, $this->mail('emeka@example.test', '', email: $email));
 
         $items = $this->items($guest);
         self::assertCount(1, $items);
@@ -371,13 +374,34 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function mailWithTheWrongCredentialsIsRefusedAndMailToNoEventIsDropped(): void
+    public function mailSnsDidNotSignIsRefusedAndMailToNoEventIsDropped(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
 
-        self::assertSame(401, $this->mail('emeka@example.test', 'Hello', signedIn: false));
+        self::assertSame(401, $this->mail('emeka@example.test', 'Hello', changed: ['Signature' => 'bm90IGl0']));
+        self::assertSame(401, $this->mail('emeka@example.test', 'Hello', changed: ['TopicArn' => SnsPost::EVENTS]));
         self::assertSame(200, $this->mail('emeka@example.test', 'Hello', mailbox: Str\repeat('a', 32)));
         self::assertSame(0, $this->inboundCount());
+    }
+
+    /** @return iterable<string, array{string, string, int}> */
+    public static function verdicts(): iterable
+    {
+        yield 'spam' => ['FAIL', 'PASS', 0];
+        yield 'a virus' => ['PASS', 'FAIL', 0];
+        yield 'never checked for spam' => ['PROCESSING_FAILED', 'PASS', 0];
+        yield 'never checked for viruses' => ['PASS', 'PROCESSING_FAILED', 0];
+        yield 'SES cannot tell' => ['GRAY', 'PASS', 1];
+    }
+
+    #[Test]
+    #[DataProvider('verdicts')]
+    public function mailThatFailsTheSpamOrVirusCheckIsNotStored(string $spam, string $virus, int $stored): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        self::assertSame(200, $this->mail('emeka@example.test', 'Hello', spam: $spam, virus: $virus));
+        self::assertSame($stored, $this->inboundCount());
     }
 
     #[Test]
@@ -709,11 +733,7 @@ final class GuestConversationsTest extends ApiTestCase
             'SELECT id FROM notification_deliveries WHERE source_id = :id AND address = :address',
             ['id' => $id, 'address' => 'emeka@example.test'],
         ));
-        self::service(MailWebhook::class)->receive([
-            'RecordType' => 'Delivery',
-            'Recipient' => 'emeka@example.test',
-            'Metadata' => ['delivery' => $delivery],
-        ]);
+        self::reportMail(MailEventKind::Delivered, $delivery, 'emeka@example.test');
 
         $list = $this->as($this->owner, 'GET', $this->conversations());
         $row = $this->row($list, $key);
@@ -1210,25 +1230,13 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertContains('Is there parking?', Vec\map($this->items($guest), static fn (array $item): mixed => $item['text']));
     }
 
-    /** @param array<string, mixed> $payload */
-    private function mail(string $from, string $text, ?string $id = null, ?string $mailbox = null, bool $signedIn = true, array $payload = []): int
+    /** @param array<string, string> $changed what a forger changes after SNS signed it */
+    private function mail(string $from, string $text, ?string $id = null, ?string $mailbox = null, ?Email $email = null, string $spam = 'PASS', string $virus = 'PASS', array $changed = []): int
     {
-        [$user, $secret] = Str\split(Type\string()->coerce($_ENV['MAIL_INBOUND_SECRET'] ?? null), ':', 2);
-        $mailbox ??= Str\after(Str\before($this->replyAddress(), '@') ?? '', '+') ?? '';
-        $this->client->request('POST', '/api/webhooks/mail/inbound', server: [
-            'CONTENT_TYPE' => 'application/json',
-            'REMOTE_ADDR' => '127.0.0.1',
-            'PHP_AUTH_USER' => $user,
-            'PHP_AUTH_PW' => $signedIn ? $secret : $secret . '-not',
-        ], content: Json\encode($payload + [
-            'MessageID' => $id ?? \hash('xxh128', $from . $text),
-            'MailboxHash' => $mailbox,
-            'From' => $from,
-            'FromFull' => ['Email' => $from],
-            'TextBody' => $text . "\n\nOn Friday, Soirely wrote:\n> the hosts' message",
-            'StrippedTextReply' => $text,
-            'Attachments' => [],
-        ]));
+        $to = null === $mailbox ? $this->replyAddress() : 'reply+' . $mailbox . '@reply.example.test';
+        $email = ($email ?? new Email()->text($text . "\n\nOn Friday, Soirely wrote:\n> the hosts' message"))->from($from)->to($to)->subject('Re: The wedding');
+        $notice = SesReceipt::of($email->toString(), $to, $id ?? \hash('xxh128', $from . $text), $spam, $virus);
+        $this->client->request('POST', '/api/webhooks/mail/inbound', server: ['CONTENT_TYPE' => 'text/plain; charset=UTF-8'], content: SnsPost::notification($notice, SnsPost::INBOUND, $changed));
 
         return $this->statusCode();
     }

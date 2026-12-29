@@ -45,6 +45,7 @@
 * * * * * php /app/bin/console app:audit-exports:prepare --no-interaction
 * * * * * php /app/bin/console app:prune-prepared-exports --no-interaction
 * * * * * php /app/bin/console app:notifications:check --no-interaction
+* * * * * php /app/bin/console app:mail:provision-tenants --no-interaction
 * * * * * php /app/bin/console app:cue-texts:run --no-interaction
 * * * * * php /app/bin/console app:phone-codes:fall-back --no-interaction
 * * * * * php /app/bin/console app:credits:renew-included --no-interaction
