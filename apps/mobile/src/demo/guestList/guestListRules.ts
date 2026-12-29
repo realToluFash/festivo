@@ -329,6 +329,7 @@ export const STATE_KEYS = [
   'draft',
   'day',
   'offline',
+  'offlineEarlier',
   'remindOffline',
   'remindReturns',
   'remindFails',
@@ -433,6 +434,7 @@ export const STARTS: Record<StateKey, Start> = {
   draft: { ...START, stage: 'draft' },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
+  offlineEarlier: { ...START, offlineAsOf: '2026-10-23T23:58' },
   remindOffline: remindedOffline(false, 0),
   remindReturns: remindedOffline(true, 0),
   remindFails: remindedOffline(false, 1),
@@ -457,6 +459,10 @@ export const STARTS: Record<StateKey, Start> = {
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },
 };
+
+export function hourOf(asOf: string): string {
+  return asOf.slice(-'09:36'.length);
+}
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */
 export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {

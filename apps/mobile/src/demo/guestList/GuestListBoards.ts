@@ -84,8 +84,17 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
     'A draft',
     'Both totals, all 1,000 not yet invited, and Make live, which asks first and sends nothing (boards 10, 37 and 53)',
   ],
-  ['day', 'On the day', 'Open check-in stands first (boards 11, 38 and 54)'],
-  ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39 and 55)'],
+  [
+    'day',
+    'On the day',
+    'Open check-in stands first. The door is not in this demo: pressed, it says so and the list stays (boards 11, 38 and 54)',
+  ],
+  ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39, 55, 106a, 106b and 106c)'],
+  [
+    'offlineEarlier',
+    'Offline, read the day before',
+    'The band says the day too, on two lines beside Try again (board 106)',
+  ],
   [
     'remindOffline',
     'A reminder prepared offline',
@@ -178,7 +187,13 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   ],
 ];
 
-const TRANSLATED: readonly StateKey[] = ['noMatchBoth', 'guestSearched', 'remindOffline'];
+const TRANSLATED: readonly StateKey[] = [
+  'noMatchBoth',
+  'guestSearched',
+  'offline',
+  'offlineEarlier',
+  'remindOffline',
+];
 const LANGUAGES = [
   ['es', 'Spanish'],
   ['fr', 'French'],
