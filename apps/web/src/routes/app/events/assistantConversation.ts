@@ -3,6 +3,7 @@ import {
   type Conversation as TalkConversation,
   readConversation,
   type SeatCard,
+  type FloorCard,
 } from '@soirely/domain';
 import { type MessageCard, type CostCard } from '@soirely/api-client';
 import type { BudgetCard } from './budgetAssist.ts';
@@ -21,6 +22,8 @@ export interface AssistantTurn extends TalkTurn {
   budget?: BudgetCard;
   /** sc-86's answer to a cost question (sc-108), as it came back. */
   cost?: CostCard;
+  /** The room a floor plan proposed (sc-3996), kept the same way; null on a turn that was stopped first. */
+  floor?: FloorCard | null;
 }
 
 export interface Conversation extends TalkConversation {

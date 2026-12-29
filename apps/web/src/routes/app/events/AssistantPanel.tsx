@@ -2,6 +2,7 @@ import {
   type AssistantTools,
   type BudgetLine,
   type GuestCondition,
+  type MeasurementSystem,
   type OrganisationEvent,
   type Schedule,
   type SeatingPlan,
@@ -11,6 +12,8 @@ import {
   type CostCard,
   BUDGET_CONTEXT,
   COST_TOOL,
+  FLOOR_PLAN_CONTEXT,
+  ROOM_TOOL,
   costCardOf,
 } from '@soirely/api-client';
 import {
@@ -36,7 +39,11 @@ import {
   showsWorking,
   turnOf,
   workingWords,
+  type FloorCard,
   type SeatCard,
+  floorCardOf,
+  isNothingSeen,
+  openFloorRows,
   SEATING_RESOURCES,
   SEATS_TOOL,
   acceptableSeatRows,
@@ -136,6 +143,7 @@ import {
   shareBudgetCard,
   shareCard,
   shareDraftActs,
+  shareFloor,
   sharedNow,
   useAssistantShared,
 } from './assistantShared.ts';
@@ -157,6 +165,16 @@ import {
   withFates,
 } from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
+import {
+  ClearFloorAsk,
+  FloorAskCard,
+  FloorCardView,
+  FloorChip,
+  FloorSizeFirst,
+} from './FloorPlan.tsx';
+import type { PickedFile } from './floorPlanFile.ts';
+import { floorSummary } from './floorPlanWords.ts';
+import { type FloorCardActs, recordCleared, useFloorPlan } from './useFloorPlan.ts';
 import './assistantPanel.css';
 
 /** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
@@ -524,6 +542,7 @@ function Panel({
   const aside = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const startAgain = useRef<HTMLButtonElement>(null);
+  const headAgain = useRef<HTMLButtonElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const asking = useRef<AbortController | null>(null);
   const titleId = useId();
@@ -535,6 +554,10 @@ function Panel({
   const unseen = t('assistant.unseen');
   const lent = useAssistantShared(eventId);
   const plan = lent.plan;
+  const floorCard = [...turns].reverse().find((turn) => turn.floor != null)?.floor ?? null;
+  const [clearing, setClearing] = useState(false);
+  /** The proposal is on its way and may be charged, so it can no longer be stopped. */
+  const [placing, setPlacing] = useState(false);
   const itemsMaximum = lent.schedule?.itemsMaximum ?? ITEMS_MOST;
   const reader: Reader = {
     locale: dateLocale(),
@@ -666,6 +689,30 @@ function Panel({
     }));
   }, []);
 
+  const updateFloor = useCallback((callId: string, change: (now: FloorCard) => FloorCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.floor?.callId === callId ? { ...turn, floor: change(turn.floor) } : turn,
+      ),
+    }));
+  }, []);
+
+  const floorFlow = useFloorPlan({
+    eventId,
+    here: seating && manage && open,
+    plan,
+    card: floorCard,
+    again: toolsAgain,
+    onCard: updateFloor,
+    onSpoken: setSpoken,
+    onAsk: (picked, uploadId) => askFloor(picked, uploadId),
+  });
+  const sending = floorFlow.step.at === 'uploading';
+
+  useEffect(() => shareFloor(eventId, floorCard), [eventId, floorCard]);
+  useEffect(() => () => shareFloor(eventId, null), [eventId]);
+
   const updateBudget = useCallback((callId: string, change: (now: BudgetCard) => BudgetCard) => {
     setConversation((now) => ({
       ...now,
@@ -793,7 +840,14 @@ function Panel({
     names: Readonly<Record<string, string>>,
     end: TurnEnd,
   ) => {
-    const turn: AssistantTurn = { question, answer, lookedAt: [], names, end };
+    const turn: AssistantTurn = {
+      question,
+      answer,
+      lookedAt: [],
+      names,
+      end,
+      ...(floorFlow.step.at === 'asked' ? { floor: null } : {}),
+    };
     setConversation((now) => ({ ...now, turns: [...now.turns, turn] }));
     setSpoken(end === 'stopped' ? t('assistant.stopped') : t('assistant.cutOff'));
     settle();
@@ -836,7 +890,10 @@ function Panel({
         eventId,
         {
           context: inContext,
-          messages: messagesOf(turns, question),
+          messages: messagesOf(
+            turns.filter((turn) => turn.floor === undefined),
+            question,
+          ),
           resources:
             inContext === MESSAGES
               ? [`soirely://events/${eventId}`]
@@ -988,6 +1045,92 @@ function Panel({
       );
   };
 
+  /** The question about an uploaded floor plan: what the model writes is not shown, only the room it reads, or that it saw none. */
+  function askFloor(picked: PickedFile, uploadId: string): boolean {
+    if (asking.current != null || !navigator.onLine) return false;
+    const { sessionId } = conversation;
+    const file = picked.file.name;
+    const question = t('floorAssist.asked', { file });
+    const asked = new AbortController();
+    const gone = () => !live.current || asked.signal.aborted || session.current !== sessionId;
+    const left = floorFlow.credits?.left ?? 0;
+    const room = plan?.roomName;
+    asking.current = asked;
+    setPending(question);
+    setNotice(null);
+    setNoticeAgain(false);
+    setElapsed(0);
+    setSpoken('');
+    if (document.activeElement?.closest('.fp-card') != null) handOver(() => stopButton.current);
+    void (async () => {
+      const answer = await api.streamAssistant(
+        eventId,
+        {
+          context: FLOOR_PLAN_CONTEXT,
+          messages: [{ role: 'user', content: t('floorAssist.sent') }],
+          resources: [],
+          sessionId,
+          floorPlan: uploadId,
+        },
+        () => undefined,
+        asked.signal,
+      );
+      if (gone()) return;
+      const call = answer.toolCall?.name === ROOM_TOOL ? answer.toolCall : null;
+      setPlacing(true);
+      const proposed =
+        call == null
+          ? { parts: [], leftOut: [], charged: { credits: 0, creditsLeft: left } }
+          : await api.proposeRoom(eventId, sessionId, call);
+      if (gone()) return;
+      const shown = floorCardOf(
+        { interactionId: answer.interactionId, callId: call?.callId ?? answer.interactionId, file },
+        proposed,
+      );
+      const words = floorLine(shown);
+      setConversation((now) => ({
+        ...now,
+        turns: [
+          ...now.turns,
+          {
+            question,
+            answer: words,
+            lookedAt: [file, ...(room == null ? [] : [room])],
+            names: {},
+            floor: shown,
+          },
+        ],
+      }));
+      setSpoken(words);
+      floorFlow.setStep({ at: 'idle' });
+      settle();
+    })()
+      .catch((error: unknown) => {
+        if (gone()) return;
+        const refused = floorFlow.refusedStep(error, picked);
+        floorFlow.setStep(refused ?? { at: 'chosen', picked });
+        if (refused == null) refusedWith(error, question, sessionId, true);
+        else settle();
+      })
+      .finally(() => {
+        setPlacing(false);
+        setToolsAgain((n) => n + 1);
+      });
+    return true;
+  }
+
+  function floorLine(shown: FloorCard): string {
+    if (isNothingSeen(shown)) return t('floorAssist.nothingSeen', { file: shown.file });
+
+    return shown.rows.length === 0
+      ? [
+          t('floorAssist.nothingToAdd'),
+          t('floorAssist.nothingToAddLine'),
+          ...shown.leftOut.map((one) => `${t('seatAssist.leftOutLine')} ${one.reason}`),
+        ].join('. ')
+      : floorSummary(t, shown.rows);
+  }
+
   function draftLine(card: MessageCard): string {
     return card.proposal.kind === 'draft'
       ? `${t('draftAssist.draftFor')} ${draftToWords(t, card.proposal.draft)}`
@@ -1040,10 +1183,12 @@ function Panel({
 
   /** Stop closes the stream, which ends the turn on the server; what was already written stays. */
   const stop = () => {
-    if (pending == null) return;
+    if (pending == null || placing) return;
     asking.current?.abort();
     input.current?.focus();
     ended(pending, written, writtenNames, 'stopped');
+    const { step } = floorFlow;
+    if (step.at === 'asked') floorFlow.setStep({ at: 'chosen', picked: step.picked });
   };
 
   const tableNameOf = (tableId: string, fallback: string) =>
@@ -1531,7 +1676,7 @@ function Panel({
   const retries = noticeOffersTryAgain(notice, noticeAgain);
   const askable = canSend({ typed, online, pending, notice, again: noticeAgain, full });
   const send = () => {
-    if (askable) ask(typed.trim());
+    if (askable && !sending) ask(typed.trim());
   };
   const retry = () => {
     if (retryable({ typed, online, pending, heldMs: heldFor })) ask(typed.trim());
@@ -1539,6 +1684,7 @@ function Panel({
   const restart = () => {
     asking.current?.abort();
     asking.current = null;
+    floorFlow.reset();
     const fresh = freshConversation();
     session.current = fresh.sessionId;
     setToolsAgain((n) => n + 1);
@@ -1555,6 +1701,18 @@ function Panel({
     });
     input.current?.focus();
   };
+
+  const startOver = () => {
+    if (openFloorRows(floorCard).length > 0) setClearing(true);
+    else restart();
+  };
+  const idleHere = online && pending == null && !sending;
+  const floorShown =
+    !full && floorFlow.free && floorFlow.credits != null && floorFlow.step.at !== 'asked';
+  const floorCardOpen = floorShown && (turns.length === 0 || floorFlow.step.at !== 'idle');
+  const floorShort =
+    floorShown && floorFlow.credits != null && floorFlow.credits.left < floorFlow.credits.needed;
+  const buyer = { event: { id: eventId, organisationId }, canBuy };
 
   function runLine(shown: RunCard): string {
     return shown.lines.length === 0
@@ -1609,7 +1767,7 @@ function Panel({
       ? t('assistant.working', { duration: workingWords(elapsed, i18n.language) })
       : null;
 
-  return (
+  const panel = (
     <aside id={shared.panelId} className="ap" aria-labelledby={titleId} ref={aside}>
       <header className="ap-head">
         <span className="ap-mark" aria-hidden="true">
@@ -1623,8 +1781,8 @@ function Panel({
             {t('assistant.knows', { event: eventName, area: t(`eventNav.${area}`) })}
           </p>
         </div>
-        {!empty && (
-          <button type="button" className="ap-text" onClick={restart}>
+        {!empty && !floorFlow.undoOffered && (
+          <button ref={headAgain} type="button" className="ap-text" onClick={startOver}>
             {t('assistant.startAgain')}
           </button>
         )}
@@ -1665,6 +1823,7 @@ function Panel({
         )}
         {offer === 'questionsOnly' && tools != null && (
           <QuestionsOnly
+            way={!floorShort}
             drafting={tools.drafting}
             event={{ id: eventId, organisationId }}
             canBuy={canBuy}
@@ -1678,6 +1837,7 @@ function Panel({
           />
         )}
         {empty && offer != null && <SeatInstead offer={offer} />}
+        {seating && manage && plan == null && lent.bridge != null && <FloorSizeFirst />}
         <ol className="ap-talk" aria-label={t('assistant.title')}>
           {turns.map((turn, at) => (
             <TurnView
@@ -1720,6 +1880,15 @@ function Panel({
                     }
                   : null
               }
+              floor={
+                seating && turn.floor != null
+                  ? {
+                      card: turn.floor,
+                      system: lent.system,
+                      acts: floorFlow.actsOn(turn.floor),
+                    }
+                  : null
+              }
               cost={
                 turn.cost == null ? null : { card: turn.cost, lines: sharedBudget?.lines ?? null }
               }
@@ -1754,6 +1923,14 @@ function Panel({
             </li>
           )}
         </ol>
+        {floorCardOpen && floorFlow.credits != null && (
+          <FloorAskCard
+            flow={floorFlow}
+            credits={floorFlow.credits}
+            buyer={buyer}
+            held={!idleHere}
+          />
+        )}
       </div>
       <p className="visually-hidden" role="status" aria-live="polite">
         {spoken}
@@ -1762,9 +1939,16 @@ function Panel({
         {full ? (
           <div className="ap-full">
             <p>{t('assistant.full')}</p>
-            <button ref={startAgain} type="button" className="ap-pill is-primary" onClick={restart}>
-              {t('assistant.startAgain')}
-            </button>
+            {!floorFlow.undoOffered && (
+              <button
+                ref={startAgain}
+                type="button"
+                className="ap-pill is-primary"
+                onClick={startOver}
+              >
+                {t('assistant.startAgain')}
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -1784,6 +1968,14 @@ function Panel({
                 )}
               </div>
             )}
+            {floorShown && !floorCardOpen && floorFlow.credits != null && (
+              <FloorChip
+                credits={floorFlow.credits}
+                buyer={buyer}
+                held={!idleHere}
+                onOpen={() => floorFlow.press({ at: 'open' })}
+              />
+            )}
             {empty && offer === 'chips' && tools != null && seating && plan != null && (
               <AssistChips
                 chips={seatChipsOf(seatGroupChip(plan.guests, locale)).map((chip) =>
@@ -1791,7 +1983,7 @@ function Panel({
                 )}
                 cost={costWords(t, tools.drafting)}
                 onAsk={(words) => {
-                  if (online && pending == null) ask(words);
+                  if (idleHere) ask(words);
                 }}
               />
             )}
@@ -1856,13 +2048,14 @@ function Panel({
                 }}
               />
               {pending == null ? (
-                <button type="submit" className="ap-pill is-primary" disabled={!askable}>
+                <button type="submit" className="ap-pill is-primary" disabled={!askable || sending}>
                   {t('assistant.ask')}
                 </button>
               ) : (
                 <button
                   ref={stopButton}
                   type="button"
+                  aria-disabled={placing || undefined}
                   className="ap-pill is-secondary ap-stop"
                   onClick={stop}
                 >
@@ -1893,6 +2086,26 @@ function Panel({
         />
       )}
     </aside>
+  );
+
+  return (
+    <>
+      {panel}
+      {clearing && floorCard != null && (
+        <ClearFloorAsk
+          charged={floorCard.charged.credits}
+          onKeep={() => {
+            setClearing(false);
+            handOver(() => headAgain.current);
+          }}
+          onGo={() => {
+            setClearing(false);
+            recordCleared(floorCard);
+            restart();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -1962,6 +2175,7 @@ function TurnView({
   run,
   budget,
   cost,
+  floor,
 }: {
   at: number;
   newest: boolean;
@@ -1974,10 +2188,16 @@ function TurnView({
   run: { card: RunCard; reader: Reader; itemsMaximum: number; acts: RunCardActs } | null;
   budget: { card: BudgetCard; eventType: string; zone: string; acts: BudgetCardActs } | null;
   cost: { card: CostCard; lines: readonly BudgetLine[] | null } | null;
+  floor: { card: FloorCard; system: MeasurementSystem; acts: FloorCardActs } | null;
 }) {
   const { t } = useTranslation();
   const blocks =
-    seats == null && run == null && message == null && budget == null && cost == null
+    floor == null &&
+    seats == null &&
+    run == null &&
+    message == null &&
+    budget == null &&
+    cost == null
       ? answerBlocks(turn.answer, scope)
       : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
@@ -2047,6 +2267,9 @@ function TurnView({
               acts={budget.acts}
             />
           </div>
+        )}
+        {floor != null && (
+          <FloorCardView card={floor.card} system={floor.system} acts={floor.acts} />
         )}
         {cost != null && <CostCardView card={cost.card} lines={cost.lines} />}
         {turn.end == null && (

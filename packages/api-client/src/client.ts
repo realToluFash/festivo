@@ -162,6 +162,18 @@ import {
   asProposedEvent,
   readAssistantStream,
 } from './assistantChat.ts';
+import {
+  type FloorPlanUpload,
+  type ProposedRoom,
+  type RoomAccepted,
+  type RoomAdded,
+  type RoomPart,
+  acceptedPart,
+  asFloorPlanUpload,
+  asProposedRoom,
+  asRoomAccepted,
+  roomCallOf,
+} from './floorPlan.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -4165,6 +4177,67 @@ export class ApiClient {
         { headers: { 'Assistant-Call-Id': callId } },
       ),
       asProposalAccepted,
+    );
+  }
+
+  /** Where to put a floor plan's file (sc-3996): refused `floor_plan_credits` (403) before anything is sent, or a violation on `contentType` or `size`. */
+  async signFloorPlanUpload(
+    eventId: string,
+    file: { contentType: string; size: number; filename: string },
+  ): Promise<FloorPlanUpload> {
+    const upload = asFloorPlanUpload(
+      await this.post<unknown>(`${this.seatingPath(eventId)}/floor-plan-uploads`, file),
+    );
+    if (upload == null)
+      throw new Error(
+        'The API answered a floor plan upload in a shape this client does not know. Check FloorPlanController in services/api.',
+      );
+
+    return upload;
+  }
+
+  /** Runs `propose_room` for the call the chat asked for: the room it read, each part checked, and what it was charged. */
+  async proposeRoom(
+    eventId: string,
+    sessionId: string,
+    call: AssistantToolCall,
+  ): Promise<ProposedRoom> {
+    const proposed = asProposedRoom(
+      await this.post<unknown>(
+        `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+        roomCallOf(sessionId, call),
+      ),
+    );
+    if (proposed == null)
+      throw new Error(
+        'The API answered propose_room in a shape this client does not know. Check RoomProposer in services/api.',
+      );
+
+    return proposed;
+  }
+
+  /** Adds each part to the room; one that no longer fits is refused alone, with its reason in words. */
+  async acceptProposedRoom(
+    eventId: string,
+    callId: string,
+    parts: readonly RoomPart[],
+  ): Promise<RoomAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/room/accept`,
+        { items: parts.map(acceptedPart) },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asRoomAccepted,
+    );
+  }
+
+  /** Takes back exactly what one Accept added, or refuses `seating_undo_stale` (409) and takes back nothing. */
+  async undoProposedRoom(eventId: string, items: readonly RoomAdded[]): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/assistant/room/undo`, {
+        items: items.map(({ kind, id, version }) => ({ kind, id, version })),
+      }),
     );
   }
 

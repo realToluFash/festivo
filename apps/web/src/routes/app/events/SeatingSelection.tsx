@@ -59,6 +59,8 @@ export interface StepBar {
   long?: boolean;
   /** The place the step seated, lit on Tables while its message stands. */
   lit?: string;
+  /** Its Undo runs out after 10 s (sc-3996), and this is told once it can no longer be pressed. */
+  gone?: () => void;
 }
 
 const EDGE_GLYPHS: Record<Edge, GlyphName> = {

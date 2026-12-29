@@ -77,6 +77,9 @@ export interface Problem {
   onEvent?: number;
   /** On `drafting_off`: the day included drafts come back, an ISO 8601 date in the organisation's time zone (sc-3989). */
   backOn?: string;
+  /** On `floor_plan_credits` (sc-3996): what a floor plan costs, and the credits left. */
+  creditsNeeded?: number;
+  creditsLeft?: number;
   /** On `plan_limit_reached` for live events: among the events the limit counts, the one whose end comes first. */
   event?: { id: string; name: string; endsAt: string; timeZone: string } | null;
   /** On `two_factor_required` straight after a Google or Apple sign-in: the address that sign-in vouched for. */
