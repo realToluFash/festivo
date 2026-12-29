@@ -214,6 +214,8 @@ import { PEOPLE_PAGES } from './people.ts';
 import { Redeem } from './Redeem.tsx';
 import { DoorCheckIn, ShiftPage } from './DoorCheckIn.tsx';
 import { CHECK_IN_PAGES } from './doorCheckIn.ts';
+import { FloorSendBack } from './FloorSendBack.tsx';
+import { FLOOR_SEND_BACK_PAGES } from './floorSendBack.ts';
 import { MyNight, MyNightFloor } from './MyNight.tsx';
 import { MY_NIGHT_PAGES } from './myNight.ts';
 import { CantMakeIt } from './CantMakeIt.tsx';
@@ -510,6 +512,7 @@ export default function Demo() {
       <Route path="people" element={<People />} />
       <Route path="redeem" element={<Redeem />} />
       <Route path="shift-clock" element={<ShiftClockPage />} />
+      <Route path="floor" element={<FloorSendBack />} />
       <Route path="check-in" element={<DoorCheckIn />} />
       <Route path="check-in/shift" element={<ShiftPage />} />
       <Route path="staff-sign-in" element={<StaffSignIn />} />
@@ -895,6 +898,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={FIRE_PAGES} />
           <h3>How service went, read from Overview once service has ended (sc-4029) · desktop</h3>
           <BoardPages pages={HSW_PAGES} />
+          <h3>Floor in a phone browser, Send back open (sc-216357) · phone</h3>
+          <BoardPages pages={FLOOR_SEND_BACK_PAGES} />
         </DemoPage>
 
         <DemoPage id="81" title="81 · Budget and costs">
