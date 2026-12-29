@@ -6,7 +6,7 @@ import { peopleStart } from '../people/PeopleSample.ts';
 import { guestsHref, pagesBack, rowHref, wayTo } from './overviewStagesLinks.ts';
 import { DESTINATIONS, type Destination, eventHref, hrefOf } from './overviewStagesRules.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
-import { TOLD } from './overviewStagesSample.ts';
+import { TOLD, staged } from './overviewStagesSample.ts';
 import {
   begun,
   eventOf,
@@ -45,8 +45,18 @@ describe('the way from an event to its guests (sc-190518)', () => {
     expect(asked(wayTo('noReply', told))).toEqual(['/demo/guest-list', WEDDING, 'noReply']);
     expect(asked(wayTo('guests', TOLD.setup))).toEqual(['/demo/guest-list', DRAFT, null]);
     for (const to of Object.keys(DESTINATIONS) as Destination[])
-      if (!['coming', 'noReply', 'guests', 'people'].includes(to))
+      if (!['coming', 'noReply', 'guests', 'people', 'seating'].includes(to))
         expect(wayTo(to, told)).toBe(hrefOf(to, told.serviceDemo, WEDDING));
+  });
+
+  it('opens the wedding’s seating plan from Without a seat and from Seating (sc-190524)', () => {
+    const { figures } = staged(TOLD.planning);
+    const to = figures.find(({ key }) => key === 'withoutSeat')?.to;
+    if (to == null) throw new Error('Without a seat opens nothing');
+
+    expect(wayTo(to, TOLD.planning)).toBe('/demo/seating-room?event=evt-wed-4');
+    expect(wayTo('seating', TOLD.canView)).toBe('/demo/seating-room?event=evt-wed-4');
+    expect(wayTo('seating', longListAt('planning', 'manager').told)).toBe(hrefOf('seating', null));
   });
 
   it('opens from the replies of a row on Events, and the rest of the row opens the Overview', () => {

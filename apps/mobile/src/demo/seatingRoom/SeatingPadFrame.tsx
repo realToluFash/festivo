@@ -8,16 +8,15 @@ import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
-import type { AreaKey } from '../events/EventsSample.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
-import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { PageBar } from './SeatingRoomFrame.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-
-const SHOWN = TOLD.planning;
+import { useToArea, useTold } from './seatingInEvent.ts';
 
 interface FrameProps {
   onElse: (what: string) => void;
@@ -39,11 +38,12 @@ function Framed({ onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const across = useShellLayout() === 'landscape';
   const word = useFrameWord();
-  const event = useMemo(() => shownSample(SHOWN), []);
-  const now = useMemo(() => new Date(SHOWN.now), []);
-  const toArea = (next: AreaKey) => {
-    if (next !== 'seating') onElse(word(next));
-  };
+  const told = useTold();
+  const { language } = useSpeech();
+  const event = useMemo(() => shownSample(told), [told]);
+  const now = useMemo(() => new Date(told.now), [told]);
+  const toArea = useToArea(onElse);
+  const without = told.reader.budget ? undefined : 'budget';
 
   return (
     <Landscape
@@ -56,7 +56,7 @@ function Framed({ onElse, children }: FrameProps) {
           area="seating"
           onArea={toArea}
           badge={null}
-          without={undefined}
+          without={without}
           loading={false}
           behind={{
             name: word('events'),
@@ -71,9 +71,21 @@ function Framed({ onElse, children }: FrameProps) {
       <View style={styles.page}>
         <View style={[styles.top, across && styles.topAcross]}>
           <PageBar goesBack={!across} onElse={onElse} />
+          <EventNamed
+            event={told.event}
+            language={language}
+            style={[styles.named, across && styles.gone]}
+            testID="demo.seatingPad.event"
+          />
         </View>
         <View style={across && styles.gone}>
-          <AreaStrip chosen="seating" word={word} onArea={toArea} testID="demo.seatingPad.area" />
+          <AreaStrip
+            chosen="seating"
+            without={without}
+            word={word}
+            onArea={toArea}
+            testID="demo.seatingPad.area"
+          />
         </View>
         {children}
       </View>
@@ -86,5 +98,6 @@ const styles = StyleSheet.create({
   status: { backgroundColor: BOARD.colorPage },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   top: { paddingHorizontal: tokens.space5xl },
+  named: { paddingBottom: tokens.spaceXs },
   topAcross: { paddingTop: tokens.spaceSm },
 });
