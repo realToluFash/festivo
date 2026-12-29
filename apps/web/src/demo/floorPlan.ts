@@ -166,10 +166,8 @@ export interface Floor {
   credits: number;
   step: FloorStep;
   proposal: FloorProposal | null;
-  /** A question that failed, for contrast with the upload failing. */
   question?: string | undefined;
   fr?: boolean | undefined;
-  /** Where the card opens scrolled to: a row's id, or its end. */
   scrollTo?: string | undefined;
 }
 
@@ -198,7 +196,6 @@ const feature = (
 
 const HALL: Room = { name: 'Main hall', w: 2400, l: 1800 };
 
-/** Main hall as the organiser has it before the floor plan: three tables, a stage and an exit. */
 export function hallPlan(): Plan {
   return {
     room: HALL,
@@ -460,7 +457,6 @@ export function broughtBack(ui: Ui, id: string): Ui {
   return withRows(ui, (row) => (row.id === id ? { ...row, at: 'pending' } : row));
 }
 
-/** A colleague adds one table by hand after the proposal arrived. */
 export function colleagueAdds(ui: Ui, name: string, x: number, y: number): Ui {
   return {
     ...ui,
