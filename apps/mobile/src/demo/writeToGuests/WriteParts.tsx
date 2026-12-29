@@ -36,7 +36,7 @@ export function Card({
   testID?: string;
 }) {
   return (
-    <View style={[styles.card, style]} testID={testID}>
+    <View collapsable={false} style={[styles.card, style]} testID={testID}>
       {children}
     </View>
   );

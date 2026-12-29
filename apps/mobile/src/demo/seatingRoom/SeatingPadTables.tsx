@@ -82,6 +82,7 @@ export function SeatingPadTables({
 
   return (
     <FlatList
+      removeClippedSubviews={false}
       ref={list}
       data={lines}
       keyExtractor={(line) => line[0]?.id ?? ''}

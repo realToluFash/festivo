@@ -26,6 +26,7 @@ const drawn = vi.hoisted(() => ({
   covered: [] as boolean[],
 }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,

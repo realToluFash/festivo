@@ -60,6 +60,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
   return { Drawn, Pressed };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: { View: Drawn },
   Platform: { OS: 'ios' },

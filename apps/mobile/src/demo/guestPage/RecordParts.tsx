@@ -157,7 +157,7 @@ export function Place({
   const { t } = useSpeech();
 
   return (
-    <View style={styles.place} testID={testID}>
+    <View collapsable={false} style={styles.place} testID={testID}>
       <View ref={shown} style={styles.placeIn} accessibilityRole="radiogroup">
         <View accessible accessibilityRole="header" accessibilityLabel={words.said}>
           {words.legend != null && (

@@ -9,8 +9,8 @@ import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { SeatingPadPage } from './SeatingPadPage.tsx';
@@ -137,7 +137,7 @@ function PhonePage({ state }: { state: StateKey }) {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(covered || short != null)}>
+      <Behind covered={covered || short != null} style={styles.fill}>
         <SeatingRoomFrame
           offline={!floor.online && floor.reading === 'ready'}
           named={held}
@@ -160,7 +160,7 @@ function PhonePage({ state }: { state: StateKey }) {
           />
           {overPage && stays && barAt(overTabs)}
         </SeatingRoomFrame>
-      </View>
+      </Behind>
       {sheet?.kind === 'start' && (
         <StartSheet start={start} floor={floor} sheet={sheet} sizes={sizes} act={act} />
       )}

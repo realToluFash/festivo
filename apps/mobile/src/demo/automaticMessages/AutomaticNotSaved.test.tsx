@@ -77,6 +77,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
   return { Drawn, Pressed };
 });
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(device.still) },
   Animated: { View: Drawn },

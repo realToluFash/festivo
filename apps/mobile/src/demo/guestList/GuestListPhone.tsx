@@ -1052,6 +1052,7 @@ export function PhoneList({
         }}
       >
         <FlatList
+          removeClippedSubviews={false}
           ref={list}
           data={items}
           keyExtractor={(item) => item.key}

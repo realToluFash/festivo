@@ -512,6 +512,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
       }}
     >
       <Animated.FlatList
+        removeClippedSubviews={false}
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
