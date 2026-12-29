@@ -56,6 +56,7 @@ interface Said {
 
 interface Crop {
   editor: Editor;
+  event: { name: string } | null;
   onFraming: (framing: Framing) => void;
   onDone: () => void;
   onCancel: () => void;
@@ -401,6 +402,16 @@ describe('the event’s name on Cover photo (sc-190510)', () => {
     draw('cardRemoved', 'landscape');
     expect(on('title')).toBe(true);
     expect(drawn.named).toBeUndefined();
+  });
+});
+
+describe('the event Crop photo is for (sc-190510)', () => {
+  it('is the one Cover photo is about, and none while a new event has no name', () => {
+    draw('far', 'phone');
+    expect(crop().event?.name).toBe('Adaeze & Tunde’s wedding');
+    draw('newDone', 'phone');
+    adjust();
+    expect(crop().event).toBeNull();
   });
 });
 
