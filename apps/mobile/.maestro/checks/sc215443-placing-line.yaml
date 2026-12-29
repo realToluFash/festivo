@@ -1,0 +1,97 @@
+# sc-215443: on a tablet, each Add table shape: the placing line with Snap to grid on, off, and on again in place, and with the switch off from the start. Vars: TURN (portrait or landscape), EV.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /${TURN}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view.*' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { text: '{{t:seating.floorPlan}}', optional: true }
+- extendedWaitUntil: { visible: '{{t:seating.arrangeTab}}', timeout: 30000 }
+- tapOn: '{{t:seating.arrangeTab}}'
+- extendedWaitUntil: { visible: { id: 'seating\.snap' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.round' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.round' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.round}}' }, timeout: 8000 }
+- takeScreenshot: sc215443-round-on
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.round}}' }, timeout: 8000 }
+- takeScreenshot: sc215443-round-off
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.round}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.round}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.round' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.round' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.round}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.rectangular' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.rectangular' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.rectangular}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.rectangular}}' }, timeout: 8000 }
+- takeScreenshot: sc215443-rectangular-off
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.rectangular}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.rectangular}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.rectangular' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.rectangular' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.rectangular}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.head' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.head' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.head}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.head}}' }, timeout: 8000 }
+- takeScreenshot: sc215443-head-off
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.head}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.head}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.head' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.head' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.head}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.cocktail' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.cocktail' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.cocktail}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.cocktail}}' }, timeout: 8000 }
+- takeScreenshot: sc215443-cocktail-off
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTap.cocktail}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.cocktail}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.addTable' }
+- extendedWaitUntil: { visible: { id: 'seating\.add\.cocktail' }, timeout: 8000 }
+- tapOn: { id: 'seating\.add\.cocktail' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing\.words', text: '{{t:seating.placingTapFree.cocktail}}' }, timeout: 8000 }
+- tapOn: { id: 'seating\.stopPlacing' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.placing\.words' }, timeout: 8000 }
+- tapOn: { id: 'seating\.snap' }
