@@ -25,6 +25,7 @@ export function WholeLine({
   accessible = true,
   heading = false,
   room: given,
+  onDrawn,
   style,
   ref,
   children,
@@ -40,6 +41,8 @@ export function WholeLine({
   heading?: boolean;
   /** The width it has, where its own box is only as wide as its words. */
   room?: number;
+  /** Told the size its words are drawn at, for a mark that stands in their first line. */
+  onDrawn?: (size: number) => void;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<TextHandle>;
   children: string;
@@ -67,6 +70,7 @@ export function WholeLine({
           room={given ?? wide}
           line={line}
           weight={weight}
+          onDrawn={onDrawn}
           {...said}
           style={[{ color: ink }, figures && styles.figures, centred && styles.centred]}
         >

@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 import { AtFirstLine, JewelDisc, Words, useStacked } from './StageMarks.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
 
 const TICK_MS = 250;
 const SENTENCE_INSET = 10;
+const SENTENCE = { size: 15, line: 1.35, weight: 'semibold', ink: tokens.colorInkOnDark } as const;
 
 export const TOAST_WIDTH = 440;
 
@@ -41,6 +50,9 @@ export function StageToast({
   const close = useRef(onClose);
 
   const stacked = useStacked();
+  const { fontScale } = useWindowDimensions();
+  const [drawnAt, setDrawnAt] = useState<number | null>(null);
+  const first = drawnAt == null ? SENTENCE.size : drawnAt / fontScale;
 
   useReadOut(heard ?? words);
 
@@ -128,7 +140,13 @@ export function StageToast({
       testID="demo.overviewStages.toast"
     >
       <View style={[styles.said, stacked && styles.saidStacked]}>
-        <AtFirstLine on={stacked} words={15} line={1.35} mark={20} inset={SENTENCE_INSET}>
+        <AtFirstLine
+          on={stacked}
+          words={first}
+          line={SENTENCE.line}
+          mark={20}
+          inset={SENTENCE_INSET}
+        >
           {onUndo == null && !good ? (
             <JewelDisc jewel="topaz" glyph="warn" size={20} glyphSize={12} weight={2.8} />
           ) : (
@@ -137,17 +155,17 @@ export function StageToast({
             </View>
           )}
         </AtFirstLine>
-        <Words
-          size={15}
-          line={1.35}
-          weight="semibold"
-          ink={tokens.colorInkOnDark}
-          accessible
-          accessibilityLabel={heard ?? words}
-          style={styles.words}
-        >
-          {words}
-        </Words>
+        {stacked ? (
+          <View accessible accessibilityLabel={heard ?? words} style={styles.words}>
+            <WholeLine {...SENTENCE} accessible={false} onDrawn={setDrawnAt}>
+              {words}
+            </WholeLine>
+          </View>
+        ) : (
+          <Words {...SENTENCE} accessible accessibilityLabel={heard ?? words} style={styles.words}>
+            {words}
+          </Words>
+        )}
         {!stacked && buttons}
       </View>
       {stacked && <View style={styles.under}>{buttons}</View>}
