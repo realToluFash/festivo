@@ -8,6 +8,7 @@ import {
   type Language,
   STORY_WORDS,
   addLabel,
+  calledAs,
   entryOf,
   introOf,
   noticeOf,
@@ -461,6 +462,33 @@ describe('a save nobody confirmed (AG-03)', () => {
           COUNTED[language].map((which) => `${inWords[language][at]}, ${which}`),
         ),
       );
+    },
+  );
+
+  it.each([
+    ['en', 'Dismiss, 3 guests from contacts, sent at 09:32', 'notice', 'of'],
+    ['es', 'Descartar, 3 invitados de sus contactos, envío a las 09:32', 'aviso', 'de'],
+    ['fr', 'Écarter, 3 invités issus des contacts, envoi à 09:32', 'avis', 'sur'],
+    ['pt', 'Dispensar, 3 convidados dos contactos, envio às 09:32', 'aviso', 'de'],
+  ] as const)(
+    'says which of the buttons called the same each one is, and nothing where one is not, in %s',
+    (language, name, notice, of) => {
+      const three = { key: 'a', rows: Array.from({ length: 3 }) as typeof rows };
+      const past: Unsure = { ...lost, batch: three, stands: 'expired' };
+      const later: Unsure = { ...past, sentAt: '2026-10-24T08:33:00Z' };
+      const { t } = speechIn(language);
+      const called = (...all: Unsure[]) => calledAs(t, language, all);
+      const which = (position: number, total: number) =>
+        `${name}, ${notice} ${position} ${of} ${total}`;
+
+      expect(called(past)).toEqual([name]);
+      expect(called(past, later)).toEqual([name, name.replace('09:32', '09:33')]);
+      expect(called(past, later, past)).toEqual([
+        which(1, 2),
+        name.replace('09:32', '09:33'),
+        which(2, 2),
+      ]);
+      expect(called(past, past, past)).toEqual([which(1, 3), which(2, 3), which(3, 3)]);
     },
   );
 

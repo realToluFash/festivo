@@ -217,6 +217,14 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'The day passes while Guests is open',
     'The list turns after eight seconds with its check still running, and the guest after twenty (no board)',
   ],
+  'unsure-matching': [
+    'Two lists of five, sent in the same minute',
+    'Each button is read out with which of the two it is; Check now on one, and neither is (no board)',
+  ],
+  'unsure-matching-past': [
+    'Both whose day is up',
+    'Dismiss one, and the other is read out without a number (no board)',
+  ],
   'unsure-past-offline': [
     'Two saves whose day is up, offline',
     'The band stands over both (no board)',

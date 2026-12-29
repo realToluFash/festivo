@@ -115,6 +115,7 @@ const STORY = {
     dayUp: 'Soirely could not confirm this save.',
     dayUpLine: 'Check the guest list before adding anyone again.',
     dismiss: 'Dismiss',
+    matchingSaid: '{{baseLabel}}, notice {{position, number}} of {{total, number}}',
     contactsSaid_one: '{{action}}, {{count, number}} guest from contacts, sent at {{time}}',
     contactsSaid_other: '{{action}}, {{count, number}} guests from contacts, sent at {{time}}',
     pastedSaid_one: '{{action}}, {{count, number}} guest from a pasted list, sent at {{time}}',
@@ -214,6 +215,7 @@ const STORY = {
     dayUp: 'Soirely no ha podido confirmar si se han guardado los datos.',
     dayUpLine: 'Compruebe la lista de invitados antes de volver a añadir a nadie.',
     dismiss: 'Descartar',
+    matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
     contactsSaid_one:
       '{{action}}, {{count, number}} invitado de sus contactos, envío a las {{time}}',
     contactsSaid_many:
@@ -322,6 +324,7 @@ const STORY = {
     dayUp: 'Soirely n’a pas pu confirmer cet ajout.',
     dayUpLine: 'Vérifiez la liste des invités avant d’ajouter à nouveau qui que ce soit.',
     dismiss: 'Écarter',
+    matchingSaid: '{{baseLabel}}, avis {{position, number}} sur {{total, number}}',
     contactsSaid_one: '{{action}}, {{count, number}} invité issu des contacts, envoi à {{time}}',
     contactsSaid_many:
       '{{action}}, {{count, number}} d’invités issus des contacts, envoi à {{time}}',
@@ -425,6 +428,7 @@ const STORY = {
     dayUp: 'A Soirely não conseguiu confirmar se os dados foram guardados.',
     dayUpLine: 'Consulte a lista de convidados antes de voltar a adicionar alguém.',
     dismiss: 'Dispensar',
+    matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
     contactsSaid_one: '{{action}}, {{count, number}} convidado dos contactos, envio às {{time}}',
     contactsSaid_many:
       '{{action}}, {{count, number}} de convidados dos contactos, envio às {{time}}',
@@ -650,6 +654,23 @@ export function unsureWords(
     action,
     said: said(action),
   };
+}
+
+/** What the button of each notice is called, as they stand: those that would be called the same say which of them each is. */
+export function calledAs(t: Say, language: Language, all: readonly Unsure[]): string[] {
+  const names = all.map((one) => unsureWords(t, language, one).said);
+
+  return names.map((baseLabel, at) => {
+    const same = names.flatMap((name, nth) => (name === baseLabel ? [nth] : []));
+
+    return same.length === 1
+      ? baseLabel
+      : story(t, 'matchingSaid', {
+          baseLabel,
+          position: same.indexOf(at) + 1,
+          total: same.length,
+        });
+  });
 }
 
 export function introOf(t: Say, source: Source, rows: number, guests: number): string {

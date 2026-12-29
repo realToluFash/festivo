@@ -113,6 +113,8 @@ export const STATE_KEYS = [
   'unsure-empty-past-one',
   'unsure-next-day',
   'unsure-day-passes',
+  'unsure-matching',
+  'unsure-matching-past',
   'unsure-past-offline',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
@@ -395,5 +397,7 @@ export const STARTS: Record<StateKey, AddingStart> = {
     ],
     unsure: [PAST_KELECHI, { ...PAST_BEFORE, stands: 'checking' }],
   },
+  'unsure-matching': { ...LIST, unsure: [UNSURE_BEFORE, UNSURE_BEFORE] },
+  'unsure-matching-past': { ...LIST, unsure: [PAST_BEFORE, PAST_BEFORE] },
   'unsure-past-offline': { ...LIST, list: 'offline', unsure: [PAST_PASTED, PAST_CONTACTS] },
 };

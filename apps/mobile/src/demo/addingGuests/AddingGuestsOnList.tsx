@@ -13,7 +13,7 @@ import { FilledNotice } from './AddingGuestsFilled.tsx';
 import type { Rest } from './addingGuestsRest.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { type Unsure, type UnsureBatch, keyOf } from './addingGuestsUnsure.ts';
-import { restWords, unsureWords } from './addingGuestsWords.ts';
+import { calledAs, restWords, unsureWords } from './addingGuestsWords.ts';
 
 /** Long enough for Checking to be seen, and longer where the link opens on it. */
 const ANSWERS_MS = 1600;
@@ -53,6 +53,8 @@ export function OnList({
   onNext: () => void;
 } & UnsureWays) {
   const phone = useShellLayout() === 'phone';
+  const { t, language } = useSpeech();
+  const called = calledAs(t, language, unsure);
   const landsOn = (one: OpensOn) => ({ lands: opensOn === one ? lands : null, onLanded });
 
   return (
@@ -66,8 +68,14 @@ export function OnList({
         />
       )}
       {rest != null && <StillToReview rest={rest} {...landsOn('rest')} onNext={onNext} />}
-      {unsure.map((one) => (
-        <NotConfirmed key={keyOf(one)} one={one} {...landsOn('left')} {...ways} />
+      {unsure.map((one, at) => (
+        <NotConfirmed
+          key={keyOf(one)}
+          one={one}
+          said={called[at] ?? ''}
+          {...landsOn('left')}
+          {...ways}
+        />
       ))}
     </View>
   );
@@ -184,6 +192,7 @@ function dotsKept(line: string, named: boolean, whole: boolean): string {
 
 function NotConfirmed({
   one,
+  said,
   left,
   lands,
   onLanded,
@@ -195,7 +204,7 @@ function NotConfirmed({
   onAnswer,
   onAgain,
   onAdd,
-}: { one: Unsure } & Landed & UnsureWays) {
+}: { one: Unsure; said: string } & Landed & UnsureWays) {
   const { t, language } = useSpeech();
   const stacked = useStacked();
   const words = unsureWords(t, language, one);
@@ -206,11 +215,14 @@ function NotConfirmed({
 
   return (
     <UnsureNotice
-      words={
-        'sent' in one
-          ? { ...words, lines: words.lines.map((line) => dotsKept(line, one.named, !stacked)) }
-          : words
-      }
+      words={{
+        ...words,
+        said,
+        lines:
+          'sent' in one
+            ? words.lines.map((line) => dotsKept(line, one.named, !stacked))
+            : words.lines,
+      }}
       stands={one.stands}
       asked={one.checkedAt != null}
       isNew={isNew}

@@ -760,6 +760,43 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
     ]);
   });
 
+  it.each([
+    ['en', 'notice 1 of 2', 'notice 2 of 2'],
+    ['es', 'aviso 1 de 2', 'aviso 2 de 2'],
+    ['fr', 'avis 1 sur 2', 'avis 2 sur 2'],
+    ['pt', 'aviso 1 de 2', 'aviso 2 de 2'],
+  ] as const)(
+    'is told from one called the same by where it stands, aloud only and until that one goes, in %s',
+    (language, first, second) => {
+      const called = () => actions().map((one) => one.getAttribute('aria-label') ?? '');
+      drawList('unsure-matching-past', language);
+      const [name] = (called()[0] ?? '').split(`, ${first}`);
+      expect(called()).toEqual([`${name}, ${first}`, `${name}, ${second}`]);
+      expect(notices().join(' ')).not.toContain(first);
+      pressAt(0);
+
+      expect(called()).toEqual([name]);
+    },
+  );
+
+  it('is told from no other once one of the two is being checked, and again after', () => {
+    const called = () => actions().map((one) => one.getAttribute('aria-label'));
+    drawList('unsure-matching');
+    pressAt(1);
+    expect(called()).toEqual([
+      'Check now, 5 guests from contacts, sent at 09:25',
+      'Checking…, 5 guests from contacts, sent at 09:25',
+    ]);
+    wait(ANSWER_MS);
+    pressAt(0);
+    wait(ANSWER_MS);
+
+    expect(called()).toEqual([
+      'Check again, 5 guests from contacts, sent at 09:25, notice 1 of 2',
+      'Check again, 5 guests from contacts, sent at 09:25, notice 2 of 2',
+    ]);
+  });
+
   it('stands under the band where the list is offline', () => {
     const asOf = (['unsure-past-offline', 'unsure-past'] as const).map((state) => {
       drawList(state);
