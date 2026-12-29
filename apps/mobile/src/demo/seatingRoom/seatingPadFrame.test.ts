@@ -79,14 +79,13 @@ describe('a level line inside a table', () => {
   const table = { widthCm: 560, lengthCm: 90, rotation: 0 };
 
   it('is as long as the side it lies along', () => {
-    expect(acrossAt(table, 1, 0)).toBeCloseTo(560);
-    expect(acrossAt({ ...table, rotation: 90 }, 1, 20)).toBeCloseTo(90);
+    expect(acrossAt(table, 1)).toBeCloseTo(560);
+    expect(acrossAt({ ...table, rotation: 90 }, 1)).toBeCloseTo(90);
   });
 
-  it('is short where the table slants, and shorter off its middle', () => {
+  it('is short where the table slants', () => {
     const slanting = { ...table, rotation: 45 };
-    expect(acrossAt(slanting, 1, 0)).toBeCloseTo(90 * Math.SQRT2);
-    expect(acrossAt(slanting, 1, 20)).toBeCloseTo(90 * Math.SQRT2 - 40);
+    expect(acrossAt(slanting, 1)).toBeCloseTo(90 * Math.SQRT2);
   });
 });
 

@@ -2,7 +2,14 @@ import { type FloorItem, isRoundShape } from '@soirely/domain';
 
 import { type Point, TARGET } from '../../kit/seatingRoom.ts';
 import type { Box } from './seatingPadBeside.ts';
-import { acrossAt, frameCorners, nameThatFits, turnAt, wideOf } from './seatingPadFrame.ts';
+import {
+  acrossAt,
+  frameCorners,
+  insideBy,
+  nameThatFits,
+  turnAt,
+  wideOf,
+} from './seatingPadFrame.ts';
 import { chairSpots } from './seatingRoomSight.ts';
 
 type Table = Extract<FloorItem, { kind: 'table' }>;
@@ -38,17 +45,12 @@ export function tableWords(item: Table, name: string, { s, scale, count }: Drawn
   const { shape, widthCm, lengthCm, rotation } = item.one;
   const round = isRoundShape(shape);
   const slants = !round && rotation % 90 !== 0;
-  const across = round ? widthCm * s : acrossAt(item.one, s, 0);
-  const tall = round ? across : acrossAt({ ...item.one, rotation: rotation + 90 }, s, 0);
+  const across = round ? widthCm * s : acrossAt(item.one, s);
+  const tall = round ? across : acrossAt({ ...item.one, rotation: rotation + 90 }, s);
   const room = (slants ? Math.max(widthCm, lengthCm) * s : across) * ROOM_FOR_WORDS;
   const grown = Math.max(1, Math.min(scale, tall / (2 * TWO_LINES)));
-  const fits = (wide: number) => {
-    if (round)
-      return across / 2 - RING_EDGE - Math.hypot(wide / 2, COUNT_FOOT * grown) >= COUNT_CLEAR;
-    const spare = slants ? acrossAt(item.one, s, TWO_LINES * grown * 0.4) * ROOM_FOR_WORDS : room;
-
-    return tall >= TWO_LINES * grown && wide <= spare;
-  };
+  const fits = (wide: number) =>
+    insideBy(item.one, s, { x: wide / 2, y: COUNT_FOOT * grown }) - RING_EDGE >= COUNT_CLEAR;
 
   return {
     words: tall < NAME ? '' : nameThatFits(name, room, NAME * grown),

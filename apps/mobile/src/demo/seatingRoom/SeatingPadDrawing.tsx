@@ -12,7 +12,7 @@ import { type RoomView, rotationOf } from '../../kit/seatingRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { Box } from './seatingPadBeside.ts';
-import { FRAME_PAD, TURN_OFF, outlineOf, padded } from './seatingPadFrame.ts';
+import { FRAME_PAD, TURN_OFF, cornerOf, outlineOf, padded } from './seatingPadFrame.ts';
 import { COUNT, type Handle, NAME, looseWords, tableWords } from './seatingPadLabels.ts';
 import { featureBox } from './seatingRoomFloor.ts';
 import { HOLDS_INITIALS, chairSpots, chairsDrawn } from './seatingRoomSight.ts';
@@ -200,7 +200,7 @@ function TableTop({
       y={-long / 2}
       width={wide}
       height={long}
-      rx={Math.min(8, long / 4)}
+      rx={cornerOf(lengthCm, s)}
       transform={`rotate(${rotation})`}
       {...edge}
     />

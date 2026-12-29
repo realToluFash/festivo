@@ -64,6 +64,39 @@ describe('the count on a round table', () => {
   });
 });
 
+describe('the count on a straight-sided table', () => {
+  const topAt = (s: number, change: { rotation?: number; widthCm?: number } = {}) => {
+    const item = withOne(placeAt(WEDDING, TOP)!, change);
+    if (item.kind !== 'table') throw new Error('The top table is not a table');
+
+    return tableWords(item, 'Top table', { s, scale: 1, count: wideAs(countOf(TOP, 'en')) });
+  };
+
+  it('keeps the same 4 points, so the top table shows its name alone at half size and fitted', () => {
+    expect(countOf(TOP, 'en')).toBe('6 of 8');
+    for (const s of [HALF, FITTED_UPRIGHT, FITTED_ON_ITS_SIDE])
+      expect(topAt(s)).toMatchObject({ words: 'Top table', both: false });
+  });
+
+  it('comes back once the table is 34 points deep', () => {
+    expect(topAt(0.377).both).toBe(false);
+    expect(topAt(0.378).both).toBe(true);
+  });
+
+  it('goes by the room its words have as they stay level while it turns', () => {
+    expect(topAt(0.5, { rotation: 180 }).both).toBe(true);
+    expect(topAt(0.38, { rotation: 45 }).both).toBe(false);
+    expect(topAt(0.8, { rotation: 45 }).both).toBe(true);
+  });
+
+  it('stands clear of the rounded corners too', () => {
+    const wide = wideAs(countOf(TOP, 'en'));
+
+    expect(topAt(0.378, { widthCm: (wide + 10.1) / 0.378 }).both).toBe(false);
+    expect(topAt(0.378, { widthCm: (wide + 16) / 0.378 }).both).toBe(true);
+  });
+});
+
 describe('the handles of a chosen table', () => {
   const written = (plan: typeof WEDDING, s: number) =>
     floorItems(plan).map((item) => {
