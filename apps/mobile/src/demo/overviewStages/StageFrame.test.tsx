@@ -335,6 +335,20 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     expect(phone.wentTo).toEqual([76]);
   });
 
+  it('waits for the page to be laid out before it goes anywhere', async () => {
+    page(640, 44, [215, 243], [548, 596]);
+    draw();
+    await act(() => Promise.resolve());
+    expect(phone.wentTo).toEqual([]);
+
+    phone.edges = { ...phone.edges, row: [0, 0] };
+    await laidOut();
+    expect(phone.wentTo).toEqual([]);
+    page(640, 44, [215, 243], [548, 596]);
+    await laidOut();
+    expect(phone.wentTo).toEqual([76]);
+  });
+
   it('brings Send invitations into view once the event is live, from wherever the page was', async () => {
     page(640, 75, [420, 460], [472, 580]);
     draw();
@@ -351,12 +365,26 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     expect(phone.wentTo).toEqual([0, 160]);
   });
 
-  it('is told where Send invitations is, and nothing else of its card', () => {
+  it('shows an iPad’s page from its top, as before', async () => {
+    phone.layout = 'portrait';
+    page(640, 0, [420, 460], [472, 580]);
+    phone.edges['demo.overviewStages.underBar'] = [484, 640];
+    draw({ barTop: 150 });
+    draw({ barTop: 150, fromTop: 1 }, TOLD.planningUnsent);
+    await laidOut();
+
+    expect(phone.wentTo).toEqual([0]);
+  });
+
+  it.each([
+    ['planningUnsent', { invite: expect.stringMatching(/^Send invitations/u) as string }],
+    ['planningStatic', {}],
+  ] as const)('is told where Send invitations is, and of no other row: %s', (state, where) => {
     const told: Record<string, string | null | undefined> = {};
     const place = (part: string) => (node: unknown) => {
       if (node != null) told[part] = (node as HTMLElement).textContent;
     };
-    const { stage, needs } = staged(TOLD.planningUnsent);
+    const { stage, needs } = staged(TOLD[state]);
     act(() =>
       root.render(
         <MainAction.Provider
@@ -381,7 +409,7 @@ describe('where the page opens, and where it goes once the event is live (sc-190
       ),
     );
 
-    expect(told).toEqual({ invite: expect.stringMatching(/^Send invitations/u) });
+    expect(told).toEqual(where);
   });
 
   it('leaves the page at its top where Send invitations is in view there', async () => {
