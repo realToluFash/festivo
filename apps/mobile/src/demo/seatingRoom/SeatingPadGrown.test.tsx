@@ -39,8 +39,8 @@ vi.mock('react-native', () => {
     ),
   };
 });
+vi.mock('./SeatingSpaceMark.tsx', () => ({ SeatMark: () => null }));
 vi.mock('../../components/seating/SeatingMarks.tsx', () => ({
-  ChairMark: () => null,
   ShapeTile: () => <i data-testid="tile" />,
 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ KitMark: () => null, LOOK: {} }));

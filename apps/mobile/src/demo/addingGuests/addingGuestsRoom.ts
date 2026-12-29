@@ -1,48 +1,89 @@
-import { peopleLimitWords, planRoom } from '@soirely/domain';
+import { batchCapacityOf, peopleCeilingWords, peopleLimitWords, planRoom } from '@soirely/domain';
 
 import type { NoticeLine } from './AddingGuestsFilled.tsx';
 import type { Summary } from './addingGuestsRules.ts';
 import { type Say, story } from './addingGuestsWords.ts';
 
-/** How many people an event has, and how many its plan lets it have. */
+/** How many people an event has, and how many it can have. */
 export interface EventRoom {
   event: string;
-  plan: string;
-  allowed: number;
   listed: number;
+  plan: string;
+  /** Null where the plan has no limit. */
+  allowed: number | null;
+  /** While Soirely support has raised the limit: what the plan allows after that. */
+  raised: { planAllowed: number; endsAt: string } | null;
+  /** The most any event can have, whatever its plan. */
+  ceiling: number;
+  /** Whether the reader is one who can change the plan. */
+  billing: boolean;
 }
 
-type After = NonNullable<ReturnType<typeof planRoom>>;
+interface After extends NonNullable<ReturnType<typeof planRoom>> {
+  by: 'plan' | 'ceiling';
+}
 
-/** How an event stands with these added; nothing while its plan is far from full. */
+/** How an event stands with these added; nothing while its plan is far from full, and the ceiling only once it is passed. */
 export function roomAfter(room: EventRoom | null, adding: number): After | null {
-  return room == null ? null : planRoom({ allowed: room.allowed, people: room.listed }, adding);
+  if (room == null) return null;
+  const { listed, allowed, ceiling } = room;
+  const past = batchCapacityOf(listed, adding, ceiling);
+  if (past != null)
+    return {
+      by: 'ceiling',
+      after: past.after,
+      allowed: ceiling,
+      room: ceiling - past.after,
+      over: true,
+    };
+  const plan = planRoom({ allowed, people: listed }, adding);
+
+  return plan && { by: 'plan', ...plan };
 }
 
 export function missing({ after, allowed }: After): number {
   return Math.max(0, after - allowed);
 }
 
-function limitOf(t: Say, { plan }: EventRoom, { after, allowed }: After) {
-  const { title, figure } = peopleLimitWords({ plan, allowed, count: after }, t);
+/** What the reader can do about the limit itself: ask an owner, be told the plan is not changed in the app, or nothing at the ceiling. */
+type PlanWay = 'ask' | 'inApp' | null;
 
-  return { title, figure: figure.replaceAll(' ·', '\u00a0·') };
+function limitOf(
+  t: Say,
+  { plan, raised, billing }: EventRoom,
+  { by, after, allowed }: After,
+): { title: string; raised: string | null; figure: string; way: PlanWay } {
+  const until = raised && { ...raised, until: story(t, 'raisedUntil') };
+  const words =
+    by === 'ceiling'
+      ? peopleCeilingWords(allowed, after, t)
+      : peopleLimitWords({ plan, allowed, count: after, raised: until }, t);
+  const planWay = billing ? 'inApp' : 'ask';
+
+  return {
+    ...words,
+    figure: words.figure.replaceAll(' ·', '\u00a0·'),
+    way: by === 'ceiling' ? null : planWay,
+  };
 }
 
 export function limitWords(
   t: Say,
   room: EventRoom,
   after: After,
-): { title: string; lines: NoticeLine[] } {
-  const { title, figure } = limitOf(t, room, after);
+): { title: string; lines: NoticeLine[]; way: PlanWay } {
+  const { title, raised, figure, way } = limitOf(t, room, after);
   const { event, listed } = room;
 
   return {
     title,
+    way,
     lines: [
+      ...(raised == null ? [] : [{ words: raised }]),
       { words: figure },
       { words: t('fromContacts.makeRoom', { event, listed, count: missing(after) }), as: 'apart' },
       ...waysToMakeRoom(t).map((words) => ({ words, as: 'point' as const })),
+      ...(way === 'inApp' ? [{ words: t('limitReached.inApp'), as: 'apart' as const }] : []),
     ],
   };
 }
@@ -85,7 +126,7 @@ export function notAddedWords(
   room: EventRoom,
   after: After,
   { guests, places }: Summary,
-): { line: string; title: string; figure: string } {
+): { line: string } & ReturnType<typeof limitOf> {
   const { event, listed } = room;
   const values = {
     count: guests,

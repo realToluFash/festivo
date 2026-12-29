@@ -4,6 +4,7 @@ import {
   type Start as ListStart,
   type StateKey as ListState,
 } from '../guestList/guestListRules.ts';
+import type { FullEvent } from './addingGuestsNaming.ts';
 import type { Part } from './addingGuestsRest.ts';
 import type { Reply, Row, Trouble } from './addingGuestsRules.ts';
 import {
@@ -83,6 +84,10 @@ export const STATE_KEYS = [
   'no-room',
   'not-added',
   'room-fits',
+  'no-room-billing',
+  'no-room-raised',
+  'no-room-ceiling',
+  'room-taken',
   'unsure',
   'unsure-checked',
   'unsure-checking',
@@ -137,8 +142,10 @@ export interface UnsureStart extends Asked {
 }
 
 export interface AddingStart {
-  /** The wedding every other link opens, or an event nearly as full as its plan allows. */
-  event: 'wedding' | 'naming';
+  /** The wedding every other link opens, or an event nearly as full as it can be. */
+  event: 'wedding' | FullEvent;
+  /** Somebody else adds a guest while the first save is on its way. */
+  taken: boolean;
   list: ListState;
   listStart: Partial<ListStart>;
   at: 'list' | 'form' | 'choose' | 'review';
@@ -153,6 +160,7 @@ export interface AddingStart {
 
 const LIST: AddingStart = {
   event: 'wedding',
+  taken: false,
   list: 'top',
   listStart: {},
   at: 'list',
@@ -209,6 +217,7 @@ const UNSURE_PASTED: UnsureStart = {
 };
 const NAMING: Partial<AddingStart> = { event: 'naming' };
 const EIGHT: ReviewStart = { ...FIXED, rows: { [KWAME]: { anyway: true } }, replies: [] };
+const SEVEN: ReviewStart = { ...EIGHT, rows: { ...EIGHT.rows, [BIMPE]: { places: 1 } } };
 const PASTED: ReviewStart = { ...REVIEW, source: 'pasted', people: [], text: PASTED_FIVE };
 
 function reviewing(review: ReviewStart, more: Partial<AddingStart> = {}): AddingStart {
@@ -301,7 +310,11 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'pick-501': reviewing({ ...REVIEW, people: TWICE_AND_ONE, from: 250 }),
   'no-room': reviewing(EIGHT, NAMING),
   'not-added': reviewing({ ...EIGHT, trouble: 'noRoom' }, NAMING),
-  'room-fits': reviewing({ ...EIGHT, rows: { ...EIGHT.rows, [BIMPE]: { places: 1 } } }, NAMING),
+  'room-fits': reviewing(SEVEN, NAMING),
+  'no-room-billing': reviewing(EIGHT, { event: 'billing' }),
+  'no-room-raised': reviewing(EIGHT, { event: 'raised' }),
+  'no-room-ceiling': reviewing(EIGHT, { event: 'ceiling' }),
+  'room-taken': reviewing(SEVEN, { ...NAMING, taken: true }),
   unsure: { ...LIST, unsure: [UNSURE] },
   'unsure-checked': { ...LIST, unsure: [{ ...UNSURE, checkedAt: CHECKED_AT, answers: ['saved'] }] },
   'unsure-checking': { ...LIST, unsure: [{ ...UNSURE, stands: 'checking' }] },

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import { type ReactNode, type Ref, act, useEffect, useImperativeHandle } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { SORTED } from '../guestList/guestListSample.ts';
 import type { BodyHandle, PageTitle } from './AddingGuestsLayer.tsx';
 import { Review } from './AddingGuestsReview.tsx';
 import { type Reply, listedOf } from './addingGuestsRules.ts';
-import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
+import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import { SpeechProvider } from './AddingGuestsSpeech.tsx';
 import { useReview } from './useReview.ts';
@@ -27,6 +27,8 @@ const seen = vi.hoisted(() => ({
   read: [] as (HTMLElement | null)[],
   said: [] as string[],
   aloud: [] as string[],
+  /** What the phone's own Back does to Not added. */
+  back: (() => undefined) as () => void,
 }));
 
 const { Drawn, Typed } = vi.hoisted(() => ({
@@ -152,12 +154,10 @@ const REVIEW = 'demo.addingGuests.review';
 const LISTED = listedOf(SORTED);
 const row = (place: number, part: string) => `demo.addingGuests.row.${place}.${part}`;
 
-const NAMING = roomOf(namingAt().told.event, namingGuests());
-
 function Reviewing({ state, replies }: { state: StateKey; replies?: readonly Reply[] }) {
   const { review, event } = STARTS[state];
   const start = review && replies ? { ...review, replies } : review;
-  const room = event === 'naming' ? NAMING : null;
+  const room = event === 'wedding' ? null : roomOf(fullAt(event).told.event, fullGuests(event));
   const {
     review: now,
     onUse,
@@ -172,13 +172,16 @@ function Reviewing({ state, replies }: { state: StateKey; replies?: readonly Rep
     () => (room == null ? 'saved' : 'noRoom'),
     () => undefined,
   );
+  useEffect(() => {
+    seen.back = rest.onBack;
+  });
   if (now == null) return null;
 
   return (
     <Review
       {...rest}
       source={now.source}
-      event={namingAt().told.event}
+      event={fullAt('naming').told.event}
       part={now.part}
       lastKept={now.reading.lastKept}
       room={room}
@@ -554,6 +557,47 @@ describe('more people than the plan has room for (AG-06)', () => {
     press(row(1, 'more'));
 
     expect(shortfalls()).toEqual([short, short]);
+  });
+
+  it.each([
+    ['Back to the list', () => press(`${SHEET}.back`)],
+    [
+      'the phone’s own Back',
+      () => {
+        act(() => seen.back());
+        act(() => vi.advanceTimersByTime(50));
+      },
+    ],
+  ])('reads the limit out next, however Not added is closed: %s', (_way, close) => {
+    draw('not-added');
+    close();
+
+    expect(find(SHEET)).toBeNull();
+    expect(seen.read.at(-1)).toBe(get(`${LIMIT}.title`));
+  });
+
+  it.each([
+    ['no-room-billing', /The plan cannot be changed in the app\./u],
+    ['no-room-ceiling', /^An event can have up to 10,000 people/u],
+  ] as const)('has no owner to ask, over the rows or in Not added: %s', (state, words) => {
+    draw(state);
+    expect(find(ASK)).toBeNull();
+    expect(get(LIMIT).textContent).toMatch(words);
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(find(`${SHEET}.ask`)).toBeNull();
+    expect(find(`${SHEET}.back`)).not.toBeNull();
+  });
+
+  it('says until when a raised limit lasts, in Not added too', () => {
+    draw('no-room-raised');
+    expect(find(ASK)).not.toBeNull();
+    press(`${REVIEW}.add`);
+    answer();
+
+    expect(get(SHEET).textContent).toMatch(/The raised limit lasts until Friday 18 Dec/u);
+    expect(find(`${SHEET}.ask`)).not.toBeNull();
   });
 
   it('answers Add with who was not added, and goes back to the limit over the same rows', () => {

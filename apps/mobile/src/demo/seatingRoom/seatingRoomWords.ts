@@ -40,6 +40,12 @@ export const ENGLISH = {
   notSeatedGroup: 'Not seated yet · {{count, number}}',
   nobodyMatches: 'Nobody matches this search.',
   showSeat: 'Show seat',
+  showSeatOf: 'Show seat, {{name}}',
+  reviewSeats: 'Review seats',
+  showNeeds: 'Show needs',
+  spaceLine: 'Wheelchair space · {{state}}',
+  currentSeats: 'Current seats',
+  offGuestList: 'No longer on the guest list',
   foundAt: '{{name}} is at {{place}}.',
   foundIn: '{{name}} is at {{place}} · {{section}}.',
   seatAGuest: 'Seat a guest',
@@ -275,6 +281,11 @@ export function asideWords(t: Say, held: number, unusable: number): string | nul
   ].filter((part) => part != null);
 
   return parts.length === 0 ? null : parts.join(' · ');
+}
+
+/** What a seat is or who is in it, after whether it is a wheelchair space. */
+export function spaceWords(t: Say, space: boolean, state: string): string {
+  return space ? story(t, 'spaceLine', { state }) : state;
 }
 
 export const NEED_WORDS: Record<SavedNeed, string> = {

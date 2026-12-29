@@ -99,7 +99,7 @@ export interface ReviewProps {
   /** Which of a pick these are; a pasted list has none. */
   part: Part | null;
   lastKept: string | null;
-  /** Null where the event's plan has no limit to come to. */
+  /** Null where the event has no limit to come to. */
   room: EventRoom | null;
   saving: Saving;
   /** Add was pressed with rows to fix: the count stays in the foot until none are left. */
@@ -201,6 +201,15 @@ export function Review(props: ReviewProps) {
   useReadOut(short);
   const refused = saving.at === 'review' && saving.trouble === 'noRoom';
   const limitTitle = useRef<TextHandle>(null);
+  const wasRefused = useRef(refused);
+  useEffect(() => {
+    const closed = wasRefused.current && !refused;
+    wasRefused.current = refused;
+    if (!closed) return undefined;
+    const move = requestAnimationFrame(() => moveScreenReaderFocus(limitTitle.current));
+
+    return () => cancelAnimationFrame(move);
+  }, [refused]);
   const { ask, onAsk, sentRef } = useOwnerAsk('ready');
   const owners: OwnersAsk = {
     asking: ask === 'asking',
@@ -368,10 +377,6 @@ export function Review(props: ReviewProps) {
     />
   );
 
-  const back = () => {
-    props.onBack();
-    requestAnimationFrame(() => moveScreenReaderFocus(limitTitle.current));
-  };
   const skipButton = column && editable && (
     <View style={sending && styles.dimmed} pointerEvents={sending ? 'none' : 'auto'}>
       <WideButton
@@ -483,7 +488,7 @@ export function Review(props: ReviewProps) {
         <NotAdded
           words={notAddedWords(t, limit.room, limit.after, summary)}
           owners={owners}
-          onBack={back}
+          onBack={props.onBack}
         />
       )}
     </>
@@ -599,12 +604,12 @@ function Opening({
             title={wall.title}
             titleRef={limitRef}
             lines={
-              owners.sent == null
+              wall.way !== 'ask' || owners.sent == null
                 ? wall.lines
                 : [...wall.lines, { words: owners.sent, as: 'apart', ref: owners.sentRef }]
             }
             action={
-              owners.sent == null
+              wall.way === 'ask' && owners.sent == null
                 ? {
                     label: t('limitReached.askOwner'),
                     busy: owners.asking,

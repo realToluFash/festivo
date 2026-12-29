@@ -36,8 +36,7 @@ describe('the bar', () => {
       words: 'Adebayo Ogunlesi and 1 guest are at Table 5, seats 9 and 10.',
       presses: [{ press: 'undo' }],
     });
-    for (const key of ['swapped', 'undone', 'undo-refused'] as const)
-      expect(barIn(key, ALONE)?.at).toBe('top');
+    for (const key of ['swapped', 'undone'] as const) expect(barIn(key, ALONE)?.at).toBe('top');
   });
 
   it('goes to the foot for a line that is longer, or was begun from a chair', () => {
@@ -52,6 +51,7 @@ describe('the bar', () => {
       'seat-failed',
       'pick-cleared',
       'deleted',
+      'undo-refused',
     ] as const)
       expect(barIn(key)?.at, key).toBe('foot');
     expect(barIn('picked', BESIDE, 2)?.at).toBe('foot');

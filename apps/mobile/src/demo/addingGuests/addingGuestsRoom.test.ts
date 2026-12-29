@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { totalsOf } from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
-import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
+import { type FullEvent, fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import {
   limitWords,
   notAddedWords,
@@ -13,12 +13,17 @@ import {
 import { LANGUAGES, speechIn } from './addingGuestsWords.ts';
 
 const NB = '\u00a0';
-const ROOM = roomOf(namingAt().told.event, namingGuests());
-if (ROOM == null) throw new Error('The naming ceremony has a plan with a limit.');
+const roomAt = (key: FullEvent) => {
+  const room = roomOf(fullAt(key).told.event, fullGuests(key));
+  if (room == null) throw new Error(`${key} has no limit to come to.`);
+
+  return room;
+};
+const ROOM = roomAt('naming');
 const EIGHT = { fix: 0, listed: 1, same: 0, guests: 6, places: 2, people: 8 };
 
-const at = (adding: number) => {
-  const after = roomAfter(ROOM, adding);
+const at = (adding: number, room = ROOM) => {
+  const after = roomAfter(room, adding);
   if (after == null) throw new Error(`${adding} more come near the limit.`);
 
   return after;
@@ -26,12 +31,12 @@ const at = (adding: number) => {
 
 describe('an event nearly as full as its plan allows (AG-06)', () => {
   it('has the guests the boards count, and the one whose name was picked', () => {
-    expect(totalsOf(namingGuests())).toEqual({ guests: 86, people: 93, notYetInvited: 12 });
-    expect(named('Kwame Mensah', namingGuests())).toMatchObject({
+    expect(totalsOf(fullGuests('naming'))).toEqual({ guests: 86, people: 93, notYetInvited: 12 });
+    expect(named('Kwame Mensah', fullGuests('naming'))).toMatchObject({
       reply: 'coming',
       group: 'Family',
     });
-    expect(new Set(namingGuests().map(({ id }) => id)).size).toBe(86);
+    expect(new Set(fullGuests('naming').map(({ id }) => id)).size).toBe(86);
   });
 
   it('says how many are too many, then that they fit exactly, then what is left', () => {
@@ -107,5 +112,55 @@ describe('an event nearly as full as its plan allows (AG-06)', () => {
     expect(
       LANGUAGES.map((language) => limitWords(speechIn(language).t, ROOM, at(8)).title)[2],
     ).not.toContain(`${NB}${NB}`);
+  });
+});
+
+describe('who reads the limit, and whose limit it is (AG-06)', () => {
+  const { t } = speechIn('en');
+  const limitAt = (key: FullEvent) => {
+    const room = roomAt(key);
+    const { title, lines, way } = limitWords(t, room, at(8, room));
+
+    return { way, words: [title, ...lines.map(({ words }) => words)] };
+  };
+
+  it('tells a member who can change the plan that it is not changed in the app', () => {
+    expect(limitAt('naming').way).toBe('ask');
+    const { way, words } = limitAt('billing');
+
+    expect([way, words.at(-1)]).toEqual(['inApp', 'The plan cannot be changed in the app.']);
+    expect(notAddedWords(t, roomAt('billing'), at(8, roomAt('billing')), EIGHT).way).toBe('inApp');
+  });
+
+  it('says how long a raised limit lasts, and what the plan allows after it', () => {
+    expect(limitAt('raised')).toEqual({
+      way: 'ask',
+      words: [
+        'Soirely support raised your limit to 150 people per event',
+        'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+        `151 of 150 people${NB}· companions count as people${NB}· raised by Soirely support`,
+        'Morayo’s naming ceremony has 143 on its list. Make room for 1 more to add these:',
+        'Remove rows or places for companions here.',
+        'Remove a guest from the list, on the web.',
+      ],
+    });
+  });
+
+  it('has the ceiling whatever the plan, with nobody to ask, and no line at Add once they fit', () => {
+    const room = roomAt('ceiling');
+
+    expect(limitAt('ceiling')).toEqual({
+      way: null,
+      words: [
+        'An event can have up to 10,000 people',
+        `10,001 of 10,000 people${NB}· companions count as people`,
+        'Lagos children’s hospital gala has 9,993 on its list. Make room for 1 more to add these:',
+        'Remove rows or places for companions here.',
+        'Remove a guest from the list, on the web.',
+      ],
+    });
+    expect(roomLine(t, at(8, room))).toBe('Make room for 1 more to add these.');
+    expect(roomAfter(room, 7)).toBeNull();
+    expect(roomAfter({ ...ROOM, listed: 9993 }, 8)?.by).toBe('ceiling');
   });
 });

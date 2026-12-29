@@ -138,23 +138,39 @@ export function wideOf(words: string, size: number): number {
   return ems * size;
 }
 
-/** How far a level line runs inside a table, `off` its middle: names stay level while a table turns under them. */
+/** How far a level line through its middle runs inside a table: names stay level while a table turns under them. */
 export function acrossAt(
   { widthCm, lengthCm, rotation }: { widthCm: number; lengthCm: number; rotation: number },
   s: number,
-  off: number,
 ): number {
   const [cos, sin] = [Math.cos, Math.sin].map((of) => Math.abs(of((rotation * Math.PI) / 180)));
-  const reach = (half: number, by: number, away: number) =>
-    away < 0.01 ? Infinity : (half - off * by) / away;
+  const reach = (side: number, away: number) => (away < 0.01 ? Infinity : (side * s) / away);
 
-  return (
-    2 *
-    Math.max(
-      0,
-      Math.min(reach((widthCm * s) / 2, sin!, cos!), reach((lengthCm * s) / 2, cos!, sin!)),
-    )
-  );
+  return Math.min(reach(widthCm, cos!), reach(lengthCm, sin!));
+}
+
+/** The corner radius a straight-sided table is drawn with. */
+export function cornerOf(lengthCm: number, s: number): number {
+  return Math.min(8, (lengthCm * s) / 4);
+}
+
+/** How far inside a table's outline level words stay, given the corner they reach from its middle; negative once they cross it. */
+export function insideBy(
+  { shape, widthCm, lengthCm, rotation }: Extract<FloorItem, { kind: 'table' }>['one'],
+  s: number,
+  { x, y }: Point,
+): number {
+  const round = isRoundShape(shape);
+  const half = { x: (widthCm * s) / 2, y: ((round ? widthCm : lengthCm) * s) / 2 };
+  const corner = round ? half.x : cornerOf(lengthCm, s);
+  const gaps = [x, -x].map((side) => {
+    const [tx, ty] = turn([side, y], round ? 0 : -rotation);
+    const [dx, dy] = [Math.abs(tx) - half.x + corner, Math.abs(ty) - half.y + corner];
+
+    return corner - Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - Math.min(Math.max(dx, dy), 0);
+  });
+
+  return Math.min(...gaps);
 }
 
 const EASILY = 0.8;

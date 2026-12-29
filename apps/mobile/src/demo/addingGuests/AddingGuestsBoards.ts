@@ -141,6 +141,22 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Nobody is added and the rows are kept (boards 64, 94 and 95)',
   ],
   'room-fits': ['The seven fit', 'No room is left after these, and Add saves (boards 65 and 81)'],
+  'no-room-billing': [
+    'No room, for a member who can change the plan',
+    'That the plan cannot be changed in the app, said in place of Ask an owner; Add says it too (no board)',
+  ],
+  'no-room-raised': [
+    'No room, on a limit Soirely support raised',
+    '143 people, raised to 150 until 18 Dec; Add says until when too (no board)',
+  ],
+  'no-room-ceiling': [
+    'No room at the 10,000 an event can have',
+    '9,993 people on a plan with no limit, so no owner to ask; seven fit, with no line about the plan (no board)',
+  ],
+  'room-taken': [
+    'The last place taken before Add',
+    'The seven fit until Add is pressed; somebody else has added a guest, so nobody is added and the rows are kept (no board)',
+  ],
   unsure: [
     'A save left without an answer',
     'Check now finds nothing yet, and Check again finds it saved (boards 66 to 68)',

@@ -59,7 +59,6 @@ interface ItemProps {
   place: (size: Size) => Beside | null;
   waits: boolean;
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }
 
 /** A place's own popover: what it is, and for somebody who manages seating what can be done to it. */
@@ -103,7 +102,7 @@ function Page({ open, ...props }: ItemProps & { name: string }) {
 type PageProps = Omit<ItemProps, 'open'> & { name: string };
 type FormProps = PageProps & { problem: Extract<Open, { kind: 'item' }>['problem'] };
 
-function Actions({ pad, plan, row, name, act, onElse }: PageProps) {
+function Actions({ pad, plan, row, name, act }: PageProps) {
   const { t } = useSpeech();
   const heading = useArrival(false);
   const { item, taken, free } = row;
@@ -191,9 +190,9 @@ function Actions({ pad, plan, row, name, act, onElse }: PageProps) {
             <ChairActs
               pad={pad}
               chair={{ kind: 'seat', id: row.id, seat: chair.seat }}
+              item={item}
               here={chair}
               act={act}
-              onElse={onElse}
             />
           ) : (
             <>

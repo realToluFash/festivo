@@ -200,3 +200,21 @@ export function withFunmi(guests: readonly Guest[] = SORTED): readonly Guest[] {
     ),
   );
 }
+
+/** The guest somebody else adds while a save is on its way. */
+export function withAnother(guests: readonly Guest[]): readonly Guest[] {
+  return byName([
+    ...guests,
+    {
+      id: 'another.1',
+      name: 'Ngozi Adeleke',
+      reply: 'noReply',
+      invited: false,
+      group: null,
+      allergies: [],
+      needs: [],
+      companions: [],
+      changed: false,
+    },
+  ]);
+}
