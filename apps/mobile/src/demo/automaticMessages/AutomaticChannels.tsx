@@ -180,7 +180,7 @@ function PaidRow({
     >
       {words}
       {stacked ? (
-        <SavingLine saving={retrying} follows testID={says}>
+        <SavingLine saving={retrying} follows={line != null} testID={says}>
           <SwitchPicture on={on} off={off} />
         </SavingLine>
       ) : (

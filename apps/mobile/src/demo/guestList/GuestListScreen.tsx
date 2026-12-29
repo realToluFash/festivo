@@ -31,7 +31,7 @@ import type { Reach } from '../events/MakeLive.ts';
 import { MakeLiveAsk, useMakeLive } from '../events/MakeLiveAsk.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   guestsIn,
@@ -118,7 +118,6 @@ export interface Within {
     from: string | null;
     /** A guest whose page stays open once they are off the list. */
     gone: Guest | null;
-    onOffline: (offline: boolean) => void;
   };
 }
 
@@ -160,7 +159,6 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [stage, setStage] = useState(start.stage);
   const [choice, setChoice] = useState(left?.choice ?? start.choice);
   const [typed, setTyped] = useState(left?.typed ?? start.typed);
-  const [offlineAsOf, setOfflineAsOf] = useState(start.offlineAsOf);
   const [resets, setResets] = useState(0);
   const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(
     () =>
@@ -182,15 +180,19 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ask = useCallback((then?: () => void) => {
-    if (answer.current != null) clearTimeout(answer.current);
-    answer.current = setTimeout(() => {
-      setRead('read');
-      setRefreshing(false);
-      setOfflineAsOf(null);
-      then?.();
-    }, ANSWERS_MS);
-  }, []);
+  const ask = useCallback(
+    (then?: () => void) => {
+      if (answer.current != null) clearTimeout(answer.current);
+      answer.current = setTimeout(() => {
+        setRead('read');
+        setRefreshing(false);
+        const asked = visitNow().events[id]?.told;
+        if (asked?.offlineAsOf != null) keepVisit(kept(visitNow(), id, { told: retried(asked) }));
+        then?.();
+      }, ANSWERS_MS);
+    },
+    [id],
+  );
   const refresh = useCallback(() => {
     setRefreshing(true);
     ask();
@@ -265,8 +267,6 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
     setResets((times) => times + 1);
   };
   const ownPage = within.page ?? null;
-  const onOffline = ownPage?.onOffline;
-  useEffect(() => onOffline?.(offlineAsOf != null), [onOffline, offlineAsOf]);
   const open =
     guests.find((guest) => guest.id === inHand?.guest) ??
     (inHand != null && ownPage?.gone?.id === inHand.guest ? ownPage.gone : null);
@@ -354,7 +354,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
         layout={layout}
         shown={shown}
         now={now}
-        offlineAsOf={offlineAsOf}
+        offlineAsOf={told.offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
         onAdd={
           read === 'read' && caps.adds && !(open != null && layout === 'portrait')

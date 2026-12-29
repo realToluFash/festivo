@@ -3827,7 +3827,7 @@ export function EventMessages({
     const header = (
       <>
         <View style={styles.sentHead}>
-          <AutomaticTile eventId={event.id} />
+          <AutomaticTile eventId={event.id} side={44} />
           <View style={styles.grow}>
             <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
               {sentTitle(t, open.row.name)}
