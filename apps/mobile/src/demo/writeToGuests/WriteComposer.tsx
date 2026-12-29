@@ -52,6 +52,7 @@ import {
   channelWord,
   chipWord,
   countLine,
+  onEarlierDay,
   runOn,
   deliveryLine,
   laterDate,
@@ -520,6 +521,7 @@ function ToRow({
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
   const said = `${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`;
   useCountedAgain(counted != null && stale != null, said);
+  const dated = !stacked && counted != null && stale != null && onEarlierDay(stale);
 
   return (
     <Row>
@@ -527,7 +529,7 @@ function ToRow({
         onLayout={({ nativeEvent: { layout } }) =>
           onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
         }
-        style={[styles.line, stacked && styles.lineStacked]}
+        style={[styles.line, stacked && styles.lineStacked, dated && styles.wraps]}
       >
         <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
           {t('eventMessages.to')}
@@ -535,7 +537,12 @@ function ToRow({
         <Pressable
           ref={chipRef}
           onPress={onPress}
-          style={({ pressed }) => [styles.shrink, PRESS_ROUND, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.shrink,
+            dated && styles.besideTo,
+            PRESS_ROUND,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={said}
           accessibilityState={{ expanded: open }}
@@ -560,7 +567,7 @@ function ToRow({
           </View>
         </Pressable>
         {counted != null && (
-          <View style={styles.shrink}>
+          <View style={[styles.shrink, dated && styles.givesWay]}>
             <Facts
               facts={runOn(counted.shown, stale)}
               size={14}
@@ -821,6 +828,8 @@ const styles = StyleSheet.create({
   gone: { display: 'none' },
   shrink: { flexShrink: 1, minWidth: 0 },
   whole: { flexShrink: 0 },
+  besideTo: { maxWidth: '80%' },
+  givesWay: { flexGrow: 1, flexBasis: '44%' },
   pressed: { opacity: tokens.opacityPressed },
   box: { flex: 1, minWidth: 0, backgroundColor: tokens.colorCard },
   rule: { height: 1, backgroundColor: RULE },

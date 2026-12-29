@@ -48,6 +48,8 @@ const { Drawn, Pressed } = vi.hoisted(() => {
         aria-hidden={rest.accessibilityElementsHidden}
         data-foot={flat(rest.style)['paddingBottom']}
         data-tall={flat(rest.style)['minHeight']}
+        data-basis={flat(rest.style)['flexBasis']}
+        data-wraps={flat(rest.style)['flexWrap']}
       >
         {children}
       </div>
@@ -390,6 +392,24 @@ describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
 
     expect(find(COUNT)?.textContent.replaceAll('\u00a0', ' ')).toBe(count);
     expect(said('demo.write.to')).toBe(to);
+  });
+
+  it('leaves To its line once it has a day to say, on a line of its own where it must', () => {
+    const laid = (asOf: string | null) => {
+      draw(flowOf('written'), 'en', asOf);
+
+      const beside = find(COUNT)?.parentElement;
+
+      return [beside?.dataset['basis'], beside?.parentElement?.dataset['wraps']];
+    };
+
+    expect(laid(EARLIER)).toEqual(['44%', 'wrap']);
+    expect(['09:36', null].map(laid)).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    device.stacked = true;
+    expect(laid(EARLIER)).toEqual([undefined, undefined]);
   });
 
   it.each(['09:36', EARLIER])('is drawn for the eye alone, its words in To’s name, %s', (asOf) => {

@@ -86,7 +86,7 @@ export function guestCount(t: Say, count: number): string {
 
 type Read = Pick<Speech, 't' | 'locale'>;
 
-const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
+export const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
 
 /** Keeps the day's number with its month, and the hour with its "at" or "à". */
 const heldTogether = (words: string): string =>
