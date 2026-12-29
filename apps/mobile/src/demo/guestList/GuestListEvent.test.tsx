@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { type ComponentProps, type ReactNode, type Ref, act } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, act, useEffect } from 'react';
+import type { ViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,11 @@ import { type Layout, type StateKey, sectionsOf, startOf, viewOf } from './guest
 import { SORTED } from './guestListSample.ts';
 import { listWords } from './guestListWords.ts';
 import { longListAt } from './longList.ts';
+import type { Lands } from './useLanding.ts';
 
 const FRAME = 640;
 const ROW_AT = 500;
+const NOTICE_AT = 900;
 
 /** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -189,17 +192,36 @@ const draw = (
   layout: Layout,
   language: Language = 'en',
   at: string | null = null,
+  notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
   act(() =>
     root.render(
       <GuestListPage
-        within={{ start: { ...start, at: at ?? start.at }, guests: SORTED, ways: {}, language }}
+        within={{
+          start: { ...start, at: at ?? start.at },
+          guests: SORTED,
+          ways: {},
+          language,
+          notices,
+        }}
       />,
     ),
   );
 };
+/** Stands far down the list's head, and asks to be brought up. */
+function Notice({ lands }: { lands: Lands }) {
+  useEffect(() => {
+    const stands = {
+      measureInWindow: (then: (...at: number[]) => void) => then(0, NOTICE_AT, 300, 90),
+    } as ViewInstance;
+
+    return lands({ notice: { current: stands }, through: { current: stands } }, () => undefined);
+  }, [lands]);
+
+  return null;
+}
 const all = (testID: string) => [
   ...host.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`),
 ];
@@ -279,6 +301,22 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
 
     expect(laid.movedTo).toBe(ROW_AT - covered);
   });
+
+  it.each([
+    ['phone', 1, 2 + 18],
+    ['portrait', 1, 2 + 18 + 66],
+    ['portrait', LARGEST, 8 + 18 + 56],
+  ] as const)(
+    'has the notice a list lands at under it, on %s, text ×%d',
+    (layout, scale, covered) => {
+      shell.textScale = scale;
+      laid.frame = 1000;
+      draw('top', layout, 'en', null, (lands) => <Notice lands={lands} />);
+      act(() => vi.advanceTimersByTime(400));
+
+      expect(laid.movedTo).toBe(NOTICE_AT - 8 - covered);
+    },
+  );
 
   it('goes with the title on a phone where it would leave less than one closed row', () => {
     shell.textScale = LARGEST;
