@@ -33,7 +33,7 @@ import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
 import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
-import { W } from './coverEditorWords.ts';
+import { useCoverWords } from './CoverSpeech.tsx';
 
 const TEAL = '#2A9D8F';
 const EVENT_NAME = 'Adaeze & Tunde’s wedding';
@@ -209,6 +209,7 @@ export function AboutPage({
   onBack: () => void;
   onElse: () => void;
 }) {
+  const W = useCoverWords();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const bellHere = useBellInPane();
@@ -579,6 +580,7 @@ export function NewEventForm({
   onCancel: () => void;
   onElse: () => void;
 }) {
+  const W = useCoverWords();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);

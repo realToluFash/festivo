@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { TurningMark } from '../../components/Summary.tsx';
@@ -17,7 +17,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { LOOK, jewelled } from './CoverEditorKit.tsx';
 import { PILL_SIDE, editorBar, pillAcross } from './coverEditorRules.ts';
-import { W } from './coverEditorWords.ts';
+import { useCoverWords } from './CoverSpeech.tsx';
 
 const SIDE = 20;
 const BESIDE = 16;
@@ -38,6 +38,32 @@ export interface PillVerb {
   testID: string;
 }
 
+export function BarTitle({
+  ref,
+  size,
+  centred = false,
+  children,
+}: {
+  ref?: RefObject<TextHandle | null> | undefined;
+  size: number;
+  centred?: boolean;
+  children: string;
+}) {
+  return (
+    <Words
+      ref={ref}
+      size={size}
+      weight="bold"
+      allowFontScaling={false}
+      accessible
+      accessibilityRole="header"
+      style={centred && styles.centred}
+    >
+      {children}
+    </Words>
+  );
+}
+
 /** The bar over Cover photo and Crop photo, its verb a filled pill, in the first of the app's three header forms that keeps every word whole. */
 export function EditorBar({
   title: name,
@@ -46,6 +72,7 @@ export function EditorBar({
   waits = false,
   least,
   onCancel,
+  onTitleGoes,
   hidden = false,
   testID,
 }: {
@@ -56,9 +83,12 @@ export function EditorBar({
   waits?: boolean;
   least: number;
   onCancel: () => void;
+  /** Takes the title, at the size given, while the bar needs three rows; null once the bar has it back. */
+  onTitleGoes?: ((size: number | null) => void) | undefined;
   hidden?: boolean;
   testID: string;
 }) {
+  const W = useCoverWords();
   const { fontScale } = useWindowDimensions();
   const scale = useTextScale();
   const bold = useBoldText();
@@ -96,18 +126,17 @@ export function EditorBar({
       ? HEADER_TEXT * fontScale
       : titleOnItsRow(scale, Math.max(...words), width) / grown;
 
+  const goes = form === 'stacked' ? onTitleGoes : undefined;
+  useLayoutEffect(() => {
+    goes?.(titleSize);
+
+    return () => goes?.(null);
+  }, [goes, titleSize]);
+
   const title = (
-    <Words
-      ref={titleRef}
-      size={titleSize}
-      weight="bold"
-      allowFontScaling={false}
-      accessible
-      accessibilityRole="header"
-      style={form === 'row' && styles.centred}
-    >
+    <BarTitle ref={titleRef} size={titleSize} centred={form === 'row'}>
       {name}
-    </Words>
+    </BarTitle>
   );
   const cancels = (
     <Pressable
@@ -188,9 +217,13 @@ export function EditorBar({
     stacked: (
       <>
         <View style={styles.row}>{cancels}</View>
-        <View style={styles.titleBetween} pointerEvents="none">
-          {title}
-        </View>
+        {goes == null ? (
+          <View style={styles.titleBetween} pointerEvents="none">
+            {title}
+          </View>
+        ) : (
+          <View style={styles.between} />
+        )}
         <View style={[styles.row, styles.end]}>{finishes}</View>
       </>
     ),
@@ -236,6 +269,7 @@ const styles = StyleSheet.create({
   slot: { flex: 1, minWidth: 0, marginHorizontal: BESIDE, alignItems: 'center' },
   centred: { textAlign: 'center' },
   titleUnder: { paddingHorizontal: SIDE, paddingBottom: tokens.spaceLg },
+  between: { height: tokens.spaceXxs },
   titleBetween: { paddingHorizontal: SIDE, paddingBottom: tokens.spaceXxs },
   cancel: { minHeight: tokens.sizeHit, justifyContent: 'center', alignItems: 'flex-start' },
   pillTarget: { minHeight: tokens.sizeHit, justifyContent: 'center', alignItems: 'flex-end' },
