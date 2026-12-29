@@ -26,6 +26,7 @@ const laid = vi.hoisted(() => ({
   keys: null as number | null,
   fieldAt: 0,
   ends: 60,
+  origin: 0,
   reader: false,
   takesPress: null as ((at: object) => boolean) | null,
   /** The last rows are drawn as well as the first, which a list always keeps. */
@@ -116,7 +117,10 @@ vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
 vi.mock('../../components/Refreshing.tsx', () => ({
   Refreshing: ({ words }: { words: string }) => <p>{words}</p>,
 }));
-vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Screen.tsx', async () => ({
+  ...(await drawn()).SCREEN,
+  useWindowOrigin: () => laid.origin,
+}));
 vi.mock('../../components/SummaryOverlays.tsx', () => ({
   AnchoredMenu: () => null,
   anchorUnder: () => null,
@@ -189,7 +193,7 @@ beforeEach(() => {
         return;
       }
       const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
-      measured(0, row ? ROW_AT : 0, 375, row ? 60 : laid.ends);
+      measured(0, row ? ROW_AT : laid.origin, 375, row ? 60 : laid.ends);
     },
     isFocused(this: HTMLElement) {
       return document.activeElement === this;
@@ -200,6 +204,7 @@ beforeEach(() => {
     keys: null,
     fieldAt: 0,
     ends: 60,
+    origin: 0,
     reader: false,
     takesPress: null,
     atEnd: false,
@@ -406,6 +411,13 @@ describe('a row under the tab bar of a phone (sc-190518)', () => {
     draw('noReply', 'phone');
 
     expect([takes(FRAME - 113), takes(FRAME - 112), takes(FRAME - 1)]).toEqual([false, true, true]);
+  });
+
+  it('is not pressed from the same place on Android, which measures from under the status bar', () => {
+    laid.origin = -24;
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112)]).toEqual([false, true]);
   });
 
   it('is still opened by a screen reader, which presses the middle of the row', () => {

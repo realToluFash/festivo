@@ -83,10 +83,11 @@ export function CheckSheet({
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
-  const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
   const credits = creditWords(speech, check, channels);
   const paid = channels.some((channel) => channel !== 'email');
   const one = nameAlone(flow);
+  const excluded = excludedFrom(writtenTo(flow), channels);
+  const rows = checkRows(speech, check, channels, excluded, one != null);
   const context = contextLine(t, written, flow.saved, one);
   const at = scheduled?.goesAt ?? null;
   const close = () => act({ do: 'edit' });

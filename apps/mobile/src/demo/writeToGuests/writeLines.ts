@@ -272,7 +272,7 @@ export function explanation(
           ),
         });
 
-  return `${t('eventMessages.goesOnPage')} ${told}`;
+  return `${alone ? story(t, 'goesOnTheirPage') : t('eventMessages.goesOnPage')} ${told}`;
 }
 
 export interface CheckRow {
@@ -305,6 +305,7 @@ export function checkRows(
   { plan }: Check,
   channels: readonly Channel[],
   excluded: Excluded,
+  alone = false,
 ): readonly CheckRow[] {
   const { t, locale } = speech;
   if (channels.length === 0) return [];
@@ -314,7 +315,11 @@ export function checkRows(
       : [];
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return [
-      counted('email', story(t, 'pageAndEmail', { count: plan.email.length }), null),
+      counted(
+        'email',
+        story(t, alone ? 'theirPageAndEmail' : 'pageAndEmail', { count: plan.email.length }),
+        null,
+      ),
       ...pageOnly,
     ];
   const figure = new Intl.NumberFormat(locale);

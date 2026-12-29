@@ -9,6 +9,7 @@ import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
 import type { Act, Flow } from './writeFlow.ts';
+import type { Language } from './writeWords.ts';
 import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 
 type Laid = (event: { nativeEvent: { layout: { height: number } } }) => void;
@@ -115,11 +116,19 @@ const LAYERS = {
   cancel: ({ messages: [message] }: Flow) =>
     message != null && <CancelQuestion message={message} act={go} />,
 };
-const draw = (layer: keyof typeof LAYERS, state: StateKey, layout: typeof device.layout) => {
+const draw = (
+  layer: keyof typeof LAYERS,
+  state: StateKey,
+  layout: typeof device.layout,
+  language: Language = 'en',
+  part: Partial<Flow> = {},
+) => {
   device.layout = layout;
   act(() =>
     root.render(
-      <SpeechProvider language="en">{LAYERS[layer](STARTS[state]().flow)}</SpeechProvider>,
+      <SpeechProvider language={language}>
+        {LAYERS[layer]({ ...STARTS[state]().flow, ...part })}
+      </SpeechProvider>,
     ),
   );
 
@@ -154,6 +163,40 @@ describe('the event a sheet or a question is about', () => {
     expect(draw(layer, state, 'portrait')).toContain(`${NAMED}${next}`);
     expect(draw(layer, state, 'landscape')).not.toContain(NAMED);
   });
+});
+
+describe('the check of a message to one guest', () => {
+  it.each([
+    ['en', 'Your message goes on their page.', 'Page and email · 1'],
+    ['es', 'El mensaje aparece en su página.', 'En su página y por correo electrónico · 1'],
+    ['fr', 'Votre message s’affiche sur sa page.', 'Sur sa page et par e-mail · 1'],
+    ['pt', 'A mensagem aparece na sua página.', 'Na sua página e por e-mail · 1'],
+  ] as const)('speaks of the one page of a guest who was ticked, %s', (language, page, row) => {
+    const words = draw('check', 'one-guest-check', 'phone', language).replaceAll('\u2060', '');
+
+    expect(words).toContain('Abimbola Lawal');
+    expect(words).toContain(page);
+    expect(words).toContain(row);
+  });
+
+  it.each([
+    ['es', 'en la página de cada invitado.', 'En su página y por correo electrónico · 1'],
+    ['fr', 'sur la page de chaque invité.', 'Sur leur page et par e-mail · 1'],
+    ['pt', 'na página de cada convidado.', 'Na página de cada um e por e-mail · 1'],
+  ] as const)(
+    'keeps the words of a group for a filter that matches one, %s',
+    (language, page, row) => {
+      const { flow } = STARTS['one-guest-check']();
+      const part: Partial<Flow> = {
+        people: flow.people.filter((one) => one.name === 'Abimbola Lawal'),
+        written: { ...flow.written, to: { kind: 'filter', conditions: [{ type: 'notReplied' }] } },
+      };
+      const words = draw('check', 'one-guest-check', 'phone', language, part);
+
+      expect(words.replaceAll('\u2060', '')).toContain(page);
+      expect(words.replaceAll('\u2060', '')).toContain(row);
+    },
+  );
 });
 
 it('ends a check that scrolls just clear of the phone’s own foot', () => {
