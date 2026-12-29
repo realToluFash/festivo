@@ -418,7 +418,7 @@ function ToRow({
           <KitMark name={open ? 'up' : 'down'} size={mark} ink={tokens.colorAccent} weight={2.4} />
         </Pressable>
         {counted != null && (
-          <View accessible accessibilityLabel={counted.said} style={styles.shrink}>
+          <View style={styles.shrink}>
             <Facts
               facts={counted.shown}
               size={14}
