@@ -15,7 +15,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import { Loading, NotCounted } from './BudgetArea.tsx';
 import { wholeMoney } from './budgetArea.ts';
-import { Pairs } from './BudgetParts.tsx';
+import { CardFigure, Pairs } from './BudgetParts.tsx';
 import { CoverCard } from './QuoteParts.tsx';
 import { budgetPath } from './quotesArea.ts';
 import { type CostRow, type CostsTable, costsCard } from './reportsCosts.ts';
@@ -147,7 +147,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
               </li>
             </ul>
           )}
-          <p className="bt-figure">{card.range.figure}</p>
+          <CardFigure figure={card.range.figure} />
           {card.range.lines.map((line) => (
             <OnCard key={line}>{line}</OnCard>
           ))}

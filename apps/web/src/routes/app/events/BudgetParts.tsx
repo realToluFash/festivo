@@ -1,7 +1,11 @@
-import { type RefObject, useId } from 'react';
+import { Fragment, type RefObject, useId } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import type { Pair } from './budgetArea.ts';
+import { figureGroups } from './exactMoney.ts';
+import { figureBand, figurePieces } from './figurePieces.ts';
+import './cardFigure.css';
 
 export function MoneyField({
   label,
@@ -69,6 +73,33 @@ export function MoneyField({
         </p>
       )}
     </div>
+  );
+}
+
+/** A card's large amount (sc-215667): a range breaks between its two amounts, and a figure only between groups of digits, once it is at its smallest. */
+export function CardFigure({ figure, washed = false }: { figure: string; washed?: boolean }) {
+  const { t } = useTranslation();
+  const pieces = figurePieces(t, figure);
+
+  return (
+    <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>
+      <span className="desk-unseen">{figure}</span>
+      <span className={`bt-figure-size ${figureBand(pieces)}`} aria-hidden="true">
+        {pieces.map((piece, index) => (
+          <Fragment key={index}>
+            {index > 0 && ' '}
+            <span className="bt-figure-piece">
+              {figureGroups(piece).map((group, at) => (
+                <Fragment key={at}>
+                  {at > 0 && <wbr />}
+                  <span className="bt-figure-group">{group}</span>
+                </Fragment>
+              ))}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </p>
   );
 }
 

@@ -274,6 +274,10 @@ describe('Who is paying (sc-91)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Who is paying' })).toBeTruthy();
     const card = screen.getByRole('region', { name: 'Has a payer' });
     expect(within(card).getByText('£8,528 to £11,044')).toBeTruthy();
+    expect(
+      [...card.querySelectorAll('.bt-figure-piece')].map((piece) => piece.textContent),
+    ).toEqual(['£8,528', 'to £11,044']);
+    expect(card.querySelector('.bt-figure-size')?.getAttribute('aria-hidden')).toBe('true');
     expect(within(card).getByText('3 payers')).toBeTruthy();
     expect(
       within(card).getByText(
