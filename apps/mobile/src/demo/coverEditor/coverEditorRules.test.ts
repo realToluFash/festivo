@@ -78,7 +78,6 @@ import {
   footOfWords,
   warningRest,
   zoomAtShare,
-  zoomValue,
   zoomed,
   zoomsIn,
   zoomSpokenOf,
@@ -290,12 +289,6 @@ describe('the crop in the photo’s own pixels, and the blurry lines', () => {
 });
 
 describe('the Photo control', () => {
-  it('is valued by its zoom over initial fill', () => {
-    expect(zoomValue(1)).toBe('Zoom 100%');
-    expect(zoomValue(1.6)).toBe('Zoom 160%');
-    expect(zoomValue(ZOOM_MOST)).toBe('Zoom 400%');
-  });
-
   it('offers only what can still be done', () => {
     expect(photoActions(wide, FILLED, false)).toEqual(['zoomIn', 'moveUp', 'moveDown']);
     expect(photoActions(wide, MOVED, false)).toEqual([

@@ -183,14 +183,6 @@ export function blurLine(photo: Photo, zoom: number): BlurLine | null {
   return null;
 }
 
-export function zoomPercent(zoom: number): number {
-  return Math.round(zoom * 100);
-}
-
-export function zoomValue(zoom: number): string {
-  return `Zoom ${zoomPercent(zoom)}%`;
-}
-
 export function railShare(zoom: number): number {
   return (between(1, zoom, ZOOM_MOST) - 1) / (ZOOM_MOST - 1);
 }
