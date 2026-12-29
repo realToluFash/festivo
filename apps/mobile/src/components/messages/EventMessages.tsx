@@ -3648,7 +3648,7 @@ export function EventMessages({
             </View>
           )}
           {needsItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.needsYou')} count={needsItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? NEEDS_ROWS_ID : undefined}
@@ -3656,10 +3656,10 @@ export function EventMessages({
               >
                 <RowList items={needsItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {scheduledItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.scheduled')} count={scheduledItems.length} />
               <View
                 nativeID={Platform.OS === 'android' ? SCHEDULED_ROWS_ID : undefined}
@@ -3667,10 +3667,10 @@ export function EventMessages({
               >
                 <RowList items={scheduledItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
           {list.kind === 'loaded' && doneItems.length > 0 && (
-            <>
+            <View>
               <SectionTitle word={t('eventMessages.doneHeading')} />
               <View
                 nativeID={Platform.OS === 'android' ? DONE_ROWS_ID : undefined}
@@ -3678,7 +3678,7 @@ export function EventMessages({
               >
                 <RowList items={doneItems} gutter={10} />
               </View>
-            </>
+            </View>
           )}
         </>
       )}
