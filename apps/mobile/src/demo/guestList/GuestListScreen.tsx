@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -41,6 +42,7 @@ import {
   placeIn,
   relisted,
   startVisit,
+  triedAgain,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -140,7 +142,7 @@ export function GuestListPage(props: PageProps) {
 }
 
 function ListPage({ within, seen = null, filter = null }: PageProps) {
-  const { WORDS } = useListWords();
+  const { WORDS, offlineWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -165,8 +167,7 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const [stage, setStage] = useState(start.stage);
   const [choice, setChoice] = useState(left?.choice ?? start.choice);
   const [typed, setTyped] = useState(left?.typed ?? start.typed);
-  const [asOf, setAsOf] = useState(start.offlineAsOf);
-  const offlineAsOf = told.offlineAsOf == null ? null : asOf;
+  const offlineAsOf = told.offlineAsOf == null ? null : start.offlineAsOf;
   const [resets, setResets] = useState(0);
   const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(
     () =>
@@ -188,15 +189,20 @@ function ListPage({ within, seen = null, filter = null }: PageProps) {
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ask = useCallback((then?: () => void) => {
-    if (answer.current != null) clearTimeout(answer.current);
-    answer.current = setTimeout(() => {
-      setRead('read');
-      setRefreshing(false);
-      setAsOf(null);
-      then?.();
-    }, ANSWERS_MS);
-  }, []);
+  const ask = useCallback(
+    (then?: () => void) => {
+      if (answer.current != null) clearTimeout(answer.current);
+      answer.current = setTimeout(() => {
+        keepVisit(triedAgain(visitNow(), id));
+        const still = visitNow().events[id]?.told.offlineAsOf;
+        setRead('read');
+        setRefreshing(false);
+        if (still == null) then?.();
+        else readOut(offlineWords(still));
+      }, ANSWERS_MS);
+    },
+    [id, offlineWords],
+  );
   const refresh = useCallback(() => {
     setRefreshing(true);
     ask();

@@ -38,6 +38,8 @@ const drawn = vi.hoisted(() => ({
   beside: 0,
 }));
 
+const aloud = vi.hoisted((): string[] => []);
+
 vi.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
   Keyboard: { dismiss: () => undefined },
@@ -54,6 +56,7 @@ vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => aloud.push(words) }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: drawn.layout, tell: () => undefined }),
@@ -620,6 +623,23 @@ describe('a reminder prepared offline (sc-190522)', () => {
 
     expect(seen().frame.offlineAsOf).toBeNull();
   });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'keeps the last good time and count when Try again on the list fails, and takes the next, %s',
+    (layout) => {
+      draw('remindFails', layout);
+      const tries = () => {
+        aloud.length = 0;
+        act(() => seen().frame.onRetry());
+        act(() => vi.runAllTimers());
+
+        return [seen().frame.offlineAsOf, seen().list.reminder, ...aloud];
+      };
+
+      expect(tries()).toEqual(['09:36', 214, 'Offline · as of 09:36']);
+      expect(tries()).toEqual([null, 213]);
+    },
+  );
 
   it('is neither sent nor scheduled from a guest’s page opened offline, and is both from one that is not', () => {
     drawn.layout = 'phone';
