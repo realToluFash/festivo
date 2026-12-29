@@ -39,7 +39,7 @@ it('draws inside views of 1 by 1 that turn about their corner, as iOS cuts what 
   await act(async () =>
     root.render(
       <>
-        <ChosenFrame item={table} s={0.4} corners turns />
+        <ChosenFrame item={table} s={0.4} handles={[0, 1, 2, 3, 'turn']} />
         <RoomGround plan={plan} view={{ s: 0.4, ox: 0, oy: 0 }} language="en" scale={1} />
       </>,
     ),

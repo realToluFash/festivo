@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ import { padPlayed } from './seatingPadStates.ts';
 import { TOP, WEDDING } from './seatingRoomSample.ts';
 import { SpeechProvider } from './SeatingRoomSpeech.tsx';
 import { floorOf } from './seatingRoomStates.ts';
+import type { Language } from './seatingRoomWords.ts';
 
 vi.mock('react-native', () => {
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -50,6 +51,19 @@ vi.mock('../../components/seating/useRoomGestures.ts', () => ({
     dragged: null,
   }),
 }));
+vi.mock('../../components/Title.tsx', () => ({
+  MeasuredWords: ({
+    words,
+    onWidth,
+  }: {
+    words: readonly string[];
+    onWidth: (word: string, width: number) => void;
+  }) => {
+    useEffect(() => words.forEach((word) => onWidth(word, 5 * word.length)));
+
+    return null;
+  },
+}));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({ useTextScale: () => 1 }));
 vi.mock('./SeatingPadDrawing.tsx', () => ({
   ChairRing: () => null,
@@ -57,7 +71,9 @@ vi.mock('./SeatingPadDrawing.tsx', () => ({
     <i data-testid="frame">{item.one.id}</i>
   ),
   ItemPicture: () => null,
-  ItemWords: () => null,
+  ItemWords: ({ count, wide }: { count: string; wide: number | null }) => (
+    <i data-testid="count">{`${count}: ${wide}`}</i>
+  ),
   RoomGround: () => null,
   hidden: {},
   inkOf: () => '',
@@ -77,10 +93,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function drawn(pad: Pad) {
+function drawn(pad: Pad, language: Language = 'en') {
   act(() =>
     root.render(
-      <SpeechProvider language="en">
+      <SpeechProvider language={language}>
         <SeatingPadRoom
           pad={pad}
           plan={pad.floor.plan!}
@@ -99,7 +115,7 @@ function drawn(pad: Pad) {
   const found = (id: string) =>
     [...host.querySelectorAll(`[data-testid="${id}"]`)].map(({ textContent }) => textContent);
 
-  return { framed: found('frame'), handles: found('handles').length };
+  return { framed: found('frame'), handles: found('handles').length, counts: found('count') };
 }
 
 const TAP: Step = { pad: 'tapPlace', placeId: TOP };
@@ -112,7 +128,7 @@ it('outlines the chosen table in Arrange, with its handles', () => {
   const pad = padPlayed(padOf(floorOf(WEDDING)), TAP);
 
   expect(pad.mode).toBe('arrange');
-  expect(drawn(pad)).toEqual({ framed: [TOP], handles: 1 });
+  expect(drawn(pad)).toMatchObject({ framed: [TOP], handles: 1 });
 });
 
 it.each([
@@ -124,6 +140,12 @@ it.each([
   const pad = padPlayed(start, ...OPENED_AND_CLOSED, TAP);
 
   expect(pad).toMatchObject({ mode: 'seat', chosen: TOP });
-  expect(drawn(pad)).toEqual({ framed: [TOP], handles: 0 });
+  expect(drawn(pad)).toMatchObject({ framed: [TOP], handles: 0 });
   expect(drawn(padPlayed(pad, TAP)).framed).toEqual([]);
+});
+
+it('gives each table the width of its own count, measured in the language in use', () => {
+  const { counts } = drawn(padOf(floorOf(WEDDING)), 'fr');
+
+  expect(counts).toEqual(expect.arrayContaining(['10 sur 10: 45', '8 sur 10: 40']));
 });

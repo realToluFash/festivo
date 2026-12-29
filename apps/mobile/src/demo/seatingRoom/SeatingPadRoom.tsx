@@ -15,6 +15,7 @@ import {
   steady,
 } from '../../components/seating/SeatingRoomLayers.tsx';
 import { type GestureDone, useRoomGestures } from '../../components/seating/useRoomGestures.ts';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { fieldText, sizeText, withOne } from '../../kit/seatingArrange.ts';
 import { type Place, gripOf, onGrid, placeOf } from '../../kit/seatingGrips.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
@@ -43,7 +44,8 @@ import {
 } from './SeatingPadDrawing.tsx';
 import { type Pad, type Step, canChange, litPlaces, offering, ringedChairs } from './seatingPad.ts';
 import { UNDER_BAR } from './seatingPadBeside.ts';
-import { frameCorners, handleOf, pictureBox, turnAt, turnsRound } from './seatingPadFrame.ts';
+import { handleOf, pictureBox, turnsRound } from './seatingPadFrame.ts';
+import { COUNT, type Handle, clearGrabs, grabsOf, labelBox } from './seatingPadLabels.ts';
 import { chairSaid, placeSaid } from './seatingPadSaid.ts';
 import { chairsIn, initialsIn } from './seatingRoomChairs.ts';
 import type { Spot } from './seatingRoomFloor.ts';
@@ -88,7 +90,7 @@ export interface RoomProps {
 /** What a handle is doing: a corner sizes the item, and the one over the frame turns it. */
 interface Pull {
   item: FloorItem;
-  handle: number | 'turn';
+  handle: Handle;
   at: Point;
   began: Point | null;
   size: { widthCm: number; lengthCm: number } | null;
@@ -137,12 +139,36 @@ export function SeatingPadRoom({
   const shownItem = resized != null && resized.one.id === chosen ? resized : chosenItem;
   const sized = arranging && shownItem?.kind === 'table';
   const turns = arranging && shownItem != null && turnsRound(shownItem);
-  const handles = useMemo(() => {
-    if (shownItem == null) return [];
-    const corners = sized ? frameCorners(shownItem, view.s) : [];
+  const written = useMemo(
+    () =>
+      rows.map((row) => ({
+        item: row.item,
+        name: placeName(t, row),
+        count: t('seating.listCount', { taken: row.taken, seats: chairsOf(row) }),
+      })),
+    [rows, t],
+  );
+  const [wide, setWide] = useState<Readonly<Record<string, number>>>({});
+  const clear = useMemo(() => {
+    if (chosenItem == null) return [];
+    const labels = written.map(({ item, name, count }) => ({
+      item,
+      box: labelBox(item, name, { s: view.s, scale, count: wide[count] ?? null }),
+    }));
+    const grabs = grabsOf(chosenItem, view.s, { corners: sized, turns });
 
-    return (turns ? [...corners, turnAt(shownItem, view.s)] : corners).map(steady);
-  }, [sized, turns, shownItem, view.s]);
+    return clearGrabs(chosenItem, view.s, grabs, labels).map(({ does }) => does);
+  }, [chosenItem, sized, turns, view.s, written, wide, scale]);
+  const grabs = useMemo(
+    () =>
+      shownItem == null
+        ? []
+        : grabsOf(shownItem, view.s, { corners: sized, turns }).filter(({ does }) =>
+            clear.includes(does),
+          ),
+    [sized, turns, shownItem, view.s, clear],
+  );
+  const handles = useMemo(() => grabs.map(({ at }) => steady(at)), [grabs]);
   const lit = useMemo(() => litPlaces(pad, plan), [pad, plan]);
   const offers = useMemo(() => offering(pad), [pad]);
   const looks = useMemo(
@@ -199,14 +225,14 @@ export function SeatingPadRoom({
         setLifted(true);
         act({ pad: 'shut' });
       } else if (news.kind === 'grabbed') {
-        const at = handles[news.handle];
-        if (chosenItem == null || at == null) return;
+        const grab = grabs[news.handle];
+        if (chosenItem == null || grab == null) return;
+        const { does, at } = grab;
         const middle = middleAt(chosenItem, view);
-        const turning = turns && news.handle === handles.length - 1;
-        if (turning) setLifted(true);
+        if (does === 'turn') setLifted(true);
         pulled.current = {
           item: chosenItem,
-          handle: turning ? 'turn' : news.handle,
+          handle: does,
           at: { x: middle.x + at.x, y: middle.y + at.y },
           began: null,
           size: null,
@@ -253,6 +279,15 @@ export function SeatingPadRoom({
 
   return (
     <GestureHandlerRootView style={styles.fill} testID="demo.seatingPad.room">
+      <MeasuredWords
+        words={written.map(({ count }) => count)}
+        size={COUNT}
+        weight="medium"
+        allowFontScaling={false}
+        onWidth={(count, width) =>
+          setWide((now) => (now[count] === width ? now : { ...now, [count]: width }))
+        }
+      />
       <GestureDetector gesture={gesture}>
         <Animated.View style={StyleSheet.absoluteFill} collapsable={false}>
           <Pressable
@@ -269,7 +304,8 @@ export function SeatingPadRoom({
               {rows.map((row, index) => {
                 const place = places[index];
                 const look = looks[index];
-                if (place == null || look == null) return null;
+                const words = written[index];
+                if (place == null || look == null || words == null) return null;
                 const item = resized?.one.id === row.id ? resized : row.item;
                 const box = pictureBox(item, view, size);
 
@@ -280,8 +316,9 @@ export function SeatingPadRoom({
                       <ItemWords
                         place={place}
                         item={item}
-                        name={placeName(t, row)}
-                        count={t('seating.listCount', { taken: row.taken, seats: chairsOf(row) })}
+                        name={words.name}
+                        count={words.count}
+                        wide={wide[words.count] ?? null}
                         s={view.s}
                         look={look}
                         scale={scale}
@@ -292,7 +329,11 @@ export function SeatingPadRoom({
               })}
               {shownItem != null && places[chosenAt] != null && (
                 <OnItem place={places[chosenAt]} item={shownItem} view={view} turns>
-                  <ChosenFrame item={shownItem} s={view.s} corners={sized} turns={turns} />
+                  <ChosenFrame
+                    item={shownItem}
+                    s={view.s}
+                    handles={grabs.map(({ does }) => does)}
+                  />
                 </OnItem>
               )}
               {rings.map(({ id, seat }) => {
