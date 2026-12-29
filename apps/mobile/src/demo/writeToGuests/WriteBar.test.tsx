@@ -124,6 +124,28 @@ it('leaves out the dot where the second fact goes to a line of its own', () => {
   expect(dot()).toBe('');
 });
 
+it('draws every fact, and leaves out the dot of each that starts a line', () => {
+  act(() =>
+    root.render(<Facts facts={['To Coming', '64 guests', 'as of 09:36']} size={13} centred />),
+  );
+  const dots = () =>
+    [...host.querySelectorAll<HTMLElement>('div')]
+      .filter((one) => one.textContent === '·')
+      .map((one) => (one.style.opacity === '0' ? 'gone' : 'drawn'));
+  const linesAt = (second: number, third: number) => {
+    act(() => laid.out.at(-2)?.({ nativeEvent: { layout: { y: second, width: 60 } } }));
+    act(() => laid.out.at(-1)?.({ nativeEvent: { layout: { y: third, width: 80 } } }));
+
+    return dots();
+  };
+  expect(host.textContent).toBe('To Coming·64 guests·as of 09:36');
+
+  expect(linesAt(0, 0)).toEqual(['drawn', 'drawn']);
+  expect(linesAt(0, 17)).toEqual(['drawn', 'gone']);
+  expect(linesAt(17, 17)).toEqual(['gone', 'drawn']);
+  expect(linesAt(17, 34)).toEqual(['gone', 'gone']);
+});
+
 it('has the event over the title, out of the way of a press, and read after it', () => {
   const draw = (event: ReactNode) =>
     act(() =>

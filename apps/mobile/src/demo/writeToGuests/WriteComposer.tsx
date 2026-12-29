@@ -132,7 +132,8 @@ export function Composer({
     act({ do: 'sheet', sheet: which });
   };
   const one = nameAlone(flow);
-  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length, one);
+  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length, one, asOf);
+  const wideWho = one != null || (asOf != null && who.length > 1);
   const named = layout !== 'landscape';
   const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
   const [toGone, setToGone] = useState(false);
@@ -186,7 +187,7 @@ export function Composer({
           named && !stacked && <EventLine style={[styles.event, { paddingTop: phone ? 2 : 10 }]} />
         }
         under={
-          naming && one == null ? (
+          naming && !wideWho ? (
             <Facts
               facts={who}
               size={13}
@@ -216,21 +217,33 @@ export function Composer({
         gutter={SIDE}
         testID="demo.write.composer"
       />
-      {naming && one != null && (
+      {naming && wideWho && (
         <View
           style={styles.barOne}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <Words
-            size={15}
-            line={1.3}
-            weight="semibold"
-            style={styles.event}
-            testID="demo.write.bar.who"
-          >
-            {who.join()}
-          </Words>
+          {one != null ? (
+            <Words
+              size={15}
+              line={1.3}
+              weight="semibold"
+              style={styles.event}
+              testID="demo.write.bar.who"
+            >
+              {who.join()}
+            </Words>
+          ) : (
+            <Facts
+              facts={who}
+              size={15}
+              line={1.3}
+              weight="semibold"
+              figures
+              centred
+              testID="demo.write.bar.who"
+            />
+          )}
         </View>
       )}
       <View style={styles.rule} />

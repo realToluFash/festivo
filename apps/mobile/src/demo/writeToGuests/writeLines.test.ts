@@ -211,6 +211,23 @@ describe('the line under the title while To is out of sight', () => {
     ]);
   });
 
+  it('says when a count that cannot be made again was made, and nothing where none is shown', () => {
+    const offline = (to: To, count: number) =>
+      each((language) =>
+        barLine(speechIn(language).t, to, SAVED, count, null, '09:36').join(' · '),
+      );
+
+    expect(offline(COMING, 64)).toEqual([
+      'To Coming · 64 guests · as of 09:36',
+      'Para: Viene · 64 invitados · actualizado: 09:36',
+      `À${NB}: Vient · 64 invités · mis à jour à 09:36`,
+      'Para: Vem · 64 convidados · atualizado: 09:36',
+    ]);
+    expect(offline(FILTER, 31)[0]).toBe('To 31 matching guests · as of 09:36');
+    expect(offline(ticked, 3)[0]).toBe('To 3 selected guests');
+    expect(offline({ kind: 'filter', conditions: [] }, 0)[0]).toBe('To filtered guests');
+  });
+
   it('counts chosen guests and a filter’s, and says a filter alone until it has a condition', () => {
     expect(under(ticked, 1)).toEqual([
       'To 1 selected guest',

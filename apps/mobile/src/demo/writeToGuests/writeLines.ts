@@ -141,19 +141,22 @@ export function toLine(t: Say, to: To, saved: readonly Saved[], one: string | nu
   return paused(t('eventMessages.toAudience', { audience: chipWord(t, to, saved) }));
 }
 
-/** Under the box's title while To is out of sight: short enough for a phone's bar. Its count is a part of its own, as it may take two lines. */
+/** Under the box's title while To is out of sight: short enough for a phone's bar. The count and its time are parts of their own, as it may take two lines. */
 export function barLine(
   t: Say,
   to: To,
   saved: readonly Saved[],
   count: number,
   one: string | null = null,
+  asOf: string | null = null,
 ): readonly string[] {
   if (one != null) return [toOne(t, one)];
-  const guests = guestCount(t, count);
+  const [guests = '', ...time] = countLine(t, count, asOf).shown;
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
   if (to.kind === 'filter')
-    return [hasNoConditionYet(to) ? story(t, 'toFilter') : story(t, 'toFiltered', { count })];
+    return hasNoConditionYet(to)
+      ? [story(t, 'toFilter')]
+      : [story(t, 'toFiltered', { count }), ...time];
   const words =
     to.kind === 'preset' && to.preset === 'all'
       ? story(t, 'toAll', { guestCount: guests })
@@ -161,7 +164,7 @@ export function barLine(
 
   const at = words.lastIndexOf(DOT);
 
-  return [words.slice(0, at), words.slice(at + DOT.length)];
+  return [words.slice(0, at), words.slice(at + DOT.length), ...time];
 }
 
 /** Over the check's heading. A title of spaces is no title. */

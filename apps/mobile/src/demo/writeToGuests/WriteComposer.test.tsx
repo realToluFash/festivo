@@ -395,6 +395,18 @@ describe('who it goes to, under the title', () => {
     expect(find(WHO)).not.toBeNull();
   });
 
+  it('has the time of the count until the guests are counted again', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'), 'en', '09:36');
+    scrollTo(200);
+    expect(find(WHO)?.textContent).toContain('as of 09:36');
+    expect(find(WHO)?.closest('[aria-hidden="true"]')).not.toBeNull();
+    draw(flowOf('typing'));
+
+    expect(find(WHO)?.textContent).toContain('105 guests');
+    expect(find(WHO)?.textContent).not.toContain('as of');
+  });
+
   it('is there in an edit too, and never on an iPad', () => {
     device.keysUp = true;
     draw(flowOf('edit'));
