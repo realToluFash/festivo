@@ -1,5 +1,4 @@
 import {
-  MOST_PICKED,
   type PickedPerson,
   type ReviewRow,
   nameKey,
@@ -147,9 +146,33 @@ export function removed(rows: readonly Row[], key: string, listed: Listed): Row[
   );
 }
 
+/** The last row removed, with what puts it back where it was. */
+export interface Gone {
+  row: Row;
+  at: number;
+  matched: boolean;
+  said: RemoveSaid;
+}
+
+export function goneFrom(rows: readonly Row[], key: string, listed: Listed): Gone | null {
+  const at = rows.findIndex((row) => row.key === key);
+  const row = rows[at];
+
+  return row == null
+    ? null
+    : { row, at, matched: matchesOf(rows, listed)[at] != null, said: removeSaid(rows, at) };
+}
+
+/** Its own Include anyway comes back with it, unless its name has only now been found on the list or in the pick. */
+export function putBack(rows: readonly Row[], { row, at, matched }: Gone, listed: Listed): Row[] {
+  const after = [...rows.slice(0, at), row, ...rows.slice(at)];
+  const kept = matched && matchesOf(after, listed)[at] != null;
+
+  return settled(rows, after, listed).map((one) => (kept && one.key === row.key ? row : one));
+}
+
 export interface Reading {
   rows: Row[];
-  picked: number;
   lastKept: string | null;
 }
 
@@ -172,20 +195,16 @@ export function readContacts(
   listed: Listed,
   places: Readonly<Record<string, number>> = {},
 ): Reading {
-  const { rows, picked } = reviewRowsOf(people, ORG_COUNTRY);
+  const { rows } = reviewRowsOf(people, ORG_COUNTRY);
   const placed = rows.map((row) => ({ ...row, places: places[row.name] ?? row.places }));
 
-  return { rows: reviewed(placed, listed), picked, lastKept: null };
+  return { rows: reviewed(placed, listed), lastKept: null };
 }
 
 export function readPasted(text: string, listed: Listed): Reading {
   const { rows, lastKept } = pastedGuestReview(text, ORG_COUNTRY);
 
-  return { rows: reviewed(rows, listed), picked: rows.length, lastKept };
-}
-
-export function stillToPick(picked: number): number {
-  return Math.max(0, picked - MOST_PICKED);
+  return { rows: reviewed(rows, listed), lastKept };
 }
 
 /** The field holds what follows the country's code, as the boards draw it beside the code. */
@@ -314,7 +333,7 @@ export interface Batch {
   rows: readonly Row[];
 }
 
-export type Trouble = 'refused' | 'offline';
+export type Trouble = 'refused' | 'offline' | 'noRoom';
 
 export type Saving =
   | { at: 'review'; trouble: Trouble | null }
@@ -325,7 +344,7 @@ export type Saving =
 export const REVIEWING: Saving = { at: 'review', trouble: null };
 
 /** What came back: `running` is the first save still going, `spent` is its key no longer safe to send again. */
-export type Reply = 'saved' | 'refused' | 'unsent' | 'lost' | 'running' | 'spent';
+export type Reply = 'saved' | 'refused' | 'noRoom' | 'unsent' | 'lost' | 'running' | 'spent';
 
 export function batchOf(all: readonly Judged[], key: string): Batch {
   return { key, rows: all.filter((one) => one.included).map((one) => one.row) };
@@ -344,7 +363,7 @@ export function answered(saving: Saving, reply: Reply): Saving {
   if (saving.at !== 'adding') return saving;
   const { batch, again } = saving;
   if (reply === 'saved') return { at: 'added', batch };
-  if (reply === 'refused') return { at: 'review', trouble: 'refused' };
+  if (reply === 'refused' || reply === 'noRoom') return { at: 'review', trouble: reply };
   if (reply === 'unsent' && !again) return { at: 'review', trouble: 'offline' };
 
   return { at: 'unconfirmed', batch, replay: reply !== 'spent' };
@@ -356,11 +375,12 @@ export function locked(saving: Saving): boolean {
 
 export type Leaving = 'close' | 'discard' | 'unconfirmed' | 'wait';
 
-export function leaving(saving: Saving, rows: number): Leaving {
+/** `people` counts the rows and any of the pick still to come after them. */
+export function leaving(saving: Saving, people: number): Leaving {
   if (saving.at === 'adding') return 'wait';
   if (saving.at === 'unconfirmed') return 'unconfirmed';
 
-  return saving.at === 'review' && rows > 0 ? 'discard' : 'close';
+  return saving.at === 'review' && people > 0 ? 'discard' : 'close';
 }
 
 /** Where a review was opened. */

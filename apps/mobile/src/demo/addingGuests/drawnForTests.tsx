@@ -22,6 +22,8 @@ export const shell = {
   textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
+  /** What a body has room for, and how tall what is in it is. */
+  body: { room: 0, content: 0 },
   systemBack: [] as (() => boolean)[],
   /** The page comes in front again, from behind another. */
   toFront: () => fronts.forEach((again) => again()),
@@ -36,14 +38,14 @@ interface DrawnProps {
   disabled?: boolean;
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
-  experimental_accessibilityOrder?: readonly string[];
   accessibilityLabel?: string;
+  experimental_accessibilityOrder?: readonly string[] | undefined;
+  nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
-  nativeID?: string;
+  onLayout?: (event: { nativeEvent: { layout: { width: number; height?: number } } }) => void;
   testID?: string;
 }
 
@@ -86,6 +88,7 @@ export function Drawn({
   return (
     <div
       ref={ref}
+      id={props.nativeID}
       data-testid={props.testID}
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
@@ -131,8 +134,26 @@ export function Typed({
   );
 }
 
-function Scrolls({ ref, ...props }: DrawnProps) {
+interface ScrollsProps extends DrawnProps {
+  onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
+  onContentSizeChange?: (wide: number, tall: number) => void;
+}
+
+function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: ScrollsProps) {
   const drawn = useRef<HTMLDivElement>(null);
+  const { room, content } = shell.body;
+  useEffect(() => {
+    const view = drawn.current;
+    if (view == null || room === 0) return undefined;
+    onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
+    onContentSizeChange?.(0, content);
+    const scrolled = () => onScroll?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+    view.addEventListener('scroll', scrolled);
+
+    return () => view.removeEventListener('scroll', scrolled);
+    // As each view's own width is above: told once, and again only for another size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, content]);
   useImperativeHandle(ref, () =>
     Object.assign(drawn.current as HTMLDivElement, {
       scrollTo: () => undefined,
@@ -278,7 +299,15 @@ export const FIELD = {
   },
 };
 
-export const READ_OUT = { useReadOut: nothing, useSendingWords: nothing };
+export const READ_OUT = {
+  moveThenSay: (_words: string, move: () => void) => {
+    setTimeout(move);
+
+    return nothing;
+  },
+  useReadOut: nothing,
+  useSendingWords: nothing,
+};
 
 export const IN_SIGHT = { useFocusedFieldInSight: () => ({ hold: nothing }) };
 
@@ -338,5 +367,7 @@ export const MARKS = {
 const Chip = ({ word }: { word: string }) => <span>{word}</span>;
 
 export const WHOLE_LINE = { WholeLine: Drawn, Wording: Drawn };
+
+export const AUTOMATIC = { MoreFade: () => null, NoteLine: Drawn };
 
 export const LIST_PARTS = { AllergyChip: Chip, GroupChip: Chip };

@@ -13,6 +13,7 @@ import { type Capabilities, type Found, foldOpen } from './guestListRules.ts';
 import { holdingOf, scrollsOf } from './holds.ts';
 import { useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { useLanding } from './useLanding.ts';
 import { useTurnKeepsRow } from './useTurnKeepsRow.tsx';
 
 export const LIST_TOP = tokens.spaceSm;
@@ -24,6 +25,8 @@ export function useTabletList(
   shapeOf: (row: Found, open: boolean, caps: Capabilities) => Shape,
   /** How much of the top is covered once the list is scrolled. */
   room: RefObject<number>,
+  /** As much of it as is there already while the list's own head is. */
+  headed: () => number,
   /** Whether Find a guest stands over the list once it is scrolled. */
   fieldPinned: boolean,
 ) {
@@ -109,10 +112,12 @@ export function useTabletList(
     (guest) => view.rows.findIndex((row) => row.guest.id === guest),
     field,
   );
+  const landing = useLanding(list, placing, headed);
   const onTouched = () => {
     starts.onTouched();
     turnTouched();
     backTouched();
+    landing.onTouched();
   };
   useEffect(() => {
     const heard = y.addListener(({ value }) => {
@@ -143,6 +148,7 @@ export function useTabletList(
     scrolled,
     Cell,
     back,
+    lands: landing.lands,
     onTouched,
     onSized: (_wide: number, height: number) => {
       tall.current = height;

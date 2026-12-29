@@ -132,6 +132,7 @@ export function LinkButton({
   label,
   spoken = label,
   glyph,
+  busy = false,
   onPress,
   style,
   testID,
@@ -139,6 +140,7 @@ export function LinkButton({
   label: string;
   spoken?: string;
   glyph?: StageGlyph;
+  busy?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   testID: string;
@@ -148,10 +150,17 @@ export function LinkButton({
   return (
     <Pressable
       onPress={onPress}
+      disabled={busy}
       hitSlop={8}
-      style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.link,
+        busy && styles.sending,
+        style,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityState={{ disabled: busy, busy }}
       testID={testID}
     >
       <PillWords size={15} weight="semibold" ink={tokens.colorAccent}>

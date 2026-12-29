@@ -1,6 +1,8 @@
 import {
+  PLAN_NAMES,
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
+  MOST_PICKED,
   followNumberLocales,
   followPluralLocales,
   followValueStops,
@@ -14,9 +16,12 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
 import { FORM_WORDS } from '../addGuest/guestFormWords.ts';
+import { writtenTime } from '../clock.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
+import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
+import type { Unsure } from './addingGuestsUnsure.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -39,8 +44,6 @@ const STORY = {
     fromPaste_one: '{{count, number}} guest from your pasted list.',
     fromPaste_other: '{{count, number}} guests from your pasted list.',
     nothingUntil: 'Nothing is added until you tap ‘{{addLabel}}’.',
-    showing:
-      'Showing the first {{shown, number}} of {{picked, number}}. Still to pick: {{left, number}}.',
     onTheList: 'On the list: {{details}}',
     same: 'Same name',
     sameCount: 'Same name in this pick: {{count, number}}',
@@ -68,6 +71,47 @@ const STORY = {
     listedCount: 'Guest list matches: {{count, number}}',
     removeNameAndRow: 'Remove {{name}}, row {{row, number}}',
     removeRow: 'Remove row {{row, number}}',
+    removedName: '{{name}} removed.',
+    removedRow: 'Row {{row, number}} removed.',
+    removedNameAndRow: '{{name}}, row {{row, number}}, removed.',
+    undoName: 'Undo removing {{name}}',
+    undoRow: 'Undo removing row {{row, number}}',
+    undoNameAndRow: 'Undo removing {{name}}, row {{row, number}}',
+    leftOut_one: '{{count, number}} reviewed row left out.',
+    leftOut_other: '{{count, number}} reviewed rows left out.',
+    toReview_one: '{{count, number}} of the {{picked, number}} you picked is still to review.',
+    toReview_other: '{{count, number}} of the {{picked, number}} you picked are still to review.',
+    reviewNext_one: 'Review the next {{count, number}}',
+    reviewNext_other: 'Review the next {{count, number}}',
+    whileOpen: 'You can review the rest while this event is open on this device.',
+    atATime: 'You can add up to {{limit, number}} at a time.',
+    showing_one:
+      'Showing the first {{shown, number}} of {{picked, number}}. Add these, then review the last one.',
+    showing_other:
+      'Showing the first {{shown, number}} of {{picked, number}}. Add these, then review the remaining {{count, number}}.',
+    last_one: 'The last of the {{picked, number}} you picked.',
+    last_other: 'The last {{count, number}} of the {{picked, number}} you picked.',
+    range: 'Reviewing {{start, number}}–{{end, number}} of {{picked, number}}.',
+    afterThis: 'Next to review after this save: {{left, number}}.',
+    discardRest: 'Guests already added stay on the guest list. The rest stay in your contacts.',
+    makeRoom_one: 'Make room for {{count, number}} more to add these.',
+    makeRoom_other: 'Make room for {{count, number}} more to add these.',
+    noRoomLeft: 'No room left on your plan after these.',
+    raisedUntil: 'Friday 18 Dec at 23:59 GMT',
+    lost: 'Soirely could not confirm a save.',
+    checkedAt: 'Checked at {{time}}. Still unconfirmed.',
+    checkNow: 'Check now',
+    checkAgain: 'Check again',
+    checking: 'Checking…',
+    contactsNotSaved: 'From contacts, sent at {{time}}. Nothing was saved.',
+    pastedNotSaved: 'From a pasted list, sent at {{time}}. Nothing was saved.',
+    reviewAgain: 'Review again',
+    contactsSent_one: '{{count, number}} guest from contacts, sent at {{time}}.',
+    contactsSent_other: '{{count, number}} guests from contacts, sent at {{time}}.',
+    pastedSent_one: '{{count, number}} guest from a pasted list, sent at {{time}}.',
+    pastedSent_other: '{{count, number}} guests from a pasted list, sent at {{time}}.',
+    notAdded_one: 'That guest was not added.',
+    notAdded_other: 'Those {{count, number}} guests were not added.',
   },
   es: {
     include: 'Incluir de todos modos',
@@ -81,8 +125,6 @@ const STORY = {
     fromPaste_one: '{{count, number}} invitado en la lista pegada.',
     fromPaste_other: '{{count, number}} invitados en la lista pegada.',
     nothingUntil: 'No se añadirá a nadie hasta que pulse «{{addLabel}}».',
-    showing:
-      'Se muestran las primeras {{shown, number}} de {{picked, number}}. Por elegir: {{left, number}}.',
     onTheList: 'En la lista: {{details}}',
     same: 'Mismo nombre',
     sameCount: 'Mismo nombre en la selección: {{count, number}}',
@@ -112,6 +154,56 @@ const STORY = {
     listedCount: 'Coincidencias con la lista: {{count, number}}',
     removeNameAndRow: 'Quitar a {{name}}, fila {{row, number}}',
     removeRow: 'Quitar la fila {{row, number}}',
+    removedName: 'Se ha quitado a {{name}}.',
+    removedRow: 'Se ha quitado la fila {{row, number}}.',
+    removedNameAndRow: 'Se ha quitado a {{name}} (fila {{row, number}}).',
+    undoName: 'Deshacer la retirada de {{name}}',
+    undoRow: 'Deshacer la retirada de la fila {{row, number}}',
+    undoNameAndRow: 'Deshacer la retirada de {{name}}, fila {{row, number}}',
+    leftOut_one: 'Se ha omitido {{count, number}} fila revisada.',
+    leftOut_many: 'Se han omitido {{count, number}} de filas revisadas.',
+    leftOut_other: 'Se han omitido {{count, number}} filas revisadas.',
+    toReview_one:
+      'Queda por revisar {{count, number}} de las {{picked, number}} personas que eligió.',
+    toReview_other:
+      'Quedan por revisar {{count, number}} de las {{picked, number}} personas que eligió.',
+    reviewNext_one: 'Revisar la siguiente',
+    reviewNext_other: 'Revisar las {{count, number}} siguientes',
+    whileOpen: 'Puede revisar el resto mientras este evento siga abierto en este dispositivo.',
+    atATime: 'Puede añadir hasta {{limit, number}} a la vez.',
+    showing_one:
+      'Se muestran las primeras {{shown, number}} de {{picked, number}}. Añádalas y luego revise la última.',
+    showing_other:
+      'Se muestran las primeras {{shown, number}} de {{picked, number}}. Añádalas y luego revise las {{count, number}} restantes.',
+    last_one: 'La última de las {{picked, number}} personas que eligió.',
+    last_other: 'Las últimas {{count, number}} de las {{picked, number}} personas que eligió.',
+    range:
+      'En revisión: de la {{start, number}} a la {{end, number}} de {{picked, number}} personas.',
+    afterThis: 'Por revisar después de guardar: {{left, number}}.',
+    discardRest:
+      'Los invitados ya añadidos siguen en la lista de invitados. El resto sigue en sus contactos.',
+    makeRoom_one: 'Libere {{count, number}} plaza para añadir a estas personas.',
+    makeRoom_many: 'Libere {{count, number}} de plazas para añadir a estas personas.',
+    makeRoom_other: 'Libere {{count, number}} plazas para añadir a estas personas.',
+    noRoomLeft: 'Si las añade, no quedarán plazas en su plan.',
+    raisedUntil: 'viernes, 18 dic a las 23:59 GMT',
+    lost: 'Soirely no ha podido confirmar si se ha guardado una lista.',
+    checkedAt: 'Comprobado a las {{time}}. El guardado sigue sin confirmarse.',
+    checkNow: 'Comprobar ahora',
+    checkAgain: 'Volver a comprobar',
+    checking: 'Comprobando…',
+    contactsNotSaved: 'Envío desde sus contactos a las {{time}}. No se ha guardado nada.',
+    pastedNotSaved: 'Envío desde una lista pegada a las {{time}}. No se ha guardado nada.',
+    reviewAgain: 'Revisar de nuevo',
+    contactsSent_one: '{{count, number}} invitado de sus contactos. Envío a las {{time}}.',
+    contactsSent_many: '{{count, number}} de invitados de sus contactos. Envío a las {{time}}.',
+    contactsSent_other: '{{count, number}} invitados de sus contactos. Envío a las {{time}}.',
+    pastedSent_one: '{{count, number}} invitado de una lista pegada. Envío a las {{time}}.',
+    pastedSent_many: '{{count, number}} de invitados de una lista pegada. Envío a las {{time}}.',
+    pastedSent_other: '{{count, number}} invitados de una lista pegada. Envío a las {{time}}.',
+    notAdded_one: 'No se ha añadido a ese invitado.',
+    notAdded_many: 'No se ha añadido a nadie de ese envío ({{count, number}}).',
+    notAdded_other: 'No se ha añadido a esos {{count, number}} invitados.',
   },
   fr: {
     include: 'Inclure quand même',
@@ -125,8 +217,6 @@ const STORY = {
     fromPaste_one: '{{count, number}} invité dans la liste collée.',
     fromPaste_other: '{{count, number}} invités dans la liste collée.',
     nothingUntil: 'L’ajout se fait uniquement lorsque vous appuyez sur «\u00a0{{addLabel}}\u00a0».',
-    showing:
-      'Les {{shown, number}} premières sur {{picked, number}} sont affichées. Reste à choisir\u00a0: {{left, number}}.',
     onTheList: 'Sur la liste\u00a0: {{details}}',
     same: 'Même nom',
     sameCount: 'Même nom dans la sélection\u00a0: {{count, number}}',
@@ -156,6 +246,57 @@ const STORY = {
     listedCount: 'Noms trouvés sur la liste\u00a0: {{count, number}}',
     removeNameAndRow: 'Retirer {{name}}, ligne {{row, number}}',
     removeRow: 'Retirer la ligne {{row, number}}',
+    removedName: 'Vous avez retiré {{name}}.',
+    removedRow: 'Vous avez retiré la ligne {{row, number}}.',
+    removedNameAndRow: 'Vous avez retiré {{name}} (ligne {{row, number}}).',
+    undoName: 'Annuler le retrait de {{name}}',
+    undoRow: 'Annuler le retrait de la ligne {{row, number}}',
+    undoNameAndRow: 'Annuler le retrait de {{name}}, ligne {{row, number}}',
+    leftOut_one: '{{count, number}} ligne vérifiée a été écartée.',
+    leftOut_many: '{{count, number}} de lignes vérifiées ont été écartées.',
+    leftOut_other: '{{count, number}} lignes vérifiées ont été écartées.',
+    toReview_one:
+      'Il reste {{count, number}} personne à vérifier sur les {{picked, number}} choisies.',
+    toReview_many:
+      'Il reste {{count, number}} de personnes à vérifier sur les {{picked, number}} choisies.',
+    toReview_other:
+      'Il reste {{count, number}} personnes à vérifier sur les {{picked, number}} choisies.',
+    reviewNext_one: 'Vérifier la suivante',
+    reviewNext_other: 'Vérifier les {{count, number}} suivantes',
+    whileOpen: 'Vous pouvez vérifier le reste tant que cet événement est ouvert sur cet appareil.',
+    atATime: 'Vous pouvez en ajouter jusqu’à {{limit, number}} à la fois.',
+    showing_one:
+      'Les {{shown, number}} premières sur {{picked, number}} sont affichées. Ajoutez-les, puis vérifiez la dernière.',
+    showing_other:
+      'Les {{shown, number}} premières sur {{picked, number}} sont affichées. Ajoutez-les, puis vérifiez les {{count, number}} restantes.',
+    last_one: 'La dernière des {{picked, number}} personnes choisies.',
+    last_other: 'Les {{count, number}} dernières sur les {{picked, number}} personnes choisies.',
+    range: 'Vérification des contacts {{start, number}} à {{end, number}} sur {{picked, number}}.',
+    afterThis: 'Reste à vérifier après cet ajout\u00a0: {{left, number}}.',
+    discardRest:
+      'Les personnes déjà ajoutées restent sur la liste des invités. Les autres restent dans vos contacts.',
+    makeRoom_one: 'Libérez {{count, number}} place pour ajouter ces personnes.',
+    makeRoom_many: 'Libérez {{count, number}} de places pour ajouter ces personnes.',
+    makeRoom_other: 'Libérez {{count, number}} places pour ajouter ces personnes.',
+    noRoomLeft: 'Après cet ajout, il ne restera aucune place dans votre forfait.',
+    raisedUntil: 'vendredi 18 déc. à 23:59 GMT',
+    lost: 'Soirely n’a pas pu confirmer un ajout.',
+    checkedAt: 'Vérification à {{time}}. L’ajout reste à confirmer.',
+    checkNow: 'Vérifier maintenant',
+    checkAgain: 'Vérifier à nouveau',
+    checking: 'Vérification…',
+    contactsNotSaved: 'Envoi depuis les contacts à {{time}}. Rien n’a été ajouté.',
+    pastedNotSaved: 'Envoi depuis une liste collée à {{time}}. Rien n’a été ajouté.',
+    reviewAgain: 'Reprendre la vérification',
+    contactsSent_one: '{{count, number}} invité issu des contacts. Envoi à {{time}}.',
+    contactsSent_many: '{{count, number}} d’invités issus des contacts. Envoi à {{time}}.',
+    contactsSent_other: '{{count, number}} invités issus des contacts. Envoi à {{time}}.',
+    pastedSent_one: '{{count, number}} invité issu d’une liste collée. Envoi à {{time}}.',
+    pastedSent_many: '{{count, number}} d’invités issus d’une liste collée. Envoi à {{time}}.',
+    pastedSent_other: '{{count, number}} invités issus d’une liste collée. Envoi à {{time}}.',
+    notAdded_one: 'Cet invité n’a pas été ajouté.',
+    notAdded_many: 'Aucun invité de cet envoi n’a été ajouté ({{count, number}}).',
+    notAdded_other: 'Ces {{count, number}} invités n’ont pas été ajoutés.',
   },
   pt: {
     include: 'Incluir na mesma',
@@ -169,8 +310,6 @@ const STORY = {
     fromPaste_one: '{{count, number}} convidado na lista colada.',
     fromPaste_other: '{{count, number}} convidados na lista colada.',
     nothingUntil: 'Nada é adicionado até tocar em «{{addLabel}}».',
-    showing:
-      'São apresentadas as primeiras {{shown, number}} de {{picked, number}}. Por escolher: {{left, number}}.',
     onTheList: 'Na lista: {{details}}',
     same: 'Mesmo nome',
     sameCount: 'Mesmo nome na seleção: {{count, number}}',
@@ -200,12 +339,70 @@ const STORY = {
     listedCount: 'Nomes encontrados na lista: {{count, number}}',
     removeNameAndRow: 'Remover {{name}}, linha {{row, number}}',
     removeRow: 'Remover a linha {{row, number}}',
+    removedName: 'Removeu {{name}}.',
+    removedRow: 'Removeu a linha {{row, number}}.',
+    removedNameAndRow: 'Removeu {{name}} (linha {{row, number}}).',
+    undoName: 'Anular a remoção de {{name}}',
+    undoRow: 'Anular a remoção da linha {{row, number}}',
+    undoNameAndRow: 'Anular a remoção de {{name}}, linha {{row, number}}',
+    leftOut_one: 'Ficou de fora {{count, number}} linha revista.',
+    leftOut_many: 'Ficaram de fora {{count, number}} de linhas revistas.',
+    leftOut_other: 'Ficaram de fora {{count, number}} linhas revistas.',
+    toReview_one: 'Falta rever {{count, number}} das {{picked, number}} pessoas que escolheu.',
+    toReview_other: 'Faltam rever {{count, number}} das {{picked, number}} pessoas que escolheu.',
+    reviewNext_one: 'Rever a seguinte',
+    reviewNext_other: 'Rever as {{count, number}} seguintes',
+    whileOpen: 'Pode rever o resto enquanto este evento estiver aberto neste dispositivo.',
+    atATime: 'Pode adicionar até {{limit, number}} de cada vez.',
+    showing_one:
+      'São apresentadas as primeiras {{shown, number}} de {{picked, number}}. Adicione-as e depois reveja a última.',
+    showing_other:
+      'São apresentadas as primeiras {{shown, number}} de {{picked, number}}. Adicione-as e depois reveja as {{count, number}} restantes.',
+    last_one: 'A última das {{picked, number}} pessoas que escolheu.',
+    last_other: 'As últimas {{count, number}} das {{picked, number}} pessoas que escolheu.',
+    range: 'Em revisão: contactos {{start, number}} a {{end, number}} de {{picked, number}}.',
+    afterThis: 'Por rever após guardar: {{left, number}}.',
+    discardRest:
+      'Os convidados já adicionados ficam na lista de convidados. As restantes pessoas ficam nos seus contactos.',
+    makeRoom_one: 'Liberte {{count, number}} lugar para adicionar estas pessoas.',
+    makeRoom_many: 'Liberte {{count, number}} de lugares para adicionar estas pessoas.',
+    makeRoom_other: 'Liberte {{count, number}} lugares para adicionar estas pessoas.',
+    noRoomLeft: 'Se as adicionar, não ficarão lugares no seu plano.',
+    raisedUntil: 'sexta-feira, 18/12 às 23:59 GMT',
+    lost: 'A Soirely não conseguiu confirmar se uma lista foi guardada.',
+    checkedAt: 'Verificação às {{time}}. Ainda não há confirmação.',
+    checkNow: 'Verificar agora',
+    checkAgain: 'Voltar a verificar',
+    checking: 'A verificar…',
+    contactsNotSaved: 'Envio a partir dos contactos às {{time}}. Não foi guardado nada.',
+    pastedNotSaved: 'Envio a partir de uma lista colada às {{time}}. Não foi guardado nada.',
+    reviewAgain: 'Voltar a rever',
+    contactsSent_one: '{{count, number}} convidado dos contactos. Envio às {{time}}.',
+    contactsSent_many: '{{count, number}} de convidados dos contactos. Envio às {{time}}.',
+    contactsSent_other: '{{count, number}} convidados dos contactos. Envio às {{time}}.',
+    pastedSent_one: '{{count, number}} convidado de uma lista colada. Envio às {{time}}.',
+    pastedSent_many: '{{count, number}} de convidados de uma lista colada. Envio às {{time}}.',
+    pastedSent_other: '{{count, number}} convidados de uma lista colada. Envio às {{time}}.',
+    notAdded_one: 'Esse convidado não foi adicionado.',
+    notAdded_many: 'Não foi adicionado ninguém desse envio ({{count, number}}).',
+    notAdded_other: 'Esses {{count, number}} convidados não foram adicionados.',
   },
 } as const;
 
 export const STORY_WORDS = STORY;
 
 const APP = { en, es, fr, pt } as const;
+
+function wordsOf(language: Language) {
+  const app = APP[language];
+
+  return {
+    ...app,
+    plan: { ...app.plan, name: PLAN_NAMES[language] },
+    adding: STORY[language],
+    form: FORM_WORDS[language],
+  };
+}
 
 export type Say = (key: string, values?: Record<string, unknown>) => string;
 
@@ -236,10 +433,8 @@ export function speechIn(language: Language): Speech {
   void i18n.init({
     lng: language,
     resources: {
-      en: { translation: { ...en, adding: STORY.en, form: FORM_WORDS.en } },
-      [language]: {
-        translation: { ...APP[language], adding: STORY[language], form: FORM_WORDS[language] },
-      },
+      en: { translation: wordsOf('en') },
+      [language]: { translation: wordsOf(language) },
     },
     interpolation: { escapeValue: false },
     initAsync: false,
@@ -271,6 +466,88 @@ export function titleOf(t: Say, source: Source): string {
 /** At nobody to add the button still says Add guest, as the boards draw it. */
 export function addLabel(t: Say, guests: number): string {
   return t('fromContacts.add', { count: Math.max(1, guests) });
+}
+
+export function nobodyLeft(t: Say, source: Source): string {
+  return t(source === 'pasted' ? 'pastedGuests.allRemoved' : 'fromContacts.allRemoved');
+}
+
+/** Which of a longer pick a review holds: the first of it says how the rest will come, and a later one only where it stands. */
+export function partWords(t: Say, part: Part): { title: string | null; line: string } | null {
+  const { start, end, picked, after } = spanOf(part);
+  if (start === 1)
+    return after === 0
+      ? null
+      : {
+          title: story(t, 'atATime', { limit: MOST_PICKED }),
+          line: `${story(t, 'showing', { shown: end, picked, count: after })} ${story(t, 'whileOpen')}`,
+        };
+
+  return {
+    title: null,
+    line:
+      after === 0
+        ? story(t, 'last', { count: end - start + 1, picked })
+        : `${story(t, 'range', { start, end, picked })} ${story(t, 'afterThis', { left: after })}`,
+  };
+}
+
+export interface NoticeWords {
+  title: string;
+  action: string;
+}
+
+/** What one review of a longer pick came to, and who is left of it. */
+export function restWords(t: Say, rest: Rest): NoticeWords & { line: string } {
+  const { leftOut, added, people } = rest;
+
+  return {
+    title: t('fromContacts.added', { count: added }),
+    action: story(t, 'reviewNext', { count: nextIn(rest) }),
+    line: [
+      leftOut > 0 ? story(t, 'leftOut', { count: leftOut }) : null,
+      story(t, 'toReview', { count: waitingIn(rest), picked: people.length }),
+      story(t, 'whileOpen'),
+    ]
+      .filter((part) => part != null)
+      .join(' '),
+  };
+}
+
+const REGION: Readonly<Record<Language, string>> = {
+  en: 'en-GB',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  pt: 'pt-PT',
+};
+const WHERE = 'Europe/London';
+
+/** A save nobody confirmed: which it was, and what is known of it. */
+export function unsureWords(
+  t: Say,
+  language: Language,
+  { batch, source, sentAt, checkedAt, stands, draft }: Unsure,
+): NoticeWords & { lines: string[] } {
+  const timeOf = (at: string) => ({ time: writtenTime(at, REGION[language], WHERE) });
+  const count = batch.rows.length;
+  if (stands === 'notSaved')
+    return {
+      title: story(t, 'notAdded', { count }),
+      lines: [
+        story(t, source === 'pasted' ? 'pastedNotSaved' : 'contactsNotSaved', timeOf(sentAt)),
+      ],
+      action: draft == null ? t('guestList.addGuest') : story(t, 'reviewAgain'),
+    };
+  const action = checkedAt == null ? 'checkNow' : 'checkAgain';
+
+  return {
+    title: story(t, 'lost'),
+    lines: [
+      story(t, source === 'pasted' ? 'pastedSent' : 'contactsSent', { count, ...timeOf(sentAt) }),
+      ...(checkedAt == null ? [] : [story(t, 'checkedAt', timeOf(checkedAt))]),
+    ],
+    action: story(t, stands === 'checking' ? 'checking' : action),
+  };
 }
 
 export function introOf(t: Say, source: Source, rows: number, guests: number): string {
@@ -325,6 +602,18 @@ export function removeWords(t: Say, said: RemoveSaid): string {
   if (said.kind === 'row') return story(t, 'removeRow', { row: said.row });
 
   return story(t, 'removeNameAndRow', { name: said.name, row: said.row });
+}
+
+export function removedWords(t: Say, said: RemoveSaid): { line: string; undo: string } {
+  const [line, undo] = (
+    {
+      name: ['removedName', 'undoName'],
+      row: ['removedRow', 'undoRow'],
+      nameAndRow: ['removedNameAndRow', 'undoNameAndRow'],
+    } as const
+  )[said.kind];
+
+  return { line: story(t, line, { ...said }), undo: story(t, undo, { ...said }) };
 }
 
 export function numberLabel(t: Say, source: Source, one: ContactNumber, at: number): string {

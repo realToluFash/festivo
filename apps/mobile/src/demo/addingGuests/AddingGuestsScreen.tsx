@@ -1,3 +1,4 @@
+import type { PickedPerson } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ import {
 import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
+import type { Lands } from '../guestList/useLanding.ts';
 import { Guests } from '../guestPage/GuestPageScreen.tsx';
 import { SpeechProvider as GuestSpeech } from '../guestPage/GuestPageSpeech.tsx';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
@@ -38,8 +40,20 @@ import {
 import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
+import { restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
+import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
+import { OnList } from './AddingGuestsOnList.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
+import {
+  type Part,
+  type Rest,
+  peopleOf,
+  restAfter,
+  spanOf,
+  waitingIn,
+} from './addingGuestsRest.ts';
 import { Review } from './AddingGuestsReview.tsx';
+import { roomAfter } from './addingGuestsRoom.ts';
 import {
   type Batch,
   type From,
@@ -57,22 +71,31 @@ import {
   PASTED_SIX,
   PLACES,
   SIX,
-  SIX_FIXED,
+  withAnother,
   withFunmi,
 } from './addingGuestsSample.ts';
-import { type AddingStart, STARTS, type StateKey } from './addingGuestsStates.ts';
+import { type AddingStart, STARTS, type StateKey, type UnsureStart } from './addingGuestsStates.ts';
 import type { Language, Say } from './addingGuestsWords.ts';
 import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
-import { useReview } from './useReview.ts';
+import { type Answer, type Unsure, answeredAs, asked, without } from './addingGuestsUnsure.ts';
+import { draftOf, useReview } from './useReview.ts';
 
 const NOBODY: readonly Guest[] = [];
 const FROM_THE_TOP: ListPlace = { choice: 'all', typed: '', pressed: new Map(), at: null };
 
 export function AddingGuestsScreen({ state, language }: { state: StateKey; language: Language }) {
   const start = STARTS[state];
-  const before = start.list === 'empty' ? NOBODY : start.funmi ? withFunmi() : SORTED;
+  const wedding = start.funmi ? withFunmi() : SORTED;
+  const before = start.event === 'wedding' ? wedding : fullGuests(start.event);
 
-  return <Adding start={start} form={blank('blank')} before={before} language={language} />;
+  return (
+    <Adding
+      start={start}
+      form={blank('blank')}
+      before={start.list === 'empty' ? NOBODY : before}
+      language={language}
+    />
+  );
 }
 
 interface AddingProps {
@@ -139,11 +162,35 @@ export function AddingTo({ language, ...list }: ListOpened & { language: Languag
   );
 }
 
-/** The save the link to 22 opens after: the five of the fixed six who are not on the list. */
-function savedBefore(): Batch {
-  const listed = listedOf(SORTED);
+/** What asking about a save comes back with here: nothing the first time, then that it was made. */
+const ANSWERS: readonly Answer[] = ['unknown', 'saved'];
 
-  return batchOf(judged(readContacts(SIX_FIXED, listed, PLACES).rows, listed), 'before');
+/** Everybody a link's own pick has added before it opens, a review at a time, and what is left of the pick. */
+function savedBefore(before: readonly Guest[], { people, from }: Part) {
+  let guests = before;
+  let last: { added: number; rest: Rest | null } = { added: 0, rest: null };
+  for (let at = 0; at < from; at = spanOf({ people, from: at }).end) {
+    const part = { people, from: at };
+    const listed = listedOf(guests);
+    const { rows } = readContacts(peopleOf(part), listed, PLACES);
+    const batch = batchOf(judged(rows, listed), `before.${at}`);
+    guests = received(guests, batch);
+    last = { added: batch.rows.length, rest: restAfter(part, batch.rows.length) };
+  }
+
+  return { guests, ...last };
+}
+
+function unsureOf(
+  { text, held, ...start }: UnsureStart,
+  at: number,
+  guests: readonly Guest[],
+): Unsure {
+  const listed = listedOf(guests);
+  const draft = draftOf(start.source, text, listed);
+  const batch = batchOf(judged(draft.reading.rows, listed), `unsure.${at}`);
+
+  return { ...start, batch, draft: held ? draft : null };
 }
 
 /** The list opens as it is, and any toast with it. */
@@ -154,17 +201,27 @@ function openedAt(
   before: readonly Guest[],
 ): { seen: Seen; toast: string | null } {
   const { stage, member } = startOf(start.list, 'phone');
-  const at = longListAt(stage, member);
-  if (start.added) {
-    const batch = savedBefore();
+  const at = start.event === 'wedding' ? longListAt(stage, member) : fullAt(start.event);
+  const { id } = at.told.event;
+  const picked = start.picked ?? start.review;
+  if (picked != null && picked.from > 0) {
+    const { guests, rest, added: count } = savedBefore(before, picked);
 
     return {
-      seen: startVisit(at, received(before, batch)),
-      toast: t('fromContacts.added', { count: batch.rows.length }),
+      seen: startVisit(at, guests, (visit) => withRest(visit, id, rest)),
+      toast: rest == null ? t('fromContacts.added', { count }) : null,
+    };
+  }
+  if (start.unsure.length > 0) {
+    const unsure = start.unsure.map((one, nth) => unsureOf(one, nth, before));
+
+    return {
+      seen: startVisit(at, before, (visit) => withUnsure(visit, id, unsure)),
+      toast: null,
     };
   }
   if (added == null) return { seen: startVisit(at, before), toast: null };
-  const sent = newSubmission(at.told.event.id, draft);
+  const sent = newSubmission(id, draft);
 
   return {
     seen: startVisit(at, before, (visit) => joined(t, visit, sent)),
@@ -199,11 +256,16 @@ function AddingPage({
   const [asking, setAsking] = useState(start.review?.over === 'leave');
   const [toast, setToast] = useState(first.toast);
   const [moved, setMoved] = useState(false);
+  const [replacing, setReplacing] = useState<readonly PickedPerson[] | null>(null);
+  const rest = restIn(visit, id);
+  const unsure = unsureIn(visit, id);
+  const [toLand, setToLand] = useState(rest != null && start.at === 'list');
+  const [left, setLeft] = useState<string | null>(null);
   const listed = useMemo(() => listedOf(guests), [guests]);
 
-  /** Added to: the list opens again from its top, on everybody. */
+  /** Added to: the list opens again from its top, on everybody, or on what is still to review. */
   const onAdded = useCallback(
-    (next: Visit, words: string) => {
+    (next: Visit, words: string | null) => {
       keepVisit(next);
       keepPlace(id, FROM_THE_TOP);
       setToast(words);
@@ -227,12 +289,36 @@ function AddingPage({
     }, [id, first]),
   );
   const onBatch = useCallback(
-    (batch: Batch) => {
+    (batch: Batch, part: Part | null) => {
+      const count = batch.rows.length;
       const now = visitNow();
-      const next = received(guestsIn(now, id) ?? NOBODY, batch);
-      onAdded(relisted(now, id, next), t('fromContacts.added', { count: batch.rows.length }));
+      const next = relisted(now, id, received(guestsIn(now, id) ?? NOBODY, batch));
+      const more = part == null ? null : restAfter(part, count);
+      setToLand(more != null);
+      onAdded(
+        part == null ? next : withRest(next, id, more),
+        more == null ? t('fromContacts.added', { count }) : null,
+      );
     },
-    [id, onAdded, t],
+    [id, onAdded, setToLand, t],
+  );
+  const onAnswer = useCallback(
+    ({ batch, answers }: Unsure) => {
+      const now = visitNow();
+      const was = unsureIn(now, id);
+      const answer = answers[0] ?? 'saved';
+      const next = answeredAs(was, batch.key, answer, now.now ?? '');
+      if (next === was) return;
+      const told = withUnsure(now, id, next);
+      if (answer !== 'saved') {
+        keepVisit(told);
+
+        return;
+      }
+      keepVisit(relisted(told, id, received(guestsIn(now, id) ?? NOBODY, batch)));
+      setToast(t('fromContacts.added', { count: batch.rows.length }));
+    },
+    [id, t],
   );
   const onGuest = useCallback(
     (sent: Sent) => {
@@ -242,30 +328,71 @@ function AddingPage({
     [onAdded, t],
   );
   const unasked = useCallback(
-    (): Reply => (visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent'),
+    (): 'saved' | 'unsent' =>
+      visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent',
     [id],
   );
-  const reviewing = useReview(start.review, listed, unasked, onBatch);
+  const { event } = (visit.events[id] ?? first.seen).told;
+  const room = useMemo(() => roomOf(event, guests), [event, guests]);
+  const toTake = useRef(start.taken);
+  const replyTo = useCallback(
+    ({ rows }: Batch): Reply => {
+      const reply = unasked();
+      if (toTake.current) {
+        toTake.current = false;
+        const now = visitNow();
+        keepVisit(relisted(now, id, withAnother(guestsIn(now, id) ?? NOBODY)));
+      }
+      const room = roomOf(event, guestsIn(visitNow(), id) ?? NOBODY);
+      const people = rows.reduce((sum, row) => sum + 1 + row.places, 0);
+
+      return reply === 'saved' && roomAfter(room, people)?.over === true ? 'noRoom' : reply;
+    },
+    [event, id, unasked],
+  );
+  const reviewing = useReview(start.review, listed, replyTo, onBatch);
   const { review, saving, all, summary } = reviewing;
 
   const go = (next: typeof at) => {
     Keyboard.dismiss();
     setToast(null);
+    setToLand(false);
     setMoved(true);
     setAt(next);
   };
   const pick = () => {
     Keyboard.dismiss();
     setToast(null);
+    setToLand(false);
     setPicking(true);
   };
   const toReview = () => {
     if (at !== 'review') setFrom(at === 'form' ? 'form' : 'list');
     go('review');
   };
-  const picked = () => {
+  const part = at === 'review' ? (review?.part ?? null) : null;
+  const waiting = at === 'review' ? (part == null ? 0 : spanOf(part).after) : waitingIn(rest);
+  const letRestGo = () => keepVisit(withRest(visitNow(), id, null));
+  const openPicked = (people: readonly PickedPerson[]) => {
+    letRestGo();
+    reviewing.openPicked(people);
+    toReview();
+  };
+  /** A new pick takes the place of one still waiting for its review, which is asked about first. */
+  const onPicked = (people: readonly PickedPerson[]) => {
     setPicking(false);
-    reviewing.openPicked(start.refused ? ONE_AT_A_TIME : SIX);
+    if (waiting > 0) setReplacing(people);
+    else openPicked(people);
+  };
+  const reviewNext = () => {
+    if (rest == null) return;
+    reviewing.openPicked(rest.people, rest.from);
+    toReview();
+  };
+  const reviewAgain = ({ batch, draft }: Unsure) => {
+    if (draft == null) return;
+    keepVisit(withUnsure(visitNow(), id, without(unsure, batch.key)));
+    reviewing.openAgain(draft);
     toReview();
   };
   const paste = () => {
@@ -280,9 +407,28 @@ function AddingPage({
     setWriting(null);
     go('list');
   };
-  const how = leaving(saving, all.length);
+  const how = leaving(saving, all.length + waiting);
+  /** The save goes with the list from here: whoever left it can still ask what came of it. */
+  const leaveUnsure = () => {
+    if (saving.at !== 'unconfirmed' || review == null) return;
+    const { batch } = saving;
+    const now = visitNow();
+    const one: Unsure = {
+      batch,
+      source: review.source,
+      sentAt: now.now ?? '',
+      checkedAt: null,
+      stands: 'unsure',
+      draft: review,
+      answers: ANSWERS,
+    };
+    setLeft(batch.key);
+    keepVisit(withUnsure(now, id, [one, ...unsureIn(now, id)]));
+  };
   const leave = () => {
     setAsking(false);
+    leaveUnsure();
+    if (part != null) letRestGo();
     reviewing.close();
     go(leftFor(how, from));
   };
@@ -293,19 +439,42 @@ function AddingPage({
     else setAsking(true);
   };
   const numbers = all.find((one) => one.row.key === review?.numbersOf)?.row ?? null;
-  const covered = picking || asking || numbers != null;
+  const noRoom = saving.at === 'review' && saving.trouble === 'noRoom';
+  const covered = picking || asking || replacing != null || numbers != null;
   const back = () => {
     if (picking) setPicking(false);
+    else if (replacing != null) setReplacing(null);
     else if (asking) setAsking(false);
     else if (numbers != null) reviewing.onNumbers(null);
+    else if (at === 'review' && noRoom) reviewing.onBack();
     else if (at === 'review') askToLeave();
     else toList();
   };
-  useSystemBack(picking || (at !== 'list' && at !== 'form'), back);
+  useSystemBack(picking || replacing != null || (at !== 'list' && at !== 'form'), back);
+  const onList = (lands: Lands) => (
+    <OnList
+      rest={rest}
+      lands={toLand ? lands : null}
+      unsure={unsure}
+      left={left}
+      onLeftRead={() => setLeft(null)}
+      onLanded={() => setToLand(false)}
+      onNext={reviewNext}
+      onCheck={({ batch }) =>
+        keepVisit(withUnsure(visitNow(), id, asked(unsureIn(visitNow(), id), batch.key)))
+      }
+      onAnswer={onAnswer}
+      onAgain={reviewAgain}
+      onAdd={({ batch }) => {
+        keepVisit(withUnsure(visitNow(), id, without(unsure, batch.key)));
+        write();
+      }}
+    />
+  );
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(at !== 'list' || picking)}>
+      <View style={styles.fill} {...hiddenBehind(at !== 'list' || picking || replacing != null)}>
         <GuestSpeech language={language}>
           <Guests
             key={list.id}
@@ -317,6 +486,7 @@ function AddingPage({
               [WORDS.fromContacts]: pick,
               [WORDS.paste]: paste,
             }}
+            notices={rest == null && unsure.length === 0 ? null : onList}
           />
         </GuestSpeech>
       </View>
@@ -324,6 +494,7 @@ function AddingPage({
         <AddGuestForm
           start={writing}
           event={id}
+          named={event}
           guests={guests}
           unasked={unasked}
           refused={start.refused}
@@ -337,34 +508,31 @@ function AddingPage({
         />
       )}
       {at === 'choose' && (
-        <ChoosePeople
-          covered={covered}
-          arrives={moved}
-          onCancel={toList}
-          onReview={(people) => {
-            reviewing.openPicked(people);
-            toReview();
-          }}
-        />
+        <ChoosePeople covered={covered} arrives={moved} onCancel={toList} onReview={onPicked} />
       )}
       {at === 'review' && review != null && (
         <Review
           key={review.id}
           source={review.source}
+          event={layout === 'landscape' ? undefined : event}
           all={all}
           summary={summary}
-          picked={review.reading.picked}
+          part={review.part}
           lastKept={review.reading.lastKept}
+          room={room}
           saving={saving}
           tried={review.tried}
+          gone={review.gone}
           startAt={review.startAt}
           covered={covered}
           arrives={moved}
           onRow={reviewing.onRow}
           onRemove={reviewing.onRemove}
+          onUndo={reviewing.onUndo}
           onNumbers={reviewing.onNumbers}
           onTried={reviewing.onTried}
           onAdd={reviewing.onAdd}
+          onBack={reviewing.onBack}
           onCancel={askToLeave}
           onLeave={askToLeave}
           onPickAgain={pick}
@@ -383,12 +551,31 @@ function AddingPage({
         <LeaveAsk
           leaving={how}
           source={review.source}
-          count={all.length}
+          count={all.length + waiting}
+          saved={part != null && part.from > 0}
           onKeep={() => setAsking(false)}
           onLeave={leave}
         />
       )}
-      {picking && <PickerStandIn onCancel={() => setPicking(false)} onDone={picked} />}
+      {replacing != null && (
+        <LeaveAsk
+          leaving="discard"
+          source="contacts"
+          count={waiting}
+          saved={rest != null}
+          onKeep={() => setReplacing(null)}
+          onLeave={() => {
+            setReplacing(null);
+            openPicked(replacing);
+          }}
+        />
+      )}
+      {picking && (
+        <PickerStandIn
+          onCancel={() => setPicking(false)}
+          onDone={() => onPicked(start.refused ? ONE_AT_A_TIME : SIX)}
+        />
+      )}
       {toast != null && at === 'list' && <AddedToast words={toast} onGone={() => setToast(null)} />}
     </View>
   );

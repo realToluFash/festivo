@@ -159,6 +159,7 @@ export function Guests({
   list,
   filter,
   ways: added,
+  notices = null,
   page = null,
 }: {
   seen: Seen;
@@ -166,6 +167,7 @@ export function Guests({
   filter: Choice | null;
   /** A demo's own ways to add to the list, beside the event's. */
   ways?: Within['ways'];
+  notices?: Within['notices'];
   page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
 }) {
   const { layout, tell } = useShell();
@@ -364,6 +366,7 @@ export function Guests({
           within={{
             start: list,
             ways,
+            notices,
             language,
             page: {
               from:
