@@ -61,7 +61,7 @@ vi.mock('../../components/Title.tsx', () => ({
 vi.mock('../../components/SummaryOverlays.tsx', () => ({
   AnchoredMenu: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../../components/Field.tsx', () => ({ TextField: () => null }));
+vi.mock('../HintedField.tsx', () => ({ HintedField: () => null }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
