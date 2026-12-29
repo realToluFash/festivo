@@ -31,7 +31,7 @@ function linesOf(speech: Speech, { noReplyBy, line }: Summary): Line[] {
   ];
 }
 
-/** The way in from the Messages tab: each automatic message, whether it is on, and its next date where it has one. */
+/** The way in from the Messages tab: each automatic message, whether it is on, and its next date where it has one. With the timeline open beside it, a draft's sentence is said there alone. */
 export function AutomaticSummary({
   setup,
   loading,
@@ -41,6 +41,7 @@ export function AutomaticSummary({
 }: {
   setup: Setup;
   loading: boolean;
+  /** The timeline is beside it. */
   open: boolean;
   onPress: () => void;
   ref: Ref<ViewInstance>;
@@ -52,7 +53,7 @@ export function AutomaticSummary({
   const mark = useMarkSize(16);
   const small = useMarkSize(15);
   const heading = t('eventMessages.automatic.heading');
-  const whenLive = story(t, 'whenLive');
+  const whenLive = setup.live || loading || open ? null : story(t, 'whenLive');
   const rows = MESSAGES.map((message) => {
     const summary = summaryOf(setup, message);
 
@@ -71,7 +72,7 @@ export function AutomaticSummary({
         : [`${name}, ${t(`eventMessages.automatic.${state === 'on' ? 'on' : 'off'}`)}`]),
       ...lines.map(({ words }) => words),
     ]),
-    ...(setup.live || loading ? [] : [whenLive]),
+    ...(whenLive == null ? [] : [whenLive]),
   ]
     .map((part) => part.replace(/\.$/u, '').replaceAll(' · ', ', '))
     .join('. ');
@@ -102,7 +103,7 @@ export function AutomaticSummary({
       {rows.map(({ message, name, state, lines }, at) => (
         <Row key={message} first={at === 0} name={name} lines={lines} state={state} />
       ))}
-      {!setup.live && !loading && (
+      {whenLive != null && (
         <View style={styles.whenLive}>
           <AtFirstLine on words={13} line={1.4} mark={small}>
             <KitMark name="info" size={small} ink={INK2} weight={2.2} />

@@ -15,9 +15,10 @@ import {
   summaryWords,
   switchSaid,
   troubleWords,
+  unsavedWords,
   waitingWords,
 } from './automaticLines.ts';
-import { cardOf, shownOn } from './automaticPaid.ts';
+import { cardOf, shownOn, unsavedOf } from './automaticPaid.ts';
 import { FactLine, type Hold, LinkRow, StateWord, SwitchPicture } from './AutomaticParts.tsx';
 import { type Message, controlOf, stateOf } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
@@ -112,6 +113,17 @@ export function AutomaticCard({
           testID={`${id}.channels`}
         />
       )}
+      {unsavedOf(live, message).map((paid) => (
+        <FactLine
+          key={paid}
+          ref={hold(`${paid}.unsaved`)}
+          glyph="warn"
+          strong
+          testID={`${id}.${paid}.unsaved`}
+        >
+          {unsavedWords(t, paid, setup.switches[paid])}
+        </FactLine>
+      ))}
       {trouble != null && (
         <FactLine glyph="warn" strong heard={false}>
           {troubleWords(t, trouble)}

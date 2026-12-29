@@ -6,7 +6,7 @@ import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
 import { NEW_ORG } from './createOrg.ts';
-import { NO_TEXT, US_NUMBER, closedCountry, codeCase, isCodeCase } from './numberNoText.ts';
+import { NO_TEXT, US_NUMBER, closedCountry, codeCase } from './numberNoText.ts';
 import { useWhatsAppFails } from './useWhatsAppFails.ts';
 import './numberNoText.css';
 import { FormPrivacyLink } from './PrivacyLink.tsx';
@@ -362,11 +362,12 @@ function PhoneCode({ state, flow }: { state: string; flow: Flow }) {
   const { failed, sentAgain } = useWhatsAppFails(start.fails);
   const [busy, after] = useBusy();
   const field = useRef<HTMLInputElement>(null);
+  const opensMidway = start.refused != null || start.fails === 'already';
   const offersText = !byText && !texted && !failed && start.text !== 'closed' && refused !== 'text';
 
   useEffect(() => {
-    if (isCodeCase(state)) field.current?.focus();
-  }, [state]);
+    if (opensMidway) field.current?.focus();
+  }, [opensMidway]);
 
   function textInstead(): void {
     if (busy) return;

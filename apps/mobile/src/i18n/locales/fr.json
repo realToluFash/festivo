@@ -4442,6 +4442,7 @@
         "asOf": "{{line}} · mis à jour à {{time}}",
         "take": "Je m’en occupe",
         "notTaken": "Non prise. {{name}} a pris cette demande à {{time}}.",
+        "notTakenClosed": "Non prise. {{name}} a clôturé cette demande à {{time}}.",
         "offlineAdd": "Une connexion est nécessaire pour ajouter une demande. Rien n’est gardé pour être envoyé plus tard.",
         "offlineForm": "Hors ligne. Une connexion est nécessaire pour ajouter une demande.",
         "offlineTake": "Une connexion est nécessaire pour prendre, terminer ou refuser une demande. Rien n’est gardé pour être envoyé plus tard.",

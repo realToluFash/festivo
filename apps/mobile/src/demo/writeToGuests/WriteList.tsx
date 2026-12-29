@@ -39,8 +39,6 @@ import { invitationReach, totalsOf } from './writeRules.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const GUEST_TALK = 'A guest’s conversation';
-/** In English alone until the linguist has worded it (sc-202234). */
-const NOTHING_YET = 'Something to tell your guests?';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
@@ -215,6 +213,7 @@ export function MessagesList({
         ref={scroll}
         style={styles.grow}
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onContentSizeChange={() => {
@@ -630,9 +629,9 @@ export function StartCard({
         tracking={-0.02}
         accessible
         accessibilityRole="header"
-        style={styles.centredWords}
+        style={[styles.centredWords, low && styles.titleLow]}
       >
-        {live ? NOTHING_YET : story(t, 'makeLive')}
+        {story(t, live ? 'firstMessage' : 'makeLive')}
       </Words>
       {live && (
         <Words
@@ -762,6 +761,7 @@ const styles = StyleSheet.create({
   startLow: { marginTop: -6, paddingTop: 8 },
   picture: { marginBottom: 16 },
   pictureLow: { marginBottom: 8 },
+  titleLow: { marginHorizontal: -6 },
   centredWords: { textAlign: 'center' },
   under: { marginTop: 6 },
   narrow: { maxWidth: 250 },

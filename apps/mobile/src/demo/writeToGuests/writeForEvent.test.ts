@@ -14,10 +14,10 @@ import {
   opened,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { reduce, shut } from './writeFlow.ts';
+import { type Written, reduce, shut } from './writeFlow.ts';
 import { NOT_REPLIED, factsOf, flowIn, messagesWay, writeHref } from './writeForEvent.ts';
 import { noticeWords } from './writeLines.ts';
-import { audienceOf, presetCounts } from './writeRules.ts';
+import { type To, audienceOf, presetCounts } from './writeRules.ts';
 import { EVENT } from './writeSample.ts';
 import { speechIn } from './writeWords.ts';
 
@@ -99,6 +99,34 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
     const again = flowIn(visitNow(), first, NOT_REPLIED);
     expect([again.written.title, again.drafts.length]).toEqual(['', 1]);
     expect(flowIn(visitNow(), second, null).drafts).toEqual([]);
+  });
+
+  it('opens each kept message as it was left, in its own event (boards 71 to 75)', () => {
+    keepVisit(opened(begun('day'), eventOf('dayLarge')));
+    const [first, second] = Object.keys(visitNow().events);
+    if (first == null || second == null) throw new Error('the day has two events');
+    const coming: To = { kind: 'preset', preset: 'coming' };
+    const keep = (id: string, part: Partial<Written>) =>
+      keepLetters(
+        id,
+        shut(reduce(reduce(flowIn(visitNow(), id, null), { do: 'new' }), { do: 'write', part })),
+      );
+    keep(first, { title: 'Shuttle times', wire: 'From the car park', to: coming });
+    keep(first, { wire: 'Please reply', to: { kind: 'preset', preset: 'noReply' } });
+    keep(second, { title: 'Shuttle times', wire: 'From the house', to: coming });
+    const left = (id: string) => {
+      const box = flowIn(visitNow(), id, null);
+
+      return box.drafts
+        .map((one) => reduce(box, { do: 'openDraft', id: one.id }).written)
+        .map(({ title, wire, to }) => [title, wire, to.kind === 'preset' ? to.preset : null]);
+    };
+
+    expect(left(first)).toEqual([
+      ['', 'Please reply', 'noReply'],
+      ['Shuttle times', 'From the car park', 'coming'],
+    ]);
+    expect(left(second)).toEqual([['Shuttle times', 'From the house', 'coming']]);
   });
 
   it('can be found again from Messages, which is explained until something is written', () => {

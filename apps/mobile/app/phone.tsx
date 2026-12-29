@@ -8,7 +8,7 @@ import {
   refusedPhoneField,
 } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
@@ -24,6 +24,7 @@ import { PhoneEntry } from '../src/components/PhoneEntry.tsx';
 import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { AboveKeyboardView, AnswerInView } from '../src/components/Screen.tsx';
 import { noTextMessage, phoneProblemMessage } from '../src/phoneProblem.ts';
+import { signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { skipPhone } from '../src/steps/skipPhone.ts';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
@@ -72,7 +73,14 @@ export default function ChangePhone() {
     );
 
     return (
-      <MobileStep initialCountry={startCountry} initialNumber={draft?.number ?? ''} short={short} />
+      <>
+        <Stack.Screen options={{ gestureEnabled: false }} />
+        <MobileStep
+          initialCountry={startCountry}
+          initialNumber={draft?.number ?? ''}
+          short={short}
+        />
+      </>
     );
   }
 
@@ -115,7 +123,7 @@ export default function ChangePhone() {
   );
 }
 
-/** The last step, which Skip at the top right passes, saving no number. */
+/** The last step, which Skip at the top right passes, saving no number. The profile is already saved, so the left says Sign out and the back swipe is off. */
 function MobileStep({
   initialCountry,
   initialNumber,
@@ -150,8 +158,8 @@ function MobileStep({
     <StepScreen
       nav={
         <NavBar
-          left={null}
-          onLeft={() => {}}
+          left={{ label: t('steps.signOut'), onPress: signOutHere }}
+          onLeft={signOutHere}
           step={short ? [2, 2] : [4, 4]}
           right={{
             label: t('steps.skip'),

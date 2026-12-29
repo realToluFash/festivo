@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { ReadOut, readOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShell, useShellLayout } from '../../components/settingsShell.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -27,15 +27,14 @@ export function MessagePage({
   flow,
   act,
   sends,
-  onAsked,
+  cancelRef,
   onElse,
 }: {
   message: Message;
   flow: Flow;
   act: (one: Act) => void;
   sends: boolean;
-  /** Cancel… has put its question at the page's end. */
-  onAsked: () => void;
+  cancelRef: Ref<ViewInstance>;
   onElse: (what: string) => void;
 }) {
   const speech = useSpeech();
@@ -81,7 +80,7 @@ export function MessagePage({
         <Countdown message={message} onCancel={() => act({ do: 'cancel', id: message.id })} />
       )}
       {state === 'scheduled' && (
-        <Goes message={message} act={act} sends={sends} onAsked={onAsked} />
+        <Goes message={message} act={act} sends={sends} cancelRef={cancelRef} />
       )}
       {state === 'sent' && <Reached message={message} act={act} onElse={onElse} />}
     </View>
@@ -168,17 +167,15 @@ function Goes({
   message,
   act,
   sends,
-  onAsked,
+  cancelRef,
 }: {
   message: Message;
   act: (one: Act) => void;
   sends: boolean;
-  onAsked: () => void;
+  cancelRef: Ref<ViewInstance>;
 }) {
   const speech = useSpeech();
   const { t } = speech;
-  const { tell } = useShell();
-  const [asking, setAsking] = useState(false);
   const mark = useMarkSize(17);
   const { when, then } = goesLines(speech, message.goesAt ?? '', message.written.channels);
 
@@ -195,7 +192,7 @@ function Goes({
           {` ${then}`}
         </Words>
       </View>
-      {sends && !asking && (
+      {sends && (
         <View style={styles.acts}>
           <WideButton
             label={t('eventMessages.edit')}
@@ -213,49 +210,14 @@ function Goes({
             testID="demo.write.scheduled.now"
           />
           <LinkButton
+            ref={cancelRef}
             label={t('eventMessages.cancelEllipsis')}
             size={15}
-            onPress={() => {
-              setAsking(true);
-              setTimeout(onAsked, 80);
-            }}
+            onPress={() => act({ do: 'sheet', sheet: 'cancelling' })}
             style={styles.atEnd}
             testID="demo.write.scheduled.cancel"
           />
         </View>
-      )}
-      {asking && (
-        <Card style={styles.ask}>
-          <ReadOut
-            words={t('eventMessages.cancelSubject', { subject: titleOr(t, message.written.title) })}
-          >
-            <Words size={17} line={1.3} weight="bold" accessible accessibilityRole="header">
-              {t('eventMessages.cancelSubject', { subject: titleOr(t, message.written.title) })}
-            </Words>
-          </ReadOut>
-          <Words size={15} line={1.4} ink={INK2} accessible>
-            {t('eventMessages.cancelLine')}
-          </Words>
-          <View style={styles.askActs}>
-            <WideButton
-              label={t('eventMessages.keepIt')}
-              kind="tint"
-              hugs
-              onPress={() => setAsking(false)}
-              testID="demo.write.scheduled.keep"
-            />
-            <WideButton
-              label={t('eventMessages.cancelMessage')}
-              kind="tint"
-              hugs
-              onPress={() => {
-                act({ do: 'drop', id: message.id });
-                tell(t('eventMessages.cancelledSaid'));
-              }}
-              testID="demo.write.scheduled.drop"
-            />
-          </View>
-        </Card>
       )}
     </View>
   );
@@ -400,8 +362,6 @@ const styles = StyleSheet.create({
   goes: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 14 },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 14 },
   atEnd: { marginLeft: 'auto' },
-  ask: { gap: 8, marginTop: 14, padding: 16 },
-  askActs: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   receipt: { alignItems: 'flex-end', marginTop: 12 },
   where: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   bar: {

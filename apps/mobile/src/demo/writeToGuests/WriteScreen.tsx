@@ -49,22 +49,32 @@ import {
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { CheckSheet } from './WriteCheck.tsx';
-import { Composer, type Openers } from './WriteComposer.tsx';
+import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
 import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
-import { type BodyHandle, LayerBody, Over, type Spot, useSpot } from './WriteLayer.tsx';
+import { LayerBody, Over, type Spot, useSpot } from './WriteLayer.tsx';
 import { type ListActs, MessagesList, StartCard } from './WriteList.tsx';
 import { MessagePage } from './WriteMessage.tsx';
 import { PreviewAs } from './WritePreview.tsx';
+import { CancelQuestion, LeaveQuestion } from './WriteQuestion.tsx';
 import { WaitingPage } from './WriteQueue.tsx';
 import { SpeechProvider, useSpeech } from './WriteSpeech.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
 import { automaticOf } from './writeAutomatic.ts';
-import { type Act, type Flow, type Sheet, goesBack, opensAtEnd, reduce } from './writeFlow.ts';
+import {
+  type Act,
+  type Flow,
+  type Sheet,
+  goesBack,
+  maySend,
+  opensAtEnd,
+  reduce,
+  unsaved,
+} from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import type { EventFacts } from './writeSample.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
@@ -74,13 +84,6 @@ const SECOND = 1000;
 /** Past the end of any message: Insert goes last until the caret has been put somewhere. */
 const AT_THE_END = Number.MAX_SAFE_INTEGER;
 const OPENS_THE_BOX: readonly Act['do'][] = ['new', 'openDraft', 'cancel', 'change'];
-const OPENED_BY: Record<Sheet, keyof Openers> = {
-  to: 'chipRef',
-  insert: 'insertRef',
-  as: 'asRef',
-  check: 'sendRef',
-  when: 'sendRef',
-};
 
 const TITLE = 28;
 
@@ -121,7 +124,7 @@ export function WriteShell({
   );
 
   return (
-    <SpeechProvider language={language} event={about?.facts}>
+    <SpeechProvider language={language} event={about?.facts ?? start.event}>
       {!start.sends ? (
         <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
       ) : (
@@ -145,13 +148,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const chipRef = useRef<ViewInstance>(null);
   const toRef = useRef<ViewInstance>(null);
   const insertRef = useRef<ViewInstance>(null);
+  const whenRef = useRef<ViewInstance>(null);
   const sendRef = useRef<ViewInstance>(null);
+  const cancelRef = useRef<ViewInstance>(null);
   const asRef = useRef<ViewInstance>(null);
   const body = useRef<TextInputInstance>(null);
   const caretRef = useRef<{ at: number; next: number | null }>({ at: AT_THE_END, next: null });
   const title = useRef<TextHandle>(null);
   const newButton = useRef<ViewInstance>(null);
-  const detailBody = useRef<BodyHandle>(null);
   const phone = layout === 'phone';
   const listWidth = useSideListWidth(layout === 'portrait' ? 318 : 330);
   const { fontScale } = useWindowDimensions();
@@ -178,7 +182,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
-  const shown = useMemo(() => shownSample(told), [told]);
+  const named = start.event?.name;
+  const shown = useMemo(
+    () => shownSample(named == null ? told : { ...told, event: { ...told.event, name: named } }),
+    [told, named],
+  );
   const now = useMemo(() => new Date(told.now), [told]);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
@@ -190,7 +198,9 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         typing: (one.do === 'cancel' && !waits) || (one.do === 'new' && phone),
       }));
     }
-    if (one.do === 'schedule' && !reduce(flow, one).refused)
+    if (one.do === 'keep' && reduce(flow, one).page.kind === 'message')
+      readOut(t('eventMessages.editSaved'));
+    if ((one.do === 'schedule' || one.do === 'move') && !reduce(flow, one).refused)
       readOut(
         t('eventMessages.scheduledSaid', {
           date: laterDate(speech, one.goesAt),
@@ -199,20 +209,40 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       );
     act(one);
   };
+  const holds = unsaved(flow);
+  const onward = useRef<(() => void) | null>(null);
+  const ask = (way: () => void) => {
+    if (!holds) {
+      way();
+      return;
+    }
+    putKeysAway();
+    onward.current = way;
+    go({ do: 'sheet', sheet: 'leaving' });
+  };
+  useEffect(() => {
+    const way = onward.current;
+    if (sheet === 'leaving' || way == null) return;
+    onward.current = null;
+    if (!composing) way();
+  }, [sheet, composing]);
+  const { scheduled } = flow;
+  const shutBox = () =>
+    go(scheduled == null ? { do: 'close' } : { do: 'openMessage', id: scheduled.id });
   const close = () => {
     if (about != null && goesBack(flow)) about.leave();
-    else go({ do: 'close' });
+    else shutBox();
   };
   const back = () => {
-    if (sheet === 'when') go({ do: 'sheet', sheet: 'check' });
+    if (sheet === 'when' && scheduled == null) go({ do: 'sheet', sheet: 'check' });
     else if (sheet === 'check') go({ do: 'edit' });
     else if (sheet != null) go({ do: 'sheet', sheet: null });
     else if (flow.previewing) go({ do: 'preview', on: false });
-    else if (composing) close();
+    else if (composing) ask(close);
     else go({ do: 'list' });
   };
 
-  useSystemBack(area === 'messages' && page.kind !== 'list', back);
+  useSystemBack(area === 'messages' && (page.kind !== 'list' || sheet != null), back);
   useEffect(() => {
     if (!counting) return undefined;
     const beat = setInterval(() => act({ do: 'tick' }), SECOND);
@@ -221,7 +251,15 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   }, [counting]);
   useReturns(
     flow,
-    { chipRef, insertRef, sendRef, asRef },
+    {
+      to: chipRef,
+      insert: null,
+      as: asRef,
+      check: sendRef,
+      when: scheduled == null ? sendRef : whenRef,
+      leaving: title,
+      cancelling: cancelRef,
+    },
     newButton,
     title,
     automatic.flow.screen === 'timeline',
@@ -250,26 +288,31 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     setTimeout(() => body.current?.focus(), SETTLED_MS);
   };
   const toList = () => automatic.act({ do: 'messages' });
-  const leaveFor = (one: Act) => {
-    toList();
-    go(one);
-  };
+  const leaveFor = (one: Act) =>
+    ask(() => {
+      toList();
+      go(one);
+    });
   const acts: ListActs = {
     onNew: () => leaveFor({ do: 'new' }),
     onDraft: (id) => leaveFor({ do: 'openDraft', id }),
     onMessage: (id) => leaveFor({ do: 'openMessage', id }),
     onWaiting: () => leaveFor({ do: 'waiting' }),
-    onElse,
+    onElse: (what) => ask(() => onElse(what)),
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
   const last = about == null ? null : (flow.messages[0] ?? null);
   const selected =
-    page.kind === 'message' ? page.id : page.kind === 'waiting' ? 'waiting' : flow.draft;
+    page.kind === 'message'
+      ? page.id
+      : page.kind === 'waiting'
+        ? 'waiting'
+        : (scheduled?.id ?? flow.draft);
   const message =
     page.kind === 'message'
       ? (flow.messages.find((one) => one.id === page.id) ?? null)
       : phone && composing
-        ? flow.scheduled
+        ? scheduled
         : !phone && page.kind === 'list'
           ? last
           : null;
@@ -280,7 +323,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         flow={flow}
         act={go}
         sends={start.sends}
-        onAsked={() => detailBody.current?.toEnd()}
+        cancelRef={cancelRef}
         onElse={onElse}
       />
     ) : page.kind === 'waiting' ? (
@@ -296,12 +339,13 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       chipRef={chipRef}
       toRef={toRef}
       insertRef={insertRef}
+      whenRef={whenRef}
       sendRef={sendRef}
       asRef={asRef}
       bodyRef={body}
       caretRef={caretRef}
       titleRef={title}
-      onClose={close}
+      onClose={() => ask(close)}
     />
   );
   const covered = sheet != null || (phone && composing) || automatic.covered;
@@ -322,9 +366,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           leave={about?.leave}
           ways={about?.ways}
+          holds={holds}
+          ask={ask}
           onArea={(next) => {
             toList();
-            if (composing) go({ do: 'close' });
+            if (composing) shutBox();
             if (about != null && next === 'guests') about.toGuests();
             else setArea(next);
           }}
@@ -355,10 +401,12 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                           setup={automatic.flow.live.setup}
                           loading={automatic.flow.loading}
                           open={!phone && timeline}
-                          onPress={() => {
-                            automatic.act({ do: 'open' });
-                            go({ do: 'list' });
-                          }}
+                          onPress={() =>
+                            ask(() => {
+                              automatic.act({ do: 'open' });
+                              go({ do: 'list' });
+                            })
+                          }
                         />
                       )
                     }
@@ -394,7 +442,6 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                   ) : (
                     <Detail
                       key={page.kind === 'message' ? page.id : page.kind}
-                      handle={detailBody}
                       startsAtEnd={message != null && opensAtEnd(message)}
                     >
                       {detail}
@@ -413,7 +460,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           covered={sheet != null}
           onClose={() => {
             putKeysAway();
-            close();
+            ask(close);
           }}
           testID="demo.write.sheet"
         >
@@ -454,25 +501,30 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           act={go}
           billing={start.billing}
           covered={false}
+          startsAtEnd={start.atEnd === true && flow === start.flow}
           sentAt={event.now}
         />
       )}
-      {sheet === 'when' && <WhenSheet flow={flow} act={go} opensAt={opensAt} />}
+      {sheet === 'when' && (
+        <WhenSheet flow={flow} act={go} opensAt={scheduled?.goesAt ?? opensAt} />
+      )}
+      {sheet === 'leaving' && scheduled != null && (
+        <LeaveQuestion
+          message={scheduled}
+          ready={maySend(flow.written)}
+          onSave={() => go({ do: 'keep' })}
+          onDiscard={() => go({ do: 'close' })}
+          onKeep={() => go({ do: 'sheet', sheet: null })}
+        />
+      )}
+      {sheet === 'cancelling' && message != null && <CancelQuestion message={message} act={go} />}
       <AutomaticLayers automatic={automatic} root={root} />
     </View>
   );
 }
 
 /** A page beside the list, or over it on a phone, at its own place each way up. */
-function Detail({
-  handle,
-  startsAtEnd,
-  children,
-}: {
-  handle: RefObject<BodyHandle | null>;
-  startsAtEnd: boolean;
-  children: ReactNode;
-}) {
+function Detail({ startsAtEnd, children }: { startsAtEnd: boolean; children: ReactNode }) {
   const foot = useFoot();
   const { layout } = useShell();
   const gutter = useGutter();
@@ -482,13 +534,7 @@ function Detail({
 
   return (
     <>
-      <LayerBody
-        handle={handle}
-        foot={foot}
-        startsAtEnd={startsAtEnd}
-        onMore={setMore}
-        testID="demo.write.detail"
-      >
+      <LayerBody foot={foot} startsAtEnd={startsAtEnd} onMore={setMore} testID="demo.write.detail">
         <View style={{ paddingHorizontal: side, paddingTop: top }}>{children}</View>
       </LayerBody>
       <View
@@ -516,7 +562,7 @@ function Anchored({
 /** The screen reader goes back to what opened a sheet, and to Write once the box has shut. The timeline takes it itself. */
 function useReturns(
   flow: Flow,
-  openers: Openers,
+  openers: Readonly<Record<Sheet, RefObject<ScreenReaderTarget | null> | null>>,
   newButton: RefObject<ViewInstance | null>,
   title: RefObject<TextHandle | null>,
   toTimeline: boolean,
@@ -529,7 +575,7 @@ function useReturns(
     was.current = { sheet, page: page.kind };
     const target = (): ScreenReaderTarget | null => {
       if (before.sheet != null && sheet == null && page.kind === before.page)
-        return before.sheet === 'insert' ? null : openers[OPENED_BY[before.sheet]].current;
+        return openers[before.sheet]?.current ?? null;
       if (before.page === page.kind) return null;
       if (page.kind === 'list') return toTimeline ? null : (newButton.current ?? title.current);
 

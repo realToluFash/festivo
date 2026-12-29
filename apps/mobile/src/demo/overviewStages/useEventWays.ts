@@ -8,7 +8,14 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { messagesWay } from '../writeToGuests/writeForEvent.ts';
-import { type Route, boxBack, listHref, pagesBack, wayTo } from './overviewStagesLinks.ts';
+import {
+  type Route,
+  boxBack,
+  listHref,
+  pagesBack,
+  planHref,
+  wayTo,
+} from './overviewStagesLinks.ts';
 import { eventHref } from './overviewStagesRules.ts';
 import type { Told } from './overviewStagesSample.ts';
 import { type Seen, visitNow } from './overviewStagesVisit.ts';
@@ -40,6 +47,7 @@ export function useEventWays(
 
   return useMemo<Readonly<Record<string, () => void>>>(() => {
     const { id } = told.event;
+    const plan = planHref(told);
     if (listOnly) return { [AREA_WORDS.messages]: messages };
 
     return {
@@ -50,6 +58,7 @@ export function useEventWays(
         else router.dismiss(back);
       },
       [AREA_WORDS.people]: () => router.push(wayTo('people', told) as Href),
+      ...(plan == null ? {} : { [AREA_WORDS.seating]: () => router.push(plan as Href) }),
     };
   }, [navigation, told, listOnly, messages]);
 }

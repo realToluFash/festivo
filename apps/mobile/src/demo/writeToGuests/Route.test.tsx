@@ -124,11 +124,13 @@ vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteLayer.tsx', () => ({ LayerBody: Whole, Over: Whole, useSpot: () => null }));
 vi.mock('./WriteMessage.tsx', () => ({ MessagePage: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({
+  FOOT_FADE: 0,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, ...frame }: ComponentProps<typeof WriteFrame>) => {

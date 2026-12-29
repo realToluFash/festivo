@@ -13,15 +13,17 @@ import {
   repliedKey,
   replyDate,
 } from '@soirely/domain';
-import { type i18n, createInstance } from 'i18next';
+import { type TFunction, type i18n, createInstance } from 'i18next';
 
 import { receiptLinesOf } from '../../kit/receiptLines.ts';
+import { kindWords, placeName } from '../../kit/seatingWords.ts';
 import { whatsAppReadingOf } from '../../kit/whatsAppConsent.ts';
 import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import type { Language, Say } from '../addingGuests/addingGuestsWords.ts';
+import { LOCALE } from '../overviewStages/eventNamed.ts';
 import {
   type Action,
   type Conversation,
@@ -193,7 +195,6 @@ const STORY = {
 export const STORY_WORDS = STORY;
 
 const APP = { en, es, fr, pt } as const;
-const REGION = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
 
 /** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
 export function story(
@@ -232,7 +233,7 @@ export function speechIn(language: Language): Speech {
   followValueStops(i18n.services.interpolator);
   const speech: Speech = {
     language,
-    locale: REGION[language],
+    locale: LOCALE[language],
     i18n,
     t: (key, values) => String(i18n.t(key, values ?? {})),
   };
@@ -577,15 +578,21 @@ export function seatWords(
   guest: GuestDetails,
   seat: Seat | null,
 ): { value: string; help: string[] } {
+  const row = seat?.row;
+  const app = t as unknown as TFunction;
+  const table = row == null ? seat?.table : placeName(app, row);
+
   return {
     value:
       seat == null
         ? t('seating.notSeatedYet')
-        : t('seating.tableSeat', { table: seat.table, seat: seat.seat }),
+        : row?.item.kind === 'seat'
+          ? row.item.one.name
+          : t('seating.tableSeat', { table, seat: seat.seat }),
     help: seatHelp(
       guest,
       seat == null ? null : { section: seat.section ?? t('seating.noSection') },
-      t('seating.shapeRound'),
+      row == null ? t('seating.shapeRound') : kindWords(app, row),
     ),
   };
 }

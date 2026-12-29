@@ -16,6 +16,7 @@ const held = vi.hoisted(() => ({
   readsMade: 0,
   open: null as { land: (floor: unknown) => void; fail: () => void }[] | null,
   refuses: [] as string[],
+  takeRefusal: '',
   onMessage: null as ((data: unknown) => void) | null,
   onGap: null as (() => void) | null,
 }));
@@ -35,6 +36,13 @@ vi.mock('../../api.ts', () => ({
         : Promise.reject(new TypeError('Network failed'));
     },
     serviceSubscription: () => Promise.resolve({}),
+    takeServiceRequest: () =>
+      Promise.reject(
+        new ApiError(
+          { type: held.takeRefusal, title: held.takeRefusal, status: 409 } as never,
+          new Response(null, { status: 409 }),
+        ),
+      ),
     sendServiceTap: async (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
       await Promise.resolve();
@@ -116,6 +124,25 @@ describe('useFloor', () => {
 
     return hook;
   }
+
+  it.each([
+    ['request_not_taken', 'notTaken'],
+    ['request_already_closed', 'takeClosed'],
+  ])('reads a take refused as %s as %s, and re-reads the floor (sc-215491)', async (code, line) => {
+    held.store = memoryServiceTapStore([]);
+    held.reads = true;
+    held.takeRefusal = `https://soirely.com/errors/${code}`;
+    const { result, unmount } = renderHook(() => useFloor('e1'));
+    await settled();
+    act(() => held.onMessage?.({ type: 'heartbeat' }));
+    await settled();
+    const before = held.readsMade;
+
+    await act(async () => expect(await result.current.takeRequest('r1')).toBe(line));
+    await settled();
+    expect(held.readsMade).toBeGreaterThan(before);
+    unmount();
+  });
 
   it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {
     held.store = memoryServiceTapStore([tap('a')]);
