@@ -12,11 +12,17 @@ import { sizesIn, speechIn } from './seatingRoomWords.ts';
 
 const { laidOut, scroll } = vi.hoisted(() => ({
   laidOut: new WeakMap<Element, (event: object) => void>(),
-  scroll: { offset: { current: 0 }, wentTo: [] as number[], scale: 1 },
+  scroll: {
+    offset: { current: 0 },
+    wentTo: [] as number[],
+    scale: 1,
+    lands: () => undefined as void,
+    page: null as ((event: object) => void) | null,
+  },
 }));
 
 vi.mock('react-native', async () => {
-  const { useImperativeHandle } = await import('react');
+  const { useEffect, useImperativeHandle } = await import('react');
   const Box = ({
     children,
     onLayout,
@@ -65,7 +71,23 @@ vi.mock('react-native', async () => {
     Platform: { OS: 'ios', select: ({ ios }: { ios?: unknown }) => ios },
     Pressable: Box,
     RefreshControl: () => null,
-    ScrollView: Box,
+    ScrollView: ({
+      ref,
+      onScroll,
+      ...props
+    }: ComponentProps<typeof Box> & {
+      ref?: Ref<unknown>;
+      onScroll?: (event: object) => void;
+    }) => {
+      useImperativeHandle(ref, () => ({
+        scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y),
+      }));
+      useEffect(() => {
+        if (onScroll != null) scroll.page = onScroll;
+      });
+
+      return <Box {...props} />;
+    },
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFill: {} },
     View: Box,
   };
@@ -109,12 +131,16 @@ vi.mock('../events/EventFrame.tsx', () => ({
   useFrameWord: () => (key: string) => key,
 }));
 vi.mock('../layerHooks.ts', () => ({
-  useLayerScroll: () => ({
-    offset: scroll.offset,
-    handlers: {},
-    laidOut: () => undefined,
-    resized: () => undefined,
-  }),
+  useLayerScroll: (_: unknown, { onScrolled }: { onScrolled: () => void }) => {
+    scroll.lands = onScrolled;
+
+    return {
+      offset: scroll.offset,
+      handlers: {},
+      laidOut: () => undefined,
+      resized: () => undefined,
+    };
+  },
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { View } = await import('react-native');
@@ -188,7 +214,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  Object.assign(scroll, { wentTo: [], scale: 1 });
+  Object.assign(scroll, { wentTo: [], scale: 1, page: null });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -207,6 +233,10 @@ const layRow = (key: string, height: number, width?: number) =>
   lay(host.querySelector(`[data-row="${key}"]`)?.firstElementChild, height, width);
 const layFolded = (height: number) =>
   lay(host.querySelector('[data-testid="folded"]')?.parentElement, height);
+const scrollTo = (y: number) => {
+  scroll.offset.current = y;
+  act(() => scroll.lands());
+};
 /** Where the band is, laid out as it is drawn anew. */
 const place = () => {
   const [band, ...more] = bands();
@@ -314,6 +344,7 @@ describe('the offline band over Seating (sc-218616)', () => {
     opens('offline', { tray: false });
     layFolded(LEFT + 1);
     expect(place()).toBe('moves');
+    scrollTo(300);
 
     draw('offline', { tray: true });
     const [first = ''] = people();
@@ -324,12 +355,37 @@ describe('the offline band over Seating (sc-218616)', () => {
     expect(place()).toBe('moves');
   });
 
+  it('goes by the row that is first now once the list is back at its top', () => {
+    opens('offline', { tray: false });
+    layFolded(LEFT + 1);
+    scrollTo(300);
+    draw('offline', { tray: true });
+    layRow(people()[0] ?? '', LEFT);
+    expect(place()).toBe('moves');
+
+    scrollTo(1);
+    expect(place()).toBe('moves');
+    scrollTo(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('goes by the folded card again as the card is folded at the top', () => {
+    opens('offline', { tray: true });
+    layRow(people()[0] ?? '', LEFT + 1);
+    expect(place()).toBe('moves');
+
+    draw('offline', { tray: false });
+    layFolded(LEFT);
+    expect(place()).toBe('stays');
+  });
+
   it.each([
     ['another text size', () => Object.assign(scroll, { scale: 2 }), undefined],
     ['a turn', () => undefined, 627],
   ])('works it out again after %s', (_, changes, width) => {
     opens('offline', { tray: false });
     layFolded(LEFT + 1);
+    scrollTo(300);
     draw('offline', { tray: true });
     const [first = ''] = people();
     layRow(first, LEFT);
@@ -368,6 +424,17 @@ describe('the offline band over Seating (sc-218616)', () => {
     expect(place()).toBe('moves');
     scroll.offset.current = 400;
     draw('offline', { tray: false, online: true });
+
+    expect(place()).toBe('none');
+    expect(scroll.wentTo).toEqual([400 - BAND]);
+  });
+
+  it('is gone once online where there is no plan, and the card stays where it was', () => {
+    opens('start-offline');
+    lay(host.querySelector('[data-testid="first"]'), LEFT + 1);
+    expect(place()).toBe('moves');
+    scroll.page?.({ nativeEvent: { contentOffset: { y: 400 } } });
+    draw('start-offline', { online: true });
 
     expect(place()).toBe('none');
     expect(scroll.wentTo).toEqual([400 - BAND]);

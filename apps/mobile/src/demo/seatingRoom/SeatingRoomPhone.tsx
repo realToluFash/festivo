@@ -102,11 +102,19 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
   const { t } = useSpeech();
   const foot = useOverTabs();
   const { reading } = floor;
-  const { band, onRow } = useFirstUnderBand(ACTION);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const { band, onRow } = useFirstUnderBand(ACTION, offset);
+  useKeptAsBandGoes(band, offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
 
   return (
     <>
       <ScrollView
+        ref={scroll}
+        onScroll={({ nativeEvent }) => {
+          offset.current = nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={[styles.page, { paddingBottom: foot + tokens.spaceXxl }]}
         testID="demo.seatingRoom.page"
       >
@@ -202,8 +210,14 @@ function PlanPage({
     afterTyping: filter.search,
   });
 
-  const body = useLayerScroll(scroll, { onTouched: () => letGo(), onScrolled: () => looks() });
-  const { band, onRow } = useFirstUnderBand(firstOf(list.items, floor));
+  const body = useLayerScroll(scroll, {
+    onTouched: () => letGo(),
+    onScrolled: () => {
+      looks();
+      scrolled();
+    },
+  });
+  const { band, onRow, scrolled } = useFirstUnderBand(firstOf(list.items, floor), body.offset);
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
   const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
