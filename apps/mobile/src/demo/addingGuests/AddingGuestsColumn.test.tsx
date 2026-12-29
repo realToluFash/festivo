@@ -95,7 +95,9 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) => seen.read.push(view),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
-vi.mock('../layerHooks.ts', () => ({ useArrival: () => ({ current: null }) }));
+vi.mock('./useReturns.ts', () => ({
+  useReturns: () => ({ title: { current: null }, onFrom: () => undefined }),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   Helper: Drawn,
   KitMark: () => null,
