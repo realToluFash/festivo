@@ -37,6 +37,8 @@ interface DrawnProps {
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
+  experimental_accessibilityOrder?: readonly string[] | undefined;
+  nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
   onPress?: () => void;
   onFocus?: () => void;
@@ -84,7 +86,9 @@ export function Drawn({
   return (
     <div
       ref={ref}
+      id={props.nativeID}
       data-testid={props.testID}
+      data-order={props.experimental_accessibilityOrder?.join(' ')}
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}

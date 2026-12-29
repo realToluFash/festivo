@@ -3,8 +3,9 @@ import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { SORTED } from '../guestList/guestListSample.ts';
-import type { BodyHandle } from './AddingGuestsLayer.tsx';
+import type { BodyHandle, PageTitle } from './AddingGuestsLayer.tsx';
 import { Review } from './AddingGuestsReview.tsx';
 import { listedOf } from './addingGuestsRules.ts';
 import { namingAt, namingGuests, roomOf } from './addingGuestsNaming.ts';
@@ -101,14 +102,26 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useTextScale: () => 3,
 }));
 vi.mock('./AddingGuestsLayer.tsx', () => ({
-  Bar: ({ title }: { title: string | null }) => <div data-testid="bar">{title}</div>,
+  Bar: ({ title, event }: { title: string | null; event?: SampleEvent }) => (
+    <div data-testid="bar" data-event={event?.name}>
+      {title}
+    </div>
+  ),
   Foot: ({ children }: { children: ReactNode }) => <div data-testid="foot">{children}</div>,
   Layer: Drawn,
+  PageTitle: ({ event, ref, children }: Omit<Parameters<typeof PageTitle>[0], 'testID'>) => (
+    <div ref={ref as Ref<HTMLDivElement>} data-testid="pageTitle" data-event={event?.name}>
+      {children}
+    </div>
+  ),
   SmallSheet: Drawn,
   LayerBody: ({ handle, children }: { handle: Ref<BodyHandle>; children: ReactNode }) => {
     useImperativeHandle(handle, () => ({
       toRow: () => undefined,
-      land: (tops) => seen.went.push(`land ${tops.filter((top) => top != null).length}`),
+      land: (tops) => {
+        const at = tops.filter((top) => top != null) as unknown as HTMLElement[];
+        seen.went.push(at[0]?.dataset.testid === 'pageTitle' ? 'title' : `land ${at.length}`);
+      },
       toStart: () => seen.went.push('start'),
       toEnd: () => seen.went.push('end'),
     }));
@@ -145,6 +158,7 @@ function Reviewing({ state }: { state: StateKey }) {
     <Review
       {...rest}
       source={review.source}
+      event={namingAt().told.event}
       part={review.part}
       lastKept={review.reading.lastKept}
       room={room}
@@ -232,6 +246,17 @@ describe('the review as one column (AG-01)', () => {
     expect(get('foot').contains(get(`${REVIEW}.add`))).toBe(true);
     expect([find(`${REVIEW}.skip`), ends()]).toEqual([null, []]);
     expect(get(row(3, 'number')).getAttribute('aria-label')).toBe('Mobile number');
+  });
+
+  it('names the event wherever its title is', () => {
+    draw('review');
+    expect(get('pageTitle').dataset.event).toBe('Morayo’s naming ceremony');
+    expect(get('body').contains(get('pageTitle'))).toBe(true);
+    seen.column = false;
+    draw('review');
+
+    expect(find('pageTitle')).toBeNull();
+    expect(get('bar').dataset.event).toBe('Morayo’s naming ceremony');
   });
 
   it('says in each field’s name whose it is, and follows a removal', () => {
@@ -335,7 +360,7 @@ describe('the review as one column (AG-01)', () => {
     expect(seen.went).toEqual([]);
     act(() => vi.advanceTimersByTime(2000));
 
-    expect(seen.went).toEqual(['start']);
+    expect(seen.went).toEqual(['title']);
   });
 });
 
@@ -488,7 +513,7 @@ describe('more people than the plan has room for (AG-06)', () => {
     expect(get(SHEET).textContent).toMatch(
       /^6 people and 2 companions were not added\. Morayo’s naming ceremony has 93 people/u,
     );
-    expect(seen.went).toEqual(['start']);
+    expect(seen.went).toEqual(['title']);
     press(`${SHEET}.back`);
 
     expect(find(SHEET)).toBeNull();

@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type Ref,
   type RefObject,
   useEffect,
   useImperativeHandle,
@@ -27,6 +28,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import {
   hiddenBehind,
   useArrival,
@@ -34,6 +36,7 @@ import {
   usePullToClose,
   useRise,
 } from '../layerHooks.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { landsAt } from './addingGuestsRules.ts';
@@ -74,6 +77,8 @@ interface BarProps {
   /** Null where the title goes with the page. */
   title: string | null;
   titleRef: RefObject<TextHandle | null>;
+  /** Which event it is about, over the title and read after it. It goes with the title. */
+  event?: SampleEvent | undefined;
   onCancel: () => void;
   end?: ReactNode;
   ruled?: boolean;
@@ -86,6 +91,7 @@ interface BarProps {
 export function Bar({
   title,
   titleRef,
+  event,
   onCancel,
   end,
   ruled = false,
@@ -95,21 +101,42 @@ export function Bar({
 }: BarProps) {
   const gutter = useGutter();
   const inSheet = useShellLayout() !== 'phone' && !small;
-  const { t } = useSpeech();
+  const { t, language } = useSpeech();
   const stacked = useStacked();
   const [cancelled, setCancelled] = useState(0);
   const [ended, setEnded] = useState(0);
+  const ids = {
+    cancel: `${testID}.cancels`,
+    title: `${testID}.titled`,
+    event: `${testID}.named`,
+    end: `${testID}.ends`,
+  };
+  const named = title != null && event != null && (
+    <View nativeID={ids.event} style={!stacked && styles.barNamed}>
+      <EventNamed
+        event={event}
+        language={language}
+        style={!stacked && styles.barCentred}
+        testID={`${testID}.event`}
+      />
+    </View>
+  );
 
   return (
     <View
+      experimental_accessibilityOrder={
+        named === false ? undefined : [ids.cancel, ids.title, ids.event, ids.end]
+      }
       style={[
         small ? styles.barSmall : gutter,
         stacked && inSheet && styles.barStacked,
         ruled && styles.barRuled,
       ]}
     >
+      {!stacked && named}
       <View style={[styles.barRow, stacked && styles.barWraps]}>
         <Pressable
+          nativeID={ids.cancel}
           onPress={onCancel}
           disabled={waits}
           onLayout={(event) => setCancelled(event.nativeEvent.layout.width)}
@@ -132,6 +159,7 @@ export function Bar({
             <View style={[styles.evens, { width: Math.max(0, ended - cancelled) }]} />
             <PillWords
               ref={titleRef}
+              nativeID={ids.title}
               size={17}
               weight="bold"
               accessible
@@ -144,15 +172,54 @@ export function Bar({
             <View style={[styles.evens, { width: Math.max(0, cancelled - ended) }]} />
           </View>
         )}
-        <View style={styles.end} onLayout={(event) => setEnded(event.nativeEvent.layout.width)}>
+        <View
+          nativeID={ids.end}
+          style={styles.end}
+          onLayout={(event) => setEnded(event.nativeEvent.layout.width)}
+        >
           {end}
         </View>
       </View>
+      {stacked && named}
       {title != null && stacked && (
-        <WholeLine ref={titleRef} size={17} weight="bold" heading>
-          {title}
-        </WholeLine>
+        <View nativeID={ids.title}>
+          <WholeLine ref={titleRef} size={17} weight="bold" heading>
+            {title}
+          </WholeLine>
+        </View>
       )}
+    </View>
+  );
+}
+
+/** A title that goes with its page, under the event it is about and read before it. `ref` is the title's own place, where a page comes back to. */
+export function PageTitle({
+  event,
+  ref,
+  children,
+  testID,
+}: {
+  event: SampleEvent | undefined;
+  ref: Ref<ViewInstance>;
+  children: ReactNode;
+  testID: string;
+}) {
+  const { language } = useSpeech();
+  const ids = { title: `${testID}.titled`, event: `${testID}.named` };
+
+  return (
+    <View
+      experimental_accessibilityOrder={event && [ids.title, ids.event]}
+      style={styles.pageTitle}
+    >
+      {event != null && (
+        <View nativeID={ids.event} style={styles.pageNamed}>
+          <EventNamed event={event} language={language} testID={`${testID}.event`} />
+        </View>
+      )}
+      <View ref={ref} nativeID={ids.title}>
+        {children}
+      </View>
     </View>
   );
 }
@@ -622,6 +689,10 @@ const styles = StyleSheet.create({
   barSmall: { paddingHorizontal: GUTTER },
   barStacked: { paddingTop: 12 },
   barRuled: { borderBottomWidth: 1, borderBottomColor: tokens.colorNeutralFill },
+  barNamed: { paddingTop: tokens.spaceXxs, marginBottom: -tokens.spaceXxs },
+  barCentred: { textAlign: 'center' },
+  pageTitle: { gap: ABOVE_ROW },
+  pageNamed: { paddingTop: tokens.spaceXxs },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barWraps: { flexWrap: 'wrap', rowGap: 0 },
   between: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },

@@ -27,6 +27,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
 import { NoteLine } from '../automaticMessages/AutomaticParts.tsx';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { WholeLine } from '../WholeLine.tsx';
 import {
   Chevron,
@@ -39,7 +40,7 @@ import {
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
-import { Bar, type BodyHandle, Foot, Layer, LayerBody } from './AddingGuestsLayer.tsx';
+import { Bar, type BodyHandle, Foot, Layer, LayerBody, PageTitle } from './AddingGuestsLayer.tsx';
 import { Card, WideButton } from './AddingGuestsParts.tsx';
 import { FilledNotice } from './AddingGuestsFilled.tsx';
 import { RemovedStrip } from './AddingGuestsRemoved.tsx';
@@ -86,6 +87,8 @@ const OWNERS = 2;
 
 export interface ReviewProps {
   source: Source;
+  /** Left out where an iPad's sidebar has it in view. */
+  event: SampleEvent | undefined;
   all: readonly Judged[];
   summary: Summary;
   /** Which of a pick these are; a pasted list has none. */
@@ -128,7 +131,13 @@ export function Review(props: ReviewProps) {
   const stacked = useStacked();
   const [opened] = useState(() => Math.max(1, all.length));
   const { column, measure } = useReviewColumn(
-    <Bar title={titleOf(t, source)} titleRef={useRef(null)} onCancel={() => {}} testID={UNSEEN} />,
+    <Bar
+      title={titleOf(t, source)}
+      titleRef={useRef(null)}
+      event={props.event}
+      onCancel={() => {}}
+      testID={UNSEEN}
+    />,
     <Foot measured>
       <FixBar fix={opened} quiet onNext={() => {}} testID={UNSEEN} />
       <WideButton
@@ -165,8 +174,11 @@ export function Review(props: ReviewProps) {
   const [told, setTold] = useState({ answered, times: 0 });
   if (told.answered !== answered)
     setTold({ answered, times: answered ? told.times + 1 : told.times });
+  const head = useRef<ViewInstance>(null);
   useEffect(() => {
-    if (told.times > 0) body.current?.toStart();
+    if (told.times === 0) return;
+    if (head.current == null) body.current?.toStart();
+    else body.current?.land([head.current], head.current);
   }, [told.times]);
 
   useEffect(() => {
@@ -344,9 +356,10 @@ export function Review(props: ReviewProps) {
       <Bar
         title={column ? null : titleOf(t, source)}
         titleRef={title}
+        event={props.event}
         onCancel={props.onCancel}
         ruled={column === true}
-        testID="demo.addingGuests.review"
+        testID={REVIEW}
       />
       <LayerBody
         handle={body}
@@ -356,17 +369,19 @@ export function Review(props: ReviewProps) {
         testID="demo.addingGuests.review.body"
       >
         {column && (
-          <Words
-            ref={title}
-            size={17}
-            line={1.35}
-            weight="bold"
-            accessible
-            accessibilityRole="header"
-            style={styles.columnTitle}
-          >
-            {titleOf(t, source)}
-          </Words>
+          <PageTitle event={props.event} ref={head} testID={REVIEW}>
+            <Words
+              ref={title}
+              size={17}
+              line={1.35}
+              weight="bold"
+              accessible
+              accessibilityRole="header"
+              style={styles.columnTitle}
+            >
+              {titleOf(t, source)}
+            </Words>
+          </PageTitle>
         )}
         {empty ? (
           <>
@@ -436,6 +451,7 @@ export function Review(props: ReviewProps) {
 
 const OPENS_WITHIN_MS = 1500;
 const COLUMN_CLEAR = 24;
+const REVIEW = 'demo.addingGuests.review';
 const UNSEEN = 'demo.addingGuests.measured';
 
 function Opening({

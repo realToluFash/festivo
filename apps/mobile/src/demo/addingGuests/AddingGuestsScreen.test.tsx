@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import type { Landing, Lands } from '../guestList/useLanding.ts';
@@ -94,6 +95,7 @@ vi.mock('./AddingGuestsPicks.tsx', () => ({
 vi.mock('./AddingGuestsReview.tsx', () => ({
   Review: (props: {
     all: readonly Judged[];
+    event: SampleEvent | undefined;
     part: Part | null;
     saving: Saving;
     onRemove: (key: string) => void;
@@ -102,6 +104,7 @@ vi.mock('./AddingGuestsReview.tsx', () => ({
   }) => (
     <div
       data-testid="review"
+      data-event={props.event?.name}
       data-from={props.part?.from}
       data-rows={props.all.map(({ row }) => row.name).join('|')}
       data-trouble={props.saving.at === 'review' ? props.saving.trouble : null}
@@ -273,6 +276,21 @@ describe('a guest half written while a batch is looked at (AG-02)', () => {
     press(WORDS.add);
 
     expect(get<HTMLInputElement>(NAME).value).toBe('');
+  });
+});
+
+describe('the event a review is for', () => {
+  const { name: EVENT } = LONG_LIST;
+
+  it.each([
+    ['phone', 'review', EVENT],
+    ['portrait', 'pasted', EVENT],
+    ['landscape', 'review', undefined],
+    ['landscape', 'pasted', undefined],
+  ] as const)('is said over it on a %s, unless the sidebar says it: %s', (layout, state, name) => {
+    draw(state, layout);
+
+    expect(get('review').dataset.event).toBe(name);
   });
 });
 

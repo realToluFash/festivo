@@ -315,7 +315,7 @@ function AddingPage({
       visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent',
     [id],
   );
-  const { event } = first.seen.told;
+  const { event } = (visit.events[id] ?? first.seen).told;
   const room = useMemo(() => roomOf(event, guests), [event, guests]);
   const replyTo = useCallback(
     ({ rows }: Batch): Reply => {
@@ -469,6 +469,7 @@ function AddingPage({
         <AddGuestForm
           start={writing}
           event={id}
+          named={event}
           guests={guests}
           unasked={unasked}
           refused={start.refused}
@@ -488,6 +489,7 @@ function AddingPage({
         <Review
           key={review.id}
           source={review.source}
+          event={layout === 'landscape' ? undefined : event}
           all={all}
           summary={summary}
           part={review.part}

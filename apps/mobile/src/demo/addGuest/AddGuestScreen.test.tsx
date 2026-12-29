@@ -11,6 +11,7 @@ import { type Start, totalsOf } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { LONG_LIST, longListAt } from '../guestList/longList.ts';
 import { GuestListRoute } from '../guestList/Route.tsx';
+import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { retried } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
@@ -605,6 +606,45 @@ describe('a refused press', () => {
   });
 });
 
+const EVENT = eventNamed(longListAt('planning', 'manager').told.event, 'en');
+
+describe('the event a guest is added to (AD-02)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'is said over the title and read after it, and leaves Cancel and Add their presses: %s',
+    (layout) => {
+      shell.layout = layout;
+      draw('filled');
+      const bar = get(`${FORM}.event`).closest<HTMLElement>('[data-order]');
+      expect(bar?.textContent).toBe(`${EVENT}CancelAdd guestAdd`);
+      const read = bar?.dataset.order?.split(' ').map((id) => document.getElementById(id));
+      expect(read?.map((part) => part?.textContent)).toEqual(['Cancel', 'Add guest', EVENT, 'Add']);
+      expect(get(`${FORM}.event`).closest('[data-pointers="none"]')).not.toBeNull();
+      press(`${FORM}.add`);
+
+      expect(get(`${FORM}.add`).textContent).toBe('Adding…');
+    },
+  );
+
+  it('is not said again over a companion', () => {
+    draw('filled');
+    press(`${FORM}.companion.1`);
+
+    expect(get(SHEET).textContent).not.toContain(EVENT);
+  });
+
+  it('stays over the title where both go with the page, and a failed save opens on the title', () => {
+    Object.assign(page, { column: true });
+    draw('offline');
+    expect(get(`${FORM}.cancel`).closest('[data-order]')).toBeNull();
+    press(`${FORM}.add`);
+    page.landed.length = 0;
+    wait(ONE_ANSWER_MS);
+
+    expect(find(`${FORM}.notSaved`)).not.toBeNull();
+    expect(page.landed).toEqual([['Add guest', false]]);
+  });
+});
+
 describe('at the accessibility sizes', () => {
   const isBefore = (one: string, other: string) =>
     (get(one).compareDocumentPosition(get(other)) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -615,7 +655,8 @@ describe('at the accessibility sizes', () => {
     const body = get(`${FORM}.body`);
 
     expect(body.contains(get(`${FORM}.cancel`))).toBe(false);
-    expect(body.textContent).toMatch(/^Add guestWho/u);
+    expect(body.textContent?.startsWith(`${EVENT}Add guestWho`)).toBe(true);
+    expect(get(FORM).querySelector('[data-order]')?.textContent).toBe(`${EVENT}Add guest`);
     expect(body.contains(get(`${FORM}.add`))).toBe(true);
     expect(isBefore(NOTE, `${FORM}.add`)).toBe(true);
     press(`${FORM}.companion.1`);
