@@ -100,6 +100,17 @@ final class AssistantFloorPlanTest extends ApiTestCase
         self::assertTrue($this->interaction()->hasDeliveredProposal());
     }
 
+    /** The model gives a turned table's own sides, never the box round it. */
+    #[Test]
+    public function aTurnedTableKeepsItsOwnSides(): void
+    {
+        $turned = [['shape' => 'rectangular', 'x' => 1000, 'y' => 600, 'width' => 180, 'height' => 75, 'rotation' => 124, 'label' => '', 'seatsWritten' => 6, 'chairsDrawn' => 0], ['shape' => 'square', 'x' => 300, 'y' => 300, 'width' => 80, 'height' => 80, 'rotation' => 45, 'label' => '', 'seatsWritten' => 4, 'chairsDrawn' => 0], ['shape' => 'rectangular', 'x' => 1600, 'y' => 600, 'width' => 75, 'height' => 180, 'label' => '', 'seatsWritten' => 6, 'chairsDrawn' => 0]];
+
+        $answer = $this->proposed(self::pdf(self::room($turned)));
+
+        self::assertSame([[180, 75, 120], [80, 80, 45], [180, 75, 90]], Vec\map($answer['parts'], static fn (array $part): array => [$part['widthCm'], $part['lengthCm'], $part['rotation']]));
+    }
+
     #[Test]
     public function acceptAddsEachItemAsThePersonsOwnAndUndoTakesExactlyThemBack(): void
     {

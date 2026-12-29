@@ -41,7 +41,7 @@ final class AssistantContextTest extends TestCase
         'schedule' => '478353bea25885b5b0848e137be12e50235a459ff613066fe83a7a475173df80',
         'budget' => '6905ea84460fe73341bae49e28bb5e81c85dc598ec04dda69995147650d3966c',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
-        'floor_plan' => '36f7251b51340634801837e9bf5e79d37a4a9fc8e0f6b3190bc9c8cb34952a3d',
+        'floor_plan' => 'd789decdf962875dc7a6bd0c818d51b70a8541155bf4de17fdce3e1be21841ed',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */

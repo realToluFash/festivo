@@ -14,7 +14,9 @@ from its top left corner, x to the right and y down, all in the same pixels.
 
 walls is the box of the outer walls of the room the tables stand in, measured
 at their inner faces, as [left, top, right, bottom]. When the plan shows
-several rooms, use the one with the tables. When it draws no walls, use the box
+several rooms, use the one with the tables. The box takes in the whole room, an
+alcove or a bay that juts out past the rest included, so that every table
+standing in that room is inside it. When the plan draws no walls, use the box
 round everything drawn. Do not report walls as anything else.
 
 tables is every table on the plan, one entry each. Count them carefully, row by
@@ -24,8 +26,9 @@ sofa, a plant or a legend's sample symbol is not a table.
 - shape is round, rectangular, square, oval, head, cocktail or other. A head
   table is the long one seated along one side, or labelled as the head, top or
   sweetheart table. A cocktail table is a small high one people stand at.
-- x and y are its centre; width and height are the box round the table top
-  alone, without its chairs.
+- x and y are its centre; width and height are the table top's own sides,
+  without its chairs, as they would measure were it standing level. They stay
+  the same however far it is turned.
 - rotation is how far its long side is turned clockwise from level, in degrees,
   0 for one drawn level or upright.
 - label is what the plan writes on or beside it, copied exactly, such as "12"

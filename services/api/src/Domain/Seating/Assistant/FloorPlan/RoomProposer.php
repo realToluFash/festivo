@@ -28,8 +28,8 @@ final readonly class RoomProposer
     private const array BOX = [
         'x' => ['type' => 'number', 'description' => 'Its centre, in pixels from the picture’s left.'],
         'y' => ['type' => 'number', 'description' => 'Its centre, in pixels from the picture’s top.'],
-        'width' => ['type' => 'number', 'description' => 'The width of the box round it, in pixels.'],
-        'height' => ['type' => 'number', 'description' => 'The height of the box round it, in pixels.'],
+        'width' => ['type' => 'number', 'description' => 'Its own width in pixels, across it as it would measure standing level, however it is turned.'],
+        'height' => ['type' => 'number', 'description' => 'Its own height in pixels, as it would measure standing level, however it is turned.'],
         'rotation' => ['type' => 'number', 'description' => 'How far its long side is turned clockwise from level, in degrees; 0 when drawn level or upright.'],
     ];
 

@@ -15,7 +15,7 @@
             "ask": "Propose the room from this floor plan.",
             "floorPlan": {
                 "file": "chico-main-hall.pdf",
-                "tables": 27,
+                "tables": 26,
                 "widthCm": 1555,
                 "lengthCm": 1645,
                 "real": true

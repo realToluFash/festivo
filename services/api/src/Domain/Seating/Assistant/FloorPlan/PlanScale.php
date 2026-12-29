@@ -94,30 +94,13 @@ final readonly class PlanScale
         return Math\minva($this->cmAcross, $this->cmDown);
     }
 
-    /** @return array{float, float, int<0, 179>} the long side, the short one and how far the long one is turned; a box drawn upright and called level is a quarter turn */
+    /** @return array{float, float, int<0, 179>} the long side, the short one and how far the long one is turned; one drawn upright and called level is a quarter turn */
     private static function sides(float $width, float $height, float $rotation): array
     {
         $steps = (int) Math\round($rotation / SeatingTable::ROTATION_STEP) * SeatingTable::ROTATION_STEP;
         $degrees = (($steps % 180) + 180) % 180;
-        [$long, $short] = self::unturned($width, $height, $degrees);
 
-        return $long < $short && 0 === $degrees ? [$short, $long, 90] : [$long, $short, $degrees];
-    }
-
-    /** @return array{float, float} the sides of a rectangle turned so many degrees inside a box; at 45 degrees every rectangle of one half-perimeter has the same box, so it is read as half as deep as it is long */
-    private static function unturned(float $width, float $height, int $degrees): array
-    {
-        $cos = Math\abs(Math\cos($degrees * Math\PI / 180));
-        $sin = Math\abs(Math\sin($degrees * Math\PI / 180));
-        $spread = $cos ** 2 - $sin ** 2;
-
-        if (Math\abs($spread) < 0.1) {
-            $sum = ($width + $height) / ($cos + $sin);
-
-            return [$sum * 2 / 3, $sum / 3];
-        }
-
-        return [Math\maxva(($width * $cos - $height * $sin) / $spread, 0.0), Math\maxva(($height * $cos - $width * $sin) / $spread, 0.0)];
+        return [Math\maxva($width, $height), Math\minva($width, $height), 0 === $degrees && $width < $height ? 90 : $degrees];
     }
 
     private static function rounded(float $cm): int
