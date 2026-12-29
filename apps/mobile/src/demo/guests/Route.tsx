@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { useLayout } from '../../layout/useLayout.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { startOf } from '../assistant/assistantModel.ts';
 import { EventScreen } from '../events/EventPage.tsx';
@@ -22,7 +23,8 @@ import {
 export function GuestsRoute() {
   const params = useLocalSearchParams<{ state?: string; switcher?: string }>();
   const state = guestsStateOf(params.state);
-  const reload = guestReloadOf(state);
+  const phone = useLayout().kind === 'phone';
+  const reload = phone ? guestReloadOf(state) : null;
   const page = (
     <EventsShell switcher={params.switcher}>
       <EventScreen
