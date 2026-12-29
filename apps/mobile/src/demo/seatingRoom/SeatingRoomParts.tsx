@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
   Switch,
@@ -111,6 +112,7 @@ export function WideAction({
   busy = false,
   most,
   onPress,
+  onLayout,
   ref,
   testID,
 }: {
@@ -122,6 +124,7 @@ export function WideAction({
   /** How many times its size the label may grow. */
   most?: number;
   onPress: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
@@ -132,6 +135,7 @@ export function WideAction({
     <Pressable
       ref={ref}
       onPress={onPress}
+      onLayout={onLayout}
       disabled={busy}
       style={({ pressed }) => [
         styles.wide,

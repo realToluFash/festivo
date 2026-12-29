@@ -1,0 +1,324 @@
+// @vitest-environment jsdom
+import { type ComponentProps, type ReactNode, type Ref, act } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SeatingRoomFrame } from './SeatingRoomFrame.tsx';
+import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
+import { SpeechProvider } from './SeatingRoomSpeech.tsx';
+import type { Floor } from './seatingRoomFlow.ts';
+import { type StateKey, startOf } from './seatingRoomStates.ts';
+import { sizesIn, speechIn } from './seatingRoomWords.ts';
+
+const { laidOut, scroll } = vi.hoisted(() => ({
+  laidOut: new WeakMap<Element, (event: object) => void>(),
+  scroll: { offset: { current: 0 }, wentTo: [] as number[] },
+}));
+
+vi.mock('react-native', async () => {
+  const { useImperativeHandle } = await import('react');
+  const Box = ({
+    children,
+    onLayout,
+    testID,
+  }: {
+    children?: ReactNode;
+    onLayout?: (event: object) => void;
+    testID?: string;
+  }) => (
+    <div
+      ref={(node) => {
+        if (node != null && onLayout != null) laidOut.set(node, onLayout);
+      }}
+      data-testid={testID}
+    >
+      {children}
+    </div>
+  );
+  const FlatList = ({
+    ref,
+    data,
+    keyExtractor,
+    renderItem,
+    renderScrollComponent,
+    ListHeaderComponent,
+    testID,
+  }: ComponentProps<typeof import('react-native').FlatList> & { ref?: Ref<unknown> }) => {
+    useImperativeHandle(ref, () => ({}));
+    const rows = data as unknown[];
+
+    return (
+      <main data-testid={testID}>
+        {renderScrollComponent?.({})}
+        {ListHeaderComponent as ReactNode}
+        {rows.map((item, index) => (
+          <section key={keyExtractor?.(item, index)} data-row={keyExtractor?.(item, index)}>
+            {renderItem?.({ item, index } as never)}
+          </section>
+        ))}
+      </main>
+    );
+  };
+
+  return {
+    FlatList,
+    Platform: { OS: 'ios', select: ({ ios }: { ios?: unknown }) => ios },
+    Pressable: Box,
+    RefreshControl: () => null,
+    ScrollView: Box,
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFill: {} },
+    View: Box,
+  };
+});
+vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Screen.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return {
+    ScreenScroll: createContext(null),
+    bothRefs: (held: Ref<unknown>) => {
+      Object.assign(held as object, {
+        current: { scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y) },
+      });
+    },
+  };
+});
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
+vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../assistant/AssistantState.tsx', () => ({
+  AssistantProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
+vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
+  LOOK: {},
+  Notice: () => null,
+  jewelled: () => ({}),
+}));
+vi.mock('../events/EventFrame.tsx', () => ({
+  EventBar: () => null,
+  MoreSheet: () => null,
+  useFrameWord: () => (key: string) => key,
+}));
+vi.mock('../layerHooks.ts', () => ({
+  useLayerScroll: () => ({
+    offset: scroll.offset,
+    handlers: {},
+    laidOut: () => undefined,
+    resized: () => undefined,
+  }),
+}));
+vi.mock('../overviewStages/StageMarks.tsx', async () => {
+  const { View } = await import('react-native');
+
+  return {
+    AtFirstLine: View,
+    BarWords: View,
+    Dots: () => null,
+    Mark: () => null,
+    Words: View,
+    useMarkSize: (size: number) => size,
+    useTextScale: () => 1,
+  };
+});
+vi.mock('../overviewStages/useAssistantWord.ts', () => ({
+  useAssistantWord: () => ({ worded: true, widthOf: () => undefined }),
+}));
+vi.mock('../OfflineBandBox.tsx', () => ({
+  useBrokenAtDot: ({ words }: { words: string }) => ({ fitted: true, drawn: words }),
+}));
+vi.mock('./SeatingRoomBar.tsx', () => ({ TWICE: 2, useResultRoom: () => 0 }));
+vi.mock('./SeatingRoomNoPlan.tsx', async () => {
+  const { View } = await import('react-native');
+
+  return {
+    NoPlanCard: ({ onFirst }: { onFirst: (event: object) => void }) => (
+      <View onLayout={onFirst} testID="first" />
+    ),
+  };
+});
+vi.mock('./SeatingRoomParts.tsx', () => ({ Segments: () => null, shared: {} }));
+vi.mock('./SeatingRoomPicture.tsx', () => ({ RoomPicture: () => null }));
+vi.mock('./SeatingRoomPlaces.tsx', async () => {
+  const { View } = await import('react-native');
+
+  return {
+    AddTableRow: () => null,
+    Nobody: () => null,
+    PlaceRow: () => null,
+    TabEmpty: () => null,
+    NoTables: ({ onFirst }: { onFirst: (event: object) => void }) => (
+      <View onLayout={onFirst} testID="first" />
+    ),
+  };
+});
+vi.mock('./SeatingRoomTop.tsx', () => ({ Summary: () => null, Title: () => null }));
+vi.mock('./SeatingRoomTray.tsx', () => ({
+  EveryoneSeated: () => null,
+  FoldedTray: () => null,
+  FoundRow: () => null,
+  Nobody: () => null,
+  PartyRow: () => null,
+  ResultHeading: () => null,
+  TrayHead: () => null,
+}));
+vi.mock('./useListPlaces.ts', () => ({
+  EDGE_FADE: 28,
+  TABS_SPACE: 12,
+  useListPlaces: () => ({ hold: () => () => undefined, isAway: () => undefined }),
+  useOpensAt: () => () => undefined,
+}));
+
+const ROOM = 591;
+const BAND = 260;
+const FADE = 112;
+const LEFT = ROOM - BAND - FADE;
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  scroll.offset.current = 0;
+  scroll.wentTo = [];
+  host = document.createElement('div');
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+const bands = () => [...host.querySelectorAll('[data-testid="demo.seatingRoom.offline"]')];
+const lay = (node: Element | null | undefined, height: number) => {
+  if (node == null) throw new Error('Nothing to lay out.');
+  act(() => laidOut.get(node)?.({ nativeEvent: { layout: { width: 375, height } } }));
+};
+const layRow = (key: string, height: number) =>
+  lay(host.querySelector(`[data-row="${key}"]`)?.firstElementChild, height);
+/** Where the band is, laid out as it is drawn anew. */
+const place = () => {
+  const [band, ...more] = bands();
+  if (band == null) return 'none';
+  if (more.length > 0) return 'twice';
+  lay(band, BAND);
+
+  return bands()[0]?.closest('[data-testid="demo.seatingRoom.page"]') == null ? 'stays' : 'moves';
+};
+
+function draw(state: StateKey, change: Partial<Floor> = {}) {
+  const start = startOf(state, 'en');
+  const floor = { ...start.floor, ...change };
+  act(() =>
+    root.render(
+      <SpeechProvider language="en">
+        <SeatingRoomFrame
+          offline={!floor.online && floor.reading === 'ready'}
+          named={false}
+          onNamed={() => undefined}
+          onElse={() => undefined}
+        >
+          <SeatingRoomPhone
+            start={start}
+            floor={floor}
+            act={() => undefined}
+            sizes={sizesIn(speechIn('en'), floor.system)}
+            stays={false}
+            passes={null}
+            named={false}
+            onNamed={() => undefined}
+            onRoom={() => undefined}
+            titleRef={{ current: null }}
+            onOpened={() => undefined}
+            onNeedsAway={() => undefined}
+          />
+        </SeatingRoomFrame>
+      </SpeechProvider>,
+    ),
+  );
+}
+
+const opens = (state: StateKey, change: Partial<Floor> = {}) => {
+  draw(state, change);
+  lay(host.querySelector('[data-testid="demo.bandRoom"]'), ROOM);
+};
+const rows = () =>
+  [...host.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row ?? '');
+const firstRow = () => rows().find((key) => /^(party|place)\./u.test(key)) ?? '';
+
+describe('the offline band over Seating (sc-218616)', () => {
+  it('stays while the first row fits over the fade, and is first in the list where it does not', () => {
+    opens('offline');
+    expect(place()).toBe('stays');
+    const words = bands()[0]?.textContent;
+
+    layRow(firstRow(), LEFT);
+    expect(place()).toBe('stays');
+    layRow(firstRow(), LEFT + 1);
+    expect(place()).toBe('moves');
+    expect(bands()[0]?.textContent).toBe(words);
+    expect(host.querySelector('main')?.textContent?.startsWith(words ?? 'no words')).toBe(true);
+
+    layRow(firstRow(), LEFT);
+    expect(place()).toBe('stays');
+  });
+
+  it('is left alone by any row but the first', () => {
+    opens('offline');
+    layRow(firstRow(), LEFT);
+    layRow(rows().at(-2) ?? '', LEFT + 200);
+
+    expect(place()).toBe('stays');
+  });
+
+  it('works it out again for the row that comes first, though it was laid out before', () => {
+    const { filter } = startOf('offline', 'en').floor;
+    opens('offline', { tray: true });
+    const [, next = ''] = rows().filter((key) => key.startsWith('party.'));
+    layRow(firstRow(), LEFT);
+    layRow(next, LEFT + 1);
+    expect(place()).toBe('stays');
+
+    draw('offline', { tray: true, filter: { ...filter, search: 'e' } });
+    draw('offline', { tray: false });
+    const table = firstRow();
+    expect(table).toMatch(/^place\./u);
+    layRow(table, LEFT + 1);
+    expect(place()).toBe('moves');
+    draw('offline', { tray: true });
+    expect(place()).toBe('stays');
+  });
+
+  it.each([
+    ['there is no plan', 'start-offline', {}],
+    ['the plan has no table', 'offline', { plan: startOf('empty', 'en').floor.plan }],
+  ] as const)('goes by what can be done first where %s', (_, state, change) => {
+    opens(state, { ...change, tray: false });
+    const first = () => host.querySelector('[data-testid="first"]');
+    lay(first(), LEFT);
+    expect(place()).toBe('stays');
+    lay(first(), LEFT + 1);
+
+    expect(place()).toBe('moves');
+  });
+
+  it('is gone once online, and what was read stays where it was', () => {
+    opens('offline');
+    layRow(firstRow(), LEFT + 1);
+    expect(place()).toBe('moves');
+    scroll.offset.current = 400;
+    draw('offline', { online: true });
+
+    expect(place()).toBe('none');
+    expect(scroll.wentTo).toEqual([400 - BAND]);
+  });
+});

@@ -28,6 +28,9 @@ vi.mock('../../components/Screen.tsx', async () => {
   return { ScreenScroll: createContext(null), bothRefs: () => null };
 });
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {}, Notice: () => null }));
 vi.mock('../layerHooks.ts', () => ({
   useLayerScroll: (_: unknown, { onScrolled }: { onScrolled: () => void }) => {

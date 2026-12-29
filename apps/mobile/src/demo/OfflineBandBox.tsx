@@ -216,34 +216,41 @@ function UnderWords({
   );
 }
 
-/** Words on one line, or broken before their dot where they need two. */
-export function BrokenAtDot({
+/** Words on one line, or broken before their dot where they need two, and whether that is measured yet. */
+export function useBrokenAtDot({
   words,
   ...look
-}: Omit<ComponentProps<typeof Words>, 'children' | 'size' | 'style'> & { words: string }) {
+}: Omit<ComponentProps<typeof Words>, 'children' | 'size' | 'style'> & { words: string }): {
+  fitted: boolean;
+  drawn: ReactNode;
+} {
   const [room, setRoom] = useState(0);
   const { whole, status, update } = bandPieces(words);
   const { widthOf, onWidth, texts } = useWidths([whole]);
   const wide = widthOf(whole);
+  const fitted = update === '' || (room > 0 && wide != null);
   const broken = update !== '' && room > 0 && wide != null && Math.ceil(wide) > room;
 
-  return (
-    <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      <MeasuredWords
-        words={texts}
-        size={size}
-        weight="semibold"
-        style={styles.figures}
-        maxFontSizeMultiplier={look.maxFontSizeMultiplier}
-        onWidth={onWidth}
-      />
-      {(broken ? [status, update] : [whole]).map((part) => (
-        <Words key={part} {...LOOK} {...look}>
-          {part}
-        </Words>
-      ))}
-    </View>
-  );
+  return {
+    fitted,
+    drawn: (
+      <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <MeasuredWords
+          words={texts}
+          size={size}
+          weight="semibold"
+          style={styles.figures}
+          maxFontSizeMultiplier={look.maxFontSizeMultiplier}
+          onWidth={onWidth}
+        />
+        {(broken ? [status, update] : [whole]).map((part) => (
+          <Words key={part} {...LOOK} {...look}>
+            {part}
+          </Words>
+        ))}
+      </View>
+    ),
+  };
 }
 
 const styles = StyleSheet.create({

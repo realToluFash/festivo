@@ -3,7 +3,7 @@ import { type ReactNode, act, createContext, useEffect, useRef } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { BrokenAtDot, OfflineBandBox } from './OfflineBandBox.tsx';
+import { OfflineBandBox, useBrokenAtDot } from './OfflineBandBox.tsx';
 
 interface Box {
   onLayout?: (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
@@ -137,12 +137,23 @@ it('says how tall it is only once its words are fitted', () => {
   expect(new Set(fitted.mock.calls.map(([tall]) => tall))).toEqual(new Set([4 * LINE]));
 });
 
-it('breaks a line of its own before the dot only where it needs two', () => {
+it('breaks a line of its own before the dot only where it needs two, and says once it has', () => {
   const words = 'Sem ligação · atualizado: 09:36';
-  act(() => root.render(<BrokenAtDot words={words} />));
+  const said: [fitted: boolean, lines: number][] = [];
+  function Line() {
+    const { fitted, drawn: line } = useBrokenAtDot({ words });
+    useEffect(() => void said.push([fitted, lines().length]));
+
+    return line;
+  }
+  act(() => root.render(<Line />));
   expect(lines()).toEqual([words]);
 
   drawn.scale = 2;
-  act(() => root.render(<BrokenAtDot words={words} />));
+  act(() => root.render(<Line />));
   expect(lines()).toEqual(['Sem ligação', '· atualizado: 09:36']);
+  expect(said).toContainEqual([false, 1]);
+  expect(new Set(said.filter(([fitted]) => fitted).map(([, tall]) => tall))).toEqual(
+    new Set([1, 2]),
+  );
 });

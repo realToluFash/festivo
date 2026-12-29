@@ -20,12 +20,14 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { fitting } from '../../kit/seatingActs.ts';
 import { type ListTab, tabRows } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { BandFirst, useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useLayerScroll } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
-import { type Item, type List, listOf } from './seatingRoomItems.ts';
+import { type Item, type List, firstOf, keyOf, listOf } from './seatingRoomItems.ts';
 import { NoPlanCard } from './SeatingRoomNoPlan.tsx';
 import { Segments, shared } from './SeatingRoomParts.tsx';
 import { RoomPicture } from './SeatingRoomPicture.tsx';
@@ -53,6 +55,8 @@ const TABS: readonly (readonly [ListTab, string])[] = [
   ['all', 'seating.listAll'],
 ];
 const ROWS_FIRST = 14;
+const PAGE_TOP = 4;
+const PAGE_GAP = 12;
 const PULLS_MS = 900;
 
 interface PageProps {
@@ -76,11 +80,39 @@ interface PageProps {
 }
 
 export function SeatingRoomPhone(props: PageProps) {
-  const { floor, act, titleRef } = props;
+  const { reading, plan } = props.floor;
+
+  return reading === 'ready' && plan != null ? (
+    <PlanPage {...props} plan={plan} />
+  ) : (
+    <NoPlanPage {...props} />
+  );
+}
+
+function useFirstUnderBand(firstRow: string | null = null) {
+  const [first, setFirst] = useState<number | null>(null);
+  const talls = useRef(new Map<string, number>());
+  const onFirst = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => setFirst(nativeEvent.layout.height),
+    [],
+  );
+  const onRow = (row: string) => (event: LayoutChangeEvent) => {
+    talls.current.set(row, event.nativeEvent.layout.height);
+    if (row === firstRow) onFirst(event);
+  };
+  useEffect(() => {
+    const tall = firstRow == null ? undefined : talls.current.get(firstRow);
+    if (tall != null) setFirst(tall);
+  }, [firstRow]);
+
+  return { band: useBandPlace(first == null ? null : first + FOOT_FADE), onFirst, onRow };
+}
+
+function NoPlanPage({ floor, act, titleRef }: PageProps) {
   const { t } = useSpeech();
   const foot = useOverTabs();
-  const { reading, plan } = floor;
-  if (reading === 'ready' && plan != null) return <PlanPage {...props} plan={plan} />;
+  const { reading } = floor;
+  const { band, onFirst } = useFirstUnderBand();
 
   return (
     <>
@@ -88,6 +120,7 @@ export function SeatingRoomPhone(props: PageProps) {
         contentContainerStyle={[styles.page, { paddingBottom: foot + tokens.spaceXxl }]}
         testID="demo.seatingRoom.page"
       >
+        <BandFirst band={band} above={PAGE_TOP} side={tokens.spaceXxl} gap={PAGE_GAP} />
         {reading === 'loading' ? (
           <Loading />
         ) : (
@@ -110,6 +143,7 @@ export function SeatingRoomPhone(props: PageProps) {
               <NoPlanCard
                 starts={floor.may.manageSeating}
                 onStart={() => act({ act: 'startPlan' })}
+                onFirst={onFirst}
               />
             )}
           </>
@@ -179,6 +213,10 @@ function PlanPage({
   });
 
   const body = useLayerScroll(scroll, { onTouched: () => letGo(), onScrolled: () => looks() });
+  const { band, onFirst, onRow } = useFirstUnderBand(
+    useMemo(() => firstOf(list.items), [list.items]),
+  );
+  useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
   const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
   const bringsTable = useCallback(
@@ -348,6 +386,7 @@ function PlanPage({
             <NoTables
               ref={hold('add')}
               onAdd={may.manageSeating ? () => opens('add', { act: 'openAdd' }) : null}
+              onFirst={onFirst}
             />
           </View>
         );
@@ -361,8 +400,8 @@ function PlanPage({
         <FlatList
           renderScrollComponent={(props) => <HeldScroll {...props} held={scroll} />}
           data={list.items}
-          keyExtractor={(item) => `${item.kind}.${item.key}`}
-          renderItem={render}
+          keyExtractor={keyOf}
+          renderItem={(row) => <View onLayout={onRow(keyOf(row.item))}>{render(row)}</View>}
           initialNumToRender={opensDeep ? list.tabsAt + ROWS_FIRST : ROWS_FIRST}
           maxToRenderPerBatch={ROWS_FIRST}
           windowSize={11}
@@ -397,33 +436,36 @@ function PlanPage({
             paddingBottom: stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl + room,
           }}
           ListHeaderComponent={
-            <View style={styles.header}>
-              <View style={styles.heading}>
-                <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
-                <Summary plan={plan} counts={counts} views={views} />
+            <>
+              <BandFirst band={band} above={0} side={tokens.spaceXxl} />
+              <View style={styles.header}>
+                <View style={styles.heading}>
+                  <Title titleRef={titleRef} named={!named} onNamed={onNamed} />
+                  <Summary plan={plan} counts={counts} views={views} />
+                </View>
+                <RoomPicture plan={plan} fits={lit} sizes={sizes} />
+                <View ref={hold('tray')} collapsable={false}>
+                  {floor.tray ? (
+                    <TrayHead
+                      tray={list.tray}
+                      search={filter.search}
+                      unsure={filter.unsure}
+                      onFold={() => act({ act: 'tray', open: false })}
+                      onSearch={(search) => act({ act: 'filter', filter: { search } })}
+                      onUnsure={(unsure) => act({ act: 'filter', filter: { unsure } })}
+                      onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
+                      onSearching={() => {
+                        letGo();
+                        bring('search');
+                      }}
+                      searchRef={hold('search')}
+                    />
+                  ) : (
+                    <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />
+                  )}
+                </View>
               </View>
-              <RoomPicture plan={plan} fits={lit} sizes={sizes} />
-              <View ref={hold('tray')} collapsable={false}>
-                {floor.tray ? (
-                  <TrayHead
-                    tray={list.tray}
-                    search={filter.search}
-                    unsure={filter.unsure}
-                    onFold={() => act({ act: 'tray', open: false })}
-                    onSearch={(search) => act({ act: 'filter', filter: { search } })}
-                    onUnsure={(unsure) => act({ act: 'filter', filter: { unsure } })}
-                    onGroups={(groups) => act({ act: 'filter', filter: { groups } })}
-                    onSearching={() => {
-                      letGo();
-                      bring('search');
-                    }}
-                    searchRef={hold('search')}
-                  />
-                ) : (
-                  <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />
-                )}
-              </View>
-            </View>
+            </>
           }
           testID="demo.seatingRoom.page"
         />
@@ -449,7 +491,7 @@ const PICK_SETTLES_MS = 350;
 const NO_CUES: readonly never[] = [];
 
 const styles = StyleSheet.create({
-  page: { gap: 12, paddingTop: 4, paddingHorizontal: tokens.spaceXxl },
+  page: { gap: PAGE_GAP, paddingTop: PAGE_TOP, paddingHorizontal: tokens.spaceXxl },
   header: { gap: 12, paddingTop: 4 },
   heading: { gap: 4 },
   tabs: { paddingVertical: TABS_SPACE },
@@ -467,7 +509,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 112,
+    height: FOOT_FADE,
     backgroundImage: BOARD.footFade,
   },
 });
