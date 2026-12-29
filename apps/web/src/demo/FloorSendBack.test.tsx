@@ -9,12 +9,16 @@ import { cssRule, stylesheet } from '../test-styles.ts';
 const tested = config();
 const SLOW = { timeout: 20000 };
 
-async function openTable() {
+function openFloor(state: string) {
   render(
     <RouterProvider
-      router={createMemoryRouter(routes, { initialEntries: ['/demo/floor?state=table'] })}
+      router={createMemoryRouter(routes, { initialEntries: [`/demo/floor?state=${state}`] })}
     />,
   );
+}
+
+async function openTable() {
+  openFloor('table');
   await screen.findByRole('heading', { level: 1, name: 'Table 6' }, { timeout: 8000 });
 }
 
@@ -69,5 +73,34 @@ describe('Floor stays put while Send back is open (sc-216357)', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     fireEvent.click(screen.getByRole('button', { name: /^Undo Sent back: Kemi Oke/ }));
     expect(screen.queryByText('Sent back · Wrong dish · Goat curry')).toBeNull();
+  });
+
+  it('opens on the sheet from its own link', SLOW, async () => {
+    openFloor('sendBack');
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Send back Goat curry?' }, { timeout: 8000 }),
+    ).toBeDefined();
+  });
+
+  it('keeps the Undo on the list and on another table', SLOW, async () => {
+    await openTable();
+    pressSendBack();
+    const sheet = within(screen.getByRole('dialog'));
+    fireEvent.click(sheet.getByRole('radio', { name: 'Wrong dish' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Send back' }));
+
+    const undo = { name: /^Undo Sent back: Kemi Oke/ };
+    fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Floor' })).toBeDefined();
+    expect(screen.getByRole('button', undo)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Table 7/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Table 7' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', undo));
+    expect(screen.queryByRole('button', undo)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
+    expect(screen.getByRole('button', { name: /^Table 6.*8 of 8 served/ })).toBeDefined();
   });
 });

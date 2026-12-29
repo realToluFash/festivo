@@ -58,11 +58,6 @@ function FloorAt({ state }: { state: FloorState }) {
     return () => cancelAnimationFrame(frame);
   }, [state]);
 
-  function openTable(id: string | null): void {
-    setOpen(id);
-    setSent(null);
-  }
-
   function sendBack(reason: SentBackReason): void {
     if (shown == null || sending == null) return;
     const line = FW.sent(sending.name, sending.dish, FW.reason[reason]);
@@ -82,22 +77,43 @@ function FloorAt({ state }: { state: FloorState }) {
     heading.current?.focus();
   }
 
+  const undoLine = (
+    <div className={sent == null ? 'flr-undo' : 'flr-undo is-shown'}>
+      {sent != null && (
+        <>
+          <div className="flr-undo-words">
+            <p className="flr-strong">{sent.line}</p>
+            <p>{FW.undoUntil}</p>
+          </div>
+          <button
+            type="button"
+            className="flr-undo-button"
+            aria-label={FW.undoLine(sent.line)}
+            onClick={undo}
+          >
+            <Glyph name="undo" size={16} />
+            <span aria-hidden="true">{FW.undo}</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <main id="content" className="flr">
       <p className="visually-hidden" role="status">
         {said}
       </p>
       {shown == null ? (
-        <List tables={tables} onOpen={openTable} />
+        <List tables={tables} undoLine={undoLine} onOpen={setOpen} />
       ) : (
         <TableView
           key={shown.id}
           table={shown}
-          sent={sent}
+          undoLine={undoLine}
           heading={heading}
           first={first}
-          onClose={() => openTable(null)}
-          onUndo={undo}
+          onClose={() => setOpen(null)}
           onSendBack={(seat, button) => {
             opener.current = button;
             setSending(seat);
@@ -121,9 +137,11 @@ function FloorAt({ state }: { state: FloorState }) {
 
 function List({
   tables,
+  undoLine,
   onOpen,
 }: {
   tables: readonly FloorTableRow[];
+  undoLine: React.ReactNode;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -132,6 +150,7 @@ function List({
         <h1>{FW.floor}</h1>
         <p className="flr-quiet">{FW.line}</p>
       </div>
+      {undoLine}
       {[true, false].map((yours) => (
         <section key={String(yours)} className="flr-part">
           <h2>{yours ? FW.yours : FW.other}</h2>
@@ -184,19 +203,17 @@ function WordLine({ served }: { served: boolean }) {
 
 function TableView({
   table,
-  sent,
+  undoLine,
   heading,
   first,
   onClose,
-  onUndo,
   onSendBack,
 }: {
   table: FloorTableRow;
-  sent: Sent | null;
+  undoLine: React.ReactNode;
   heading: React.RefObject<HTMLHeadingElement | null>;
   first: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void;
-  onUndo: () => void;
   onSendBack: (seat: FloorSeat, button: HTMLButtonElement) => void;
 }) {
   const section = table.yours ? 'Section B' : FW.otherSection;
@@ -216,25 +233,7 @@ function TableView({
         <TableWord table={table} />
         <p className="flr-quiet">{`${FW.covers(table.seats.length)} · ${section}`}</p>
       </div>
-      <div className={sent == null ? 'flr-undo' : 'flr-undo is-shown'}>
-        {sent != null && (
-          <>
-            <div className="flr-undo-words">
-              <p className="flr-strong">{sent.line}</p>
-              <p>{FW.undoUntil}</p>
-            </div>
-            <button
-              type="button"
-              className="flr-undo-button"
-              aria-label={FW.undoLine(sent.line)}
-              onClick={onUndo}
-            >
-              <Glyph name="undo" size={16} />
-              <span aria-hidden="true">{FW.undo}</span>
-            </button>
-          </>
-        )}
-      </div>
+      {undoLine}
       <section className="flr-part">
         <h3>{FW.seats}</h3>
         <ul className="flr-seats">
