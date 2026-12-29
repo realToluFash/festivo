@@ -31,6 +31,13 @@ import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import {
+  BandFirst,
+  BandOver,
+  useBandFitted,
+  useBandOver,
+  useKeptAsBandGoes,
+} from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
@@ -149,11 +156,19 @@ export function StageFrame({
   const pinned = tall.line != null && lineIsHeld(tall.line, tall.page - (reach ?? FOOT_FADE));
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
+  const asOf = event.offlineAsOf;
+  const band = useBandOver(
+    asOf == null ? null : <OfflineBand asOf={asOf} side={side} onRetry={onRetry} />,
+    { foot: phone ? FOOT_FADE : 0 },
+  );
+  const goesPast = () => setPast(at.current > leaves.after + band.tall);
 
   if (kept.loads !== loads || kept.room !== held) setKept({ loads, room: held });
 
   useFocusEffect(useCallback(() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT })), []));
 
+  useReadOut(asOf == null ? null : offlineWords(asOf));
+  useKeptAsBandGoes(band, at, (y) => scroll.current?.scrollTo({ y, animated: false }));
   useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -262,68 +277,68 @@ export function StageFrame({
           testID="demo.overviewStages.area"
         />
       )}
-      {event.offlineAsOf != null && (
-        <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
-      )}
-      <PageTitleDrawn.Provider value={title.onDrawn}>
-        <TitleCap.Provider value={cap}>
-          <View
-            ref={under}
-            collapsable={false}
-            style={styles.grow}
-            onLayout={({ nativeEvent }) =>
-              setTall((was) => ({ ...was, page: nativeEvent.layout.height }))
-            }
-            testID="demo.overviewStages.under"
-          >
-            <ScrollView
-              ref={scroll}
+      <BandOver over={band}>
+        <PageTitleDrawn.Provider value={title.onDrawn}>
+          <TitleCap.Provider value={cap}>
+            <View
+              ref={under}
+              collapsable={false}
               style={styles.grow}
-              contentContainerStyle={{
-                paddingTop: PAGE_TOP,
-                paddingHorizontal: side,
-                paddingBottom: held,
-              }}
-              onScroll={({ nativeEvent }) => {
-                spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
-                at.current = nativeEvent.contentOffset.y;
-                setPast(at.current > leaves.after);
-              }}
               onLayout={({ nativeEvent }) =>
-                spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+                setTall((was) => ({ ...was, page: nativeEvent.layout.height }))
               }
-              onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
-              onTouchStart={() => {
-                spot.touched();
-                placed.current = true;
-                brought.current = true;
-              }}
-              onContentSizeChange={(_width, tall) => {
-                spot.grew(tall);
-                sized.current = true;
-                setPast(at.current > leaves.after);
-                place();
-                bring();
-              }}
-              scrollEventThrottle={16}
-              showsVerticalScrollIndicator={false}
-              testID="demo.overviewStages.page"
+              testID="demo.overviewStages.under"
             >
-              <View ref={first} collapsable={false} testID="demo.overviewStages.first">
-                <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
-              </View>
-            </ScrollView>
-            {named && (
-              <StageLine
-                ref={line}
-                event={event}
-                seen={past && pinned}
-                onTall={(height) => setTall((was) => ({ ...was, line: height }))}
-              />
-            )}
-          </View>
-        </TitleCap.Provider>
-      </PageTitleDrawn.Provider>
+              <ScrollView
+                ref={scroll}
+                style={styles.grow}
+                contentContainerStyle={{
+                  paddingTop: PAGE_TOP,
+                  paddingHorizontal: side,
+                  paddingBottom: held,
+                }}
+                onScroll={({ nativeEvent }) => {
+                  spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
+                  at.current = nativeEvent.contentOffset.y;
+                  goesPast();
+                }}
+                onLayout={({ nativeEvent }) =>
+                  spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+                }
+                onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}
+                onTouchStart={() => {
+                  spot.touched();
+                  placed.current = true;
+                  brought.current = true;
+                }}
+                onContentSizeChange={(_width, tall) => {
+                  spot.grew(tall);
+                  sized.current = true;
+                  goesPast();
+                  place();
+                  bring();
+                }}
+                scrollEventThrottle={16}
+                showsVerticalScrollIndicator={false}
+                testID="demo.overviewStages.page"
+              >
+                <View ref={first} collapsable={false} testID="demo.overviewStages.first">
+                  <BandFirst band={band} above={PAGE_TOP} side={side} />
+                  <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
+                </View>
+              </ScrollView>
+              {named && (
+                <StageLine
+                  ref={line}
+                  event={event}
+                  seen={past && pinned}
+                  onTall={(height) => setTall((was) => ({ ...was, line: height }))}
+                />
+              )}
+            </View>
+          </TitleCap.Provider>
+        </PageTitleDrawn.Provider>
+      </BandOver>
       {reach != null ? (
         <View
           ref={fade}
@@ -509,20 +524,19 @@ function RoundButton({
   );
 }
 
+const offlineWords = (asOf: string) => `Offline · as of ${asOf}`;
+
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
-  const words = `Offline · as of ${asOf}`;
-
-  useReadOut(words);
-
   return (
     <OfflineBandBox
-      words={words}
+      words={offlineWords(asOf)}
       retry="Try again"
       start={side}
       end={side}
       pillPadding={tokens.spaceLg}
       least={48}
       style={styles.band}
+      onFitted={useBandFitted()}
       onRetry={onRetry}
       testID="demo.overviewStages.offline"
     />

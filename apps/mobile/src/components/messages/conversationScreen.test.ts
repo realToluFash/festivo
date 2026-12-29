@@ -330,6 +330,10 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached).toMatch(
       /<View style=\{styles\.reachedTop\}>\s*<Back\s+label=\{backLabel\}\s+onPress=\{\(\) => latestBack\.current\?\.\(\)\}/,
     );
+    expect(reached).toMatch(
+      /<View style=\{styles\.reachedPhone\}>\s*<View style=\{styles\.reachedTop\}>/,
+    );
+    expect(messages).toContain('reachedPhone: { gap: tokens.spaceXl },');
     expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
       reached.indexOf('styles.reachedTitle'),
     );
